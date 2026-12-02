@@ -1,0 +1,57 @@
+import type { DiskParams } from '../config/disk';
+import type { SimConfig } from '../config/sim';
+import { angleDelta, angleOf, approach, clamp, distance, fromAngle, length, type Vec } from '../math/vec';
+import * as det from '../math/det';
+
+/** What a disk is trying to do this tick. */
+export type SteerCommand =
+  /** Head for `point` at `speed` yd/s; with `arrive`, slow down to stop on it. */
+  | { type: 'seek'; point: Vec; speed: number; arrive: boolean }
+  /** Keep the current velocity. */
+  | { type: 'coast' }
+  /** Brake to a standstill. */
+  | { type: 'stop' };
+
+export interface Kinematics {
+  pos: Vec;
+  vel: Vec;
+}
+
+/** Desired heading and speed for a command, before accel / turn limits. */
+function desire(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig): { heading: number; speed: number } {
+  const speed = length(k.vel);
+  const heading = angleOf(k.vel);
+  if (cmd.type === 'coast') return { heading, speed };
+  if (cmd.type === 'stop') return { heading, speed: 0 };
+
+  const toTarget = { x: cmd.point.x - k.pos.x, y: cmd.point.y - k.pos.y };
+  const want = angleOf(toTarget);
+  const dist = distance(k.pos, cmd.point);
+  if (cmd.arrive && dist <= sim.arriveRadiusYds) return { heading, speed: 0 };
+  let target = Math.min(cmd.speed, params.maxSpeed);
+  if (cmd.arrive) target = Math.min(target, Math.sqrt(2 * params.accel * dist));
+  if (speed >= sim.restSpeedEpsilon) {
+    // Slow into cuts: full speed straight ahead, down to the floor at 90° or more.
+    target *= Math.max(sim.cutSpeedFloor, det.cos(angleDelta(heading, want)));
+  }
+  return { heading: want, speed: target };
+}
+
+/**
+ * Advance one disk by `dt` seconds under accel and turn-rate limits
+ * (semi-implicit Euler). A disk at rest may face any direction instantly.
+ */
+export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig, dt: number): Kinematics {
+  if (cmd.type === 'coast' && length(k.vel) <= params.maxSpeed) {
+    return { vel: k.vel, pos: { x: k.pos.x + k.vel.x * dt, y: k.pos.y + k.vel.y * dt } };
+  }
+  const speed = length(k.vel);
+  const want = desire(k, cmd, params, sim);
+  const nextSpeed = clamp(approach(speed, want.speed, params.accel * dt), 0, params.maxSpeed);
+  const heading =
+    speed < sim.restSpeedEpsilon
+      ? want.heading
+      : angleOf(k.vel) + clamp(angleDelta(angleOf(k.vel), want.heading), -params.turnRate * dt, params.turnRate * dt);
+  const vel = nextSpeed === 0 ? { x: 0, y: 0 } : fromAngle(heading, nextSpeed);
+  return { vel, pos: { x: k.pos.x + vel.x * dt, y: k.pos.y + vel.y * dt } };
+}

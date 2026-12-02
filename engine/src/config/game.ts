@@ -1,0 +1,74 @@
+import { deepMerge, type DeepPartial } from '../math/merge';
+import { DEFAULT_MOTIONS, type MotionLibrary } from '../routes/motionLibrary';
+import { DEFAULT_QB_SLIDES, type QbSlideLibrary } from '../routes/qbSlideLibrary';
+import { DEFAULT_ROUTES, type RouteLibrary } from '../routes/routeLibrary';
+import { FOOTBALL } from '../sports/football';
+import { DEFAULT_ASSIST, type AssistConfig } from './assist';
+import { DEFAULT_DEFENSE, type DefensePolicyConfig } from './defense';
+import { DEFAULT_DIFFICULTY, type DifficultyConfig } from './difficulty';
+import { DEFAULT_DISKS, type DiskConfig } from './disk';
+import { DEFAULT_FORMATION, type FormationConfig } from './formation';
+import { DEFAULT_QB, type QbPolicyConfig } from './qb';
+import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
+import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
+import { DEFAULT_YAC, type YacConfig } from './yac';
+import { DEFAULT_SIM, type SimConfig } from './sim';
+import type { SportConfig } from './sport';
+
+/** The domains that sport and difficulty layers may override. */
+export interface LayeredConfig {
+  sim: SimConfig;
+  disks: DiskConfig;
+  formation: FormationConfig;
+  routes: RouteLibrary;
+  motions: MotionLibrary;
+  qbSlides: QbSlideLibrary;
+  qb: QbPolicyConfig;
+  defense: DefensePolicyConfig;
+  resolution: ResolutionConfig;
+  playbook: PlaybookConfig;
+  yac: YacConfig;
+  assist: AssistConfig;
+}
+
+/** Everything the engine reads. The settings page edits this object. */
+export interface GameConfig extends LayeredConfig {
+  sport: SportConfig;
+  difficulty: DifficultyConfig;
+}
+
+export const DEFAULT_GAME_CONFIG: GameConfig = {
+  sport: FOOTBALL,
+  sim: DEFAULT_SIM,
+  disks: DEFAULT_DISKS,
+  formation: DEFAULT_FORMATION,
+  routes: DEFAULT_ROUTES,
+  motions: DEFAULT_MOTIONS,
+  qbSlides: DEFAULT_QB_SLIDES,
+  qb: DEFAULT_QB,
+  defense: DEFAULT_DEFENSE,
+  resolution: DEFAULT_RESOLUTION,
+  playbook: DEFAULT_PLAYBOOK,
+  yac: DEFAULT_YAC,
+  assist: DEFAULT_ASSIST,
+  difficulty: DEFAULT_DIFFICULTY,
+};
+
+declare const resolvedBrand: unique symbol;
+
+/** A config that has been through `resolveConfig`. The engine only accepts these. */
+export type ResolvedConfig = GameConfig & { readonly [resolvedBrand]: true };
+
+/**
+ * Flatten the layers: global → sport overrides → selected difficulty level →
+ * any extra `layers` (e.g. a play's own adjustments).
+ * Policy params live in `qb` / `defense`; per-disk params in `disks.overrides`.
+ * Throws if the selected difficulty level does not exist.
+ */
+export function resolveConfig(config: GameConfig, ...layers: DeepPartial<LayeredConfig>[]): ResolvedConfig {
+  const level = config.difficulty.levels.find((l) => l.id === config.difficulty.selectedId);
+  if (!level) throw new Error(`Unknown difficulty level "${config.difficulty.selectedId}"`);
+  const { sport, difficulty, ...layered } = config;
+  const merged = deepMerge<LayeredConfig>(layered, sport.overrides, level.overrides, ...layers);
+  return { ...merged, sport, difficulty } as ResolvedConfig;
+}

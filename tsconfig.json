@@ -25,6 +25,7 @@
   },
   "include": [
     "demo",
+    "engine",
     "src",
     "worker",
     "test",
