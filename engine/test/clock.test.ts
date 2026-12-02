@@ -186,5 +186,6 @@ describe('a whole AI game', () => {
     expect(a.plays).toBeGreaterThan(30);
     expect(a.winner === null ? a.score[0] === a.score[1] : a.score[a.winner] > a.score[a.winner === 0 ? 1 : 0]).toBe(true);
     expect(simMatch({ seed: 7 })).toEqual(a);
-  });
+    // Two full games: allow time on loaded CI runners (it hit the 5 s default once).
+  }, 30_000);
 });
