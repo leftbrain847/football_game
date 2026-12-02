@@ -3,7 +3,7 @@
  * like him, and the Move to… / Trade for him seams. Everything shown is what the user knows (estimates as ranges).
  */
 import { RATING_KEYS, type Ratings } from '../../../engine/src';
-import { fitAt, POSITION_SPECS, POSITIONS, type Player, type Position } from '../../franchise';
+import { fitAt, gapsLine, moveOutlook, outlookLine, POSITION_SPECS, POSITIONS, repsOf, type Player, type Position } from '../../franchise';
 import { display, fitColumnId, similarTo, type Table } from '../../franchise/explore';
 import { h, mount, t as svgText } from '../teams/svg';
 import { el } from '../ui';
@@ -44,8 +44,8 @@ function fits(c: CardContext, row: number): HTMLElement {
   const why = el('p', { className: 'xc-why muted', text: fitAt(p, ranked[0]!.pos).why });
   const list = el('div', { className: 'xc-fits' }, ranked.map(({ pos, v }) => {
     const b = el('button', { className: `xc-fit${pos === p.position ? ' nat' : ''}`, onClick: () => {
-      const f = fitAt(p, pos);
-      why.textContent = [f.why, ...f.notes].join(' ');
+      const f = fitAt(p, pos, { reps: repsKnown(p) }), o = moveOutlook(p, pos, repsKnown(p));
+      why.textContent = [f.why, ...(o && o.repsLeft > 0 ? [`${pos}: ${outlookLine(o)}; ${gapsLine(o)}.`] : f.notes)].join(' ');
     } }, [el('b', { text: pos }), fitBar(v, pos === p.position), el('span', { text: String(v) })]);
     b.setAttribute('aria-label', `${POSITION_SPECS[pos].label}: fit ${v}${pos === p.position ? ' (his position)' : ''}`);
     return b;
@@ -64,11 +64,23 @@ function lookalikes(c: CardContext, row: number): HTMLElement {
   ]);
 }
 
-/** A "Move to…" row: position chips that call the depth chart seam. */
+/** Snaps he has played per position, from the loaded franchise (none in the stand-in league). */
+const repsKnown = (p: Player): ReturnType<typeof repsOf> => repsOf(exploreHooks().franchise(), p.id);
+
+/**
+ * A "Move to…" panel: position chips (now → learned) that call the depth chart seam, best once learned first, and
+ * the bet spelled out for the best one: about how many games, and the technique he'd have to learn.
+ */
 function moveTo(p: Player, done: () => void): HTMLElement {
   const move = exploreHooks().moveTo;
   if (!move) return el('p', { className: 'muted', text: 'Moving players arrives with the depth chart.' });
-  return el('div', { className: 'xc-move' }, POSITIONS.filter((x) => x !== p.position).map((pos) => chip(pos, false, () => { move(p, pos as Position); done(); })));
+  const outs = POSITIONS.filter((x) => x !== p.position).map((pos) => moveOutlook(p, pos, repsKnown(p))!)
+    .sort((a, b) => b.learned - a.learned || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position));
+  const best = outs[0];
+  return el('div', {}, [
+    el('div', { className: 'xc-move' }, outs.map((o) => chip(`${o.position} ${o.now}→${o.learned}`, false, () => { move(p, o.position as Position); done(); }))),
+    ...(best ? [el('p', { className: 'xc-why muted', text: `${best.position}: ${outlookLine(best)}${best.gaps.length ? `; ${gapsLine(best)}` : ''}.` })] : []),
+  ]);
 }
 
 export function openCard(c: CardContext, row: number): void {
@@ -91,7 +103,7 @@ export function openCard(c: CardContext, row: number): void {
   const moveBtn = el('button', { className: 'x-chip', text: 'Move to…', onClick: () => { movePanel.hidden = !movePanel.hidden; } });
   moveBtn.disabled = !mine;
   if (!mine) moveBtn.title = 'Only your own players.';
-  movePanel.appendChild(moveTo(p, () => s.close()));
+  movePanel.appendChild(moveTo(knownPlayer(t, row), () => s.close()));
   add(s.body, 
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label} · ${display(t, 'team', row)} · #${p.jersey}` }),

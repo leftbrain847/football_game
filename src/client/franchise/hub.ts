@@ -1,11 +1,12 @@
 /**
  * The franchise hub: your team's home, and the one place the franchise screens hang off. Depth chart, league
  * explorer (with Move to… and Trade for him), roster and games all read and write the one loaded franchise; every
- * change lands in its save slot (depth chart edits when you leave the chart, saved views and trades at once).
+ * change lands in its save slot (depth chart edits when you leave the chart; saved views, trades and the snaps of
+ * each finished game at once).
  */
 import {
-  ageOf, CHART_SLOTS, fullName, matchLineups, overall, PACKAGE_IDS, PACKAGES, POSITIONS, unitRatings,
-  type ChartSlot, type FranchiseState, type PackageId, type Position,
+  ageOf, fullName, matchLineups, overall, playedGame, POSITIONS, slotForPosition, unitRatings,
+  type ChartSlot, type FranchiseState, type PackageId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, storeSavedView } from '../../franchise/explore';
 import { teamName } from '../../teams';
@@ -20,10 +21,6 @@ import { openTradeSheet } from './trade';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
-
-/** The first depth chart slot (in package order) for a position, for the explorer's Move to…. */
-export const slotForPosition = (pos: Position): ChartSlot | null =>
-  PACKAGE_IDS.flatMap((p) => PACKAGES[p].slots as readonly ChartSlot[]).find((s) => CHART_SLOTS[s].position === pos) ?? null;
 
 export interface HubOptions {
   /** Back to the save list. */
@@ -92,7 +89,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       el('h1', { text: 'Pick the opponent' }),
       el('p', { className: 'muted', text: 'Both teams play their saved depth charts.' }),
       el('div', { className: 'team-list pick-list' }, others.map((t) => el('button', {
-        className: 'team-btn', onClick: () => runGame(team, t, home, { lineups: matchLineups(state, team.id, t.id) }),
+        className: 'team-btn', onClick: () => runGame(team, t, home, {
+          lineups: matchLineups(state, team.id, t.id),
+          // A finished game's snaps go into the save: moved players learn their new position over a season.
+          onFinal: () => change(playedGame(state, [team.id, t.id]), true),
+        }),
       }, [el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation })]))),
     );
   }

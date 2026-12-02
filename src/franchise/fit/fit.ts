@@ -2,7 +2,8 @@
  * Position fit: what any player is worth at any position, and why. Pure and deterministic.
  *
  *   effective rating = his rating + body adjustment (height, weight vs the position's ideal)
- *                                 − familiarity penalty (technique ratings, while he's new there)
+ *                      technique ratings of a new position: max(his rating, learned − lag × (1 − familiarity)),
+ *                      learned = the position's average starter + a share of his own technique edge
  *   engine ratings   = toEngineRatings(position, effective)           ← what the sim plays
  *   overall          = weighted mean of effective ratings and composites (config.weights[position])
  *
@@ -31,7 +32,8 @@ export interface Adjustment {
   key: RatingKey;
   /** Rating points, signed. */
   points: number;
-  source: 'height' | 'weight' | 'familiarity';
+  /** `technique`: up to what he'd have once he has learned the position; `familiarity`: the part not learned yet. */
+  source: 'height' | 'weight' | 'technique' | 'familiarity';
 }
 
 export interface FitComponent {
@@ -103,17 +105,44 @@ export function bodyAdjustments(p: Pick<FitPlayer, 'heightIn' | 'weightLb'>, pos
   return out;
 }
 
+/** How far a technique rating lags at familiarity 0. */
+export const penaltyOf = (k: RatingKey, cfg: FitConfig = DEFAULT_FIT_CONFIG): number => cfg.familiarity.penaltyBy[k] ?? cfg.familiarity.penalty;
+
+/** His technique edge at his own position: mean of its technique ratings minus its average starter's. */
+export function techniqueEdge(p: Pick<FitPlayer, 'position' | 'ratings'>, cfg: FitConfig = DEFAULT_FIT_CONFIG): number {
+  const ks = cfg.learnable[p.position];
+  return ks.length ? ks.reduce((s, k) => s + p.ratings[k] - baselineOf(p.position, k), 0) / ks.length : 0;
+}
+
+/**
+ * Technique at a position he's new to, per learnable rating: `learned` once he knows it (the average starter's plus
+ * his carried edge, or his own rating if higher; talent such as throwing stays his own) and `now` (lagging by the rating's penalty × (1 − familiarity), never
+ * below his own rating). Empty at his natural position.
+ */
+export function techniqueAt(p: FitPlayer, pos: Position, familiarity: number, cfg: FitConfig = DEFAULT_FIT_CONFIG): { key: RatingKey; own: number; learned: number; now: number }[] {
+  if (p.position === pos) return [];
+  const f = cfg.familiarity, edge = clamp(f.carry * techniqueEdge(p, cfg), -f.maxCarry, f.maxCarry);
+  return cfg.learnable[pos].map((key) => {
+    const own = p.ratings[key], learned = f.noTransfer.includes(key) ? own : Math.max(own, baselineOf(pos, key) + edge);
+    return { key, own, learned: round1(learned), now: round1(Math.max(own, learned - penaltyOf(key, cfg) * (1 - familiarity))) };
+  });
+}
+
 /** His ratings at a position (absolute scale) and every change made on the way. */
 export function effectiveRatings(p: FitPlayer, pos: Position, opts: FitOptions = {}): { ratings: Ratings; adjustments: Adjustment[]; familiarity: number } {
   const cfg = opts.config ?? DEFAULT_FIT_CONFIG, max = (opts.map ?? DEFAULT_RATING_MAP).max;
-  const adjustments = bodyAdjustments(p, pos, cfg);
+  const body = bodyAdjustments(p, pos, cfg);
   const familiarity = familiarityAt(p.position, pos, opts.reps?.[pos] ?? 0, cfg);
-  const loss = round1(cfg.familiarity.penalty * (1 - familiarity));
-  if (loss > 0) for (const k of cfg.learnable[pos]) adjustments.push({ key: k, points: -loss, source: 'familiarity' });
-  const total: Partial<Record<RatingKey, number>> = {};
-  for (const a of adjustments) total[a.key] = (total[a.key] ?? 0) + a.points;
+  const total: Partial<Record<RatingKey, number>> = {}, tech: Partial<Record<RatingKey, number>> = {};
+  for (const a of body) total[a.key] = (total[a.key] ?? 0) + a.points;
+  const adjustments = [...body];
+  for (const t of techniqueAt(p, pos, familiarity, cfg)) {
+    if (t.learned > t.own) adjustments.push({ key: t.key, points: round1(t.learned - t.own), source: 'technique' });
+    if (t.now < t.learned) adjustments.push({ key: t.key, points: round1(t.now - t.learned), source: 'familiarity' });
+    tech[t.key] = t.now - t.own;
+  }
   const ratings = {} as Ratings;
-  for (const k of RATING_KEYS) ratings[k] = clampRating(p.ratings[k] + clamp(total[k] ?? 0, -cfg.body.maxAdjust - cfg.familiarity.penalty, cfg.body.maxAdjust), max);
+  for (const k of RATING_KEYS) ratings[k] = clampRating(p.ratings[k] + clamp(total[k] ?? 0, -cfg.body.maxAdjust, cfg.body.maxAdjust) + (tech[k] ?? 0), max);
   return { ratings, adjustments, familiarity };
 }
 
@@ -156,8 +185,8 @@ function notesFor(p: FitPlayer, pos: Position, adj: Adjustment[], familiarity: n
     out.push(`${what} for a ${label}: ${mine.map((a) => `${RATING_LABELS[a.key]} ${signed(a.points)}`).join(', ')}.`);
   }
   if (familiarity < 1) {
-    const loss = cfg.familiarity.penalty * (1 - familiarity);
-    out.push(`New at ${pos} (${Math.round(familiarity * 100)}% familiar)${Math.round(loss) > 0 ? `: ${cfg.learnable[pos].map((k) => RATING_LABELS[k]).join(', ')} ${signed(-loss)} until he learns it` : ''}.`);
+    const lag = adj.filter((a) => a.source === 'familiarity' && Math.round(a.points) !== 0);
+    out.push(`New at ${pos} (${Math.round(familiarity * 100)}% familiar)${lag.length ? `: ${lag.map((a) => `${RATING_LABELS[a.key]} ${signed(a.points)}`).join(', ')} until he learns it` : ''}.`);
   }
   return out;
 }
@@ -199,6 +228,31 @@ export function fitAt(p: FitPlayer, pos: Position, opts: FitOptions = {}): Fit {
     position: pos, natural: p.position === pos, familiarity, overall, ratings,
     engine: toEngineRatings(pos, ratings, opts.map), adjustments, components, notes: notesFor(p, pos, adjustments, familiarity, cfg), why,
   };
+}
+
+/** A technique rating still to learn at a position: where it is now and where it ends up. */
+export interface TechniqueGap { key: RatingKey; label: string; now: number; learned: number }
+
+/** The bet of a position change: his overall there now and once learned, the snaps still to go and what he must learn. */
+export interface LearnOutlook {
+  now: number;
+  learned: number;
+  familiarity: number;
+  /** Snaps there until fully learned (0 at home or once learned). */
+  repsLeft: number;
+  /** Technique ratings that still lag, biggest gap first. */
+  gaps: TechniqueGap[];
+}
+
+export function learnOutlook(p: FitPlayer, pos: Position, opts: FitOptions = {}): LearnOutlook {
+  const cfg = opts.config ?? DEFAULT_FIT_CONFIG, reps = opts.reps?.[pos] ?? 0;
+  const now = fitAt(p, pos, opts), learned = fitAt(p, pos, { ...opts, reps: { ...opts.reps, [pos]: Math.max(reps, cfg.familiarity.repsToLearn) } });
+  const gaps = cfg.learnable[pos]
+    .map((key) => ({ key, label: RATING_LABELS[key], now: now.ratings[key], learned: learned.ratings[key] }))
+    .filter((g) => g.learned > g.now)
+    .sort((a, b) => b.learned - b.now - (a.learned - a.now) || a.key.localeCompare(b.key));
+  const repsLeft = now.familiarity >= 1 ? 0 : Math.max(0, Math.ceil(cfg.familiarity.repsToLearn - reps));
+  return { now: now.overall, learned: learned.overall, familiarity: now.familiarity, repsLeft, gaps };
 }
 
 /** Overall at every position, best first (ties: natural position, then the position order). */

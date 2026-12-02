@@ -197,8 +197,9 @@ export interface AutoFillOptions {
 
 /**
  * Best by fit: per package, slots in their listed priority take the best healthy active player not already
- * starting in that package; backups are the next best (non-starters first). Locked slots are kept and their
- * starters reserved. Deterministic: ties go to the lower player id.
+ * starting in that package; backups are the next best (non-starters first). Players who start on the other side of
+ * the ball go last (no two-way players unless nobody else is left; a move made by hand stays the user's call).
+ * Locked slots are kept and their starters reserved. Deterministic: ties go to the lower player id.
  */
 export function autoFillChart(state: FranchiseState, teamId: TeamId, chart: TeamChart, pkgs: readonly PackageId[], o: AutoFillOptions = {}, cfg: ChartConfig = DEFAULT_CHART_CONFIG): TeamChart {
   const roster = state.rosters[teamId];
@@ -210,7 +211,8 @@ export function autoFillChart(state: FranchiseState, teamId: TeamId, chart: Team
     const keep = (s: ChartSlot): boolean => isLocked(out, pkg, s) || (!!o.onlyEmpty && (pc[s]?.length ?? 0) > 0);
     const starting = new Set<PlayerId>();
     for (const s of spec.slots) if (keep(s) && pc[s]?.[0]) starting.add(pc[s]![0]!);
-    const ranked = (s: ChartSlot): PlayerId[] => [...pool].sort((a, b) => fit(b, s) - fit(a, s) || (a < b ? -1 : 1));
+    const twoWay = startersOn(out, spec.side === 'offense' ? 'defense' : spec.side === 'defense' ? 'offense' : null);
+    const ranked = (s: ChartSlot): PlayerId[] => [...pool].sort((a, b) => Number(twoWay.has(a)) - Number(twoWay.has(b)) || fit(b, s) - fit(a, s) || (a < b ? -1 : 1));
     const fills: [ChartSlot, PlayerId[]][] = [];
     for (const s of spec.slots) {
       if (keep(s)) continue;
@@ -227,6 +229,13 @@ export function autoFillChart(state: FranchiseState, teamId: TeamId, chart: Team
     }
     out = setPkg(out, pkg, pc);
   }
+  return out;
+}
+
+/** Everyone starting in a package of one side (none for `null`). */
+function startersOn(chart: TeamChart, side: 'offense' | 'defense' | null): Set<PlayerId> {
+  const out = new Set<PlayerId>();
+  if (side) for (const p of PACKAGE_IDS) if (PACKAGES[p].side === side) for (const s of PACKAGES[p].slots) { const id = chart.packages[p][s]?.[0]; if (id) out.add(id); }
   return out;
 }
 

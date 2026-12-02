@@ -4,9 +4,12 @@
  * The model, in three steps (fit.ts):
  *   1. Body: his height and weight against the position's ideal (`body`). Inside the tolerance band nothing changes;
  *      past it each inch or 10 lb moves named ratings (a 6'7" back loses agility; a heavy back gains strength).
- *   2. Familiarity: how well he knows the position (0–1). His natural position is 1; elsewhere he starts at
- *      `familiarity.start[from][to]` and learns with reps (`familiarity.repsToLearn`). The position's technique
- *      ratings (`learnable`) lose `familiarity.penalty × (1 − familiarity)` points.
+ *   2. Technique: at a new position his physical tools carry over as they are; only its technique ratings
+ *      (`learnable`) are new to him. Once learned, each sits at the position's average starter plus a share of his
+ *      technique edge at his own position (`familiarity.carry`), or at his own rating if that is higher. Until then
+ *      it lags by `penaltyOf(key) × (1 − familiarity)` (never below his own rating). Familiarity (0–1) is 1 at his
+ *      natural position; elsewhere it starts at `familiarity.start[from][to]` (close positions start higher) and
+ *      grows with snaps there (`familiarity.repsToLearn`).
  *   3. Overall at the position: the weighted mean (`weights`) of his effective ratings and of a few named composites
  *      (`composites`: trucking, vision, pass pro …), each a weighted mean of effective ratings, put on the position's
  *      scale (`overall`): a league-average starter there is 75, each weighted point above him one more.
@@ -50,10 +53,19 @@ export interface FamiliarityConfig {
   start: Partial<Record<Position, Partial<Record<Position, number>>>>;
   /** Familiarity with an unrelated position (0). */
   defaultStart: number;
-  /** Snaps at a position to learn it fully (600, about half a starter's season). Learning is fastest early. */
+  /** Snaps at a position to learn it fully (600, about a starting back's season). Learning is fastest early. */
   repsToLearn: number;
-  /** Points every learnable rating loses at familiarity 0 (12); scaled by `1 − familiarity`. */
+  /** Points a technique rating lags what he'd learn to, at familiarity 0 (24); scaled by `1 − familiarity`. */
   penalty: number;
+  /** Per-rating lag where it differs from `penalty`: the skills that take longest (vision, ball security, routes). */
+  penaltyBy: Partial<Record<RatingKey, number>>;
+  /** Share of his technique edge at his own position (mean of its technique ratings minus its average starter's)
+   *  that he takes to a new position's technique once learned (0.5): a polished DE learns RB technique better. */
+  carry: number;
+  /** Largest carried edge, either way (8). */
+  maxCarry: number;
+  /** Technique that is talent, not teachable: a newcomer keeps his own rating (throwing, kicking accuracy). */
+  noTransfer: readonly RatingKey[];
 }
 
 /** A named mix of ratings shown as one number (e.g. trucking = strength, acceleration, ball security). */
@@ -188,21 +200,33 @@ function startTable(): FamiliarityConfig['start'] {
   return out;
 }
 
-export const DEFAULT_FAMILIARITY: FamiliarityConfig = { start: startTable(), defaultStart: 0, repsToLearn: 600, penalty: 12 };
+export const DEFAULT_FAMILIARITY: FamiliarityConfig = {
+  start: startTable(),
+  defaultStart: 0,
+  repsToLearn: 600,
+  penalty: 24,
+  penaltyBy: {
+    elusiveness: 30, ballSecurity: 30, routeRunning: 30, coverage: 28, awareness: 24,
+    passRush: 22, blockShedding: 22, passBlock: 20, runBlock: 20, hands: 20, tackling: 18,
+  },
+  carry: 0.5,
+  maxCarry: 8,
+  noTransfer: ['throwAccuracy', 'kickAccuracy'],
+};
 
 /** Technique per position: what a newcomer has to learn there. Physical ratings (speed, strength …) never are. */
 export const DEFAULT_LEARNABLE: Record<Position, readonly RatingKey[]> = {
   QB: ['throwAccuracy', 'awareness', 'ballSecurity'],
-  RB: ['elusiveness', 'ballSecurity', 'passBlock', 'awareness'],
+  RB: ['elusiveness', 'ballSecurity', 'awareness', 'hands', 'passBlock'],
   WR: ['routeRunning', 'hands', 'awareness'],
   TE: ['routeRunning', 'runBlock', 'passBlock', 'hands'],
   OT: ['passBlock', 'runBlock', 'awareness'],
   OG: ['runBlock', 'passBlock', 'awareness'],
   C: ['runBlock', 'passBlock', 'awareness'],
-  DE: ['passRush', 'blockShedding'],
-  DT: ['blockShedding', 'passRush'],
+  DE: ['passRush', 'blockShedding', 'tackling'],
+  DT: ['blockShedding', 'passRush', 'tackling'],
   LB: ['tackling', 'coverage', 'awareness', 'blockShedding'],
-  CB: ['coverage', 'awareness'],
+  CB: ['coverage', 'awareness', 'tackling'],
   S: ['coverage', 'tackling', 'awareness'],
   K: ['kickAccuracy'],
   P: ['kickAccuracy'],

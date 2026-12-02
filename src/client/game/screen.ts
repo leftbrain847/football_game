@@ -146,7 +146,11 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
 /** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
-export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups } = {}): () => void {
+export function runGame(
+  home: TeamSpec, away: TeamSpec, onExit: () => void,
+  /** `onFinal`: each game that reaches the final whistle (franchise reps). */
+  opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number]) => void } = {},
+): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
   const T = K.touch;
@@ -173,6 +177,8 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
   let stage: Stage = { kind: 'call' };
+  // Whether this game's final whistle has been reported (`onFinal` fires once per game).
+  let credited = false;
   // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
   const lineups: Lineups = opts.lineups ?? null;
   let np: NextPlay = nextPlay(game, base, null, lineups);
@@ -328,7 +334,11 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
       newSnap();
       theirSnapAt = null;
       showDefensePicker();
-    } else if (s.kind === 'final') showFinal();
+    } else if (s.kind === 'final') {
+      if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]]);
+      credited = true;
+      showFinal();
+    }
     refreshScore();
   }
 
@@ -547,6 +557,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
             text: 'Play again',
             onClick: () => {
               game = newGame(randomSeed(), base);
+              credited = false;
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });
             },

@@ -4,8 +4,8 @@
  * the AI never proposes trades itself.
  */
 import {
-  assetKey, cutsFor, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, overall, pickAsset, picksOwnedBy, playerAsset, playerValueTo,
-  POSITIONS, tradeContext, type Asset, type FranchiseState, type TradeSides,
+  assetKey, cutsFor, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, gapsLine, moveOutlook, outlookLine, overall, pickAsset,
+  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, tradeContext, type MoveOutlook, type Asset, type FranchiseState, type TradeSides,
 } from '../../franchise';
 import { teamName } from '../../teams';
 import { add, chip, openSheet } from '../explore/dom';
@@ -18,6 +18,9 @@ export interface TradeSheetOptions {
   /** The franchise after an accepted trade. */
   onAccept: (next: FranchiseState) => void;
 }
+
+/** Sheet settings: other positions shown under "If you move him" (2). */
+export const TRADE_SHEET = { moves: 2 };
 
 const ROLE: Record<string, string> = { starter: 'a starter', backup: 'a backup', depth: 'buried on the depth chart' };
 const DECISION: Record<string, string> = { accept: 'They accept', counter: 'Close: they want a bit more', decline: 'They decline' };
@@ -82,8 +85,14 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     o.onAccept(executeTrade(state, sides(), cfg, { [me]: release }));
   });
 
+  // The move you might be trading him for: his best other positions once learned, and what the bet costs.
+  const moves = POSITIONS.filter((x) => x !== p.position).map((pos) => moveOutlook(p, pos, repsOf(state, p.id))!)
+    .sort((a, b) => b.learned - a.learned || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position)).slice(0, TRADE_SHEET.moves);
+  const moveRow = (o: MoveOutlook): HTMLElement => el('li', { text: `${o.position}: ${outlookLine(o)}${o.gaps.length ? `; ${gapsLine(o)}` : ''}` });
+
   add(s.body,
     el('p', { className: 'muted', text: `${p.position} · ${teamName(them)} · OVR ${overall(p)}. To them he is ${ROLE[worth.role] ?? worth.role}.` }),
+    el('section', { className: 'tr-moves' }, [el('b', { text: 'If you move him' }), el('ul', {}, moves.map(moveRow))]),
     verdict,
     room,
     el('div', { className: 'tr-row' }, [accept]),

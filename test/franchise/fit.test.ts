@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RATINGS, RATING_KEYS } from '../../engine/src';
 import {
-  addReps, baselineOf, baselineRatings, bestPositions, bodyAdjustments, COMPOSITES, DEFAULT_FIT_CONFIG, familiarityAt, fitAt,
+  addReps, baselineOf, baselineRatings, bestPositions, bodyAdjustments, COMPOSITES, DEFAULT_FIT_CONFIG, familiarityAt, fitAt, learnOutlook,
   POSITION_SPECS, POSITIONS, rankAt, skillGrowth, toEngineRatings, type FitConfig, type FitPlayer, type Position,
 } from '../../src/franchise';
 
@@ -74,7 +74,7 @@ describe('archetypes', () => {
 
   it('a guard can play center far better than a quarterback can play tackle', () => {
     expect(fitAt(mk('OG'), 'C').overall).toBeGreaterThan(65);
-    expect(fitAt(mk('QB'), 'OT').overall).toBeLessThan(30);
+    expect(fitAt(mk('QB'), 'OT').overall).toBeLessThan(fitAt(mk('OG'), 'C').overall - 25);
   });
 
   it('kickers kick: a big leg wins at K regardless of body', () => {
@@ -119,6 +119,60 @@ describe('familiarity and growth', () => {
   });
 });
 
+describe('position changes: tools carry over, technique lags', () => {
+  // A buried, fast, strong 6'5" 262 lb end: the "move him to RB" bet.
+  const eliteDe = mk('DE', { speed: 90, acceleration: 92, agility: 82, strength: 90, passRush: 88, blockShedding: 84 }, { heightIn: 77, weightLb: 262 });
+  const te = mk('TE', { speed: 82, acceleration: 82 });
+  const cases: [string, FitPlayer, Position, { now: [number, number]; learned: [number, number] }][] = [
+    ['elite-athlete DE → RB', eliteDe, 'RB', { now: [58, 68], learned: [72, 80] }],
+    ['TE → RB (a fullback type)', te, 'RB', { now: [60, 70], learned: [65, 73] }],
+    ['WR → CB', mk('WR'), 'CB', { now: [60, 70], learned: [70, 78] }],
+    ['OT → DT', mk('OT'), 'DT', { now: [55, 66], learned: [68, 76] }],
+  ];
+  for (const [name, p, pos, want] of cases) {
+    it(`${name}: playable now, clearly better once learned, never past his own position`, () => {
+      const o = learnOutlook(p, pos);
+      expect(o.now).toBeGreaterThanOrEqual(want.now[0]);
+      expect(o.now).toBeLessThanOrEqual(want.now[1]);
+      expect(o.learned).toBeGreaterThanOrEqual(want.learned[0]);
+      expect(o.learned).toBeLessThanOrEqual(want.learned[1]);
+      expect(o.learned).toBeGreaterThan(o.now);
+      expect(o.learned).toBeLessThanOrEqual(fitAt(p, p.position).overall);
+      expect(bestPositions(p)[0]!.position).toBe(p.position);
+      for (const g of o.gaps) expect(DEFAULT_FIT_CONFIG.learnable[pos]).toContain(g.key);
+    });
+  }
+
+  it('the elite athlete starts 10–20 under his ceiling; a nearby position (TE → RB) costs less than a far one', () => {
+    const de = learnOutlook(eliteDe, 'RB'), t = learnOutlook(te, 'RB');
+    expect(de.learned - de.now).toBeGreaterThanOrEqual(10);
+    expect(de.learned - de.now).toBeLessThanOrEqual(20);
+    expect(t.learned - t.now).toBeLessThan(de.learned - de.now);
+    expect(de.gaps.map((g) => g.key)).toEqual(expect.arrayContaining(['elusiveness', 'ballSecurity']));
+    expect(de.repsLeft).toBe(DEFAULT_FIT_CONFIG.familiarity.repsToLearn);
+  });
+
+  it('physical tools carry over unchanged; technique never drops below his own rating', () => {
+    const f = fitAt(eliteDe, 'RB'), noBody = { ...eliteDe, heightIn: 70, weightLb: 214 };
+    expect(fitAt(noBody, 'RB').ratings.speed).toBe(eliteDe.ratings.speed);
+    const wr = mk('WR');
+    expect(fitAt(wr, 'RB').ratings.elusiveness).toBeGreaterThanOrEqual(wr.ratings.elusiveness);
+    expect(f.notes.join(' ')).toMatch(/New at RB \(0% familiar\): elusiveness -30, ball security -30/);
+  });
+
+  it('a polished player carries some of his technique edge; reps close the gap; learned at home is a no-op', () => {
+    const raw = mk('DE', { passRush: 60, blockShedding: 55, tackling: 55 }), polished = mk('DE', { passRush: 95, blockShedding: 90, tackling: 88 });
+    expect(learnOutlook(polished, 'LB').learned).toBeGreaterThan(learnOutlook(raw, 'LB').learned);
+    const half = learnOutlook(eliteDe, 'RB', { reps: { RB: 300 } });
+    expect(half.now).toBeGreaterThan(learnOutlook(eliteDe, 'RB').now);
+    expect(half.repsLeft).toBe(300);
+    expect(learnOutlook(eliteDe, 'DE')).toMatchObject({ repsLeft: 0, gaps: [] });
+    // Throwing is talent: an end never learns to throw like a quarterback.
+    expect(learnOutlook(eliteDe, 'QB').gaps.map((g) => g.key)).not.toContain('throwAccuracy');
+    expect(fitAt(eliteDe, 'QB', { reps: { QB: 10_000 } }).ratings.throwAccuracy).toBe(eliteDe.ratings.throwAccuracy);
+  });
+});
+
 describe('explanations, ranking, determinism', () => {
   it('component impacts add up to the overall above an average starter', () => {
     const f = fitAt(mk('CB', { coverage: 90, speed: 95 }), 'CB');
@@ -147,7 +201,7 @@ describe('explanations, ranking, determinism', () => {
   it('is driven by config: weights and penalties change the answer', () => {
     const speedOnly: FitConfig = { ...DEFAULT_FIT_CONFIG, weights: { ...DEFAULT_FIT_CONFIG.weights, RB: { speed: 1 } } };
     expect(fitAt(mk('RB', { speed: 96 }), 'RB', { config: speedOnly }).overall).toBe(85);
-    const noPenalty: FitConfig = { ...DEFAULT_FIT_CONFIG, familiarity: { ...DEFAULT_FIT_CONFIG.familiarity, penalty: 0 } };
+    const noPenalty: FitConfig = { ...DEFAULT_FIT_CONFIG, familiarity: { ...DEFAULT_FIT_CONFIG.familiarity, penalty: 0, penaltyBy: {} } };
     expect(fitAt(mk('WR'), 'RB', { config: noPenalty }).overall).toBeGreaterThan(fitAt(mk('WR'), 'RB').overall);
   });
 });

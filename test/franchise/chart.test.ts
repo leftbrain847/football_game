@@ -86,6 +86,13 @@ describe('a team chart', () => {
     const unlocked = autoFill(toggleLock(s, T, 'off_base', 'RB'), T);
     expect(starter(unlocked, 'off_base', 'RB')).not.toBe(dt);
   });
+
+  it('auto-fill plays nobody both ways: an offensive starter is never picked for defense while others are left', () => {
+    const filled = autoFill(F, T), on = (side: string): Set<string> =>
+      new Set(PACKAGE_IDS.filter((p) => PACKAGES[p].side === side).flatMap((p) => PACKAGES[p].slots.map((sl) => starter(filled, p, sl))));
+    const off = on('offense');
+    for (const id of on('defense')) expect(off.has(id)).toBe(false);
+  });
 });
 
 describe('ratings and deltas', () => {

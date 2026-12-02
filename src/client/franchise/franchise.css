@@ -26,3 +26,6 @@
 .tr-chips { flex-wrap: wrap; }
 .tr-room { display: grid; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 .tr-cut { min-height: 40px; max-width: 100%; }
+.tr-moves { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.tr-moves b { color: var(--fg); }
+.tr-moves ul { margin: 4px 0 0; padding-left: 18px; }

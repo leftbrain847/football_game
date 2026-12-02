@@ -4,7 +4,7 @@
  * locks, package tabs and a side-by-side compare. Logic is in src/franchise/chart (pure); this file only draws.
  */
 import {
-  autoFill, candidatesFor, isRoleSlot, chartIssues, compareAt, CHART_SLOTS, isLocked, PACKAGE_IDS, PACKAGES, packageRating, placePlayer, previewMove,
+  autoFill, candidatesFor, gapsLine, isRoleSlot, moveOutlook, outlookLine, repsOf, chartIssues, compareAt, CHART_SLOTS, isLocked, PACKAGE_IDS, PACKAGES, packageRating, placePlayer, previewMove,
   removeFromSlot, slotFit, swapStarters, teamChart, toggleLock, unitRatings, DEFAULT_CHART_CONFIG,
   type CandidateFilter, type ChartSlot, type FranchiseState, type PackageId, type TeamId, type UnitId,
 } from '../../franchise';
@@ -205,6 +205,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
           el('span', { className: 'dc-cn' }, kids([el('span', { text: `#${r.jersey} ${r.name}` }), tag, where ? el('em', { text: where }) : null])),
           el('span', { className: 'dc-cd' }, kids([badge(pv?.pkg), pv?.unit ? el('span', { className: 'dc-du', text: UNIT_LABEL(pv.unit.id) }) : null, pv?.unit ? badge(pv.unit.delta) : null])),
           el('span', { className: 'dc-why', text: r.why }),
+          learnLine(r.id, slot),
         ])),
         el('div', { className: 'dc-cact' }, kids([
           r.depth < 0 ? el('button', { className: 'dc-sm', text: '+', onClick: () => commit(placePlayer(state, teamId, pkg, slot, r.id, list.length)) }) : null,
@@ -228,6 +229,14 @@ export function openDepthChart(o: DepthScreenOptions): void {
       ...cands,
       rows.length > shown ? el('button', { className: 'dc-more', text: `More (${rows.length - shown})`, onClick: () => { shown += C.pageSize; draw(); } }) : null,
     ]));
+  }
+
+  /** The bet of playing him here: now → learned, about how many games, and the technique still to learn. */
+  function learnLine(id: string, slot: ChartSlot): HTMLElement | null {
+    const p = state.players[id];
+    const o = p && !isRoleSlot(slot) ? moveOutlook(p, CHART_SLOTS[slot].position, repsOf(state, id)) : null;
+    if (!o || o.repsLeft <= 0) return null;
+    return el('span', { className: 'dc-learn' }, [el('b', { text: outlookLine(o) }), el('span', { text: gapsLine(o) })]);
   }
 
   function cardLink(id: string, slot: ChartSlot): HTMLElement {
