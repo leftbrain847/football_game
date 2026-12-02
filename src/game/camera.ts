@@ -9,7 +9,7 @@
  */
 import { FOOTBALL_CAMERA, playFraming, type PlayForFraming } from '3d_engine/kits/football/camera.js';
 import type { RenderView, Team, Vec } from '../../engine/src';
-import type { CameraConfig } from './config';
+import type { CameraConfig, RigOverrides } from './config';
 import { attackSign, toWorld, type FieldSize } from './frame';
 
 export const SHOT_KINDS = ['formation', 'routes', 'ball', 'carrier', 'dead'] as const;
@@ -74,7 +74,17 @@ export function framingPlay(i: FramingInput, cfg: CameraConfig): PlayForFraming 
 }
 
 /** Everything the rig's `update` needs this frame: the rule's focus, points to keep and zoom, plus the way the play goes. */
-export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number): { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: 1 | -1; aspect: number } {
+export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number): { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: 1 | -1; aspect: number; ahead: number } {
   const f = playFraming(framingPlay(i, cfg), { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
-  return { ...f, dir: attackSign(i.offense), aspect };
+  return { ...f, dir: attackSign(i.offense), aspect, ahead: cfg.aheadM[shotKind(i.view)] };
+}
+
+/** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */
+export function rigConfig<T extends Record<string, unknown>>(base: T, over: RigOverrides): T {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    const b = base[k];
+    out[k] = b && typeof b === 'object' ? { ...(b as Record<string, unknown>), ...v } : { ...v };
+  }
+  return out as T;
 }
