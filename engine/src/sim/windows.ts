@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from '../config/game';
-import { distance, type Vec } from '../math/vec';
+import { clamp, distance, type Vec } from '../math/vec';
 import { trajectory } from './advanceDisk';
 import { ballBreakFor } from './defenseRoles';
 import { diskParams } from './diskParams';
@@ -22,14 +22,36 @@ export function defenderReach(d: Stone, seconds: number, config: ResolvedConfig,
 }
 
 /**
+ * How close defender `d` can get to `p` in `seconds` once he breaks on the
+ * ball: he carries on the way he's running until he sees it (his ball
+ * reaction), then runs at it, starting from the speed he already has toward
+ * it and accelerating to top speed. Beyond his break range he doesn't chase it.
+ */
+export function breakMargin(d: Stone, p: Vec, seconds: number, config: ResolvedConfig, losY: number): number {
+  const br = ballBreakFor(d, { losY }, config);
+  const react = Math.min(seconds, br.reactMs / 1000);
+  const start = { x: d.pos.x + d.vel.x * react, y: d.pos.y + d.vel.y * react };
+  const gap = distance(start, p);
+  const t = seconds - react;
+  if (t <= 0 || gap === 0 || distance(d.pos, p) > br.rangeYds) return gap;
+  const prm = diskParams(config, d);
+  const top = prm.maxSpeed * config.defense.speedMultiplier;
+  const u = clamp((d.vel.x * (p.x - start.x) + d.vel.y * (p.y - start.y)) / gap, 0, top);
+  const t1 = (top - u) / prm.accel;
+  const run = t <= t1 ? u * t + 0.5 * prm.accel * t * t : u * t1 + 0.5 * prm.accel * t1 * t1 + top * (t - t1);
+  return gap - run;
+}
+
+/**
  * How close defender `d` can be to `p` in `seconds` (release included): the
- * smaller of running straight at it once the ball is out (distance − reach) and, with `qb.readsDefenderMotion`, where
- * he'll be if he keeps running the way he is (a man running with a receiver
- * stays with him).
+ * smaller of breaking on the ball once it's out (`breakMargin`, or the
+ * standing-start `defenderReach` with `qb.readsBreakMomentum` off) and, with
+ * `qb.readsDefenderMotion`, where he'll be if he keeps running the way he is.
  */
 export function threatMargin(d: Stone, p: Vec, seconds: number, config: ResolvedConfig, losY: number): number {
   // He breaks on the ball once it's out of the passer's hand.
-  const straight = distance(d.pos, p) - defenderReach(d, Math.max(0, seconds - config.qb.releaseMs / 1000), config, losY);
+  const out = Math.max(0, seconds - config.qb.releaseMs / 1000);
+  const straight = config.qb.readsBreakMomentum ? Math.min(distance(d.pos, p), breakMargin(d, p, out, config, losY)) : distance(d.pos, p) - defenderReach(d, out, config, losY);
   if (!config.qb.readsDefenderMotion) return straight;
   const carried = distance({ x: d.pos.x + d.vel.x * seconds, y: d.pos.y + d.vel.y * seconds }, p);
   return Math.min(straight, carried);

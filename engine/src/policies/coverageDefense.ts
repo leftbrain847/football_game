@@ -145,7 +145,9 @@ const inside = (x: number, yds: number, state: PlayState): number => x + (x < st
 
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
-  if (state.yac) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
+  // A run: the secondary plays pass until it reads run (`run.secondaryReadMs`).
+  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && !config.run.front.includes(d.role as never);
+  if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const b = config.defense.ballBreak;
   // A deep zone (whoever plays it) reads the throw like a deep defender.

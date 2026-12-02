@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { PlaySetup } from '../sim/createPlay';
 import { goalLineY, spotBetweenHashes, ballX } from '../sim/field';
 import type { PlayState } from '../sim/state';
+import type { KickResult } from './specialTeams';
 
 /** The two teams, by index. */
 export type Team = 0 | 1;
@@ -31,8 +32,10 @@ export interface SeriesState {
   drive: DriveState;
   /** Plays run in the whole game. */
   plays: number;
-  /** What the last play did (`null` before the first). */
+  /** What the last scrimmage play did (`null` before the first). */
   last: { outcome: SeriesOutcome; yards: number } | null;
+  /** The last kick or conversion try (`series/specialTeams.ts`), if any. */
+  lastKick?: KickResult;
 }
 
 /** A fresh drive for `offense`, first and ten (or goal) at `yardsToGoal`. */

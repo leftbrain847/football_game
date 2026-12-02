@@ -41,6 +41,10 @@ export interface Ratings {
   ballSecurity: number;
   /** Making a tackler miss. */
   elusiveness: number;
+  /** Kicker / punter: distance (field-goal range, punt length). */
+  kickPower: number;
+  /** Kicker / punter: hitting it true (field-goal and extra-point make chance). */
+  kickAccuracy: number;
 }
 
 export type RatingKey = keyof Ratings;
@@ -63,6 +67,8 @@ export const RATING_KEYS: readonly RatingKey[] = [
   'throwAccuracy',
   'ballSecurity',
   'elusiveness',
+  'kickPower',
+  'kickAccuracy',
 ];
 
 /**

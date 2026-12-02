@@ -27,6 +27,9 @@ export interface ThrowOption {
   value: number;
 }
 
+/** The room the QB wants around a catch point, on top of each defender's reach: `qb.window`, growing with the ball's time in the air. */
+export const windowPad = (flightS: number, config: ResolvedConfig): number => config.qb.window.padYds + config.qb.window.padYdsPerS * flightS;
+
 /** Error is uniform in a disc, so P(within catch radius) = (catchRadius / errorRadius)², capped at 1. */
 export function onTargetChance(throwYds: number, catchRadiusYds: number, config: ResolvedConfig, touch = 1): number {
   const err = throwErrorRadius(throwYds, config.qb.accuracy, touch);
@@ -59,7 +62,7 @@ function catchOdds(r: Stone, target: Vec, flightS: number, missYds: number, defe
   ];
   for (const d of defenders) {
     const p = diskParams(config, d);
-    const dist = Math.max(0, threatMargin(d, target, flightS, config, losY));
+    const dist = Math.max(0, threatMargin(d, target, flightS, config, losY) - windowPad(flightS, config));
     if (dist <= p.catchRadiusYds) {
       contestants.push({ id: d.id, side: 'defense', dist, closingSpeed: 0, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds });
     }
@@ -84,13 +87,15 @@ function epaOfIncompletion(state: PlayState, config: ResolvedConfig): number {
  * waypoint), and a route that keeps going stops being one once he's
  * `reads.windowYds` past that break (the QB has moved on in his progression). Players with no route (blocking, settled) are never reads.
  */
-export function inReadWindow(r: Stone, future: Trajectory, config: ResolvedConfig): boolean {
+export function inReadWindow(r: Stone, future: Trajectory, config: ResolvedConfig, losY = Number.NEGATIVE_INFINITY): boolean {
   const q = config.qb.reads;
   if (!q.enabled) return true;
   const path = r.path;
   if (!path || path.kind !== 'route') return false;
   const n = path.waypoints.length;
   if (n === 0) return true;
+  // A straight vertical has no break to time: it's a read once he's deep enough.
+  if (n === 1 && path.end === 'continue') return r.pos.y - losY >= q.verticalOpenYds && r.pos.y - losY <= q.verticalOpenYds + q.windowYds;
   if (path.index === 0) return (future.at(Math.ceil(q.anticipationMs / config.sim.tickMs)).path?.index ?? 0) > 0;
   const first = path.waypoints[0];
   if (path.end === 'continue' && first) return distance(r.pos, first) <= q.windowYds;
@@ -114,7 +119,7 @@ export function throwOptions(state: PlayState, config: ResolvedConfig): ThrowOpt
       const flightS = (ticks * config.sim.tickMs) / 1000;
       // Separation is capped at the field's width; a defender further off than that doesn't count as nearest.
       const threat = nearestThreat(target, flightS, defenders, config, state.losY);
-      const separation = Math.min(threat.marginYds, config.sport.field.widthYds);
+      const separation = Math.min(threat.marginYds - windowPad(flightS, config), config.sport.field.widthYds);
       const nearest = threat.marginYds < config.sport.field.widthYds ? threat.defender : null;
       let closing = 0;
       let leverage = 0;
@@ -146,7 +151,7 @@ export function throwOptions(state: PlayState, config: ResolvedConfig): ThrowOpt
         mean -
         config.qb.riskAversion * spread +
         config.qb.opennessValue * Math.max(-config.qb.opennessCap, Math.min(openness, config.qb.opennessCap));
-      return { receiverId: r.id, target, flightMs: ticks * config.sim.tickMs, openness, epa, pIntercept, pOnTarget, pCatch, inRead: inReadWindow(r, future, config), value };
+      return { receiverId: r.id, target, flightMs: ticks * config.sim.tickMs, openness, epa, pIntercept, pOnTarget, pCatch, inRead: inReadWindow(r, future, config, state.losY), value };
     });
 }
 
@@ -156,20 +161,85 @@ export function requiredValue(elapsedMs: number, config: ResolvedConfig): number
   return config.qb.throwThreshold + config.qb.throwMargin + config.qb.patience * left;
 }
 
-/** Throws to the best option once it clears the threshold, or to the best available when forced or under pressure. */
+/** Where the QB is in his progression after this look: the read he's on and since when (see `qb.reads.progression`). */
+export interface ReadPosition {
+  read: number;
+  readSinceMs: number | null;
+}
+
+/**
+ * Walk the progression: the receiver he's on, and whether to move on. His
+ * clock on a read starts once its window opens (or when he gets to it, if it
+ * never does); after `dwellMs` open (or `maxWaitMs` waiting) he moves to the
+ * next. Returns the option he may throw now (`null` = none yet) and his new position.
+ */
+export function progressionLook(state: PlayState, options: ThrowOption[], elapsedMs: number, config: ResolvedConfig): { option: ThrowOption | null; all: boolean; pos: ReadPosition } {
+  const prog = state.qb.progression;
+  const P = config.qb.reads.progression;
+  let read = state.qb.read;
+  let since = state.qb.readSinceMs;
+  // Each look moves on at most as far as time allows: several reads can go by in one look only if their time is up.
+  for (let guard = 0; guard <= prog.length; guard++) {
+    if (read >= prog.length) return { option: null, all: true, pos: { read, readSinceMs: since } };
+    const o = options.find((x) => x.receiverId === prog[read]) ?? null;
+    const open = !!o && o.inRead;
+    if (since === null) since = elapsedMs;
+    const waited = elapsedMs - since;
+    if (open && waited < P.dwellMs) return { option: o, all: false, pos: { read, readSinceMs: since } };
+    if (!open && waited < P.maxWaitMs) {
+      // Not open yet: wait for it (his clock restarts when it opens).
+      return { option: null, all: false, pos: { read, readSinceMs: since } };
+    }
+    read++;
+    since = elapsedMs;
+  }
+  return { option: null, all: true, pos: { read, readSinceMs: since } };
+}
+
+/** The passer is in the tackle box (`qb.pressure.tackleBoxYds`), where he tries to buy time before throwing it away. */
+export function inPocket(state: PlayState, config: ResolvedConfig): boolean {
+  const box = config.qb.pressure.tackleBoxYds;
+  const qb = passerOf(state);
+  return box !== null && !!qb && Math.abs(qb.pos.x - state.spotX) <= box;
+}
+
+/** A read he'll throw on rhythm: unlikely picked, and either likely caught and worth it or a shot worth taking (`qb.reads.progression`). */
+export function isOpenRead(o: ThrowOption, config: ResolvedConfig): boolean {
+  const p = config.qb.reads.progression;
+  if (o.pIntercept > p.maxIntercept) return false;
+  return (o.pCatch >= p.minCatch && o.value >= p.minValue) || (o.pCatch >= p.shotMinCatch && o.value >= p.shotValue);
+}
+
+/**
+ * Throws to the best option once it clears the threshold, or to the best
+ * available when forced or under pressure. With a progression he only throws
+ * to the read he's on (past the last read, to anyone).
+ */
 export const heuristicQb: QbPolicy = {
   evaluate(state, config, ctx) {
     const all = throwOptions(state, config);
     const scores = Object.fromEntries(all.map((o) => [o.receiverId, o.value]));
-    // He throws to his reads; forced or under pressure, to anyone.
-    const options = ctx.forced || ctx.pressured ? all : all.filter((o) => o.inRead);
+    const urgent = ctx.forced || ctx.pressured;
+    const progressing = state.qb.progression.length > 0 && config.qb.reads.enabled && config.qb.reads.progression.enabled;
+    let options: ThrowOption[];
+    let position: ReadPosition | undefined;
+    if (urgent) options = all;
+    else if (progressing) {
+      const look = progressionLook(state, all, ctx.elapsedMs, config);
+      position = look.pos;
+      // Past his last read: a route still in its window, or anyone underneath (he won't heave it to a man he's stopped reading).
+      options = look.all ? all.filter((o) => o.inRead || o.target.y - state.losY <= config.qb.reads.progression.lateMaxAirYds) : look.option ? [look.option] : [];
+    } else options = all.filter((o) => o.inRead);
     const best = options.reduce<ThrowOption | null>((b, o) => (!b || o.value > b.value ? o : b), null);
     let decision: QbDecision = { type: 'hold' };
     if (!best) decision = ctx.forced ? { type: 'throwaway' } : { type: 'hold' };
-    else if (ctx.pressured && !ctx.forced && best.value < config.qb.pressure.throwAwayBelow) decision = { type: 'throwaway' };
-    else if (ctx.forced || ctx.pressured || best.value > requiredValue(ctx.elapsedMs, config)) {
+    else if (ctx.pressured && !ctx.forced && (best.value < config.qb.pressure.throwAwayBelow || best.pCatch < config.qb.pressure.minCatch)) {
+      // Nobody worth it: out of the pocket he throws it away; in it he first tries to buy time (`pressure.holdMs`), and may take the sack.
+      decision = inPocket(state, config) && (ctx.pressuredMs ?? 0) < config.qb.pressure.holdMs ? { type: 'hold' } : { type: 'throwaway' };
+    }
+    else if (urgent || (position ? isOpenRead(best, config) : best.value > requiredValue(ctx.elapsedMs, config))) {
       decision = { type: 'throw', targetId: best.receiverId, target: best.target, flightMs: best.flightMs };
     }
-    return { decision, scores };
+    return position ? { decision, scores, read: position } : { decision, scores };
   },
 };

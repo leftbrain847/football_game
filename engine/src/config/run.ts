@@ -59,6 +59,8 @@ export interface RunConfig {
   /** Assigning blocks: a zone blocker looks for a man this far to his play side, a down blocker this far to his back side, in yards. */
   zoneReachYds: number;
   downReachYds: number;
+  /** Zone blocking: each lineman on the line, from the play side, gets the blocker whose play-side gap he's in (off: each blocker, from the play side, takes the nearest man to his play side). */
+  zoneByDefender: boolean;
   /** Assigning blocks: defenders deeper than this past the LOS are second level (blocked by whoever is left, nearest first), in yards. */
   secondLevelYds: number;
   /** Assigning blocks: cost per yard a defender is off the line (blockers take the line before the linebackers). */
@@ -69,6 +71,14 @@ export interface RunConfig {
   push: { baseYdsPerS: number; perPowerYdsPerS: number; maxYdsPerS: number; minYdsPerS: number };
   /** Getting off a run block: chance per second, `(base + growth · seconds) · max(minFactor, 1 + perPower · (defender − block))`. */
   shed: { basePerS: number; growthPerS2: number; perPower: number; minFactor: number; freeMs: number };
+  /**
+   * Losing the rep at the snap: when a run block starts, the defender beats
+   * it outright (he's free in the backfield) with this chance, multiplied by
+   * `max(minFactor, 1 + perPower · (defender − block))`. Seeded.
+   */
+  penetration: { chance: number; perPower: number; minFactor: number };
+  /** Defenders off the front (the secondary) play their pass coverage this long after the snap before they read run and come up, in ms. */
+  secondaryReadMs: number;
   /** The auto carrier follows the lane until he's this far past the LOS, then runs to daylight, in yards. */
   laneDepthYds: number;
   /** Reading a lane: cost per yard of the lane from the hole (backs prefer the design). */
@@ -129,8 +139,8 @@ export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
     hole: { x: 0.8, y: 1 },
     reads: [0, -3, 3],
     qbPath: [{ x: 0, y: -7, speed: 0.6 }],
-    backPath: [{ x: 0.6, y: -5.5, speed: 0.2 }, { x: 0.6, y: -6.2, speed: 0.4 }, { x: 0.8, y: 0, speed: 1 }, { x: 0.8, y: 4 }],
-    handoffAfterMs: 900,
+    backPath: [{ x: 0.6, y: -5.4, speed: 0.25 }, { x: 0.8, y: -4.5, speed: 0.7 }, { x: 0.8, y: 0, speed: 1 }, { x: 0.8, y: 4 }],
+    handoffAfterMs: 650,
     pullers: [],
   },
 ];
@@ -147,11 +157,14 @@ export const DEFAULT_RUN: RunConfig = {
   engageMarginYds: 1,
   zoneReachYds: 1.2,
   downReachYds: 1.2,
+  zoneByDefender: true,
   secondLevelYds: 2.5,
   depthCostPerYd: 0.6,
   power: { technique: 0.7, strength: 0.3 },
   push: { baseYdsPerS: 0.6, perPowerYdsPerS: 1.2, maxYdsPerS: 2.5, minYdsPerS: -1.5 },
   shed: { basePerS: 0.05, growthPerS2: 0.08, perPower: 1.5, minFactor: 0.1, freeMs: 700 },
+  penetration: { chance: 0.04, perPower: 1, minFactor: 0.2 },
+  secondaryReadMs: 800,
   laneDepthYds: 2,
   readCostPerYd: 0.4,
   recutMarginYds: 1.5,

@@ -18,6 +18,8 @@ import { DEFAULT_RUN, type RunConfig } from './run';
 import { DEFAULT_DEFENSE_CALLER, DEFAULT_OFFENSE_CALLER, DEFAULT_PLAYS, type DefenseCallerConfig, type OffenseCallerConfig, type PlaysConfig } from './plays';
 import { DEFAULT_VIEW, type ViewConfig } from './view';
 import { DEFAULT_RATINGS, type RatingsConfig } from './ratings';
+import { DEFAULT_SPECIAL_TEAMS, type SpecialTeamsConfig } from './specialTeams';
+import { DEFAULT_CLOCK, type ClockConfig } from './clock';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
 
@@ -44,6 +46,8 @@ export interface LayeredConfig {
   ratings: RatingsConfig;
   /** The person playing one defender (`sim/human.ts`). */
   defender: DefenderControlConfig;
+  specialTeams: SpecialTeamsConfig;
+  clock: ClockConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -74,6 +78,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   view: DEFAULT_VIEW,
   ratings: DEFAULT_RATINGS,
   defender: DEFAULT_DEFENDER,
+  specialTeams: DEFAULT_SPECIAL_TEAMS,
+  clock: DEFAULT_CLOCK,
   difficulty: DEFAULT_DIFFICULTY,
 };
 
