@@ -1,0 +1,211 @@
+import type { RatingKey } from './ratings';
+
+/**
+ * Ball-carrier moves: what the person can do with the ball in his hands (the back on a run, a receiver after the
+ * catch, a quarterback who kept it). Sent as `{ type: 'move', move, dir }` inputs; `sim/moves.ts` plays them.
+ */
+export const MOVE_KINDS = ['juke', 'spin', 'stiffArm', 'hurdle', 'truck', 'burst', 'protect', 'slide'] as const;
+export type MoveKind = (typeof MOVE_KINDS)[number];
+
+/**
+ * A move's timing window: the time until the nearest tackler reaches the carrier (ms) at which the move works best.
+ * Outside it the move fades out over `slackMs` either side (too early or too late does little).
+ */
+export interface MoveWindow {
+  fromMs: number;
+  toMs: number;
+  slackMs: number;
+}
+
+/** One move. Shared shape: a move that doesn't use a field leaves it at its neutral value (1 for factors, 0 otherwise). */
+export interface MoveSpec {
+  /** How long the move lasts, in ms. */
+  durationMs: number;
+  /** No other move until this long after it starts, in ms. */
+  cooldownMs: number;
+  /** Stamina it costs (stamina runs 0–1). A carrier with less than this left gets that share of the move's effect. */
+  cost: number;
+  /** The momentum cost: his speed is multiplied by this when the move starts. */
+  speedKeep: number;
+  /** His top speed is multiplied by this while the move lasts. */
+  speedScale: number;
+  /** His turn rate is multiplied by this while the move lasts. */
+  turnScale: number;
+  /** Juke: the sideways step, as a heading this many yards across for every yard on (0 = none). */
+  sideStep: number;
+  /** Works against the nearest tackler in this window; `null` = needs no tackler (burst, protect, slide). */
+  window: MoveWindow | null;
+  /** Chance it beats the tackler, for neutral players at perfect timing, head on, nobody closing… */
+  base: number;
+  /** …plus these weights times the carrier's rating deltas (−1 at 0, +1 at 100)… */
+  carrier: Partial<Record<RatingKey, number>>;
+  /** …minus these weights times the tackler's (pursuit is `awareness`: the ratings have no pursuit of their own)… */
+  tackler: Partial<Record<RatingKey, number>>;
+  /** …plus this times the cosine of the tackler's angle off the carrier's heading (+1 dead ahead, −1 from behind)… */
+  headOn: number;
+  /** …plus this per yd/s the tackler is closing (negative: a fast-closing tackler is harder to beat)… */
+  perClosingYdsPerS: number;
+  /** …kept between these, then times the timing (0–1) and stamina (0–1) shares. */
+  minChance: number;
+  maxChance: number;
+  /** Beaten: the tackler can't tackle (and is slowed, `yac.tackle.stunSlow`) for this long, in ms. */
+  beatMs: number;
+  /** Stiff-arm: a beaten tackler is shoved this far away from the carrier, in yards. */
+  shoveYds: number;
+  /** Held (the move failed): tackles on him are this many times likelier for `exposedMs`. */
+  failTackleFactor: number;
+  exposedMs: number;
+  /** While the move lasts (and while exposed after a failed one), tackles are this many times likelier. */
+  tackleFactor: number;
+  /** While the move lasts (and while exposed), the fumble chance is multiplied by this (only with `yac.fumbles.enabled`). */
+  fumbleFactor: number;
+  /** Slide: the play is over (he gives himself up) when the move ends. */
+  endsPlay: boolean;
+}
+
+export interface MovesConfig {
+  /** Off: move inputs are ignored. */
+  enabled: boolean;
+  /** Stamina: a fresh carrier has `max`; it comes back at `regenPerS` a second. */
+  stamina: { max: number; regenPerS: number };
+  /** A tackler further than this from the carrier isn't a threat a move can work on, in yards. */
+  threatYds: number;
+  moves: Record<MoveKind, MoveSpec>;
+}
+
+const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
+  speedKeep: 1,
+  speedScale: 1,
+  turnScale: 1,
+  sideStep: 0,
+  window: null,
+  base: 0,
+  carrier: {},
+  tackler: {},
+  headOn: 0,
+  perClosingYdsPerS: 0,
+  minChance: 0,
+  maxChance: 1,
+  beatMs: 0,
+  shoveYds: 0,
+  failTackleFactor: 1,
+  exposedMs: 0,
+  tackleFactor: 1,
+  fumbleFactor: 1,
+  endsPlay: false,
+};
+
+/**
+ * Defaults: a juke or a spin timed well against a neutral tackler beats him about half the time; a stiff-arm and a
+ * truck are for contact and lean on strength; the hurdle is the big gamble (a failed one leaves him in the air);
+ * burst, protect and slide need no tackler.
+ */
+export const DEFAULT_MOVES: MovesConfig = {
+  enabled: true,
+  stamina: { max: 1, regenPerS: 0.12 },
+  threatYds: 6,
+  moves: {
+    juke: {
+      ...NEUTRAL,
+      durationMs: 350,
+      cooldownMs: 700,
+      cost: 0.22,
+      speedKeep: 0.85,
+      turnScale: 3,
+      sideStep: 1.6,
+      window: { fromMs: 150, toMs: 500, slackMs: 300 },
+      base: 0.5,
+      carrier: { agility: 0.25, elusiveness: 0.2 },
+      tackler: { tackling: 0.1, awareness: 0.15 },
+      headOn: 0.15,
+      perClosingYdsPerS: -0.01,
+      minChance: 0.05,
+      maxChance: 0.9,
+      beatMs: 700,
+      failTackleFactor: 1.2,
+      exposedMs: 300,
+    },
+    spin: {
+      ...NEUTRAL,
+      durationMs: 450,
+      cooldownMs: 900,
+      cost: 0.28,
+      speedKeep: 0.75,
+      speedScale: 0.85,
+      window: { fromMs: 0, toMs: 350, slackMs: 250 },
+      base: 0.45,
+      carrier: { agility: 0.2, elusiveness: 0.2, ballSecurity: 0.05 },
+      tackler: { tackling: 0.15, awareness: 0.1 },
+      headOn: 0.1,
+      perClosingYdsPerS: -0.01,
+      minChance: 0.05,
+      maxChance: 0.85,
+      beatMs: 750,
+      failTackleFactor: 1.3,
+      exposedMs: 400,
+      fumbleFactor: 1.5,
+    },
+    stiffArm: {
+      ...NEUTRAL,
+      durationMs: 400,
+      cooldownMs: 800,
+      cost: 0.2,
+      speedKeep: 0.92,
+      speedScale: 0.95,
+      window: { fromMs: 0, toMs: 250, slackMs: 200 },
+      base: 0.45,
+      carrier: { strength: 0.3, elusiveness: 0.05 },
+      tackler: { strength: 0.2, tackling: 0.15 },
+      // Best on a man coming from the side: dead ahead he gets inside the arm.
+      headOn: -0.15,
+      minChance: 0.05,
+      maxChance: 0.85,
+      beatMs: 650,
+      shoveYds: 1.2,
+      failTackleFactor: 1.1,
+      exposedMs: 250,
+      fumbleFactor: 1.3,
+    },
+    hurdle: {
+      ...NEUTRAL,
+      durationMs: 550,
+      cooldownMs: 1200,
+      cost: 0.3,
+      speedKeep: 0.9,
+      window: { fromMs: 100, toMs: 350, slackMs: 150 },
+      base: 0.4,
+      carrier: { agility: 0.3, speed: 0.05 },
+      tackler: { tackling: 0.15, awareness: 0.1 },
+      headOn: 0.2,
+      minChance: 0.03,
+      maxChance: 0.8,
+      beatMs: 900,
+      failTackleFactor: 2,
+      exposedMs: 600,
+      fumbleFactor: 2,
+    },
+    truck: {
+      ...NEUTRAL,
+      durationMs: 350,
+      cooldownMs: 900,
+      cost: 0.3,
+      speedKeep: 0.65,
+      speedScale: 0.9,
+      window: { fromMs: 0, toMs: 200, slackMs: 200 },
+      base: 0.35,
+      carrier: { strength: 0.35, speed: 0.05 },
+      tackler: { strength: 0.25, tackling: 0.15 },
+      headOn: 0.15,
+      perClosingYdsPerS: -0.015,
+      minChance: 0.03,
+      maxChance: 0.8,
+      beatMs: 1100,
+      failTackleFactor: 1.4,
+      exposedMs: 400,
+      fumbleFactor: 1.5,
+    },
+    burst: { ...NEUTRAL, durationMs: 900, cooldownMs: 1500, cost: 0.35, speedScale: 1.25 },
+    protect: { ...NEUTRAL, durationMs: 1500, cooldownMs: 400, cost: 0.05, speedScale: 0.92, fumbleFactor: 0.2 },
+    slide: { ...NEUTRAL, durationMs: 300, cooldownMs: 0, cost: 0, speedScale: 0.3, fumbleFactor: 0, endsPlay: true },
+  },
+};
