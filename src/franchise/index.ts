@@ -16,3 +16,4 @@ export { FIRST_NAMES, LAST_NAMES, ORIGINS } from './names';
 export * from './bridge';
 export * from './save';
 export * from './chart';
+export * from './trade';
