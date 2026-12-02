@@ -147,7 +147,7 @@ describe('tackling', () => {
 
   it('tackles and broken tackles come from ratings', () => {
     expect(tackleChance(tackler, back, cfg)).toBeCloseTo(t.chancePerTick);
-    expect(tackleChance({ ...tackler, ratings: { tackling: 100 } }, back, cfg)).toBeCloseTo(t.chancePerTick + t.perTackling);
+    expect(tackleChance({ ...tackler, ratings: { tackling: 100 } }, back, cfg)).toBeCloseTo(Math.min(t.maxChance, t.chancePerTick + t.perTackling));
     expect(tackleChance(tackler, { ...back, ratings: { elusiveness: 100 } }, cfg)).toBeCloseTo(t.chancePerTick - t.perElusiveness);
     expect(tackleChance({ ...tackler, ratings: { tackling: 0, strength: 0 } }, { ...back, ratings: { elusiveness: 100, strength: 100 } }, cfg)).toBeGreaterThanOrEqual(t.minChance);
     expect(tackleChance(tackler, back, fullConfig({ yac: { tackle: { chancePerTick: 0 } } }))).toBe(t.minChance);

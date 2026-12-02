@@ -67,10 +67,14 @@ export interface YacConfig {
     maxChance: number;
     /** Forward progress: the carrier falls this far forward when he's tackled, in yards… */
     fallForwardYds: number;
+    /** …plus his upfield speed (yd/s) times this many seconds (he drives on through the contact)… */
+    momentumS: number;
     /** …plus this times (carrier strength Δ − tackler strength Δ), each −1…1… */
     fallPerStrengthYds: number;
     /** …never more than this either way, in yards. */
     maxFallYds: number;
+    /** A defender tied up in a block still gets an arm on a carrier who runs by him: his chance is multiplied by this. */
+    blockedFactor: number;
     /** A missed tackle leaves the defender unable to tackle (and slowed) this long, in ms. */
     missStunMs: number;
     /** A stunned defender's speed multiplier. */
@@ -111,20 +115,22 @@ export interface YacConfig {
 export const DEFAULT_YAC: YacConfig = {
   enabled: true,
   policy: 'heuristic',
-  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.95 },
-  block: { engageMarginYds: 0.4, durationMs: 600, cooldownMs: 700, defenderSlow: 0.5, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
+  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.9 },
+  block: { engageMarginYds: 0.4, durationMs: 400, cooldownMs: 1200, defenderSlow: 0.75, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
   tackle: {
-    marginYds: 0,
-    chancePerTick: 0.7,
+    marginYds: 0.5,
+    chancePerTick: 0.85,
     perTackling: 0.15,
     perStrength: 0.05,
     perElusiveness: 0.2,
     perCarrierStrength: 0.05,
     minChance: 0.2,
-    maxChance: 0.95,
+    maxChance: 0.97,
     fallForwardYds: 0.5,
+    momentumS: 0.2,
     fallPerStrengthYds: 0.75,
-    maxFallYds: 1.5,
+    maxFallYds: 3,
+    blockedFactor: 0.3,
     missStunMs: 350,
     stunSlow: 0.4,
   },

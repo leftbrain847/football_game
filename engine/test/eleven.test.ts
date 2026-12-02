@@ -144,14 +144,17 @@ describe('pass protection v pass rush', () => {
     expect(s.result?.reason).toBe('sack');
   });
 
-  it('the auto-QB gets rid of it under pressure, and pressure sprays the throw', () => {
+  it('the auto-QB gets rid of it under pressure (after his throwing motion), and pressure sprays the throw', () => {
     const cfg = fullConfig();
     const s = idle(snapped(cfg), 2, cfg);
     const qb = disk(s, 'o0');
     expect(pressureOn(s, cfg)).toBe(false);
     const near = { ...s, disks: s.disks.map((d) => (d.id === 'd0' ? { ...d, pos: { x: qb.pos.x + 1, y: qb.pos.y + 1 } } : d)) };
     expect(pressureOn(near, cfg)).toBe(true);
-    const thrown = step(near, [], cfg);
+    // He decides at once; the ball is out once the motion (`qb.releaseMs`) is done, unless he's sacked first.
+    const decided = step(near, [], cfg);
+    expect(decided.qb.windup !== null || decided.phase === 'resolved').toBe(true);
+    const thrown = step(decided, [], cfg, Math.ceil(cfg.qb.releaseMs / cfg.sim.tickMs) * cfg.sim.tickMs);
     expect(thrown.ball.status === 'inFlight' || thrown.phase === 'resolved').toBe(true);
     const aim = { x: qb.pos.x, y: qb.pos.y + 30 };
     const calm = scatter(qb, aim, 12345, cfg);
