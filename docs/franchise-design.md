@@ -35,6 +35,14 @@ engine = 50 + (rating − baseline[position][key]) × scale      clamped 0–100
 
 The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version: 1`). Loading always runs `migrateFranchise` (one step per version in `FRANCHISE_MIGRATIONS`, never edited once shipped; a newer save is refused) and then `validateFranchise` (shape, ranges, ids, one list per player, roster limits, depth charts reference active players who can play the slot, id counter ahead of every id). A save that fails is never used. `extra` is room for additions before a version bump.
 
+## Generation (fr-gen)
+
+`generateFranchise(seed)` (`generate.ts`, settings in `genconfig.ts` `DEFAULT_GEN`): the league from `deriveSeed(seed, 'league')`, then per team (`deriveSeed(seed, 'roster', teamId)`) a plan of 53 + 16 by position, with tiers star / starter / role / depth / practice. Ratings are the position baseline + tier offset + the player's talent + per-rating noise, with body effects (heavier: stronger, slower; taller: more reach, less agility). Sums of uniforms stand in for a normal draw, so no `Math.log`/`Math.cos`. Each team gets 3–5 stars and leans towards one unit (passing, running, front, secondary) and is thin in another, so rosters are balanced but different. Age and experience by tier; potential = overall + room to grow until his curve's peak. Names come from original lists (`names.ts`), unique in a league; schools are invented. `autoDepthChart` fills slots in `fillOrder`, one start per player per side, natural positions first.
+
+## Bridge to the engine (fr-bridge)
+
+`bridge.ts`: `lineupOf(state, teamId)` resolves a depth chart into healthy players with engine ratings. `personnelFor(play, offense, defense)` maps them onto one play's formation spots: QB; receivers by the playbook's letters (`slotsOf`: X, Z, Y, H, RB; a second back or tight end takes RB2/Y2, extra wideouts the H list); the line left to right (LT…RT); defensive linemen left to right (LE, LDT, RDT, RE), linebackers (WLB, MLB, SLB), corners in cover order (CB1, CB2, NB), safeties (FS, SS). A slot that runs dry takes the best unused player from `BRIDGE.fallback`. `withPersonnel` writes their ratings into `PlaySetup.ratings`. `kickersOf` gives special teams' `Kicker`s. In the game, `nextPlay`/`simTheirDrive` take optional `Lineups`; the pick flow gives league teams their rosters (`generateFranchise(leagueSeed, { leagueSpec })`), your own teams play neutral, and the HUD shows the passer, the selected receiver and who made the play by number and name, with real numbers on the jerseys.
+
 ## What later PRs add
 
 1. **fr-gen**: seeded players (position bodies and rating spreads around the baselines, age and experience, star/starter/role/depth tiers so 32 rosters are balanced but different), a large original name list with a test against a fixture of famous real athletes, fictional origins, auto depth charts.

@@ -24,6 +24,7 @@ import {
   type SeriesState,
   type Team,
 } from '../../engine/src';
+import { withPersonnel, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { FlowConfig } from './config';
 
 /** One play in the game log. */
@@ -59,19 +60,27 @@ export interface NextPlay {
   offense: Team;
   setup: PlaySetup;
   config: ResolvedConfig;
+  /** With franchise lineups: who plays each spot (`o0`, `d3`…). Empty in quick play. */
+  onField: Record<string, LineupPlayer>;
 }
+
+/** Franchise lineups for team 0 and team 1, or null for quick play (every player neutral, as before). */
+export type Lineups = readonly [TeamLineup, TeamLineup] | null;
 
 /**
  * The next snap: its setup, and its config with the defense's call (and, on your snaps, you as the passer). On their
  * snaps `yourCall` is your defensive call (none = the AI coordinator calls it, as on a simmed drive).
  */
-export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null): NextPlay {
+export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null): NextPlay {
   const seed = playSeed(g);
   const setup = playSetupOf(g.series, seed);
   const offense = g.series.drive.offense;
   const call = offense === 1 && yourCall ? yourCall : callDefense(setup, base, seed);
   const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : [])];
-  return { offense, setup, config: resolveConfig(base, ...layers) };
+  const config = resolveConfig(base, ...layers);
+  if (!lineups) return { offense, setup, config, onField: {} };
+  const p = withPersonnel(config, setup, lineups[offense], lineups[offense === 0 ? 1 : 0]);
+  return { offense, setup: p.setup, config, onField: p.onField };
 }
 
 /** The AI's call when it has the ball. */
@@ -122,19 +131,19 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
 }
 
 /** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
-export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>): { game: GameState; record: PlayRecord } {
-  const n = nextPlay(g, base);
+export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>, lineups: Lineups = null): { game: GameState; record: PlayRecord } {
+  const n = nextPlay(g, base, null, lineups);
   const playId = theirCall(g, base);
   const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
   return finishPlay(g, r.state, playId, n.config, flow);
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'maxPlaysPerDrive'>): { game: GameState; records: PlayRecord[] } {
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'maxPlaysPerDrive'>, lineups: Lineups = null): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && game.series.drive.offense === 1; i++) {
-    const r = simTheirPlay(game, base, flow);
+    const r = simTheirPlay(game, base, flow, lineups);
     game = r.game;
     records.push(r.record);
   }

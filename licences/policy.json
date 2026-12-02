@@ -1,0 +1,74 @@
+{
+  "$comment": "Third-party licence policy, read by licences/notices.mjs at build time. Every bundled npm package must declare one of `allow` in package.json and ship a licence file whose text matches it (`signatures`), or the build fails. Change the allowlist only with J's say-so: the game ships commercially.",
+  "allow": ["MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "0BSD", "CC0-1.0", "Unlicense"],
+  "output": "THIRD_PARTY_NOTICES.txt",
+  "placeholder": "@@THIRD_PARTY_NOTICES@@",
+  "licenceFile": "^(licen[cs]e|copying|unlicense)([-._].*)?$",
+  "noticeFile": "^notice([-._].*)?$",
+  "requireCopyrightLine": ["MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC"],
+  "redFlags": [
+    "gnu general public license",
+    "gnu lesser general public license",
+    "gnu affero general public license",
+    "mozilla public license",
+    "eclipse public license",
+    "creative commons attribution",
+    "noncommercial",
+    "non commercial",
+    "commons clause",
+    "business source license",
+    "server side public license",
+    "elastic license"
+  ],
+  "signatures": {
+    "MIT": {
+      "all": ["permission is hereby granted free of charge to any person obtaining a copy", "the above copyright notice and this permission notice shall be included in all copies or substantial portions of the software"]
+    },
+    "ISC": {
+      "all": ["distribute this software for any purpose with or without fee is hereby granted provided that the above copyright notice and this permission notice appear in all copies"]
+    },
+    "0BSD": {
+      "all": ["distribute this software for any purpose with or without fee is hereby granted"],
+      "none": ["provided that the above copyright notice"]
+    },
+    "BSD-2-Clause": {
+      "all": ["redistribution and use in source and binary forms with or without modification are permitted provided that", "redistributions of source code must retain the above copyright notice", "redistributions in binary form must reproduce the above copyright notice"],
+      "none": ["endorse or promote products derived from this software", "advertising materials"]
+    },
+    "BSD-3-Clause": {
+      "all": ["redistribution and use in source and binary forms with or without modification are permitted provided that", "redistributions of source code must retain the above copyright notice", "redistributions in binary form must reproduce the above copyright notice", "endorse or promote products derived from this software"],
+      "none": ["advertising materials"]
+    },
+    "Apache-2.0": {
+      "all": ["apache license", "version 2 0", "terms and conditions for use reproduction and distribution"]
+    },
+    "CC0-1.0": {
+      "all": ["cc0 1 0 universal", "statement of purpose"]
+    },
+    "Unlicense": {
+      "all": ["this is free and unencumbered software released into the public domain"]
+    }
+  },
+  "virtual": [
+    { "prefix": "\u0000vite/", "package": "vite", "licenceEndsAt": "# Licenses of bundled dependencies" }
+  ],
+  "firstParty": [
+    {
+      "path": "vendor/3d_engine/",
+      "name": "3d_engine",
+      "metadata": "vendor/3d_engine/VERSION.json",
+      "note": "The 3D layer (field, stadium, cameras): leftbrain847/3D_engine, the same owner's own repo, vendored here. Not third-party code: its package.json is private with no licence field and the repo has no licence file, so it ships in this game under the owner's own rights, not an open-source licence. Third-party code it uses (three) is listed above."
+    },
+    {
+      "path": "platform/",
+      "name": "app_builder platform",
+      "metadata": "platform/VERSION.json",
+      "note": "The hosting platform's client and host code: leftbrain847/app_builder, the same owner's own repo, synced into platform/. Not third-party code; private packages with no licence field."
+    },
+    {
+      "path": "",
+      "name": "Football Game",
+      "note": "This game's own code (src/, engine/, which forks the same owner's RedZone). Not third-party code."
+    }
+  ]
+}
