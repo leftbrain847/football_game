@@ -105,7 +105,9 @@ describe('player value to a team', () => {
   it('scheme fit: a power-run team values a back more than a spread team', () => {
     const cfg = withCfg((c) => c);
     const fixed = (scheme: Record<string, string>): TradeModels => ({ ...NOISELESS, fit: { ...NOISELESS.fit, schemeOf: (_s, t) => scheme[t] ?? 'balanced' } });
-    const id = starterAt(base, teams[0]!, 'RB'), a = teams[12]!, b = teams[13]!;
+    // Two teams where he'd start, so only the scheme differs (which teams those are depends on the generated league).
+    const id = starterAt(base, teams[0]!, 'RB'), ctx0 = tradeContext(base, cfg, NOISELESS);
+    const [a, b] = teams.slice(1).filter((t) => playerValueTo(ctx0, t, id).role === 'starter') as [string, string];
     const ctx = tradeContext(base, cfg, fixed({ [a]: 'power', [b]: 'spread' }), { modes: { [a]: 'middle', [b]: 'middle' } });
     const va = playerValueTo(ctx, a, id), vb = playerValueTo(ctx, b, id);
     expect(va.value).toBeGreaterThan(vb.value);
@@ -240,7 +242,11 @@ describe('verdicts: fair trades go through', () => {
 describe('exploit attempts the AI refuses', () => {
   const ai = teams[20]!, user = teams[0]!;
   const star = [...base.rosters[ai]!.active].sort((a, b) => playerValueTo(tradeContext(base), ai, b).value - playerValueTo(tradeContext(base), ai, a).value)[0]!;
-  const junk = (n: number): string[] => base.rosters[user]!.active.filter((id) => playerValueTo(tradeContext(base), ai, id).role === 'depth').slice(0, n);
+  // Junk: buried on their chart and worth less to them than the roster spot he'd take.
+  const junk = (n: number): string[] => base.rosters[user]!.active.filter((id) => {
+    const v = playerValueTo(tradeContext(base), ai, id);
+    return v.role === 'depth' && v.value < DEFAULT_TRADE_CONFIG.antiExploit.rosterSpotCost;
+  }).slice(0, n);
 
   it('junk alone has negative value: a buried player for nothing is refused (he costs a roster spot)', () => {
     const v = evaluateTrade(tradeContext(base), { teamId: ai, otherTeamId: user, gives: [], gets: [playerAsset(junk(1)[0]!)] });
