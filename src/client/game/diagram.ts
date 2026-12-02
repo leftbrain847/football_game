@@ -12,6 +12,7 @@ import {
   type Vec,
 } from '../../../engine/src';
 import { h, type SvgNode } from '../teams/svg';
+import { coverageLines, type CoverageMarks, DEFAULT_DEFENSE_CALLS } from '../../game';
 
 export interface DiagramConfig {
   /** Yards shown either side of the ball, behind the line and past it. */
@@ -101,5 +102,37 @@ export function playDiagram(fresh: PlayState, playId: string, config: ResolvedCo
     h('line', { x1: 0, y1: los.toFixed(1), x2: W, y2: los.toFixed(1), stroke: c.colors.line, 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }),
     ...lines,
     ...players,
+  ]);
+}
+
+/**
+ * A defensive call's card: their formation faint, your defenders as Xs, and the coverage drawn on it (zone circles,
+ * man lines, rush arrows), in the same 0-100 × 0-70 box as the play cards.
+ */
+export function defenseDiagram(s: PlayState, config: ResolvedConfig, c: DiagramConfig = DEFAULT_DIAGRAM, m: CoverageMarks = DEFAULT_DEFENSE_CALLS.marks): SvgNode {
+  const W = 100;
+  const H = 70;
+  const sx = W / (2 * c.halfWidthYds);
+  const sy = H / (c.behindYds + c.pastYds);
+  const P = (p: Vec) => ({ x: (p.x - s.spotX) * sx + W / 2, y: (s.losY + c.pastYds - p.y) * sy });
+  const path = (pts: Vec[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${P(p).x.toFixed(1)},${P(p).y.toFixed(1)}`).join(' ');
+  const los = P({ x: 0, y: s.losY }).y;
+  const lines = coverageLines(s, config, m).map((l) =>
+    h('path', { d: path(l.points), fill: 'none', stroke: l.color, 'stroke-width': l.id.startsWith('rush') ? 1.5 : 1.1, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.95 }),
+  );
+  const offense = s.disks.filter((d) => d.side === 'offense').map((d) => {
+    const p = P(d.pos);
+    return h('circle', { cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: 1.5, fill: 'none', stroke: c.colors.line, 'stroke-width': 0.7 });
+  });
+  const defense = s.disks.filter((d) => d.side === 'defense').map((d) => {
+    const p = P(d.pos);
+    const k = 1.6;
+    return h('path', { d: `M${(p.x - k).toFixed(1)},${(p.y - k).toFixed(1)} L${(p.x + k).toFixed(1)},${(p.y + k).toFixed(1)} M${(p.x + k).toFixed(1)},${(p.y - k).toFixed(1)} L${(p.x - k).toFixed(1)},${(p.y + k).toFixed(1)}`, stroke: c.colors.offense, 'stroke-width': 1, 'stroke-linecap': 'round' });
+  });
+  return h('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true', class: 'play-diagram' }, [
+    h('line', { x1: 0, y1: los.toFixed(1), x2: W, y2: los.toFixed(1), stroke: c.colors.line, 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }),
+    ...lines,
+    ...offense,
+    ...defense,
   ]);
 }

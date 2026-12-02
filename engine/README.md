@@ -25,6 +25,15 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Defense**: the box attacks the ball (linebackers after `run.lbReadMs`); everyone pursues on an angle (`sim/pursuit.ts`).
 - **Tackles** (`yac.tackle`): the chance per contact comes from tackling and strength against elusiveness and strength. Forward progress: the ball is spotted where he falls (strength against strength). Fumbles: `yac.fumbles` (on by default; ball security against the tackler's strength).
 
+## Carrier moves
+
+`{ type: 'move', move, dir }` while someone carries the ball (the back after the handoff, a receiver after the catch, a QB who kept it; `sim/moves.ts`, `config/moves.ts`): `juke` (`dir` −1 his left, +1 his right), `spin`, `stiffArm`, `hurdle`, `truck`, `burst`, `protect`, `slide`.
+
+- **Timing:** a move that works on a tackler is aimed at the nearest threat (`threatOf`: the free defender who reaches the carrier first). Each has a window of time-to-contact where it works fully, fading to nothing over `slackMs` either side.
+- **Success:** one seeded roll at the start: `base` + the carrier's rating weights − the tackler's (pursuit is `awareness`) + `headOn` × the angle + `perClosingYdsPerS` × closing speed, clamped, times timing and stamina. Beaten: the tackler is stunned for `beatMs` (the missed-tackle rule; a stiff-arm also shoves him). Held: tackles (and fumbles) on the carrier are likelier for a while.
+- **Costs:** a cooldown, stamina (comes back over time; a tired move does less), and momentum (`speedKeep`). Burst is a speed boost, protect cuts the fumble chance (fumbles stay behind `yac.fumbles.enabled`), slide gives himself up where he goes down.
+- Every move is a `move` event; the PlayLog records the inputs and events. Without move inputs nothing changes, so AI v AI play and the box score are untouched.
+
 ## Playbook, series, coordinators, renderer
 
 - **Playbook** (`config/plays.ts`, `sim/playbook.ts`): `{ type: 'callPlay', playId }` before the snap calls one of 5 passes (slants, four verticals, mesh, smash, play-action boot) or 5 runs. Routes are named by where receivers line up (`X`, `Z`, `Y`, `H`, `RB`), runs by strong or weak side. On play action the back carries out the fake, the QB boots away, and linebackers bite for `plays.biteMs`.
@@ -35,6 +44,15 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Renderer** (`view/renderView.ts`): `renderView(state, config)` gives every player's position, velocity, facing and action (`stance`, `idle`, `run`, `block`, `engaged`, `throw`, `catch`, `carry`, `tackle`, `down`), the ball with its height (a pass arcs), the play type and the step's events (snap, handoff, throw, catch, tackle, sack, touchdown, interception, incomplete…). Ball heights and pose times are in `config.view`.
 
 RedZone's small-sided game (QB + 4 v 4, no line) is still a config: see `SMALL_SIDED` in `test/helpers.ts`, which the inherited rule tests run on.
+
+## Playing defense
+
+The person can control one defender (`sim/human.ts`, `config/defender.ts`); the AI plays the other ten, and plays him too whenever the dial is let go (his coverage assignment is kept, only dropped while he's steered).
+
+- `{ type: 'controlDefender', defenderId }` takes a defender (any time; `null` lets go). `defaultDefender` is the linebacker nearest the ball (`defender.defaultRoles`); `nearestDefenderToBall` is who a switch takes.
+- `{ type: 'defSteer', x, y }` steers him (the offense's frame; 0,0 = let go). Steered into the backfield while the passer holds the ball, he joins the rush and blockers can pick him up.
+- `{ type: 'defAction' }` is one context action; `defenderAction(state, config)` says which it would be: **play the ball** (a pass coming down within `playBall.rangeYds`: timed `idealMs` before it lands his reach and contest score are best and he picks it off more; before `windowMs` he jumped too soon), **dive** at the carrier or the passer (a tackle or sack roll by distance and ratings; a miss puts him on the ground), or a **rush move** while blocked (a roll to shed now, then a cooldown).
+- Each emits an event (`jump` with its timing quality, `dive`, `rushMove`); the inputs are in the PlayLog like any other, so a play replays exactly.
 
 ## Tuning
 

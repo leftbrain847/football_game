@@ -5,6 +5,7 @@ import { DEFAULT_ROUTES, type RouteLibrary } from '../routes/routeLibrary';
 import { FOOTBALL } from '../sports/football';
 import { DEFAULT_ASSIST, type AssistConfig } from './assist';
 import { DEFAULT_DEFENSE, type DefensePolicyConfig } from './defense';
+import { DEFAULT_DEFENDER, type DefenderControlConfig } from './defender';
 import { DEFAULT_DIFFICULTY, type DifficultyConfig } from './difficulty';
 import { DEFAULT_DISKS, type DiskConfig } from './disk';
 import { DEFAULT_FORMATION, type FormationConfig } from './formation';
@@ -12,6 +13,7 @@ import { DEFAULT_QB, type QbPolicyConfig } from './qb';
 import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
 import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
+import { DEFAULT_MOVES, type MovesConfig } from './moves';
 import { DEFAULT_LINE, type LineConfig } from './line';
 import { DEFAULT_RUN, type RunConfig } from './run';
 import { DEFAULT_DEFENSE_CALLER, DEFAULT_OFFENSE_CALLER, DEFAULT_PLAYS, type DefenseCallerConfig, type OffenseCallerConfig, type PlaysConfig } from './plays';
@@ -35,6 +37,7 @@ export interface LayeredConfig {
   resolution: ResolutionConfig;
   playbook: PlaybookConfig;
   yac: YacConfig;
+  moves: MovesConfig;
   assist: AssistConfig;
   line: LineConfig;
   run: RunConfig;
@@ -43,6 +46,8 @@ export interface LayeredConfig {
   offenseCaller: OffenseCallerConfig;
   view: ViewConfig;
   ratings: RatingsConfig;
+  /** The person playing one defender (`sim/human.ts`). */
+  defender: DefenderControlConfig;
   specialTeams: SpecialTeamsConfig;
   clock: ClockConfig;
 }
@@ -66,6 +71,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   resolution: DEFAULT_RESOLUTION,
   playbook: DEFAULT_PLAYBOOK,
   yac: DEFAULT_YAC,
+  moves: DEFAULT_MOVES,
   assist: DEFAULT_ASSIST,
   line: DEFAULT_LINE,
   run: DEFAULT_RUN,
@@ -74,6 +80,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   offenseCaller: DEFAULT_OFFENSE_CALLER,
   view: DEFAULT_VIEW,
   ratings: DEFAULT_RATINGS,
+  defender: DEFAULT_DEFENDER,
   specialTeams: DEFAULT_SPECIAL_TEAMS,
   clock: DEFAULT_CLOCK,
   difficulty: DEFAULT_DIFFICULTY,

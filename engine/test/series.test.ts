@@ -167,7 +167,7 @@ describe('the defensive coordinator', () => {
   it('is seeded, varies its coverage, and blitzes more in short yardage', () => {
     expect(callDefense(sit(5), DEFAULT_GAME_CONFIG, 3)).toEqual(callDefense(sit(5), DEFAULT_GAME_CONFIG, 3));
     const calls = (d: number) => Array.from({ length: 300 }, (_, i) => callDefense(sit(d), DEFAULT_GAME_CONFIG, i + 1));
-    expect(new Set(calls(5).map((c) => c.coverage)).size).toBe(COVERAGE_TYPES.length);
+    expect(new Set(calls(5).map((c) => c.coverage)).size).toBe(COVERAGE_TYPES.filter((t) => DEFAULT_GAME_CONFIG.defenseCaller.coverage.medium[t] > 0).length);
     const blitzes = (d: number) => calls(d).filter((c) => c.blitzers > 0).length;
     expect(blitzes(1)).toBeGreaterThan(blitzes(15));
     const s = play(resolveConfig(DEFAULT_GAME_CONFIG, defenseLayer({ packageId: 'dime', coverage: 'man', blitzers: 1 })));

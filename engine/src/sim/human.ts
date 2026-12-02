@@ -1,0 +1,220 @@
+import type { ResolvedConfig } from '../config/game';
+import { nextFloat } from '../math/rng';
+import { clamp, distance, length, type Vec } from '../math/vec';
+import type { ContestBoost } from './contest';
+import { diskParams } from './diskParams';
+import type { PlayerInput } from './inputs';
+import { ratingDelta } from './ratings';
+import { compareIds, holder, type PlayState, type Stone } from './state';
+import type { SteerCommand } from './steering';
+import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
+import { tackleChance, tackled } from './yac';
+
+/**
+ * Playing defense: the person controls one defender. The AI plays everyone else, and plays him too whenever the dial
+ * is let go (his assignment is kept, only dropped while he's steered). One context action:
+ *
+ * - **play the ball**: a pass in the air coming down near him. Timing is the skill: pressed `playBall.idealMs` before
+ *   it arrives his reach and contest score are best and he holds on for the pick more often; pressed before the
+ *   window he jumped too soon and plays it worse than the AI would have.
+ * - **dive** at the ball carrier (or the passer still holding it) in range: a tackle (or sack) roll, better than a
+ *   normal one from contact range, worse from further out; a miss leaves him on the ground.
+ * - **rush move** while he's blocked: a roll to shed the block now, then a cooldown.
+ */
+
+export type DefenderAction = 'playBall' | 'tackle' | 'rushMove';
+
+const isDefender = (d: Stone | undefined): d is Stone => !!d && d.side === 'defense';
+const stunned = (d: Stone, now: number): boolean => d.stunUntilMs !== null && d.stunUntilMs > now;
+
+/** The defender the person controls, if any. */
+export function humanOf(state: Pick<PlayState, 'disks' | 'human'>): Stone | null {
+  const id = state.human?.id;
+  return (id && state.disks.find((d) => d.id === id && d.side === 'defense')) || null;
+}
+
+/** The default pick before the snap: the first role in `defender.defaultRoles` that has a player, the one nearest the ball. */
+export function defaultDefender(state: Pick<PlayState, 'disks' | 'spotX' | 'losY'>, config: ResolvedConfig): string | null {
+  for (const role of config.defender.defaultRoles) {
+    const pick = state.disks
+      .filter((d) => d.side === 'defense' && d.role === role)
+      .sort((a, b) => distance(a.home, { x: state.spotX, y: state.losY }) - distance(b.home, { x: state.spotX, y: state.losY }) || compareIds(a.id, b.id))[0];
+    if (pick) return pick.id;
+  }
+  return state.disks.find((d) => d.side === 'defense')?.id ?? null;
+}
+
+/** Where the ball is (or will come down, if it's in the air). */
+export function ballSpot(state: PlayState): Vec {
+  const b = state.ball;
+  if (b.status === 'inFlight') return b.to;
+  if (b.status === 'dead') return b.pos;
+  return state.disks.find((d) => d.id === b.carrierId)?.pos ?? { x: state.spotX, y: state.losY };
+}
+
+/** The defender nearest the ball (or where it will come down): who a "switch" tap takes. */
+export function nearestDefenderToBall(state: PlayState): string | null {
+  const at = ballSpot(state);
+  let best: Stone | null = null;
+  for (const d of state.disks) {
+    if (d.side !== 'defense') continue;
+    if (!best || distance(d.pos, at) < distance(best.pos, at) || (distance(d.pos, at) === distance(best.pos, at) && compareIds(d.id, best.id) < 0)) best = d;
+  }
+  return best?.id ?? null;
+}
+
+/** Jump timing, 0–1, for a press `leadMs` before the ball arrives; `null` = too soon (before the window). */
+export function jumpQuality(leadMs: number, config: ResolvedConfig): number | null {
+  const p = config.defender.playBall;
+  if (leadMs > p.windowMs) return null;
+  const spread = Math.max(1, p.idealMs, p.windowMs - p.idealMs);
+  return clamp(1 - Math.abs(leadMs - p.idealMs) / spread, 0, 1);
+}
+
+/** What the action button would do right now (`null` = nothing): the button's label reads this. */
+export function defenderAction(state: PlayState, config: ResolvedConfig): DefenderAction | null {
+  const me = humanOf(state);
+  if (!me || state.phase !== 'live' || !state.human) return null;
+  const now = state.timeMs;
+  const ball = state.ball;
+  const C = config.defender;
+  if (ball.status === 'inFlight') {
+    const jumped = state.human.jump?.launchMs === ball.launchMs;
+    return !jumped && distance(me.pos, ball.to) <= C.playBall.rangeYds ? 'playBall' : null;
+  }
+  const line = lineActive(state) ? state.line : null;
+  const e = line?.engagements.find((x) => x.rusherId === me.id);
+  if (e) return now >= state.human.moveReadyMs ? 'rushMove' : null;
+  const carrier = ballHolder(state);
+  if (!carrier || carrier.side !== 'offense' || stunned(me, now) || engagementOf(line, me.id)) return null;
+  return distance(me.pos, carrier.pos) <= C.dive.rangeYds ? 'tackle' : null;
+}
+
+/** Chance a dive brings the carrier down from where he is now. */
+export function diveChance(me: Stone, carrier: Stone, state: PlayState, config: ResolvedConfig): number {
+  const D = config.defender.dive;
+  const contact = diskParams(config, me).radiusYds + diskParams(config, carrier).radiusYds + config.yac.tackle.marginYds;
+  const beyond = Math.max(0, distance(me.pos, carrier.pos) - contact);
+  const s = config.line.sack;
+  const base = holder(state)
+    ? s.chancePerTick + s.perTackling * ratingDelta(me, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(carrier, 'elusiveness', config.ratings)
+    : tackleChance(me, carrier, config);
+  return clamp(base + D.bonus - D.perYdBeyond * beyond, D.minChance, D.maxChance);
+}
+
+function putDisk(state: PlayState, d: Stone): PlayState {
+  return { ...state, disks: state.disks.map((x) => (x.id === d.id ? d : x)) };
+}
+
+/** The action press, resolved now (seeded). */
+function act(state: PlayState, config: ResolvedConfig): PlayState {
+  const action = defenderAction(state, config);
+  const me = humanOf(state);
+  const human = state.human;
+  if (!action || !me || !human) return state;
+  const now = state.timeMs;
+  if (action === 'playBall' && state.ball.status === 'inFlight') {
+    const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
+    return {
+      ...state,
+      human: { ...human, jump: { atMs: now, launchMs: state.ball.launchMs } },
+      events: [...state.events, { type: 'jump', defenderId: me.id, timeMs: now, quality }],
+    };
+  }
+  if (action === 'rushMove' && state.line) {
+    const line = state.line;
+    const e = line.engagements.find((x) => x.rusherId === me.id);
+    if (!e) return state;
+    const R = config.defender.rushMove;
+    const blockers = e.blockerIds.map((id) => state.disks.find((d) => d.id === id)).filter((b): b is Stone => !!b);
+    const chance = clamp(R.chance + R.perPower * engagementDiff(me, blockers, config, line.mode), R.minChance, R.maxChance);
+    const roll = nextFloat(state.rng);
+    const made = roll.value < chance;
+    const freeMs = line.mode === 'run' ? config.run.shed.freeMs : config.line.shed.freeMs;
+    const events = [...state.events, { type: 'rushMove' as const, defenderId: me.id, timeMs: now, made }, ...(made ? [{ type: 'shed' as const, rusherId: me.id, timeMs: now }] : [])];
+    return {
+      ...state,
+      rng: roll.state,
+      human: { ...human, moveReadyMs: now + R.cooldownMs },
+      line: made ? { ...line, engagements: line.engagements.filter((x) => x !== e), freeUntil: { ...line.freeUntil, [me.id]: now + freeMs } } : line,
+      events,
+    };
+  }
+  const carrier = ballHolder(state);
+  if (action === 'tackle' && carrier) {
+    const roll = nextFloat(state.rng);
+    const made = roll.value < diveChance(me, carrier, state, config);
+    const s: PlayState = { ...state, rng: roll.state, events: [...state.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made }] };
+    if (made) return state.yac ? tackled(s, carrier, me, config) : sack(s, carrier, me, config);
+    return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs });
+  }
+  return state;
+}
+
+/**
+ * The person's defense inputs for one tick: `controlDefender` (any phase), `defSteer`, and `defAction` (live). Others
+ * are left to the rest of `step`.
+ */
+export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[], config: ResolvedConfig): PlayState {
+  let s = state;
+  for (const input of inputs) {
+    if (input.type === 'controlDefender') {
+      if (input.defenderId === null) s = { ...s, human: null };
+      else if (isDefender(s.disks.find((d) => d.id === input.defenderId))) {
+        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0 } };
+      }
+    } else if (input.type === 'defSteer' && s.human) {
+      s = { ...s, human: { ...s.human, steer: { x: input.x, y: input.y } } };
+    } else if (input.type === 'defAction' && s.phase === 'live') {
+      s = act(s, config);
+    }
+  }
+  return s;
+}
+
+/** Is the person steering his defender right now (dial held past the dead zone)? */
+export const isSteering = (state: Pick<PlayState, 'human'>, config: ResolvedConfig): boolean =>
+  !!state.human && length(state.human.steer) > config.defender.deadZone;
+
+/**
+ * The controlled defender's command this tick, or `null` to leave him to the AI: after a jump he goes for the ball;
+ * while steered he runs where the dial points (unless he's locked in a block, which the trenches place).
+ */
+export function humanCommand(state: PlayState, config: ResolvedConfig): SteerCommand | null {
+  const me = humanOf(state);
+  const human = state.human;
+  if (!me || !human || state.phase !== 'live') return null;
+  const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier;
+  const ball = state.ball;
+  if (ball.status === 'inFlight' && human.jump?.launchMs === ball.launchMs) return { type: 'seek', point: ball.to, speed, arrive: false };
+  if (!isSteering(state, config) || (lineActive(state) && engagementOf(state.line, me.id))) return null;
+  const len = length(human.steer);
+  const aim = config.defender.aimYds;
+  return { type: 'seek', point: { x: me.pos.x + (human.steer.x / len) * aim, y: me.pos.y + (human.steer.y / len) * aim }, speed, arrive: false };
+}
+
+/**
+ * A steered defender who crosses into the backfield while the passer still holds the ball joins the rush, so a spare
+ * blocker can pick him up (and once let go, the AI keeps rushing him).
+ */
+export function joinRush(state: PlayState, config: ResolvedConfig): PlayState {
+  const me = humanOf(state);
+  const line = state.line;
+  if (!me || !line || line.mode !== 'pass' || !lineActive(state) || line.rushers.includes(me.id) || !isSteering(state, config)) return state;
+  if (me.pos.y > state.losY - config.defender.joinRushPastLosYds) return state;
+  return { ...state, line: { ...line, rushers: [...line.rushers, me.id] } };
+}
+
+/** The controlled defender's edge (or penalty) at the catch, from his jump on this throw; `null` without one. */
+export function contestBoost(state: PlayState, config: ResolvedConfig): ContestBoost | null {
+  const me = humanOf(state);
+  const ball = state.ball;
+  const jump = state.human?.jump;
+  if (!me || !jump || ball.status !== 'inFlight' || jump.launchMs !== ball.launchMs) return null;
+  const P = config.defender.playBall;
+  const q = jumpQuality(ball.arriveMs - jump.atMs, config);
+  if (q === null) return { id: me.id, bonus: -P.earlyPenalty, reachScale: 1, interceptChance: null };
+  const base = config.resolution.interceptChance;
+  const ic = clamp(base + q * (P.interceptChance - base) + P.perHands * ratingDelta(me, 'hands', config.ratings), 0, 1);
+  return { id: me.id, bonus: q * P.bonus, reachScale: 1 + q * P.reachScale, interceptChance: ic };
+}

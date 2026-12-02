@@ -132,6 +132,21 @@ export class Hud {
     return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), grid]);
   }
 
+  /** Your defensive call when they have the ball: the calls as cards with the coverage drawn, and Sim drive. */
+  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void): HTMLElement {
+    const grid = el(
+      'div',
+      { className: 'picker-grid def-grid' },
+      cards.map((c, i) => {
+        const b = el('button', { className: 'play-card def-card', onClick: () => onPick(c.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.label }), el('span', { className: 'play-blurb', text: c.blurb }), el('span', { className: 'play-key', text: String(i + 1) })]);
+        b.dataset['call'] = c.id;
+        return b;
+      }),
+    );
+    const sim = el('button', { className: 'ghost small sim', text: 'Sim drive ▸▸', onClick: onSim });
+    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), sim]), grid]);
+  }
+
   /** Route chips for the receiver picked pre-snap. */
   routeChips(label: string, routes: { id: string; label: string }[], chosen: string | null, onPick: (id: string) => void, onDone: () => void): HTMLElement {
     return el('div', { className: 'route-chips' }, [

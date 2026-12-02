@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isReceiver,
   assignCoverage,
   reckon,
   contestOdds,
@@ -66,6 +67,26 @@ describe('coverage: reckoning and reaction', () => {
     expect(deep.map((d) => d.role).sort()).toEqual(['CB', 'CB', 'S']);
     const xs = deep.map((d) => (a[d.id] as { landmark: { x: number } }).landmark.x).sort((p, q) => p - q);
     expect(xs[0]).toBeCloseTo(cfg.defense.zone.thirdsSidelineMarginYds);
+  });
+
+  it('cover 1: man everywhere but one free safety in the deep middle', () => {
+    const cfg = fullConfig({ defense: { coverage: 'cover1' } });
+    const s = play(cfg);
+    const a = assignCoverage(s, observedAt(s, 0), cfg, 'cover1');
+    const deep = s.disks.filter((d) => a[d.id]?.type === 'zone' && (a[d.id] as { deep?: boolean }).deep);
+    expect(deep.map((d) => d.role)).toEqual(['S']);
+    expect((a[deep[0]!.id] as { landmark: { x: number } }).landmark.x).toBeCloseTo(s.spotX);
+    const men = s.disks.filter((d) => a[d.id]?.type === 'man');
+    expect(men.length).toBe(s.disks.filter(isReceiver).length);
+  });
+
+  it('quarters: both outside corners and both safeties play deep quarters', () => {
+    const cfg = fullConfig({ defense: { coverage: 'quarters' } });
+    const s = play(cfg);
+    const a = assignCoverage(s, observedAt(s, 0), cfg, 'quarters');
+    const deep = s.disks.filter((d) => a[d.id]?.type === 'zone' && (a[d.id] as { deep?: boolean }).deep);
+    expect(deep.map((d) => d.role).sort()).toEqual(['CB', 'CB', 'S', 'S']);
+    expect(s.disks.some((d) => a[d.id]?.type === 'man')).toBe(false);
   });
 
   it('breaking on a ball takes time to get going: reach counts the acceleration', () => {

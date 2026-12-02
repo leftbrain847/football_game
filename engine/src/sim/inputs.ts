@@ -1,3 +1,4 @@
+import type { MoveKind } from '../config/moves';
 import type { ThrowStyle } from '../config/qb';
 
 /**
@@ -16,6 +17,8 @@ export type PlayerInput =
   | { type: 'steer'; x: number; y: number }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */
   | { type: 'lateral'; receiverId: string }
+  /** The ball carrier makes a move (`config.moves`); `dir` −1 / +1 jukes to his left / right. */
+  | { type: 'move'; move: MoveKind; dir?: -1 | 1 }
   | { type: 'setRoute'; diskId: string; routeId: string | null }
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'setQbSlide'; slideId: string | null }
@@ -23,4 +26,10 @@ export type PlayerInput =
   | { type: 'callPlay'; playId: string }
   /** Call a designed run from `run.plays` (`null` = back to a pass); `dir` +1 runs to the right, −1 to the left (default +1). */
   | { type: 'setRun'; runId: string | null; dir?: 1 | -1 }
-  | { type: 'snap' };
+  | { type: 'snap' }
+  /** Defense: the person takes this defender (`null` = none); any time, e.g. switching to the man nearest the ball. */
+  | { type: 'controlDefender'; defenderId: string | null }
+  /** Defense: steer the controlled defender (x across, y downfield, the offense's frame); 0,0 = let go (the AI plays his assignment). */
+  | { type: 'defSteer'; x: number; y: number }
+  /** Defense: the context action (play the ball in the air, dive at the carrier, or a rush move while blocked); see `defenderAction`. */
+  | { type: 'defAction' };

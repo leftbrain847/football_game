@@ -29,6 +29,22 @@ export interface CameraConfig {
    * far stands slide up under the score bug; runs and the ball look ahead of the play.
    */
   aheadM: Record<'formation' | 'routes' | 'ball' | 'carrier' | 'dead', number>;
+  /**
+   * The carry shot (J: zoom in further once a player is running with the ball, on a run after the handoff or after a
+   * catch): tighter than the rule's run shot, the camera lower and closer behind him, the frame led along his run so
+   * you see who's coming. The rig eases into it and back out at the whistle. Passes before the throw keep J's wide shot.
+   */
+  carry: {
+    /** 0 wide - 1 tight (the rig's `frame.tight` at 1). */
+    zoom: number;
+    /** Frame where he'll be this soon (his velocity times this), in seconds… */
+    leadS: number;
+    /** …never more than this far ahead of him, in yards. */
+    maxLeadYds: number;
+    /** The rig's `behind.back` and `behind.height` (metres) for this shot; the other shots use `rig.behind`'s. */
+    backM: number;
+    heightM: number;
+  };
 }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
@@ -65,6 +81,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     ballLeadS: 0.35,
     rig: { behind: { back: 40, height: 30, ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
     aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
+    carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 2.5, theirRestMs: 700, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

@@ -34,6 +34,7 @@ Deploys happen in CI on every push to `main`, followed by a smoke test that roll
 - **Before the snap:** tap a receiver to change his route (Shift + A S D F G, then 1–9). **Hike** (Space).
 - **Throw (phone):** pull back anywhere like a slingshot; the shadow snaps onto a receiver's catch dot. Let go settled for a touch ball, mid-flick for a bullet; behind the QB throws it away. Dots glow when the spot is open. **PC:** A S D F G throws to that receiver (hold for a bullet), X throws it away, or drag with the mouse.
 - **Carry (after the catch, or the handoff on a run):** the dial at the bottom steers (arrows on a PC); tap to pitch it to the nearest teammate not ahead of you (A–G on a PC).
+- **Moves with the ball** (anywhere off the dial; `src/game/moves.ts`, played by `engine/src/sim/moves.ts`): flick left / right = juke (Q / E); a quick circle = spin (R); flick up = stiff-arm, or truck a tackler square in front (W / T); a long swipe up = hurdle (Space); press and hold = burst (Shift); flick down = protect the ball (Z); a long swipe down = slide (C). A warm ring lights the tackler once a move would land: too early or too late does little. Each move has a cooldown and costs stamina and speed.
 - **Their ball:** watch at speed, or **Skip drive** (S).
 
 The 3D (field, stadium, broadcast camera) is leftbrain847/3D_engine, vendored in `vendor/3d_engine` (`VERSION.json` says which commit; a test checks the copy). Players are stand-ins behind `PlayerKit` (`src/client/game/players.ts`) until the engine's football gear lands.
