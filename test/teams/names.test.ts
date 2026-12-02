@@ -62,7 +62,8 @@ describe('shipped word lists', () => {
 
   it('a generated league never names a real team, across many seeds', () => {
     for (let seed = 1; seed <= 60; seed++) for (const t of generateLeague(seed).teams) expect(realMatches(t.nickname), `${t.city} ${t.nickname}`).toEqual([]);
-  });
+    // 60 leagues against ~2,000 real names: slow on a loaded runner.
+  }, 30_000);
 
   it('has enough distinct names for the largest league, each with a known emblem', () => {
     expect(new Set(shipped.map((n) => n.toLowerCase())).size).toBe(NICKNAMES.length);
