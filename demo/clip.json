@@ -1,9 +1,23 @@
 {
-  "seconds": 6,
+  "seconds": 7,
   "selector": "#app",
   "steps": [
-    { "wait": 600 },
+    { "wait": 400 },
+    { "tap": "button.ghost" },
+    { "wait": 300 },
+    { "tap": ".team-btn" },
+    { "wait": 400 },
+    { "tap": ".te-tab[data-tab='uniform_home']" },
+    { "wait": 300 },
     { "start": true },
-    { "wait": 400 }
+    { "wait": 700 },
+    { "tap": ".te-row:nth-of-type(3) .te-chip:nth-child(3)" },
+    { "wait": 700 },
+    { "tap": ".te-foot .te-btn:nth-child(2)" },
+    { "wait": 1200 },
+    { "tap": ".te-foot .te-btn:nth-child(2)" },
+    { "wait": 1200 },
+    { "tap": "[data-view='helmet']" },
+    { "wait": 1500 }
   ]
 }
