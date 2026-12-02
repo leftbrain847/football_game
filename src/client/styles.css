@@ -109,3 +109,9 @@ h3 {
   margin: 14px 0 6px;
   color: var(--muted);
 }
+
+/* Player faces (src/client/faces): the canvas holds device pixels; CSS sets its size. Empty until drawn. */
+.face { display: block; border-radius: 6px; background: rgba(127, 127, 127, 0.18); }
+.face-row { width: 32px; height: 32px; border-radius: 50%; }
+.face-thumb { width: 64px; height: 64px; }
+.face-card { width: 180px; height: 225px; border-radius: 10px; }

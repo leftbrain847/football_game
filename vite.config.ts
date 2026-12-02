@@ -29,6 +29,9 @@ export default defineConfig({
   resolve: { alias: [ENGINE_3D] },
   // Whole-game sims and league scans take seconds; 5 s timed out on busy runners. Fail on real hangs, not load.
   test: { testTimeout: 30_000 },
+  // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
+  // imports them with ?inline so the Play build needs no file request.
+  assetsInclude: ['**/*.bin'],
   base: play ? './' : `/${config.id}/`,
   build: {
     outDir: play ? 'dist/play' : 'dist/friends',

@@ -28,6 +28,8 @@ if (found.length) throw new Error(`inline: the demo script has network code (${f
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const page = [
   `<title>${escape(name)}</title>`,
+  // Without it phones lay the page out at desktop width (980 px) and shrink it.
+  '<meta name="viewport" content="width=device-width, initial-scale=1">',
   '<meta name="claude:viewport-fit-sides" content="cover">',
   // The index repo publishes a discovered day on the public sprint site only if the page carries this opt-in.
   ...(sprint.public ? ['<meta name="sprint-public" content="yes">'] : []),

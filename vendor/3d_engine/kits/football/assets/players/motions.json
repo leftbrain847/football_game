@@ -1,0 +1,265 @@
+{
+ "clips": {
+  "walk": {
+   "frames": 33,
+   "fps": 29.7,
+   "speed": 1.4,
+   "loop": true,
+   "style": "run"
+  },
+  "jog": {
+   "frames": 22,
+   "fps": 29.700000000000003,
+   "speed": 3.2,
+   "loop": true,
+   "style": "run"
+  },
+  "run": {
+   "frames": 20,
+   "fps": 29.5,
+   "speed": 5.5,
+   "loop": true,
+   "style": "run"
+  },
+  "sprint": {
+   "frames": 16,
+   "fps": 30.800000000000004,
+   "speed": 8,
+   "loop": true,
+   "style": "run"
+  },
+  "burst": {
+   "frames": 19,
+   "fps": 30.4,
+   "speed": 6.5,
+   "loop": true,
+   "style": "burst"
+  },
+  "backpedal": {
+   "frames": 18,
+   "fps": 30.599999999999998,
+   "speed": 2.5,
+   "loop": true,
+   "style": "pedal"
+  },
+  "qb_drop": {
+   "frames": 17,
+   "fps": 29.75,
+   "speed": 3,
+   "loop": true,
+   "style": "drop"
+  },
+  "shuffle_left": {
+   "frames": 10,
+   "fps": 31.25,
+   "speed": 2,
+   "loop": true,
+   "style": "shuffle",
+   "side": 1
+  },
+  "shuffle_right": {
+   "frames": 10,
+   "fps": 31.25,
+   "speed": 2,
+   "loop": true,
+   "style": "shuffle",
+   "side": -1
+  },
+  "block": {
+   "frames": 21,
+   "fps": 29.4,
+   "speed": 0.5,
+   "loop": true,
+   "style": "block"
+  },
+  "drive": {
+   "frames": 20,
+   "fps": 30,
+   "speed": 1.5,
+   "loop": true,
+   "style": "drive"
+  },
+  "pass_set": {
+   "frames": 22,
+   "fps": 29.479999999999997,
+   "speed": 1.2,
+   "loop": true,
+   "style": "set"
+  },
+  "idle": {
+   "frames": 120,
+   "fps": 30,
+   "speed": 0,
+   "loop": true
+  },
+  "stance2": {
+   "frames": 17,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "stance3": {
+   "frames": 23,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "stance_qb_center": {
+   "frames": 18,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "stance_qb_gun": {
+   "frames": 15,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "throw": {
+   "frames": 44,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "handoff": {
+   "frames": 33,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "catch": {
+   "frames": 30,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "catch_high": {
+   "frames": 33,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "catch_low": {
+   "frames": 30,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "catch_over": {
+   "frames": 30,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "handoff_take": {
+   "frames": 27,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "juke": {
+   "frames": 23,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "cut": {
+   "frames": 18,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "spin": {
+   "frames": 26,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "stiff_arm": {
+   "frames": 27,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "protect": {
+   "frames": 15,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "truck": {
+   "frames": 24,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "hurdle": {
+   "frames": 29,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "slide": {
+   "frames": 33,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "engage": {
+   "frames": 15,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "rush_swim": {
+   "frames": 23,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "rush_rip": {
+   "frames": 21,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "wrap": {
+   "frames": 18,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "dive": {
+   "frames": 30,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "fall": {
+   "frames": 32,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "getup": {
+   "frames": 48,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "getup_back": {
+   "frames": 51,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  },
+  "celebrate": {
+   "frames": 51,
+   "fps": 30,
+   "speed": 0,
+   "loop": false
+  }
+ },
+ "source": "kits/football/motion (authored in this repo; baked by tools/football/motions.mjs)"
+}
