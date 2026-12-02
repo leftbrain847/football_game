@@ -9,6 +9,7 @@ import { EDITOR, openEditor } from './teams/editor';
 import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
+import { openFranchise } from './depth/entry';
 import { el, render } from './ui';
 import './title.css';
 
@@ -64,6 +65,7 @@ export function showMenu(): void {
     ]),
     el('div', { className: 'menu-actions' }, [
       el('button', { text: 'Play', className: 'menu-play', onClick: () => startGameFlow(showMenu) }),
+      el('button', { text: 'Franchise · depth chart', className: 'ghost', onClick: () => openFranchise(showMenu) }),
       el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
       el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
     ]),

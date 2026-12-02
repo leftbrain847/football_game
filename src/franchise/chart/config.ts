@@ -60,13 +60,16 @@ export const CHART_SLOTS: Record<ChartSlot, ChartSlotSpec> = {
   SS: { label: 'Strong safety', short: 'SS', side: 'defense', position: 'S' },
   K: { label: 'Kicker', short: 'K', side: 'special', position: 'K' },
   P: { label: 'Punter', short: 'P', side: 'special', position: 'P' },
-  HLD: { label: 'Holder', short: 'H', side: 'special', position: 'P', weights: { hands: 2, awareness: 1 } },
+  HLD: { label: 'Holder', short: 'H', side: 'special', position: 'QB', weights: { hands: 2, awareness: 1 } },
   LS: { label: 'Long snapper', short: 'LS', side: 'special', position: 'C', weights: { awareness: 2, passBlock: 1 } },
   KR: { label: 'Kick returner', short: 'KR', side: 'special', position: 'RB', weights: RETURNER },
   KR2: { label: 'Second kick returner', short: 'KR', side: 'special', position: 'RB', weights: RETURNER },
   PR: { label: 'Punt returner', short: 'PR', side: 'special', position: 'WR', weights: { ...RETURNER, hands: 1.5 } },
 };
 export const CHART_SLOT_IDS = Object.keys(CHART_SLOTS) as ChartSlot[];
+
+/** A role, not a position (returner, holder, snapper): judged by its own weights, never "out of position". */
+export const isRoleSlot = (slot: ChartSlot): boolean => !!CHART_SLOTS[slot].weights;
 
 export const PACKAGE_IDS = ['off_base', 'off_2min', 'off_short', 'off_goal', 'def_base', 'def_nickel', 'def_dime', 'def_goal', 'st_fg', 'st_punt', 'st_kr', 'st_pr'] as const;
 export type PackageId = (typeof PACKAGE_IDS)[number];

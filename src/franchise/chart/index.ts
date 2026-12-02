@@ -2,3 +2,4 @@
 export * from './config';
 export * from './chart';
 export * from './rules';
+export * from './view';

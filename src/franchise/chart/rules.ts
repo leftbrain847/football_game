@@ -9,7 +9,7 @@ import { POSITION_SPECS, type Position, type Side } from '../positions';
 import type { FranchiseState, PlayerId, TeamId } from '../types';
 import { fitTable, slotFit, teamChart, type TeamChart } from './chart';
 import {
-  CHART_SLOTS, DEFAULT_CHART_CONFIG, PACKAGE_IDS, PACKAGES, UNIT_IDS, type ChartConfig, type ChartSlot, type PackageId, type PackageSpec, type UnitId,
+  CHART_SLOTS, DEFAULT_CHART_CONFIG, isRoleSlot, PACKAGE_IDS, PACKAGES, UNIT_IDS, type ChartConfig, type ChartSlot, type PackageId, type PackageSpec, type UnitId,
 } from './config';
 
 // --- situations ------------------------------------------------------------------------------------------------------
@@ -78,7 +78,7 @@ export function chartIssues(state: FranchiseState, teamId: TeamId, cfg: ChartCon
       if (st !== ids[0]) out.push({ level: 'warning', path: where, message: `${name(ids[0]!)} is hurt; ${name(st)} starts at ${s}.` });
       if (starters.has(st) && spec.side !== 'special') out.push({ level: 'error', path: where, message: `${name(st)} starts at both ${starters.get(st)} and ${s} in ${spec.label}.` });
       starters.set(st, s);
-      if (state.players[st] && roster.active.includes(st)) {
+      if (!isRoleSlot(s) && state.players[st] && roster.active.includes(st)) {
         const f = slotFit(state, st, s, fitCfg);
         if (f.familiarity < cfg.warnFamiliarity) out.push({ level: 'warning', path: where, message: `${name(st)} (${state.players[st]!.position}) is new at ${s}: ${f.why}.` });
       }

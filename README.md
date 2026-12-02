@@ -36,6 +36,8 @@ Deploys happen in CI on every push to `main`, followed by a smoke test that roll
 - **Moves with the ball** (anywhere off the dial; `src/game/moves.ts`, played by `engine/src/sim/moves.ts`): flick left / right = juke (Q / E); a quick circle = spin (R); flick up = stiff-arm, or truck a tackler square in front (W / T); a long swipe up = hurdle (Space); press and hold = burst (Shift); flick down = protect the ball (Z); a long swipe down = slide (C). A warm ring lights the tackler once a move would land: too early or too late does little. Each move has a cooldown and costs stamina and speed.
 - **Their ball:** watch at speed, or **Skip drive** (S).
 
+**Franchise · depth chart** (title menu) is the tweaking hub for a league team: pick a package (Base, 2-min, Short, Goal; Base 4-3, Nickel, Dime, Goal D; FG, Punt, KR, PR) and tap a spot to see every player ranked by his fit there, with the reason and the rating change before you commit. You can move anyone anywhere, drag one spot onto another to swap, lock, auto-fill, undo/redo and compare two players. Games against that team use the chart you set.
+
 The 3D (field, stadium, broadcast camera) is leftbrain847/3D_engine, vendored in `vendor/3d_engine` (`VERSION.json` says which commit; a test checks the copy). Players are stand-ins behind `PlayerKit` (`src/client/game/players.ts`) until the engine's football gear lands.
 
 ## Budget
