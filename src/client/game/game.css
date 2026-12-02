@@ -74,6 +74,14 @@
 .play-name { font-size: 12.5px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .play-key { position: absolute; top: 8px; right: 9px; font-size: 10px; color: var(--g-dim); }
 
+/* Defensive picker: four across, the coverage drawn on each card */
+.def-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.game .def-card { padding: 4px 4px 5px; }
+.def-card .play-name { font-size: 11.5px; }
+.play-blurb { font-size: 10px; color: var(--g-dim); line-height: 1.15; }
+.game .sim { flex: 0 0 auto; min-height: 32px; }
+.def-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 /* Route chips (pre-snap) */
 .route-chips { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 14px; padding: 8px; }
 .chips-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 6px; padding-left: 4px; }

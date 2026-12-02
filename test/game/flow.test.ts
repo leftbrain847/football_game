@@ -17,12 +17,17 @@ describe('the flow', () => {
     expect(run([{ type: 'recall' }], { kind: 'live' })).toEqual({ kind: 'live' });
   });
 
-  it('their ball: watch each play (line up, run, result), or skip the drive', () => {
+  it('their ball: call the defense, play each snap (line up, run, result), or sim the drive', () => {
     const theirs = run([{ type: 'continue', next: 'theirs' }], { kind: 'result' });
-    expect(theirs).toEqual({ kind: 'theirs', step: 'presnap' });
-    const one = run([{ type: 'snapped' }, { type: 'whistle' }], theirs);
+    expect(theirs).toEqual({ kind: 'theirs', step: 'call' });
+    expect(run([{ type: 'snapped' }], theirs)).toEqual(theirs);
+    const lined = run([{ type: 'called' }], theirs);
+    expect(lined).toEqual({ kind: 'theirs', step: 'presnap' });
+    expect(run([{ type: 'recall' }], lined)).toEqual(theirs);
+    const one = run([{ type: 'snapped' }, { type: 'whistle' }], lined);
     expect(one).toEqual({ kind: 'theirs', step: 'result' });
-    expect(run([{ type: 'continue', next: 'theirs' }], one)).toEqual({ kind: 'theirs', step: 'presnap' });
+    expect(run([{ type: 'continue', next: 'theirs' }], one)).toEqual({ kind: 'theirs', step: 'call' });
+    expect(run([{ type: 'skipped', next: 'yours' }], theirs)).toEqual({ kind: 'call' });
     expect(run([{ type: 'continue', next: 'yours' }], one)).toEqual({ kind: 'call' });
     expect(run([{ type: 'skipped', next: 'yours' }], { kind: 'theirs', step: 'live' })).toEqual({ kind: 'call' });
   });
@@ -45,5 +50,6 @@ describe('the flow', () => {
     expect(youHaveIt({ kind: 'theirs', step: 'live' })).toBe(false);
     expect(onField({ kind: 'call' })).toBe(false);
     expect(onField({ kind: 'theirs', step: 'presnap' })).toBe(true);
+    expect(onField({ kind: 'theirs', step: 'call' })).toBe(false);
   });
 });
