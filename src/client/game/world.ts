@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { toWorld, yawOf, type FieldSize } from '../../game/frame';
 import type { CatchDot } from '../../game/controls';
+import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit } from './players';
@@ -24,13 +25,21 @@ export interface MarksConfig {
   routeFadeMs: number;
   dotRadiusM: number;
   ringM: [number, number];
-  aimRadiusM: number;
+  /**
+   * Where a throw being aimed comes down (and, fainter, where one in the air will): RedZone's light landing shadow, a
+   * soft warm-chalk glow with a thin chalk edge, sized like a catch radius.
+   */
+  aim: { radiusM: number; color: string; glowOpacity: number; edge: string; edgeOpacity: number; edgeWidthM: number; inFlight: number };
+  /** Catch dots, closed → open (src/game/marks.ts), and how marks grow with the camera's distance. */
+  dotLook: DotLook;
+  sizing: MarkSizing;
   /** How long the snap takes from the centre to the QB, ms (sim time). */
   snapFlightMs: number;
   /** The ball: half-length and radius, metres, and its leather colour. */
   ball: { halfLengthM: number; radiusM: number; color: string; lace: string };
-  /** Blob shadows under each player. */
+  /** Blob shadows under each player, and under the ball in the air (it grows and fades as the ball climbs). */
   shadow: { radiusM: number; opacity: number };
+  ballShadow: { radiusM: number; perM: number; opacity: number };
   /** The ball carried: forward, to the side and up from the carrier's feet, metres. */
   carry: { fwd: number; side: number; up: number };
 }
@@ -45,10 +54,13 @@ export const DEFAULT_MARKS: MarksConfig = {
   routeFadeMs: 450,
   dotRadiusM: 0.6,
   ringM: [0.62, 0.82],
-  aimRadiusM: 1.8,
+  aim: { radiusM: 1.7, color: '#e6decc', glowOpacity: 0.55, edge: '#f4efe4', edgeOpacity: 0.9, edgeWidthM: 0.16, inFlight: 0.6 },
+  dotLook: DEFAULT_DOT_LOOK,
+  sizing: DEFAULT_MARK_SIZING,
   snapFlightMs: 300,
   ball: { halfLengthM: 0.15, radiusM: 0.088, color: '#6b3a1e', lace: '#f2f2ee' },
   shadow: { radiusM: 0.55, opacity: 0.35 },
+  ballShadow: { radiusM: 0.32, perM: 0.03, opacity: 0.55 },
   carry: { fwd: 0.22, side: -0.2, up: 1.02 },
 };
 
@@ -60,12 +72,16 @@ export interface Overlay {
   dots: CatchDot[];
   snappedId: string | null;
   aim: Vec | null;
+  /** Where the ball in the air comes down, or null. */
+  landing: Vec | null;
   tints: Record<string, string>;
   /** Receiver picked pre-snap (to change his route). */
   selectedId: string | null;
   showTints: boolean;
   /** The man you steer (a soft ring at his feet). */
   carrierId: string | null;
+  /** The camera's position (world metres): marks grow with distance to stay readable. */
+  camera: { x: number; y: number; z: number };
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -76,15 +92,14 @@ const lerpAngle = (a: number, b: number, t: number) => {
   return a + d * t;
 };
 
-function softDisc(px = 64): any {
+/** A round soft texture: dark for shadows, white (tinted by the material) for glows. */
+function softDisc(px = 64, rgb = '0,0,0', stops: [number, number][] = [[0, 1], [0.55, 0.6], [1, 0]]): any {
   const c = document.createElement('canvas');
   c.width = c.height = px;
   const x = c.getContext('2d');
   if (x) {
     const g = x.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(0.55, 'rgba(0,0,0,0.6)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    for (const [at, a] of stops) g.addColorStop(at, `rgba(${rgb},${a})`);
     x.fillStyle = g;
     x.fillRect(0, 0, px, px);
   }
@@ -135,12 +150,14 @@ export class FieldPlay {
   private readonly gain: any;
   private routes: any[] = [];
   private routeKey = '';
-  private readonly dots = new Map<string, { disc: any; ring: any }>();
+  private readonly dots = new Map<string, { disc: any; ring: any; glow: any }>();
   private readonly tintRings = new Map<string, any>();
   private readonly aim: any;
+  private readonly aimEdge: any;
   private readonly snapRing: any;
   private readonly carrierRing: any;
   private readonly shadowTex = softDisc();
+  private readonly glowTex = softDisc(64, '255,255,255', [[0, 1], [0.35, 0.55], [1, 0]]);
   private readonly shadowGeo: any;
   private readonly dotGeo: any;
   private readonly ringGeo: any;
@@ -166,8 +183,8 @@ export class FieldPlay {
     this.ball.add(lace);
     this.group.add(this.ball);
     this.shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.ballShadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.4, depthWrite: false, color: 0x000000 }));
-    this.ballShadow.scale.setScalar(0.5);
+    this.ballShadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: m.ballShadow.opacity, depthWrite: false, color: 0x000000 }));
+    this.ballShadow.renderOrder = 3;
     this.group.add(this.ballShadow);
     const widthM = size.widthYds * yardM;
     const across = (c: string) => {
@@ -180,10 +197,12 @@ export class FieldPlay {
     this.gain = across(m.gainColor);
     this.dotGeo = new THREE.CircleGeometry(m.dotRadiusM, 24).rotateX(-Math.PI / 2);
     this.ringGeo = new THREE.RingGeometry(m.ringM[0], m.ringM[1], 32).rotateX(-Math.PI / 2);
-    this.aim = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.55, depthWrite: false, color: 0x0a0d12 }));
-    this.aim.scale.setScalar(m.aimRadiusM * 2);
+    const A = m.aim;
+    this.aim = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, opacity: A.glowOpacity, depthWrite: false, toneMapped: false, color: new THREE.Color(A.color) }));
     this.aim.renderOrder = 3;
-    this.group.add(this.aim);
+    this.aimEdge = new THREE.Mesh(new THREE.RingGeometry(A.radiusM - A.edgeWidthM, A.radiusM, 48).rotateX(-Math.PI / 2), overlayMat(A.edge, A.edgeOpacity));
+    this.aimEdge.renderOrder = 3;
+    this.group.add(this.aim, this.aimEdge);
     this.snapRing = new THREE.Mesh(this.ringGeo, overlayMat('#ffffff', 0.95));
     this.snapRing.scale.setScalar(1.35);
     this.snapRing.renderOrder = 4;
@@ -289,6 +308,11 @@ export class FieldPlay {
     this.drawDots(o, curr);
   }
 
+  /** How much a mark at `q` grows, seen from the camera. */
+  private grow(q: { x: number; z: number }, o: Overlay): number {
+    return markScale(Math.hypot(q.x - o.camera.x, o.camera.y, q.z - o.camera.z), this.m.sizing);
+  }
+
   private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null): void {
     const b = curr.ball;
     const a = prev.ball;
@@ -325,8 +349,11 @@ export class FieldPlay {
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
       if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
-      this.ballShadow.position.set(q.x, this.m.lift, q.z);
-      this.ballShadow.scale.setScalar(0.35 + 0.02 * h);
+      const S = this.m.ballShadow;
+      const up = q.y;
+      this.ballShadow.position.set(q.x, this.m.lift * 2, q.z);
+      this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
+      this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
     } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
   }
 
@@ -335,34 +362,54 @@ export class FieldPlay {
     for (const d of o.dots) {
       seen.add(d.receiverId);
       let g = this.dots.get(d.receiverId);
+      const tint = o.tints[d.receiverId] ?? '#ffffff';
       if (!g) {
-        const tint = o.tints[d.receiverId] ?? '#ffffff';
-        g = { disc: new THREE.Mesh(this.dotGeo, overlayMat(tint, 0.5)), ring: new THREE.Mesh(this.ringGeo, overlayMat(tint, 0.5)) };
+        const glow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, color: new THREE.Color(tint) }));
+        g = { disc: new THREE.Mesh(this.dotGeo, overlayMat(tint, 0.5)), ring: new THREE.Mesh(this.ringGeo, overlayMat(tint, 0.5)), glow };
+        g.glow.renderOrder = 3;
         g.disc.renderOrder = 3;
         g.ring.renderOrder = 3;
-        this.group.add(g.disc, g.ring);
+        this.group.add(g.glow, g.disc, g.ring);
         this.dots.set(d.receiverId, g);
       }
+      for (const part of [g.disc, g.ring, g.glow]) part.material.color.set(tint);
       const q = this.w(d.at, (this.m.lift * 3) / this.yardM);
+      const k = this.grow(q, o);
+      const look = dotLook(d.open, this.m.dotLook);
       g.disc.position.set(q.x, q.y, q.z);
       g.ring.position.set(q.x, q.y, q.z);
-      g.disc.material.opacity = 0.18 + 0.7 * d.open;
-      g.ring.material.opacity = 0.25 + 0.75 * d.open;
-      const glow = 1 + 0.35 * d.open;
-      g.ring.scale.setScalar(glow);
+      g.glow.position.set(q.x, q.y - this.m.lift, q.z);
+      g.disc.material.opacity = look.disc;
+      g.ring.material.opacity = look.ring;
+      g.glow.material.opacity = look.glow;
+      g.disc.scale.setScalar(k);
+      g.ring.scale.setScalar(k);
+      g.glow.scale.setScalar(k * this.m.dotRadiusM * 2 * look.glowScale);
       g.disc.visible = g.ring.visible = true;
+      g.glow.visible = look.glow > 0.01;
     }
-    for (const [id, g] of this.dots) if (!seen.has(id)) g.disc.visible = g.ring.visible = false;
+    for (const [id, g] of this.dots) if (!seen.has(id)) g.disc.visible = g.ring.visible = g.glow.visible = false;
     const snapped = o.snappedId ? o.dots.find((d) => d.receiverId === o.snappedId) : null;
     this.snapRing.visible = !!snapped;
     if (snapped) {
       const q = this.w(snapped.at, (this.m.lift * 4) / this.yardM);
       this.snapRing.position.set(q.x, q.y, q.z);
+      this.snapRing.scale.setScalar(1.35 * this.grow(q, o));
     }
-    this.aim.visible = !!o.aim;
-    if (o.aim) {
-      const q = this.w(snapped?.at ?? o.aim, (this.m.lift * 3.5) / this.yardM);
+    // The landing shadow: where the throw you're pulling comes down (on the dot it snaps to), then, fainter, where it will.
+    const land = o.aim ? (snapped?.at ?? o.aim) : o.landing;
+    this.aim.visible = this.aimEdge.visible = !!land;
+    if (land) {
+      const q = this.w(land, (this.m.lift * 3.5) / this.yardM);
+      const k = Math.min(this.grow(q, o), this.m.sizing.maxScale * 0.6);
+      const A = this.m.aim;
+      const fade = o.aim ? 1 : A.inFlight;
       this.aim.position.set(q.x, q.y, q.z);
+      this.aim.scale.setScalar(A.radiusM * 2 * k);
+      this.aim.material.opacity = A.glowOpacity * fade;
+      this.aimEdge.position.set(q.x, q.y, q.z);
+      this.aimEdge.scale.setScalar(k);
+      this.aimEdge.material.opacity = A.edgeOpacity * fade;
     }
     // Each receiver's tint, a ring at his feet (pre-snap and while the QB has it).
     const tinted = new Set<string>();
@@ -381,13 +428,16 @@ export class FieldPlay {
         r.material.color.set(tint);
         const f = this.figures.get(p.id);
         if (f) r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
-        r.scale.setScalar(o.selectedId === p.id ? 1.5 : 1);
+        r.scale.setScalar((o.selectedId === p.id ? 1.5 : 1) * Math.min(this.grow(r.position, o), 1.4));
         r.visible = true;
       }
     for (const [id, r] of this.tintRings) if (!tinted.has(id)) r.visible = false;
     const carrier = o.carrierId ? this.figures.get(o.carrierId) : null;
     this.carrierRing.visible = !!carrier;
-    if (carrier) this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
+    if (carrier) {
+      this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
+      this.carrierRing.scale.setScalar(1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
+    }
   }
 
   /** The ball's world position (for the camera, sounds). */
@@ -407,6 +457,7 @@ export class FieldPlay {
       }
     });
     this.shadowTex.dispose();
+    this.glowTex.dispose();
     this.group.removeFromParent();
   }
 }

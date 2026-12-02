@@ -38,12 +38,14 @@ import {
   fromWorld,
   keyAction,
   lateralOrder,
+  marksShown,
   momentOf,
   newGame,
   nextOf,
   nextPlay,
   pickAt,
   receiverTints,
+  rigConfig,
   simTheirDrive,
   slingRelease,
   slingSpot,
@@ -86,11 +88,6 @@ export interface GameScreenConfig {
   dialFromBottomPx: number;
   /** Turn the crowd up for this long after a big play, ms. */
   cheerMs: number;
-  /**
-   * Overrides on 3d_engine's broadcast rig (BROADCAST): on a phone the camera sits higher and closer behind the play
-   * (less stand in the wide shot), and "tight" is tighter, so a run reads as a run.
-   */
-  rig: Record<string, Record<string, number>>;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -102,7 +99,6 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   hintPlays: 3,
   dialFromBottomPx: 92,
   cheerMs: 2600,
-  rig: { behind: { back: 24, height: 40, ahead: 8, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.08, ground: 1 } },
 };
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -144,7 +140,9 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   let selectedId: string | null = null;
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
-  const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: { ...BROADCAST, ...C.rig } });
+  // The rig reads its settings each frame; the look-ahead is set per shot (src/game/config.ts `aheadM`) and eased by the rig.
+  const rigCfg = rigConfig(BROADCAST, C.screen.camera.rig) as { behind: Record<string, number> };
+  const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
   let yourPlays = 0;
@@ -431,28 +429,29 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     const { w, h } = viewport();
     venue.resize(w, h);
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
-    const showRoutes = yours() && stage.kind !== 'call';
+    const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = aimTarget();
     field.frame(prevV, currV, alpha, dtS, {
-      routes: showRoutes ? routeView : [],
+      routes: shown.routes ? routeView : [],
       snapMs,
       dots: blendDots(dots.prev, dots.curr, alpha),
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
+      landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
       tints,
       selectedId,
-      carrierId: yours() && curr.yac ? curr.yac.carrierId : null,
-      showTints: yours() && (curr.phase === 'presnap' || qbHolds()) && curr.call.type === 'pass' && stage.kind !== 'call',
+      carrierId: shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
+      showTints: shown.tints,
+      camera: venue.camera.position,
     });
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
       rig.snap();
       rigOffense = np.offense;
     }
-    const shot = rig.update(
-      cameraInput({ view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs }, C.screen.camera, w / Math.max(1, h)),
-      dtS,
-    );
+    const shotIn = cameraInput({ view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs }, C.screen.camera, w / Math.max(1, h));
+    rigCfg.behind['ahead'] = shotIn.ahead;
+    const shot = rig.update(shotIn, dtS);
     venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();

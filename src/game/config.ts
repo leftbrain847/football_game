@@ -16,7 +16,23 @@ export interface CameraConfig {
   padPastYds: number;
   /** Look this far ahead (seconds of the ball's flight) when following a pass. */
   ballLeadS: number;
+  /**
+   * Overrides on 3d_engine's broadcast rig (BROADCAST), section by section. A portrait phone is only 390 px across and
+   * the route tree is the field's full width (wideouts on both sidelines), so the wide shot can't get closer without
+   * losing a receiver: what it can choose is the angle and where the spare height goes. A lower camera stands the
+   * players up (they read taller than from overhead); the frame is a hair tighter round the kept points.
+   */
+  rig: RigOverrides;
+  /**
+   * The rig's look-ahead (`behind.ahead`, metres past the framing's centre) for each shot. The wide pass shot looks a
+   * little behind the route tree, so the height the width leaves spare goes to the quiet turf behind the line and the
+   * far stands slide up under the score bug; runs and the ball look ahead of the play.
+   */
+  aheadM: Record<'formation' | 'routes' | 'ball' | 'carrier' | 'dead', number>;
 }
+
+/** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
+export type RigOverrides = Record<string, Record<string, number>>;
 
 export interface FlowConfig {
   /** Each team gets this many possessions; the game ends after the last. */
@@ -42,6 +58,13 @@ export interface ScreenConfig {
 
 export const DEFAULT_SCREEN: ScreenConfig = {
   yardM: 0.9144,
-  camera: { variant: 'auto', padBehindYds: 6, padPastYds: 4, ballLeadS: 0.35 },
+  camera: {
+    variant: 'auto',
+    padBehindYds: 6,
+    padPastYds: 3,
+    ballLeadS: 0.35,
+    rig: { behind: { back: 40, height: 30, ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
+    aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
+  },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 2.5, theirRestMs: 700, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };
