@@ -1,7 +1,7 @@
 // The fictional league is safe by construction: the shipped word lists (src/teams/names.ts) hold no real team's
 // nickname, so no seed can make one. The real names live only in the test fixture, which is never bundled.
 import { describe, expect, it } from 'vitest';
-import { CITIES, generateLeague, LEAGUE_LIMITS, NICKNAMES, TEAM_OPTIONS } from '../../src/teams';
+import { CITIES, generateLeague, LEAGUE_LIMITS, NICKNAMES, TEAM_OPTIONS, withDefaults } from '../../src/teams';
 import { nicknameKeys, REAL_TEAMS } from './fixtures/real_teams';
 
 const realKeys = new Map<string, string[]>();
@@ -39,6 +39,10 @@ describe('shipped word lists', () => {
 
   it('(b) no nickname is any real team nickname in the fixture, anywhere', () => {
     expect(shipped.map((n) => [n, realMatches(n)] as const).filter(([, m]) => m.length)).toEqual([]);
+  });
+
+  it('the team form\'s default nickname is not a real one either', () => {
+    expect(realMatches(withDefaults({}).nickname)).toEqual([]);
   });
 
   it('a generated league never names a real team, across many seeds', () => {

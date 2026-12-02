@@ -87,9 +87,9 @@ describe('coherent colours', () => {
 
   it('abbreviate avoids ones already taken', () => {
     expect(abbreviate('Omaha', 'Owls')).toBe('OMA');
-    expect(abbreviate('Kansas City', 'Comets')).toBe('KC');
+    expect(abbreviate('Kansas City', 'Kestrels')).toBe('KC');
     const taken = new Set(['KC', 'KCI']);
-    expect(taken.has(abbreviate('Kansas City', 'Comets', taken))).toBe(false);
+    expect(taken.has(abbreviate('Kansas City', 'Kestrels', taken))).toBe(false);
     expect(abbreviate('St. Louis', 'Stags')).toMatch(/^[A-Z]{2,4}$/);
   });
 });
