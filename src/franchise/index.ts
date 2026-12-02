@@ -10,3 +10,6 @@ export * from './clock';
 export * from './roster';
 export * from './state';
 export * from './fit';
+export * from './genconfig';
+export * from './generate';
+export { FIRST_NAMES, LAST_NAMES, ORIGINS } from './names';
