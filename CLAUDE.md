@@ -58,6 +58,14 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 
 ## App-specific notes
 
+### North star: "Find your Cartavious" (J, 2026-12-02)
+Cartavious Jeffrey was a TE that J moved to HB in another football game and built a whole franchise around. He is the model for this game's depth: things a player makes theirs and lives with for months.
+- **Nobody is the main character.** The game never picks or promotes a hero. The league is full of generated, ordinary players, each with a body, ratings, hidden traits, history and growth.
+- **You choose your own nobody.** The explorer, depth chart and trades exist so a player can find the one worth investing in (the tallest, strongest, fastest TE who can truck) and make him theirs (move him to HB, build around him).
+- **Nothing is written.** His rise or fall comes from the simulation, from chance and from the player's nudges, never from a scripted arc.
+- **Two levels.** Manage from above (franchise, depth chart, trades) or drop in and play his snaps on the field.
+- **The attachment comes from the player.** It's earned through choice and investment over seasons, so every player's Cartavious is different. Faces, career history and memory exist to hold that attachment; when in doubt, build what lets a player invest in one ordinary person over time.
+
 (Add this app's own decisions here as they're made.)
 
 - **What it is** (J, 2026-12-02): realistic 3D football, phone-first. The strength is depth (scouting, franchise); first goal is good football on the field.
