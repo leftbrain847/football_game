@@ -12,6 +12,7 @@ export * from './state';
 export * from './fit';
 export * from './genconfig';
 export * from './generate';
+export * from './outliers';
 export { FIRST_NAMES, LAST_NAMES, ORIGINS } from './names';
 export * from './bridge';
 export * from './save';
