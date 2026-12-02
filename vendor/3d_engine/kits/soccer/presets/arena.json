@@ -1,0 +1,62 @@
+{
+  "kind": "stadium",
+  "version": 1,
+  "id": "arena",
+  "name": "Arena (two tiers, roof)",
+  "seed": 1,
+  "field": "pitch",
+  "bowl": {
+    "shape": "bowl",
+    "tiers": 2,
+    "rows": 24,
+    "row_depth": 0.8,
+    "rake": 28,
+    "rake_step": 5,
+    "setback": 2,
+    "corner": 8,
+    "tier_gap": -4,
+    "suite_height": 4.5,
+    "seat_width": 0.48,
+    "color": "#8e9094",
+    "seats": "#b3202a",
+    "ribbon": "#b3202a"
+  },
+  "crowd": {
+    "fill": 0.96,
+    "home": 0.85,
+    "home_color": "#b3202a",
+    "away_color": "#1c4fa0",
+    "colors": 0.7,
+    "motion": 0.6
+  },
+  "lights": {
+    "kind": "ring",
+    "towers": 6,
+    "height": 50
+  },
+  "roof": {
+    "on": true,
+    "depth": 26,
+    "color": "#e3e5e8"
+  },
+  "board": {
+    "ends": "a",
+    "width": 20,
+    "height": 7
+  },
+  "benches": {
+    "on": true,
+    "length": 12
+  },
+  "goals": {
+    "kind": "net",
+    "width": 7.32,
+    "crossbar": 2.44,
+    "upright": 0,
+    "depth": 2,
+    "color": "#f4f4f4"
+  },
+  "light": {
+    "time": "day"
+  }
+}

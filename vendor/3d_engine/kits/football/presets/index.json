@@ -1,0 +1,14 @@
+{
+  "$comment": "The football kit's presets: file names in this folder per spec kind, in menu order. The studio lists them.",
+  "field": [
+    "pro_field",
+    "college_field",
+    "pro_turf"
+  ],
+  "stadium": [
+    "pro_bowl",
+    "pro_canopy",
+    "college_u_shape",
+    "high_school"
+  ]
+}

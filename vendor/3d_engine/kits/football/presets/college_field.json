@@ -1,0 +1,12 @@
+{
+  "kind": "field", "version": 1, "id": "college_field", "name": "College field (wide hashes, checker mow)", "seed": 11,
+  "size": { "unit": "yd", "length": 100, "width": 53.33, "end_zone": 10, "surround": 12, "surround_ends": 8 },
+  "markings": { "style": "gridiron" },
+  "lines": { "color": "#f4f4ef", "width": 0.111, "boundary": 1.33, "every": 5, "ticks": true, "tick_length": 0.667, "conversion": 3 },
+  "hashes": { "width": 13.33, "length": 0.667 },
+  "numbers": { "on": true, "every": 10, "height": 2, "inset": 10, "arrows": true, "color": "#f4f4ef", "font": "block" },
+  "end_zone": { "fill": true, "color_a": "#5a1e72", "color_b": "#5a1e72", "text_a": "TIGERS", "text_b": "TIGERS", "text_color": "#f2c230", "text_height": 4.5 },
+  "team_area": { "on": true, "from": 25, "depth": 8, "gap": 1, "color": "#f4f4ef" },
+  "logo": { "on": true, "size": 10, "turn": "0" },
+  "turf": { "kind": "grass", "pattern": "checker", "stripe_every": 5, "strength": 0.5, "color": "#3e6c2c", "wear": 0.2 }
+}

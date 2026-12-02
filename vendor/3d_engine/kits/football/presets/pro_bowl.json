@@ -1,0 +1,62 @@
+{
+  "kind": "stadium",
+  "version": 1,
+  "seed": 1,
+  "id": "pro_bowl",
+  "name": "Pro bowl (three tiers, ring lights)",
+  "field": "pro_field",
+  "bowl": {
+    "shape": "bowl",
+    "tiers": 3,
+    "rows": 22,
+    "row_depth": 0.85,
+    "rake": 22,
+    "rake_step": 5,
+    "setback": 3,
+    "corner": 18,
+    "tier_gap": -5,
+    "suite_height": 5,
+    "seat_width": 0.5,
+    "color": "#8e9094",
+    "seats": "#24324f",
+    "ribbon": "#14305e"
+  },
+  "crowd": {
+    "fill": 0.95,
+    "home": 0.82,
+    "home_color": "#14305e",
+    "away_color": "#8c1d24",
+    "colors": 0.65,
+    "motion": 0.5
+  },
+  "lights": {
+    "kind": "ring",
+    "towers": 6,
+    "height": 50
+  },
+  "roof": {
+    "on": false,
+    "depth": 22,
+    "color": "#d8dadd"
+  },
+  "board": {
+    "ends": "both",
+    "width": 40,
+    "height": 13
+  },
+  "benches": {
+    "on": true,
+    "length": 30
+  },
+  "goals": {
+    "kind": "posts",
+    "width": 5.64,
+    "crossbar": 3.05,
+    "upright": 10.67,
+    "depth": 1.83,
+    "color": "#f2d43a"
+  },
+  "light": {
+    "time": "day"
+  }
+}

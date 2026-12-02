@@ -1,0 +1,12 @@
+{
+  "kind": "field", "version": 1, "id": "pitch", "name": "Pitch (105 x 68 m)", "seed": 1,
+  "size": { "unit": "m", "length": 105, "width": 68, "end_zone": 0, "surround": 6, "surround_ends": 5 },
+  "markings": { "style": "association" },
+  "lines": { "color": "#f4f4ef", "width": 0.12, "boundary": 0, "every": 0, "ticks": false, "conversion": 0 },
+  "hashes": { "width": 0 },
+  "numbers": { "on": false },
+  "end_zone": { "fill": false, "text_a": "", "text_b": "" },
+  "team_area": { "on": false },
+  "logo": { "on": false },
+  "turf": { "kind": "grass", "pattern": "stripes", "stripe_every": 5.25, "strength": 0.6, "color": "#3d6e2c", "wear": 0.1 }
+}

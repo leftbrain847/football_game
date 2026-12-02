@@ -1,0 +1,62 @@
+{
+  "kind": "stadium",
+  "version": 1,
+  "seed": 1,
+  "id": "high_school",
+  "name": "High school (side stands, Friday night)",
+  "field": "college_field",
+  "bowl": {
+    "shape": "sides",
+    "tiers": 1,
+    "rows": 16,
+    "row_depth": 0.75,
+    "rake": 20,
+    "rake_step": 0,
+    "setback": 6,
+    "corner": 20,
+    "tier_gap": 0,
+    "suite_height": 0,
+    "seat_width": 0.46,
+    "color": "#a3a5a8",
+    "seats": "#a3a5a8",
+    "ribbon": "#5a1e72"
+  },
+  "crowd": {
+    "fill": 0.7,
+    "home": 0.7,
+    "home_color": "#5a1e72",
+    "away_color": "#1f5a2e",
+    "colors": 0.5,
+    "motion": 0.7
+  },
+  "lights": {
+    "kind": "towers",
+    "towers": 4,
+    "height": 26
+  },
+  "roof": {
+    "on": false,
+    "depth": 10,
+    "color": "#d8dadd"
+  },
+  "board": {
+    "ends": "b",
+    "width": 12,
+    "height": 5
+  },
+  "benches": {
+    "on": true,
+    "length": 20
+  },
+  "goals": {
+    "kind": "posts",
+    "width": 5.64,
+    "crossbar": 3.05,
+    "upright": 10.67,
+    "depth": 1.83,
+    "color": "#f2d43a"
+  },
+  "light": {
+    "time": "night"
+  }
+}

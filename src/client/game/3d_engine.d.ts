@@ -1,0 +1,99 @@
+/**
+ * three.js ships no types and @types/three would be a new dependency: the game's 3D layer treats it as untyped.
+ */
+declare module 'three';
+declare module 'three/addons/*';
+
+/**
+ * Types for the parts of the vendored 3D engine (vendor/3d_engine, plain JS) the game uses, imported as
+ * `3d_engine/...` (an alias in vite.config.ts). Only what the game calls is typed; see the engine's README.
+ */
+declare module '3d_engine/index.js' {
+  // three.js objects (untyped, see above).
+  type Group = any; type Mesh = any; type Scene = any; type WebGLRenderer = any; type Camera = any; type CanvasTexture = any; type DirectionalLight = any;
+  type EffectComposer = { render(dt?: number): void; setSize(w: number, h: number): void; dispose?(): void };
+
+  export type Device = 'phone' | 'desktop';
+  export type Json = Record<string, unknown>;
+
+  /** A field's plan: metres, origin at the centre, long axis on z (goal line A at -z), x across (side A at -x). */
+  export interface FieldPlan {
+    unit_m: number;
+    goals: [number, number];
+    turf: { minX: number; maxX: number; minZ: number; maxZ: number };
+    play: { minX: number; maxX: number; minZ: number; maxZ: number };
+    issues: { path: string; message: string }[];
+  }
+  export interface BuiltField {
+    group: Group;
+    plan: FieldPlan;
+    turf: Mesh;
+    stats: { tris: number; draws: number };
+    setLogo(pic: HTMLCanvasElement | null): Mesh | null;
+    dispose(): void;
+  }
+  export interface StadiumBoard { canvas: HTMLCanvasElement; texture: CanvasTexture; w: number; h: number; end: string }
+  export interface BuiltStadium {
+    group: Group;
+    plan: { capacity: number; back: number; [k: string]: unknown };
+    stats: { tris: number; draws: number };
+    boards: StadiumBoard[];
+    update(dt: number): void;
+    cheer(level: number, now?: boolean): void;
+    dispose(): void;
+  }
+  export interface VenueLight { look: Json; sun: DirectionalLight | null; lights: DirectionalLight[]; dispose(): void }
+  export type VenueTime = 'day' | 'golden' | 'overcast' | 'night';
+
+  export const PHONE: boolean;
+  export const LOOK: Json;
+  export function useKit(kit: Json): void;
+  export function buildField(spec: Json, opts?: { device?: Device; renderer?: WebGLRenderer; logo?: HTMLCanvasElement | null; textures?: boolean; seed?: number }): BuiltField;
+  export function fieldPoint(plan: FieldPlan, along: number, across?: number): { x: number; y: number; z: number };
+  export function buildStadium(spec: Json, opts?: { field?: FieldPlan; device?: Device; renderer?: WebGLRenderer }): BuiltStadium;
+  export function drawBoardDefault(canvas: HTMLCanvasElement, text?: string): void;
+  export function lightVenue(scene: Scene, renderer: WebGLRenderer, preset?: VenueTime, plan?: BuiltStadium['plan'] | null, opts?: { device?: Device }): VenueLight;
+  export interface XYZ { x: number; y: number; z: number }
+  export interface BroadcastInput { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: number; aspect: number }
+  export interface Broadcast {
+    readonly variant: string;
+    setVariant(v: 'auto' | 'sideline' | 'endzone' | 'behind'): void;
+    snap(): void;
+    update(input: BroadcastInput, dt?: number): { pos: XYZ; look: XYZ; fov: number; variant: string };
+  }
+  export function createBroadcast(opts?: { variant?: 'auto' | 'sideline' | 'endzone' | 'behind'; field?: FieldPlan; stadium?: unknown; cfg?: Json }): Broadcast;
+  export const BROADCAST: Json;
+  export function makeComposer(renderer: WebGLRenderer, scene: Scene, camera: Camera, w: number, h: number, o?: { ao?: boolean }, look?: Json): EffectComposer;
+}
+
+declare module '3d_engine/kits/football/field.js' {
+  export const gridiron: Record<string, unknown>;
+}
+declare module '3d_engine/kits/football/camera.js' {
+  type P = { x: number; z: number; vx?: number; vz?: number; y?: number };
+  export interface PlayForFraming {
+    phase: 'presnap' | 'live' | 'dead';
+    kind: 'run' | 'pass';
+    thrown?: boolean;
+    caught?: boolean;
+    ball: P;
+    carrier?: P | null;
+    qb?: P | null;
+    receivers?: P[];
+    route_ends?: P[];
+    target?: P | null;
+    players?: P[];
+  }
+  export const FOOTBALL_CAMERA: Record<string, number>;
+  export function playFraming(play: PlayForFraming, cfg?: Record<string, number>): { focus: P; keep: P[]; zoom: number };
+}
+declare module '3d_engine/kits/football/schema.js' {
+  export const schema: Record<string, unknown>;
+}
+declare module '3d_engine/kits/football/presets/*.json' {
+  const spec: Record<string, unknown>;
+  export default spec;
+}
+declare module '3d_engine/check_vendor.mjs' {
+  export function checkVendor(dir: string | URL): { ok: boolean; problems: string[]; version?: string; commit?: string };
+}
