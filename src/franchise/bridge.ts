@@ -7,9 +7,14 @@
  * (LT, LG, C, RG, RT). Defense: linemen left to right (LE, LDT, RDT, RE), linebackers, corners in the order they
  * cover (CB1, CB2, NB), safeties (FS, SS). A slot whose players are used up takes the next healthy player who
  * plays that engine role (`BRIDGE.fallback`).
+ *
+ * Ratings come from the fit model at the slot (src/franchise/fit): a receiver moved to running back plays the RB
+ * spot with his at-RB ratings. A packaged lineup (`packagedLineupOf`) carries one lineup per personnel package
+ * (src/franchise/chart); `lineupFor` picks the one a play's situation calls for, and its starters fill spots
+ * the playbook's letters don't name before anyone else does.
  */
 import { createPlay, slotsOf, type DiskRole, type Kicker, type PlayResult, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig } from '../../engine/src';
-import { DEPTH_SLOTS, type DepthSlot } from './depth';
+import { CHART_SLOT_IDS, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, packageFor, slotFit, teamChart, type ChartSlot, type PackageId, type PackageSituation } from './chart';
 import { POSITION_SPECS, type Position } from './positions';
 import { DEFAULT_RATING_MAP, overallOf, toEngineRatings, type RatingMapConfig } from './ratings';
 import type { FranchiseState, Player, PlayerId, TeamId } from './types';
@@ -21,31 +26,36 @@ export interface LineupPlayer {
   lastName: string;
   jersey: number;
   position: Position;
-  /** Ratings on the engine's scale (toEngineRatings). */
+  /** Ratings on the engine's scale, at the slot he fills (his fit there); at his own position in `pool`. */
   ratings: Ratings;
+  /** Overall at that slot. */
   overall: number;
 }
 
 export interface TeamLineup {
   teamId: TeamId;
   /** Per depth chart slot, healthy players in order. */
-  slots: Record<DepthSlot, LineupPlayer[]>;
+  slots: Record<ChartSlot, LineupPlayer[]>;
   /** Every healthy active player (fallbacks come from here, best overall first). */
   pool: LineupPlayer[];
+  /** A package's healthy starters: they take spots no slot names before the fallbacks do. */
+  starters?: LineupPlayer[];
+  /** One lineup per personnel package (`lineupFor` picks). */
+  packages?: Partial<Record<PackageId, TeamLineup>>;
 }
 
 export interface BridgeConfig {
   /** Slots per engine role, in the order that role's spots are filled (spots sorted as described above). */
-  offense: { QB: DepthSlot[]; OL: DepthSlot[] };
+  offense: { QB: ChartSlot[]; OL: ChartSlot[] };
   /** Linemen and linebackers by how many are on the field (left to right); corners and safeties in cover order. */
-  dl: Record<number, DepthSlot[]>;
-  lb: Record<number, DepthSlot[]>;
-  cb: DepthSlot[];
-  s: DepthSlot[];
+  dl: Record<number, ChartSlot[]>;
+  lb: Record<number, ChartSlot[]>;
+  cb: ChartSlot[];
+  s: ChartSlot[];
   /** Receivers by playbook letter: the first and second of a letter (two backs, two tight ends) and extra H's. */
-  receivers: Record<'X' | 'Z' | 'Y' | 'H' | 'RB', DepthSlot[]>;
+  receivers: Record<'X' | 'Z' | 'Y' | 'H' | 'RB', ChartSlot[]>;
   /** OL with more or fewer than five: slots from the middle out. */
-  olByCount: Record<number, DepthSlot[]>;
+  olByCount: Record<number, ChartSlot[]>;
   /** When a slot runs dry, players of these positions can play the engine role. */
   fallback: Record<Exclude<DiskRole, 'DEF'>, Position[]>;
 }
@@ -54,7 +64,7 @@ export const BRIDGE: BridgeConfig = {
   offense: { QB: ['QB'], OL: ['LT', 'LG', 'C', 'RG', 'RT'] },
   dl: { 1: ['LDT'], 2: ['LE', 'RE'], 3: ['LE', 'LDT', 'RE'], 4: ['LE', 'LDT', 'RDT', 'RE'] },
   lb: { 1: ['MLB'], 2: ['WLB', 'MLB'], 3: ['WLB', 'MLB', 'SLB'] },
-  cb: ['CB1', 'CB2', 'NB'],
+  cb: ['CB1', 'CB2', 'NB', 'DB'],
   s: ['FS', 'SS'],
   receivers: { X: ['X'], Z: ['Z'], Y: ['Y', 'Y2'], H: ['H'], RB: ['RB', 'RB2'] },
   olByCount: { 1: ['C'], 2: ['LG', 'RG'], 3: ['LG', 'C', 'RG'], 4: ['LT', 'LG', 'RG', 'RT'], 5: ['LT', 'LG', 'C', 'RG', 'RT'] },
@@ -66,33 +76,58 @@ export const BRIDGE: BridgeConfig = {
 
 const healthy = (p: Player): boolean => !p.injury || p.injury.weeksOut <= 0;
 
-/** A team's depth chart, resolved into players with engine ratings (injured players left out). */
-export function lineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP): TeamLineup {
-  const roster = state.rosters[teamId], chart = state.depthCharts[teamId];
-  if (!roster || !chart) throw new Error(`no team ${teamId}`);
-  const cache = new Map<PlayerId, LineupPlayer>();
-  const of = (id: PlayerId): LineupPlayer | null => {
+/**
+ * A team's depth chart, resolved into players with engine ratings at their slots (injured players left out).
+ * With a package: that package's chart and starters. Without: every slot from the first package that has it.
+ */
+export function lineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP, pkg: PackageId | null = null): TeamLineup {
+  const roster = state.rosters[teamId];
+  if (!roster || !state.depthCharts[teamId]) throw new Error(`no team ${teamId}`);
+  const chart = teamChart(state, teamId), cache = new Map<string, LineupPlayer>();
+  const of = (id: PlayerId, slot: ChartSlot | null): LineupPlayer | null => {
     const p = state.players[id];
     if (!p || !healthy(p)) return null;
-    if (!cache.has(id)) cache.set(id, { id, firstName: p.firstName, lastName: p.lastName, jersey: p.jersey, position: p.position, ratings: toEngineRatings(p.position, p.ratings, map), overall: overallOf(p.position, p.ratings) });
-    return cache.get(id)!;
+    const key = `${id}|${slot ?? ''}`;
+    if (!cache.has(key)) {
+      const f = slot ? slotFit(state, id, slot, undefined, map) : null;
+      cache.set(key, { id, firstName: p.firstName, lastName: p.lastName, jersey: p.jersey, position: p.position,
+        ratings: f ? f.engine : toEngineRatings(p.position, p.ratings, map), overall: f ? f.overall : overallOf(p.position, p.ratings) });
+    }
+    return cache.get(key)!;
   };
+  const order: readonly PackageId[] = pkg ? [pkg] : [...MIRROR_ORDER, ...PACKAGE_IDS];
   const slots = {} as TeamLineup['slots'];
-  for (const s of DEPTH_SLOTS) slots[s] = (chart.slots[s] ?? []).map(of).filter((x): x is LineupPlayer => x !== null);
-  const pool = roster.active.map(of).filter((x): x is LineupPlayer => x !== null).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
-  return { teamId, slots, pool };
+  for (const s of CHART_SLOT_IDS) {
+    const from = order.find((p) => (PACKAGES[p].slots as readonly ChartSlot[]).includes(s));
+    slots[s] = (from ? chart.packages[from][s] ?? [] : []).map((id) => of(id, s)).filter((x): x is LineupPlayer => x !== null);
+  }
+  const pool = roster.active.map((id) => of(id, null)).filter((x): x is LineupPlayer => x !== null).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
+  const starters = pkg ? PACKAGES[pkg].slots.map((s) => slots[s][0]).filter((x): x is LineupPlayer => !!x) : undefined;
+  return { teamId, slots, pool, ...(starters ? { starters } : {}) };
+}
+
+/** A team's lineup with one lineup per offense and defense package, for `lineupFor`. */
+export function packagedLineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP): TeamLineup {
+  const packages: Partial<Record<PackageId, TeamLineup>> = {};
+  for (const p of PACKAGE_IDS) if (PACKAGES[p].side !== 'special') packages[p] = lineupOf(state, teamId, map, p);
+  return { ...lineupOf(state, teamId, map), packages };
+}
+
+/** The lineup a side sends out in this situation (its package's, or the whole chart when it has none). */
+export function lineupFor(l: TeamLineup, side: 'offense' | 'defense', sit: PackageSituation, enginePackageId: string | null): TeamLineup {
+  return l.packages?.[packageFor(side, sit, enginePackageId)] ?? l;
 }
 
 /** A lineup with nobody in it: a team without a franchise roster (its spots stay neutral). */
 export function emptyLineup(teamId: TeamId): TeamLineup {
   const slots = {} as TeamLineup['slots'];
-  for (const s of DEPTH_SLOTS) slots[s] = [];
+  for (const s of CHART_SLOT_IDS) slots[s] = [];
   return { teamId, slots, pool: [] };
 }
 
 /** Lineups for a game between two teams: a team with a roster in the franchise gets it, any other plays neutral; null when neither has one. */
 export function matchLineups(state: FranchiseState | null, home: TeamId, away: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP): readonly [TeamLineup, TeamLineup] | null {
-  const of = (id: TeamId): TeamLineup | null => (state?.rosters[id] && state.depthCharts[id] ? lineupOf(state, id, map) : null);
+  const of = (id: TeamId): TeamLineup | null => (state?.rosters[id] && state.depthCharts[id] ? packagedLineupOf(state, id, map) : null);
   const h = of(home), a = of(away);
   return h || a ? [h ?? emptyLineup(home), a ?? emptyLineup(away)] : null;
 }
@@ -103,6 +138,9 @@ export function kickersOf(l: TeamLineup): { kicker: Kicker; punter: Kicker } {
   return { kicker: k ? { ratings: k.ratings } : {}, punter: p ? { ratings: p.ratings } : {} };
 }
 
+/** Where a position sits in a fallback list (not listed: after all of it). */
+const rank = (ok: readonly Position[], pos: Position): number => (ok.includes(pos) ? ok.indexOf(pos) : ok.length);
+
 type Spot = Pick<PlayState['disks'][number], 'id' | 'side' | 'role' | 'pos'>;
 
 /** Who plays each formation spot of one play: spot id → player. Every spot gets someone if the roster has anyone. */
@@ -110,9 +148,18 @@ export function personnelFor(play: Pick<PlayState, 'disks' | 'spotX'>, offense: 
   const out: Record<string, LineupPlayer> = {};
   for (const [side, lineup] of [['offense', offense], ['defense', defense]] as const) {
     const used = new Set<PlayerId>();
-    const fill = (spot: Spot, wanted: readonly DepthSlot[]): void => {
+    // Two passes: every spot first takes from the slots that name it; only then do the rest fall back, so a
+    // fallback never takes a player a later spot's own slot lists.
+    const jobs: [Spot, readonly ChartSlot[]][] = [];
+    const fill = (spot: Spot, wanted: readonly ChartSlot[]): void => { jobs.push([spot, wanted]); };
+    const place = (spot: Spot, wanted: readonly ChartSlot[], fallback: boolean): void => {
       let p: LineupPlayer | undefined;
       for (const s of wanted) { p = lineup.slots[s].find((x) => !used.has(x.id)); if (p) break; }
+      if (!p && !fallback) return;
+      if (!p && lineup.starters && spot.role !== 'DEF') {
+        const ok = cfg.fallback[spot.role], free = lineup.starters.filter((x) => !used.has(x.id) && POSITION_SPECS[x.position].side === side);
+        p = [...free].sort((a, b) => rank(ok, a.position) - rank(ok, b.position))[0];
+      }
       if (!p && spot.role !== 'DEF') {
         const ok = cfg.fallback[spot.role];
         p = lineup.pool.filter((x) => !used.has(x.id) && ok.includes(x.position)).sort((a, b) => ok.indexOf(a.position) - ok.indexOf(b.position))[0];
@@ -143,6 +190,8 @@ export function personnelFor(play: Pick<PlayState, 'disks' | 'spotX'>, offense: 
       numeric(byRole('S')).forEach((d, i) => fill(d, cfg.s.slice(i)));
       for (const d of byRole('DEF')) fill(d, []);
     }
+    for (const [spot, wanted] of jobs) place(spot, wanted, false);
+    for (const [spot, wanted] of jobs) if (!out[spot.id]) place(spot, wanted, true);
   }
   return out;
 }

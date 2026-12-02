@@ -119,11 +119,12 @@ describe('franchise state', () => {
     expect(validateFranchise(json(s)).ok).toBe(true);
   });
 
-  it('depth chart slots take only active players who can play there', () => {
+  it('depth chart slots take only active players; out of position is allowed, as a warning', () => {
     const team = league.teams[0]!.id;
     let s = fresh();
     const a = addPlayer(s, testPlayer('CB')); s = assignPlayer(a.state, a.id, team);
-    expect(() => setDepthSlot(s, team, 'QB', [a.id])).toThrow();
+    expect(rosterIssues(setDepthSlot(s, team, 'QB', [a.id]), team).some((i) => i.level === 'warning' && i.message.includes('out of position'))).toBe(true);
+    expect(() => setDepthSlot(s, team, 'QB', ['p999999'])).toThrow();
     expect(() => setDepthSlot(s, team, 'CB1', [a.id, a.id])).toThrow();
     s = setDepthSlot(s, team, 'CB1', [a.id]);
     s = assignPlayer(s, a.id, team, 'reserve');
@@ -160,7 +161,7 @@ describe('franchise state', () => {
     const { version: _v, extra: _e, ...draft } = fresh();
     const m = migrateFranchise(json(draft)) as FranchiseState;
     expect(m.version).toBe(FRANCHISE_VERSION);
-    expect(m.extra).toEqual({});
+    expect(m.extra).toEqual({ explore: { views: [] } });
     expect(validateFranchise(m).ok).toBe(true);
     expect(() => migrateFranchise({ ...fresh(), version: FRANCHISE_VERSION + 1 })).toThrow();
     expect(migrateFranchise({ kind: 'league' })).toEqual({ kind: 'league' });
