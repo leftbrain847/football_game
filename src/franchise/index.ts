@@ -9,3 +9,4 @@ export * from './player';
 export * from './clock';
 export * from './roster';
 export * from './state';
+export * from './fit';
