@@ -4,7 +4,7 @@ import { clamp, distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { fieldLength } from './field';
 import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone } from './state';
-import { engagementOf, runPlayOf } from './trenches';
+import { drawToRun, engagementOf, runPlayOf } from './trenches';
 
 /** The back who carries a designed run: the first running back. */
 export const runCarrierOf = (state: Pick<PlayState, 'disks'>): Stone | null =>
@@ -45,26 +45,49 @@ export function snapRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config:
   return { ...state, disks };
 }
 
-/**
- * The back's read at the handoff: of the lanes the play gives him, the one
- * whose spot at the line is furthest from any defender not tied up in a
- * block (each yard off the design costs `run.readCostPerYd`).
- */
-export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): { x: number; untilY: number } {
+/** How open a lane at `x` is: room from the nearest defender not tied up in a block at its spot on the line, less `run.readCostPerYd` per yard off the design. */
+function laneScore(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number, config: ResolvedConfig): number {
   const free = state.disks.filter((d) => d.side === 'defense' && !engagementOf(state.line, d.id));
   const y = state.losY + play.hole.y;
+  const room = free.reduce((m, d) => Math.min(m, distance(d.pos, { x, y })), config.sport.field.widthYds);
+  const off = Math.abs((x - state.spotX) * dir - play.hole.x);
+  return room - config.run.readCostPerYd * off;
+}
+
+/**
+ * The back's read: of the lanes the play gives him, the one whose spot at the
+ * line is furthest from any defender not tied up in a block (each yard off
+ * the design costs `run.readCostPerYd`).
+ */
+export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): { x: number; untilY: number } {
   let bestX = state.spotX + play.hole.x * dir;
   let best = Number.NEGATIVE_INFINITY;
   for (const off of play.reads) {
     const x = clamp(state.spotX + (play.hole.x + off) * dir, 0, config.sport.field.widthYds);
-    const room = free.reduce((m, d) => Math.min(m, distance(d.pos, { x, y })), config.sport.field.widthYds);
-    const score = room - config.run.readCostPerYd * Math.abs(off);
+    const score = laneScore(state, play, dir, x, config);
     if (score > best) {
       best = score;
       bestX = x;
     }
   }
   return { x: bestX, untilY: state.losY + config.run.laneDepthYds };
+}
+
+/**
+ * Until he's through the line the back keeps reading: when a block breaks
+ * down and another lane is clearly better (by `run.recutMarginYds`), he cuts to it.
+ */
+export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState {
+  const y = state.yac;
+  if (state.phase !== 'live' || !y || y.kind !== 'run' || !y.lane || state.call.type !== 'run') return state;
+  const play = runPlayOf(state, config);
+  const carrier = state.disks.find((d) => d.id === y.carrierId);
+  if (!play || !carrier || carrier.pos.y >= y.lane.untilY) return state;
+  const dir = state.call.dir;
+  const next = readLane(state, play, dir, config);
+  if (next.x === y.lane.x) return state;
+  const gain = laneScore(state, play, dir, next.x, config) - laneScore(state, play, dir, y.lane.x, config);
+  return gain > config.run.recutMarginYds ? { ...state, yac: { ...y, lane: { ...y.lane, x: next.x } } } : state;
 }
 
 /** The mesh: once it's time and the back is close enough, the QB hands it to him and the run is on (a missed mesh: the QB keeps it). */
@@ -94,7 +117,8 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
     bestMs: state.timeMs,
   };
   const events = give ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: back.id, timeMs: state.timeMs }] : state.events;
-  return { ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events };
+  const next: PlayState = { ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events };
+  return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */

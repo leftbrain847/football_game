@@ -1,0 +1,166 @@
+import {
+  DEFAULT_GAME_CONFIG,
+  createPlay,
+  applyPlay,
+  callDefense,
+  callOffense,
+  deepMerge,
+  defenseLayer,
+  playSetupOf,
+  resolveConfig,
+  runPlay,
+  startSeries,
+  type DeepPartial,
+  type GameConfig,
+  type Ratings,
+} from '../src';
+
+/** Box-score totals for a run of AI-vs-AI plays. */
+export interface GameStats {
+  plays: number;
+  dropbacks: number;
+  attempts: number;
+  completions: number;
+  passYds: number;
+  sacks: number;
+  sackYds: number;
+  interceptions: number;
+  passTds: number;
+  carries: number;
+  rushYds: number;
+  rushTds: number;
+  /** Carries by yards gained. */
+  runLoss: number;
+  runShort: number;
+  runTenPlus: number;
+  runTwentyPlus: number;
+  /** Completions of 20+ yards. */
+  passTwentyPlus: number;
+  drives: number;
+  driveTds: number;
+  drivePlays: number;
+}
+
+/** Rates, as a pro box score reads them. */
+export interface GameRates {
+  cmpPct: number;
+  ypa: number;
+  ypc: number;
+  sackPct: number;
+  intPct: number;
+  ypCarry: number;
+  /** Share of carries for a loss, for 0–3 yards, for 10+ and 20+. */
+  runLossPct: number;
+  runShortPct: number;
+  runTenPlusPct: number;
+  runTwentyPlusPct: number;
+  passTwentyPlusPct: number;
+  tdPerDrive: number;
+  playsPerDrive: number;
+  passTdPct: number;
+}
+
+export interface SimGameOptions {
+  plays: number;
+  /** Seeds the play-by-play (play n uses seed `seedBase + n`). */
+  seedBase?: number;
+  overrides?: DeepPartial<GameConfig>;
+  /** Ratings per player id, for both teams. */
+  ratings?: Record<string, Partial<Ratings>>;
+}
+
+/** A game of AI-called plays (both coordinators), with drives carried by `applyPlay`. */
+export function simGame({ plays, seedBase = 0, overrides = {}, ratings }: SimGameOptions): GameStats {
+  const base = deepMerge(DEFAULT_GAME_CONFIG, overrides);
+  let series = startSeries(resolveConfig(base));
+  const s: GameStats = {
+    plays: 0, dropbacks: 0, attempts: 0, completions: 0, passYds: 0, sacks: 0, sackYds: 0, interceptions: 0, passTds: 0,
+    carries: 0, rushYds: 0, rushTds: 0, runLoss: 0, runShort: 0, runTenPlus: 0, runTwentyPlus: 0, passTwentyPlus: 0,
+    drives: 0, driveTds: 0, drivePlays: 0,
+  };
+  for (let n = 1; n <= plays; n++) {
+    const seed = seedBase + n;
+    const setup = { ...playSetupOf(series, seed), ...(ratings ? { ratings } : {}) };
+    const cfg = resolveConfig(base, defenseLayer(callDefense(setup, base, seed * 7)));
+    const playId = callOffense(setup, base, seed * 13);
+    const { state } = runPlay({ config: cfg, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
+    const r = state.result!;
+    const td = r.outcome === cfg.sport.outcomeMapping.receiverWinsInGoal;
+    s.plays++;
+    if (state.call.type === 'run') {
+      s.carries++;
+      s.rushYds += r.yards;
+      if (td) s.rushTds++;
+      if (r.yards < 0) s.runLoss++;
+      else if (r.yards <= 3) s.runShort++;
+      if (r.yards >= 10) s.runTenPlus++;
+      if (r.yards >= 20) s.runTwentyPlus++;
+    } else {
+      s.dropbacks++;
+      if (r.reason === 'sack') {
+        s.sacks++;
+        s.sackYds -= r.yards;
+      } else {
+        s.attempts++;
+        if (r.kind === 'receiverWins') {
+          s.completions++;
+          s.passYds += r.yards;
+          if (td) s.passTds++;
+          if (r.yards >= 20) s.passTwentyPlus++;
+        }
+        if (r.kind === 'defenderWins') s.interceptions++;
+      }
+    }
+    const driveBefore = series.drive.offense;
+    series = applyPlay(series, state, cfg);
+    s.drivePlays++;
+    const out = series.last!.outcome;
+    if (out === 'touchdown') s.driveTds++;
+    if (series.drive.offense !== driveBefore) s.drives++;
+  }
+  return s;
+}
+
+const per = (a: number, b: number): number => (b === 0 ? 0 : a / b);
+
+export function rates(s: GameStats): GameRates {
+  return {
+    cmpPct: 100 * per(s.completions, s.attempts),
+    ypa: per(s.passYds, s.attempts),
+    ypc: per(s.passYds, s.completions),
+    sackPct: 100 * per(s.sacks, s.dropbacks),
+    intPct: 100 * per(s.interceptions, s.attempts),
+    ypCarry: per(s.rushYds, s.carries),
+    runLossPct: 100 * per(s.runLoss, s.carries),
+    runShortPct: 100 * per(s.runShort, s.carries),
+    runTenPlusPct: 100 * per(s.runTenPlus, s.carries),
+    runTwentyPlusPct: 100 * per(s.runTwentyPlus, s.carries),
+    passTwentyPlusPct: 100 * per(s.passTwentyPlus, s.completions),
+    tdPerDrive: per(s.driveTds, s.drives),
+    playsPerDrive: per(s.drivePlays, s.drives),
+    passTdPct: 100 * per(s.passTds, s.attempts),
+  };
+}
+
+/** One line per rate, for the tuning report. */
+export function report(label: string, s: GameStats): string {
+  const r = rates(s);
+  const f = (n: number): string => n.toFixed(1);
+  return `${label}: ${s.plays} plays, ${s.dropbacks} dropbacks, ${s.carries} carries, ${s.drives} drives
+  pass  cmp ${f(r.cmpPct)}%  ${f(r.ypa)} y/att  ${f(r.ypc)} y/cmp  sack ${f(r.sackPct)}%  int ${f(r.intPct)}%  td ${f(r.passTdPct)}%  20+ ${f(r.passTwentyPlusPct)}% of cmp
+  run   ${f(r.ypCarry)} y/carry  loss ${f(r.runLossPct)}%  0-3 ${f(r.runShortPct)}%  10+ ${f(r.runTenPlusPct)}%  20+ ${f(r.runTwentyPlusPct)}%
+  drive ${r.tdPerDrive.toFixed(2)} td/drive  ${f(r.playsPerDrive)} plays/drive`;
+}
+
+/** The same ratings for every player of a role, for every player id the default formation and packages use. */
+export function ratingsByRole(roles: Partial<Record<string, Partial<Ratings>>>): Record<string, Partial<Ratings>> {
+  const out: Record<string, Partial<Ratings>> = {};
+  for (const pkg of DEFAULT_GAME_CONFIG.formation.defensePackages) {
+    const s = createPlay(resolveConfig(DEFAULT_GAME_CONFIG, { formation: { defensePackageId: pkg.id } }), { seed: 1, down: 1, distance: 10, yardsToGoal: 75 });
+    for (const d of s.disks) {
+      const r = roles[d.role];
+      if (r) out[d.id] = r;
+    }
+  }
+  return out;
+}

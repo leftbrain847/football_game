@@ -27,6 +27,9 @@ export const SMALL_SIDED: DeepPartial<GameConfig> = {
   defense: { zone: { deepSidelineMarginYds: 8, deepRadiusYds: 8, deepCushionYds: 0 }, man: { maxCushionYds: 1.5 }, speedMultiplier: 0.95 },
   yac: { maxMs: 2500, tackle: { fallForwardYds: 0, marginYds: 0 }, carrier: { speedFactor: 0.95 } },
   sim: { pocketTimerMs: 3500 },
+  // RedZone's catch (nearest man takes it) and its instant-release QB who reads every receiver all the time.
+  resolution: { winner: 'nearest', groundScore: null, interceptChance: 1 },
+  qb: { releaseMs: 0, reads: { enabled: false } },
 };
 
 /** Small-sided, with placeholder brains. */

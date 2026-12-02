@@ -93,8 +93,9 @@ describe('QB value terms', () => {
   });
 
   it('fieldPosition value model ignores downs (run mode)', () => {
-    const series = gameConfig({ formation: { defenseCount: 1 } });
-    const field = gameConfig({ formation: { defenseCount: 1 }, qb: { valueModel: 'fieldPosition' } });
+    // No expected run after the catch, so EPA is the catch spot's alone.
+    const series = gameConfig({ formation: { defenseCount: 1 }, qb: { yacPerOpenYd: 0 } });
+    const field = gameConfig({ formation: { defenseCount: 1 }, qb: { valueModel: 'fieldPosition', yacPerOpenYd: 0 } });
     // Long distance, so the series model sees 2nd down (not a first down) after the catch.
     const setup = { seed: 1, down: 1, distance: 30, yardsToGoal: 80 };
     const s = feed(play(field, setup), [{ type: 'setRoute', diskId: 'o1', routeId: 'go' }, { type: 'snap' }], field);

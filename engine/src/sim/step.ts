@@ -11,7 +11,7 @@ import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
 import { trenchTick } from './trenches';
-import { handoffTick } from './run';
+import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 
 /**
@@ -61,7 +61,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   s = { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
 
   if (hike) s = snap(s, config);
-  if (s.phase === 'live') s = handoffTick(s, config);
+  if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
   if (s.phase === 'live') s = trenchTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
