@@ -1,0 +1,88 @@
+/* The game screen (screen.ts, hud.ts). Phone first: a portrait viewport that fills a phone and is letterboxed on a
+   PC. A broadcast's dark, quiet overlay; system fonts only; classes only (the CSP forbids inline styles). */
+.game { --g-ink: #f4f6f8; --g-dim: #b8c2cf; --g-glass: rgba(9, 13, 19, 0.72); --g-line: rgba(255, 255, 255, 0.16);
+  --g-good: #7be08a; --g-bad: #ff7a6b; --g-gold: #ffd21f;
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: #05070a;
+  color: var(--g-ink); font: 15px/1.3 var(--font); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.game-phone { position: relative; overflow: hidden; width: min(100vw, calc(100dvh * 390 / 844)); height: min(100dvh, calc(100vw * 844 / 390));
+  background: #0b0f14; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 30px 80px rgba(0, 0, 0, 0.6); }
+@media (max-aspect-ratio: 3/4) { .game-phone { width: 100vw; height: 100dvh; box-shadow: none; } }
+.game-3d, .game-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.game-overlay { pointer-events: none; }
+.hud { position: absolute; inset: 0; touch-action: none; }
+.game button { font: inherit; min-width: 0; min-height: 44px; border-radius: 999px; }
+
+/* Score bug, top */
+.hud-top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
+.hud-top > * { pointer-events: auto; }
+.game .hud-quit { flex: 0 0 auto; width: 40px; height: 40px; min-height: 40px; padding: 0; background: var(--g-glass); color: var(--g-ink); font-size: 24px; line-height: 1; border: 1px solid var(--g-line); }
+.hud-bug { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.scorebug { display: flex; border-radius: 10px; overflow: hidden; background: var(--g-glass); border: 1px solid var(--g-line); backdrop-filter: blur(6px); }
+.bug-team { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; position: relative; }
+.bug-team + .bug-team { border-left: 1px solid var(--g-line); }
+.bug-logo { width: 24px; height: 24px; flex: 0 0 24px; }
+.bug-logo svg { width: 100%; height: 100%; display: block; }
+.bug-abbr { font-weight: 700; letter-spacing: 0.04em; font-size: 14px; }
+.bug-score { font-weight: 800; font-size: 18px; min-width: 1.3em; text-align: right; font-variant-numeric: tabular-nums; }
+.bug-team.has-ball::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; height: 3px; margin-left: -9px; border-radius: 2px; background: var(--g-gold); }
+.situation { font-size: 12.5px; color: var(--g-ink); background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+/* Result banner */
+.hud-banner { position: absolute; left: 12px; right: 12px; top: 26%; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none;
+  opacity: 0; transform: translateY(8px) scale(0.98); transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hud-banner.show { opacity: 1; transform: none; }
+.banner-head { font-size: 30px; font-weight: 800; letter-spacing: 0.01em; text-align: center; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7), 0 0 2px rgba(0, 0, 0, 0.9); overflow-wrap: anywhere; }
+.banner-detail { font-size: 15px; color: var(--g-ink); background: var(--g-glass); border-radius: 999px; padding: 2px 12px; }
+.hud-banner.good .banner-head { color: #e9ffe9; }
+.hud-banner.bad .banner-head { color: #ffe3df; }
+
+/* Hint */
+.hud-hint { position: absolute; left: 16px; right: 16px; bottom: 150px; text-align: center; font-size: 13px; color: var(--g-ink); opacity: 0; transition: opacity 0.3s ease; pointer-events: none; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.hud-hint.show { opacity: 0.9; }
+
+/* Bottom controls */
+.hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 10px max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: stretch; gap: 8px; pointer-events: none; }
+.hud-bottom > * { pointer-events: auto; }
+.hike-row, .their-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.game .hike { width: 96px; height: 96px; min-height: 96px; margin: 0 auto 6px; padding: 0; border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.14);
+  color: #fff; font-size: 19px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; backdrop-filter: blur(4px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.game .hike:active { background: rgba(255, 255, 255, 0.3); }
+.hike-row { position: relative; justify-content: center; }
+.hike-row .small { position: absolute; left: 0; bottom: 30px; }
+.game .ghost { background: var(--g-glass); color: var(--g-ink); border: 1px solid var(--g-line); padding: 0 14px; }
+.game .small { min-height: 36px; font-size: 13px; }
+.game .next { align-self: flex-end; min-height: 44px; padding: 0 20px; background: rgba(255, 255, 255, 0.92); color: #0b0f14; font-weight: 700; }
+.their-row { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 999px; padding: 4px 4px 4px 14px; }
+.their-label { font-weight: 700; letter-spacing: 0.03em; }
+.game .skip { border: 0; background: rgba(255, 255, 255, 0.12); }
+
+/* Play picker */
+.picker { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 16px; padding: 10px; backdrop-filter: blur(8px); }
+.picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.picker-title { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs { display: flex; background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 2px; flex: 0 0 auto; }
+.game .tab { min-height: 32px; padding: 0 14px; background: none; color: var(--g-dim); border: 0; font-size: 13px; font-weight: 700; }
+.game .tab.on { background: rgba(255, 255, 255, 0.92); color: #0b0f14; }
+.picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.game .play-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-height: 0; padding: 6px 6px 7px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--g-line); color: var(--g-ink); text-align: left; }
+.game .play-card:active { background: rgba(255, 255, 255, 0.16); }
+.play-card .play-diagram { width: 100%; height: auto; display: block; color: rgba(255, 255, 255, 0.85); background: rgba(46, 92, 52, 0.55); border-radius: 8px; }
+.play-name { font-size: 12.5px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.play-key { position: absolute; top: 8px; right: 9px; font-size: 10px; color: var(--g-dim); }
+
+/* Route chips (pre-snap) */
+.route-chips { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 14px; padding: 8px; }
+.chips-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 6px; padding-left: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.game .chip { min-height: 34px; padding: 0 11px; border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.06); color: var(--g-ink); font-size: 13px; }
+.game .chip.on { background: var(--g-gold); color: #14100a; border-color: var(--g-gold); font-weight: 700; }
+.game .chip.done { min-height: 30px; }
+
+/* Final */
+.final { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 18px; padding: 16px; margin-bottom: 30vh; display: flex; flex-direction: column; align-items: center; gap: 6px; backdrop-filter: blur(8px); }
+.final-head { font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--g-dim); }
+.final-score { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.final-line { font-size: 16px; }
+.final-actions { display: flex; gap: 10px; margin-top: 6px; }
+.final-actions button { padding: 0 18px; }

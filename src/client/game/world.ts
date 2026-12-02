@@ -1,0 +1,412 @@
+/**
+ * One play on the 3D field: the 22 players (from a `PlayerKit`), the ball, and the marks a broadcast and RedZone's
+ * controls put on the turf (line of scrimmage, line to gain, route lines, catch dots, the throw's landing shadow,
+ * each receiver's tint). Reads the engine's `RenderView`s, blended between ticks; places everything through the
+ * view flip (src/game/frame.ts).
+ */
+import * as THREE from 'three';
+import type { RenderView, Team, Vec } from '../../../engine/src';
+import { toWorld, yawOf, type FieldSize } from '../../game/frame';
+import type { CatchDot } from '../../game/controls';
+import type { TeamSpec, UniformSet } from '../../teams';
+import { resolveUniform } from '../../teams';
+import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit } from './players';
+
+export interface MarksConfig {
+  /** Height above the turf for painted overlays, metres (above the field's own paint). */
+  lift: number;
+  lineWidthM: number;
+  losColor: string;
+  gainColor: string;
+  routeWidthM: number;
+  routeOpacity: number;
+  /** Route lines fade out over this long after the snap, ms (sim time). */
+  routeFadeMs: number;
+  dotRadiusM: number;
+  ringM: [number, number];
+  aimRadiusM: number;
+  /** How long the snap takes from the centre to the QB, ms (sim time). */
+  snapFlightMs: number;
+  /** The ball: half-length and radius, metres, and its leather colour. */
+  ball: { halfLengthM: number; radiusM: number; color: string; lace: string };
+  /** Blob shadows under each player. */
+  shadow: { radiusM: number; opacity: number };
+  /** The ball carried: forward, to the side and up from the carrier's feet, metres. */
+  carry: { fwd: number; side: number; up: number };
+}
+
+export const DEFAULT_MARKS: MarksConfig = {
+  lift: 0.02,
+  lineWidthM: 0.28,
+  losColor: '#3f7cff',
+  gainColor: '#ffd21f',
+  routeWidthM: 0.34,
+  routeOpacity: 0.85,
+  routeFadeMs: 450,
+  dotRadiusM: 0.6,
+  ringM: [0.62, 0.82],
+  aimRadiusM: 1.8,
+  snapFlightMs: 300,
+  ball: { halfLengthM: 0.15, radiusM: 0.088, color: '#6b3a1e', lace: '#f2f2ee' },
+  shadow: { radiusM: 0.55, opacity: 0.35 },
+  carry: { fwd: 0.22, side: -0.2, up: 1.02 },
+};
+
+/** Extras drawn this frame, in the offense's frame (yards). */
+export interface Overlay {
+  routes: { id: string; points: Vec[] }[];
+  /** Sim time of the snap (route lines fade after it), or null before. */
+  snapMs: number | null;
+  dots: CatchDot[];
+  snappedId: string | null;
+  aim: Vec | null;
+  tints: Record<string, string>;
+  /** Receiver picked pre-snap (to change his route). */
+  selectedId: string | null;
+  showTints: boolean;
+  /** The man you steer (a soft ring at his feet). */
+  carrierId: string | null;
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerpAngle = (a: number, b: number, t: number) => {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+};
+
+function softDisc(px = 64): any {
+  const c = document.createElement('canvas');
+  c.width = c.height = px;
+  const x = c.getContext('2d');
+  if (x) {
+    const g = x.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.6)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, px, px);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+/** A flat strip along `pts` (world x, z) of width `w`, at height y. */
+function ribbon(pts: { x: number; z: number }[], w: number, y: number): any {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)]!;
+    const b = pts[Math.min(pts.length - 1, i + 1)]!;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const n = Math.hypot(dx, dz) || 1;
+    const nx = (-dz / n) * (w / 2);
+    const nz = (dx / n) * (w / 2);
+    pos.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz);
+    if (i > 0) {
+      const k = i * 2;
+      idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+const overlayMat = (color: string, opacity = 1) =>
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+
+interface Figure {
+  fig: PlayerFigure;
+  shadow: any;
+  last: { x: number; z: number } | null;
+}
+
+export class FieldPlay {
+  private readonly group = new THREE.Group();
+  private figures = new Map<string, Figure>();
+  private teams: [unknown, unknown] | null = null;
+  private offense: Team = 0;
+  private readonly ball: any;
+  private readonly ballShadow: any;
+  private readonly los: any;
+  private readonly gain: any;
+  private routes: any[] = [];
+  private routeKey = '';
+  private readonly dots = new Map<string, { disc: any; ring: any }>();
+  private readonly tintRings = new Map<string, any>();
+  private readonly aim: any;
+  private readonly snapRing: any;
+  private readonly carrierRing: any;
+  private readonly shadowTex = softDisc();
+  private readonly shadowGeo: any;
+  private readonly dotGeo: any;
+  private readonly ringGeo: any;
+
+  constructor(
+    scene: any,
+    private readonly kit: PlayerKit,
+    private readonly sides: [TeamSpec, TeamSpec],
+    private readonly sets: [UniformSet, UniformSet],
+    private readonly size: FieldSize,
+    private readonly yardM: number,
+    private readonly endZoneYds: number,
+    private readonly m: MarksConfig = DEFAULT_MARKS,
+  ) {
+    scene.add(this.group);
+    this.teams = [kit.team({ uniform: resolveUniform(sides[0], sets[0]) }), kit.team({ uniform: resolveUniform(sides[1], sets[1]) })];
+    const b = m.ball;
+    const ballGeo = new THREE.SphereGeometry(1, 16, 10).scale(b.radiusM, b.radiusM, b.halfLengthM);
+    this.ball = new THREE.Group();
+    this.ball.add(new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color(b.color), roughness: 0.55 })));
+    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, b.halfLengthM * 0.8), new THREE.MeshStandardMaterial({ color: new THREE.Color(b.lace), roughness: 0.6 }));
+    lace.position.y = b.radiusM * 0.98;
+    this.ball.add(lace);
+    this.group.add(this.ball);
+    this.shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.ballShadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.4, depthWrite: false, color: 0x000000 }));
+    this.ballShadow.scale.setScalar(0.5);
+    this.group.add(this.ballShadow);
+    const widthM = size.widthYds * yardM;
+    const across = (c: string) => {
+      const x = new THREE.Mesh(new THREE.PlaneGeometry(widthM, m.lineWidthM).rotateX(-Math.PI / 2), overlayMat(c, 0.85));
+      x.renderOrder = 2;
+      this.group.add(x);
+      return x;
+    };
+    this.los = across(m.losColor);
+    this.gain = across(m.gainColor);
+    this.dotGeo = new THREE.CircleGeometry(m.dotRadiusM, 24).rotateX(-Math.PI / 2);
+    this.ringGeo = new THREE.RingGeometry(m.ringM[0], m.ringM[1], 32).rotateX(-Math.PI / 2);
+    this.aim = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.55, depthWrite: false, color: 0x0a0d12 }));
+    this.aim.scale.setScalar(m.aimRadiusM * 2);
+    this.aim.renderOrder = 3;
+    this.group.add(this.aim);
+    this.snapRing = new THREE.Mesh(this.ringGeo, overlayMat('#ffffff', 0.95));
+    this.snapRing.scale.setScalar(1.35);
+    this.snapRing.renderOrder = 4;
+    this.group.add(this.snapRing);
+    this.carrierRing = new THREE.Mesh(this.ringGeo, overlayMat('#ffffff', 0.8));
+    this.carrierRing.scale.setScalar(1.25);
+    this.carrierRing.renderOrder = 4;
+    this.group.add(this.carrierRing);
+  }
+
+  private w(p: Vec, hYds = 0) {
+    return toWorld(p, hYds, this.offense, this.size, this.yardM);
+  }
+
+  /** A new play: the players for its two sides (offense = `offense`'s uniform). */
+  setPlay(view: RenderView, offense: Team): void {
+    this.offense = offense;
+    for (const f of this.figures.values()) {
+      f.fig.dispose();
+      f.shadow.removeFromParent();
+    }
+    this.figures.clear();
+    if (!this.teams) return;
+    view.players.forEach((p, i) => {
+      const team: Team = p.side === 'offense' ? offense : offense === 0 ? 1 : 0;
+      const fig = this.kit.player(this.teams![team], {
+        role: p.role,
+        number: jerseyNumber(p.role, i + team * 11),
+        skin: SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
+        bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
+      });
+      this.group.add(fig.root);
+      const shadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: this.m.shadow.opacity, depthWrite: false, color: 0x000000 }));
+      shadow.scale.setScalar(this.m.shadow.radiusM * 2);
+      this.group.add(shadow);
+      this.figures.set(p.id, { fig, shadow, last: null });
+    });
+    this.routeKey = '';
+  }
+
+  /** Where each player is on screen (CSS px), for taps. */
+  screenOf(camera: any, view: RenderView, ids: readonly string[], w: number, h: number): { id: string; at: Vec }[] {
+    const v = new THREE.Vector3();
+    return view.players
+      .filter((p) => ids.includes(p.id))
+      .map((p) => {
+        const q = this.w(p.pos, 1);
+        v.set(q.x, q.y, q.z).project(camera);
+        return { id: p.id, at: { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h } };
+      });
+  }
+
+  private setRoutes(o: Overlay): void {
+    const key = o.routes.map((r) => `${r.id}:${r.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')}`).join('|') + `|${o.selectedId}`;
+    if (key === this.routeKey) return;
+    this.routeKey = key;
+    for (const r of this.routes) {
+      r.geometry.dispose();
+      r.material.dispose();
+      r.removeFromParent();
+    }
+    this.routes = o.routes.map((r) => {
+      const pts = r.points.map((p) => this.w(p));
+      const width = this.m.routeWidthM * (o.selectedId === r.id ? 1.6 : 1);
+      const mesh = new THREE.Mesh(ribbon(pts, width, this.m.lift * 2), overlayMat(o.tints[r.id] ?? '#ffffff', this.m.routeOpacity));
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      return mesh;
+    });
+  }
+
+  /** Draw a frame: players and ball blended between two ticks, and the overlays. */
+  frame(prev: RenderView, curr: RenderView, alpha: number, dtS: number, o: Overlay): void {
+    const byId = new Map(prev.players.map((p) => [p.id, p]));
+    const live = curr.phase !== 'presnap';
+    for (const p of curr.players) {
+      const f = this.figures.get(p.id);
+      if (!f) continue;
+      const a = byId.get(p.id) ?? p;
+      const pos = { x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) };
+      const q = this.w(pos);
+      f.fig.root.position.set(q.x, 0, q.z);
+      f.fig.root.rotation.y = yawOf(lerpAngle(a.facing, p.facing, alpha), this.offense);
+      const moved = f.last ? Math.hypot(q.x - f.last.x, q.z - f.last.z) : 0;
+      f.last = { x: q.x, z: q.z };
+      const speed = Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      f.fig.animate({ action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live }, moved, dtS);
+      f.shadow.position.set(q.x + 0.15, this.m.lift, q.z + 0.1);
+    }
+    this.placeBall(prev, curr, alpha, o.snapMs);
+    // Lines across the field.
+    this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
+    // No line to gain when it's goal to go: the goal line is the line.
+    this.gain.visible = curr.firstDownY < this.size.totalYds - this.endZoneYds - 0.01;
+    this.gain.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.firstDownY }, this.m.lift / this.yardM));
+    // Route lines, dissolving after the snap.
+    this.setRoutes(o);
+    const fade = o.snapMs === null ? 1 : Math.max(0, 1 - (curr.timeMs - o.snapMs) / this.m.routeFadeMs);
+    for (const r of this.routes) {
+      r.material.opacity = this.m.routeOpacity * fade;
+      r.visible = fade > 0;
+    }
+    this.drawDots(o, curr);
+  }
+
+  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null): void {
+    const b = curr.ball;
+    const a = prev.ball;
+    const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
+    const fig = carrier ? this.figures.get(carrier.id) : undefined;
+    this.ballShadow.visible = b.status === 'inFlight';
+    if (curr.phase === 'presnap') {
+      // On the ball, at the line, until the snap.
+      const q = this.w({ x: curr.spotX, y: curr.losY - 0.15 }, this.m.ball.radiusM / this.yardM);
+      this.ball.position.set(q.x, q.y, q.z);
+      this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
+      return;
+    }
+    if (fig && b.status === 'held') {
+      const snapT = snapMs === null ? Infinity : lerp(prev.timeMs, curr.timeMs, alpha) - snapMs;
+      const root = fig.fig.root;
+      const yaw = root.rotation.y;
+      const c = this.m.carry;
+      const hx = root.position.x + Math.sin(yaw) * c.fwd + Math.cos(yaw) * c.side;
+      const hz = root.position.z + Math.cos(yaw) * c.fwd - Math.sin(yaw) * c.side;
+      if (snapT >= 0 && snapT < this.m.snapFlightMs) {
+        const s = this.w({ x: curr.spotX, y: curr.losY });
+        const t = snapT / this.m.snapFlightMs;
+        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, c.up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
+      } else this.ball.position.set(hx, c.up, hz);
+      this.ball.rotation.set(-0.5, yaw, 0);
+      return;
+    }
+    const pos = { x: lerp(a.pos.x, b.pos.x, alpha), y: lerp(a.pos.y, b.pos.y, alpha) };
+    const h = lerp(a.height, b.height, alpha);
+    const q = this.w(pos, h);
+    const from = this.ball.position.clone();
+    this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+    if (b.status === 'inFlight') {
+      const d = this.ball.position.clone().sub(from);
+      if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
+      this.ballShadow.position.set(q.x, this.m.lift, q.z);
+      this.ballShadow.scale.setScalar(0.35 + 0.02 * h);
+    } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
+  }
+
+  private drawDots(o: Overlay, curr: RenderView): void {
+    const seen = new Set<string>();
+    for (const d of o.dots) {
+      seen.add(d.receiverId);
+      let g = this.dots.get(d.receiverId);
+      if (!g) {
+        const tint = o.tints[d.receiverId] ?? '#ffffff';
+        g = { disc: new THREE.Mesh(this.dotGeo, overlayMat(tint, 0.5)), ring: new THREE.Mesh(this.ringGeo, overlayMat(tint, 0.5)) };
+        g.disc.renderOrder = 3;
+        g.ring.renderOrder = 3;
+        this.group.add(g.disc, g.ring);
+        this.dots.set(d.receiverId, g);
+      }
+      const q = this.w(d.at, (this.m.lift * 3) / this.yardM);
+      g.disc.position.set(q.x, q.y, q.z);
+      g.ring.position.set(q.x, q.y, q.z);
+      g.disc.material.opacity = 0.18 + 0.7 * d.open;
+      g.ring.material.opacity = 0.25 + 0.75 * d.open;
+      const glow = 1 + 0.35 * d.open;
+      g.ring.scale.setScalar(glow);
+      g.disc.visible = g.ring.visible = true;
+    }
+    for (const [id, g] of this.dots) if (!seen.has(id)) g.disc.visible = g.ring.visible = false;
+    const snapped = o.snappedId ? o.dots.find((d) => d.receiverId === o.snappedId) : null;
+    this.snapRing.visible = !!snapped;
+    if (snapped) {
+      const q = this.w(snapped.at, (this.m.lift * 4) / this.yardM);
+      this.snapRing.position.set(q.x, q.y, q.z);
+    }
+    this.aim.visible = !!o.aim;
+    if (o.aim) {
+      const q = this.w(snapped?.at ?? o.aim, (this.m.lift * 3.5) / this.yardM);
+      this.aim.position.set(q.x, q.y, q.z);
+    }
+    // Each receiver's tint, a ring at his feet (pre-snap and while the QB has it).
+    const tinted = new Set<string>();
+    if (o.showTints)
+      for (const p of curr.players) {
+        const tint = o.tints[p.id];
+        if (!tint) continue;
+        tinted.add(p.id);
+        let r = this.tintRings.get(p.id);
+        if (!r) {
+          r = new THREE.Mesh(this.ringGeo, overlayMat(tint, 0.9));
+          r.renderOrder = 3;
+          this.group.add(r);
+          this.tintRings.set(p.id, r);
+        }
+        r.material.color.set(tint);
+        const f = this.figures.get(p.id);
+        if (f) r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
+        r.scale.setScalar(o.selectedId === p.id ? 1.5 : 1);
+        r.visible = true;
+      }
+    for (const [id, r] of this.tintRings) if (!tinted.has(id)) r.visible = false;
+    const carrier = o.carrierId ? this.figures.get(o.carrierId) : null;
+    this.carrierRing.visible = !!carrier;
+    if (carrier) this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
+  }
+
+  /** The ball's world position (for the camera, sounds). */
+  ballWorld(): { x: number; y: number; z: number } {
+    return this.ball.position;
+  }
+
+  dispose(): void {
+    for (const f of this.figures.values()) f.fig.dispose();
+    this.figures.clear();
+    if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
+    this.teams = null;
+    this.group.traverse((x: any) => {
+      if (x.isMesh) {
+        x.geometry?.dispose?.();
+        x.material?.dispose?.();
+      }
+    });
+    this.shadowTex.dispose();
+    this.group.removeFromParent();
+  }
+}

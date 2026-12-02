@@ -1,6 +1,6 @@
 /**
- * The main menu: teams (create, edit saved ones, browse the made-up league) and, until the football game lands, the
- * template's sample run. Another screen (the game) adds itself here as a button.
+ * The main menu: play a game (pick your team and the opponent), and teams (create, edit saved ones, browse the
+ * made-up league).
  */
 import config from '../../app.config.json';
 import { generateLeague, teamName, type TeamSpec } from '../teams';
@@ -8,7 +8,7 @@ import { drawLogo } from './teams/draw';
 import { EDITOR, openEditor } from './teams/editor';
 import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
-import { startSample } from './sample';
+import { startGameFlow } from './game/pick';
 import { el, render } from './ui';
 
 const add = (parent: Node, ...children: Node[]): void => { for (const c of children) parent.appendChild(c); };
@@ -49,9 +49,9 @@ export function showMenu(): void {
   render(el('main', { className: 'menu' }, [
     el('h1', { text: config.title }),
     el('div', { className: 'menu-actions' }, [
-      el('button', { text: 'Create a team', onClick: () => edit() }),
+      el('button', { text: 'Play', className: 'menu-play', onClick: () => startGameFlow(showMenu) }),
+      el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
       el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
-      el('button', { text: 'Sample run', className: 'ghost', onClick: () => startSample(showMenu) }),
     ]),
     el('h2', { text: `My teams (${mine.length})` }),
     mine.length ? el('div', { className: 'team-list' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true)))) : el('p', { className: 'muted', text: 'Teams you save show up here.' }),
