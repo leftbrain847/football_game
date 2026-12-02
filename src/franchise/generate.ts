@@ -16,6 +16,7 @@ import { careerAges } from './player';
 import { POSITION_SPECS, POSITIONS, RATING_FLOOR, type Position } from './positions';
 import { baselineOf, overallOf } from './ratings';
 import { deriveSeed, playerIdOf } from './seeds';
+import { DEFAULT_OUTLIER_CONFIG, maybeOutlier, type OutlierConfig } from './outliers';
 import { newFranchise } from './state';
 import type { DepthChart, FranchiseState, Player, TeamId } from './types';
 
@@ -187,6 +188,8 @@ export interface FranchiseOptions {
   /** First season (defaults to the league's). */
   year?: number;
   userTeamId?: TeamId | null;
+  /** Rare outlier bodies (outliers.ts); applied after normal generation from each player's own seed. */
+  outliers?: OutlierConfig;
 }
 
 /** A whole franchise from one seed: the league, every team's 53 and practice squad, and depth charts. */
@@ -203,7 +206,7 @@ export function generateFranchise(seed: number, o: FranchiseOptions = {}, gen: G
     for (const [list, entries] of [['active', plan.active], ['practice', plan.practice]] as const) for (const e of entries) {
       const core = generatePlayerCore(rand, { position: e.position, tier: e.tier, year, tilt: tiltOf(e.position, e.tier), teamIds }, gen, cfg);
       const id = playerIdOf(state.nextPlayerNo++);
-      state.players[id] = { id, ...generateName(rand, names, gen), jersey: pickJersey(rand, e.position, jerseys), ...core };
+      state.players[id] = maybeOutlier(seed, { id, ...generateName(rand, names, gen), jersey: pickJersey(rand, e.position, jerseys), ...core }, o.outliers ?? DEFAULT_OUTLIER_CONFIG);
       roster[list].push(id);
     }
     state.depthCharts[teamId] = autoDepthChart(state, teamId, gen);
