@@ -1,0 +1,54 @@
+/**
+ * Before kickoff: pick your team, then the opponent, from your saved teams and the made-up league. Then the game.
+ */
+import { generateLeague, teamName, type TeamSpec } from '../../teams';
+import { drawLogo } from '../teams/draw';
+import { EDITOR } from '../teams/editor';
+import { loadTeams, type KeyValue } from '../teams/store';
+import { mount } from '../teams/svg';
+import { el, render } from '../ui';
+import { runGame } from './screen';
+
+const storage = (): KeyValue | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+function teamButton(t: TeamSpec, key: string, onClick: () => void): HTMLElement {
+  const b = el('button', { className: 'team-btn', onClick });
+  const logo = el('span', { className: 'team-btn-logo' });
+  logo.appendChild(mount(drawLogo(t, key)));
+  for (const c of [logo, el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation })]) b.appendChild(c);
+  return b;
+}
+
+/** Every team you can play as or against: yours first, then the league's. */
+export function allTeams(): { mine: TeamSpec[]; league: TeamSpec[] } {
+  return { mine: loadTeams(storage()), league: generateLeague(EDITOR.leagueSeed).teams };
+}
+
+function pickScreen(title: string, sub: string, skip: TeamSpec | null, onPick: (t: TeamSpec) => void, onBack: () => void): void {
+  const { mine, league } = allTeams();
+  const list = (teams: TeamSpec[], prefix: string) =>
+    el('div', { className: 'team-list pick-list' }, teams.filter((t) => t !== skip && t.id !== skip?.id).map((t) => teamButton(t, `${prefix}-${t.id}`, () => onPick(t))));
+  render(
+    el('main', { className: 'menu' }, [
+      el('div', { className: 'row' }, [el('button', { text: '‹ Back', className: 'ghost', onClick: onBack })]),
+      el('h1', { text: title }),
+      el('p', { className: 'muted', text: sub }),
+      ...(mine.length ? [el('h2', { text: 'My teams' }), list(mine, 'pm')] : []),
+      el('h2', { text: 'League teams' }),
+      list(league, 'pl'),
+    ]),
+  );
+}
+
+/** Pick both teams, then play. `onExit` goes back to the menu. */
+export function startGameFlow(onExit: () => void): void {
+  pickScreen('Pick your team', 'You play offense; the AI calls the defense.', null, (home) => {
+    pickScreen('Pick the opponent', `${teamName(home)} against…`, home, (away) => runGame(home, away, onExit), () => startGameFlow(onExit));
+  }, onExit);
+}

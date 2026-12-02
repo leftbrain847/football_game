@@ -3,21 +3,19 @@
   "selector": "#app",
   "steps": [
     { "wait": 400 },
-    { "tap": "button.ghost" },
+    { "tap": ".menu-play" },
     { "wait": 300 },
-    { "tap": ".team-btn" },
-    { "wait": 400 },
-    { "tap": ".te-tab[data-tab='uniform_home']" },
+    { "tap": ".pick-list .team-btn" },
     { "wait": 300 },
+    { "tap": ".pick-list .team-btn" },
+    { "wait": 1500 },
+    { "tap": ".tab-run" },
+    { "wait": 200 },
+    { "tap": ".play-card[data-play='outsideZone']" },
+    { "wait": 900 },
     { "start": true },
-    { "wait": 700 },
-    { "tap": ".te-row:nth-of-type(3) .te-chip:nth-child(3)" },
-    { "wait": 700 },
-    { "tap": ".te-foot .te-btn:nth-child(2)" },
-    { "wait": 1200 },
-    { "tap": ".te-foot .te-btn:nth-child(2)" },
-    { "wait": 1200 },
-    { "tap": "[data-view='helmet']" },
-    { "wait": 1500 }
+    { "wait": 300 },
+    { "tap": ".hike" },
+    { "wait": 6000 }
   ]
 }
