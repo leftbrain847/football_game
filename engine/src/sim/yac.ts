@@ -168,7 +168,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
  * if it breaks the plane). With fumbles on, the hit may knock it loose
  * (seeded): the defense recovering ends the play as a turnover.
  */
-function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig): PlayState {
+export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig): PlayState {
   const goal = goalLineY(config.sport);
   const spotY = carrier.pos.y + fallForward(tackler, carrier, config);
   const f = config.yac.fumbles;

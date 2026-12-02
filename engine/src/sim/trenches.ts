@@ -407,7 +407,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 }
 
 /** The passer goes down with the ball behind the line. */
-function sack(state: PlayState, qb: Stone, rusher: Stone, config: ResolvedConfig): PlayState {
+export function sack(state: PlayState, qb: Stone, rusher: Stone, config: ResolvedConfig): PlayState {
   const yards = qb.pos.y - state.losY;
   const withEvent = { ...state, events: [...state.events, { type: 'sack' as const, rusherId: rusher.id, qbId: qb.id, timeMs: state.timeMs, yards }] };
   return endPlay(withEvent, 'sack', 'sack', config, { yards, winnerId: rusher.id, tacklerId: rusher.id, ballPos: qb.pos });

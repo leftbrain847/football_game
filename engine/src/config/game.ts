@@ -5,6 +5,7 @@ import { DEFAULT_ROUTES, type RouteLibrary } from '../routes/routeLibrary';
 import { FOOTBALL } from '../sports/football';
 import { DEFAULT_ASSIST, type AssistConfig } from './assist';
 import { DEFAULT_DEFENSE, type DefensePolicyConfig } from './defense';
+import { DEFAULT_DEFENDER, type DefenderControlConfig } from './defender';
 import { DEFAULT_DIFFICULTY, type DifficultyConfig } from './difficulty';
 import { DEFAULT_DISKS, type DiskConfig } from './disk';
 import { DEFAULT_FORMATION, type FormationConfig } from './formation';
@@ -41,6 +42,8 @@ export interface LayeredConfig {
   offenseCaller: OffenseCallerConfig;
   view: ViewConfig;
   ratings: RatingsConfig;
+  /** The person playing one defender (`sim/human.ts`). */
+  defender: DefenderControlConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -70,6 +73,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   offenseCaller: DEFAULT_OFFENSE_CALLER,
   view: DEFAULT_VIEW,
   ratings: DEFAULT_RATINGS,
+  defender: DEFAULT_DEFENDER,
   difficulty: DEFAULT_DIFFICULTY,
 };
 

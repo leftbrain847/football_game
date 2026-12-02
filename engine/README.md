@@ -34,6 +34,15 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 
 RedZone's small-sided game (QB + 4 v 4, no line) is still a config: see `SMALL_SIDED` in `test/helpers.ts`, which the inherited rule tests run on.
 
+## Playing defense
+
+The person can control one defender (`sim/human.ts`, `config/defender.ts`); the AI plays the other ten, and plays him too whenever the dial is let go (his coverage assignment is kept, only dropped while he's steered).
+
+- `{ type: 'controlDefender', defenderId }` takes a defender (any time; `null` lets go). `defaultDefender` is the linebacker nearest the ball (`defender.defaultRoles`); `nearestDefenderToBall` is who a switch takes.
+- `{ type: 'defSteer', x, y }` steers him (the offense's frame; 0,0 = let go). Steered into the backfield while the passer holds the ball, he joins the rush and blockers can pick him up.
+- `{ type: 'defAction' }` is one context action; `defenderAction(state, config)` says which it would be: **play the ball** (a pass coming down within `playBall.rangeYds`: timed `idealMs` before it lands his reach and contest score are best and he picks it off more; before `windowMs` he jumped too soon), **dive** at the carrier or the passer (a tackle or sack roll by distance and ratings; a miss puts him on the ground), or a **rush move** while blocked (a roll to shed now, then a cooldown).
+- Each emits an event (`jump` with its timing quality, `dive`, `rushMove`); the inputs are in the PlayLog like any other, so a play replays exactly.
+
 ## Tuning
 
 AI v AI games should read like pro football. `npm run tune` (`vitest.tune.config.ts`, `engine/tune/`) plays seeded AI v AI games and prints the box score: completion %, yards an attempt and a completion, sack and interception rates, yards a carry and its spread, touchdowns and plays a drive; also a ratings sweep and how long the pocket holds. `PLAYS=4000` for more plays, `OVER='{"qb":{"riskAversion":0.8}}'` to try a config. `test/boxScore.test.ts` holds the same rates to bands on a fixed seed set in the normal `npm test`, and checks that ratings still move them.

@@ -65,6 +65,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     control: { x: 0, y: 0 },
     yac: null,
     line: null,
+    human: null,
     call: { type: 'pass' },
     playId: null,
   };
