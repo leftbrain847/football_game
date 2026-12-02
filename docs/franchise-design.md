@@ -49,6 +49,16 @@ The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version:
 
 `generateFranchise(seed)` (`generate.ts`, settings in `genconfig.ts` `DEFAULT_GEN`): the league from `deriveSeed(seed, 'league')`, then per team (`deriveSeed(seed, 'roster', teamId)`) a plan of 53 + 16 by position, with tiers star / starter / role / depth / practice. Ratings are the position baseline + tier offset + the player's talent + per-rating noise, with body effects (heavier: stronger, slower; taller: more reach, less agility). Sums of uniforms stand in for a normal draw, so no `Math.log`/`Math.cos`. Each team gets 3–5 stars and leans towards one unit (passing, running, front, secondary) and is thin in another, so rosters are balanced but different. Age and experience by tier; potential = overall + room to grow until his curve's peak. Names come from original lists (`names.ts`), unique in a league; schools are invented. `autoDepthChart` fills slots in `fillOrder`, one start per player per side, natural positions first.
 
+## Trades: what a player is worth to each team (trade-value)
+
+Code: `src/franchise/trade/` (settings `DEFAULT_TRADE_CONFIG` in `trade/config.ts`, every knob documented). Value is always **to one team**, so two teams disagree about the same player, and that disagreement is what a sharp general manager trades on.
+
+- **Player value** (`playerValueTo`): the team's read of his current level (fit model at the position, plus its scouts' error) and of his room to grow (larger error), growth counted by age and by what the team is playing for; then `starterValue × positionWeight × scheme × 2^((effective − 75) / doublingPoints)`, times his role on THAT team's depth chart (starter / backup / buried, blended near the line so a one-point misread can't change the price much), a need bonus when they're thin, years left against the team's horizon, and a contract factor (a stub until contracts exist).
+- **Where undervalued players come from**, on purpose: a team's scouts misread its own players a little (`ownPlayerFactor`); AI teams value a player only at his listed position (the 238-lb end who'd be a starting back is priced as a buried end); a deep team prices its fourth corner as a backup when he'd start for you; rebuilders and contenders weigh age and growth differently.
+- **Picks** (`pickValueTo`): slot value (`firstPick × decayPerPick^(n−1) + floor`) at the projected slot (weakest team first), future years leaning to mid-round and discounted per year; rebuilders pay more for picks, contenders less. Ownership: traded picks only, in `extra.trade.pickOwners`.
+- **Verdict** (`evaluateTrade`): accept / counter / decline, an interest level 0..1 and reasons in plain words. Anti-exploit rules, each a config knob: at most 5 pieces a side; diminishing returns on quantity (best piece in full, then ×0.55 each); a roster-spot cost for every incoming player, plus a real cut past 53; a star isn't sold for a pile (best piece back ≥ 55 % of him); the AI wants a 5 % margin on its own read; outsiders believe only part of a ceiling they can't check and lean on the league consensus (so shopping a scrub to 31 teams can't find a sucker); the trade window and deadline (week 9).
+- **Seams**: `TradeModels` holds `fit` (the position-fit model), `scout` (team reads; scouting can replace it), `pickValue` (the draft's chart can replace it) and `contract` (contracts and the cap).
+
 ## What later PRs add
 
 1. **fr-gen**: seeded players (position bodies and rating spreads around the baselines, age and experience, star/starter/role/depth tiers so 32 rosters are balanced but different), a large original name list with a test against a fixture of famous real athletes, fictional origins, auto depth charts.
@@ -62,3 +72,4 @@ The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version:
 - `scale` 1: is a +20 starter enough of an edge on the field? Tune with `npm run tune` once fr-bridge lands.
 - Roster sizes 53 + 16 and an 18-week season mirror pro football; keep or shorten for a phone session?
 - Fullbacks and long snappers aren't positions yet (backs and centres cover them).
+- Trades: should AI teams ever imagine a position change (today: never, so it's the player's edge)? Is a 5 % AI margin the right difficulty, or should it scale with a difficulty setting?
