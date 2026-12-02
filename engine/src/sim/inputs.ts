@@ -19,4 +19,6 @@ export type PlayerInput =
   | { type: 'setRoute'; diskId: string; routeId: string | null }
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'setQbSlide'; slideId: string | null }
+  /** Call a designed run from `run.plays` (`null` = back to a pass); `dir` +1 runs to the right, −1 to the left (default +1). */
+  | { type: 'setRun'; runId: string | null; dir?: 1 | -1 }
   | { type: 'snap' };

@@ -52,8 +52,25 @@ export interface YacConfig {
   tackle: {
     /** A free defender within (both radii + this) of the carrier can tackle, in yards; 0 = the circles must touch. */
     marginYds: number;
-    /** Chance per tick of contact that the tackle holds. */
+    /** Chance per tick of contact that the tackle holds, for neutral players. */
     chancePerTick: number;
+    /** Added to it at a 100 tackling (taken off at 0). */
+    perTackling: number;
+    /** Added to it at a 100 tackler strength. */
+    perStrength: number;
+    /** Taken off it at a 100 carrier elusiveness. */
+    perElusiveness: number;
+    /** Taken off it at a 100 carrier strength. */
+    perCarrierStrength: number;
+    /** The chance never drops below / rises above these. */
+    minChance: number;
+    maxChance: number;
+    /** Forward progress: the carrier falls this far forward when he's tackled, in yards… */
+    fallForwardYds: number;
+    /** …plus this times (carrier strength Δ − tackler strength Δ), each −1…1… */
+    fallPerStrengthYds: number;
+    /** …never more than this either way, in yards. */
+    maxFallYds: number;
     /** A missed tackle leaves the defender unable to tackle (and slowed) this long, in ms. */
     missStunMs: number;
     /** A stunned defender's speed multiplier. */
@@ -71,6 +88,18 @@ export interface YacConfig {
     /** How far a teammate may be ahead of the carrier and still take a lateral (it's thrown level with the carrier), in yards. */
     forwardToleranceYds: number;
   };
+  /** A tackle may knock the ball loose. Off by default. */
+  fumbles: {
+    enabled: boolean;
+    /** Chance per tackle for neutral players. */
+    chancePerTackle: number;
+    /** Taken off at a 100 ball security (added at 0). */
+    perBallSecurity: number;
+    /** Added at a 100 tackler strength. */
+    perTacklerStrength: number;
+    /** Chance the offense falls on it (else it's a turnover). */
+    offenseRecoveryChance: number;
+  };
   /** The whistle blows this long after the catch, in ms. Set it long to play on until a tackle. */
   maxMs: number;
   /** Forward progress: the whistle blows when the carrier hasn't gained ground for this long, in ms (0 = off). */
@@ -84,9 +113,24 @@ export const DEFAULT_YAC: YacConfig = {
   policy: 'heuristic',
   carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.95 },
   block: { engageMarginYds: 0.4, durationMs: 600, cooldownMs: 700, defenderSlow: 0.5, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
-  tackle: { marginYds: 0, chancePerTick: 0.7, missStunMs: 350, stunSlow: 0.4 },
+  tackle: {
+    marginYds: 0,
+    chancePerTick: 0.7,
+    perTackling: 0.15,
+    perStrength: 0.05,
+    perElusiveness: 0.2,
+    perCarrierStrength: 0.05,
+    minChance: 0.2,
+    maxChance: 0.95,
+    fallForwardYds: 0.5,
+    fallPerStrengthYds: 0.75,
+    maxFallYds: 1.5,
+    missStunMs: 350,
+    stunSlow: 0.4,
+  },
+  fumbles: { enabled: false, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
   lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5 },
-  maxMs: 2500,
+  maxMs: 15000,
   stallMs: 0,
   sidelineEndsPlay: true,
 };

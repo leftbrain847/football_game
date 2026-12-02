@@ -13,6 +13,7 @@ import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
 import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
 import { DEFAULT_LINE, type LineConfig } from './line';
+import { DEFAULT_RUN, type RunConfig } from './run';
 import { DEFAULT_RATINGS, type RatingsConfig } from './ratings';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
@@ -32,6 +33,7 @@ export interface LayeredConfig {
   yac: YacConfig;
   assist: AssistConfig;
   line: LineConfig;
+  run: RunConfig;
   ratings: RatingsConfig;
 }
 
@@ -56,6 +58,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   yac: DEFAULT_YAC,
   assist: DEFAULT_ASSIST,
   line: DEFAULT_LINE,
+  run: DEFAULT_RUN,
   ratings: DEFAULT_RATINGS,
   difficulty: DEFAULT_DIFFICULTY,
 };

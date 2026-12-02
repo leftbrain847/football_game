@@ -12,9 +12,11 @@ export const FOOTBALL: SportConfig = {
     { id: 'interception', label: 'Interception' },
     { id: 'touchdown', label: 'Touchdown' },
     { id: 'sack', label: 'Sack' },
+    { id: 'run', label: 'Run' },
+    { id: 'fumble', label: 'Fumble lost' },
   ],
   outcomeMapping: {
-    byKind: { receiverWins: 'catch', defenderWins: 'interception', noContest: 'incomplete', tipped: 'incomplete', sack: 'sack' },
+    byKind: { receiverWins: 'catch', defenderWins: 'interception', noContest: 'incomplete', tipped: 'incomplete', sack: 'sack', run: 'run', fumbleLost: 'fumble' },
     receiverWinsInGoal: 'touchdown',
   },
   scoring: { touchdown: 6 },

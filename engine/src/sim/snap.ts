@@ -1,7 +1,8 @@
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { isReceiver, type Stone, type PlayState } from './state';
-import { startLine } from './trenches';
+import { runPlayOf, startLine } from './trenches';
+import { snapRun } from './run';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -20,6 +21,7 @@ export function snap(state: PlayState, config: ResolvedConfig): PlayState {
     const path = def ? pathFor(d, def, isQb ? 'slide' : 'route', 'live', state, config) : null;
     return { ...d, vel, path };
   });
-  const live: PlayState = { ...state, disks };
+  const play = runPlayOf(state, config);
+  const live: PlayState = play && state.call.type === 'run' ? snapRun({ ...state, disks }, play, state.call.dir, config) : { ...state, disks };
   return { ...live, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] };
 }

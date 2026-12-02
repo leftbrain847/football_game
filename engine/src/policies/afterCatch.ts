@@ -4,6 +4,7 @@ import { diskParams } from '../sim/diskParams';
 import { isActiveDefender, isReceiver, passerOf, type PlayState, type Stone } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import { afterCatchOf } from '../sim/yac';
+import { lineActive } from '../sim/trenches';
 import * as det from '../math/det';
 
 /** Offense brains after the catch: where the carrier runs and how blockers pick their man. */
@@ -70,14 +71,23 @@ export const heuristicAfterCatch: AfterCatchPolicy = {
     const manSpeed = diskParams(config, man).maxSpeed;
     if (guard.lateralTo) out[man.id] = { type: 'seek', point: guard.lateralTo, speed: manSpeed, arrive: false };
     else {
-      const aim = config.yac.carrier.control === 'player' ? steeredAim(man, state.control, config) : carrierAim(man, defenders, config);
+      const steering = config.yac.carrier.control === 'player';
+      const centred = state.control.x === 0 && state.control.y === 0;
+      const lane = state.yac?.lane;
+      let aim: Vec;
+      // A run with nobody steering follows the designed hole (the lane he read), then finds daylight.
+      if (lane && man.pos.y < lane.untilY && (!steering || centred)) aim = { x: lane.x, y: lane.untilY + config.yac.carrier.lookaheadYds };
+      else if (steering && !(centred && state.yac?.kind === 'run')) aim = steeredAim(man, state.control, config);
+      else aim = carrierAim(man, defenders, config);
       out[man.id] = { type: 'seek', point: aim, speed: manSpeed, arrive: false };
     }
     const qb = passerOf(state);
     if (qb) out[qb.id] = { type: 'stop' };
 
     const taken = new Set<string>();
-    const blockers = state.disks.filter((d) => isReceiver(d) && d.id !== man.id && afterCatchOf(d) === 'block');
+    // Players blocking in the trenches on a run are left to them.
+    const trenches = lineActive(state) && state.line?.mode === 'run' ? state.line : null;
+    const blockers = state.disks.filter((d) => isReceiver(d) && d.id !== man.id && afterCatchOf(d) === 'block' && trenches?.assignments[d.id] === undefined);
     let escorts = 0;
     for (const b of blockers) {
       const speed = diskParams(config, b).maxSpeed;

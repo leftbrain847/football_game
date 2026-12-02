@@ -11,6 +11,7 @@ import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
 import { trenchTick } from './trenches';
+import { handoffTick } from './run';
 import type { PlayState } from './state';
 
 /**
@@ -47,17 +48,20 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.qb.decision !== null) s = { ...s, qb: { ...s.qb, decision: null } };
     for (const input of inputs) {
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
+      else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
+      // A designed run has no throws (and no QB decisions).
+      else if (s.call.type === 'run') continue;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style);
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style);
       else if (input.type === 'throwAway') s = throwAway(s, config);
-      else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
     }
-    if (s.phase === 'live') s = qbTick(s, config);
+    if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
   }
   if (s.phase !== 'resolved') s = moveDisks(s, config);
   s = { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
 
   if (hike) s = snap(s, config);
+  if (s.phase === 'live') s = handoffTick(s, config);
   if (s.phase === 'live') s = trenchTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;

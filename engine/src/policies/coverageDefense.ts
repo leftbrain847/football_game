@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import { clamp, distance, type Vec } from '../math/vec';
 import { ballBreakFor, isDeep, reactionDelayOf } from '../sim/defenseRoles';
 import { rushersOf } from '../sim/trenches';
+import { pursuitPoint } from '../sim/pursuit';
 import { isReceiverRole } from '../config/disk';
 import { diskParams } from '../sim/diskParams';
 import { observedAt } from '../sim/observe';
@@ -100,14 +101,7 @@ export function assignCoverage(
 function pursue(d: Stone, seen: Observation, carrierId: string, speed: number, config: ResolvedConfig): SteerCommand {
   const c = seen.offense.find((o) => o.id === carrierId);
   if (!c) return { type: 'stop' };
-  const lead = config.defense.pursuitLead;
-  let point = c.pos;
-  const p = config.defense.pursuit;
-  for (let i = 0; i < p.iterations; i++) {
-    const t = (distance(d.pos, point) / Math.max(speed, p.minSpeed)) * lead;
-    point = { x: c.pos.x + c.vel.x * t, y: c.pos.y + c.vel.y * t };
-  }
-  return { type: 'seek', point, speed, arrive: false };
+  return { type: 'seek', point: pursuitPoint(d.pos, c.pos, c.vel, speed, config), speed, arrive: false };
 }
 
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {

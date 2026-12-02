@@ -25,7 +25,7 @@ export function lateral(state: PlayState, receiverId: string, config: ResolvedCo
   return {
     ...state,
     yac: null,
-    ball: { status: 'inFlight', from: { ...from.pos }, to: aim, targetId: to.id, style: config.qb.defaultThrowStyle, lateral: { catchMs: yac.catchMs, catchYards: yac.catchYards, targetId: yac.targetId, odds: yac.odds, fromId: from.id }, launchMs: state.timeMs, arriveMs },
+    ball: { status: 'inFlight', from: { ...from.pos }, to: aim, targetId: to.id, style: config.qb.defaultThrowStyle, lateral: { kind: yac.kind, lane: null, catchMs: yac.catchMs, catchYards: yac.catchYards, targetId: yac.targetId, odds: yac.odds, fromId: from.id }, launchMs: state.timeMs, arriveMs },
     events: [...state.events, { type: 'lateral', fromId: from.id, toId: to.id, timeMs: state.timeMs, arriveMs }],
   };
 }
