@@ -29,6 +29,6 @@ export const FOOTBALL: SportConfig = {
     ],
     single: { points: 2, yardsToGoal: 2 },
   },
-  series: { downsPerSeries: 4, yardsForFirstDown: 10, startYardsToGoal: 20 },
+  series: { downsPerSeries: 4, yardsForFirstDown: 10, startYardsToGoal: 75, kickoffYardsToGoal: 75, touchbackYardsToGoal: 80, safetyPoints: 2 },
   overrides: {},
 };

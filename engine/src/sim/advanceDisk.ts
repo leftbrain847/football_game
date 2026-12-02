@@ -1,3 +1,4 @@
+import { angleOf, length } from '../math/vec';
 import type { ResolvedConfig } from '../config/game';
 import { applyLos, reflectFieldEdges } from './boundaries';
 import { diskParams } from './diskParams';
@@ -33,7 +34,8 @@ export function advanceDisk(
   const dt = config.sim.tickMs / 1000;
   const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt), params.radiusYds, config);
   const { pos, vel, crossedLos } = applyLos(moved, disk, params.radiusYds, phase, losY, config);
-  return { ...disk, pos, vel, path, crossedLos };
+  const facing = length(vel) > config.sim.restSpeedEpsilon ? angleOf(vel) : disk.facing;
+  return { ...disk, pos, vel, path, crossedLos, facing };
 }
 
 /** Where an offense disk will be after `ticks` more live ticks, starting at `timeMs`. */

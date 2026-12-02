@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from '../config/game';
 import type { RunPlayDef } from '../config/run';
 import { nextFloat } from '../math/rng';
-import { distance, type Vec } from '../math/vec';
+import { angleOf, distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
@@ -337,13 +337,15 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     // `u` points from the blocker to the defender; the contact point moves `move` along it.
     const contact = { x: e.contact.x + u.x * move, y: e.contact.y + u.y * move };
     const vel = { x: (u.x * move) / dt, y: (u.y * move) / dt };
-    put({ ...r, pos: { x: contact.x + u.x * rr, y: contact.y + u.y * rr }, vel });
+    // Face each other across the block.
+    const toBlocker = angleOf({ x: -u.x, y: -u.y });
+    put({ ...r, pos: { x: contact.x + u.x * rr, y: contact.y + u.y * rr }, vel, facing: toBlocker });
     blockers.forEach((b, i) => {
       const rb = diskParams(config, b).radiusYds;
       // The second man fits in beside the first, on the side he came from.
       const side = b.pos.x < contact.x ? -1 : 1;
       const off = i === 0 ? 0 : 2 * rb * side;
-      put({ ...b, pos: { x: contact.x - u.x * rb - u.y * off, y: contact.y - u.y * rb + u.x * off }, vel });
+      put({ ...b, pos: { x: contact.x - u.x * rb - u.y * off, y: contact.y - u.y * rb + u.x * off }, vel, facing: angleOf(u) });
     });
 
     const shed = run ? config.run.shed : L.shed;
@@ -385,5 +387,5 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 function sack(state: PlayState, qb: Stone, rusher: Stone, config: ResolvedConfig): PlayState {
   const yards = qb.pos.y - state.losY;
   const withEvent = { ...state, events: [...state.events, { type: 'sack' as const, rusherId: rusher.id, qbId: qb.id, timeMs: state.timeMs, yards }] };
-  return endPlay(withEvent, 'sack', 'sack', config, { yards, winnerId: rusher.id, ballPos: qb.pos });
+  return endPlay(withEvent, 'sack', 'sack', config, { yards, winnerId: rusher.id, tacklerId: rusher.id, ballPos: qb.pos });
 }

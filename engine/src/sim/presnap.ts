@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { canRun } from './ratings';
+import { expandPlay } from './playbook';
 import type { PlayerInput } from './inputs';
 import { isReceiver, type Stone, type PlayState } from './state';
 
@@ -47,8 +48,15 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
         break;
       }
       case 'setRun': {
-        if (input.runId === null) s = { ...s, call: { type: 'pass' } };
+        if (input.runId === null) s = { ...s, call: s.call.type === 'pass' ? s.call : { type: 'pass' } };
         else if (config.run.plays.some((p) => p.id === input.runId)) s = { ...s, call: { type: 'run', runId: input.runId, dir: input.dir === -1 ? -1 : 1 } };
+        break;
+      }
+      case 'callPlay': {
+        const play = expandPlay(s, input.playId, config);
+        if (!play) break;
+        s = applyPresnapInputs(s, play.inputs, config).state;
+        s = { ...s, call: play.call, playId: input.playId };
         break;
       }
       case 'snap':

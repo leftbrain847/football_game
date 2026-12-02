@@ -1,0 +1,114 @@
+import type { DiskRole } from '../config/disk';
+import type { ResolvedConfig } from '../config/game';
+import type { Vec } from '../math/vec';
+import { ballPosition } from '../sim/ballFlight';
+import { goalLineY } from '../sim/field';
+import { engagementOf, lineActive } from '../sim/trenches';
+import type { Phase, PlayState, SimEvent, Side, Stone } from '../sim/state';
+
+export const PLAYER_ACTIONS = ['stance', 'idle', 'run', 'block', 'engaged', 'throw', 'catch', 'carry', 'tackle', 'down'] as const;
+/**
+ * What a player is doing, for the renderer's animation:
+ * `stance` before the snap; `idle` standing; `run` moving; `block` a blocker
+ * moving to his man; `engaged` locked in a block (either side); `throw` the
+ * passer letting it go; `catch` a receiver hauling it in; `carry` the ball
+ * carrier; `tackle` the man who made the tackle or sack; `down` the man brought down.
+ */
+export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
+
+export interface PlayerView {
+  id: string;
+  side: Side;
+  role: DiskRole;
+  /** Field yards: `x` across from the offense's left sideline, `y` downfield from the offense's own end line. */
+  pos: Vec;
+  /** yd/s. */
+  vel: Vec;
+  /** Radians: 0 = toward the right sideline, π/2 = downfield (the offense's attacking direction). */
+  facing: number;
+  action: PlayerAction;
+}
+
+export interface BallView {
+  status: 'held' | 'inFlight' | 'dead';
+  /** On the ground plane, in field yards. */
+  pos: Vec;
+  /** Above the ground, in yards. */
+  height: number;
+  carrierId: string | null;
+}
+
+/** Everything a renderer reads for one frame. Plain JSON. */
+export interface RenderView {
+  tick: number;
+  timeMs: number;
+  phase: Phase;
+  playType: 'run' | 'pass';
+  /** The playbook play called, if any. */
+  playId: string | null;
+  losY: number;
+  /** The line to gain (the goal line when it's goal to go). */
+  firstDownY: number;
+  spotX: number;
+  players: PlayerView[];
+  ball: BallView;
+  /** What happened on the last step: snap, handoff, throw, catch, tackle, sack, touchdown… */
+  events: SimEvent[];
+}
+
+const recent = (sinceMs: number | null | undefined, now: number, windowMs: number): boolean => sinceMs !== null && sinceMs !== undefined && now - sinceMs <= windowMs;
+
+function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAction {
+  const v = config.view;
+  const now = state.timeMs;
+  const r = state.result;
+  if (state.phase === 'presnap') return 'stance';
+  if (r) {
+    if (r.tacklerId === d.id) return 'tackle';
+    if (r.tacklerId && (r.winnerId === d.id || (r.reason === 'sack' && state.ball.status === 'dead' && d.role === 'QB'))) return 'down';
+  }
+  const ball = state.ball;
+  if (ball.status === 'held' && ball.carrierId === d.id) {
+    if (state.yac?.kind === 'catch' && recent(state.yac.catchMs, now, v.catchPoseMs)) return 'catch';
+    return 'carry';
+  }
+  if (ball.status === 'inFlight' && !ball.lateral && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
+  if (lineActive(state) && engagementOf(state.line, d.id)) return 'engaged';
+  if (d.block && d.block.untilMs > now) return 'engaged';
+  const speed = Math.abs(d.vel.x) + Math.abs(d.vel.y);
+  const blocking = lineActive(state) && state.line?.assignments[d.id] !== undefined;
+  if (blocking) return 'block';
+  return speed >= v.standingSpeedYdsPerS ? 'run' : 'idle';
+}
+
+function ballView(state: PlayState, config: ResolvedConfig): BallView {
+  const b = config.view.ball;
+  const ball = state.ball;
+  const pos = ballPosition(state) ?? { x: state.spotX, y: state.losY };
+  if (ball.status === 'held') return { status: 'held', pos: { ...pos }, height: b.carryYds, carrierId: ball.carrierId };
+  if (ball.status === 'dead') return { status: 'dead', pos: { ...pos }, height: b.groundYds, carrierId: null };
+  // A pass: a parabola from the hand to the catch point, peaking at g·T²/8 over the straight line.
+  const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
+  const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
+  const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
+  const height = b.releaseYds + (b.catchYds - b.releaseYds) * t + 4 * apex * t * (1 - t);
+  return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
+}
+
+/** The renderer's view of a play state: per-player pose and action, the ball in 3D, the play type and this step's events. */
+export function renderView(state: PlayState, config: ResolvedConfig): RenderView {
+  const goal = goalLineY(config.sport);
+  return {
+    tick: state.tick,
+    timeMs: state.timeMs,
+    phase: state.phase,
+    playType: state.call.type,
+    playId: state.playId,
+    losY: state.losY,
+    firstDownY: Math.min(goal, state.losY + state.situation.distance),
+    spotX: state.spotX,
+    players: state.disks.map((d) => ({ id: d.id, side: d.side, role: d.role, pos: { ...d.pos }, vel: { ...d.vel }, facing: d.facing, action: actionOf(d, state, config) })),
+    ball: ballView(state, config),
+    events: state.events,
+  };
+}

@@ -27,6 +27,7 @@ function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>, setup: Pla
     routeTree: setup.routeTrees?.[spot.id] ?? null,
     pos: { ...spot.pos },
     vel: { x: 0, y: 0 },
+    facing: spot.side === 'offense' ? Math.PI / 2 : -Math.PI / 2,
     home: { ...spot.pos },
     routeId: null,
     motionId: null,
@@ -65,6 +66,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     yac: null,
     line: null,
     call: { type: 'pass' },
+    playId: null,
   };
   return disguise({ ...state, observed: [snapshot(state)] }, config);
 }

@@ -25,6 +25,8 @@ export interface ZoneGeometry {
 export interface ManTechnique {
   /** Downfield cushion kept on the receiver, in yards. */
   cushionYds: number;
+  /** Off coverage: a defender this far (or less) past his receiver holds his depth instead of coming downhill to the cushion, in yards. */
+  maxCushionYds: number;
   /** How far ahead (ms) a defender projects the receiver, scaled by `anticipationWeight`. */
   lookaheadMs: number;
   /**
@@ -114,6 +116,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   realign: { enabled: true, followFraction: 0.8, maxShiftYds: 10 },
   man: {
     cushionYds: 1.5,
+    maxCushionYds: 7,
     lookaheadMs: 400,
     rolePenalty: {
       DEF: { WR: 0, TE: 0, RB: 0 },

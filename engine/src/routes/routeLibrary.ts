@@ -20,6 +20,7 @@ export const DEFAULT_ROUTES: RouteLibrary = {
     { id: 'curl', label: 'Curl', mirror: true, end: 'stop', waypoints: [{ dx: 0, dy: 10 }, { dx: -1, dy: 8, speed: 0.4 }] },
     { id: 'flat', label: 'Flat', mirror: true, end: 'continue', waypoints: [{ dx: 5, dy: 1 }, { dx: 10, dy: 2 }] },
     { id: 'drag', label: 'Drag', mirror: true, end: 'continue', waypoints: [{ dx: 0, dy: 2 }, { dx: -14, dy: 3 }] },
+    { id: 'meshDrag', label: 'Mesh drag (high)', mirror: true, end: 'continue', waypoints: [{ dx: 0, dy: 4 }, { dx: -14, dy: 5 }] },
     { id: 'in', label: 'In', mirror: true, end: 'continue', waypoints: [{ dx: 0, dy: 6 }, { dx: -9, dy: 6 }] },
     { id: 'comeback', label: 'Comeback', mirror: true, end: 'stop', waypoints: [{ dx: 0, dy: 14 }, { dx: 3, dy: 11, speed: 0.6 }] },
     { id: 'deepOut', label: 'Deep out', mirror: true, end: 'continue', waypoints: [{ dx: 0, dy: 12 }, { dx: 9, dy: 12 }] },

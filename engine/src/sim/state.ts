@@ -48,6 +48,8 @@ export interface Stone {
   routeTree: string[] | null;
   pos: Vec;
   vel: Vec;
+  /** Which way he faces, radians (0 = toward the right sideline, π/2 = downfield): his heading while moving, kept when he stops. */
+  facing: number;
   /** Formation spot assigned at play creation. */
   home: Vec;
   /** Selected route (offense receivers, pre-snap). */
@@ -109,6 +111,8 @@ export interface PlayResult {
   targetId: string | null;
   /** Disk that won the contest, if any. */
   winnerId: string | null;
+  /** Who brought the ball carrier (or the passer) down, if anyone. */
+  tacklerId: string | null;
   /** The winner's contest probability (1 = uncontested, near 0.5 = a coin flip); `null` when no contest. */
   odds: number | null;
   /** A thrown ball that wasn't caught: how far the intended receiver was from reaching it, in yards (0 = in reach); `null` otherwise. */
@@ -130,6 +134,9 @@ export type SimEvent =
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
   | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
   | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
+  | { type: 'touchdown'; scorerId: string; timeMs: number }
+  | { type: 'interception'; defenderId: string; timeMs: number }
+  | { type: 'incomplete'; targetId: string | null; timeMs: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult };
@@ -193,7 +200,7 @@ export interface Engagement {
 }
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
-export type PlayCall = { type: 'pass' } | { type: 'run'; runId: string; dir: 1 | -1 };
+export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1 };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {
@@ -238,6 +245,8 @@ export interface PlayState {
   yac: CarryState | null;
   /** The offense's call (set pre-snap; a pass unless a run is called). */
   call: PlayCall;
+  /** The playbook entry called with `callPlay`, if any. */
+  playId: string | null;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
 }

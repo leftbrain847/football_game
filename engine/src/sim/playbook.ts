@@ -1,0 +1,61 @@
+import type { ResolvedConfig } from '../config/game';
+import type { PlayDef, ReceiverSlot } from '../config/plays';
+import type { PlayerInput } from './inputs';
+import { compareIds, isReceiver, type PlayCall, type PlayState, type Stone } from './state';
+
+/** Where each receiver lines up (see `ReceiverSlot`): receiver id → slot. */
+export function slotsOf(state: Pick<PlayState, 'disks' | 'spotX'>): Record<string, ReceiverSlot> {
+  const receivers = state.disks.filter(isReceiver).sort((a, b) => compareIds(a.id, b.id));
+  const out: Record<string, ReceiverSlot> = {};
+  const rb = receivers.find((d) => d.role === 'RB');
+  const te = receivers.find((d) => d.role === 'TE');
+  if (rb) out[rb.id] = 'RB';
+  if (te) out[te.id] = 'Y';
+  const wrs = receivers.filter((d) => d.role === 'WR');
+  const widest = (left: boolean): Stone | undefined =>
+    wrs.filter((d) => (d.pos.x < state.spotX) === left).sort((a, b) => Math.abs(b.pos.x - state.spotX) - Math.abs(a.pos.x - state.spotX) || compareIds(a.id, b.id))[0];
+  const x = widest(true);
+  const z = widest(false);
+  if (x) out[x.id] = 'X';
+  if (z) out[z.id] = 'Z';
+  for (const d of receivers) if (!out[d.id]) out[d.id] = d.role === 'TE' ? 'Y' : d.role === 'RB' ? 'RB' : 'H';
+  return out;
+}
+
+/** The strong side: +1 (right) or −1 (left). The tight end's side; with none, the side with more receivers; right on a tie. */
+export function strongSideOf(state: Pick<PlayState, 'disks' | 'spotX'>): 1 | -1 {
+  const te = state.disks.filter((d) => d.side === 'offense' && d.role === 'TE').sort((a, b) => compareIds(a.id, b.id))[0];
+  if (te) return te.pos.x < state.spotX ? -1 : 1;
+  const split = state.disks.filter((d) => isReceiver(d) && d.role !== 'RB');
+  const left = split.filter((d) => d.pos.x < state.spotX).length;
+  return left > split.length - left ? -1 : 1;
+}
+
+/** A playbook entry by id. */
+export const playDefOf = (config: ResolvedConfig, playId: string): PlayDef | undefined => config.plays.entries.find((p) => p.id === playId);
+
+/**
+ * What calling a playbook play means, as the pre-snap inputs it stands for
+ * (routes per slot, the QB's drop, or the run and its direction) and the call
+ * it leaves (a play-action fake goes to the strong side). `null` for an unknown play.
+ */
+export function expandPlay(state: PlayState, playId: string, config: ResolvedConfig): { inputs: PlayerInput[]; call: PlayCall } | null {
+  const def = playDefOf(config, playId);
+  if (!def) return null;
+  const strong = strongSideOf(state);
+  if (def.type === 'run') {
+    const dir = def.side === 'strong' ? strong : strong === 1 ? -1 : 1;
+    return { inputs: [{ type: 'setRun', runId: def.runId, dir }], call: { type: 'run', runId: def.runId, dir } };
+  }
+  const slots = slotsOf(state);
+  const inputs: PlayerInput[] = [{ type: 'setRun', runId: null }];
+  for (const d of state.disks.filter(isReceiver)) {
+    const slot = slots[d.id];
+    inputs.push({ type: 'setRoute', diskId: d.id, routeId: (slot && def.routes[slot]) ?? null });
+  }
+  const boot = (toStrong: boolean) => ((toStrong ? strong : -strong) === 1 ? 'bootRight' : 'bootLeft');
+  const slide = def.qbSlideId === 'bootWeak' ? boot(false) : def.qbSlideId === 'bootStrong' ? boot(true) : def.qbSlideId;
+  inputs.push({ type: 'setQbSlide', slideId: slide });
+  const call: PlayCall = def.fake ? { type: 'pass', fake: { runId: def.fake.runId, dir: strong } } : { type: 'pass' };
+  return { inputs, call };
+}

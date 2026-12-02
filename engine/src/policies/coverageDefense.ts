@@ -119,7 +119,10 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const r = seen.offense.find((o) => o.id === a.targetId);
     if (!r) return { type: 'stop' };
     const p = ahead(r);
-    return { type: 'seek', point: { x: p.x, y: p.y + config.defense.man.cushionYds }, speed, arrive: false };
+    const m = config.defense.man;
+    // Keep the cushion, but don't come downhill to it: hold depth until the receiver eats it up.
+    const y = Math.min(p.y + Math.max(m.cushionYds, m.maxCushionYds), Math.max(p.y + m.cushionYds, d.pos.y));
+    return { type: 'seek', point: { x: p.x, y }, speed, arrive: false };
   }
   const z = config.defense.zone;
   const radius = a.deep ? z.deepRadiusYds : z.radiusYds;
@@ -156,6 +159,20 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
   return best && best.gap > 0 ? best : null;
 }
 
+/** Play action: a linebacker who hasn't read pass yet (`plays.biteMs`, shortened by awareness) steps up toward the fake. */
+function bitten(d: Stone, state: PlayState, config: ResolvedConfig): boolean {
+  if (d.role !== 'LB' || state.call.type !== 'pass' || !state.call.fake || state.ball.status !== 'held' || state.yac) return false;
+  const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
+  return elapsed < config.plays.biteMs * (reactionDelayOf(d, config) / Math.max(1, config.defense.reactionDelayMs));
+}
+
+/** Where the fake says the run is going: its hole, at the line. */
+function biteSpot(state: PlayState, config: ResolvedConfig): Vec {
+  const fake = state.call.type === 'pass' ? state.call.fake : undefined;
+  const play = fake ? config.run.plays.find((p) => p.id === fake.runId) : undefined;
+  return play && fake ? { x: state.spotX + play.hole.x * fake.dir, y: state.losY + config.sim.losGapYds } : { x: state.spotX, y: state.losY };
+}
+
 /**
  * Zone / man / hybrid coverage that only ever sees the offense as it was
  * `reactionDelayMs` ago. Pre-snap it re-aligns to that view; at the snap it
@@ -187,6 +204,8 @@ export const coverageDefense: DefensePolicy = {
       if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
+      } else if (live && bitten(d, state, config)) {
+        commands[d.id] = { type: 'seek', point: biteSpot(state, config), speed, arrive: true };
       } else if (live) {
         commands[d.id] = liveCommand(d, a, viewOf(d), state, speed, config);
       } else {
