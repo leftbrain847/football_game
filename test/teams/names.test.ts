@@ -31,6 +31,21 @@ describe('real team names (test-only fixture)', () => {
   });
 });
 
+describe('shipped text', () => {
+  it('carries no league, event or brand marks outside code comments', () => {
+    const files = {
+      ...import.meta.glob<string>('../../src/**/*.{ts,css,html}', { query: '?raw', import: 'default', eager: true }),
+      ...import.meta.glob<string>('../../licences/*.json', { query: '?raw', import: 'default', eager: true }),
+      ...import.meta.glob<string>('../../index.html', { query: '?raw', import: 'default', eager: true }),
+    };
+    const marks = /\bNFL\b|\bNCAA\b|super ?bowl|pro ?bowl|monday night|red ?zone|colou?r ?rush|retro bowl/i;
+    for (const [f, text] of Object.entries(files)) {
+      const code = f.endsWith('.ts') ? text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '') : text;
+      expect(code.match(marks)?.[0], f).toBeUndefined();
+    }
+  });
+});
+
 describe('shipped word lists', () => {
   it('(a) no nickname belongs to a real team in a city the league can use', () => {
     const clashes = REAL_TEAMS.filter((t) => CITIES.some((c) => sameCity(t.place, c.name)) && shipped.some((n) => nicknameKeys(n).some((k) => nicknameKeys(t.nickname).includes(k))));
