@@ -3,7 +3,7 @@
   "version": 1,
   "seed": 1,
   "id": "pro_canopy",
-  "name": "Pro bowl with a canopy (night)",
+  "name": "Pro stadium with a canopy (night)",
   "field": "pro_turf",
   "bowl": {
     "shape": "bowl",
