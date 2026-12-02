@@ -1,19 +1,16 @@
 /**
- * Franchise screens: the save slots, a new franchise (pick your team), the team home (roster, play a game, save),
+ * Franchise screens: the save slots, a new franchise (pick your team, saved at once), the team hub (./hub.ts),
  * and export / import as copy-paste text. Logic lives in src/franchise; storage in ./store.ts.
  */
-import {
-  ageOf, deriveSeed, fullName, generateFranchise, matchLineups, overall, POSITIONS, readSave, writeSave, type FranchiseState,
-} from '../../franchise';
+import { deriveSeed, generateFranchise, readSave, writeSave, type FranchiseState } from '../../franchise';
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
-import { runGame } from '../game/screen';
 import { el, render } from '../ui';
+import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 const nowIso = (): string => new Date().toISOString();
-const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 
 let backend: SaveBackend | null = null;
 const saves = async (): Promise<SaveBackend> => (backend ??= await openSaves());
@@ -29,7 +26,7 @@ export async function showFranchises(onExit: () => void): Promise<void> {
   const err = el('p', { className: 'fr-error' });
   const slots = list.map((e) => el('div', { className: 'fr-slot' }, [
     el('span', { className: 'fr-slot-name', text: e.meta.name }),
-    el('span', { className: 'fr-slot-sub', text: `${e.meta.teamName || 'No team'} · ${e.meta.year} ${PHASE_WORDS[e.meta.phase] ?? e.meta.phase}` }),
+    el('span', { className: 'fr-slot-sub', text: `${e.meta.teamName || 'No team'} · ${e.meta.year} ${phaseWord(e.meta.phase)}` }),
     el('div', { className: 'row' }, [
       el('button', { text: 'Load', onClick: () => void (async () => { const r = await loadFranchise(b, e.slot); if (r.ok) showHome(r.state, e.slot, onExit, r.notes); else err.textContent = r.error; })() }),
       el('button', { text: 'Export', className: 'ghost', onClick: () => void (async () => { const t = await exportSlot(b, e.slot); if (t) showExport(t, () => void showFranchises(onExit)); })() }),
@@ -53,7 +50,13 @@ function showNew(onExit: () => void): void {
   const seed = randomSeed(), league = generateLeague(deriveSeed(seed, 'league'));
   const pickTeam = (t: TeamSpec) => () => {
     const state = generateFranchise(seed, { leagueSpec: league, userTeamId: t.id });
-    showHome(state, null, onExit, []);
+    // Saved at once, so depth chart edits, views and trades have a slot to land in.
+    void (async () => {
+      const b = await saves(), free = freeSlot(await listSlots(b));
+      let slot: string | null = null, note = 'Not saved yet: every slot is full (Save to a slot after deleting one).';
+      if (free) try { slot = await saveFranchise(b, free, state, teamName(t), nowIso()); note = 'Saved.'; } catch (e) { note = (e as Error).message; }
+      showHome(state, slot, onExit, [note]);
+    })();
   };
   page(() => void showFranchises(onExit), 'Back',
     el('h1', { text: 'New franchise' }),
@@ -64,49 +67,10 @@ function showNew(onExit: () => void): void {
   );
 }
 
-/** Your team: the roster, play a game, save, export. `slot` null = not saved yet. */
+/** Your team's hub (./hub.ts). */
 function showHome(state: FranchiseState, slot: string | null, onExit: () => void, notes: string[]): void {
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;
-  const status = el('p', { className: 'fr-note', text: notes.join(' ') });
-  const roster = state.rosters[team.id]!;
-  const rows = roster.active
-    .map((id) => state.players[id]!)
-    .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
-    .map((p) => el('tr', {}, [
-      el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
-      el('td', { className: 'fr-num', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'fr-num', text: String(overall(p)) }),
-    ]));
-  const save = async (): Promise<void> => {
-    try {
-      const b = await saves();
-      slot = await saveFranchise(b, slot, state, teamName(team), nowIso());
-      status.textContent = 'Saved.';
-    } catch (e) { status.textContent = (e as Error).message; }
-  };
-  const play = (): void => {
-    const others = state.league.teams.filter((t) => t.id !== team.id);
-    page(() => showHome(state, slot, onExit, []), team.abbreviation,
-      el('h1', { text: 'Pick the opponent' }),
-      el('div', { className: 'team-list pick-list' }, others.map((o) => el('button', {
-        className: 'team-btn',
-        onClick: () => runGame(team, o, () => showHome(state, slot, onExit, []), { lineups: matchLineups(state, team.id, o.id) }),
-      }, [el('span', { className: 'team-btn-name', text: teamName(o) }), el('span', { className: 'team-btn-abbr', text: o.abbreviation })]))),
-    );
-  };
-  page(() => void showFranchises(onExit), 'Franchises',
-    el('h1', { text: teamName(team) }),
-    el('p', { className: 'muted', text: `${state.league.name} · ${state.clock.year} ${PHASE_WORDS[state.clock.phase] ?? state.clock.phase} · ${roster.active.length} players` }),
-    el('div', { className: 'row' }, [
-      el('button', { text: 'Play a game', onClick: play }),
-      el('button', { text: slot ? 'Save' : 'Save to a slot', className: 'ghost', onClick: () => void save() }),
-      el('button', { text: 'Export', className: 'ghost', onClick: () => showExport(writeText(state, team), () => showHome(state, slot, onExit, [])) }),
-    ]),
-    status,
-    el('table', { className: 'fr-roster' }, [
-      el('thead', {}, [el('tr', {}, ['Pos', '#', 'Name', 'Age', 'Ovr'].map((h) => el('th', { text: h })))]),
-      el('tbody', {}, rows),
-    ]),
-  );
+  showHub(state, slot, { onBack: () => void showFranchises(onExit), onExport: (s, back) => showExport(writeText(s, team), back), notes });
 }
 
 /** The franchise as save text: exactly what a slot would hold. */

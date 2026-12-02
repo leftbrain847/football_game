@@ -12,7 +12,8 @@ export interface ExploreHooks {
   franchise: () => FranchiseState;
   face?: (p: Player) => Node | null;
   moveTo?: (p: Player, pos: Position) => void;
-  tradeFor?: (p: Player) => void;
+  /** Open the trade sheet over `host` (the explorer). */
+  tradeFor?: (p: Player, host: HTMLElement) => void;
 }
 
 /** Seed of the stand-in league shown until a saved franchise can be loaded. */

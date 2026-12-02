@@ -71,6 +71,7 @@
 .dc-cand { display: flex; align-items: stretch; border-bottom: 1px solid var(--dc-line); }
 .dc-cand.cur { background: var(--dc-fill); }
 .dc-cand.hurt { opacity: 0.55; }
+.dc-cand.pick { box-shadow: inset 3px 0 0 var(--dc-warn); background: color-mix(in srgb, var(--dc-warn) 12%, transparent); }
 .dc .dc-cmain { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: 'f n d' 'f w w'; column-gap: 8px; padding: 8px 2px; }
 .dc-cf { grid-area: f; align-self: center; font-size: 22px; font-variant-numeric: tabular-nums; }
 .dc-cn { grid-area: n; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }

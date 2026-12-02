@@ -14,7 +14,7 @@ import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } 
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
 
-export const FRANCHISE_VERSION = 1;
+export const FRANCHISE_VERSION = 2;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,7 +34,14 @@ export function newFranchise(o: { seed: number; league: LeagueSpec; year?: numbe
 /**
  * MIGRATIONS[v] turns a version v save into version v + 1. Version 0 is an unversioned draft.
  */
-export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [(s) => ({ extra: {}, ...s })];
+export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
+  (s) => ({ extra: {}, ...s }),
+  // v2: the league explorer's saved views live in the save (`extra.explore.views`).
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {};
+    return { ...s, extra: { ...extra, explore: isObj(extra['explore']) ? extra['explore'] : { views: [] } } };
+  },
+];
 
 /** Bring a save up to the current version. Non-franchises come back unchanged; a newer version throws. */
 export function migrateFranchise(raw: unknown): unknown {

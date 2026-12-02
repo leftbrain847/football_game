@@ -83,7 +83,7 @@ export function openCard(c: CardContext, row: number): void {
   const mine = t.text.get('team')![row] === t.userTeamId;
   const trade = hooks.tradeFor;
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
-  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p); } });
+  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
   tradeBtn.disabled = !trade || mine;
   tradeBtn.title = mine ? 'He is already yours.' : trade ? '' : 'Trades arrive with the trade screen.';
   const movePanel = el('div', { className: 'xc-movebox' });

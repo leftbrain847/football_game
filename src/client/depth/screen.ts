@@ -43,13 +43,22 @@ export interface DepthScreenOptions {
   onChange: (s: FranchiseState) => void;
   onExit: () => void;
   config?: DepthScreenConfig;
+  /** Open on this slot's sheet (in its first package, or `pkg`), with this player's row picked out. */
+  focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string };
+  /** A link from a candidate row to the player's card (the league explorer). */
+  openPlayer?: (id: string, at: { pkg: PackageId; slot: ChartSlot }) => void;
 }
+
+/** The first package that has a slot. */
+export const packageOf = (slot: ChartSlot): PackageId => PACKAGE_IDS.find((p) => (PACKAGES[p].slots as readonly ChartSlot[]).includes(slot)) ?? 'off_base';
 
 /** Open the depth chart for one team in `#app`. */
 export function openDepthChart(o: DepthScreenOptions): void {
   const C = o.config ?? DEPTH_SCREEN, hist = refHistory<FranchiseState>(C.undoLimit);
-  let state = o.state, teamId = o.teamId, pkg: PackageId = 'off_base', selected: ChartSlot | null = null, filter: CandidateFilter = 'best';
-  let shown = C.pageSize, compare: string | null = null, last: Record<string, number> = {}, showIssues = false, armed: ChartSlot | null = null, fresh = false;
+  const f = o.focus;
+  let state = o.state, teamId = o.teamId, pkg: PackageId = f ? f.pkg ?? packageOf(f.slot) : 'off_base', selected: ChartSlot | null = f?.slot ?? null, filter: CandidateFilter = 'best';
+  let shown = C.pageSize, compare: string | null = null, last: Record<string, number> = {}, showIssues = false, armed: ChartSlot | null = null, fresh = !!f;
+  let picked = f?.playerId ?? null;
 
   const commit = (next: FranchiseState): void => {
     if (next === state) return;
@@ -73,7 +82,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     o.onChange(state);
     draw();
   };
-  const select = (s: ChartSlot | null): void => { fresh = s !== null && s !== selected; selected = s; filter = 'best'; shown = C.pageSize; compare = null; draw(); };
+  const select = (s: ChartSlot | null): void => { fresh = s !== null && s !== selected; selected = s; picked = null; filter = 'best'; shown = C.pageSize; compare = null; draw(); };
 
   function topBar(): HTMLElement {
     const team = state.league.teams.find((x) => x.id === teamId);
@@ -183,12 +192,14 @@ export function openDepthChart(o: DepthScreenOptions): void {
       ]));
     });
     const rows = candidatesFor(state, teamId, pkg, slot, filter);
-    const starter = list[0] ?? null;
+    const starter = list[0] ?? null, at = picked ? rows.findIndex((r) => r.id === picked) : -1;
+    if (at >= shown) shown = at + 1;
+    if (picked && picked !== starter && compare === null && at >= 0) compare = picked;
     const cands = rows.slice(0, shown).map((r) => {
       const pv = r.depth === 0 ? null : previewMove(state, teamId, pkg, slot, r.id);
       const tag = r.natural ? null : el('span', { className: 'dc-pos', text: `${r.position} · ${Math.round(r.familiarity * 100)}%` });
       const where = r.depth === 0 ? 'starting here' : r.startsAt ? `starts at ${CHART_SLOTS[r.startsAt].short}` : r.depth > 0 ? `#${r.depth + 1} here` : '';
-      return el('div', { className: `dc-cand${r.depth === 0 ? ' cur' : ''}${r.injured ? ' hurt' : ''}` }, [
+      return el('div', { className: `dc-cand${r.depth === 0 ? ' cur' : ''}${r.injured ? ' hurt' : ''}${r.id === picked ? ' pick' : ''}` }, [
         el('button', { className: 'dc-cmain', onClick: () => { if (pv) commit(pv.after); } }, kids([
           el('b', { className: 'dc-cf', text: String(r.fit) }),
           el('span', { className: 'dc-cn' }, kids([el('span', { text: `#${r.jersey} ${r.name}` }), tag, where ? el('em', { text: where }) : null])),
@@ -198,10 +209,11 @@ export function openDepthChart(o: DepthScreenOptions): void {
         el('div', { className: 'dc-cact' }, kids([
           r.depth < 0 ? el('button', { className: 'dc-sm', text: '+', onClick: () => commit(placePlayer(state, teamId, pkg, slot, r.id, list.length)) }) : null,
           starter && r.id !== starter ? el('button', { className: `dc-sm${compare === r.id ? ' on' : ''}`, text: '⇄', onClick: () => { compare = compare === r.id ? null : r.id; draw(); } }) : null,
+          o.openPlayer ? cardLink(r.id, slot) : null,
         ])),
       ]);
     });
-    const cmp = compare && starter ? compareView(slot, starter, compare) : null;
+    const cmp = compare && starter && compare !== starter ? compareView(slot, starter, compare) : null;
     const chip = (f: CandidateFilter, label: string): HTMLElement => el('button', { className: `dc-chip${filter === f ? ' on' : ''}`, text: label, onClick: () => { filter = f; shown = C.pageSize; draw(); } });
     return el('aside', { className: `dc-sheet${fresh ? ' enter' : ''}` }, kids([
       el('div', { className: 'dc-sh' }, [
@@ -216,6 +228,12 @@ export function openDepthChart(o: DepthScreenOptions): void {
       ...cands,
       rows.length > shown ? el('button', { className: 'dc-more', text: `More (${rows.length - shown})`, onClick: () => { shown += C.pageSize; draw(); } }) : null,
     ]));
+  }
+
+  function cardLink(id: string, slot: ChartSlot): HTMLElement {
+    const b = el('button', { className: 'dc-sm', text: 'ⓘ', onClick: () => o.openPlayer?.(id, { pkg, slot }) });
+    b.setAttribute('aria-label', 'Player card');
+    return b;
   }
 
   function compareView(slot: ChartSlot, a: string, b: string): HTMLElement {
@@ -237,6 +255,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     render(el('main', { className: 'dc' }, kids([topBar(), tabs(), body, sh])));
     body.scrollTop = bodyY;
     if (sh) sh.scrollTop = sheetY;
+    if (fresh && picked) sh?.querySelector('.dc-cand.pick')?.scrollIntoView({ block: 'center' });
     fresh = false;
   }
 

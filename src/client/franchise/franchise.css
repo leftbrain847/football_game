@@ -9,3 +9,18 @@
 .fr-roster th, .fr-roster td { text-align: left; padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
 .fr-roster td.fr-num { text-align: right; font-variant-numeric: tabular-nums; }
 .fr-text { box-sizing: border-box; width: 100%; min-height: 10rem; margin: 8px 0; padding: 8px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: transparent; color: var(--fg); font: 12px/1.3 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+/* The hub: one tile per screen, two columns on a phone. */
+.fr-hub { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.fr-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 84px; padding: 12px; text-align: left; border-radius: var(--radius); }
+.fr-tile b { font-size: 17px; }
+.fr-tile span { color: var(--muted); font-size: 13px; font-weight: 400; }
+/* The trade sheet (inside the explorer's bottom sheet). */
+.tr-verdict { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--x-line, rgba(127, 127, 127, 0.3)); }
+.tr-verdict.accept { border-color: #2f9e5b; }
+.tr-verdict.decline { border-color: #d9534f; }
+.tr-verdict.counter { border-color: #e0a526; }
+.tr-verdict ul { margin: 6px 0 0; padding-left: 18px; }
+.tr-row { display: flex; justify-content: flex-end; }
+.tr-accept { min-height: 44px; padding: 0 18px; }
+.tr-accept:disabled { opacity: 0.45; }
+.tr-chips { flex-wrap: wrap; }

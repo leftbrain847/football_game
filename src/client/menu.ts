@@ -8,8 +8,6 @@ import { drawLogo } from './teams/draw';
 import { EDITOR, openEditor } from './teams/editor';
 import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
-import { chartsTool } from './explore/charts/charts';
-import { openExplorer } from './explore/screen';
 import { startGameFlow } from './game/pick';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
@@ -49,9 +47,6 @@ export function showLeague(): void {
   render(el('main', { className: 'menu' }, parts));
 }
 
-/** The franchise entry: the league explorer, until a franchise hub (season-ui) takes this seam over. */
-export function showFranchise(): void { openExplorer({ onClose: showMenu, tools: chartsTool }); }
-
 /** A night game under the lights, drawn in CSS (decorative: hidden from screen readers). */
 function backdrop(): HTMLElement {
   const b = el('div', { className: 'title-backdrop' }, [el('div', { className: 'title-lights' }), el('div', { className: 'title-stands' }), el('div', { className: 'title-field' }), el('div', { className: 'title-shade' })]);
@@ -74,7 +69,6 @@ export function showMenu(): void {
       el('button', { text: 'Franchise', className: 'ghost', onClick: () => void showFranchises(showMenu) }),
       el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
       el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
-      el('button', { text: 'League explorer', className: 'ghost', onClick: showFranchise }),
     ]),
     el('section', { className: 'title-teams' }, [
       el('h2', { text: `My teams (${mine.length})` }),

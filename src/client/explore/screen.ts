@@ -23,7 +23,22 @@ export interface ExplorerOptions {
   onClose: () => void;
   /** Extra buttons for the bottom bar (charts arrive in explore-charts). */
   tools?: (ctx: ExplorerContext) => HTMLElement[];
+  /** Where saved views live (default: this device's localStorage; a franchise keeps them in its save). */
+  views?: ViewStore;
+  /** Open this player's card once the table is up. */
+  openPlayerId?: string;
 }
+
+/** Saved views: list, save (or replace by name; throws with a reason), delete. Each returns the new list. */
+export interface ViewStore {
+  load: () => View[];
+  save: (v: View) => View[];
+  remove: (name: string) => View[];
+}
+
+const deviceViews: ViewStore = {
+  load: () => loadViews(storage()), save: (v) => storeView(storage(), v), remove: (name) => deleteView(storage(), name),
+};
 
 /** What tools added to the explorer can read and do. */
 export interface ExplorerContext extends SheetContext {
@@ -33,7 +48,8 @@ export interface ExplorerContext extends SheetContext {
 
 export function openExplorer(o: ExplorerOptions): void {
   const table: Table = buildTable(sourceFromFranchise(exploreHooks().franchise()));
-  let view: View = PRESETS[0]!.view, saved = loadViews(storage()), compare: number[] = [];
+  const views = o.views ?? deviceViews;
+  let view: View = PRESETS[0]!.view, saved = views.load(), compare: number[] = [];
   let result = runView(table, view);
 
   const root = el('main', { className: 'xp' });
@@ -98,8 +114,8 @@ export function openExplorer(o: ExplorerOptions): void {
   let typing = 0;
   search.addEventListener('input', () => { window.clearTimeout(typing); typing = window.setTimeout(() => apply(setSearch(view, search.value)), EXPLORE_UI.searchDelayMs); });
   viewBtn.addEventListener('click', () => viewsSheet(ctx, () => saved, (v) => {
-    try { saved = storeView(storage(), v); return null; } catch (e) { return e instanceof Error ? e.message : 'Could not save.'; }
-  }, (name) => { saved = deleteView(storage(), name); }));
+    try { saved = views.save(v); return null; } catch (e) { return e instanceof Error ? e.message : 'Could not save.'; }
+  }, (name) => { saved = views.remove(name); }));
   compareBtn.addEventListener('click', () => openCompare(root, result.table, compare, (r) => { compare = compare.filter((x) => x !== r); drawBar(); }, openPlayer));
 
   add(root, 
@@ -123,4 +139,6 @@ export function openExplorer(o: ExplorerOptions): void {
   render(root);
   search.value = filterOn(view, 'name', 'text')?.q ?? '';
   apply(view);
+  const row = o.openPlayerId ? table.players.findIndex((p) => p.id === o.openPlayerId) : -1;
+  if (row >= 0) openPlayer(row);
 }
