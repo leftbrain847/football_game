@@ -9,6 +9,18 @@ import {
   punt,
   applyTwoPoint,
   twoPointSetup,
+  afterPlay,
+  aiSnapSeconds,
+  aiWantsTimeout,
+  beforeSnap,
+  callContext,
+  callTimeout,
+  clockEventOfKick,
+  clockEventOfPlay,
+  startClock,
+  type GameClock,
+  type SeriesState,
+  type Team,
   applyPlay,
   callDefense,
   callOffense,
@@ -246,4 +258,91 @@ export function ratingsByRole(roles: Partial<Record<string, Partial<Ratings>>>):
     }
   }
   return out;
+}
+
+/** One AI-v-AI game with the clock. */
+export interface MatchStats {
+  score: [number, number];
+  /** Scrimmage plays (kicks and tries not counted). */
+  plays: number;
+  overtime: boolean;
+  winner: Team | null;
+  timeoutsUsed: number;
+  /** Possessions (drives) in the game. */
+  drives: number;
+  clock: GameClock;
+}
+
+/**
+ * A full AI-v-AI game on the clock: the AI's play clock use and timeouts,
+ * fourth-down calls and conversions with the time left, kicks, halftime and
+ * overtime. Seeded: same seed, same game. `maxPlays` guards against a clock
+ * that never runs out.
+ */
+export function simMatch({ seed, overrides = {}, ratings, maxPlays = 1000 }: { seed: number; overrides?: DeepPartial<GameConfig>; ratings?: Record<string, Partial<Ratings>>; maxPlays?: number }): MatchStats {
+  const base = deepMerge(DEFAULT_GAME_CONFIG, overrides);
+  const cfg = resolveConfig(base);
+  let series = startSeries(cfg);
+  let clock = startClock(series, cfg);
+  let plays = 0;
+  let timeoutsUsed = 0;
+  let drives = 1;
+  const step = (after: SeriesState, ev: ReturnType<typeof clockEventOfKick>) => {
+    clock = afterPlay(series, after, clock, ev, cfg);
+    if (after.drive.offense !== series.drive.offense) drives++;
+    series = after;
+  };
+  for (let n = 1; n <= maxPlays && clock.phase !== 'final'; n++) {
+    const s = (Math.imul(seed, 7919) + n) >>> 0;
+    for (const team of [series.drive.offense === 0 ? 1 : 0, series.drive.offense] as Team[]) {
+      if (aiWantsTimeout(series, clock, team, cfg)) {
+        clock = callTimeout(clock, team, cfg);
+        timeoutsUsed++;
+      }
+    }
+    const before = series.drive.offense;
+    ({ series, clock } = beforeSnap(series, clock, aiSnapSeconds(series, clock, cfg), cfg));
+    if (series.drive.offense !== before) drives++;
+    if (clock.phase === 'final') break;
+    const ctx = callContext(clock, cfg);
+    if (series.drive.down >= cfg.sport.series.downsPerSeries) {
+      const call = fourthDownCall(series, cfg, ctx);
+      if (call !== 'go') {
+        const k = call === 'punt' ? punt(series, cfg, s * 17) : fieldGoal(series, cfg, s * 17);
+        step(k.series, clockEventOfKick(k.kick, cfg));
+        if (k.kick.good && call === 'fieldGoal') {
+          const ko = kickoff(series, cfg, s * 31);
+          step(ko.series, clockEventOfKick(ko.kick, cfg));
+        }
+        continue;
+      }
+    }
+    const setup = { ...playSetupOf(series, s), ...(ratings ? { ratings } : {}) };
+    const pc = resolveConfig(base, defenseLayer(callDefense(setup, base, s * 7)));
+    const playId = callOffense(setup, base, s * 13);
+    const { state } = runPlay({ config: pc, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
+    plays++;
+    const after = applyPlay(series, state, pc);
+    step(after, clockEventOfPlay(series, after, state, pc));
+    const out = series.last?.outcome;
+    // (`step` moves the clock on: read its phase afresh.)
+    const over = (): boolean => (clock as GameClock).phase === 'final';
+    if (out === 'touchdown' && !over()) {
+      if (conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
+        const setup2 = { ...twoPointSetup(series, cfg, s * 19), ...(ratings ? { ratings } : {}) };
+        const cfg2 = resolveConfig(base, defenseLayer(callDefense(setup2, base, s * 23)));
+        const t = runPlay({ config: cfg2, setup: setup2, inputs: [{ tick: 0, input: { type: 'callPlay', playId: callOffense(setup2, base, s * 29) } }, { tick: 1, input: { type: 'snap' } }], log: false });
+        const r2 = applyTwoPoint(series, t.state, cfg2);
+        step(r2.series, clockEventOfKick(r2.kick, cfg));
+      } else {
+        const x = extraPoint(series, cfg, s * 19);
+        step(x.series, clockEventOfKick(x.kick, cfg));
+      }
+    }
+    if ((out === 'touchdown' || out === 'safety') && !over()) {
+      const ko = kickoff(series, cfg, s * 31);
+      step(ko.series, clockEventOfKick(ko.kick, cfg));
+    }
+  }
+  return { score: series.score, plays, overtime: clock.overtime !== null, winner: clock.winner, timeoutsUsed, drives, clock };
 }
