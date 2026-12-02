@@ -1,0 +1,50 @@
+# Franchise mode: design
+
+The foundation the season sim, scouting and the draft build on. Code: `src/franchise/` (pure TypeScript, no DOM, no clock, no `Math.random`). Tests: `test/franchise/`.
+
+## Entities
+
+| Entity | Where | What |
+| --- | --- | --- |
+| `FranchiseState` | `types.ts` | The whole franchise as one JSON object: master seed, league, user team, clock, players, rosters, depth charts, id counter. |
+| `LeagueSpec` / `TeamSpec` | `src/teams/` | Conferences, divisions and every team's look, reused as is. Their `roster` fields stay empty: players live in the franchise, so a team design can be shared without its players. |
+| `Player` | `types.ts` | Fictional name, position, jersey, birth year, experience, height/weight, handedness, origin (a fictional school), true ratings (every engine key), potential, development curve, personality, traits, draft info. `injury` and `contract` are typed and reserved (`null` for now). |
+| `Roster` | `types.ts`, `roster.ts` | Per team: `active` (≤ 53), `practice` (≤ 16), `reserve`. A player is on at most one list of one team; on none = free agent. |
+| `DepthChart` | `depth.ts`, `roster.ts` | Per team, per formation slot (QB, RB, X, Z, H, Y, LT … LE, MLB, CB1, NB, FS … K, P, KR, PR): player ids, starter first. Each slot lists the positions that may fill it. |
+| `SeasonClock` | `clock.ts` | `{ year, phase, week }`; phases `preseason → regular_season → postseason → offseason → draft → free_agency`, then the year turns over. |
+
+Every count, range and curve is in `config.ts` (`DEFAULT_FRANCHISE_CONFIG`, `DEV_CURVES`, `TRAITS`, …) or `positions.ts` (`POSITION_SPECS`), each with its default documented.
+
+## IDs and seeds
+
+- Players: `p000001`, from `nextPlayerNo` in the state. Never reused, so a released player's id can't come back as someone else.
+- Teams: their `TeamSpec.id`. Franchise: `fr_<seed in base 36>`.
+- One master seed per franchise. Every generator takes its own seed from `deriveSeed(seed, label, ...)` (FNV-1a), e.g. `deriveSeed(seed, 'roster', teamId)`, so adding a generator never shifts what an older one draws and teams don't depend on build order. Same seed + same actions = the same franchise.
+
+## Ratings: franchise to engine
+
+Franchise players carry all 19 engine rating keys (`RATING_KEYS`: the 17 player ratings plus `kickPower` and `kickAccuracy`) on one **absolute** 0–100 scale: a corner's 91 speed is faster than a tackle's 52. The engine's ratings are **relative to the role** (50 = plays like that role's tuned default disk). `toEngineRatings` bridges them:
+
+```
+engine = 50 + (rating − baseline[position][key]) × scale      clamped 0–100, rounded
+```
+
+`baseline` (`POSITION_SPECS[pos].baseline`) is a league-average starter. So an average starter plays exactly like the engine's defaults and the tuned box score holds; a player 15 over his position's average is 15 over neutral. The generator (fr-gen) uses the same baselines as its means, so the scales can't drift apart. `scale` (`DEFAULT_RATING_MAP`) tunes how much talent matters on the field. OT, OG and C play the engine's `OL`; DE and DT play `DL`; K and P are read by special teams only. `overallOf` is a weighted mean per position for screens and sorting; the engine never reads it.
+
+## Save format
+
+The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version: 1`). Loading always runs `migrateFranchise` (one step per version in `FRANCHISE_MIGRATIONS`, never edited once shipped; a newer save is refused) and then `validateFranchise` (shape, ranges, ids, one list per player, roster limits, depth charts reference active players who can play the slot, id counter ahead of every id). A save that fails is never used. `extra` is room for additions before a version bump.
+
+## What later PRs add
+
+1. **fr-gen**: seeded players (position bodies and rating spreads around the baselines, age and experience, star/starter/role/depth tiers so 32 rosters are balanced but different), a large original name list with a test against a fixture of famous real athletes, fictional origins, auto depth charts.
+2. **fr-bridge**: a team's depth chart to the engine's personnel per formation (who's on the field, their engine ratings), and a minimal flow: pick a franchise team and the play screen uses its players' names, numbers and ratings. Quick play stays as is.
+3. **fr-save**: IndexedDB (localStorage fallback) save slots, export/import as copy-paste JSON, validated on load.
+4. Later (other work): the season sim (schedule, results, injuries, development by `DEV_CURVES`, aging, retirement), scouting (estimates of the true ratings, potential and personality), the draft, contracts and the cap (`contract`), free agency and trades.
+
+## Open questions for J
+
+- Rating display: show the absolute 0–100 numbers, or scouting grades/words instead of numbers?
+- `scale` 1: is a +20 starter enough of an edge on the field? Tune with `npm run tune` once fr-bridge lands.
+- Roster sizes 53 + 16 and an 18-week season mirror pro football; keep or shorten for a phone session?
+- Fullbacks and long snappers aren't positions yet (backs and centres cover them).
