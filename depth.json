@@ -1,14 +1,14 @@
 {
   "$comment": "This app's depth spec, scored 0-3 per pillar against platform/depth.config.json. Fill in a plan for every pillar, even ones day one doesn't build. `npm run depth` prints the score and any warnings.",
   "pillars": {
-    "mastery":     { "score": 0, "plan": "" },
-    "open_loop":   { "score": 0, "plan": "" },
-    "progression": { "score": 0, "plan": "" },
-    "ownership":   { "score": 0, "plan": "" },
-    "consequence": { "score": 0, "plan": "" },
-    "runway":      { "score": 0, "plan": "" },
-    "habit":       { "score": 0, "plan": "" },
-    "stories":     { "score": 0, "plan": "" },
-    "social":      { "score": 0, "plan": "" }
+    "mastery":     { "score": 2, "plan": "Today: RedZone's read-and-throw (catch dots, touch vs bullet, timing) and steering the carrier reward skill on every play. Next: pre-snap reads of disguised coverage, audibles, and a ratings-aware playbook that rewards knowing your roster." },
+    "open_loop":   { "score": 1, "plan": "Today: a 4-possession game ends with a score. Next: seasons where each game ends on standings, injuries and next week's opponent scouting report." },
+    "progression": { "score": 0, "plan": "Not built today. Next: franchise mode: seasons, player development and aging, coaching staff, contracts and salary cap, playoffs and titles." },
+    "ownership":   { "score": 2, "plan": "Today: create a team with full control of name, colours, logo, helmet, uniforms and end zones, saved on the device. Next: your roster, staff and stadium that grow across seasons." },
+    "consequence": { "score": 0, "plan": "Not built today. Next: scouting (fog of war on prospects' ratings, scouts with budgets and biases), the draft, free agency and trades whose results show seasons later." },
+    "runway":      { "score": 1, "plan": "Today: a seeded 32-team fictional league. Next: generated players and draft classes every season, so the league never runs out." },
+    "habit":       { "score": 0, "plan": "Later: a weekly game day in franchise mode and a daily scouting report; no streak pressure." },
+    "stories":     { "score": 1, "plan": "Today: big plays and comebacks in a deterministic engine that can replay any play. Next: a season's storylines (a late-round pick becoming a star) and shareable replays." },
+    "social":      { "score": 0, "plan": "Optional later: share a team design as a file or link, play a friend's created team, league with friends." }
   }
 }
