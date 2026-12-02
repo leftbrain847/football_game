@@ -1,11 +1,12 @@
 import type { ResolvedConfig } from '../config/game';
 import { clamp, distance, type Vec } from '../math/vec';
-import { ballBreakFor, isDeep } from '../sim/defenseRoles';
+import { ballBreakFor, isDeep, reactionDelayOf } from '../sim/defenseRoles';
+import { rushersOf } from '../sim/trenches';
+import { isReceiverRole } from '../config/disk';
 import { diskParams } from '../sim/diskParams';
-import { ballX } from '../sim/field';
 import { observedAt } from '../sim/observe';
 import type { CoverageType } from '../config/defense';
-import { compareIds, isActiveDefender, passerOf, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
+import { compareIds, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
 
@@ -23,13 +24,32 @@ function zoneShift(receivers: Seen[], state: PlayState, config: ResolvedConfig):
   return clamp(moved * r.followFraction, -r.maxShiftYds, r.maxShiftYds);
 }
 
-function spreadX(count: number, i: number, config: ResolvedConfig): number {
-  const margin = config.defense.zone.sidelineMarginYds;
-  if (count === 1) return ballX(config.sport);
+function spreadX(count: number, i: number, spotX: number, config: ResolvedConfig, deep: boolean): number {
+  const margin = deep ? config.defense.zone.deepSidelineMarginYds : config.defense.zone.sidelineMarginYds;
+  if (count === 1) return spotX;
   return margin + ((config.sport.field.widthYds - 2 * margin) * i) / (count - 1);
 }
 
-/** Man matches (outside receivers first, nearest eligible defender) and zone landmarks for the rest. */
+/** The defenders in coverage: everyone who isn't rushing the passer. */
+export function coverageDefenders(state: PlayState, config: ResolvedConfig): Stone[] {
+  const rush = new Set(rushersOf(state, config));
+  return state.disks.filter((d) => isActiveDefender(d) && !rush.has(d.id));
+}
+
+/** The eligible receivers in an observation (the passer and the line are never covered). */
+function eligibleOf(state: PlayState, seen: Observation): Observation {
+  const roles = new Map(state.disks.map((d) => [d.id, d.role]));
+  return { ...seen, offense: seen.offense.filter((o) => {
+    const role = roles.get(o.id);
+    return role !== undefined && isReceiverRole(role);
+  }) };
+}
+
+/**
+ * Man matches (outside receivers first, each to the free eligible defender
+ * with the lowest cost: lateral distance plus `man.rolePenalty`) and zone
+ * landmarks for the rest. Rushers get no assignment.
+ */
 export function assignCoverage(
   state: PlayState,
   seen: Observation,
@@ -37,18 +57,23 @@ export function assignCoverage(
   cov: CoverageType = config.defense.coverage,
 ): Record<string, Assignment> {
   const roles = new Map(state.disks.map((d) => [d.id, d.role]));
-  const receivers = seen.offense.filter((o) => roles.get(o.id) !== 'QB');
-  const defenders = state.disks.filter(isActiveDefender);
+  const receivers = eligibleOf(state, seen).offense;
+  const defenders = coverageDefenders(state, config);
+  const penalty = (d: Stone, receiverId: string): number => {
+    const role = roles.get(receiverId);
+    return role && isReceiverRole(role) ? config.defense.man.rolePenalty[d.role as keyof typeof config.defense.man.rolePenalty]?.[role] ?? 0 : 0;
+  };
   const out: Record<string, Assignment> = {};
 
   const eligible = defenders.filter((d) => cov === 'man' || (cov === 'hybrid' && !isDeep(d, state.losY, config)));
-  const cx = ballX(config.sport);
+  const cx = state.spotX;
   const byOutside = [...receivers].sort((a, b) => Math.abs(b.pos.x - cx) - Math.abs(a.pos.x - cx) || compareIds(a.id, b.id));
   const free = new Set(eligible.map((d) => d.id));
   for (const r of byOutside) {
     let pick: Stone | null = null;
     for (const d of eligible) {
-      if (free.has(d.id) && (!pick || Math.abs(d.pos.x - r.pos.x) < Math.abs(pick.pos.x - r.pos.x))) pick = d;
+      if (!free.has(d.id)) continue;
+      if (!pick || Math.abs(d.pos.x - r.pos.x) + penalty(d, r.id) < Math.abs(pick.pos.x - r.pos.x) + penalty(pick, r.id)) pick = d;
     }
     if (!pick) break;
     free.delete(pick.id);
@@ -61,8 +86,8 @@ export function assignCoverage(
     const group = zone.filter((d) => isDeep(d, state.losY, config) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
     const depth = deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds;
     group.forEach((d, i) => {
-      const x = clamp(spreadX(group.length, i, config) + shift, 0, config.sport.field.widthYds);
-      out[d.id] = { type: 'zone', landmark: { x, y: state.losY + depth } };
+      const x = clamp(spreadX(group.length, i, state.spotX, config, deep) + shift, 0, config.sport.field.widthYds);
+      out[d.id] = { type: 'zone', landmark: { x, y: state.losY + depth }, deep };
     });
   }
   return out;
@@ -102,13 +127,17 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const p = ahead(r);
     return { type: 'seek', point: { x: p.x, y: p.y + config.defense.man.cushionYds }, speed, arrive: false };
   }
+  const z = config.defense.zone;
+  const radius = a.deep ? z.deepRadiusYds : z.radiusYds;
   let closest: Seen | null = null;
   for (const r of seen.offense) {
     const dist = distance(r.pos, a.landmark);
-    if (dist <= config.defense.zone.radiusYds && (!closest || dist < distance(closest.pos, a.landmark))) closest = r;
+    if (dist <= radius && (!closest || dist < distance(closest.pos, a.landmark))) closest = r;
   }
   if (closest) {
-    return { type: 'seek', point: ahead(closest), speed, arrive: false };
+    const p = ahead(closest);
+    // Deep: stay over the top of him, never shallower than the landmark.
+    return { type: 'seek', point: a.deep ? { x: p.x, y: Math.max(a.landmark.y, p.y + z.deepCushionYds) } : p, speed, arrive: false };
   }
   return { type: 'seek', point: a.landmark, speed, arrive: true };
 }
@@ -140,9 +169,15 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
  */
 export const coverageDefense: DefensePolicy = {
   commands(state, config) {
-    const seen = observedAt(state, config.defense.reactionDelayMs);
-    const qbId = passerOf(state)?.id;
-    const view: Observation = { ...seen, offense: seen.offense.filter((o) => o.id !== qbId) };
+    const view = eligibleOf(state, observedAt(state, config.defense.reactionDelayMs));
+    // Each defender reads the play on his own clock (awareness).
+    const views = new Map<number, Observation>();
+    const viewOf = (d: Stone): Observation => {
+      const delay = reactionDelayOf(d, config);
+      let v = views.get(delay);
+      if (!v) views.set(delay, (v = eligibleOf(state, observedAt(state, delay))));
+      return v;
+    };
     const live = state.phase === 'live';
     // Pre-snap they align to the look (a disguise, if any); at the snap they play the real coverage.
     const shown = state.defense.look ?? config.defense.coverage;
@@ -156,9 +191,10 @@ export const coverageDefense: DefensePolicy = {
       const a = assignments[d.id];
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
       if (!a) {
-        commands[d.id] = live && state.yac ? liveCommand(d, { type: 'zone', landmark: d.home }, view, state, speed, config) : { type: 'stop' };
+        // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
+        commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
       } else if (live) {
-        commands[d.id] = liveCommand(d, a, view, state, speed, config);
+        commands[d.id] = liveCommand(d, a, viewOf(d), state, speed, config);
       } else {
         const shownX = alignX(d, a, view, config);
         const x = tell?.id === d.id ? shownX + (tell.x - shownX) * disguise.tell : shownX;

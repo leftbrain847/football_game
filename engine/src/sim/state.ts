@@ -1,6 +1,6 @@
-import type { DiskRole } from '../config/disk';
+import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
-import type { Traits } from '../config/traits';
+import type { Ratings } from '../config/ratings';
 import type { CoverageType } from '../config/defense';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
@@ -42,8 +42,10 @@ export interface Stone {
   id: string;
   side: Side;
   role: DiskRole;
-  /** Empty in this version; read through `traitsOf` with neutral defaults. */
-  traits: Traits;
+  /** 0–100 per rating; missing = neutral. Read only through `sim/ratings.ts`. */
+  ratings: Partial<Ratings>;
+  /** Routes this player can run (`null` = all). */
+  routeTree: string[] | null;
   pos: Vec;
   vel: Vec;
   /** Formation spot assigned at play creation. */
@@ -88,7 +90,7 @@ export interface Situation {
   yardsToGoal: number;
 }
 
-export const END_REASONS = ['throwaway', 'pocketExpired', 'timeout', 'arrival', 'tackle', 'outOfBounds', 'touchdown', 'whistle', 'lateralDropped'] as const;
+export const END_REASONS = ['throwaway', 'pocketExpired', 'timeout', 'arrival', 'tackle', 'outOfBounds', 'touchdown', 'whistle', 'lateralDropped', 'sack'] as const;
 export type EndReason = (typeof END_REASONS)[number];
 
 export interface PlayResult {
@@ -119,6 +121,11 @@ export type SimEvent =
   | { type: 'throw'; receiverId: string; timeMs: number; target: Vec; arriveMs: number; style: ThrowStyle }
   | { type: 'catch'; receiverId: string; timeMs: number; yards: number }
   | { type: 'block'; blockerId: string; defenderId: string; timeMs: number }
+  /** A lineman (or back) takes on a rusher; a second blocker joining is another `engage`. */
+  | { type: 'engage'; blockerId: string; rusherId: string; timeMs: number }
+  /** A rusher gets off his block. */
+  | { type: 'shed'; rusherId: string; timeMs: number }
+  | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult };
@@ -130,7 +137,8 @@ export interface Observation {
   ball: BallState;
 }
 
-export type Assignment = { type: 'man'; targetId: string } | { type: 'zone'; landmark: Vec };
+/** Man on a receiver, or a zone around a landmark (`deep`: a deep zone, played over the top). */
+export type Assignment = { type: 'man'; targetId: string } | { type: 'zone'; landmark: Vec; deep?: boolean };
 
 /** State a defense policy carries between ticks. */
 export interface DefenseMemory {
@@ -163,6 +171,28 @@ export interface CarryState {
   bestMs: number;
 }
 
+/** One rusher locked up with one or more blockers. */
+export interface Engagement {
+  rusherId: string;
+  /** First is the primary blocker; a second is a double team. */
+  blockerIds: string[];
+  /** Where they meet; both bodies sit either side of it, on the line from the rusher to the passer. */
+  contact: Vec;
+  /** Absolute time the engagement started, ms. */
+  sinceMs: number;
+}
+
+/** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
+export interface LineState {
+  /** Defenders rushing the passer (linemen plus any blitzers), fixed at the snap. */
+  rushers: string[];
+  /** Blocker id → the rusher he's responsible for (`null` = spare: helps where he can). */
+  assignments: Record<string, string | null>;
+  engagements: Engagement[];
+  /** Rusher id → absolute ms until which he can't be blocked again (he just shed a block). */
+  freeUntil: Record<string, number>;
+}
+
 /** The whole simulation state. Plain JSON: no classes, no functions. */
 export interface PlayState {
   tick: number;
@@ -171,6 +201,8 @@ export interface PlayState {
   /** RNG state (see `math/rng`). */
   rng: number;
   losY: number;
+  /** Where the ball is spotted across the field (between the hashes), in yards from the left sideline. */
+  spotX: number;
   situation: Situation;
   snapTimeMs: number | null;
   disks: Stone[];
@@ -186,13 +218,15 @@ export interface PlayState {
   control: Vec;
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
+  /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
+  line: LineState | null;
 }
 
 /** Order by id with plain code-unit comparison (the same on every device, unlike `localeCompare`). */
 export const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** An offense player who runs routes (everyone on offense but the passer). */
-export const isReceiver = (d: Stone): boolean => d.side === 'offense' && d.role !== 'QB';
+/** An offense player who runs routes and may catch a pass (not the passer, not a lineman). */
+export const isReceiver = (d: Stone): boolean => d.side === 'offense' && isReceiverRole(d.role);
 /** The passer. */
 export const passerOf = (state: Pick<PlayState, 'disks'>): Stone | undefined => state.disks.find((d) => d.role === 'QB');
 

@@ -10,7 +10,7 @@ export interface SimConfig {
   losWallRestitution: number;
   /** Hard cap on a play's length, measured from the snap, in ms. */
   maxPlayDurationMs: number;
-  /** Time from snap until the QB is forced to get rid of the ball, in ms. */
+  /** Time from snap until the QB is forced to get rid of the ball, in ms: a backstop (the pass rush is the real clock). */
   pocketTimerMs: number;
   /** A waypoint counts as reached when the disk centre is within this many yards. */
   arriveRadiusYds: number;
@@ -28,7 +28,7 @@ export const DEFAULT_SIM: SimConfig = {
   boundaryRestitution: 0.6,
   losWallRestitution: 0,
   maxPlayDurationMs: 8000,
-  pocketTimerMs: 3500,
+  pocketTimerMs: 5000,
   arriveRadiusYds: 0.5,
   cutSpeedFloor: 0.35,
   losGapYds: 0.25,

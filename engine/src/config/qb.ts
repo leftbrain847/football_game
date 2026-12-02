@@ -71,6 +71,17 @@ export interface QbPolicyConfig {
   throwStyles: Record<ThrowStyle, ThrowStyleConfig>;
   /** Style the auto-QB (and any throw that names none) uses. */
   defaultThrowStyle: ThrowStyle;
+  /** Time from deciding to throw to the ball leaving his hand, in ms. */
+  releaseMs: number;
+  /** A free (unblocked) rusher closing on the passer. */
+  pressure: {
+    /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it. */
+    radiusYds: number;
+    /** Throw error is multiplied by this when he throws under pressure. */
+    errorFactor: number;
+    /** Under pressure the auto-QB throws it away rather than throw a ball worth less than this. */
+    throwAwayBelow: number;
+  };
 }
 
 export const DEFAULT_QB: QbPolicyConfig = {
@@ -94,6 +105,8 @@ export const DEFAULT_QB: QbPolicyConfig = {
     bullet: { speedFactor: 1.35, errorFactor: 1.25, catchBonus: -0.2, overUnderneath: 0 },
   },
   defaultThrowStyle: 'touch',
+  releaseMs: 0,
+  pressure: { radiusYds: 3, errorFactor: 1.6, throwAwayBelow: -1 },
 };
 
 /** Miss radius for a throw of `throwYds`: the base error, growing only past the clean range; touch divides it. */

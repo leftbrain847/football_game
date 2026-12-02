@@ -1,22 +1,30 @@
 import type { ResolvedConfig } from '../config/game';
 import { COVERAGE_TYPES } from '../config/defense';
 import { nextFloat, seedRng } from '../math/rng';
-import { losYFromYardsToGoal } from './field';
+import { ballX, losYFromYardsToGoal, spotBetweenHashes } from './field';
+import type { Ratings } from '../config/ratings';
 import { generateFormation } from './formation';
 import { snapshot } from './observe';
 import type { PlayState, Situation, Stone } from './state';
 
 export interface PlaySetup extends Situation {
   seed: number;
+  /** Where the ball is spotted across the field, in yards from the left sideline (clamped between the hashes; default the middle). */
+  spotX?: number;
+  /** Ratings per player id (`o0`, `d3`…); players not listed are neutral. */
+  ratings?: Record<string, Partial<Ratings>>;
+  /** Route trees per player id (players not listed can run every route). */
+  routeTrees?: Record<string, string[]>;
 }
 
-/** A player at rest on its spot, with no traits and nothing selected. */
-function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>): Stone {
+/** A player at rest on its spot, with nothing selected. */
+function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>, setup: PlaySetup): Stone {
   return {
     id: spot.id,
     side: spot.side,
     role: spot.role,
-    traits: {},
+    ratings: setup.ratings?.[spot.id] ?? {},
+    routeTree: setup.routeTrees?.[spot.id] ?? null,
     pos: { ...spot.pos },
     vel: { x: 0, y: 0 },
     home: { ...spot.pos },
@@ -30,10 +38,11 @@ function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>): Stone {
   };
 }
 
-/** A fresh pre-snap state with disks at their formation spots, at rest. */
+/** A fresh pre-snap state with players at their formation spots, at rest. */
 export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState {
   const losY = losYFromYardsToGoal(config.sport, setup.yardsToGoal);
-  const disks = generateFormation(config, losY).map(makeStone);
+  const spotX = spotBetweenHashes(config.sport, setup.spotX ?? ballX(config.sport));
+  const disks = generateFormation(config, losY, spotX).map((spot) => makeStone(spot, setup));
   const qb = disks.find((d) => d.role === 'QB');
   if (!qb) throw new Error('Formation has no QB');
   const state: PlayState = {
@@ -42,6 +51,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     phase: 'presnap',
     rng: seedRng(setup.seed),
     losY,
+    spotX,
     situation: { down: setup.down, distance: setup.distance, yardsToGoal: setup.yardsToGoal },
     snapTimeMs: null,
     disks,
@@ -53,6 +63,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     events: [],
     control: { x: 0, y: 0 },
     yac: null,
+    line: null,
   };
   return disguise({ ...state, observed: [snapshot(state)] }, config);
 }

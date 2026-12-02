@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import type { PlayState, Stone } from './state';
+import { ratingFactor } from './ratings';
 
 /** A deep defender lined up past the midpoint of the underneath and deep zone depths. */
 export const isDeep = (d: Stone, losY: number, config: ResolvedConfig): boolean =>
@@ -13,6 +14,14 @@ export function ballBreakFor(d: Stone, state: Pick<PlayState, 'losY'>, config: R
     : { reactMs: b.underneathReactMs, rangeYds: b.underneathRangeYds };
 }
 
+/** A defender's reaction delay: the policy's, divided by his awareness factor (a whole number of ms). */
+export const reactionDelayOf = (d: Stone, config: ResolvedConfig): number =>
+  Math.round(config.defense.reactionDelayMs / ratingFactor(d, 'awareness', config.ratings.effects.awareness, config.ratings));
+
 /** The longest any defender looks back (observations older than this can be dropped). */
 export const longestReactMs = (config: ResolvedConfig): number =>
-  Math.max(config.defense.reactionDelayMs, config.defense.ballBreak.underneathReactMs, config.defense.ballBreak.deepReactMs);
+  Math.max(
+    Math.ceil(config.defense.reactionDelayMs / Math.max(1e-6, 1 - config.ratings.effects.awareness)),
+    config.defense.ballBreak.underneathReactMs,
+    config.defense.ballBreak.deepReactMs,
+  );

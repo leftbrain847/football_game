@@ -4,9 +4,8 @@ import { distance, length, type Vec } from '../math/vec';
 import { contestOdds, type Contestant } from '../sim/contest';
 import { diskParams } from '../sim/diskParams';
 import { isActiveDefender, isReceiver, passerOf, type Stone, type PlayState } from '../sim/state';
-import { aimAt } from '../sim/throwBall';
+import { aimAt, touchOf } from '../sim/throwBall';
 import { defenderReach, nearestThreat } from '../sim/windows';
-import { traitsOf } from '../sim/traits';
 import { expectedPoints } from './epaLookup';
 import type { QbDecision, QbPolicy } from './qbPolicy';
 import * as det from '../math/det';
@@ -90,7 +89,7 @@ export function throwOptions(state: PlayState, config: ResolvedConfig): ThrowOpt
       const openness = w.separation * separation - w.closingSpeed * closing + w.leverage * leverage - w.flightTime * flightS;
       const epa = epaOfCatch(target, state, config);
       const pIntercept = interceptChance(r, target, flightS, defenders, config, state.losY);
-      const pOnTarget = onTargetChance(distance(qb.pos, target), diskParams(config, r).catchRadiusYds, config, traitsOf(qb).touch);
+      const pOnTarget = onTargetChance(distance(qb.pos, target), diskParams(config, r).catchRadiusYds, config, touchOf(qb, config));
       const value =
         Math.min(openness, config.qb.opennessCap) * Math.max(config.qb.epaFloor, epa) * pOnTarget -
         config.qb.incompletionPenalty * (1 - pOnTarget) -
@@ -105,7 +104,7 @@ export function requiredValue(elapsedMs: number, config: ResolvedConfig): number
   return config.qb.throwThreshold + config.qb.throwMargin + config.qb.patience * left;
 }
 
-/** Throws to the best option once it clears the threshold, or to the best available when forced. */
+/** Throws to the best option once it clears the threshold, or to the best available when forced or under pressure. */
 export const heuristicQb: QbPolicy = {
   evaluate(state, config, ctx) {
     const options = throwOptions(state, config);
@@ -113,7 +112,8 @@ export const heuristicQb: QbPolicy = {
     const best = options.reduce<ThrowOption | null>((b, o) => (!b || o.value > b.value ? o : b), null);
     let decision: QbDecision = { type: 'hold' };
     if (!best) decision = ctx.forced ? { type: 'throwaway' } : { type: 'hold' };
-    else if (ctx.forced || best.value > requiredValue(ctx.elapsedMs, config)) {
+    else if (ctx.pressured && !ctx.forced && best.value < config.qb.pressure.throwAwayBelow) decision = { type: 'throwaway' };
+    else if (ctx.forced || ctx.pressured || best.value > requiredValue(ctx.elapsedMs, config)) {
       decision = { type: 'throw', targetId: best.receiverId, target: best.target, flightMs: best.flightMs };
     }
     return { decision, scores };

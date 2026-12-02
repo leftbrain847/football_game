@@ -10,6 +10,7 @@ import { qbTick } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
+import { trenchTick } from './trenches';
 import type { PlayState } from './state';
 
 /**
@@ -19,7 +20,8 @@ import type { PlayState } from './state';
  *
  * - presnap: apply inputs, move disks (motions, defensive alignment), and snap
  *   at the end of the tick if a `hike` input arrived.
- * - live: a player `throw`, else the QB policy's decision (may throw), move disks, resolve the catch when the
+ * - live: a player `throw`, else the QB policy's decision (may throw), move players, the trenches
+ *   (blocks, pass rush, sacks), resolve the catch when the
  *   ball arrives, end the play at `maxPlayDurationMs`.
  * Every unresolved tick ends by recording what the defense can observe.
  * - resolved: terminal, returns `state` unchanged.
@@ -56,6 +58,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   s = { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
 
   if (hike) s = snap(s, config);
+  if (s.phase === 'live') s = trenchTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);

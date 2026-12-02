@@ -11,5 +11,6 @@ export * from './resolution';
 export * from './sim';
 export * from './sport';
 export * from './playbook';
-export * from './traits';
+export * from './ratings';
 export * from './yac';
+export * from './line';

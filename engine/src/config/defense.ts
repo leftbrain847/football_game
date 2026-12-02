@@ -1,3 +1,5 @@
+import type { DefenseRole, ReceiverRole } from './disk';
+
 export const COVERAGE_TYPES = ['zone', 'man', 'hybrid'] as const;
 export type CoverageType = (typeof COVERAGE_TYPES)[number];
 
@@ -11,6 +13,12 @@ export interface ZoneGeometry {
   sidelineMarginYds: number;
   /** A zone defender plays a receiver within this distance of its landmark, in yards. */
   radiusYds: number;
+  /** Deep zones: outermost landmark distance from the sideline (deep halves / thirds), in yards. */
+  deepSidelineMarginYds: number;
+  /** A deep defender plays a receiver within this distance of his landmark, in yards. */
+  deepRadiusYds: number;
+  /** A deep defender stays this far past the receiver he's playing (over the top), in yards. */
+  deepCushionYds: number;
 }
 
 /** Man-coverage technique. */
@@ -19,6 +27,20 @@ export interface ManTechnique {
   cushionYds: number;
   /** How far ahead (ms) a defender projects the receiver, scaled by `anticipationWeight`. */
   lookaheadMs: number;
+  /**
+   * Matching defenders to receivers: extra cost, in yards of lateral distance,
+   * of a defender role covering a receiver role (corners take receivers,
+   * linebackers take backs and tight ends).
+   */
+  rolePenalty: Record<DefenseRole, Record<ReceiverRole, number>>;
+}
+
+/** Who rushes the passer. */
+export interface RushRules {
+  /** Roles that always rush. */
+  roles: DefenseRole[];
+  /** Linebackers (nearest the ball first) who also rush: a blitz. */
+  blitzers: number;
 }
 
 /** How defenders re-align when the offense shifts or motions pre-snap. */
@@ -79,19 +101,31 @@ export interface DefensePolicyConfig {
   /** Solving the intercept angle: refinement passes, and the speed floor (yd/s) that keeps a standing defender's estimate finite. */
   pursuit: { iterations: number; minSpeed: number };
   disguise: DisguiseRules;
+  rush: RushRules;
 }
 
 export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   policy: 'coverage',
   coverage: 'zone',
-  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8 },
+  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 13, deepRadiusYds: 14, deepCushionYds: 3 },
   reactionDelayMs: 400,
   speedMultiplier: 0.95,
   anticipationWeight: 0.3,
   realign: { enabled: true, followFraction: 0.8, maxShiftYds: 10 },
-  man: { cushionYds: 1.5, lookaheadMs: 400 },
+  man: {
+    cushionYds: 1.5,
+    lookaheadMs: 400,
+    rolePenalty: {
+      DEF: { WR: 0, TE: 0, RB: 0 },
+      CB: { WR: 0, TE: 8, RB: 10 },
+      S: { WR: 4, TE: 2, RB: 6 },
+      LB: { WR: 12, TE: 0, RB: 0 },
+      DL: { WR: 40, TE: 30, RB: 30 },
+    },
+  },
   pursuitLead: 1,
   pursuit: { iterations: 3, minSpeed: 1 },
   ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20 },
   disguise: { rate: 0, rotationSpeed: 1, rotationMs: 1000, tell: 0.4 },
+  rush: { roles: ['DL'], blitzers: 0 },
 };

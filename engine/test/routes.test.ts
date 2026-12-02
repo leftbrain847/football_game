@@ -4,6 +4,7 @@ import { config } from './helpers';
 
 const cfg = config();
 const OPEN = { minX: -1e9, maxX: 1e9, minY: -1e9, maxY: 1e9 };
+const cx = ballX(cfg.sport);
 const out: PathDef = { id: 'out', label: 'Out', mirror: true, end: 'continue', waypoints: [{ dx: 0, dy: 6 }, { dx: 8, dy: 6 }] };
 
 describe('route and motion libraries', () => {
@@ -26,27 +27,27 @@ describe('route and motion libraries', () => {
 
 describe('resolvePath', () => {
   it('is relative to the origin and mirrors toward the nearest sideline', () => {
-    const cx = ballX(cfg.sport);
-    const right = resolvePath(out, 'route', { x: cx + 10, y: 50 }, 0, cfg.sport, OPEN);
-    const left = resolvePath(out, 'route', { x: cx - 10, y: 50 }, 0, cfg.sport, OPEN);
+
+    const right = resolvePath(out, 'route', { x: cx + 10, y: 50 }, 0, cx, OPEN);
+    const left = resolvePath(out, 'route', { x: cx - 10, y: 50 }, 0, cx, OPEN);
     expect(right.waypoints[1]).toMatchObject({ x: cx + 18, y: 56 });
     expect(left.waypoints[1]).toMatchObject({ x: cx - 18, y: 56 });
   });
 
   it('does not mirror unmirrored paths', () => {
     const def = { ...out, mirror: false };
-    const left = resolvePath(def, 'slide', { x: 5, y: 50 }, 0, cfg.sport, OPEN);
+    const left = resolvePath(def, 'slide', { x: 5, y: 50 }, 0, cx, OPEN);
     expect(left.waypoints[1]?.x).toBe(13);
   });
 
   it('clamps waypoints into the reachable bounds', () => {
-    const p = resolvePath(out, 'route', { x: 50, y: 50 }, 0, cfg.sport, { minX: 1, maxX: 52, minY: 1, maxY: 55 });
+    const p = resolvePath(out, 'route', { x: 50, y: 50 }, 0, cx, { minX: 1, maxX: 52, minY: 1, maxY: 55 });
     expect(p.waypoints[0]).toMatchObject({ x: 50, y: 55 });
     expect(p.waypoints[1]).toMatchObject({ x: 52, y: 55 });
   });
 
   it('defaults speed to 1 and break time to none', () => {
-    const p = resolvePath(out, 'route', { x: 5, y: 5 }, 100, cfg.sport, OPEN);
+    const p = resolvePath(out, 'route', { x: 5, y: 5 }, 100, cx, OPEN);
     expect(p.waypoints[0]).toMatchObject({ speed: 1, breakAtMs: null });
     expect(p.startMs).toBe(100);
   });
@@ -54,7 +55,7 @@ describe('resolvePath', () => {
 
 describe('followPath', () => {
   const params = cfg.disks.roles.WR;
-  const path = resolvePath(out, 'route', { x: 40, y: 50 }, 0, cfg.sport, OPEN);
+  const path = resolvePath(out, 'route', { x: 40, y: 50 }, 0, cx, OPEN);
 
   it('seeks the current waypoint at max speed × scalar', () => {
     const { command } = followPath(path, { x: 40, y: 50 }, 0, params, cfg.sim);
@@ -78,7 +79,7 @@ describe('followPath', () => {
       'route',
       { x: 40, y: 50 },
       0,
-      cfg.sport,
+      cx,
       OPEN,
     );
     const at = { x: 40, y: 56 };

@@ -12,6 +12,8 @@ import { DEFAULT_QB, type QbPolicyConfig } from './qb';
 import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
 import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
+import { DEFAULT_LINE, type LineConfig } from './line';
+import { DEFAULT_RATINGS, type RatingsConfig } from './ratings';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
 
@@ -29,6 +31,8 @@ export interface LayeredConfig {
   playbook: PlaybookConfig;
   yac: YacConfig;
   assist: AssistConfig;
+  line: LineConfig;
+  ratings: RatingsConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -51,6 +55,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   playbook: DEFAULT_PLAYBOOK,
   yac: DEFAULT_YAC,
   assist: DEFAULT_ASSIST,
+  line: DEFAULT_LINE,
+  ratings: DEFAULT_RATINGS,
   difficulty: DEFAULT_DIFFICULTY,
 };
 

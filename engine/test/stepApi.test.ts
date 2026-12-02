@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NEUTRAL_TRAITS, aimAt, computeWindows, diskParams, msToBreak, step, traitsOf, type Stone } from '../src';
+import { aimAt, computeWindows, diskParams, msToBreak, ratingOf, step, type Stone } from '../src';
 import { config, disk, feed, gameConfig, idle, play } from './helpers';
 
 describe('step(state, events, config, dt)', () => {
@@ -46,28 +46,34 @@ describe('step(state, events, config, dt)', () => {
   });
 });
 
-describe('traits', () => {
-  it('an empty traits dict is exactly the neutral defaults', () => {
-    expect(traitsOf({ traits: {} })).toEqual(NEUTRAL_TRAITS);
-    expect(play(config()).disks.every((d) => Object.keys(d.traits).length === 0)).toBe(true);
-  });
-
-  it('the sim reads speed, cutting and hands through traits', () => {
+describe('ratings', () => {
+  it('no ratings is exactly the role defaults (every rating neutral)', () => {
     const cfg = config();
-    const base = diskParams(cfg, { id: 'o1', role: 'WR', traits: {} });
-    const fast = diskParams(cfg, { id: 'o1', role: 'WR', traits: { speed: 1.1, cutting: 2, hands: 0.1 } });
-    expect(fast.maxSpeed).toBeCloseTo(base.maxSpeed * 1.1);
-    expect(fast.turnRate).toBeCloseTo(base.turnRate * 2);
-    expect(fast.contestAttribute).toBeCloseTo(base.contestAttribute + 0.1);
+    expect(play(cfg).disks.every((d) => Object.keys(d.ratings).length === 0)).toBe(true);
+    expect(ratingOf({ ratings: {} }, 'speed', cfg.ratings)).toBe(cfg.ratings.neutral);
+    expect(diskParams(cfg, { id: 'o1', role: 'WR', ratings: { speed: 50, agility: 50 } })).toEqual(diskParams(cfg, { id: 'o1', role: 'WR' }));
   });
 
-  it('arm shortens flight; a route tree limits routes', () => {
+  it('the sim reads speed, acceleration, agility, hands and coverage through ratings', () => {
+    const cfg = config();
+    const e = cfg.ratings.effects;
+    const base = diskParams(cfg, { id: 'o1', role: 'WR' });
+    const fast = diskParams(cfg, { id: 'o1', role: 'WR', ratings: { speed: 100, acceleration: 100, agility: 0, hands: 100 } });
+    expect(fast.maxSpeed).toBeCloseTo(base.maxSpeed * (1 + e.speed));
+    expect(fast.accel).toBeCloseTo(base.accel * (1 + e.acceleration));
+    expect(fast.turnRate).toBeCloseTo(base.turnRate * (1 - e.agility));
+    expect(fast.contestAttribute).toBeCloseTo(base.contestAttribute + e.hands);
+    const cb = diskParams(cfg, { id: 'd0', role: 'DEF', side: 'defense', ratings: { coverage: 75 } });
+    expect(cb.contestAttribute).toBeCloseTo(diskParams(cfg, { id: 'd0', role: 'DEF' }).contestAttribute + e.coverage / 2);
+  });
+
+  it('throw power shortens flight; a route tree limits routes', () => {
     const cfg = gameConfig({ formation: { defenseCount: 1 } });
     const s = feed(play(cfg), [{ type: 'setRoute', diskId: 'o1', routeId: 'go' }, { type: 'snap' }], cfg);
     const qb = disk(s, 'o0');
-    const strong: Stone = { ...qb, traits: { arm: 2 } };
+    const strong: Stone = { ...qb, ratings: { throwPower: 100 } };
     expect(aimAt(strong, disk(s, 'o1'), s, cfg).ticks).toBeLessThan(aimAt(qb, disk(s, 'o1'), s, cfg).ticks);
-    const limited = { ...play(cfg), disks: play(cfg).disks.map((d) => (d.id === 'o1' ? { ...d, traits: { routeTree: ['go'] } } : d)) };
+    const limited = { ...play(cfg), disks: play(cfg).disks.map((d) => (d.id === 'o1' ? { ...d, routeTree: ['go'] } : d)) };
     const after = feed(limited, [{ type: 'setRoute', diskId: 'o1', routeId: 'post' }], cfg);
     expect(disk(after, 'o1').routeId).toBeNull();
   });

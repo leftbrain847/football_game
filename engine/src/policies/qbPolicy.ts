@@ -20,6 +20,8 @@ export interface QbContext {
   elapsedMs: number;
   /** The pocket timer has expired: the QB must get rid of the ball. */
   forced: boolean;
+  /** A free rusher is closing on him (`qb.pressure.radiusYds`): get it out now. */
+  pressured: boolean;
 }
 
 /** A pure QB brain: called on decision ticks during the live phase. */

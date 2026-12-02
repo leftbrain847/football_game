@@ -24,7 +24,7 @@ describe('snap', () => {
     const o1 = disk(s, 'o1');
     const go = cfg.routes.entries.find((r) => r.id === 'go')!;
     const bounds = diskBounds(o1, diskParams(cfg, o1).radiusYds, 'live', s.losY, cfg);
-    expect(o1.path).toEqual(resolvePath(go, 'route', o1.pos, s.timeMs, cfg.sport, bounds));
+    expect(o1.path).toEqual(resolvePath(go, 'route', o1.pos, s.timeMs, s.spotX, bounds));
   });
 
   it('motion carries momentum through the snap', () => {
