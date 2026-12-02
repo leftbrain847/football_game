@@ -23,3 +23,5 @@ node scripts/snapshot.mjs <page.html>            # private
 node scripts/snapshot.mjs <page.html> --public   # opts in to the public sprint site
 ```
 Commit `snapshots/` to `main` (via PR). The index's nightly refresh logs the day automatically; public pages still have to pass its UAT and secret scan.
+
+<!-- PR delivery test -->
