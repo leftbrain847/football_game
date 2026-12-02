@@ -42,5 +42,5 @@ export const DEFAULT_RESOLUTION: ResolutionConfig = {
   tipMargin: 0.05,
   incompleteRadiusYds: 5,
   groundScore: 0.8,
-  interceptChance: 0.15,
+  interceptChance: 0.22,
 };

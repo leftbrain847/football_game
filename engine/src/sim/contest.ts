@@ -29,6 +29,16 @@ export interface Flight {
   /** That player's reach is multiplied by this, and his score gets `targetBonus` (sure hands on a lateral). */
   targetRadiusScale?: number;
   targetBonus?: number;
+  /** The person's defender went up for this ball (`sim/human.ts`). */
+  boost?: ContestBoost | null;
+}
+
+/** One contestant's edge from the person's timing: added score, reach multiplier, and his own interception chance (`null` = the usual). */
+export interface ContestBoost {
+  id: string;
+  bonus: number;
+  reachScale: number;
+  interceptChance: number | null;
 }
 
 export interface ContestOdds {
@@ -86,12 +96,13 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     const p = diskParams(config, d);
     const isTarget = d.id === flight?.onlyOffenseId;
     const scale = isTarget ? (flight?.targetRadiusScale ?? 1) : 1;
-    const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale;
+    const boost = flight?.boost && flight.boost.id === d.id ? flight.boost : null;
+    const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale * (boost?.reachScale ?? 1);
     const dist = distance(d.pos, target);
     if (dist > reach) continue;
     const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
-    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0);
-    out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale, bonus });
+    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0);
+    out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1), bonus });
   }
   return out;
 }
@@ -145,10 +156,12 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   }
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
-  if (winner.side === 'defense' && config.resolution.interceptChance < 1) {
+  const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
+  const interceptChance = boost?.interceptChance ?? config.resolution.interceptChance;
+  if (winner.side === 'defense' && interceptChance < 1) {
     // He got there first: does he hold on, or knock it away?
     const pick = nextFloat(draw.state);
-    if (pick.value >= config.resolution.interceptChance) return { kind: 'tipped', winnerId: null, odds: null, rng: pick.state };
+    if (pick.value >= interceptChance) return { kind: 'tipped', winnerId: null, odds: null, rng: pick.state };
     return { kind: 'defenderWins', winnerId: winner.id, odds: probabilities[w] ?? null, rng: pick.state };
   }
   const kind = winner.side === 'offense' ? 'receiverWins' : 'defenderWins';

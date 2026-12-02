@@ -129,6 +129,10 @@ export function cuesFor(events: readonly SimEvent[], ctx: CueContext, cfg: Sound
       case 'brokenTackle':
         tone(cfg.brokenTackle);
         break;
+      // A carrier's move that beats his man sounds like a broken tackle.
+      case 'move':
+        if (e.outcome === 'beat') tone(cfg.brokenTackle);
+        break;
       case 'tackle':
       case 'sack':
         tone(cfg.tackle);

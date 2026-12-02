@@ -10,9 +10,11 @@ import { qbTick } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
+import { moveTick, startMove } from './moves';
 import { trenchTick } from './trenches';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
+import { applyHumanInputs, joinRush } from './human';
 
 /**
  * Advance the play by `dt` ms (default one tick), as whole fixed ticks so the
@@ -21,7 +23,7 @@ import type { PlayState } from './state';
  *
  * - presnap: apply inputs, move disks (motions, defensive alignment), and snap
  *   at the end of the tick if a `hike` input arrived.
- * - live: a player `throw`, else the QB policy's decision (may throw), move players, the trenches
+ * - live: a player `throw`, a carrier's `move` (sim/moves.ts), else the QB policy's decision (may throw), move players, the trenches
  *   (blocks, pass rush, sacks), resolve the catch when the
  *   ball arrives, end the play at `maxPlayDurationMs`.
  * Every unresolved tick ends by recording what the defense can observe.
@@ -42,6 +44,8 @@ export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedCo
 function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
   let s = state;
   let hike = false;
+  // The person's defender: who, the dial, and the action press (live).
+  if (inputs.length > 0) s = applyHumanInputs(s, inputs, config);
   if (s.phase === 'presnap') ({ state: s, hike } = applyPresnapInputs(s, inputs, config));
   if (s.phase === 'live') {
     // `qb.decision` records only what happened this tick.
@@ -49,6 +53,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     for (const input of inputs) {
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
+      else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
       // A designed run has no throws (and no QB decisions).
       else if (s.call.type === 'run') continue;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style);
@@ -56,6 +61,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'throwAway') s = throwAway(s, config);
     }
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
+    if (s.phase === 'live') s = joinRush(s, config);
   }
   if (s.phase !== 'resolved') s = moveDisks(s, config);
   s = { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
@@ -64,6 +70,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
   if (s.phase === 'live') s = trenchTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
+  if (s.phase === 'live') s = moveTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);
   return s.phase === 'resolved' ? s : observe(s, config);

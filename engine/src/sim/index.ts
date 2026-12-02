@@ -25,3 +25,6 @@ export * from './trenches';
 export * from './run';
 export * from './pursuit';
 export * from './playbook';
+export * from './moves';
+export * from './human';
+export * from './progression';

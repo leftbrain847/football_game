@@ -1,5 +1,6 @@
 export * from './assist';
 export * from './defense';
+export * from './defender';
 export * from './difficulty';
 export * from './disk';
 export * from './epa';
@@ -13,7 +14,10 @@ export * from './sport';
 export * from './playbook';
 export * from './ratings';
 export * from './yac';
+export * from './moves';
 export * from './line';
 export * from './run';
 export * from './plays';
 export * from './view';
+export * from './specialTeams';
+export * from './clock';

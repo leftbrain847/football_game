@@ -32,14 +32,25 @@ function spreadX(count: number, i: number, spotX: number, config: ResolvedConfig
   return margin + ((config.sport.field.widthYds - 2 * margin) * i) / (count - 1);
 }
 
+/** The widest corner on one side of the ball. */
+const widestCorner = (zone: Stone[], state: PlayState, left: boolean): Stone | undefined =>
+  zone.filter((d) => d.role === 'CB' && (d.home.x < state.spotX) === left).sort((a, b) => Math.abs(b.home.x - state.spotX) - Math.abs(a.home.x - state.spotX) || compareIds(a.id, b.id))[0];
+
+/** The safety nearest the ball: Cover 3's middle third, Cover 1's free safety. */
+const middleSafety = (zone: Stone[], state: PlayState): Stone | undefined =>
+  zone.filter((d) => d.role === 'S').sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))[0];
+
 /** Cover 3's deep players: the widest corner on each side and the safety nearest the ball (the other safety rolls down). */
 function thirdsOf(zone: Stone[], state: PlayState): Set<string> {
   const out = new Set<string>();
-  const wide = (left: boolean) =>
-    zone.filter((d) => d.role === 'CB' && (d.home.x < state.spotX) === left).sort((a, b) => Math.abs(b.home.x - state.spotX) - Math.abs(a.home.x - state.spotX) || compareIds(a.id, b.id))[0];
-  for (const c of [wide(true), wide(false)]) if (c) out.add(c.id);
-  const middle = zone.filter((d) => d.role === 'S').sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))[0];
-  if (middle) out.add(middle.id);
+  for (const c of [widestCorner(zone, state, true), widestCorner(zone, state, false), middleSafety(zone, state)]) if (c) out.add(c.id);
+  return out;
+}
+
+/** Quarters' deep players: the widest corner on each side and both safeties. */
+function quartersOf(zone: Stone[], state: PlayState): Set<string> {
+  const out = new Set(zone.filter((d) => d.role === 'S').map((d) => d.id));
+  for (const c of [widestCorner(zone, state, true), widestCorner(zone, state, false)]) if (c) out.add(c.id);
   return out;
 }
 
@@ -78,24 +89,30 @@ export function assignCoverage(
   };
   const out: Record<string, Assignment> = {};
 
-  const eligible = defenders.filter((d) => cov === 'man' || (cov === 'hybrid' && !isDeep(d, state.losY, config)));
+  // Cover 1: man everywhere but the free safety, who plays the deep middle.
+  const free = cov === 'cover1' ? middleSafety(defenders, state)?.id : undefined;
+  const eligible = defenders.filter((d) => cov === 'man' || (cov === 'cover1' && d.id !== free) || (cov === 'hybrid' && !isDeep(d, state.losY, config)));
   const cx = state.spotX;
   const byOutside = [...receivers].sort((a, b) => Math.abs(b.pos.x - cx) - Math.abs(a.pos.x - cx) || compareIds(a.id, b.id));
-  const free = new Set(eligible.map((d) => d.id));
+  const open = new Set(eligible.map((d) => d.id));
   for (const r of byOutside) {
     let pick: Stone | null = null;
     for (const d of eligible) {
-      if (!free.has(d.id)) continue;
+      if (!open.has(d.id)) continue;
       if (!pick || Math.abs(d.pos.x - r.pos.x) + penalty(d, r.id) < Math.abs(pick.pos.x - r.pos.x) + penalty(pick, r.id)) pick = d;
     }
     if (!pick) break;
-    free.delete(pick.id);
+    open.delete(pick.id);
     out[pick.id] = { type: 'man', targetId: r.id };
   }
 
   const shift = zoneShift(receivers, state, config);
   const zone = defenders.filter((d) => !out[d.id]);
-  const deepSet = cov === 'cover3' ? thirdsOf(zone, state) : new Set(zone.filter((d) => isDeep(d, state.losY, config)).map((d) => d.id));
+  const deepSet =
+    cov === 'cover3' ? thirdsOf(zone, state)
+    : cov === 'quarters' ? quartersOf(zone, state)
+    : cov === 'cover1' ? new Set(free && zone.some((d) => d.id === free) ? [free] : [])
+    : new Set(zone.filter((d) => isDeep(d, state.losY, config)).map((d) => d.id));
   for (const deep of [true, false]) {
     const group = zone.filter((d) => deepSet.has(d.id) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
     const depth = deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds;
@@ -145,7 +162,9 @@ const inside = (x: number, yds: number, state: PlayState): number => x + (x < st
 
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
-  if (state.yac) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
+  // A run: the secondary plays pass until it reads run (`run.secondaryReadMs`).
+  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && !config.run.front.includes(d.role as never);
+  if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const b = config.defense.ballBreak;
   // A deep zone (whoever plays it) reads the throw like a deep defender.

@@ -51,6 +51,8 @@ export interface LineConfig {
     doubleTeamFactor: number;
     /** After shedding, a rusher can't be blocked again for this long, in ms. */
     freeMs: number;
+    /** He comes off the block already running at the passer at this speed, in yd/s (0 = from where the block left him). */
+    burstYdsPerS: number;
   };
   /** A free rusher reaching the passer. */
   sack: {
@@ -64,6 +66,10 @@ export interface LineConfig {
     perElusiveness: number;
     /** A missed sack leaves the rusher stumbling this long, in ms. */
     missStunMs: number;
+    /** A rusher still in a block reaches this much further (round his blocker), in yards… */
+    engagedReachYds: number;
+    /** …with his chance multiplied by this (0 = only free rushers sack). */
+    engagedFactor: number;
   };
 }
 
@@ -74,6 +80,6 @@ export const DEFAULT_LINE: LineConfig = {
   maxBlockersPerRusher: 2,
   doubleTeamWeight: 0.6,
   push: { baseYdsPerS: 0.35, perPowerYdsPerS: 0.8, collapseYdsPerS2: 0.25, maxYdsPerS: 3, minYdsPerS: -1, stopShortYds: 0.2 },
-  shed: { basePerS: 0.2, growthPerS2: 0.2, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600 },
-  sack: { marginYds: 0.2, chancePerTick: 0.6, perTackling: 0.3, perElusiveness: 0.3, missStunMs: 400 },
+  shed: { basePerS: 0.01, growthPerS2: 0.02, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600, burstYdsPerS: 5 },
+  sack: { marginYds: 0.2, chancePerTick: 0.6, perTackling: 0.3, perElusiveness: 0.3, missStunMs: 400, engagedReachYds: 1.6, engagedFactor: 0.1 },
 };

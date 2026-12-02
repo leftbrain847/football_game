@@ -3,7 +3,7 @@
  * the stand-in figures and later the real 3d_engine gear can share it. Angles in radians about each joint's own x
  * axis (a model faces +z): negative swings a limb forward, positive back; `lean` tips the torso forward.
  */
-import type { DiskRole, PlayerAction } from '../../engine/src';
+import type { DiskRole, MoveKind, PlayerAction } from '../../engine/src';
 
 export interface Pose {
   /** Torso tipped forward from upright. */
@@ -33,6 +33,81 @@ export interface PoseInput {
   phase: number;
   /** Has the ball tucked (the carrier). */
   carrying: boolean;
+  /** The carrier's move under way (src/game/moves.ts `moveShown`): which, juke side, how far through (0–1). */
+  move?: MoveMotion | null;
+}
+
+export interface MoveMotion {
+  kind: MoveKind;
+  dir: -1 | 0 | 1;
+  t: number;
+}
+
+/** What a move does to the whole body, on top of the joints: a sideways lean (radians, + to his right), a turn about his own axis (radians) and a lift off the turf (metres). */
+export interface MoveFlair {
+  roll: number;
+  twirl: number;
+  lift: number;
+}
+
+export interface MoveLook {
+  /** Juke: the lean into the cut. */
+  jukeRoll: number;
+  /** Hurdle: how high he gets, metres. */
+  hurdleLiftM: number;
+  /** Truck and burst: extra forward lean. */
+  truckLean: number;
+  burstLean: number;
+}
+
+export const DEFAULT_MOVE_LOOK: MoveLook = { jukeRoll: 0.38, hurdleLiftM: 0.65, truckLean: 0.45, burstLean: 0.18 };
+
+/** Up and back down over a move (0 at the ends, 1 in the middle). */
+const arc = (t: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
+/** Ease in and out, 0 → 1. */
+const smooth = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+
+/** The whole-body part of a move: lean, spin, lift. */
+export function moveFlair(m: MoveMotion | null | undefined, c: MoveLook = DEFAULT_MOVE_LOOK): MoveFlair {
+  if (!m) return { roll: 0, twirl: 0, lift: 0 };
+  switch (m.kind) {
+    case 'juke':
+      return { roll: m.dir * c.jukeRoll * arc(m.t), twirl: m.dir * -0.35 * arc(m.t), lift: 0 };
+    case 'spin':
+      return { roll: 0, twirl: -2 * Math.PI * smooth(m.t), lift: 0 };
+    case 'hurdle':
+      return { roll: 0, twirl: 0, lift: c.hurdleLiftM * arc(m.t) };
+    default:
+      return { roll: 0, twirl: 0, lift: 0 };
+  }
+}
+
+/** The joints of a move, laid over the carry pose. */
+function movePose(p: Pose, m: MoveMotion, c: MoveLook): Pose {
+  const a = arc(m.t);
+  switch (m.kind) {
+    case 'stiffArm':
+      // The free (left) arm punches straight out.
+      return { ...p, shL: -1.55 * a + p.shL * (1 - a), elL: -0.05 * a + p.elL * (1 - a), spread: 0.05 };
+    case 'truck':
+      return { ...p, lean: p.lean + c.truckLean * a, drop: p.drop + 0.12 * a, shL: -0.9, elL: -1.6 };
+    case 'hurdle':
+      return { ...p, hipL: -1.3 * a, hipR: -0.6 * a, kneeL: 0.4 + 1.2 * a, kneeR: 0.4 + 1.6 * a, lean: p.lean + 0.2 * a };
+    case 'burst':
+      return { ...p, lean: p.lean + c.burstLean };
+    case 'protect':
+      // Both arms wrapped over the ball.
+      return { ...p, shL: -0.7, elL: -2.1, shR: -0.5, elR: -2.0, spread: 0.02, lean: p.lean + 0.1 };
+    case 'slide':
+      return { ...p, lean: -0.5 * a, hipL: -1.3 * a, hipR: -1.0 * a, kneeL: 0.2, kneeR: 0.5, drop: 0.55 * a };
+    case 'spin':
+      return { ...p, shL: -0.6, elL: -1.2, spread: 0.3 };
+    case 'juke':
+      return { ...p, drop: p.drop + 0.1 * a };
+  }
 }
 
 export interface PoseConfig {
@@ -104,7 +179,8 @@ export function bodyPose(p: PoseInput, c: PoseConfig = DEFAULT_POSE): Pose {
     case 'carry': {
       const r = stride(p, c);
       // Ball tucked under the right arm: that arm stays folded and still.
-      return p.carrying ? { ...r, shR: -0.35, elR: -1.9 } : r;
+      const tucked = p.carrying ? { ...r, shR: -0.35, elR: -1.9 } : r;
+      return p.move ? movePose(tucked, p.move, DEFAULT_MOVE_LOOK) : tucked;
     }
     case 'run':
       return stride(p, c);

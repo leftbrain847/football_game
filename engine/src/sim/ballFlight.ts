@@ -4,6 +4,7 @@ import { resolveContest } from './contest';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
+import { contestBoost } from './human';
 import { passerOf, type PlayState } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -22,7 +23,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const lat = ball.lateral;
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
-  const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, { from: ball.from, style: ball.style, ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) });
+  const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, { from: ball.from, style: ball.style, boost: contestBoost(state, config), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) });
   const caught = kind === 'receiverWins';
   if (lat) {
     // A lateral: caught, the carry goes on; picked off, it's a turnover; dropped, the ball is dead where it lands.

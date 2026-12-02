@@ -13,6 +13,7 @@ import {
   startSeries,
   playSetupOf,
   type DeepPartial,
+  type DefenseCall,
   type GameConfig,
   type LayeredConfig,
   type PlayResult,
@@ -60,12 +61,16 @@ export interface NextPlay {
   config: ResolvedConfig;
 }
 
-/** The next snap: its setup, and its config with the defense's call (and, on your snaps, you as the passer). */
-export function nextPlay(g: GameState, base: GameConfig): NextPlay {
+/**
+ * The next snap: its setup, and its config with the defense's call (and, on your snaps, you as the passer). On their
+ * snaps `yourCall` is your defensive call (none = the AI coordinator calls it, as on a simmed drive).
+ */
+export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null): NextPlay {
   const seed = playSeed(g);
   const setup = playSetupOf(g.series, seed);
   const offense = g.series.drive.offense;
-  const layers = [defenseLayer(callDefense(setup, base, seed)), ...(offense === 0 ? [YOU_PLAY] : [])];
+  const call = offense === 1 && yourCall ? yourCall : callDefense(setup, base, seed);
+  const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : [])];
   return { offense, setup, config: resolveConfig(base, ...layers) };
 }
 
