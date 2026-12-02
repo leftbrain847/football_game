@@ -130,13 +130,12 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
     const chance = clamp(R.chance + R.perPower * engagementDiff(me, blockers, config, line.mode), R.minChance, R.maxChance);
     const roll = nextFloat(state.rng);
     const made = roll.value < chance;
-    const freeMs = line.mode === 'run' ? config.run.shed.freeMs : config.line.shed.freeMs;
     const events = [...state.events, { type: 'rushMove' as const, defenderId: me.id, timeMs: now, made }, ...(made ? [{ type: 'shed' as const, rusherId: me.id, timeMs: now }] : [])];
     return {
       ...state,
       rng: roll.state,
       human: { ...human, moveReadyMs: now + R.cooldownMs },
-      line: made ? { ...line, engagements: line.engagements.filter((x) => x !== e), freeUntil: { ...line.freeUntil, [me.id]: now + freeMs } } : line,
+      line: made ? { ...line, engagements: line.engagements.filter((x) => x !== e), freeUntil: { ...line.freeUntil, [me.id]: now + R.freeMs } } : line,
       events,
     };
   }
