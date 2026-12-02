@@ -30,6 +30,12 @@ export interface CameraConfig {
    */
   aheadM: Record<'formation' | 'routes' | 'ball' | 'carrier' | 'dead', number>;
   /**
+   * On defense: the formation shot keeps the line and the deepest defender (not their routes: yards behind the line and
+   * past him); once it's live, until the ball goes anywhere, the shot sits between the passer and your man at
+   * `liveZoom` (0 wide - 1 tight); `aheadM` as above, for defense.
+   */
+  defense: { padBehindYds: number; padPastYds: number; liveZoom: number; aheadM: Record<'formation' | 'routes' | 'ball' | 'carrier' | 'dead', number> };
+  /**
    * The carry shot (J: zoom in further once a player is running with the ball, on a run after the handoff or after a
    * catch): tighter than the rule's run shot, the camera lower and closer behind him, the frame led along his run so
    * you see who's coming. The rig eases into it and back out at the whistle. Passes before the throw keep J's wide shot.
@@ -55,10 +61,8 @@ export interface FlowConfig {
   drivesPerTeam: number;
   /** The result stays on screen this long before the play picker comes back, in ms. */
   resultHoldMs: number;
-  /** The other team's plays run this many times faster than real time (you watch; Skip sims the rest). */
+  /** The other team's plays run this many times faster than real time (1: you play defense in real time; Sim drive skips). */
   theirSpeed: number;
-  /** Between their plays, in ms (real time). */
-  theirRestMs: number;
   /** Their drive gives up after this many plays (a safety net; the engine always ends a drive long before). */
   maxPlaysPerDrive: number;
   /** A big play gets the crowd on its feet: gains of at least this many yards. */
@@ -81,7 +85,8 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     ballLeadS: 0.35,
     rig: { behind: { back: 40, height: 30, ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
     aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
+    defense: { padBehindYds: 6, padPastYds: 3, liveZoom: 0.45, aheadM: { formation: 2, routes: 2, ball: 6, carrier: 6, dead: 6 } },
     carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19 },
   },
-  flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 2.5, theirRestMs: 700, maxPlaysPerDrive: 40, bigPlayYds: 15 },
+  flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

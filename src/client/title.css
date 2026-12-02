@@ -50,3 +50,7 @@
 .title-teams .muted { color: var(--t-dim); margin: 0; }
 .title .team-btn { color: var(--t-ink); border-color: var(--t-line); background: rgba(255, 255, 255, 0.04); }
 .title .team-btn-abbr { color: var(--t-dim); }
+
+/* Licences: a small, quiet link under everything else (opens licences.ts). */
+.title-foot { display: flex; justify-content: center; }
+.title .title-licences { min-height: 44px; padding: 0 12px; background: none; color: var(--t-dim); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

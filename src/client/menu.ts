@@ -11,6 +11,7 @@ import { mount } from './teams/svg';
 import { chartsTool } from './explore/charts/charts';
 import { openExplorer } from './explore/screen';
 import { startGameFlow } from './game/pick';
+import { showLicences } from './licences';
 import { el, render } from './ui';
 import './title.css';
 
@@ -77,5 +78,6 @@ export function showMenu(): void {
       el('h2', { text: `My teams (${mine.length})` }),
       mine.length ? el('div', { className: 'team-list' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true)))) : el('p', { className: 'muted', text: 'Teams you save show up here.' }),
     ]),
+    el('footer', { className: 'title-foot' }, [el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) })]),
   ]));
 }

@@ -6,5 +6,4 @@ export * from './colors';
 export * from './generate';
 export * from './league';
 export { CITIES, NICKNAMES, REGIONS } from './names';
-export { REAL_PRO_NICKNAMES, isRealNickname } from './real_names';
 export { seeded, type Rand } from './rng';
