@@ -21,6 +21,7 @@ npm run tune     # AI v AI box score over many plays (slow; not part of npm test
 | `npm run tune` | the engine's tuning batch: AI v AI box score, ratings sweep, rush clock (`PLAYS=4000`, `OVER='{json}'` to try a config) |
 | `npm run worker:dev` | the full Worker locally (uses no Cloudflare quota) |
 | `npm run build:play` | the offline Play bundle, checked for network code |
+| `npm run build` (any build) | also runs the licence gate and writes `THIRD_PARTY_NOTICES.txt` (see Licences) |
 | `npm run build:demo` | the sprint demo: the whole app (three.js and 3d_engine bundled) in one page, `dist/demo/page.html` |
 
 Deploys happen in CI on every push to `main`, followed by a smoke test that rolls the deploy back if the app isn't behind the login wall.
@@ -36,6 +37,14 @@ Deploys happen in CI on every push to `main`, followed by a smoke test that roll
 - **Their ball:** watch at speed, or **Skip drive** (S).
 
 The 3D (field, stadium, broadcast camera) is leftbrain847/3D_engine, vendored in `vendor/3d_engine` (`VERSION.json` says which commit; a test checks the copy). Players are stand-ins behind `PlayerKit` (`src/client/game/players.ts`) until the engine's football gear lands.
+
+## Licences
+
+Every build (`build`, `build:play`, `build:demo`) runs a licence gate on what the bundle really contains: `licences/notices.mjs` reads Rollup's module graph, finds the npm package behind each bundled module, and checks its `license` field and its LICENSE/COPYING text against the allowlist in `licences/policy.json` (MIT, BSD-2-Clause, BSD-3-Clause, ISC, Apache-2.0, 0BSD, CC0-1.0, Unlicense). A package with any other licence, no licence, no licence file, a text that doesn't match its declared id, or (for MIT/BSD/ISC) no copyright line fails the build with the reason. Passing builds get `THIRD_PARTY_NOTICES.txt` (full licence texts, copyright lines, NOTICE files) next to `index.html`, and the same text is built into the app: title screen → **Licences**, also inside the single-file demo page. The file is generated, never committed. `vendor/3d_engine` and `platform/` are the owner's own repos and are listed as first-party, not third-party.
+
+**Adding a dependency** (ask J first): `npm install --save-exact <pkg>`, then `npm run build`. If the gate fails, pick another package; changing the allowlist is J's call, since the game ships commercially. `npm test` covers the gate.
+
+**Not covered yet (TODO):** the Android app (`.aab`) built in CI adds Capacitor and the Android template's AndroidX libraries, which are native code outside the web bundle. They need their own notices step (for example Google's OSS licences screen, or adding them to the notices) before a Play release.
 
 ## Budget
 
