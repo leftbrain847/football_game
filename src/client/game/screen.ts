@@ -72,6 +72,7 @@ import {
   type FieldSize,
   type GameState,
   type MoveControlsConfig,
+  type Lineups,
   type NextPlay,
   type PlayRecord,
   type ReceiverKeys,
@@ -80,6 +81,7 @@ import {
   type SoundConfig,
   type Stage,
 } from '../../game';
+import { creditLine, jerseysOf, shortName } from '../../franchise';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { el } from '../ui';
@@ -130,7 +132,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
 /** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
-export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig } = {}): () => void {
+export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups } = {}): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
   const T = K.touch;
@@ -157,7 +159,9 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
   let stage: Stage = { kind: 'call' };
-  let np: NextPlay = nextPlay(game, base);
+  // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
+  const lineups: Lineups = opts.lineups ?? null;
+  let np: NextPlay = nextPlay(game, base, null, lineups);
   let playId = '';
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
@@ -227,13 +231,19 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
   }
 
+  /** " · QB #7 G. Name" when the passer is a franchise player. */
+  function passerLine(): string {
+    const qb = curr.disks.find((d) => d.side === 'offense' && d.role === 'QB'), p = qb ? np.onField[qb.id] : undefined;
+    return p ? ` · QB ${shortName(p)}` : '';
+  }
+
   function showPicker(): void {
     const fresh = createPlay(cfg(), np.setup);
     const cards = cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) }));
     const d = game.series.drive;
     hud.controls(
       hud.picker(
-        `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, home.abbreviation, away.abbreviation)}`,
+        `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, home.abbreviation, away.abbreviation)}${passerLine()}`,
         cards,
         tab,
         (t) => {
@@ -253,14 +263,15 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (sel) {
       const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
-      hud.controls(hud.routeChips(`Route for ${key}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
+      const who = np.onField[sel.id];
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
     } else hud.controls(el('div', { className: 'hike-row' }, [change, hike]));
     hint(curr.call.type === 'run' ? 'Hike, then steer the back with the dial' : 'Pull back anywhere to throw · tap a receiver to change his route');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
   function newSnap(yourCall: DefenseCall | null = null): void {
-    np = nextPlay(game, base, yourCall);
+    np = nextPlay(game, base, yourCall, lineups);
     coverage = [];
     curr = prev = createPlay(cfg(), np.setup);
     currV = prevV = renderView(curr, cfg());
@@ -278,7 +289,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, C.tints);
-    field.setPlay(currV, np.offense);
+    field.setPlay(currV, np.offense, jerseysOf(np.onField));
   }
 
   function enter(s: Stage): void {
@@ -390,7 +401,8 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome);
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
-    hud.showBanner(`${who}${r.headline}`, r.detail, good ? 'good' : bad ? 'bad' : 'plain', r.offense === 0 ? F.resultHoldMs : F.theirRestMs + 600);
+    const credit = curr.result ? creditLine(curr.result, np.onField) : '';
+    hud.showBanner(`${who}${r.headline}`, credit ? `${r.detail} · ${credit}` : r.detail, good ? 'good' : bad ? 'bad' : 'plain', r.offense === 0 ? F.resultHoldMs : F.theirRestMs + 600);
     if (r.offense === 1) defPlays++;
     if (r.offense === 0) {
       yourPlays++;
@@ -417,7 +429,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   function skipDrive(): void {
     if (stage.kind !== 'theirs') return;
-    const r = simTheirDrive(game, base, F);
+    const r = simTheirDrive(game, base, F, lineups);
     game = r.game;
     const last = r.records[r.records.length - 1];
     const yards = r.records.reduce((n, p) => n + p.yards, 0);
