@@ -21,22 +21,31 @@ npm run tune     # AI v AI box score over many plays (slow; not part of npm test
 | `npm run tune` | the engine's tuning batch: AI v AI box score, ratings sweep, rush clock (`PLAYS=4000`, `OVER='{json}'` to try a config) |
 | `npm run worker:dev` | the full Worker locally (uses no Cloudflare quota) |
 | `npm run build:play` | the offline Play bundle, checked for network code |
+| `npm run build` (any build) | also runs the licence gate and writes `THIRD_PARTY_NOTICES.txt` (see Licences) |
 | `npm run build:demo` | the sprint demo: the whole app (three.js and 3d_engine bundled) in one page, `dist/demo/page.html` |
 
 Deploys happen in CI on every push to `main`, followed by a smoke test that rolls the deploy back if the app isn't behind the login wall.
 
 ## Play
 
-**Play** → pick your team → pick the opponent. You have the ball; the AI calls the defense. Each side gets four possessions.
+**Play** → pick your team → pick the opponent. You have the ball first; when the AI has it you call the defense and play a defender. Each side gets four possessions.
 
 - **Call a play:** Pass or Run, five each (keys 1–5, Tab switches).
 - **Before the snap:** tap a receiver to change his route (Shift + A S D F G, then 1–9). **Hike** (Space).
 - **Throw (phone):** pull back anywhere like a slingshot; the shadow snaps onto a receiver's catch dot. Let go settled for a touch ball, mid-flick for a bullet; behind the QB throws it away. Dots glow when the spot is open. **PC:** A S D F G throws to that receiver (hold for a bullet), X throws it away, or drag with the mouse.
 - **Carry (after the catch, or the handoff on a run):** the dial at the bottom steers (arrows on a PC); tap to pitch it to the nearest teammate not ahead of you (A–G on a PC).
 - **Moves with the ball** (anywhere off the dial; `src/game/moves.ts`, played by `engine/src/sim/moves.ts`): flick left / right = juke (Q / E); a quick circle = spin (R); flick up = stiff-arm, or truck a tackler square in front (W / T); a long swipe up = hurdle (Space); press and hold = burst (Shift); flick down = protect the ball (Z); a long swipe down = slide (C). A warm ring lights the tackler once a move would land: too early or too late does little. Each move has a cooldown and costs stamina and speed.
-- **Their ball:** watch at speed, or **Skip drive** (S).
+- **Their ball (defense):** pick a call from eight cards (1-8): Cover 2, Cover 3, Quarters, Cover 1, 2-Man, Fire zone, Zero blitz, Run stuff; the coverage is drawn on their formation. Tap a defender to play him (Tab cycles; the default is the linebacker nearest the ball). After the snap the dial steers him (arrows); let go and the AI plays his assignment. The big button (Space) does what the moment calls for: **Play ball** when a pass comes down near you (time it just before it arrives for the pick), **Dive** / **Sack** at the ball carrier, **Swim** when you're blocked. Tap the field (Q) to switch to the defender nearest the ball. **Sim ▸▸** (S) sims the rest of their drive.
 
 The 3D (field, stadium, broadcast camera) is leftbrain847/3D_engine, vendored in `vendor/3d_engine` (`VERSION.json` says which commit; a test checks the copy). Players are stand-ins behind `PlayerKit` (`src/client/game/players.ts`) until the engine's football gear lands.
+
+## Licences
+
+Every build (`build`, `build:play`, `build:demo`) runs a licence gate on what the bundle really contains: `licences/notices.mjs` reads Rollup's module graph, finds the npm package behind each bundled module, and checks its `license` field and its LICENSE/COPYING text against the allowlist in `licences/policy.json` (MIT, BSD-2-Clause, BSD-3-Clause, ISC, Apache-2.0, 0BSD, CC0-1.0, Unlicense). A package with any other licence, no licence, no licence file, a text that doesn't match its declared id, or (for MIT/BSD/ISC) no copyright line fails the build with the reason. Passing builds get `THIRD_PARTY_NOTICES.txt` (full licence texts, copyright lines, NOTICE files) next to `index.html`, and the same text is built into the app: title screen → **Licences**, also inside the single-file demo page. The file is generated, never committed. `vendor/3d_engine` and `platform/` are the owner's own repos and are listed as first-party, not third-party.
+
+**Adding a dependency** (ask J first): `npm install --save-exact <pkg>`, then `npm run build`. If the gate fails, pick another package; changing the allowlist is J's call, since the game ships commercially. `npm test` covers the gate.
+
+**Not covered yet (TODO):** the Android app (`.aab`) built in CI adds Capacitor and the Android template's AndroidX libraries, which are native code outside the web bundle. They need their own notices step (for example Google's OSS licences screen, or adding them to the notices) before a Play release.
 
 ## Budget
 

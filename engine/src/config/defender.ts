@@ -56,6 +56,8 @@ export interface DefenderControlConfig {
     maxChance: number;
     /** After a move (made or not) the next one waits this long, in ms. */
     cooldownMs: number;
+    /** A move that works leaves him unblockable this long, in ms (a clean win, longer than an ordinary shed). */
+    freeMs: number;
   };
   /** A defender the person steers into the backfield joins the rush (blockers can pick him up) this many yards past the line. */
   joinRushPastLosYds: number;
@@ -68,6 +70,6 @@ export const DEFAULT_DEFENDER: DefenderControlConfig = {
   deadZone: 0.05,
   playBall: { rangeYds: 4, windowMs: 650, idealMs: 250, bonus: 0.9, reachScale: 0.35, interceptChance: 0.55, perHands: 0.2, earlyPenalty: 0.6 },
   dive: { rangeYds: 2.6, bonus: 0.15, perYdBeyond: 0.22, minChance: 0.1, maxChance: 0.85, missStunMs: 900 },
-  rushMove: { chance: 0.4, perPower: 0.3, minChance: 0.1, maxChance: 0.75, cooldownMs: 1200 },
+  rushMove: { chance: 0.4, perPower: 0.3, minChance: 0.1, maxChance: 0.75, cooldownMs: 1200, freeMs: 1000 },
   joinRushPastLosYds: 0.5,
 };

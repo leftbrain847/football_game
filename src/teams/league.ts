@@ -7,7 +7,6 @@
  *              teams: [TeamSpec] }
  */
 import { CITIES, LEAGUE_NAMES, NICKNAMES, REGIONS, STADIUM_FORMS, STADIUM_WORDS, type City, type Region } from './names';
-import { isRealNickname } from './real_names';
 import { abbreviate, randomTeam, slug } from './generate';
 import { hueGap } from './colors';
 import { choose, seeded, shuffle } from './rng';
@@ -80,7 +79,7 @@ export function clampLeagueConfig(c: Partial<LeagueConfig> = {}): LeagueConfig {
 /** A league from a seed. Same seed and config, same league. */
 export function generateLeague(seed: number, config: Partial<LeagueConfig> = {}): LeagueSpec {
   const C = clampLeagueConfig(config), rand = seeded(seed);
-  const nicknames = shuffle(rand, NICKNAMES.filter(([n]) => !isRealNickname(n)));
+  const nicknames = shuffle(rand, [...NICKNAMES]);
   const byRegion = new Map<Region, City[]>(REGIONS.map((r) => [r, shuffle(rand, CITIES.filter((c) => c.region === r))]));
   const used = new Set<string>();
   const takeCity = (region: Region | null): City => {

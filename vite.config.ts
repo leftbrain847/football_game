@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import config from './app.config.json';
+import { thirdPartyNotices } from './licences/notices.mjs';
 
 // Friends build: served at /<id>/ on the shared hostname. Play build: bundled into the app, relative paths.
 const play = process.env.VITE_TARGET === 'play';
@@ -22,7 +23,8 @@ export const THREE_URL_FREE = {
 };
 
 export default defineConfig({
-  plugins: [THREE_URL_FREE],
+  // Licence gate + THIRD_PARTY_NOTICES.txt from what the bundle really contains (licences/notices.mjs).
+  plugins: [THREE_URL_FREE, thirdPartyNotices({ target: play ? 'play' : 'friends' })],
   resolve: { alias: [ENGINE_3D] },
   base: play ? './' : `/${config.id}/`,
   build: {
