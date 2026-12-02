@@ -27,13 +27,13 @@ Deploys happen in CI on every push to `main`, followed by a smoke test that roll
 
 ## Play
 
-**Play** → pick your team → pick the opponent. You have the ball; the AI calls the defense. Each side gets four possessions.
+**Play** → pick your team → pick the opponent. You have the ball first; when the AI has it you call the defense and play a defender. Each side gets four possessions.
 
 - **Call a play:** Pass or Run, five each (keys 1–5, Tab switches).
 - **Before the snap:** tap a receiver to change his route (Shift + A S D F G, then 1–9). **Hike** (Space).
 - **Throw (phone):** pull back anywhere like a slingshot; the shadow snaps onto a receiver's catch dot. Let go settled for a touch ball, mid-flick for a bullet; behind the QB throws it away. Dots glow when the spot is open. **PC:** A S D F G throws to that receiver (hold for a bullet), X throws it away, or drag with the mouse.
 - **Carry (after the catch, or the handoff on a run):** the dial at the bottom steers (arrows on a PC); tap to pitch it to the nearest teammate not ahead of you (A–G on a PC).
-- **Their ball:** watch at speed, or **Skip drive** (S).
+- **Their ball (defense):** pick a call from eight cards (1-8): Cover 2, Cover 3, Quarters, Cover 1, 2-Man, Fire zone, Zero blitz, Run stuff; the coverage is drawn on their formation. Tap a defender to play him (Tab cycles; the default is the linebacker nearest the ball). After the snap the dial steers him (arrows); let go and the AI plays his assignment. The big button (Space) does what the moment calls for: **Play ball** when a pass comes down near you (time it just before it arrives for the pick), **Dive** / **Sack** at the ball carrier, **Swim** when you're blocked. Tap the field (Q) to switch to the defender nearest the ball. **Sim ▸▸** (S) sims the rest of their drive.
 
 The 3D (field, stadium, broadcast camera) is leftbrain847/3D_engine, vendored in `vendor/3d_engine` (`VERSION.json` says which commit; a test checks the copy). Players are stand-ins behind `PlayerKit` (`src/client/game/players.ts`) until the engine's football gear lands.
 
