@@ -9,7 +9,7 @@ Built on [app_builder](https://github.com/leftbrain847/app_builder).
 
 ```sh
 npm ci
-npm run dev      # local dev server
+npm run dev      # local dev server: the menu, the team editor and the league
 npm test         # the rules' tests
 ```
 
