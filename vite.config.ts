@@ -26,6 +26,9 @@ export default defineConfig({
   // Licence gate + THIRD_PARTY_NOTICES.txt from what the bundle really contains (licences/notices.mjs).
   plugins: [THREE_URL_FREE, thirdPartyNotices({ target: play ? 'play' : 'friends' })],
   resolve: { alias: [ENGINE_3D] },
+  // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
+  // imports them with ?inline so the Play build needs no file request.
+  assetsInclude: ['**/*.bin'],
   base: play ? './' : `/${config.id}/`,
   build: {
     outDir: play ? 'dist/play' : 'dist/friends',

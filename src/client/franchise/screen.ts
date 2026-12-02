@@ -8,6 +8,7 @@ import {
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
 import { runGame } from '../game/screen';
 import { el, render } from '../ui';
+import { facePortrait, setFaceSource } from '../faces';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import './franchise.css';
 
@@ -66,6 +67,7 @@ function showNew(onExit: () => void): void {
 
 /** Your team: the roster, play a game, save, export. `slot` null = not saved yet. */
 function showHome(state: FranchiseState, slot: string | null, onExit: () => void, notes: string[]): void {
+  setFaceSource(state);
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;
   const status = el('p', { className: 'fr-note', text: notes.join(' ') });
   const roster = state.rosters[team.id]!;
@@ -73,7 +75,7 @@ function showHome(state: FranchiseState, slot: string | null, onExit: () => void
     .map((id) => state.players[id]!)
     .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
     .map((p) => el('tr', {}, [
-      el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
+      el('td', { className: 'fr-face' }, [facePortrait(p.id, 'row')]), el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
       el('td', { className: 'fr-num', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'fr-num', text: String(overall(p)) }),
     ]));
   const save = async (): Promise<void> => {
@@ -103,7 +105,7 @@ function showHome(state: FranchiseState, slot: string | null, onExit: () => void
     ]),
     status,
     el('table', { className: 'fr-roster' }, [
-      el('thead', {}, [el('tr', {}, ['Pos', '#', 'Name', 'Age', 'Ovr'].map((h) => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, ['', 'Pos', '#', 'Name', 'Age', 'Ovr'].map((h) => el('th', { text: h })))]),
       el('tbody', {}, rows),
     ]),
   );

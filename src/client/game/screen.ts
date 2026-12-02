@@ -102,6 +102,7 @@ import { Hud } from './hud';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
+import { facePortrait } from '../faces';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -169,6 +170,10 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     sound.unlock();
     hud.setMute(sound.toggleMute());
   });
+  // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
+  const faceCam = el('div', { className: 'facecam' });
+  hud.phone.appendChild(faceCam);
+  let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
@@ -665,6 +670,12 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (shotIn.behind) {
       rigCfg.behind['back'] = shotIn.behind.back;
       rigCfg.behind['height'] = shotIn.behind.height;
+    }
+    const carrier = shotIn.behind && curr.yac ? np.onField[curr.yac.carrierId] : undefined;
+    if ((carrier?.id ?? null) !== faceCamId) {
+      faceCamId = carrier?.id ?? null;
+      faceCam.replaceChildren(...(carrier ? [facePortrait(carrier.id, 'thumb', { helmet: true }), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
+      faceCam.classList.toggle('on', !!carrier);
     }
     const shot = rig.update(shotIn, dtS);
     venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);

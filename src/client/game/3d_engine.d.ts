@@ -97,3 +97,47 @@ declare module '3d_engine/kits/football/presets/*.json' {
 declare module '3d_engine/check_vendor.mjs' {
   export function checkVendor(dir: string | URL): { ok: boolean; problems: string[]; version?: string; commit?: string };
 }
+
+/** Faces (pure): a face per seed as a character spec. */
+declare module '3d_engine/faces.js' {
+  export interface FaceSpec {
+    kind: 'character'; id: string; version: number; seed: number; age: number; ancestry: Record<string, number>;
+    values: Record<string, number>; colors: Record<string, string>; choices: Record<string, string>;
+  }
+  export const FACES: { version: number; [k: string]: unknown };
+  export function faceSpec(seed: number | string, o?: { age?: number; build?: string; profile?: string }): FaceSpec;
+  export function faceKey(spec: FaceSpec): string;
+  export function faceDistance(a: FaceSpec, b: FaceSpec): number;
+}
+
+/** Portraits: a studio that renders a face to a canvas (one WebGL context). */
+declare module '3d_engine/portrait.js' {
+  import type { FaceSpec } from '3d_engine/faces.js';
+  export type PortraitSize = 'row' | 'thumb' | 'card';
+  export interface PortraitOptions {
+    size?: PortraitSize | [number, number]; scale?: number; helmet?: boolean; team?: { primary: string; secondary: string };
+    uniform?: Record<string, unknown>; number?: number | string; name?: string; body?: string; uniformKey?: string;
+  }
+  export interface PortraitStudio {
+    render(face: FaceSpec, o?: PortraitOptions): HTMLCanvasElement | OffscreenCanvas;
+    stats: { renders: number; ms: number; last: number; build: number; draw: number; copy: number };
+    dispose(): void;
+  }
+  export const PORTRAIT: { version: number; sizes: Record<PortraitSize, [number, number]>; maxScale: number };
+  export function createPortraitStudio(assets: unknown, o: { outfit?: (u: unknown, player: unknown, helmet: boolean) => unknown; bodySpec?: (type: string) => unknown; canvas?: unknown; antialias?: boolean }): PortraitStudio;
+  export function portraitKey(face: FaceSpec, o?: PortraitOptions): string;
+}
+
+declare module '3d_engine/figures.js' {
+  export function loadFigureAssets(o: { body: string; read?: (url: string) => Promise<ArrayBuffer>; skins?: Record<string, string>; normal?: string; textures?: boolean }): Promise<unknown>;
+}
+
+declare module '3d_engine/kits/football/outfit.js' {
+  export function footballPortraitOutfit(uniform: unknown, player: unknown, helmet: boolean): unknown;
+}
+declare module '3d_engine/kits/football/bodies.js' {
+  export function bodySpec(type: string, values?: Record<string, number>): unknown;
+}
+declare module '*?url' { const url: string; export default url; }
+declare module '*?raw' { const text: string; export default text; }
+declare module '*?inline' { const dataUrl: string; export default dataUrl; }
