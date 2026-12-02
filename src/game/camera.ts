@@ -73,10 +73,56 @@ export function framingPlay(i: FramingInput, cfg: CameraConfig): PlayForFraming 
   };
 }
 
+/** Someone other than the passer has the ball after the snap: the back after the handoff, a receiver after the catch. */
+export function isCarry(view: Pick<RenderView, 'phase' | 'ball' | 'players'>): boolean {
+  if (view.phase !== 'live' || view.ball.status !== 'held') return false;
+  const carrier = view.players.find((p) => p.id === view.ball.carrierId);
+  return !!carrier && carrier.role !== 'QB';
+}
+
+/** The carry shot's focus: the carrier, led along his run (his velocity over the last tick), in the offense's frame. */
+export function carryFocus(i: FramingInput, cfg: CameraConfig): Vec | null {
+  const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId);
+  if (!carrier) return null;
+  const before = i.prev?.players.find((p) => p.id === carrier.id);
+  const perS = 1000 / i.tickMs;
+  const v = before ? { x: (carrier.pos.x - before.pos.x) * perS, y: (carrier.pos.y - before.pos.y) * perS } : carrier.vel;
+  let lx = v.x * cfg.carry.leadS;
+  let ly = v.y * cfg.carry.leadS;
+  const len = Math.hypot(lx, ly);
+  if (len > cfg.carry.maxLeadYds) {
+    lx *= cfg.carry.maxLeadYds / len;
+    ly *= cfg.carry.maxLeadYds / len;
+  }
+  return { x: carrier.pos.x + lx, y: carrier.pos.y + ly };
+}
+
+/** The rig's `behind` placement for a shot: closer and lower on a carry, `rig.behind`'s otherwise (`null` = leave the rig's). */
+function behindFor(carry: boolean, cfg: CameraConfig): { back: number; height: number } | null {
+  if (carry) return { back: cfg.carry.backM, height: cfg.carry.heightM };
+  const b = cfg.rig['behind'];
+  return b && b['back'] !== undefined && b['height'] !== undefined ? { back: b['back'], height: b['height'] } : null;
+}
+
 /** Everything the rig's `update` needs this frame: the rule's focus, points to keep and zoom, plus the way the play goes. */
-export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number): { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: 1 | -1; aspect: number; ahead: number } {
+export function cameraInput(
+  i: FramingInput,
+  cfg: CameraConfig,
+  aspect: number,
+): { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: 1 | -1; aspect: number; ahead: number; behind: { back: number; height: number } | null } {
+  const dir = attackSign(i.offense);
+  const ahead = cfg.aheadM[shotKind(i.view)];
+  const carry = isCarry(i.view);
+  const focus = carry ? carryFocus(i, cfg) : null;
+  if (carry && focus) {
+    // The carry shot: tight on him and where he's going (3d_engine's rule would frame him a little wider).
+    const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
+    const at = toWorld(carrier.pos, 1, i.offense, i.size, i.yardM);
+    const f = toWorld(focus, 0, i.offense, i.size, i.yardM);
+    return { focus: { x: f.x, z: f.z }, keep: [{ x: at.x, y: at.y, z: at.z }], zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
+  }
   const f = playFraming(framingPlay(i, cfg), { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
-  return { ...f, dir: attackSign(i.offense), aspect, ahead: cfg.aheadM[shotKind(i.view)] };
+  return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
 }
 
 /** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */

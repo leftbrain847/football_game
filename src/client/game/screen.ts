@@ -176,7 +176,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   let selectedId: string | null = null;
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
-  // The rig reads its settings each frame; the look-ahead is set per shot (src/game/config.ts `aheadM`) and eased by the rig.
+  // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
   const rigCfg = rigConfig(BROADCAST, C.screen.camera.rig) as { behind: Record<string, number> };
   const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
@@ -548,6 +548,11 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     }
     const shotIn = cameraInput({ view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs }, C.screen.camera, w / Math.max(1, h));
     rigCfg.behind['ahead'] = shotIn.ahead;
+    // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
+    if (shotIn.behind) {
+      rigCfg.behind['back'] = shotIn.behind.back;
+      rigCfg.behind['height'] = shotIn.behind.height;
+    }
     const shot = rig.update(shotIn, dtS);
     venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
     venue.camera.fov = shot.fov;
