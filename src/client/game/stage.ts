@@ -1,6 +1,6 @@
 /**
  * The venue, from the vendored 3d_engine: a pro field from the football kit's preset (end zones painted in the two
- * teams' colours and names, the home logo at midfield), a pro bowl of stands whose crowd wears both teams' colours,
+ * teams' colours and names, the home logo at midfield), a pro stadium's three-tier stands whose crowd wears both teams' colours,
  * the venue's light and the finished-frame look. Plus the renderer and the camera.
  */
 import * as THREE from 'three';
@@ -8,7 +8,7 @@ import { buildField, buildStadium, lightVenue, makeComposer, LOOK, PHONE, useKit
 import { gridiron } from '3d_engine/kits/football/field.js';
 import { schema } from '3d_engine/kits/football/schema.js';
 import proField from '3d_engine/kits/football/presets/pro_field.json';
-import proBowl from '3d_engine/kits/football/presets/pro_bowl.json';
+import proStadium from '3d_engine/kits/football/presets/pro_bowl.json';
 import { mostReadable, type TeamSpec } from '../../teams';
 
 export interface StageConfig {
@@ -89,7 +89,7 @@ export class Stage {
     this.camera = new THREE.PerspectiveCamera(50, 0.5, cfg.camera.near, cfg.camera.far);
     this.field = buildField(fieldSpec(home, away), { device: this.device, renderer: this.renderer, logo: logoCanvas(home, cfg.logoPx) });
     this.scene.add(this.field.group);
-    const bowl = proBowl as Record<string, any>;
+    const bowl = proStadium as Record<string, any>;
     this.stadium = buildStadium({ ...bowl, crowd: { ...bowl.crowd, home_color: home.palette.primary, away_color: away.palette.primary }, bowl: { ...bowl.bowl, ribbon: home.palette.primary } }, { field: this.field.plan, device: this.device, renderer: this.renderer });
     this.scene.add(this.stadium.group);
     this.light = lightVenue(this.scene, this.renderer, cfg.time, this.stadium.plan, { device: this.device });
