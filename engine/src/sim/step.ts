@@ -14,6 +14,7 @@ import { moveTick, startMove } from './moves';
 import { trenchTick } from './trenches';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
+import { applyHumanInputs, joinRush } from './human';
 
 /**
  * Advance the play by `dt` ms (default one tick), as whole fixed ticks so the
@@ -43,6 +44,8 @@ export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedCo
 function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
   let s = state;
   let hike = false;
+  // The person's defender: who, the dial, and the action press (live).
+  if (inputs.length > 0) s = applyHumanInputs(s, inputs, config);
   if (s.phase === 'presnap') ({ state: s, hike } = applyPresnapInputs(s, inputs, config));
   if (s.phase === 'live') {
     // `qb.decision` records only what happened this tick.
@@ -58,6 +61,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'throwAway') s = throwAway(s, config);
     }
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
+    if (s.phase === 'live') s = joinRush(s, config);
   }
   if (s.phase !== 'resolved') s = moveDisks(s, config);
   s = { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };

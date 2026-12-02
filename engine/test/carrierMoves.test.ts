@@ -177,8 +177,8 @@ describe('carrier moves', () => {
     expect(moveFumbleFactor(step(s, [move('protect')], cfg), CARRIER, cfg)).toBe(cfg.moves.moves.protect.fumbleFactor);
     const held = step(oneOnOne(sure(0), 4), [move('spin')], sure(0));
     expect(moveFumbleFactor(held, CARRIER, cfg)).toBeGreaterThan(1);
-    // Off by default: the same play with and without protect is decided the same.
-    expect(cfg.yac.fumbles.enabled).toBe(false);
+    // Fumbles are on by default since special teams (#26); the factor only matters while they are.
+    expect(cfg.yac.fumbles.enabled).toBe(true);
   });
 
   it('slide: he gives himself up where he goes down, no tackle', () => {

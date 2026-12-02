@@ -19,13 +19,20 @@ import {
   type PlayState,
   type PlayerInput,
   type RenderView,
+  type DefenseCall,
   type ThrowStyle,
   type Vec,
 } from '../../../engine/src';
 import {
   advance,
+  coverageLines,
   cuesFor,
+  DEFAULT_DEFENSE_CALLS,
   DEFAULT_SOUND,
+  playSeed,
+  yourDefenseCall,
+  type CoverageLine,
+  type DefenseCallsConfig,
   ballOn,
   blendDots,
   cameraInput,
@@ -77,7 +84,7 @@ import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { el } from '../ui';
 import { Sound } from './audio';
-import { playDiagram, routeLines } from './diagram';
+import { defenseDiagram, playDiagram, routeLines } from './diagram';
 import { Hud } from './hud';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
@@ -102,6 +109,8 @@ export interface GameScreenConfig {
   sound: SoundConfig;
   /** Ball-carrier moves: gestures, keys, the hint and the tackler cue (src/game/moves.ts). */
   moves: MoveControlsConfig;
+  /** Your defensive calls and how the coverage is drawn (src/game/defense.ts). */
+  defense: DefenseCallsConfig;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -109,12 +118,13 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   controls: DEFAULT_CONTROLS,
   stage: DEFAULT_STAGE,
   tints: ['#ff8a5c', '#5cc8ff', '#c38bff', '#7be08a', '#ffd166'],
-  theirPresnapMs: 900,
+  theirPresnapMs: 2600,
   hintPlays: 3,
   dialFromBottomPx: 92,
   cheerMs: 2600,
   sound: DEFAULT_SOUND,
   moves: DEFAULT_MOVE_CONTROLS,
+  defense: DEFAULT_DEFENSE_CALLS,
 };
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -159,6 +169,9 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
   let routes: { id: string; points: Vec[] }[] = [];
+  // Your defense: the call's coverage drawn on the field while they line up.
+  let coverage: CoverageLine[] = [];
+  let defCallId: string | null = null;
   let snapMs: number | null = null;
   let selectedId: string | null = null;
   let whistledAt: number | null = null;
@@ -169,6 +182,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
   let yourPlays = 0;
+  let defPlays = 0;
   let cheerUntil = 0;
   // Input state.
   const held = new Set<string>();
@@ -210,7 +224,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   }
 
   function hint(text: string): void {
-    hud.setHint(yourPlays < C.hintPlays ? text : '');
+    hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
   }
 
   function showPicker(): void {
@@ -245,8 +259,9 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
-  function newSnap(): void {
-    np = nextPlay(game, base);
+  function newSnap(yourCall: DefenseCall | null = null): void {
+    np = nextPlay(game, base, yourCall);
+    coverage = [];
     curr = prev = createPlay(cfg(), np.setup);
     currV = prevV = renderView(curr, cfg());
     pending = [];
@@ -271,16 +286,47 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (s.kind === 'call') {
       newSnap();
       showPicker();
-    } else if (s.kind === 'theirs' && s.step === 'presnap') {
+    } else if (s.kind === 'theirs' && s.step === 'call') {
       newSnap();
-      playId = theirCall(game, base);
-      applyNow({ type: 'callPlay', playId });
-      theirSnapAt = performance.now() + C.theirPresnapMs;
-      const skip = el('button', { className: 'ghost skip', text: 'Skip drive ▸▸', onClick: skipDrive });
-      hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `${away.abbreviation} ball` }), skip]));
-      hud.setHint('');
+      theirSnapAt = null;
+      showDefensePicker();
     } else if (s.kind === 'final') showFinal();
     refreshScore();
+  }
+
+  /** Your call against their ball: each card drawn on the formation it will line up in. */
+  function showDefensePicker(): void {
+    const d = game.series.drive;
+    const cards = C.defense.plays.map((p) => {
+      const call = yourDefenseCall(p, np.setup, base, playSeed(game));
+      const n = nextPlay(game, base, call);
+      return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
+    });
+    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive));
+    hint('Call a defense · Sim drive to skip it');
+  }
+
+  /** Line up in your call; they call theirs and snap after a moment to read it. */
+  function callDefense(id: string): void {
+    if (stage.kind !== 'theirs' || stage.step !== 'call') return;
+    const p = C.defense.plays.find((x) => x.id === id);
+    if (!p) return;
+    defCallId = id;
+    newSnap(yourDefenseCall(p, np.setup, base, playSeed(game)));
+    playId = theirCall(game, base);
+    applyNow({ type: 'callPlay', playId });
+    coverage = coverageLines(curr, cfg(), C.defense.marks);
+    stage = advance(stage, { type: 'called' });
+    theirSnapAt = performance.now() + C.theirPresnapMs;
+    theirPresnapControls();
+  }
+
+  function theirPresnapControls(): void {
+    const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
+    const change = el('button', { className: 'ghost small', text: 'Change', onClick: () => recall() });
+    const skip = el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
+    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, skip]));
+    hint('Read their formation: they snap in a moment');
   }
 
   function call(id: string): void {
@@ -292,7 +338,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   }
 
   function recall(): void {
-    if (stage.kind !== 'presnap') return;
+    if (stage.kind !== 'presnap' && !(stage.kind === 'theirs' && stage.step === 'presnap')) return;
     stage = advance(stage, { type: 'recall' });
     enter(stage);
   }
@@ -345,6 +391,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     hud.showBanner(`${who}${r.headline}`, r.detail, good ? 'good' : bad ? 'bad' : 'plain', r.offense === 0 ? F.resultHoldMs : F.theirRestMs + 600);
+    if (r.offense === 1) defPlays++;
     if (r.offense === 0) {
       yourPlays++;
       hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
@@ -430,6 +477,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
       snapThrow = null;
     }
     currV = renderView(curr, cfg());
+    if (stage.kind === 'theirs' && curr.phase === 'presnap' && coverage.length > 0) coverage = coverageLines(curr, cfg(), C.defense.marks);
     if (curr.phase === 'resolved' && whistledAt === null) onWhistle(now);
   }
 
@@ -477,14 +525,15 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = aimTarget();
+    const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
     field.frame(prevV, currV, alpha, dtS, {
-      routes: shown.routes ? routeView : [],
+      routes: shown.routes ? routeView : defMarks,
       snapMs,
       dots: blendDots(dots.prev, dots.curr, alpha),
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
-      tints,
+      tints: defMarks.length > 0 ? { ...tints, ...Object.fromEntries(defMarks.map((l) => [l.id, l.color])) } : tints,
       selectedId,
       carrierId: shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
       showTints: shown.tints,
@@ -713,6 +762,10 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     }
     if (!yours()) {
       if (key === 's' && stage.kind === 'theirs') skipDrive();
+      else if (stage.kind === 'theirs' && stage.step === 'call' && digit !== null) {
+        const p = C.defense.plays[digit - 1];
+        if (p) callDefense(p.id);
+      } else if (stage.kind === 'theirs' && stage.step === 'presnap' && K.back.includes(key)) recall();
       return;
     }
     const moment = momentOf(curr);
@@ -800,7 +853,27 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   }
 
   // A debugging and play-testing handle (read-only use): the stage, the play and the move cue.
-  (window as unknown as { __game?: unknown }).__game = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow() };
+  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow() };
+  // Play-testing (dev server only): hand them the ball now, to reach the defense without playing a drive.
+  if (import.meta.env.DEV) {
+    hooks['theirBall'] = () => {
+      game = { ...game, series: { ...game.series, drive: { ...game.series.drive, offense: 1 } }, drives: [1, 1] };
+      hud.hideBanner();
+      enter({ kind: 'theirs', step: 'call' });
+    };
+    // Hold their snap, snap now, and run ticks at once (SwiftShader draws a few frames a second).
+    hooks['holdSnap'] = () => (theirSnapAt = null);
+    hooks['snap'] = () => snapNow();
+    hooks['ff'] = (n: number, until?: string) => {
+      for (let i = 0; i < n && running(); i++) {
+        tick(performance.now());
+        if (until && curr.events.some((e) => e.type === until)) break;
+      }
+      return curr.tick;
+    };
+    hooks['send'] = (input: PlayerInput) => pending.push(input);
+  }
+  (window as unknown as { __game?: unknown }).__game = hooks;
 
   enter(stage);
   raf = requestAnimationFrame(frame);

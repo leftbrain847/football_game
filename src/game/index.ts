@@ -9,3 +9,4 @@ export * from './pose';
 export * from './marks';
 export * from './sound';
 export * from './moves';
+export * from './defense';

@@ -141,6 +141,12 @@ export type SimEvent =
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }
+  /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
+  | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
+  /** The person's defender dove at the carrier (`made` = brought him down). */
+  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  /** The person's rusher tried a move on his blocker (`made` = he's free). */
+  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
   | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number };
 
@@ -203,9 +209,17 @@ export interface QbState {
   /**
    * The auto QB's throwing motion: he has decided and the ball leaves his
    * hand at `releaseAtMs` (absolute), landing `arriveMs`; until then he can
-   * still be sacked. `null` when he isn't throwing.
+   * still be sacked (`away`: he's throwing it away). `null` when he isn't throwing.
    */
-  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number } | null;
+  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number; away?: boolean } | null;
+  /** His progression, receiver ids in read order (set at the snap; empty when he reads everyone at once). */
+  progression: string[];
+  /** Index into `progression` of the receiver he's reading now (`progression.length` = past his last read: anyone open). */
+  read: number;
+  /** Play-elapsed ms when he first felt pressure (`null` = not yet). */
+  pressuredSinceMs: number | null;
+  /** Play-elapsed ms since which the current read's window has been open (or since he got to it, while it isn't), `null` before. */
+  readSinceMs: number | null;
 }
 
 /** The carry after a catch or a handoff. */
@@ -256,6 +270,17 @@ export interface LineState {
   freeUntil: Record<string, number>;
 }
 
+/** The defender the person controls (playing defense). */
+export interface HumanDefender {
+  id: string;
+  /** The dial (x across, y downfield); 0,0 = let go: the AI plays him. */
+  steer: Vec;
+  /** He went up for the ball in the air: when, and which throw (its launch time). */
+  jump: { atMs: number; launchMs: number } | null;
+  /** His next pass-rush move can't come before this, ms. */
+  moveReadyMs: number;
+}
+
 /** The whole simulation state. Plain JSON: no classes, no functions. */
 export interface PlayState {
   tick: number;
@@ -289,6 +314,8 @@ export interface PlayState {
   line: LineState | null;
   /** The carrier's moves, from his first one (absent until then). */
   moves?: CarrierMoves;
+  /** The defender the person controls, if any (`null` = the AI plays all eleven). */
+  human: HumanDefender | null;
 }
 
 /** Order by id with plain code-unit comparison (the same on every device, unlike `localeCompare`). */
