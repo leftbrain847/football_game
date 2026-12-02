@@ -8,20 +8,38 @@ import { aimAt, msToBreak } from './throwBall';
 
 /**
  * How far a defender can run toward a thrown ball in `seconds`: it sees the
- * throw on its own clock (underneath early, deep late), then closes at full
- * speed. Beyond its break range it doesn't chase the ball at all.
+ * throw on its own clock (underneath early, deep late), then gets going (from
+ * a standstill to top speed at his acceleration, which costs him
+ * `top / (2 · accel)` seconds of full-speed running) and closes. Beyond its
+ * break range it doesn't chase the ball at all.
  */
 export function defenderReach(d: Stone, seconds: number, config: ResolvedConfig, losY: number): number {
   const br = ballBreakFor(d, { losY }, config);
-  const reactS = Math.max(0, seconds - br.reactMs / 1000);
-  return Math.min(br.rangeYds, diskParams(config, d).maxSpeed * config.defense.speedMultiplier * reactS);
+  const p = diskParams(config, d);
+  const top = p.maxSpeed * config.defense.speedMultiplier;
+  const reactS = Math.max(0, seconds - br.reactMs / 1000 - top / (2 * p.accel));
+  return Math.min(br.rangeYds, top * reactS);
 }
 
-/** The defender who threatens `p` most: smallest margin = distance − reach in `seconds` (`null` and ∞ with no defenders). */
+/**
+ * How close defender `d` can be to `p` in `seconds` (release included): the
+ * smaller of running straight at it once the ball is out (distance − reach) and, with `qb.readsDefenderMotion`, where
+ * he'll be if he keeps running the way he is (a man running with a receiver
+ * stays with him).
+ */
+export function threatMargin(d: Stone, p: Vec, seconds: number, config: ResolvedConfig, losY: number): number {
+  // He breaks on the ball once it's out of the passer's hand.
+  const straight = distance(d.pos, p) - defenderReach(d, Math.max(0, seconds - config.qb.releaseMs / 1000), config, losY);
+  if (!config.qb.readsDefenderMotion) return straight;
+  const carried = distance({ x: d.pos.x + d.vel.x * seconds, y: d.pos.y + d.vel.y * seconds }, p);
+  return Math.min(straight, carried);
+}
+
+/** The defender who threatens `p` most: smallest `threatMargin` in `seconds` (`null` and ∞ with no defenders). */
 export function nearestThreat(p: Vec, seconds: number, defenders: Stone[], config: ResolvedConfig, losY: number): { defender: Stone | null; marginYds: number } {
   let best: { defender: Stone | null; marginYds: number } = { defender: null, marginYds: Number.POSITIVE_INFINITY };
   for (const d of defenders) {
-    const m = distance(d.pos, p) - defenderReach(d, seconds, config, losY);
+    const m = threatMargin(d, p, seconds, config, losY);
     if (m < best.marginYds) best = { defender: d, marginYds: m };
   }
   return best;

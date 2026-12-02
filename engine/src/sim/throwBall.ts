@@ -86,11 +86,19 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
 }
 
 /** The QB lets it go toward `aim` on `targetId` (after any release delay). No-op unless the QB holds the ball. */
-export function launch(state: PlayState, targetId: string, aim: Vec, totalMs: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
+export function launch(
+  state: PlayState,
+  targetId: string,
+  aim: Vec,
+  totalMs: number,
+  config: ResolvedConfig,
+  style: ThrowStyle = config.qb.defaultThrowStyle,
+  /** Ms until it leaves his hand (default `qb.releaseMs`; 0 after an auto QB's windup). */
+  releaseMs: number = ticksOf(config.qb.releaseMs, config) * config.sim.tickMs,
+): PlayState {
   const qb = holder(state);
   if (!qb) return state;
   const { to, rng } = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
-  const releaseMs = ticksOf(config.qb.releaseMs, config) * config.sim.tickMs;
   const arriveMs = state.timeMs + totalMs;
   return {
     ...state,

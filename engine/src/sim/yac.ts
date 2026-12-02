@@ -57,11 +57,12 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
   return Math.max(t.minChance, Math.min(t.maxChance, c));
 }
 
-/** Forward progress at the tackle: the carrier falls forward (or is driven back) by strength against strength, in yards. */
+/** Forward progress at the tackle: the carrier falls forward, carried on by his momentum upfield, and (or is driven back) by strength against strength, in yards. */
 export function fallForward(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const t = config.yac.tackle;
   const r = config.ratings;
-  const f = t.fallForwardYds + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
+  const drive = t.momentumS * Math.max(0, carrier.vel.y);
+  const f = t.fallForwardYds + drive + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
   return Math.max(-t.maxFallYds, Math.min(t.maxFallYds, f));
 }
 
@@ -118,6 +119,19 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     if (d.block && d.block.untilMs <= now) disks[i] = { ...d, block: null, shedUntilMs: d.side === 'defense' ? now + y.block.cooldownMs : d.shedUntilMs };
   });
 
+  // Tackles first (a man already on him gets his try before anyone can block him): defenders in reach each get one try per tick; one tied up in a block gets a weaker one.
+  let rng = state.rng;
+  for (let i = 0; i < disks.length; i++) {
+    const d = disks[i];
+    if (!d || d.side !== 'defense' || active(d.stunUntilMs, now) || engagementOf(trenches, d.id)) continue;
+    if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
+    const roll = nextFloat(rng);
+    rng = roll.state;
+    if (roll.value < tackleChance(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
+    disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
+    events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
+  }
+
   // New blocks: each free blocker engages the nearest free defender in reach.
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
@@ -139,19 +153,6 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     disks[bi] = { ...b, block: { withId: target.id, untilMs } };
     disks[ti] = { ...target, block: { withId: b.id, untilMs } };
     events.push({ type: 'block', blockerId: b.id, defenderId: target.id, timeMs: now });
-  }
-
-  // Tackles: free defenders in reach each get one try per tick.
-  let rng = state.rng;
-  for (let i = 0; i < disks.length; i++) {
-    const d = disks[i];
-    if (!d || d.side !== 'defense' || d.block || active(d.stunUntilMs, now) || engagementOf(trenches, d.id)) continue;
-    if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
-    const roll = nextFloat(rng);
-    rng = roll.state;
-    if (roll.value < tackleChance(d, carrier, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
-    disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
-    events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }
 
   // Forward progress: the whistle blows after `maxMs` in all, or `stallMs` without gaining ground.

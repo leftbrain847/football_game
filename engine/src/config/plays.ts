@@ -94,9 +94,9 @@ export const DEFAULT_DEFENSE_CALLER: DefenseCallerConfig = {
   shortYardagePackage: 'base43',
   longYardageYds: 8,
   coverage: {
-    short: { zone: 0.3, man: 0.5, hybrid: 0.2 },
-    medium: { zone: 0.45, man: 0.3, hybrid: 0.25 },
-    long: { zone: 0.6, man: 0.15, hybrid: 0.25 },
+    short: { zone: 0.15, cover3: 0.15, man: 0.5, hybrid: 0.2 },
+    medium: { zone: 0.2, cover3: 0.3, man: 0.3, hybrid: 0.2 },
+    long: { zone: 0.25, cover3: 0.4, man: 0.15, hybrid: 0.2 },
   },
   blitzChance: { short: 0.35, medium: 0.25, long: 0.15 },
   blitzers: 1,

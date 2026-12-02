@@ -74,6 +74,6 @@ export const DEFAULT_LINE: LineConfig = {
   maxBlockersPerRusher: 2,
   doubleTeamWeight: 0.6,
   push: { baseYdsPerS: 0.35, perPowerYdsPerS: 0.8, collapseYdsPerS2: 0.25, maxYdsPerS: 3, minYdsPerS: -1, stopShortYds: 0.2 },
-  shed: { basePerS: 0.03, growthPerS2: 0.045, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600 },
+  shed: { basePerS: 0.2, growthPerS2: 0.2, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600 },
   sack: { marginYds: 0.2, chancePerTick: 0.6, perTackling: 0.3, perElusiveness: 0.3, missStunMs: 400 },
 };

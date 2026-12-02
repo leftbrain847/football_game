@@ -43,9 +43,9 @@ export const DEFAULT_DISKS: DiskConfig = {
     OL: { radiusYds: 0.75, maxSpeed: 6.5, accel: 5, turnRate: 3, catchRadiusYds: 0, contestAttribute: 0 },
     DEF: { radiusYds: 0.88, maxSpeed: 9.2, accel: 7, turnRate: 3.5, catchRadiusYds: 4.2, contestAttribute: 0.6 },
     DL: { radiusYds: 0.75, maxSpeed: 7.5, accel: 6, turnRate: 3.2, catchRadiusYds: 1.5, contestAttribute: 0.2 },
-    LB: { radiusYds: 0.8, maxSpeed: 8.6, accel: 7, turnRate: 3.5, catchRadiusYds: 3.5, contestAttribute: 0.45 },
-    CB: { radiusYds: 0.8, maxSpeed: 9.3, accel: 7.5, turnRate: 3.6, catchRadiusYds: 4.2, contestAttribute: 0.6 },
-    S: { radiusYds: 0.8, maxSpeed: 9, accel: 7, turnRate: 3.5, catchRadiusYds: 4.2, contestAttribute: 0.6 },
+    LB: { radiusYds: 0.8, maxSpeed: 9, accel: 7, turnRate: 3.5, catchRadiusYds: 3.5, contestAttribute: 0.45 },
+    CB: { radiusYds: 0.8, maxSpeed: 9.8, accel: 7.5, turnRate: 3.6, catchRadiusYds: 4.2, contestAttribute: 0.6 },
+    S: { radiusYds: 0.8, maxSpeed: 9.6, accel: 7, turnRate: 3.5, catchRadiusYds: 4.2, contestAttribute: 0.6 },
   },
   overrides: {},
 };

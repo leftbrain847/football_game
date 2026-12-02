@@ -168,6 +168,12 @@ export interface QbState {
   scores: Record<string, number>;
   /** Decision made this tick, if any. */
   decision: QbDecision | null;
+  /**
+   * The auto QB's throwing motion: he has decided and the ball leaves his
+   * hand at `releaseAtMs` (absolute), landing `arriveMs`; until then he can
+   * still be sacked. `null` when he isn't throwing.
+   */
+  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number } | null;
 }
 
 /** The carry after a catch or a handoff. */

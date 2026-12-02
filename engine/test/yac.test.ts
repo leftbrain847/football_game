@@ -122,13 +122,15 @@ describe('sideline walls (when the sideline doesn’t end the play)', () => {
 });
 
 describe('speed and blocking', () => {
-  it('receivers are faster and quicker to turn than defensive backs', () => {
+  it('receivers are faster and quicker to turn than defensive backs, but a man with the ball can be run down', () => {
     const roles = DEFAULT_GAME_CONFIG.disks.roles;
-    expect(roles.WR.maxSpeed).toBeGreaterThan(roles.DEF.maxSpeed);
-    expect(roles.WR.turnRate).toBeGreaterThan(roles.DEF.turnRate);
-    expect(roles.WR.accel).toBeGreaterThan(roles.DEF.accel);
-    const top = Math.max(...DEFAULT_GAME_CONFIG.difficulty.levels.map((l) => l.overrides.defense?.speedMultiplier ?? DEFAULT_GAME_CONFIG.defense.speedMultiplier));
-    expect(roles.DEF.maxSpeed * top).toBeLessThan(roles.WR.maxSpeed * DEFAULT_GAME_CONFIG.yac.carrier.speedFactor);
+    expect(roles.WR.maxSpeed).toBeGreaterThan(roles.CB.maxSpeed);
+    expect(roles.WR.turnRate).toBeGreaterThan(roles.CB.turnRate);
+    expect(roles.WR.accel).toBeGreaterThan(roles.CB.accel);
+    // Carrying the ball costs him speed: a neutral corner or safety gains on a neutral receiver after the catch.
+    const carrier = roles.WR.maxSpeed * DEFAULT_GAME_CONFIG.yac.carrier.speedFactor;
+    expect(roles.CB.maxSpeed * DEFAULT_GAME_CONFIG.defense.speedMultiplier).toBeGreaterThan(carrier);
+    expect(roles.S.maxSpeed * DEFAULT_GAME_CONFIG.defense.speedMultiplier).toBeGreaterThan(carrier);
   });
 
   it('a blocker goes for the defender ahead of the carrier over a closer one behind him', () => {

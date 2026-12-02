@@ -128,11 +128,14 @@ function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resolv
   }
   const fromPlaySide = [...blockers].sort((a, b) => playSide(b.pos.x) - playSide(a.pos.x) || compareIds(a.id, b.id));
   const reach = play.scheme === 'gap' ? -R.downReachYds : R.zoneReachYds;
-  const base = assign(
-    fromPlaySide.filter((b) => !pullerIds.has(b.id)),
-    front,
-    (b, d) => Math.abs(playSide(d.pos.x) - (playSide(b.pos.x) + reach)) + depth(d),
-  );
+  // Zone: the line first (each blocker's man in his gap); whoever is left climbs to the nearest second-level defender.
+  // (Zone only: gap schemes down-block the line and pull for the rest.)
+  const onLine = (d: Stone) => play.scheme !== 'zone' || d.pos.y - state.losY <= R.secondLevelYds;
+  const gapBlockers = fromPlaySide.filter((b) => !pullerIds.has(b.id));
+  const first = assign(gapBlockers, front.filter(onLine), (b, d) => Math.abs(playSide(d.pos.x) - (playSide(b.pos.x) + reach)) + depth(d));
+  const climbers = gapBlockers.filter((b) => !first[b.id]);
+  const second = assign(climbers, front.filter((d) => !onLine(d)), (b, d) => distance(b.pos, d.pos));
+  const base = { ...first, ...Object.fromEntries(climbers.map((b) => [b.id, second[b.id] ?? null])) };
   const taken = new Set(Object.values(base).filter((x): x is string => x !== null));
   const left = front.filter((d) => !taken.has(d.id));
   const pulled = assign(
@@ -148,6 +151,26 @@ export function startLine(state: PlayState, config: ResolvedConfig): LineState |
   const play = runPlayOf(state, config);
   if (play && state.call.type === 'run' && play.scheme !== 'draw') return runLine(state, play, state.call.dir, config);
   return passLine(state, config);
+}
+
+/**
+ * A draw's handoff: the line stops pass-setting and run-blocks (blocks already
+ * engaged keep their man, now driven away from the ball; the rest climb to the
+ * box defenders still free).
+ */
+export function drawToRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): PlayState {
+  const old = state.line;
+  const fresh = runLine(state, { ...play, scheme: 'zone', pullers: [] }, dir, config);
+  if (!old || !fresh) return state;
+  const byId = new Map(state.disks.map((d) => [d.id, d]));
+  const engagements = old.engagements.map((e) => {
+    const r = byId.get(e.rusherId);
+    const b = byId.get(e.blockerIds[0] ?? '');
+    return { ...e, drive: r && b ? unit(b.pos, r.pos, UPFIELD) : UPFIELD };
+  });
+  const held = new Map(engagements.flatMap((e) => e.blockerIds.map((id) => [id, e.rusherId] as const)));
+  const assignments = Object.fromEntries(Object.entries(fresh.assignments).map(([b, r]) => [b, held.get(b) ?? r]));
+  return { ...state, line: { ...fresh, assignments, engagements, freeUntil: old.freeUntil } };
 }
 
 /** The engagement a player is in, if any. */
@@ -295,7 +318,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (!b || engaged(bid)) continue;
     const target = blockTarget(b, assigned, { ...state, disks, line: { ...line, engagements, freeUntil } }, config);
     if (!target) continue;
-    const reach = diskParams(config, b).radiusYds + diskParams(config, target).radiusYds + L.engageMarginYds;
+    const reach = diskParams(config, b).radiusYds + diskParams(config, target).radiusYds + (run ? config.run.engageMarginYds : L.engageMarginYds);
     if (distance(b.pos, target.pos) > reach) continue;
     const existing = engagements.find((e) => e.rusherId === target.id);
     if (existing) {
