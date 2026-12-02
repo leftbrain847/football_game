@@ -1,0 +1,5 @@
+/* The Licences screen (licences.ts): long licence texts as plain, wrapped text that reads at 360 px. */
+.licences h1 { margin: 12px 0 4px; }
+.licences .muted { margin: 0 0 12px; }
+.licences-text { margin: 0; padding: 12px; border-radius: var(--radius); background: rgba(127, 127, 127, 0.1);
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
