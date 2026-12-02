@@ -1,0 +1,77 @@
+/**
+ * The screen's flow: pick your team → pick the opponent → call a play → line up (change a route if you like) → snap →
+ * the play → its result → the next call. When the AI has the ball you watch its plays (faster than real time; Skip
+ * sims the rest of the drive). After the last possession, the final. A reducer over plain data: events that don't
+ * fit the stage are ignored.
+ */
+import type { Team } from '../../engine/src';
+
+export type Stage =
+  | { kind: 'pickTeam' }
+  | { kind: 'pickOpponent' }
+  /** Your ball: the play picker is up. */
+  | { kind: 'call' }
+  /** Your play is lined up: hike when ready (or pull to throw, which hikes). */
+  | { kind: 'presnap' }
+  | { kind: 'live' }
+  | { kind: 'result' }
+  /** The AI has the ball: one of its plays lining up, running, or its result. */
+  | { kind: 'theirs'; step: 'presnap' | 'live' | 'result' }
+  | { kind: 'final' };
+
+export type StageKind = Stage['kind'];
+
+export type FlowEvent =
+  | { type: 'teamChosen' }
+  | { type: 'opponentChosen'; next: Next }
+  | { type: 'called' }
+  /** Back out of a called play before the snap (the picker comes back). */
+  | { type: 'recall' }
+  | { type: 'snapped' }
+  | { type: 'whistle' }
+  /** After a result: on to whatever the game says comes next. */
+  | { type: 'continue'; next: Next }
+  /** Their drive, simmed to its end. */
+  | { type: 'skipped'; next: Next }
+  | { type: 'restart' };
+
+/** What comes after a play, from the game: your ball, theirs, or the end. */
+export type Next = 'yours' | 'theirs' | 'over';
+
+export const nextOf = (g: { over: boolean; series: { drive: { offense: Team } } }): Next => (g.over ? 'over' : g.series.drive.offense === 0 ? 'yours' : 'theirs');
+
+const enter = (next: Next): Stage => (next === 'over' ? { kind: 'final' } : next === 'yours' ? { kind: 'call' } : { kind: 'theirs', step: 'presnap' });
+
+export const START: Stage = { kind: 'pickTeam' };
+
+export function advance(stage: Stage, e: FlowEvent): Stage {
+  if (e.type === 'restart') return START;
+  switch (stage.kind) {
+    case 'pickTeam':
+      return e.type === 'teamChosen' ? { kind: 'pickOpponent' } : stage;
+    case 'pickOpponent':
+      return e.type === 'opponentChosen' ? enter(e.next) : stage;
+    case 'call':
+      return e.type === 'called' ? { kind: 'presnap' } : stage;
+    case 'presnap':
+      if (e.type === 'snapped') return { kind: 'live' };
+      return e.type === 'recall' ? { kind: 'call' } : stage;
+    case 'live':
+      return e.type === 'whistle' ? { kind: 'result' } : stage;
+    case 'result':
+      return e.type === 'continue' ? enter(e.next) : stage;
+    case 'theirs':
+      if (e.type === 'skipped') return enter(e.next);
+      if (stage.step === 'presnap' && e.type === 'snapped') return { kind: 'theirs', step: 'live' };
+      if (stage.step === 'live' && e.type === 'whistle') return { kind: 'theirs', step: 'result' };
+      if (stage.step === 'result' && e.type === 'continue') return enter(e.next);
+      return stage;
+    case 'final':
+      return stage;
+  }
+}
+
+/** Is a play on the field (lined up, running, or just whistled) at this stage? */
+export const onField = (s: Stage): boolean => s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result' || s.kind === 'theirs';
+/** Does the person control the offense right now? */
+export const youHaveIt = (s: Stage): boolean => s.kind === 'call' || s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result';

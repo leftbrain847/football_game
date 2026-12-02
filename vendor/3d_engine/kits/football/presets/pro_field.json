@@ -1,0 +1,12 @@
+{
+  "kind": "field", "version": 1, "id": "pro_field", "name": "Pro field (natural grass)", "seed": 7,
+  "size": { "unit": "yd", "length": 100, "width": 53.33, "end_zone": 10, "surround": 14, "surround_ends": 8 },
+  "markings": { "style": "gridiron" },
+  "lines": { "color": "#f4f4ef", "width": 0.111, "boundary": 2, "every": 5, "ticks": true, "tick_length": 0.667, "conversion": 2 },
+  "hashes": { "width": 6.17, "length": 0.667 },
+  "numbers": { "on": true, "every": 10, "height": 2, "inset": 10, "arrows": true, "color": "#f4f4ef", "font": "serif" },
+  "end_zone": { "fill": true, "color_a": "#14305e", "color_b": "#8c1d24", "text_a": "HOME", "text_b": "VISITORS", "text_color": "#f4f4ef", "text_height": 4 },
+  "team_area": { "on": true, "from": 32, "depth": 6, "gap": 1, "color": "#f2c230" },
+  "logo": { "on": true, "size": 9, "turn": "0" },
+  "turf": { "kind": "grass", "pattern": "stripes", "stripe_every": 5, "strength": 0.55, "color": "#41603a", "wear": 0.15 }
+}

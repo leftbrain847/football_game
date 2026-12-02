@@ -1,0 +1,70 @@
+/**
+ * The game screen's settings: the camera's shots, the pace of the flow between plays, the length of a game. Plain
+ * data with documented defaults; the 3D layer and the rules read them, nothing is hard-coded in logic.
+ */
+
+/**
+ * The camera is 3d_engine's broadcast rig (src/broadcast.js) framed by its football rule (kits/football/camera.js:
+ * runs tight on the carrier, passes wide on the route tree until the throw, then the ball). These are the game's
+ * own knobs on top.
+ */
+export interface CameraConfig {
+  /** 'auto' is the rig's choice: behind the play on a portrait phone, the sideline on a landscape screen. */
+  variant: 'auto' | 'sideline' | 'endzone' | 'behind';
+  /** Ground kept in frame round the route tree, so the score bug and the controls don't cover it: yards behind the line and past the deepest route. */
+  padBehindYds: number;
+  padPastYds: number;
+  /** Look this far ahead (seconds of the ball's flight) when following a pass. */
+  ballLeadS: number;
+  /**
+   * Overrides on 3d_engine's broadcast rig (BROADCAST), section by section. A portrait phone is only 390 px across and
+   * the route tree is the field's full width (wideouts on both sidelines), so the wide shot can't get closer without
+   * losing a receiver: what it can choose is the angle and where the spare height goes. A lower camera stands the
+   * players up (they read taller than from overhead); the frame is a hair tighter round the kept points.
+   */
+  rig: RigOverrides;
+  /**
+   * The rig's look-ahead (`behind.ahead`, metres past the framing's centre) for each shot. The wide pass shot looks a
+   * little behind the route tree, so the height the width leaves spare goes to the quiet turf behind the line and the
+   * far stands slide up under the score bug; runs and the ball look ahead of the play.
+   */
+  aheadM: Record<'formation' | 'routes' | 'ball' | 'carrier' | 'dead', number>;
+}
+
+/** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
+export type RigOverrides = Record<string, Record<string, number>>;
+
+export interface FlowConfig {
+  /** Each team gets this many possessions; the game ends after the last. */
+  drivesPerTeam: number;
+  /** The result stays on screen this long before the play picker comes back, in ms. */
+  resultHoldMs: number;
+  /** The other team's plays run this many times faster than real time (you watch; Skip sims the rest). */
+  theirSpeed: number;
+  /** Between their plays, in ms (real time). */
+  theirRestMs: number;
+  /** Their drive gives up after this many plays (a safety net; the engine always ends a drive long before). */
+  maxPlaysPerDrive: number;
+  /** A big play gets the crowd on its feet: gains of at least this many yards. */
+  bigPlayYds: number;
+}
+
+export interface ScreenConfig {
+  /** Metres in a yard: the engine plays in yards, the 3D field is in metres. */
+  yardM: number;
+  camera: CameraConfig;
+  flow: FlowConfig;
+}
+
+export const DEFAULT_SCREEN: ScreenConfig = {
+  yardM: 0.9144,
+  camera: {
+    variant: 'auto',
+    padBehindYds: 6,
+    padPastYds: 3,
+    ballLeadS: 0.35,
+    rig: { behind: { back: 40, height: 30, ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
+    aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
+  },
+  flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 2.5, theirRestMs: 700, maxPlaysPerDrive: 40, bigPlayYds: 15 },
+};

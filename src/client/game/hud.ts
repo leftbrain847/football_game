@@ -1,0 +1,193 @@
+/**
+ * The game screen's DOM: a phone-shaped viewport (letterboxed on a PC) holding the 3D canvas, a 2D overlay canvas (the
+ * dial) and the HUD: score bug, down and distance, ball on, the result banner, and the bottom controls of the moment
+ * (play picker, Hike, route chips, Skip, the final). Text goes in as text; no inline styles (classes only).
+ */
+import type { PlayDef } from '../../../engine/src';
+import type { SvgNode } from '../teams/svg';
+import { mount } from '../teams/svg';
+import { el } from '../ui';
+
+export interface Side {
+  abbr: string;
+  score: number;
+  logo: SvgNode;
+  /** You (team 0) or the AI. */
+  you: boolean;
+  /** Has the ball. */
+  ball: boolean;
+}
+
+export interface PickerCard {
+  play: PlayDef;
+  diagram: SvgNode;
+}
+
+const add = (parent: Node, ...children: (Node | null)[]): void => {
+  for (const c of children) if (c) parent.appendChild(c);
+};
+
+export class Hud {
+  readonly root: HTMLElement;
+  readonly phone: HTMLElement;
+  readonly canvas: HTMLCanvasElement;
+  readonly overlay: HTMLCanvasElement;
+  readonly pad: HTMLElement;
+  private readonly bug: HTMLElement;
+  private readonly situation: HTMLElement;
+  private readonly banner: HTMLElement;
+  private readonly bannerHead: HTMLElement;
+  private readonly bannerDetail: HTMLElement;
+  private readonly hint: HTMLElement;
+  readonly bottom: HTMLElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private onMute: () => void = () => {};
+  private bannerTimer = 0;
+
+  constructor(onQuit: () => void) {
+    this.canvas = el('canvas', { className: 'game-3d' });
+    this.overlay = el('canvas', { className: 'game-overlay' });
+    this.bug = el('div', { className: 'scorebug' });
+    this.situation = el('div', { className: 'situation' });
+    const quit = el('button', { className: 'hud-quit', text: '‹', onClick: onQuit });
+    quit.setAttribute('aria-label', 'Leave the game');
+    this.muteBtn = el('button', { className: 'hud-mute', text: '♪', onClick: () => this.onMute() });
+    this.muteBtn.setAttribute('aria-label', 'Sound');
+    const top = el('div', { className: 'hud-top' }, [quit, el('div', { className: 'hud-bug' }, [this.bug, this.situation]), this.muteBtn]);
+    this.bannerHead = el('div', { className: 'banner-head' });
+    this.bannerDetail = el('div', { className: 'banner-detail' });
+    this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
+    this.hint = el('div', { className: 'hud-hint' });
+    this.bottom = el('div', { className: 'hud-bottom' });
+    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.bottom]);
+    this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
+    this.root = el('div', { className: 'game' }, [this.phone]);
+  }
+
+  /** The score bug: both teams (logo, abbreviation, score; a dot on the team with the ball). */
+  score(sides: [Side, Side]): void {
+    this.bug.replaceChildren(
+      ...sides.map((s) => {
+        const logo = el('span', { className: 'bug-logo' });
+        logo.appendChild(mount(s.logo));
+        return el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
+      }),
+    );
+  }
+
+  /** The sound button: shows muted or not; `onToggle` flips it. */
+  setMute(muted: boolean, onToggle?: () => void): void {
+    if (onToggle) this.onMute = onToggle;
+    this.muteBtn.className = muted ? 'hud-mute muted' : 'hud-mute';
+    this.muteBtn.setAttribute('aria-pressed', String(!muted));
+    this.muteBtn.title = muted ? 'Sound off' : 'Sound on';
+  }
+
+  setSituation(text: string): void {
+    this.situation.textContent = text;
+  }
+
+  /** The result, big, for `ms` (0 = until replaced). Tone: good, bad or plain. */
+  showBanner(head: string, detail: string, tone: 'good' | 'bad' | 'plain', ms: number): void {
+    this.bannerHead.textContent = head;
+    this.bannerDetail.textContent = detail;
+    this.banner.className = `hud-banner show ${tone}`;
+    window.clearTimeout(this.bannerTimer);
+    if (ms > 0) this.bannerTimer = window.setTimeout(() => this.hideBanner(), ms);
+  }
+
+  hideBanner(): void {
+    this.banner.className = 'hud-banner';
+  }
+
+  setHint(text: string): void {
+    this.hint.textContent = text;
+    this.hint.className = text ? 'hud-hint show' : 'hud-hint';
+  }
+
+  /** Replace the bottom controls. */
+  controls(...nodes: (Node | null)[]): void {
+    this.bottom.replaceChildren();
+    add(this.bottom, ...nodes);
+  }
+
+  /** The play picker: Run and Pass tabs, five cards each with the play drawn from the real formation. */
+  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void): HTMLElement {
+    const tabBtn = (t: 'run' | 'pass', label: string) => {
+      const b = el('button', { className: `tab tab-${t}${t === tab ? ' on' : ''}`, text: label, onClick: () => onTab(t) });
+      b.setAttribute('aria-pressed', String(t === tab));
+      return b;
+    };
+    const grid = el(
+      'div',
+      { className: 'picker-grid' },
+      cards
+        .filter((c) => c.play.type === tab)
+        .map((c, i) => {
+          const b = el('button', { className: 'play-card', onClick: () => onPick(c.play.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.play.label }), el('span', { className: 'play-key', text: String(i + 1) })]);
+          b.dataset['play'] = c.play.id;
+          return b;
+        }),
+    );
+    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), grid]);
+  }
+
+  /** Route chips for the receiver picked pre-snap. */
+  routeChips(label: string, routes: { id: string; label: string }[], chosen: string | null, onPick: (id: string) => void, onDone: () => void): HTMLElement {
+    return el('div', { className: 'route-chips' }, [
+      el('div', { className: 'chips-head' }, [el('span', { text: label }), el('button', { className: 'chip done', text: 'Done', onClick: onDone })]),
+      el(
+        'div',
+        { className: 'chips' },
+        routes.map((r, i) => el('button', { className: `chip${r.id === chosen ? ' on' : ''}`, text: `${i < 9 ? `${i + 1} ` : ''}${r.label}`, onClick: () => onPick(r.id) })),
+      ),
+    ]);
+  }
+
+  /** Draw the dial (bottom centre) on the overlay, with its knob pushed by `knob` px; `null` hides it. */
+  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number): void {
+    const c = this.overlay;
+    const w = Math.round(c.clientWidth * dpr);
+    const h = Math.round(c.clientHeight * dpr);
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    const x = c.getContext('2d');
+    if (!x) return;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, c.clientWidth, c.clientHeight);
+    if (!centre) return;
+    x.lineWidth = 2;
+    x.strokeStyle = 'rgba(255,255,255,0.55)';
+    x.fillStyle = 'rgba(10,14,20,0.35)';
+    x.beginPath();
+    x.arc(centre.x, centre.y, radiusPx + 14, 0, Math.PI * 2);
+    x.fill();
+    x.stroke();
+    const k = knob ?? { x: 0, y: 0 };
+    x.fillStyle = knob ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.6)';
+    x.beginPath();
+    x.arc(centre.x + k.x, centre.y + k.y, 18, 0, Math.PI * 2);
+    x.fill();
+  }
+
+  /** The pull of a slingshot throw: a faint line from where the thumb landed to where it is. */
+  drawPull(from: { x: number; y: number } | null, to: { x: number; y: number } | null): void {
+    if (!from || !to) return;
+    const x = this.overlay.getContext('2d');
+    if (!x) return;
+    x.strokeStyle = 'rgba(255,255,255,0.35)';
+    x.lineWidth = 2;
+    x.setLineDash([4, 6]);
+    x.beginPath();
+    x.moveTo(from.x, from.y);
+    x.lineTo(to.x, to.y);
+    x.stroke();
+    x.setLineDash([]);
+    x.fillStyle = 'rgba(255,255,255,0.5)';
+    x.beginPath();
+    x.arc(from.x, from.y, 5, 0, Math.PI * 2);
+    x.fill();
+  }
+}

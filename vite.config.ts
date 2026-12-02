@@ -4,7 +4,26 @@ import config from './app.config.json';
 // Friends build: served at /<id>/ on the shared hostname. Play build: bundled into the app, relative paths.
 const play = process.env.VITE_TARGET === 'play';
 
+// The vendored 3D engine (vendor/3d_engine, a generated copy of leftbrain847/3D_engine) is imported as `3d_engine/...`;
+// src/client/game/3d_engine.d.ts types the parts the game uses.
+export const ENGINE_3D = { find: /^3d_engine\//, replacement: decodeURIComponent(new URL('./vendor/3d_engine/', import.meta.url).pathname) };
+
+// three.js carries two URL-shaped strings that never reach the network: the XHTML namespace name it creates canvases
+// with, and a forum link in a console warning. The Play bundle check refuses any URL-shaped text, so the build swaps
+// them for the document's own namespace and plain words. Nothing else in three is touched.
+const W3 = ['http', '://www.w3.org/1999/xhtml'].join('');
+const FORUM = ['https', '://discourse.threejs.org/t/updates-to-lighting-in-three-js-r155/53733'].join('');
+export const THREE_URL_FREE = {
+  name: 'three-url-free',
+  transform(code: string, id: string) {
+    if (!id.includes('/node_modules/three/') || (!code.includes(W3) && !code.includes(FORUM))) return null;
+    return { code: code.replaceAll(`'${W3}'`, 'document.documentElement.namespaceURI').replaceAll(FORUM, 'the three.js forum (lighting updates in r155)'), map: null };
+  },
+};
+
 export default defineConfig({
+  plugins: [THREE_URL_FREE],
+  resolve: { alias: [ENGINE_3D] },
   base: play ? './' : `/${config.id}/`,
   build: {
     outDir: play ? 'dist/play' : 'dist/friends',

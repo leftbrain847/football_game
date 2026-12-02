@@ -1,0 +1,754 @@
+/**
+ * The game screen: you against the AI in a 3D stadium. Pick a play (5 runs, 5 passes), line up (tap a receiver to
+ * change his route), hike, play it with RedZone's controls, read the result, next play. When the AI has the ball you
+ * watch its plays at speed (Skip sims the rest of the drive). The rules are the engine's; the flow, camera, view flip
+ * and controls are the pure modules in src/game; this file wires them to the DOM, the clock and three.js.
+ */
+import * as THREE from 'three';
+import { BROADCAST, createBroadcast } from '3d_engine/index.js';
+import {
+  applyPresnapInputs,
+  canRun,
+  createPlay,
+  DEFAULT_GAME_CONFIG,
+  deepMerge,
+  isReceiver,
+  renderView,
+  step,
+  type GameConfig,
+  type PlayState,
+  type PlayerInput,
+  type RenderView,
+  type ThrowStyle,
+  type Vec,
+} from '../../../engine/src';
+import {
+  advance,
+  cuesFor,
+  DEFAULT_SOUND,
+  ballOn,
+  blendDots,
+  cameraInput,
+  catchDots,
+  dealReceiverKeys,
+  DEFAULT_CONTROLS,
+  DEFAULT_SCREEN,
+  dialSteer,
+  digitOfCode,
+  downAndDistance,
+  finishPlay as finishGamePlay,
+  fromWorld,
+  keyAction,
+  lateralOrder,
+  marksShown,
+  momentOf,
+  newGame,
+  nextOf,
+  nextPlay,
+  pickAt,
+  receiverTints,
+  rigConfig,
+  simTheirDrive,
+  slingRelease,
+  slingSpot,
+  snapToDot,
+  steerFromKeys,
+  theirCall,
+  throwFor,
+  type CatchDot,
+  type ControlsConfig,
+  type FieldSize,
+  type GameState,
+  type NextPlay,
+  type PlayRecord,
+  type ReceiverKeys,
+  type Sample,
+  type ScreenConfig,
+  type SoundConfig,
+  type Stage,
+} from '../../game';
+import type { TeamSpec } from '../../teams';
+import { drawLogo } from '../teams/draw';
+import { el } from '../ui';
+import { Sound } from './audio';
+import { playDiagram, routeLines } from './diagram';
+import { Hud } from './hud';
+import { STAND_IN_KIT, type PlayerKit } from './players';
+import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
+import { FieldPlay } from './world';
+import './game.css';
+
+export interface GameScreenConfig {
+  screen: ScreenConfig;
+  controls: ControlsConfig;
+  stage: StageConfig;
+  /** Receiver tints, left to right (RedZone: each receiver wears his own muted colour). */
+  tints: string[];
+  /** The AI's plays line up for this long before the snap, ms (real time). */
+  theirPresnapMs: number;
+  /** Hints show for your first this many plays. */
+  hintPlays: number;
+  /** The dial sits this far above the bottom of the screen, px. */
+  dialFromBottomPx: number;
+  /** Turn the crowd up for this long after a big play, ms. */
+  cheerMs: number;
+  /** RedZone's cues and the crowd bed (src/game/sound.ts). */
+  sound: SoundConfig;
+}
+
+export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
+  screen: DEFAULT_SCREEN,
+  controls: DEFAULT_CONTROLS,
+  stage: DEFAULT_STAGE,
+  tints: ['#ff8a5c', '#5cc8ff', '#c38bff', '#7be08a', '#ffd166'],
+  theirPresnapMs: 900,
+  hintPlays: 3,
+  dialFromBottomPx: 92,
+  cheerMs: 2600,
+  sound: DEFAULT_SOUND,
+};
+
+const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
+
+/** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
+export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig } = {}): () => void {
+  const C = opts.config ?? DEFAULT_GAME_SCREEN;
+  const K = C.controls;
+  const T = K.touch;
+  const F = C.screen.flow;
+  const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, {});
+  const sport = base.sport;
+  const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
+  const yardM = C.screen.yardM;
+  const sides: [TeamSpec, TeamSpec] = [home, away];
+
+  let stopped = false;
+  const hud = new Hud(() => quit());
+  const app = document.getElementById('app');
+  app?.replaceChildren(hud.root);
+  const venue = new Venue(hud.canvas, home, away, C.stage);
+  const sound = new Sound(C.sound);
+  // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
+  sound.unlock();
+  hud.setMute(sound.isMuted, () => {
+    sound.unlock();
+    hud.setMute(sound.toggleMute());
+  });
+  const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
+
+  let game: GameState = newGame(opts.seed ?? randomSeed(), base);
+  let stage: Stage = { kind: 'call' };
+  let np: NextPlay = nextPlay(game, base);
+  let playId = '';
+  let curr: PlayState = createPlay(np.config, np.setup);
+  let prev = curr;
+  let currV: RenderView = renderView(curr, np.config);
+  let prevV = currV;
+  let pending: PlayerInput[] = [];
+  let acc = 0;
+  let keys: ReceiverKeys = {};
+  let tints: Record<string, string> = {};
+  let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
+  let routes: { id: string; points: Vec[] }[] = [];
+  let snapMs: number | null = null;
+  let selectedId: string | null = null;
+  let whistledAt: number | null = null;
+  let theirSnapAt: number | null = null;
+  // The rig reads its settings each frame; the look-ahead is set per shot (src/game/config.ts `aheadM`) and eased by the rig.
+  const rigCfg = rigConfig(BROADCAST, C.screen.camera.rig) as { behind: Record<string, number> };
+  const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
+  let rigOffense: number | null = null;
+  let tab: 'run' | 'pass' = 'pass';
+  let yourPlays = 0;
+  let cheerUntil = 0;
+  // Input state.
+  const held = new Set<string>();
+  let aiming: { id: string; since: number; key: string | null } | null = null;
+  let sling: { id: number; start: Sample; samples: Sample[]; pull: Vec } | null = null;
+  let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
+  let steerTouch: number | null = null;
+  let thumb: { heading: Vec; knob: Vec } | null = null;
+  let mouseSteer: Vec | null = null;
+  let sentSteer: Vec = { x: 0, y: 0 };
+  let lateralTaps: { count: number; at: number } | null = null;
+  const touches = new Map<number, { x: number; y: number; at: number; moved: number }>();
+
+  const cfg = () => np.config;
+  const yours = () => stage.kind !== 'theirs';
+  const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
+  const viewport = () => ({ w: hud.phone.clientWidth, h: hud.phone.clientHeight });
+  const dialCentre = () => ({ x: viewport().w / 2, y: viewport().h - C.dialFromBottomPx });
+  const qbOf = () => curr.disks.find((d) => d.role === 'QB');
+  const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
+  const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
+  const canAim = () => yours() && curr.call.type === 'pass' && ((stage.kind === 'presnap' && selectedId === null) || canThrow());
+
+  // --- the HUD ------------------------------------------------------------------------------------------------------
+  function refreshScore(): void {
+    const off = game.series.drive.offense;
+    hud.score([
+      { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), you: true, ball: off === 0 && stage.kind !== 'final' },
+      { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), you: false, ball: off === 1 && stage.kind !== 'final' },
+    ]);
+    const d = game.series.drive;
+    const own = sides[d.offense].abbreviation;
+    const theirs = sides[d.offense === 0 ? 1 : 0].abbreviation;
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`);
+    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
+  }
+
+  function hint(text: string): void {
+    hud.setHint(yourPlays < C.hintPlays ? text : '');
+  }
+
+  function showPicker(): void {
+    const fresh = createPlay(cfg(), np.setup);
+    const cards = cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) }));
+    const d = game.series.drive;
+    hud.controls(
+      hud.picker(
+        `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, home.abbreviation, away.abbreviation)}`,
+        cards,
+        tab,
+        (t) => {
+          tab = t;
+          showPicker();
+        },
+        call,
+      ),
+    );
+    hud.setHint('');
+  }
+
+  function presnapControls(): void {
+    const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
+    const hike = el('button', { className: 'hike', text: 'Hike', onClick: () => snapNow() });
+    const change = el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
+    if (sel) {
+      const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
+      const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
+      hud.controls(hud.routeChips(`Route for ${key}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
+    } else hud.controls(el('div', { className: 'hike-row' }, [change, hike]));
+    hint(curr.call.type === 'run' ? 'Hike, then steer the back with the dial' : 'Pull back anywhere to throw · tap a receiver to change his route');
+  }
+
+  // --- the flow -----------------------------------------------------------------------------------------------------
+  function newSnap(): void {
+    np = nextPlay(game, base);
+    curr = prev = createPlay(cfg(), np.setup);
+    currV = prevV = renderView(curr, cfg());
+    pending = [];
+    acc = 0;
+    snapMs = null;
+    selectedId = null;
+    whistledAt = null;
+    routes = [];
+    dots = { prev: [], curr: [] };
+    snapThrow = null;
+    sling = null;
+    aiming = null;
+    lateralTaps = null;
+    sentSteer = { x: 0, y: 0 };
+    keys = dealReceiverKeys(curr, K);
+    tints = receiverTints(keys, K, C.tints);
+    field.setPlay(currV, np.offense);
+  }
+
+  function enter(s: Stage): void {
+    stage = s;
+    if (s.kind === 'call') {
+      newSnap();
+      showPicker();
+    } else if (s.kind === 'theirs' && s.step === 'presnap') {
+      newSnap();
+      playId = theirCall(game, base);
+      applyNow({ type: 'callPlay', playId });
+      theirSnapAt = performance.now() + C.theirPresnapMs;
+      const skip = el('button', { className: 'ghost skip', text: 'Skip drive ▸▸', onClick: skipDrive });
+      hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `${away.abbreviation} ball` }), skip]));
+      hud.setHint('');
+    } else if (s.kind === 'final') showFinal();
+    refreshScore();
+  }
+
+  function call(id: string): void {
+    if (stage.kind !== 'call') return;
+    playId = id;
+    applyNow({ type: 'callPlay', playId: id });
+    stage = advance(stage, { type: 'called' });
+    presnapControls();
+  }
+
+  function recall(): void {
+    if (stage.kind !== 'presnap') return;
+    stage = advance(stage, { type: 'recall' });
+    enter(stage);
+  }
+
+  /** Apply a pre-snap input now (lines and menu update at once) and queue it for the next tick. */
+  function applyNow(input: PlayerInput): void {
+    curr = applyPresnapInputs(curr, [input], cfg()).state;
+    currV = renderView(curr, cfg());
+    pending.push(input);
+    routes = routeLines(curr, cfg(), 3);
+  }
+
+  function select(id: string | null): void {
+    if (stage.kind !== 'presnap') return;
+    selectedId = id === selectedId ? null : id;
+    presnapControls();
+  }
+
+  function setRoute(id: string, routeId: string): void {
+    if (stage.kind !== 'presnap') return;
+    applyNow({ type: 'setRoute', diskId: id, routeId });
+    presnapControls();
+  }
+
+  function snapNow(): void {
+    if (curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    if (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap')) pending.push({ type: 'snap' });
+  }
+
+  function onSnapped(): void {
+    snapMs = curr.snapTimeMs ?? curr.timeMs;
+    selectedId = null;
+    stage = advance(stage, { type: 'snapped' });
+    if (yours()) {
+      hud.controls();
+      hint(curr.call.type === 'run' ? 'Steer with the dial · tap to pitch it' : 'Throw when a dot lights up');
+    }
+  }
+
+  function onWhistle(now: number): void {
+    const r = finishPlay(curr);
+    whistledAt = now;
+    stage = advance(stage, { type: 'whistle' });
+    const big = r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception';
+    if (big) {
+      venue.stadium.cheer(1);
+      cheerUntil = now + C.cheerMs;
+    }
+    const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome);
+    const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown';
+    const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
+    hud.showBanner(`${who}${r.headline}`, r.detail, good ? 'good' : bad ? 'bad' : 'plain', r.offense === 0 ? F.resultHoldMs : F.theirRestMs + 600);
+    if (r.offense === 0) {
+      yourPlays++;
+      hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
+    }
+    hud.setHint('');
+    refreshScore();
+  }
+
+  /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
+  function finishPlay(state: PlayState): PlayRecord {
+    const res = finishGamePlay(game, state, playId, cfg(), F);
+    game = res.game;
+    return res.record;
+  }
+
+  function goOn(): void {
+    if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
+    hud.hideBanner();
+    stage = advance(stage, { type: 'continue', next: nextOf(game) });
+    if (cheerUntil === 0) venue.stadium.cheer(0);
+    enter(stage);
+  }
+
+  function skipDrive(): void {
+    if (stage.kind !== 'theirs') return;
+    const r = simTheirDrive(game, base, F);
+    game = r.game;
+    const last = r.records[r.records.length - 1];
+    const yards = r.records.reduce((n, p) => n + p.yards, 0);
+    hud.showBanner(`${away.abbreviation} drive: ${last?.headline ?? 'over'}`, `${r.records.length} plays, ${Math.round(yards)} yards`, last?.outcome === 'touchdown' ? 'bad' : 'plain', F.resultHoldMs);
+    stage = advance(stage, { type: 'skipped', next: nextOf(game) });
+    enter(stage);
+  }
+
+  function showFinal(): void {
+    const [a, b] = game.series.score;
+    const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'A tie';
+    hud.hideBanner();
+    hud.controls(
+      el('div', { className: 'final' }, [
+        el('div', { className: 'final-head', text: 'Final' }),
+        el('div', { className: 'final-score', text: `${home.abbreviation} ${a} – ${b} ${away.abbreviation}` }),
+        el('div', { className: 'final-line', text: line }),
+        el('div', { className: 'final-actions' }, [
+          el('button', {
+            text: 'Play again',
+            onClick: () => {
+              game = newGame(randomSeed(), base);
+              yourPlays = C.hintPlays;
+              enter({ kind: 'call' });
+            },
+          }),
+          el('button', { className: 'ghost', text: 'Menu', onClick: () => quit() }),
+        ]),
+      ]),
+    );
+  }
+
+  // --- the clock ----------------------------------------------------------------------------------------------------
+  function tick(now: number): void {
+    const wasPre = curr.phase === 'presnap';
+    if (mouseSteer) sendSteer();
+    prev = curr;
+    prevV = currV;
+    curr = step(curr, pending, cfg());
+    pending = [];
+    if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() }, C.sound));
+    if (wasPre && curr.phase !== 'presnap') onSnapped();
+    if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
+    const next = yours() ? catchDots(curr, cfg(), K.dots) : [];
+    dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
+    if (snapThrow && curr.phase === 'live') {
+      const qb = qbOf();
+      if (qb) {
+        const t = throwFor(snapThrow.spot, qb.pos, snapThrow.style, dots.curr, snapRule());
+        pending.push(t);
+      }
+      snapThrow = null;
+    }
+    currV = renderView(curr, cfg());
+    if (curr.phase === 'resolved' && whistledAt === null) onWhistle(now);
+  }
+
+  function update(now: number): void {
+    if (lateralTaps && now - lateralTaps.at > T.multiTapMs) {
+      const order = lateralOrder(curr, cfg());
+      const id = order[Math.min(lateralTaps.count, order.length) - 1];
+      if (id && curr.yac) pending.push({ type: 'lateral', receiverId: id });
+      lateralTaps = null;
+    }
+    if (stage.kind === 'theirs' && stage.step === 'presnap' && theirSnapAt !== null && now >= theirSnapAt) {
+      theirSnapAt = null;
+      snapNow();
+    }
+    if (whistledAt !== null && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
+      const hold = stage.kind === 'result' ? F.resultHoldMs : F.theirRestMs;
+      if (now - whistledAt >= hold) goOn();
+    }
+    if (cheerUntil && now > cheerUntil) {
+      cheerUntil = 0;
+      venue.stadium.cheer(0);
+    }
+  }
+
+  const running = () => stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || stage.kind === 'theirs';
+  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1);
+
+  function draw(dtS: number, alpha: number): void {
+    const { w, h } = viewport();
+    venue.resize(w, h);
+    const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
+    const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
+    const aim = aimTarget();
+    field.frame(prevV, currV, alpha, dtS, {
+      routes: shown.routes ? routeView : [],
+      snapMs,
+      dots: blendDots(dots.prev, dots.curr, alpha),
+      snappedId: aim?.dot?.receiverId ?? null,
+      aim: aim?.spot ?? null,
+      landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
+      tints,
+      selectedId,
+      carrierId: shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
+      showTints: shown.tints,
+      camera: venue.camera.position,
+    });
+    // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
+    if (rigOffense !== np.offense) {
+      rig.snap();
+      rigOffense = np.offense;
+    }
+    const shotIn = cameraInput({ view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs }, C.screen.camera, w / Math.max(1, h));
+    rigCfg.behind['ahead'] = shotIn.ahead;
+    const shot = rig.update(shotIn, dtS);
+    venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
+    venue.camera.fov = shot.fov;
+    venue.camera.updateProjectionMatrix();
+    venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    venue.render(dtS);
+    // The dial while you carry the ball; the pull while you aim.
+    const carrying = yours() && momentOf(curr) === 'carry';
+    hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
+    if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
+  }
+
+  let last = performance.now();
+  let raf = 0;
+  function frame(now: number): void {
+    if (stopped) return;
+    const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    update(now);
+    const tickMs = cfg().sim.tickMs;
+    if (running()) {
+      acc += dtS * 1000 * speed();
+      let n = 0;
+      while (acc >= tickMs && n < 8) {
+        tick(now);
+        acc -= tickMs;
+        n++;
+      }
+      if (n === 8) acc = 0;
+    }
+    draw(dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    raf = requestAnimationFrame(frame);
+  }
+
+  // --- input --------------------------------------------------------------------------------------------------------
+  const snapRule = () => ({ radiusYds: T.snap.radiusYds * cfg().assist.snap, perYd: T.snap.perYd * cfg().assist.snap });
+  const local = (e: PointerEvent): Vec => {
+    const r = hud.phone.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  function aimTarget(): { spot: Vec; dot: CatchDot | null } | null {
+    const qb = qbOf();
+    const spot = sling && qb && canAim() ? slingSpot(qb.pos, sling.pull, T) : null;
+    if (!spot || !qb) return null;
+    return { spot, dot: spot.y >= qb.pos.y ? snapToDot(spot, qb.pos, dots.curr, snapRule()) : null };
+  }
+  const steerVector = (): Vec => {
+    if (thumb) return thumb.heading;
+    if (mouseSteer && curr.yac) {
+      const c = curr.disks.find((d) => d.id === curr.yac?.carrierId);
+      if (c) return { x: mouseSteer.x - c.pos.x, y: mouseSteer.y - c.pos.y };
+    }
+    return steerFromKeys(held, K);
+  };
+  function sendSteer(): void {
+    const v = steerVector();
+    if (v.x === sentSteer.x && v.y === sentSteer.y) return;
+    sentSteer = v;
+    pending.push({ type: 'steer', x: v.x, y: v.y });
+  }
+  /** A point on the field under the pointer (the offense's frame, yards). */
+  const ray = new THREE.Raycaster();
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function fieldAt(p: Vec): Vec | null {
+    const { w, h } = viewport();
+    ray.setFromCamera(new THREE.Vector2((p.x / w) * 2 - 1, -(p.y / h) * 2 + 1), venue.camera);
+    const hit = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(ground, hit)) return null;
+    return fromWorld(hit, np.offense, size, yardM);
+  }
+  function receiverAt(p: Vec): string | null {
+    const { w, h } = viewport();
+    const ids = curr.disks.filter(isReceiver).map((d) => d.id);
+    return pickAt(p, field.screenOf(venue.camera, currV, ids, w, h), T.pickRadiusPx);
+  }
+  function release(now: number): void {
+    if (!aiming) return;
+    const style: ThrowStyle = now - aiming.since >= K.bulletHoldMs ? 'bullet' : 'touch';
+    if (canThrow()) pending.push({ type: 'throw', receiverId: aiming.id, style });
+    aiming = null;
+  }
+
+  const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button, a') !== null;
+  function down(e: PointerEvent): void {
+    sound.unlock();
+    if (onControl(e)) return;
+    const p = local(e);
+    const now = performance.now();
+    touches.set(e.pointerId, { ...p, at: now, moved: 0 });
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
+    if (!yours()) return;
+    if (stage.kind === 'presnap') {
+      const hit = receiverAt(p);
+      if (hit) return select(hit);
+      if (selectedId) return select(null);
+    }
+    if (curr.yac && yours()) {
+      const c = dialCentre();
+      if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
+        steerTouch = e.pointerId;
+        thumb = dialSteer(p, c, T);
+        sendSteer();
+      } else if (e.pointerType === 'mouse') {
+        mouseSteer = fieldAt(p);
+      }
+      return;
+    }
+    if (e.pointerType === 'mouse' && canThrow()) {
+      // A receiver, or his catch dot: hold for a bullet (RedZone's mouse); anywhere else starts a pull.
+      const hit = receiverAt(p);
+      const q = fieldAt(p);
+      const qb = qbOf();
+      const dot = !hit && q && qb ? snapToDot(q, qb.pos, dots.curr, snapRule()) : null;
+      const id = hit ?? dot?.receiverId;
+      if (id) {
+        aiming = { id, since: now, key: null };
+        return;
+      }
+    }
+    if (canAim() && sling === null) sling = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }], pull: { x: 0, y: 0 } };
+  }
+  function move(e: PointerEvent): void {
+    const t = touches.get(e.pointerId);
+    const p = local(e);
+    if (t) t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
+    const now = performance.now();
+    if (sling && e.pointerId === sling.id) {
+      sling.samples.push({ ...p, at: now });
+      while (sling.samples.length > 2 && now - (sling.samples[0]?.at ?? now) > T.sling.releaseWindowMs * 2) sling.samples.shift();
+      sling.pull = { x: p.x - sling.start.x, y: p.y - sling.start.y };
+    }
+    if (e.pointerId === steerTouch) {
+      thumb = dialSteer(p, dialCentre(), T);
+      sendSteer();
+    } else if (mouseSteer && e.pointerType === 'mouse') mouseSteer = fieldAt(p);
+  }
+  function up(e: PointerEvent): void {
+    const t = touches.get(e.pointerId);
+    touches.delete(e.pointerId);
+    const now = performance.now();
+    const p = local(e);
+    if (e.pointerId === steerTouch) {
+      steerTouch = null;
+      thumb = null;
+      sendSteer();
+      return;
+    }
+    if (mouseSteer && e.pointerType === 'mouse') {
+      mouseSteer = null;
+      sendSteer();
+      return;
+    }
+    if (aiming && aiming.key === null) return release(now);
+    if (curr.yac && yours() && t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) {
+      lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
+      return;
+    }
+    if (!sling || e.pointerId !== sling.id) return;
+    sling.samples.push({ ...p, at: now });
+    const { style, aimFrom } = slingRelease(sling.samples, now, T);
+    const from = aimFrom ?? { ...p, at: now };
+    sling.pull = { x: from.x - sling.start.x, y: from.y - sling.start.y };
+    const target = aimTarget();
+    sling = null;
+    if (!target) return;
+    if (curr.phase === 'presnap') {
+      snapThrow = { spot: target.spot, style };
+      snapNow();
+      return;
+    }
+    const qb = qbOf();
+    if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
+  }
+
+  function keydown(e: KeyboardEvent): void {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    sound.unlock();
+    const key = e.key.toLowerCase();
+    const digit = digitOfCode(e.code);
+    if (stage.kind === 'call') {
+      const list = cfg().plays.entries.filter((p) => p.type === tab);
+      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.id);
+      else if (key === 'tab') {
+        e.preventDefault();
+        tab = tab === 'run' ? 'pass' : 'run';
+        showPicker();
+      } else if (key === 'r' || key === 'p') {
+        tab = key === 'r' ? 'run' : 'pass';
+        showPicker();
+      }
+      return;
+    }
+    if (stage.kind === 'final') return;
+    if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key))) {
+      e.preventDefault();
+      return goOn();
+    }
+    if (!yours()) {
+      if (key === 's' && stage.kind === 'theirs') skipDrive();
+      return;
+    }
+    const moment = momentOf(curr);
+    const a = keyAction(key, e.shiftKey, digit, moment, keys, K, curr.yac?.carrierId ?? null);
+    if (!a) return;
+    e.preventDefault();
+    if (e.repeat && a.kind !== 'steer') return;
+    switch (a.kind) {
+      case 'pick':
+        return select(a.receiverId);
+      case 'route': {
+        const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
+        const choice = sel ? cfg().routes.entries.filter((r) => canRun(sel, r.id))[a.index] : undefined;
+        if (sel && choice) setRoute(sel.id, choice.id);
+        return;
+      }
+      case 'hike':
+        return snapNow();
+      case 'back':
+        return selectedId ? select(null) : recall();
+      case 'aim':
+        if (canThrow()) aiming = { id: a.receiverId, since: performance.now(), key };
+        return;
+      case 'throwAway':
+        if (canThrow()) pending.push({ type: 'throwAway' });
+        return;
+      case 'lateral':
+        pending.push({ type: 'lateral', receiverId: a.receiverId });
+        return;
+      case 'steer':
+        held.add(key);
+        return sendSteer();
+      case 'next':
+        return goOn();
+    }
+  }
+  function keyup(e: KeyboardEvent): void {
+    const key = e.key.toLowerCase();
+    if (aiming?.key === key) release(performance.now());
+    if (K.steer[key]) {
+      held.delete(key);
+      sendSteer();
+    }
+  }
+  function blur(): void {
+    held.clear();
+    aiming = null;
+    sling = null;
+    steerTouch = null;
+    thumb = null;
+    mouseSteer = null;
+    touches.clear();
+    sendSteer();
+  }
+
+  hud.pad.addEventListener('pointerdown', down);
+  hud.pad.addEventListener('pointermove', move);
+  hud.pad.addEventListener('pointerup', up);
+  hud.pad.addEventListener('pointercancel', up);
+  window.addEventListener('keydown', keydown);
+  window.addEventListener('keyup', keyup);
+  window.addEventListener('blur', blur);
+
+  function quit(): void {
+    stop();
+    onExit();
+  }
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', keydown);
+    window.removeEventListener('keyup', keyup);
+    window.removeEventListener('blur', blur);
+    field.dispose();
+    venue.dispose();
+    sound.dispose();
+  }
+
+  // A debugging and play-testing handle (read-only use): the stage and the play.
+  (window as unknown as { __game?: unknown }).__game = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys };
+
+  enter(stage);
+  raf = requestAnimationFrame(frame);
+  return stop;
+}
+

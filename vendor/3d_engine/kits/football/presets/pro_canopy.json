@@ -1,0 +1,62 @@
+{
+  "kind": "stadium",
+  "version": 1,
+  "seed": 1,
+  "id": "pro_canopy",
+  "name": "Pro bowl with a canopy (night)",
+  "field": "pro_turf",
+  "bowl": {
+    "shape": "bowl",
+    "tiers": 2,
+    "rows": 28,
+    "row_depth": 0.85,
+    "rake": 25,
+    "rake_step": 6,
+    "setback": 4,
+    "corner": 24,
+    "tier_gap": -6,
+    "suite_height": 6,
+    "seat_width": 0.5,
+    "color": "#7d8086",
+    "seats": "#3a3f47",
+    "ribbon": "#0b2a4a"
+  },
+  "crowd": {
+    "fill": 0.97,
+    "home": 0.85,
+    "home_color": "#0b2a4a",
+    "away_color": "#c8a22c",
+    "colors": 0.7,
+    "motion": 0.6
+  },
+  "lights": {
+    "kind": "ring",
+    "towers": 8,
+    "height": 50
+  },
+  "roof": {
+    "on": true,
+    "depth": 30,
+    "color": "#e3e5e8"
+  },
+  "board": {
+    "ends": "both",
+    "width": 48,
+    "height": 14
+  },
+  "benches": {
+    "on": true,
+    "length": 30
+  },
+  "goals": {
+    "kind": "posts",
+    "width": 5.64,
+    "crossbar": 3.05,
+    "upright": 10.67,
+    "depth": 1.83,
+    "color": "#f2d43a"
+  },
+  "light": {
+    "time": "night"
+  }
+}

@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig } from '../../engine/src';
+import { calledState, playDiagram, routeLines, runLine } from '../../src/client/game/diagram';
+import { walk } from '../../src/client/teams/svg';
+
+const cfg = resolveConfig(DEFAULT_GAME_CONFIG);
+const fresh = createPlay(cfg, { seed: 1, down: 1, distance: 10, yardsToGoal: 70 });
+
+describe('play cards', () => {
+  it('every play in the book draws: routes for passes, the back\'s path for runs', () => {
+    for (const p of cfg.plays.entries) {
+      const svg = playDiagram(fresh, p.id, cfg);
+      const paths = walk(svg).filter((n) => n.tag === 'path');
+      expect(paths.length).toBeGreaterThan(0);
+      expect(walk(svg).filter((n) => n.tag === 'circle' || n.tag === 'rect').length).toBe(11);
+      // No style attributes (the CSP forbids them).
+      expect(walk(svg).every((n) => !('style' in n.attrs))).toBe(true);
+    }
+  });
+
+  it('routes start where the receiver stands and go downfield; a run goes through its hole', () => {
+    const s = calledState(fresh, 'fourVerticals', cfg);
+    const lines = routeLines(s, cfg, 3);
+    expect(lines.length).toBeGreaterThanOrEqual(4);
+    for (const l of lines) expect(l.points[0]).toEqual(s.disks.find((d) => d.id === l.id)!.pos);
+    expect(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y)))).toBeGreaterThan(s.losY + 20);
+    const run = runLine(calledState(fresh, 'power', cfg), cfg);
+    expect(run.length).toBeGreaterThan(2);
+    expect(run[run.length - 1]!.y).toBeGreaterThan(s.losY);
+    expect(runLine(s, cfg)).toEqual([]);
+  });
+});

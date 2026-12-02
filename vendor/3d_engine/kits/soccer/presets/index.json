@@ -1,0 +1,9 @@
+{
+  "$comment": "The soccer kit's presets, per spec kind, in menu order.",
+  "field": [
+    "pitch"
+  ],
+  "stadium": [
+    "arena"
+  ]
+}

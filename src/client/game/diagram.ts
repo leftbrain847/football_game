@@ -1,0 +1,105 @@
+/**
+ * The play picker's cards: each play drawn as a coach's diagram from the real formation it lines up in (the engine's
+ * own expansion of the call), so the card shows what the snap will do. Pure: an SVG tree (teams/svg.ts), no DOM.
+ */
+import {
+  applyPresnapInputs,
+  findPath,
+  isReceiver,
+  pathFor,
+  type PlayState,
+  type ResolvedConfig,
+  type Vec,
+} from '../../../engine/src';
+import { h, type SvgNode } from '../teams/svg';
+
+export interface DiagramConfig {
+  /** Yards shown either side of the ball, behind the line and past it. */
+  halfWidthYds: number;
+  behindYds: number;
+  pastYds: number;
+  /** Continuing routes are drawn this far past their last waypoint, in yards. */
+  tailYds: number;
+  colors: { ink: string; route: string; run: string; offense: string; line: string };
+}
+
+export const DEFAULT_DIAGRAM: DiagramConfig = {
+  halfWidthYds: 24,
+  behindYds: 8,
+  pastYds: 24,
+  tailYds: 4,
+  colors: { ink: 'currentColor', route: '#ffd21f', run: '#7fd3ff', offense: 'currentColor', line: '#8a96a8' },
+};
+
+/** Each receiver's route as it would run from where he stands (with a tail on routes that keep going). */
+export function routeLines(state: PlayState, config: ResolvedConfig, tailYds: number): { id: string; points: Vec[] }[] {
+  return state.disks.filter(isReceiver).flatMap((d) => {
+    const def = findPath(config.routes.entries, d.routeId);
+    if (!def) return [];
+    const path = pathFor(d, def, 'route', 'live', { losY: state.losY, timeMs: 0, spotX: state.spotX }, config);
+    const pts: Vec[] = [d.pos, ...path.waypoints.map((w) => ({ x: w.x, y: w.y }))];
+    const a = pts[pts.length - 2];
+    const b = pts[pts.length - 1];
+    if (def.end === 'continue' && a && b) {
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      pts.push({ x: b.x + ((b.x - a.x) / len) * tailYds, y: b.y + ((b.y - a.y) / len) * tailYds });
+    }
+    return [{ id: d.id, points: pts }];
+  });
+}
+
+/** A run's path for the ball carrier: from the back through the mesh to the hole and on, mirrored to its side. */
+export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
+  if (state.call.type !== 'run') return [];
+  const call = state.call;
+  const def = config.run.plays.find((p) => p.id === call.runId);
+  const back = state.disks.find((d) => d.role === 'RB');
+  if (!def || !back) return [];
+  const at = (p: { x: number; y: number }) => ({ x: state.spotX + p.x * call.dir, y: state.losY + p.y });
+  const hole = at(def.hole);
+  return [back.pos, ...def.backPath.map(at), hole, { x: hole.x, y: hole.y + 5 }];
+}
+
+/** The state a call lines up in (the engine's expansion of the play). */
+export const calledState = (fresh: PlayState, playId: string, config: ResolvedConfig): PlayState => applyPresnapInputs(fresh, [{ type: 'callPlay', playId }], config).state;
+
+/** The diagram for one play, in a 0-100 × 0-70 box (screen y down: downfield is up). */
+export function playDiagram(fresh: PlayState, playId: string, config: ResolvedConfig, c: DiagramConfig = DEFAULT_DIAGRAM): SvgNode {
+  const s = calledState(fresh, playId, config);
+  const W = 100;
+  const H = 70;
+  const sx = W / (2 * c.halfWidthYds);
+  const sy = H / (c.behindYds + c.pastYds);
+  const P = (p: Vec) => ({ x: (p.x - s.spotX) * sx + W / 2, y: (s.losY + c.pastYds - p.y) * sy });
+  const path = (pts: Vec[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${P(p).x.toFixed(1)},${P(p).y.toFixed(1)}`).join(' ');
+  const los = P({ x: 0, y: s.losY }).y;
+  const arrow = (pts: Vec[], color: string) => {
+    const b = pts[pts.length - 1];
+    const a = pts[pts.length - 2];
+    if (!a || !b) return null;
+    const pb = P(b);
+    const pa = P(a);
+    const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+    const L = 3.2;
+    const tip = (da: number) => `${(pb.x - L * Math.cos(ang + da)).toFixed(1)},${(pb.y - L * Math.sin(ang + da)).toFixed(1)}`;
+    return h('path', { d: `M${tip(0.5)} L${pb.x.toFixed(1)},${pb.y.toFixed(1)} L${tip(-0.5)}`, fill: 'none', stroke: color, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  };
+  const lines: (SvgNode | null)[] = [];
+  if (s.call.type === 'run') {
+    const run = runLine(s, config);
+    lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), arrow(run, c.colors.run));
+  } else {
+    for (const r of routeLines(s, config, c.tailYds)) lines.push(h('path', { d: path(r.points), fill: 'none', stroke: c.colors.route, 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), arrow(r.points, c.colors.route));
+  }
+  const players = s.disks
+    .filter((d) => d.side === 'offense')
+    .map((d) => {
+      const p = P(d.pos);
+      return d.role === 'OL' ? h('rect', { x: (p.x - 1.6).toFixed(1), y: (p.y - 1.6).toFixed(1), width: 3.2, height: 3.2, fill: 'none', stroke: c.colors.offense, 'stroke-width': 0.9 }) : h('circle', { cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: 1.8, fill: 'none', stroke: c.colors.offense, 'stroke-width': 0.9 });
+    });
+  return h('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true', class: 'play-diagram' }, [
+    h('line', { x1: 0, y1: los.toFixed(1), x2: W, y2: los.toFixed(1), stroke: c.colors.line, 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }),
+    ...lines,
+    ...players,
+  ]);
+}
