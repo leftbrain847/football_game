@@ -13,7 +13,7 @@
 import type { Ratings, RatingKey } from '../../../engine/src';
 import type { PersonalityKey } from '../config';
 import { POSITIONS, type Position } from '../positions';
-import { DEFAULT_FIT_CONFIG, effectiveRatings, weightedAt } from '../fit';
+import { DEFAULT_FIT_CONFIG, effectiveRatings, weightedAt, type PositionReps } from '../fit';
 import { baselineRatings } from '../ratings';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../types';
 
@@ -28,8 +28,8 @@ export interface Known {
 }
 
 export type KnowledgeProvider = (p: Player) => Known | null;
-/** Fit 0–100 of a player at a position, from the ratings the user knows. */
-export type FitProvider = (p: Player, pos: Position, known: Ratings) => number;
+/** Fit 0–100 of a player at a position, from the ratings the user knows, with snaps played there (familiarity). */
+export type FitProvider = (p: Player, pos: Position, known: Ratings, reps?: PositionReps) => number;
 
 export interface StatColumn {
   id: string;
@@ -65,15 +65,18 @@ export interface ExploreSource {
  * The fit model's overall at `pos` from the ratings he's known to have (body and familiarity included, no reps).
  * The same number as `fitAt(...).overall`, without building the explanation (a whole league × every position).
  */
-export const modelFit: FitProvider = (p, pos, known) => {
+export const modelFit: FitProvider = (p, pos, known, reps) => {
   // overallAt(pos, r) with the average starter's weighted score computed once per position instead of every call
   // (a test checks it equals fitAt(...).overall across a whole league).
-  const o = DEFAULT_FIT_CONFIG.overall, r = effectiveRatings({ ...p, ratings: known }, pos).ratings;
+  const o = DEFAULT_FIT_CONFIG.overall, r = effectiveRatings({ ...p, ratings: known }, pos, reps ? { reps } : {}).ratings;
   let base = BASE_WEIGHTED.get(pos);
   if (base === undefined) BASE_WEIGHTED.set(pos, (base = weightedAt(pos, baselineRatings(pos))));
   return Math.round(Math.min(o.max, Math.max(0, o.average + (weightedAt(pos, r) - base) * o.spread)));
 };
 const BASE_WEIGHTED = new Map<Position, number>();
+
+/** Reps that make a position fully learned (familiarity 1): "once he learns it". */
+export const learnedReps = (pos: Position): PositionReps => ({ [pos]: DEFAULT_FIT_CONFIG.familiarity.repsToLearn });
 
 /** Every franchise position, for fit columns. */
 export const FIT_POSITIONS: readonly Position[] = POSITIONS;

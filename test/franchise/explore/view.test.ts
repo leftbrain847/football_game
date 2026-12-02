@@ -79,10 +79,10 @@ describe('presets on a generated league', () => {
     for (const r of fast.rows) expect(['WR', 'CB', 'RB', 'S']).not.toContain(table.text.get('pos')![r]);
   });
 
-  it('position switch candidates gain by moving, biggest gain first', () => {
+  it('position switch candidates gain by moving once they learn it, biggest gain first', () => {
     const r = runView(table, PRESETS.find((p) => p.id === 'switch')!.view);
-    const gain = Array.from(r.rows, (i) => table.num.get('fitGain')![i]!);
-    expect(gain.every((g) => g >= 3)).toBe(true);
+    const gain = Array.from(r.rows, (i) => table.num.get('learnGain')![i]!);
+    expect(gain.every((g) => g >= 1)).toBe(true);
     expect([...gain].sort((a, b) => b - a)).toEqual(gain);
   });
 
