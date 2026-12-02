@@ -1,0 +1,176 @@
+/**
+ * The game's sound on WebAudio, ported from RedZone (games/disk-football/client/src/audio/sound.ts): tones, filtered
+ * noise and a pentatonic melody, plus a crowd bed (looped noise, low-passed, with a slow murmur) that swells on big
+ * plays. Generated in code; nothing is fetched. Silent until a gesture unlocks audio; the mute choice is remembered.
+ */
+import { noteHz, swellEnvelope, type Cue, type NoiseSpec, type SoundConfig, type ToneSpec } from '../../game/sound';
+
+const MUTE_KEY = 'football-game.muted';
+/** Attack of every envelope, in s (avoids clicks). */
+const ATTACK_S = 0.006;
+/** Envelopes decay to this (exponential ramps can't reach 0). */
+const FLOOR = 0.0001;
+
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private crowd: GainNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+  private muted: boolean;
+
+  constructor(private readonly cfg: SoundConfig) {
+    this.muted = read(MUTE_KEY) === '1';
+  }
+
+  /** Call from a user gesture: browsers only start audio after one. */
+  unlock(): void {
+    if (!this.cfg.enabled) return;
+    if (!this.ctx) {
+      const Ctor = (window as { AudioContext?: typeof AudioContext }).AudioContext;
+      if (!Ctor) return;
+      this.ctx = new Ctor();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : this.cfg.volume;
+      this.master.connect(this.ctx.destination);
+      this.startCrowd(this.ctx, this.master);
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  toggleMute(): boolean {
+    this.muted = !this.muted;
+    write(MUTE_KEY, this.muted ? '1' : '0');
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.cfg.volume;
+    return this.muted;
+  }
+
+  dispose(): void {
+    void this.ctx?.close();
+    this.ctx = null;
+    this.master = null;
+    this.crowd = null;
+  }
+
+  play(cues: readonly Cue[]): void {
+    for (const c of cues) {
+      if (c.kind === 'tone') this.tone(c.spec, c.gain, c.delayMs);
+      else if (c.kind === 'noise') this.noise(c.spec, c.ms, c.gain);
+      else if (c.kind === 'note') this.tone({ hz: noteHz(c.step, this.cfg), toHz: null, ...this.cfg.note }, c.gain, c.delayMs);
+      else this.swell(c.level);
+    }
+  }
+
+  private live(): AudioContext | null {
+    return this.ctx && this.master && !this.muted && this.ctx.state === 'running' ? this.ctx : null;
+  }
+
+  private noise(n: NoiseSpec, ms: number, gain: number): void {
+    const ctx = this.live();
+    if (!ctx || !this.master || ms <= 0) return;
+    this.noiseBuf ??= whiteNoise(ctx);
+    const at = ctx.currentTime;
+    const end = at + ms / 1000;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = n.q;
+    filter.frequency.setValueAtTime(n.fromHz, at);
+    filter.frequency.exponentialRampToValueAtTime(n.toHz, end);
+    const env = ctx.createGain();
+    // Swell in and out: the ball arriving, not a burst.
+    env.gain.setValueAtTime(FLOOR, at);
+    env.gain.exponentialRampToValueAtTime(Math.max(FLOOR, n.gain * gain), at + (end - at) * 0.6);
+    env.gain.exponentialRampToValueAtTime(FLOOR, end);
+    src.connect(filter).connect(env).connect(this.master);
+    src.start(at);
+    src.stop(end + 0.02);
+  }
+
+  private tone(t: ToneSpec, gain: number, delayMs: number): void {
+    const ctx = this.live();
+    if (!ctx || !this.master) return;
+    const at = ctx.currentTime + delayMs / 1000;
+    const end = at + t.ms / 1000;
+    const osc = ctx.createOscillator();
+    osc.type = t.wave;
+    osc.frequency.setValueAtTime(t.hz, at);
+    if (t.toHz !== null) osc.frequency.exponentialRampToValueAtTime(t.toHz, end);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(FLOOR, at);
+    env.gain.exponentialRampToValueAtTime(Math.max(FLOOR, t.gain * gain), at + ATTACK_S);
+    env.gain.exponentialRampToValueAtTime(FLOOR, end);
+    osc.connect(env).connect(this.master);
+    osc.start(at);
+    osc.stop(end + 0.02);
+  }
+
+  /** The bed: looped noise, low-passed, its level breathing slowly. */
+  private startCrowd(ctx: AudioContext, out: GainNode): void {
+    const c = this.cfg.crowd;
+    this.noiseBuf ??= whiteNoise(ctx);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = c.lowpassHz;
+    const murmur = ctx.createGain();
+    murmur.gain.value = 1;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = c.murmurHz;
+    const depth = ctx.createGain();
+    depth.gain.value = c.murmurDepth;
+    lfo.connect(depth).connect(murmur.gain);
+    this.crowd = ctx.createGain();
+    this.crowd.gain.value = c.bed;
+    src.connect(lp).connect(murmur).connect(this.crowd).connect(out);
+    src.start();
+    lfo.start();
+  }
+
+  private swell(level: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.crowd) return;
+    const now = ctx.currentTime;
+    const g = this.crowd.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    for (const p of swellEnvelope(level, this.cfg.crowd).slice(1)) g.linearRampToValueAtTime(p.gain, now + p.atMs / 1000);
+  }
+}
+
+function whiteNoise(ctx: AudioContext): AudioBuffer {
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  // Deterministic noise: any seeded sequence sounds the same as random here.
+  let x = 0x9e3779b9;
+  for (let i = 0; i < data.length; i++) {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    data[i] = ((x >>> 0) / 0xffffffff) * 2 - 1;
+  }
+  return buf;
+}
+
+function read(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Storage unavailable: the choice lasts this session.
+  }
+}

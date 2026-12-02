@@ -7,3 +7,4 @@ export * from './session';
 export * from './flow';
 export * from './pose';
 export * from './marks';
+export * from './sound';

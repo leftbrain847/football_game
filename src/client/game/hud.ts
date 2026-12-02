@@ -40,6 +40,8 @@ export class Hud {
   private readonly bannerDetail: HTMLElement;
   private readonly hint: HTMLElement;
   readonly bottom: HTMLElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private onMute: () => void = () => {};
   private bannerTimer = 0;
 
   constructor(onQuit: () => void) {
@@ -49,7 +51,9 @@ export class Hud {
     this.situation = el('div', { className: 'situation' });
     const quit = el('button', { className: 'hud-quit', text: '‹', onClick: onQuit });
     quit.setAttribute('aria-label', 'Leave the game');
-    const top = el('div', { className: 'hud-top' }, [quit, el('div', { className: 'hud-bug' }, [this.bug, this.situation])]);
+    this.muteBtn = el('button', { className: 'hud-mute', text: '♪', onClick: () => this.onMute() });
+    this.muteBtn.setAttribute('aria-label', 'Sound');
+    const top = el('div', { className: 'hud-top' }, [quit, el('div', { className: 'hud-bug' }, [this.bug, this.situation]), this.muteBtn]);
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -69,6 +73,14 @@ export class Hud {
         return el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
       }),
     );
+  }
+
+  /** The sound button: shows muted or not; `onToggle` flips it. */
+  setMute(muted: boolean, onToggle?: () => void): void {
+    if (onToggle) this.onMute = onToggle;
+    this.muteBtn.className = muted ? 'hud-mute muted' : 'hud-mute';
+    this.muteBtn.setAttribute('aria-pressed', String(!muted));
+    this.muteBtn.title = muted ? 'Sound off' : 'Sound on';
   }
 
   setSituation(text: string): void {

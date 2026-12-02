@@ -24,6 +24,8 @@ import {
 } from '../../../engine/src';
 import {
   advance,
+  cuesFor,
+  DEFAULT_SOUND,
   ballOn,
   blendDots,
   cameraInput,
@@ -62,11 +64,13 @@ import {
   type ReceiverKeys,
   type Sample,
   type ScreenConfig,
+  type SoundConfig,
   type Stage,
 } from '../../game';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { el } from '../ui';
+import { Sound } from './audio';
 import { playDiagram, routeLines } from './diagram';
 import { Hud } from './hud';
 import { STAND_IN_KIT, type PlayerKit } from './players';
@@ -88,6 +92,8 @@ export interface GameScreenConfig {
   dialFromBottomPx: number;
   /** Turn the crowd up for this long after a big play, ms. */
   cheerMs: number;
+  /** RedZone's cues and the crowd bed (src/game/sound.ts). */
+  sound: SoundConfig;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -99,6 +105,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   hintPlays: 3,
   dialFromBottomPx: 92,
   cheerMs: 2600,
+  sound: DEFAULT_SOUND,
 };
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -120,6 +127,13 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   const app = document.getElementById('app');
   app?.replaceChildren(hud.root);
   const venue = new Venue(hud.canvas, home, away, C.stage);
+  const sound = new Sound(C.sound);
+  // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
+  sound.unlock();
+  hud.setMute(sound.isMuted, () => {
+    sound.unlock();
+    hud.setMute(sound.toggleMute());
+  });
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
@@ -385,6 +399,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     prevV = currV;
     curr = step(curr, pending, cfg());
     pending = [];
+    if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() }, C.sound));
     if (wasPre && curr.phase !== 'presnap') onSnapped();
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     const next = yours() ? catchDots(curr, cfg(), K.dots) : [];
@@ -535,6 +550,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button, a') !== null;
   function down(e: PointerEvent): void {
+    sound.unlock();
     if (onControl(e)) return;
     const p = local(e);
     const now = performance.now();
@@ -626,6 +642,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   function keydown(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    sound.unlock();
     const key = e.key.toLowerCase();
     const digit = digitOfCode(e.code);
     if (stage.kind === 'call') {
@@ -724,6 +741,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     window.removeEventListener('blur', blur);
     field.dispose();
     venue.dispose();
+    sound.dispose();
   }
 
   // A debugging and play-testing handle (read-only use): the stage and the play.
