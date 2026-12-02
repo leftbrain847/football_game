@@ -15,13 +15,18 @@ import { attackSign, toWorld, type FieldSize } from './frame';
 export const SHOT_KINDS = ['formation', 'routes', 'ball', 'carrier', 'dead'] as const;
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
-/** Which shot a moment calls for (the same rule playFraming applies; named for tests and the HUD). */
-export function shotKind(view: Pick<RenderView, 'phase' | 'playType' | 'ball' | 'players'>): ShotKind {
+/**
+ * Which shot a moment calls for (the same rule playFraming applies; named for tests and the HUD). On defense the call
+ * is hidden until it shows: the formation before the snap, wide on the whole play until the ball is handed off or
+ * thrown (a run doesn't zoom in on the QB at the snap), then the ball or the carrier.
+ */
+export function shotKind(view: Pick<RenderView, 'phase' | 'playType' | 'ball' | 'players'>, defense = false): ShotKind {
   if (view.phase === 'resolved') return 'dead';
+  if (defense && view.phase === 'presnap') return 'formation';
   if (view.ball.status === 'inFlight') return 'ball';
   const carrier = view.players.find((p) => p.id === view.ball.carrierId);
   const qbHasIt = !carrier || carrier.role === 'QB';
-  if (view.playType === 'pass' && qbHasIt) return 'routes';
+  if ((view.playType === 'pass' || defense) && qbHasIt) return 'routes';
   if (view.phase === 'presnap') return 'formation';
   return 'carrier';
 }
@@ -38,6 +43,8 @@ export interface FramingInput {
   size: FieldSize;
   yardM: number;
   tickMs: number;
+  /** You're on defense: the defender you play (kept in the wide shot), or `null` for none. Absent on offense. */
+  defense?: { you: Vec | null };
 }
 
 /** The play as 3d_engine's football framing rule reads it: world metres, x and z. */
@@ -47,7 +54,8 @@ export function framingPlay(i: FramingInput, cfg: CameraConfig): PlayForFraming 
     const q = toWorld(p, h, i.offense, i.size, i.yardM);
     return { x: q.x, y: q.y, z: q.z };
   };
-  const kind = shotKind(view);
+  const def = i.defense;
+  const kind = shotKind(view, !!def);
   const carrier = view.players.find((p) => p.id === view.ball.carrierId);
   const qb = view.players.find((p) => p.role === 'QB' && p.side === 'offense');
   const receivers = view.players.filter((p) => p.side === 'offense' && (p.role === 'WR' || p.role === 'TE' || p.role === 'RB'));
@@ -58,16 +66,24 @@ export function framingPlay(i: FramingInput, cfg: CameraConfig): PlayForFraming 
   let maxY = view.losY;
   for (const p of i.routePoints) maxY = Math.max(maxY, p.y);
   const pads = [w({ x: view.spotX, y: view.losY - cfg.padBehindYds }), w({ x: view.spotX, y: maxY + cfg.padPastYds })];
+  if (def) {
+    // Your defense: no route tree to read (that would give their call away); keep the line, your man and the deepest defender.
+    let deep = view.losY;
+    for (const p of view.players) if (p.side === 'defense') deep = Math.max(deep, p.pos.y);
+    pads.splice(0, 2, w({ x: view.spotX, y: view.losY - cfg.defense.padBehindYds }), w({ x: view.spotX, y: deep + cfg.defense.padPastYds }));
+    if (def.you) pads.push(w(def.you));
+  }
+  const wide = kind === 'routes';
   return {
     phase: kind === 'dead' ? 'dead' : kind === 'formation' ? 'presnap' : 'live',
-    kind: view.playType,
+    kind: wide ? 'pass' : view.playType,
     thrown: kind === 'ball' || (view.playType === 'pass' && kind === 'carrier'),
     caught: view.playType === 'pass' && (kind === 'carrier' || (kind === 'dead' && !!carrier)),
     ball: { ...ball, vx: before ? (ball.x - before.x) * perS : 0, vz: before ? (ball.z - before.z) * perS : 0 },
     carrier: carrier ? w(carrier.pos, 1) : null,
     qb: qb ? w(qb.pos, 1) : null,
     receivers: receivers.map((p) => w(p.pos, 1)),
-    route_ends: [...i.routePoints.map((p) => w(p)), ...pads],
+    route_ends: [...(def ? [] : i.routePoints.map((p) => w(p))), ...pads],
     target: i.ballTarget ? w(i.ballTarget) : null,
     players: view.players.map((p) => w(p.pos, 1)),
   };
@@ -111,17 +127,27 @@ export function cameraInput(
   aspect: number,
 ): { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: 1 | -1; aspect: number; ahead: number; behind: { back: number; height: number } | null } {
   const dir = attackSign(i.offense);
-  const ahead = cfg.aheadM[shotKind(i.view)];
+  const kind = shotKind(i.view, !!i.defense);
+  const ahead = i.defense ? cfg.defense.aheadM[kind] : cfg.aheadM[kind];
   const carry = isCarry(i.view);
   const focus = carry ? carryFocus(i, cfg) : null;
   if (carry && focus) {
-    // The carry shot: tight on him and where he's going (3d_engine's rule would frame him a little wider).
+    // The carry shot: tight on him and where he's going (3d_engine's rule would frame him a little wider). On defense too.
     const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
     const at = toWorld(carrier.pos, 1, i.offense, i.size, i.yardM);
     const f = toWorld(focus, 0, i.offense, i.size, i.yardM);
     return { focus: { x: f.x, z: f.z }, keep: [{ x: at.x, y: at.y, z: at.z }], zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
   }
-  const f = playFraming(framingPlay(i, cfg), { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
+  const play = framingPlay(i, cfg);
+  if (i.defense && kind === 'routes' && i.view.phase === 'live') {
+    // Live on defense, before the ball goes anywhere: between the passer and your man, closer than the whole field.
+    const you = i.defense.you ? toWorld(i.defense.you, 0, i.offense, i.size, i.yardM) : null;
+    const qb = play.qb ?? play.ball;
+    const keep = you ? [qb, { x: you.x, y: 1, z: you.z }] : [qb];
+    const mid = you ? { x: (qb.x + you.x) / 2, z: (qb.z + you.z) / 2 } : { x: qb.x, z: qb.z };
+    return { focus: mid, keep, zoom: cfg.defense.liveZoom, dir, aspect, ahead, behind: behindFor(false, cfg) };
+  }
+  const f = playFraming(play, { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
   return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
 }
 
