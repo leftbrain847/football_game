@@ -799,8 +799,8 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     sound.dispose();
   }
 
-  // A debugging and play-testing handle (read-only use): the stage and the play.
-  (window as unknown as { __game?: unknown }).__game = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys };
+  // A debugging and play-testing handle (read-only use): the stage, the play and the move cue.
+  (window as unknown as { __game?: unknown }).__game = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow() };
 
   enter(stage);
   raf = requestAnimationFrame(frame);
