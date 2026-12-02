@@ -25,6 +25,15 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Defense**: the box attacks the ball (linebackers after `run.lbReadMs`); everyone pursues on an angle (`sim/pursuit.ts`).
 - **Tackles** (`yac.tackle`): the chance per contact comes from tackling and strength against elusiveness and strength. Forward progress: the ball is spotted where he falls (strength against strength). Fumbles: `yac.fumbles.enabled`, off by default.
 
+## Carrier moves
+
+`{ type: 'move', move, dir }` while someone carries the ball (the back after the handoff, a receiver after the catch, a QB who kept it; `sim/moves.ts`, `config/moves.ts`): `juke` (`dir` −1 his left, +1 his right), `spin`, `stiffArm`, `hurdle`, `truck`, `burst`, `protect`, `slide`.
+
+- **Timing:** a move that works on a tackler is aimed at the nearest threat (`threatOf`: the free defender who reaches the carrier first). Each has a window of time-to-contact where it works fully, fading to nothing over `slackMs` either side.
+- **Success:** one seeded roll at the start: `base` + the carrier's rating weights − the tackler's (pursuit is `awareness`) + `headOn` × the angle + `perClosingYdsPerS` × closing speed, clamped, times timing and stamina. Beaten: the tackler is stunned for `beatMs` (the missed-tackle rule; a stiff-arm also shoves him). Held: tackles (and fumbles) on the carrier are likelier for a while.
+- **Costs:** a cooldown, stamina (comes back over time; a tired move does less), and momentum (`speedKeep`). Burst is a speed boost, protect cuts the fumble chance (fumbles stay behind `yac.fumbles.enabled`), slide gives himself up where he goes down.
+- Every move is a `move` event; the PlayLog records the inputs and events. Without move inputs nothing changes, so AI v AI play and the box score are untouched.
+
 ## Playbook, series, coordinators, renderer
 
 - **Playbook** (`config/plays.ts`, `sim/playbook.ts`): `{ type: 'callPlay', playId }` before the snap calls one of 5 passes (slants, four verticals, mesh, smash, play-action boot) or 5 runs. Routes are named by where receivers line up (`X`, `Z`, `Y`, `H`, `RB`), runs by strong or weak side. On play action the back carries out the fake, the QB boots away, and linebackers bite for `plays.biteMs`.

@@ -4,6 +4,7 @@ import type { Ratings } from '../config/ratings';
 import type { CoverageType } from '../config/defense';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
+import type { MoveKind } from '../config/moves';
 import type { Vec } from '../math/vec';
 import type { QbDecision } from '../policies/qbPolicy';
 
@@ -139,7 +140,38 @@ export type SimEvent =
   | { type: 'incomplete'; targetId: string | null; timeMs: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
-  | { type: 'ball_down'; timeMs: number; result: PlayResult };
+  | { type: 'ball_down'; timeMs: number; result: PlayResult }
+  /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
+  | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number };
+
+/** How a move went: beat the tackler, was held up by him, found nobody to work on, or needed nobody (burst, protect, slide). */
+export type MoveOutcome = 'beat' | 'held' | 'whiff' | 'clear';
+
+/** The move the carrier is making now. */
+export interface ActiveMove {
+  kind: MoveKind;
+  /** Juke: −1 to his left, +1 to his right; 0 for the rest. */
+  dir: -1 | 0 | 1;
+  outcome: MoveOutcome;
+  defenderId: string | null;
+  /** Absolute ms. */
+  startMs: number;
+  untilMs: number;
+  /** His heading when it started (unit vector; the juke steps across it). */
+  axis: Vec;
+}
+
+/** The ball carrier's moves: stamina, cooldown, the move under way and any exposure after a failed one. */
+export interface CarrierMoves {
+  carrierId: string;
+  /** Stamina as of `staminaMs` (it comes back over time; see `staminaAt`). */
+  stamina: number;
+  staminaMs: number;
+  cooldownUntilMs: number;
+  active: ActiveMove | null;
+  /** After a failed move: tackles and fumbles on him are multiplied until `untilMs`. */
+  exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number } | null;
+}
 
 /** What the defense can see: the offense and the ball at one moment. */
 export interface Observation {
@@ -255,6 +287,8 @@ export interface PlayState {
   playId: string | null;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
+  /** The carrier's moves, from his first one (absent until then). */
+  moves?: CarrierMoves;
 }
 
 /** Order by id with plain code-unit comparison (the same on every device, unlike `localeCompare`). */

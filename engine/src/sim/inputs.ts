@@ -1,3 +1,4 @@
+import type { MoveKind } from '../config/moves';
 import type { ThrowStyle } from '../config/qb';
 
 /**
@@ -16,6 +17,8 @@ export type PlayerInput =
   | { type: 'steer'; x: number; y: number }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */
   | { type: 'lateral'; receiverId: string }
+  /** The ball carrier makes a move (`config.moves`); `dir` −1 / +1 jukes to his left / right. */
+  | { type: 'move'; move: MoveKind; dir?: -1 | 1 }
   | { type: 'setRoute'; diskId: string; routeId: string | null }
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'setQbSlide'; slideId: string | null }

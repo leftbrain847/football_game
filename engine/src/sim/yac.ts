@@ -8,6 +8,7 @@ import { goalLineY } from './field';
 import { isReceiver, type CarryState, type PlayState, type Stone } from './state';
 import { ratingDelta } from './ratings';
 import { engagementOf, lineActive } from './trenches';
+import { moveFumbleFactor, moveTackleFactor } from './moves';
 
 /** Float slack when testing the sideline, in yards. */
 const EDGE_EPS_YDS = 1e-6;
@@ -43,6 +44,9 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
     ballPos: { x: carrier.pos.x, y: spotY },
   });
 }
+
+/** The carrier goes down (for `sim/moves.ts`: a slide). */
+export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState => down(state, carrier, reason, config);
 
 /** Chance a tackle attempt holds: the base, plus the tackler's tackling and strength, minus the carrier's elusiveness and strength. */
 export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
@@ -127,7 +131,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
     const roll = nextFloat(rng);
     rng = roll.state;
-    if (roll.value < tackleChance(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
+    if (roll.value < tackleChance(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * moveTackleFactor(state, carrier.id, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
     disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
     events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }
@@ -175,7 +179,7 @@ function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: Resol
   let s = state;
   if (f.enabled && spotY < goal) {
     const r = config.ratings;
-    const chance = Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+    const chance = moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
