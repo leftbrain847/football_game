@@ -16,3 +16,6 @@ North star: see CLAUDE.md "Find your Cartavious". The game exists so a player ca
 
 ## Parked ideas (J is considering)
 Hidden traits revealed by use; scouts with blind spots as a learnable edge; stats that prove a hunch (yards after contact, success rate); development you steer (training focus, mentors, personality); bodies that change over a career; contract years; legacy (record book, retired numbers, retired players becoming coaches and scouts with their traits); generations (sons of retired players in later draft classes, linked to world_builder's mold); emergent rivalries; sharing (player cards, league files, a daily seeded league); illustrated portraits on cards and tables, 3D only in-game.
+
+## Content idea (J, 2026-12-02): 200-season experiments
+Videos that take a wild rule set (no passing, 9-man fields, no cap…), turn the adaptive league on, sim 200 seasons and show what the league became (bodies, positions, schemes, scoring, legends). Needs: commissioner sandbox (rules), adaptive league, a calibrated quick-sim fast enough for ~55,000 games in minutes, a league-history recorder (per-season averages, record book, legends), and timelapse charts for the video tooling (make-video skill / video_generator). Determinism makes every world reproducible from rules + seed, so viewers can download and play the exact world from the video.
