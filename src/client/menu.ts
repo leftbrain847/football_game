@@ -8,6 +8,7 @@ import { drawLogo } from './teams/draw';
 import { EDITOR, openEditor } from './teams/editor';
 import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
+import { chartsTool } from './explore/charts/charts';
 import { openExplorer } from './explore/screen';
 import { startGameFlow } from './game/pick';
 import { el, render } from './ui';
@@ -47,7 +48,7 @@ export function showLeague(): void {
 }
 
 /** The franchise entry: the league explorer, until a franchise hub (season-ui) takes this seam over. */
-export function showFranchise(): void { openExplorer({ onClose: showMenu }); }
+export function showFranchise(): void { openExplorer({ onClose: showMenu, tools: chartsTool }); }
 
 /** A night game under the lights, drawn in CSS (decorative: hidden from screen readers). */
 function backdrop(): HTMLElement {
