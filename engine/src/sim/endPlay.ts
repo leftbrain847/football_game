@@ -2,7 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { ContestKind } from '../config/sport';
 import type { Vec } from '../math/vec';
 import { goalLineY } from './field';
-import type { BallState, EndReason, PlayState } from './state';
+import type { BallState, EndReason, PlayState, SimEvent } from './state';
 
 function deadBall(state: PlayState): BallState {
   const ball = state.ball;
@@ -18,6 +18,7 @@ export interface EndDetails {
   yacYards?: number;
   targetId?: string | null;
   winnerId?: string | null;
+  tacklerId?: string | null;
   odds?: number | null;
   missYds?: number | null;
   /** Where the ball ends up (defaults to the carrier, else the LOS). */
@@ -44,6 +45,7 @@ export function endPlay(
       yacYards: details.yacYards ?? 0,
       targetId: details.targetId ?? null,
       winnerId: details.winnerId ?? null,
+      tacklerId: details.tacklerId ?? null,
       odds: details.odds ?? null,
       missYds: details.missYds ?? null,
   };
@@ -52,6 +54,14 @@ export function endPlay(
     phase: 'resolved',
     ball: details.ballPos ? { status: 'dead', pos: { ...details.ballPos } } : deadBall(state),
     result,
-    events: [...state.events, { type: 'ball_down', timeMs: state.timeMs, result }],
+    events: [...state.events, ...outcomeEvents(kind, outcome, reason, result.winnerId, result.targetId, state.timeMs, config), { type: 'ball_down', timeMs: state.timeMs, result }],
   };
+}
+
+/** The headline of the play, as an event: a touchdown, an interception, or an incomplete pass. */
+function outcomeEvents(kind: ContestKind, outcome: string, reason: EndReason, winnerId: string | null, targetId: string | null, timeMs: number, config: ResolvedConfig): SimEvent[] {
+  if (outcome === config.sport.outcomeMapping.receiverWinsInGoal) return winnerId ? [{ type: 'touchdown', scorerId: winnerId, timeMs }] : [];
+  if (kind === 'defenderWins' && winnerId) return [{ type: 'interception', defenderId: winnerId, timeMs }];
+  if ((kind === 'noContest' || kind === 'tipped') && (reason === 'arrival' || reason === 'throwaway' || reason === 'pocketExpired')) return [{ type: 'incomplete', targetId, timeMs }];
+  return [];
 }

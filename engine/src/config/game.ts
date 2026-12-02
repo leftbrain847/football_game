@@ -14,6 +14,8 @@ import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
 import { DEFAULT_LINE, type LineConfig } from './line';
 import { DEFAULT_RUN, type RunConfig } from './run';
+import { DEFAULT_DEFENSE_CALLER, DEFAULT_OFFENSE_CALLER, DEFAULT_PLAYS, type DefenseCallerConfig, type OffenseCallerConfig, type PlaysConfig } from './plays';
+import { DEFAULT_VIEW, type ViewConfig } from './view';
 import { DEFAULT_RATINGS, type RatingsConfig } from './ratings';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
@@ -34,6 +36,10 @@ export interface LayeredConfig {
   assist: AssistConfig;
   line: LineConfig;
   run: RunConfig;
+  plays: PlaysConfig;
+  defenseCaller: DefenseCallerConfig;
+  offenseCaller: OffenseCallerConfig;
+  view: ViewConfig;
   ratings: RatingsConfig;
 }
 
@@ -59,6 +65,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   assist: DEFAULT_ASSIST,
   line: DEFAULT_LINE,
   run: DEFAULT_RUN,
+  plays: DEFAULT_PLAYS,
+  defenseCaller: DEFAULT_DEFENSE_CALLER,
+  offenseCaller: DEFAULT_OFFENSE_CALLER,
+  view: DEFAULT_VIEW,
   ratings: DEFAULT_RATINGS,
   difficulty: DEFAULT_DIFFICULTY,
 };

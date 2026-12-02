@@ -15,3 +15,5 @@ export * from './ratings';
 export * from './yac';
 export * from './line';
 export * from './run';
+export * from './plays';
+export * from './view';

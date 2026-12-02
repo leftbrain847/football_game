@@ -58,6 +58,12 @@ export interface SeriesRules {
   yardsForFirstDown: number;
   /** Where a drive starts, in yards to the goal. */
   startYardsToGoal: number;
+  /** After a score the other team starts here (no kicking game yet: a touchback), in yards to the goal. */
+  kickoffYardsToGoal: number;
+  /** A turnover in the end zone it was heading for: the new offense starts here, in yards to the goal. */
+  touchbackYardsToGoal: number;
+  /** Points for the defense when the ball carrier is downed in his own end zone. */
+  safetyPoints: number;
 }
 
 export interface SportConfig {

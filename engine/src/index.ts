@@ -9,3 +9,5 @@ export * from './routes';
 export * from './sim';
 export * from './sports';
 export * from './playcall';
+export * from './series';
+export * from './view';

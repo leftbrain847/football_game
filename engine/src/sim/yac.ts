@@ -29,7 +29,7 @@ export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry:
 }
 
 /** End the play with the carrier down where he stands (or at `spotY`, his forward progress). */
-function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y): PlayState {
+function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y, tacklerId: string | null = null): PlayState {
   const y = state.yac;
   const yards = spotY - state.losY;
   const run = y?.kind === 'run';
@@ -38,6 +38,7 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
     yacYards: run ? 0 : yards - (y?.catchYards ?? yards),
     targetId: y?.targetId ?? carrier.id,
     winnerId: carrier.id,
+    tacklerId,
     odds: y?.odds ?? null,
     ballPos: { x: carrier.pos.x, y: spotY },
   });
@@ -181,10 +182,10 @@ function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: Resol
       s = { ...s, rng: rec.state };
       const lost = rec.value >= f.offenseRecoveryChance;
       s = { ...s, events: [...s.events, { type: 'fumble', carrierId: carrier.id, recoveredById: lost ? tackler.id : carrier.id, timeMs: s.timeMs }] };
-      if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards: spotY - s.losY, targetId: s.yac?.targetId ?? carrier.id, winnerId: tackler.id, ballPos: { x: carrier.pos.x, y: spotY } });
+      if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards: spotY - s.losY, targetId: s.yac?.targetId ?? carrier.id, winnerId: tackler.id, tacklerId: tackler.id, ballPos: { x: carrier.pos.x, y: spotY } });
     }
   }
   if (spotY >= goal) return down(s, carrier, 'touchdown', config, goal);
   s = { ...s, events: [...s.events, { type: 'tackle', tacklerId: tackler.id, carrierId: carrier.id, timeMs: s.timeMs, yards: spotY - s.losY }] };
-  return down(s, carrier, 'tackle', config, spotY);
+  return down(s, carrier, 'tackle', config, spotY, tackler.id);
 }

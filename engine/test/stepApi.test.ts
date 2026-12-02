@@ -34,8 +34,9 @@ describe('step(state, events, config, dt)', () => {
     s = step(idle(s, 10, c), [{ type: 'throw', receiverId: 'o1' }], c);
     expect(s.events.map((e) => e.type)).toEqual(['throw']);
     while (s.phase === 'live') s = step(s, [], c);
-    expect(s.events.map((e) => e.type)).toEqual(['ball_down']);
-    expect(s.events[0]).toMatchObject({ result: s.result });
+    // The headline (here a touchdown) comes just before the ball is down.
+    expect(s.events.map((e) => e.type)).toEqual(s.result?.outcome === 'touchdown' ? ['touchdown', 'ball_down'] : ['ball_down']);
+    expect(s.events[s.events.length - 1]).toMatchObject({ result: s.result });
   });
 
   it('throwAway ends the play with nothing gained', () => {

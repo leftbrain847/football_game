@@ -24,9 +24,9 @@ const RULES_ONLY: DeepPartial<GameConfig> = { qb: { policy: 'pocketExpiry' }, de
 export const SMALL_SIDED: DeepPartial<GameConfig> = {
   formation: { offenseCount: 5, defenseCount: 4, lineCount: 0, defensePackageId: null, backDepthYds: 7, backOffsetYds: 2.5, teSplitYds: 4 },
   qbSlides: { defaultSlideId: 'hold' },
-  defense: { zone: { deepSidelineMarginYds: 8, deepRadiusYds: 8, deepCushionYds: 0 } },
+  defense: { zone: { deepSidelineMarginYds: 8, deepRadiusYds: 8, deepCushionYds: 0 }, man: { maxCushionYds: 1.5 }, speedMultiplier: 0.95 },
+  yac: { maxMs: 2500, tackle: { fallForwardYds: 0, marginYds: 0 }, carrier: { speedFactor: 0.95 } },
   sim: { pocketTimerMs: 3500 },
-  yac: { maxMs: 2500, tackle: { fallForwardYds: 0 } },
 };
 
 /** Small-sided, with placeholder brains. */

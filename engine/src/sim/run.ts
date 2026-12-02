@@ -96,3 +96,12 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   const events = give ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: back.id, timeMs: state.timeMs }] : state.events;
   return { ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events };
 }
+
+/** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */
+export function snapFake(state: PlayState, config: ResolvedConfig): PlayState {
+  const fake = state.call.type === 'pass' ? state.call.fake : undefined;
+  const play = fake ? config.run.plays.find((p) => p.id === fake.runId) : undefined;
+  const back = runCarrierOf(state);
+  if (!fake || !play || !back) return state;
+  return { ...state, disks: state.disks.map((d) => (d.id === back.id ? { ...d, path: playPath(play.backPath, d, 'route', play.id, state, fake.dir, 'continue', config) } : d)) };
+}

@@ -25,6 +25,13 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Defense**: the box attacks the ball (linebackers after `run.lbReadMs`); everyone pursues on an angle (`sim/pursuit.ts`).
 - **Tackles** (`yac.tackle`): the chance per contact comes from tackling and strength against elusiveness and strength. Forward progress: the ball is spotted where he falls (strength against strength). Fumbles: `yac.fumbles.enabled`, off by default.
 
+## Playbook, series, coordinators, renderer
+
+- **Playbook** (`config/plays.ts`, `sim/playbook.ts`): `{ type: 'callPlay', playId }` before the snap calls one of 5 passes (slants, four verticals, mesh, smash, play-action boot) or 5 runs. Routes are named by where receivers line up (`X`, `Z`, `Y`, `H`, `RB`), runs by strong or weak side. On play action the back carries out the fake, the QB boots away, and linebackers bite for `plays.biteMs`.
+- **Series** (`series/series.ts`): `startSeries`, `playSetupOf` (the next snap's setup), `applyPlay` (spot the ball where it died, between the hashes; first downs and goal to go; touchdowns score; interceptions, lost fumbles and fourth down short flip the field; touchbacks; safeties). The offense always attacks +y; a renderer flips team 1.
+- **Coordinators** (`series/callers.ts`): `callDefense` picks package (by the offense's wide receivers, base in short yardage), coverage and blitz by down and distance, seeded. Apply it with `resolveConfig(config, defenseLayer(call))`. `callOffense` picks a play for computer possessions.
+- **Renderer** (`view/renderView.ts`): `renderView(state, config)` gives every player's position, velocity, facing and action (`stance`, `idle`, `run`, `block`, `engaged`, `throw`, `catch`, `carry`, `tackle`, `down`), the ball with its height (a pass arcs), the play type and the step's events (snap, handoff, throw, catch, tackle, sack, touchdown, interception, incomplete…). Ball heights and pose times are in `config.view`.
+
 RedZone's small-sided game (QB + 4 v 4, no line) is still a config: see `SMALL_SIDED` in `test/helpers.ts`, which the inherited rule tests run on.
 
 ## Rules
