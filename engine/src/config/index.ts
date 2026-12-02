@@ -14,6 +14,7 @@ export * from './sport';
 export * from './playbook';
 export * from './ratings';
 export * from './yac';
+export * from './moves';
 export * from './line';
 export * from './run';
 export * from './plays';

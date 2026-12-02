@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { toWorld, yawOf, type FieldSize } from '../../game/frame';
 import type { CatchDot } from '../../game/controls';
+import type { MoveShown } from '../../game/moves';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
@@ -82,6 +83,10 @@ export interface Overlay {
   carrierId: string | null;
   /** The camera's position (world metres): marks grow with distance to stay readable. */
   camera: { x: number; y: number; z: number };
+  /** The carrier's move under way (lean, spin, hurdle on his figure). */
+  move?: MoveShown | null;
+  /** The tackler a move would land on now: a warm ring at his feet, brighter the better the timing (`share` 0–1). */
+  cue?: { defenderId: string; share: number; color: string; opacity: number } | null;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -156,6 +161,7 @@ export class FieldPlay {
   private readonly aimEdge: any;
   private readonly snapRing: any;
   private readonly carrierRing: any;
+  private readonly cueRing: any;
   private readonly shadowTex = softDisc();
   private readonly glowTex = softDisc(64, '255,255,255', [[0, 1], [0.35, 0.55], [1, 0]]);
   private readonly shadowGeo: any;
@@ -211,6 +217,10 @@ export class FieldPlay {
     this.carrierRing.scale.setScalar(1.25);
     this.carrierRing.renderOrder = 4;
     this.group.add(this.carrierRing);
+    this.cueRing = new THREE.Mesh(this.ringGeo, overlayMat('#ffffff', 0));
+    this.cueRing.renderOrder = 4;
+    this.cueRing.visible = false;
+    this.group.add(this.cueRing);
   }
 
   private w(p: Vec, hYds = 0) {
@@ -289,7 +299,8 @@ export class FieldPlay {
       const moved = f.last ? Math.hypot(q.x - f.last.x, q.z - f.last.z) : 0;
       f.last = { x: q.x, z: q.z };
       const speed = Math.hypot(p.vel.x, p.vel.y) * this.yardM;
-      f.fig.animate({ action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live }, moved, dtS);
+      const move = o.move && o.move.carrierId === p.id ? o.move : null;
+      f.fig.animate({ action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move }, moved, dtS);
       f.shadow.position.set(q.x + 0.15, this.m.lift, q.z + 0.1);
     }
     this.placeBall(prev, curr, alpha, o.snapMs);
@@ -437,6 +448,14 @@ export class FieldPlay {
     if (carrier) {
       this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
       this.carrierRing.scale.setScalar(1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
+    }
+    const cue = o.cue ? this.figures.get(o.cue.defenderId) : null;
+    this.cueRing.visible = !!cue && !!o.cue;
+    if (cue && o.cue) {
+      this.cueRing.material.color.set(o.cue.color);
+      this.cueRing.material.opacity = o.cue.opacity * o.cue.share;
+      this.cueRing.position.set(cue.fig.root.position.x, this.m.lift * 3, cue.fig.root.position.z);
+      this.cueRing.scale.setScalar(1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
     }
   }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createBroadcast } from '3d_engine/index.js';
+import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView, type Team } from '../../engine/src';
-import { cameraInput, DEFAULT_SCREEN, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { cameraInput, carryFocus, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
 
 const cam = DEFAULT_SCREEN.camera;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
@@ -73,6 +73,79 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(Math.max(...zs)).toBeGreaterThanOrEqual(losZ + (20 + cam.padPastYds) * 0.9144 - 1e-6);
   });
 
+  it('once someone runs with the ball (after the handoff), zooms in tighter than the rule\'s run shot, closer and lower, led along his run', () => {
+    let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }], [{ type: 'snap' }]);
+    let prev = renderView(s, cfg);
+    // Before the handoff the QB has it: the rule's run shot, the rig's usual placement.
+    const pre = cameraInput(input(prev), cam, PORTRAIT);
+    expect(isCarry(prev)).toBe(false);
+    expect(pre.zoom).toBe(FOOTBALL_CAMERA.run);
+    expect(pre.behind).toEqual({ back: cam.rig['behind']!['back'], height: cam.rig['behind']!['height'] });
+    while (s.phase === 'live' && !s.yac) {
+      prev = renderView(s, cfg);
+      s = step(s, [], cfg);
+    }
+    s = idle(s, 4);
+    prev = renderView(s, cfg);
+    s = step(s, [], cfg);
+    const v = renderView(s, cfg);
+    expect(isCarry(v)).toBe(true);
+    const tight = cameraInput(input(v, 0, { prev }), cam, PORTRAIT);
+    expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.run!);
+    expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.after_catch!);
+    expect(tight.behind).toEqual({ back: cam.carry.backM, height: cam.carry.heightM });
+    expect(tight.behind!.back).toBeLessThan(pre.behind!.back);
+    // Led along his run: the focus is ahead of him the way he's going, no further than the cap.
+    const c = v.players.find((p) => p.id === v.ball.carrierId)!;
+    const b = prev.players.find((p) => p.id === c.id)!;
+    const f = carryFocus(input(v, 0, { prev }), cam)!;
+    const lead = { x: f.x - c.pos.x, y: f.y - c.pos.y };
+    expect(lead.x * (c.pos.x - b.pos.x) + lead.y * (c.pos.y - b.pos.y)).toBeGreaterThan(0);
+    expect(Math.hypot(lead.x, lead.y)).toBeLessThanOrEqual(cam.carry.maxLeadYds + 1e-9);
+    // At the whistle it eases back out to the rule's shot.
+    while (s.phase === 'live') s = step(s, [], cfg);
+    const dead = cameraInput(input(renderView(s, cfg)), cam, PORTRAIT);
+    expect(dead.zoom).toBeLessThan(tight.zoom);
+    expect(dead.behind!.back).toBe(pre.behind!.back);
+  });
+
+  it('a pass keeps J\'s rule until the throw, then the catch becomes a carry shot', () => {
+    let sawCarry = false;
+    // The first caught slant among a few seeded throws.
+    for (let seed = 1; seed <= 12 && !sawCarry; seed++) {
+      let s = idle(feed(createPlay(cfg, { ...SETUP, seed }), [{ type: 'callPlay', playId: 'slants' }], [{ type: 'snap' }]), 12);
+      expect(isCarry(renderView(s, cfg))).toBe(false);
+      expect(cameraInput(input(renderView(s, cfg)), cam, PORTRAIT).zoom).toBe(FOOTBALL_CAMERA.pass);
+      const wr = s.disks.find((d) => d.role === 'WR')!.id;
+      s = feed(s, [{ type: 'throw', receiverId: wr }]);
+      while (s.phase === 'live' && !s.yac) s = step(s, [], cfg);
+      if (s.yac && s.phase === 'live') {
+        sawCarry = true;
+        expect(cameraInput(input(renderView(s, cfg)), cam, PORTRAIT).zoom).toBe(cam.carry.zoom);
+      }
+    }
+    expect(sawCarry).toBe(true);
+  });
+
+  it('the rig frames the carry shot tighter than the run shot', () => {
+    let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }], [{ type: 'snap' }]);
+    while (s.phase === 'live' && !s.yac) s = step(s, [], cfg);
+    const v = renderView(s, cfg);
+    const B = BROADCAST as unknown as Record<string, Record<string, number>>;
+    const fovOf = (inp: ReturnType<typeof cameraInput>, back: number, height: number) => {
+      const rig = createBroadcast({ variant: 'behind', cfg: { ...B, behind: { ...B['behind'], back, height }, frame: { ...B['frame'], ...cam.rig['frame'] } } });
+      let shot = rig.update(inp, 1 / 60);
+      for (let k = 0; k < 120; k++) shot = rig.update(inp, 1 / 60);
+      return { fov: shot.fov, dist: Math.hypot(shot.pos.x - shot.look.x, shot.pos.y - shot.look.y, shot.pos.z - shot.look.z) };
+    };
+    const carry = cameraInput(input(v), cam, PORTRAIT);
+    const run = { ...carry, zoom: FOOTBALL_CAMERA.run! };
+    const a = fovOf(carry, cam.carry.backM, cam.carry.heightM);
+    const b = fovOf(run, cam.rig['behind']!['back']!, cam.rig['behind']!['height']!);
+    // Less ground across the frame: the same angle of view covers a narrower strip from a closer camera.
+    expect(a.dist * a.fov).toBeLessThan(b.dist * b.fov);
+  });
+
   it('on defense: the formation before the snap, wide until the handoff (a run gives nothing away), then tight on the carrier', () => {
     const d = { defense: { you: null } };
     let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }]);
@@ -89,7 +162,7 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(cameraInput(input(renderView(passLive, cfg), 1, d), cam, PORTRAIT).zoom).toBe(cam.defense.liveZoom);
     while (s.phase === 'live' && !s.yac) s = idle(s, 1);
     expect(shotKind(renderView(s, cfg), true)).toBe('carrier');
-    expect(cameraInput(input(renderView(s, cfg), 1, d), cam, PORTRAIT).zoom).toBe(FOOTBALL_CAMERA.run);
+    expect(cameraInput(input(renderView(s, cfg), 1, d), cam, PORTRAIT).zoom).toBe(cam.carry.zoom);
   });
 
   it('on defense the wide shot keeps your man, not their routes', () => {
