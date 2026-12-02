@@ -19,7 +19,7 @@ import { CHARACTER_CONTROLS } from './character_controls.js';
 
 export const FACES = {
   /** Bump when a draw changes: every cached portrait keys on it. */
-  version: 1,
+  version: 2,
   /** Ages a face spans when none is given (a pro roster): 21 + a skewed draw. */
   age: { min: 21, max: 38 },
   /**
@@ -42,7 +42,7 @@ export const FACES = {
   blendOdds: 0.16,
   /** Skin ramp: melanin 0..1 (sRGB anchors, evenly spaced), then the undertone moves it toward pink (cool) or olive gold (warm). */
   skin: {
-    ramp: ['#e8bd9f', '#e0ad8b', '#d79f7c', '#d39b74', '#c0845d', '#a96d47', '#8f5836', '#73442a', '#5b3420', '#45271a', '#342017'],
+    ramp: ['#ddaa8c', '#d6a080', '#d09875', '#cb926d', '#c0845d', '#a96d47', '#8f5836', '#73442a', '#5b3420', '#45271a', '#342017'],
     cool: [0.03, -0.01, 0.01], warm: [0.012, 0.008, -0.025],
     /** How much of a step either way the undertone makes at its ends, per melanin (less on deep skin). */
     undertone: 1.0,
@@ -93,7 +93,7 @@ export const FACES = {
     brow_ridge: [0.35, 0.25], brow_height: 0.3, brow_angle: 0.35, cheekbones: 0.4, cheek_fullness: 0.35, cheek_hollow: 0.3, cheek_height: 0.3,
     jaw_width: [0.4, 0.2], jaw_drop: 0.3, chin_width: 0.35, chin_length: 0.35, chin_prominence: [0.35, 0.15], underbite: 0.2, chin_cleft: [0.25, 0.1], chin_pointed: [0.12, 0.03],
     asym_jaw: 0.25, asym_cheek: 0.25,
-    eye_size: 0.3, eye_spacing: 0.35, eye_height: 0.3, eye_tilt: 0.35, eye_depth: 0.3, eye_open: [0.3, -0.45], eye_open_lower: 0.25, eyelid_fold: 0.35, eyelid_curve: 0.3,
+    eye_size: 0.3, eye_spacing: 0.35, eye_height: 0.3, eye_tilt: 0.35, eye_depth: 0.3, eye_open: [0.25, -0.3], eye_open_lower: 0.25, eyelid_fold: 0.35, eyelid_curve: 0.3,
     eye_corner_out: 0.3, eye_corner_in: 0.25, epicanthus: 0.2, eye_bags: [0.2, 0.05], asym_eyes: 0.2,
     nose_length: 0.35, nose_width: 0.4, nose_depth: 0.35, nose_height: 0.25, nose_forward: 0.3, nose_bridge: 0.4, nose_mid: 0.3, nose_base: 0.35,
     nose_hump: [0.35, 0.05], nose_greek: 0.3, nose_curve: 0.3, nose_tip: 0.35, nose_tip_width: 0.35, nostrils: 0.35, nostril_angle: 0.3, nose_flare: 0.35,
@@ -110,7 +110,9 @@ export const FACES = {
     european: { nose_bridge: 0.25, nose_depth: 0.2, upper_lip: -0.15, lower_lip: -0.1, brow_ridge: 0.15, eye_depth: 0.15 },
   },
   /** Build: how a body type fills the face out (full factor shift) and thickens the neck. */
-  builds: { lineman: { full: 0.6, robust: 0.6 }, big: { full: 0.25, robust: 0.5 }, back: { full: 0.1, robust: 0.3 }, skill: { full: -0.45, robust: -0.1 }, qb: { full: -0.15, robust: 0.1 }, kicker: { full: -0.25, robust: -0.3 }, official: { full: 0.6, robust: 0 } },
+  builds: { lineman: { full: 0.3, robust: 0.85 }, big: { full: 0.15, robust: 0.6 }, back: { full: 0.1, robust: 0.3 }, skill: { full: -0.45, robust: -0.1 }, qb: { full: -0.15, robust: 0.1 }, kicker: { full: -0.25, robust: -0.3 }, official: { full: 0.6, robust: 0 } },
+  /** Ranges [min, max] (slider units) after build and noise: heavy players look strong, not swollen or boxy, no brow ridge forms a shelf, no cheek caves in. */
+  shapeCap: { head_fat: [-0.5, 0.45], cheek_fullness: [-0.45, 0.5], double_chin: [-0.4, 0.22], brow_ridge: [-1, 0.55], head_square: [-1, 0.5], chin_length: [-0.4, 1], cheek_hollow: [-1, 0.5] },
   /** Age (per year past 25, then clamped): sliders it moves. */
   aging: { per: { head_age: 0.04, eye_bags: 0.035, laugh_lines: 0.03, cheek_hollow: 0.015, under_eye: 0.02 }, max: 13 },
   /** No shape slider goes past this (MakeHuman's human range is about ±1). */
@@ -216,6 +218,7 @@ export function faceSpec(seed, o = {}) {
   for (const [k, w] of Object.entries(blend)) shape[BLEND[k]] = (shape[BLEND[k]] || 0) + w * (0.85 + 0.3 * r());
   const yrs = clamp(age - 25, 0, F.aging.max);
   for (const [id, k] of Object.entries(F.aging.per)) shape[id] = (shape[id] || 0) + yrs * k;
+  for (const [id, [lo, hi]] of Object.entries(F.shapeCap || {})) if (shape[id] != null) shape[id] = clamp(shape[id], lo, hi);
   for (const [id, v] of Object.entries(shape)) if (CONTROL.get(id)?.kind === 'morph') set(id, clamp(v, -F.shapeLimit, F.shapeLimit));
   // hair: texture, colour, grey, style, hairline
   const texture = pick(r, odds(anc, F, 'hair'));
@@ -239,7 +242,7 @@ export function faceSpec(seed, o = {}) {
   // brows follow the hair (a touch darker; fair hair gives lighter brows), shape from the seed
   colors.brow_color = jitter(hairName === 'blond' ? F.hairColors.light_brown : hair, r, 0.12);
   choices.brows = 'natural';
-  set('brow_thick', 0.75 + 0.6 * r() + blend.african * 0.1 + blend.european * 0.05 - blend.asian * 0.1);
+  set('brow_thick', 0.6 + 0.45 * r() + blend.african * 0.08 + blend.european * 0.02 - blend.asian * 0.1);
   set('brow_arch', normal(r) * 0.4 + 0.15);
   set('brow_length', 0.9 + 0.25 * r());
   // facial hair

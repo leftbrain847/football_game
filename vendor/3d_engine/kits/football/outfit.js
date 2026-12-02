@@ -260,8 +260,10 @@ export function footballMaterial(u) {
 
 /** Atlas items for a team: block or font digits with the number's fill and outline, the helmet decal, names. */
 export function footballAtlas(u, names = []) {
-  const N = u.jersey.number, font = N.font || 'block';
+  const N = u.jersey.number;
   const families = { sans: '900 {s}px "Arial Black", "Helvetica Neue", Arial, sans-serif', serif: 'bold {s}px Georgia, "Times New Roman", serif' };
+  // a font the kit does not know (a newer schema, a typo in saved data) falls back to block digits instead of throwing
+  const font = Object.hasOwn(families, N.font) ? N.font : 'block';
   const digit = (d, fill, outline) => ({
     key: `d${d}:${fill}`, w: 96, h: 160,
     draw(ctx, x, y, w, h, T) {

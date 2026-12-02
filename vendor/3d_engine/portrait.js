@@ -16,13 +16,14 @@ import { FACES, faceKey } from './faces.js';
 
 export const PORTRAIT = {
   /** Bump when the picture changes for the same face (lights, framing): caches key on it with FACES.version. */
-  version: 1,
+  version: 2,
   /** Sizes in CSS pixels [w, h]: rows in a table, a thumbnail, a player card. */
   sizes: { row: [48, 48], thumb: [96, 96], card: [240, 300] },
   /** Device pixels per CSS pixel the studio renders at (capped). */
   maxScale: 2,
-  /** Framing: how much of the figure shows, in metres round the head (above the head top, below the chin). */
-  frame: { above: 0.12, below: 0.16, square: { above: 0.1, below: 0.1 }, fov: 16, lookDown: 0.04 },
+  /** Framing: how much of the figure shows, in metres round the head (above the head top, below the chin); `small`: a
+   * tight crop for sizes up to maxHeight CSS pixels (table rows), where a face must fill the square to read. */
+  frame: { above: 0.12, below: 0.16, square: { above: 0.1, below: 0.1 }, small: { maxHeight: 48, above: 0.06, below: 0.03 }, fov: 16, lookDown: 0.04 },
   /** Pose from the seed: body turn and head turn and tilt (radians, ±). */
   pose: { body: 0.22, head: 0.08, tilt: 0.05 },
   /** Lights (intensity, colour, direction from the face: [x right, y up, z toward camera]). */
@@ -103,7 +104,7 @@ export function createPortraitStudio(assets, o = {}) {
     fig.root.updateMatrixWorld(true);
     // frame on the head: its top and the chin, from the Head bone
     const hp = new THREE.Vector3(); head.getWorldPosition(hp);
-    const F = PORTRAIT.frame, sq = w / h > 0.95 ? F.square : F;
+    const F = PORTRAIT.frame, sq = ch <= F.small.maxHeight ? F.small : w / h > 0.95 ? F.square : F;
     const top = hp.y + 0.165 + (helmet ? 0.05 : 0) + sq.above, bottom = hp.y - 0.07 - sq.below;
     const span = top - bottom, dist = span / (2 * Math.tan(THREE.MathUtils.degToRad(F.fov / 2)));
     const cy = (top + bottom) / 2;
