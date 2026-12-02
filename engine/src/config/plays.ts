@@ -18,6 +18,10 @@ export interface PassPlayDef {
   qbSlideId: string | null;
   /** Play action: the back runs this run's path without the ball, and linebackers bite on it. */
   fake: { runId: string } | null;
+  /** How far downfield the concept attacks: the AI caller leans on it by down and distance (`offenseCaller.depthWeights`; absent = medium). */
+  depth?: 'short' | 'medium' | 'deep';
+  /** The QB's progression, first read first (see `qb.reads.progression`); slots not listed come after, in the order their routes open. */
+  reads?: ReceiverSlot[];
 }
 
 /** A called run from `run.plays`, to the strong side (where the tight end is) or the weak side. */
@@ -72,11 +76,14 @@ export const DEFAULT_PLAYS: PlaysConfig = {
     { id: 'power', label: 'Power', type: 'run', runId: 'power', side: 'strong' },
     { id: 'counter', label: 'Counter', type: 'run', runId: 'counter', side: 'weak' },
     { id: 'draw', label: 'Draw', type: 'run', runId: 'draw', side: 'strong' },
-    { id: 'slants', label: 'Slants', type: 'pass', routes: { X: 'slant', Z: 'slant', H: 'slant', Y: 'curl', RB: 'flat' }, qbSlideId: 'drop', fake: null },
-    { id: 'fourVerticals', label: 'Four verticals', type: 'pass', routes: { X: 'go', Z: 'go', H: 'seam', Y: 'seam', RB: 'flat' }, qbSlideId: 'drop', fake: null },
-    { id: 'mesh', label: 'Mesh', type: 'pass', routes: { X: 'dig', Z: 'corner', H: 'drag', Y: 'meshDrag', RB: 'wheel' }, qbSlideId: 'drop', fake: null },
-    { id: 'smash', label: 'Smash', type: 'pass', routes: { X: 'hitch', Z: 'hitch', H: 'corner', Y: 'corner', RB: 'flat' }, qbSlideId: 'drop', fake: null },
-    { id: 'paBoot', label: 'Play-action boot', type: 'pass', routes: { X: 'comeback', Z: 'post', H: 'deepOut', Y: 'drag' }, qbSlideId: 'bootWeak', fake: { runId: 'outsideZone' } },
+    { id: 'slants', depth: 'short', label: 'Slants', type: 'pass', routes: { X: 'slant', Z: 'slant', H: 'slant', Y: 'curl', RB: 'flat' }, qbSlideId: 'drop', fake: null, reads: ['Z', 'H', 'X', 'Y', 'RB'] },
+    { id: 'fourVerticals', depth: 'deep', label: 'Four verticals', type: 'pass', routes: { X: 'go', Z: 'go', H: 'seam', Y: 'seam', RB: 'flat' }, qbSlideId: 'drop', fake: null, reads: ['H', 'Y', 'Z', 'X', 'RB'] },
+    { id: 'mesh', depth: 'medium', label: 'Mesh', type: 'pass', routes: { X: 'dig', Z: 'corner', H: 'drag', Y: 'meshDrag', RB: 'wheel' }, qbSlideId: 'drop', fake: null, reads: ['Z', 'H', 'Y', 'X', 'RB'] },
+    { id: 'smash', depth: 'medium', label: 'Smash', type: 'pass', routes: { X: 'hitch', Z: 'hitch', H: 'corner', Y: 'corner', RB: 'flat' }, qbSlideId: 'drop', fake: null, reads: ['H', 'Z', 'RB', 'Y', 'X'] },
+    { id: 'paBoot', depth: 'deep', label: 'Play-action boot', type: 'pass', routes: { X: 'comeback', Z: 'post', H: 'deepOut', Y: 'drag' }, qbSlideId: 'bootWeak', fake: { runId: 'outsideZone' }, reads: ['H', 'Y', 'X', 'Z', 'RB'] },
+    { id: 'stick', depth: 'short', label: 'Stick', type: 'pass', routes: { X: 'slant', Z: 'go', H: 'flat', Y: 'hitch', RB: 'in' }, qbSlideId: 'drop', fake: null, reads: ['Y', 'H', 'X', 'RB', 'Z'] },
+    { id: 'curlFlat', depth: 'short', label: 'Curl-flat', type: 'pass', routes: { X: 'curl', Z: 'curl', H: 'out', Y: 'in', RB: 'flat' }, qbSlideId: 'drop', fake: null, reads: ['Z', 'H', 'X', 'Y', 'RB'] },
+    { id: 'drive', depth: 'medium', label: 'Drive', type: 'pass', routes: { X: 'go', Z: 'dig', H: 'drag', Y: 'seam', RB: 'flat' }, qbSlideId: 'drop', fake: null, reads: ['H', 'Z', 'RB', 'Y', 'X'] },
   ],
 };
 
@@ -84,9 +91,18 @@ export const DEFAULT_PLAYS: PlaysConfig = {
 export interface OffenseCallerConfig {
   /** Chance of a run by distance band (see `DefenseCallerConfig.shortYardageYds` / `longYardageYds`). */
   runChance: Record<'short' | 'medium' | 'long', number>;
+  /** Pass plays: pick weight by distance band and the play's `depth` (a coordinator takes his shots on long yardage, stays short on short yardage). */
+  depthWeights: Record<'short' | 'medium' | 'long', Record<'short' | 'medium' | 'deep', number>>;
 }
 
-export const DEFAULT_OFFENSE_CALLER: OffenseCallerConfig = { runChance: { short: 0.65, medium: 0.45, long: 0.2 } };
+export const DEFAULT_OFFENSE_CALLER: OffenseCallerConfig = {
+  runChance: { short: 0.7, medium: 0.55, long: 0.3 },
+  depthWeights: {
+    short: { short: 2, medium: 1, deep: 0.4 },
+    medium: { short: 1.2, medium: 1.2, deep: 0.6 },
+    long: { short: 0.8, medium: 1.3, deep: 1 },
+  },
+};
 
 export const DEFAULT_DEFENSE_CALLER: DefenseCallerConfig = {
   packageByReceivers: ['base43', 'base43', 'base43', 'nickel', 'dime'],

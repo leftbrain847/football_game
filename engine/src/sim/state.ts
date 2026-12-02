@@ -177,9 +177,17 @@ export interface QbState {
   /**
    * The auto QB's throwing motion: he has decided and the ball leaves his
    * hand at `releaseAtMs` (absolute), landing `arriveMs`; until then he can
-   * still be sacked. `null` when he isn't throwing.
+   * still be sacked (`away`: he's throwing it away). `null` when he isn't throwing.
    */
-  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number } | null;
+  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number; away?: boolean } | null;
+  /** His progression, receiver ids in read order (set at the snap; empty when he reads everyone at once). */
+  progression: string[];
+  /** Index into `progression` of the receiver he's reading now (`progression.length` = past his last read: anyone open). */
+  read: number;
+  /** Play-elapsed ms when he first felt pressure (`null` = not yet). */
+  pressuredSinceMs: number | null;
+  /** Play-elapsed ms since which the current read's window has been open (or since he got to it, while it isn't), `null` before. */
+  readSinceMs: number | null;
 }
 
 /** The carry after a catch or a handoff. */

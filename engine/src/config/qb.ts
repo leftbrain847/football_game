@@ -59,6 +59,12 @@ export interface QbPolicyConfig {
   yacPerOpenYd: number;
   /** The QB's catch estimate is cut by this fraction per second the ball hangs (defenders close in ways he can't see yet). */
   doubtPerFlightS: number;
+  /**
+   * The window he wants: every defender's margin to the catch point is cut
+   * by `padYds` plus `padYdsPerS` per second the ball is in the air (release
+   * included), so a deep ball needs a man well clear, a quick throw a step.
+   */
+  window: { padYds: number; padYdsPerS: number };
   /** Reading the field on rhythm: which receivers the QB considers right now (forced or pressured, he considers everyone). */
   reads: {
     /** Off: every receiver, all the time. */
@@ -67,6 +73,31 @@ export interface QbPolicyConfig {
     anticipationMs: number;
     /** A route that keeps going stops being a read once the receiver is this far past his first break, in yards (the QB moves on). */
     windowYds: number;
+    /** A straight vertical (one waypoint, no break) is a read from this far past the LOS until `windowYds` further, in yards. */
+    verticalOpenYds: number;
+    /**
+     * The progression: the QB reads one receiver at a time, in the play's
+     * order (`PassPlayDef.reads`, else the order the routes come open, backs
+     * last), and only throws to the one he's on. He moves on after `dwellMs`
+     * on a read whose window is open, or `maxWaitMs` on one that never opens.
+     * Past the last read he takes anyone open. Off: every read at once.
+     */
+    progression: {
+      enabled: boolean;
+      dwellMs: number;
+      maxWaitMs: number;
+      /** He throws to the read he's on when he rates it at least this likely to be caught… */
+      minCatch: number;
+      /** …no more than this likely to be picked off… */
+      maxIntercept: number;
+      /** …and worth at least this (the throw's value, as for `throwThreshold`). */
+      minValue: number;
+      /** A shot: a throw worth at least `shotValue` he takes when it's at least `shotMinCatch` likely (a man running free deep). */
+      shotValue: number;
+      shotMinCatch: number;
+      /** Past his last read he only throws to a route still in its read window, or to a man no further than this past the LOS (a checkdown), in yards. */
+      lateMaxAirYds: number;
+    };
   };
   /** Openness counts for no more than this either way (being 15 yards open is not 3× better than 5). */
   opennessCap: number;
@@ -85,21 +116,39 @@ export interface QbPolicyConfig {
   accuracy: ThrowAccuracy;
   /** Judging a throw, the QB also projects each defender along the way he's running (not only straight at the ball). */
   readsDefenderMotion: boolean;
+  /** Judging how fast a defender gets to the ball, the QB counts the speed he's already carrying toward it (off: every defender breaks from a standstill where he is). */
+  readsBreakMomentum: boolean;
   /** Fixed-point iterations when solving receiver position vs. ball flight time. */
   projectionIterations: number;
   throwStyles: Record<ThrowStyle, ThrowStyleConfig>;
   /** Style the auto-QB (and any throw that names none) uses. */
   defaultThrowStyle: ThrowStyle;
+  /** The auto QB's throwaway takes his throwing motion too (`releaseMs`), so he can be sacked getting rid of it. */
+  throwAwayWindup: boolean;
   /** Time from deciding to throw to the ball leaving his hand, in ms (the auto QB can still be sacked during it). */
   releaseMs: number;
   /** A free (unblocked) rusher closing on the passer. */
   pressure: {
-    /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it. */
+    /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it once he feels it. */
     radiusYds: number;
+    /** A rusher still locked in a block counts once he's been driven this close (the pocket caving in), in yards. */
+    engagedRadiusYds: number;
+    /** Chance per tick he feels a rusher inside that radius (seeded; multiplied by his awareness factor). 1 = always at once. */
+    feelPerTick: number;
     /** Throw error is multiplied by this when he throws under pressure. */
     errorFactor: number;
-    /** Under pressure the auto-QB throws it away rather than throw a ball worth less than this. */
+    /** Under pressure the auto-QB throws it away rather than throw a ball worth less than this… */
     throwAwayBelow: number;
+    /** …or less likely than this to be caught. */
+    minCatch: number;
+    /**
+     * In the pocket (within `tackleBoxYds` of the ball's spot across the
+     * field) with nobody to throw to, he tries to buy time for `holdMs` after
+     * he first feels pressure before he throws it away, and may take the
+     * sack. Outside it he throws it away at once. `null` = never holds.
+     */
+    tackleBoxYds: number | null;
+    holdMs: number;
   };
 }
 
@@ -109,10 +158,11 @@ export const DEFAULT_QB: QbPolicyConfig = {
   weights: { separation: 1, closingSpeed: 0.3, leverage: 0.5, flightTime: 0.4 },
   opennessValue: 0.05,
   opennessCap: 4,
-  riskAversion: 0.6,
+  riskAversion: 0.3,
   yacPerOpenYd: 1,
   doubtPerFlightS: 0.15,
-  reads: { enabled: true, anticipationMs: 300, windowYds: 8 },
+  window: { padYds: 1, padYdsPerS: 1 },
+  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.2, shotValue: 0.5, shotMinCatch: 0.35, lateMaxAirYds: 10 } },
   turnoverPenalty: 4,
   throwThreshold: -0.4,
   throwMargin: 0.05,
@@ -120,8 +170,9 @@ export const DEFAULT_QB: QbPolicyConfig = {
   valueModel: 'series',
   ballSpeed: 20,
   epa: DEFAULT_EPA_TABLE,
-  accuracy: { baseErrorYds: 0.6, cleanRangeYds: 12, errorPerYd: 0.035 },
+  accuracy: { baseErrorYds: 1.1, cleanRangeYds: 12, errorPerYd: 0.09 },
   readsDefenderMotion: true,
+  readsBreakMomentum: true,
   projectionIterations: 3,
   throwStyles: {
     touch: { speedFactor: 1, errorFactor: 1, catchBonus: 0, overUnderneath: 0.6 },
@@ -129,7 +180,8 @@ export const DEFAULT_QB: QbPolicyConfig = {
   },
   defaultThrowStyle: 'touch',
   releaseMs: 250,
-  pressure: { radiusYds: 3, errorFactor: 1.6, throwAwayBelow: -1 },
+  throwAwayWindup: true,
+  pressure: { radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100 },
 };
 
 /** Miss radius for a throw of `throwYds`: the base error, growing only past the clean range; touch divides it. */
