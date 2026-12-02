@@ -8,7 +8,7 @@
  */
 import {
   checkField, clampTeam, CITIES, getPath, NICKNAMES, PALETTE_LABELS, randomTeam, seeded, setPath, slug, TEAM_GEN, TEAM_OPTIONS,
-  TEAM_SCHEMA, teamName, validateTeam, abbreviate, isRealNickname, generateLeague, type Field, type Rand, type TeamSpec, type UniformSet,
+  TEAM_SCHEMA, teamName, validateTeam, abbreviate, generateLeague, type Field, type Rand, type TeamSpec, type UniformSet,
 } from '../../teams';
 import { controlFor, setOf, TABS, viewFor, viewForTab, type View } from './controls';
 import { drawField, drawHelmet, drawKit, drawLogo } from './draw';
@@ -59,7 +59,7 @@ const fmtNum = (f: Field, v: number): string => {
 
 /** A random fictional name that isn't taken (cities and nicknames from the league lists). */
 function randomIdentity(rand: Rand): { city: string; nickname: string } {
-  const nicks = NICKNAMES.filter(([n]) => !isRealNickname(n));
+  const nicks = NICKNAMES;
   return { city: CITIES[Math.floor(rand() * CITIES.length)]!.name, nickname: nicks[Math.floor(rand() * nicks.length)]![0] };
 }
 
