@@ -49,6 +49,8 @@ export interface DepthScreenOptions {
   openPlayer?: (id: string, at: { pkg: PackageId; slot: ChartSlot }) => void;
   /** A player's face for the lineup and depth rows (src/client/faces' row size); absent: names only. */
   face?: (id: string) => Node | null;
+  /** Follow a player's career from his depth row (careers); absent: no star. */
+  follow?: { is: (id: string) => boolean; toggle: (id: string) => void };
 }
 
 /** The first package that has a slot. */
@@ -189,6 +191,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
         el('span', { className: 'dc-dn', text: i === 0 ? 'Starter' : `${i + 1}` }),
         el('span', { className: 'dc-who' }, kids([o.face ? o.face(id) : null, el('span', { className: 'dc-ln', text: `${p.firstName} ${p.lastName}` })])),
         el('b', { text: String(f.overall) }),
+        o.follow ? followStar(id) : null,
         i > 0 ? el('button', { className: 'dc-sm', text: '↑', onClick: () => commit(placePlayer(state, teamId, pkg, slot, id, i - 1)) }) : null,
         el('button', { className: 'dc-sm', text: '×', onClick: () => commit(removeFromSlot(state, teamId, pkg, slot, id)) }),
       ]));
@@ -239,6 +242,13 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const o = p && !isRoleSlot(slot) ? moveOutlook(p, CHART_SLOTS[slot].position, repsOf(state, id)) : null;
     if (!o || o.repsLeft <= 0) return null;
     return el('span', { className: 'dc-learn' }, [el('b', { text: outlookLine(o) }), el('span', { text: gapsLine(o) })]);
+  }
+
+  function followStar(id: string): HTMLElement {
+    const on = o.follow?.is(id) ?? false;
+    const b = el('button', { className: `dc-sm${on ? ' on' : ''}`, text: on ? '★' : '☆', onClick: () => { o.follow?.toggle(id); draw(); } });
+    b.setAttribute('aria-label', on ? 'Following: tap to unfollow' : 'Follow');
+    return b;
   }
 
   function cardLink(id: string, slot: ChartSlot): HTMLElement {

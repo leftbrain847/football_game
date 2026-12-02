@@ -4,9 +4,16 @@
  * - `face`: a player's face (faces): `row` in the table's name column, `thumb` on the player card.
  * - `moveTo`: put a player at another position (depth chart).
  * - `tradeFor`: open the trade screen for a player (trades).
+ * - `follow`: follow a player's career (careers); any player in the league.
  * `null` from a hook means "not available for this player" (e.g. trading for your own player).
  */
 import { generateFranchise, type FranchiseState, type Player, type Position } from '../../franchise';
+
+/** Follow state of a player, and the toggle (saved by its owner). */
+export interface FollowHook {
+  is: (id: string) => boolean;
+  toggle: (id: string) => void;
+}
 
 export interface ExploreHooks {
   franchise: () => FranchiseState;
@@ -14,6 +21,7 @@ export interface ExploreHooks {
   moveTo?: (p: Player, pos: Position) => void;
   /** Open the trade sheet over `host` (the explorer). */
   tradeFor?: (p: Player, host: HTMLElement) => void;
+  follow?: FollowHook;
 }
 
 /** Seed of the stand-in league shown until a saved franchise can be loaded. */

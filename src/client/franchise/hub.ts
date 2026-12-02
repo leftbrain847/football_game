@@ -1,12 +1,13 @@
 /**
  * The franchise hub: your team's home, and the one place the franchise screens hang off. Depth chart, league
  * explorer (with Move to… and Trade for him), roster and games all read and write the one loaded franchise; every
- * change lands in its save slot (depth chart edits when you leave the chart; saved views, trades and the snaps of
- * each finished game at once).
+ * change lands in its save slot (depth chart edits when you leave the chart; saved views, trades, follows and each
+ * finished game at once). Careers: a finished game is recorded (box score, snaps, moments), and leaving the depth
+ * chart or accepting a trade writes the moments those changes made. Followed players' latest moments show here.
  */
 import {
-  ageOf, fullName, matchLineups, overall, playedGame, POSITIONS, slotForPosition, unitRatings,
-  type ChartSlot, type FranchiseState, type PackageId,
+  ageOf, careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, overall, POSITIONS, recordGame,
+  slotForPosition, toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, storeSavedView } from '../../franchise/explore';
 import { teamName } from '../../teams';
@@ -18,6 +19,7 @@ import { runGame } from '../game/screen';
 import { el, render } from '../ui';
 import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
+import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
@@ -47,6 +49,15 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   setFaceSource(state);
   const change = (next: FranchiseState, now: boolean): void => { state = next; setFaceSource(state); dirty = true; if (now) void persist(); };
   const face = (id: string): Node => facePortrait(id, 'row');
+  // Following: any player in the league. The toggle saves at once.
+  const follow = { is: (id: PlayerId): boolean => isFollowed(state, id), toggle: (id: PlayerId): void => change(toggleFollow(state, id), true) };
+  const star = (id: PlayerId, redraw: () => void): HTMLElement => {
+    const b = el('button', { className: `fr-star${follow.is(id) ? ' on' : ''}`, text: follow.is(id) ? '★' : '☆', onClick: () => { follow.toggle(id); redraw(); } });
+    b.setAttribute('aria-label', follow.is(id) ? 'Following: tap to unfollow' : 'Follow');
+    return b;
+  };
+  // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
+  let chartFrom: FranchiseState | null = null;
 
   const explorer = (openPlayerId?: string, back: () => void = home): void => openExplorer({
     onClose: back, tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
@@ -56,18 +67,28 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       remove: (name) => { change(deleteSavedView(state, name), true); return savedViewsOf(state); },
     },
   });
+  const player = (id: PlayerId, back: () => void, backLabel: string): void => {
+    const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
+    draw();
+  };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string }): void => openDepthChart({
     state, teamId: team.id, ...(focus ? { focus } : {}),
-    onChange: (next) => change(next, false),
-    onExit: () => { if (dirty) void persist().then(home); else home(); },
+    // The chart screen holds its own copy of the franchise; careers (follows made from its rows) stay the hub's.
+    onChange: (next) => { chartFrom ??= state; change(withCareer(next, careerOf(state)), false); },
+    onExit: () => {
+      if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
+      if (dirty) void persist().then(home); else home();
+    },
     openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg })); },
     face,
+    follow,
   });
   registerExploreHooks({
+    follow,
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
     moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined); },
-    tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next) => { change(next, true); explorer(p.id); } }),
+    tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; explorer(p.id); } }),
   });
 
   function page(back: () => void, backLabel: string, ...children: Node[]): void {
@@ -82,9 +103,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       .map((p) => el('tr', {}, [
         el('td', { className: 'fr-face' }, [face(p.id)]), el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
         el('td', { className: 'fr-num', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'fr-num', text: String(overall(p)) }),
+        el('td', {}, [star(p.id, roster)]),
       ]));
     page(home, team.abbreviation, el('h1', { text: 'Roster' }), el('table', { className: 'fr-roster' }, [
-      el('thead', {}, [el('tr', {}, ['', 'Pos', '#', 'Name', 'Age', 'Ovr'].map((h) => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, ['', 'Pos', '#', 'Name', 'Age', 'Ovr', ''].map((h) => el('th', { text: h })))]),
       el('tbody', {}, rows),
     ]));
   }
@@ -97,11 +119,27 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       el('div', { className: 'team-list pick-list' }, others.map((t) => el('button', {
         className: 'team-btn', onClick: () => runGame(team, t, home, {
           lineups: matchLineups(state, team.id, t.id),
-          // A finished game's snaps go into the save: moved players learn their new position over a season.
-          onFinal: () => change(playedGame(state, [team.id, t.id]), true),
+          // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
+          onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
         }),
       }, [el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation })]))),
     );
+  }
+
+  /** Followed players with their latest moment, newest follow first; each opens his page. */
+  function followed(): HTMLElement {
+    const ids = [...careerOf(state).follow].reverse().filter((id) => state.players[id]);
+    if (!ids.length) return el('p', { className: 'muted fr-follow-hint', text: 'Follow any player (☆ on his card, the depth chart or the roster) to keep his story here.' });
+    return el('section', { className: 'fr-followed' }, [
+      el('h3', { text: 'Following' }),
+      ...ids.map((id) => {
+        const p = state.players[id]!, last = latestMoment(state, id);
+        return el('button', { className: 'fr-fol ghost', onClick: () => player(id, home, team.abbreviation) }, [
+          facePortrait(id, 'thumb'),
+          el('span', { className: 'fr-fol-txt' }, [el('b', { text: `${p.position} ${fullName(p)}` }), el('span', { text: last ? last.text : 'No story yet.' })]),
+        ]);
+      }),
+    ]);
   }
 
   function home(): void {
@@ -115,6 +153,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League explorer', 'Find, trade for and move players', () => explorer()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
       ]),
+      followed(),
       el('div', { className: 'row' }, [
         el('button', { text: slot ? 'Save' : 'Save to a slot', className: 'ghost', onClick: () => void persist().then(home) }),
         el('button', { text: 'Export', className: 'ghost', onClick: () => o.onExport(state, home) }),
