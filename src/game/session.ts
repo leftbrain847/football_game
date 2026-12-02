@@ -1,0 +1,137 @@
+/**
+ * A game: you (team 0) against the AI (team 1), a fixed number of possessions each. Wraps the engine's series
+ * (`startSeries`, `playSetupOf`, `applyPlay`) and coordinators (`callDefense`, `callOffense`). Pure and seeded: same
+ * seed and same inputs, same game.
+ */
+import {
+  applyPlay,
+  callDefense,
+  callOffense,
+  defenseLayer,
+  resolveConfig,
+  runPlay,
+  startSeries,
+  playSetupOf,
+  type DeepPartial,
+  type GameConfig,
+  type LayeredConfig,
+  type PlayResult,
+  type PlaySetup,
+  type PlayState,
+  type ResolvedConfig,
+  type SeriesOutcome,
+  type SeriesState,
+  type Team,
+} from '../../engine/src';
+import type { FlowConfig } from './config';
+
+/** One play in the game log. */
+export interface PlayRecord {
+  offense: Team;
+  playId: string;
+  outcome: SeriesOutcome;
+  yards: number;
+  headline: string;
+  detail: string;
+}
+
+export interface GameState {
+  seed: number;
+  series: SeriesState;
+  /** Possessions started by each team. */
+  drives: [number, number];
+  over: boolean;
+  log: PlayRecord[];
+}
+
+/** On your snaps you throw the passes and steer the ball carrier (with no input he follows his blocks on a run, or runs straight upfield after a catch). */
+export const YOU_PLAY: DeepPartial<LayeredConfig> = { qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } };
+
+export function newGame(seed: number, base: GameConfig): GameState {
+  return { seed, series: startSeries(resolveConfig(base)), drives: [1, 0], over: false, log: [] };
+}
+
+/** A per-play seed from the game's: same game, same plays. */
+export const playSeed = (g: Pick<GameState, 'seed' | 'series'>): number => (Math.imul(g.seed ^ 0x9e3779b9, 31) + Math.imul(g.series.plays + 1, 2654435761)) >>> 0;
+
+export interface NextPlay {
+  offense: Team;
+  setup: PlaySetup;
+  config: ResolvedConfig;
+}
+
+/** The next snap: its setup, and its config with the defense's call (and, on your snaps, you as the passer). */
+export function nextPlay(g: GameState, base: GameConfig): NextPlay {
+  const seed = playSeed(g);
+  const setup = playSetupOf(g.series, seed);
+  const offense = g.series.drive.offense;
+  const layers = [defenseLayer(callDefense(setup, base, seed)), ...(offense === 0 ? [YOU_PLAY] : [])];
+  return { offense, setup, config: resolveConfig(base, ...layers) };
+}
+
+/** The AI's call when it has the ball. */
+export const theirCall = (g: GameState, base: GameConfig): string => callOffense(playSetupOf(g.series, playSeed(g)), base, playSeed(g) ^ 0x5bd1e995);
+
+/** A play in words: the headline the screen shows and a line of detail. */
+export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: number): { headline: string; detail: string } {
+  const y = Math.round(yards);
+  const gain = y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
+  const kind = result.reason === 'throwaway' ? 'Thrown away' : result.reason === 'pocketExpired' ? 'Held it too long' : result.outcome === 'sack' ? 'Sacked' : null;
+  switch (outcome) {
+    case 'touchdown':
+      return { headline: 'Touchdown!', detail: `${y}-yard ${result.kind === 'run' ? 'run' : 'score'}` };
+    case 'interception':
+      return { headline: 'Intercepted', detail: 'Turnover' };
+    case 'fumbleLost':
+      return { headline: 'Fumble', detail: 'Lost it: turnover' };
+    case 'safety':
+      return { headline: 'Safety', detail: 'Two points the other way' };
+    case 'turnoverOnDowns':
+      return { headline: 'Turnover on downs', detail: result.outcome === 'incomplete' ? 'Incomplete' : gain };
+    case 'firstDown':
+      return { headline: 'First down', detail: gain };
+    case 'continue':
+      if (result.outcome === 'incomplete') return { headline: kind ?? 'Incomplete', detail: kind ? 'Incomplete' : 'Next down' };
+      return { headline: kind ?? gain, detail: kind ? gain : result.outcome === 'catch' ? 'Complete' : 'Run' };
+  }
+}
+
+/** Move the game on after a finished play: chains, score, possessions, the end. */
+export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: ResolvedConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>): { game: GameState; record: PlayRecord } {
+  const offense = g.series.drive.offense;
+  const series = applyPlay(g.series, play, cfg);
+  const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
+  const result = play.result;
+  if (!result) throw new Error('finishPlay needs a finished play');
+  const words = describePlay(result, last.outcome, last.yards);
+  const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
+  const changed = series.drive.offense !== offense;
+  const next = series.drive.offense;
+  const drives: [number, number] = [...g.drives];
+  let over = false;
+  if (changed) {
+    if (drives[next] >= flow.drivesPerTeam) over = true;
+    else drives[next] += 1;
+  }
+  return { game: { ...g, series, drives, over, log: [...g.log, record] }, record };
+}
+
+/** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
+export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>): { game: GameState; record: PlayRecord } {
+  const n = nextPlay(g, base);
+  const playId = theirCall(g, base);
+  const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
+  return finishPlay(g, r.state, playId, n.config, flow);
+}
+
+/** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'maxPlaysPerDrive'>): { game: GameState; records: PlayRecord[] } {
+  let game = g;
+  const records: PlayRecord[] = [];
+  for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && game.series.drive.offense === 1; i++) {
+    const r = simTheirPlay(game, base, flow);
+    game = r.game;
+    records.push(r.record);
+  }
+  return { game, records };
+}
