@@ -24,3 +24,5 @@
 .tr-accept { min-height: 44px; padding: 0 18px; }
 .tr-accept:disabled { opacity: 0.45; }
 .tr-chips { flex-wrap: wrap; }
+.tr-room { display: grid; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.tr-cut { min-height: 40px; max-width: 100%; }

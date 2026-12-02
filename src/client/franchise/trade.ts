@@ -4,7 +4,7 @@
  * the AI never proposes trades itself.
  */
 import {
-  assetKey, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, overall, pickAsset, picksOwnedBy, playerAsset, playerValueTo,
+  assetKey, cutsFor, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, overall, pickAsset, picksOwnedBy, playerAsset, playerValueTo,
   POSITIONS, tradeContext, type Asset, type FranchiseState, type TradeSides,
 } from '../../franchise';
 import { teamName } from '../../teams';
@@ -30,16 +30,37 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const s = openSheet(o.host, `Trade for ${fullName(p)}`);
   const worth = playerValueTo(ctx, them.id, p.id);
   const verdict = el('section', { className: 'tr-verdict' });
-  const accept = el('button', { className: 'tr-accept', text: 'Accept trade' });
+  const accept = el('button', { className: 'x-btn tr-accept', text: 'Accept trade' });
+  // Past the roster limit you release someone on accept: shown and changeable here, never done silently.
+  const room = el('div', { className: 'tr-room' }), cut = el('select', { className: 'tr-cut' });
+  cut.setAttribute('aria-label', 'Release to make room');
+  let release: string[] = [];
   const sides = (): TradeSides => ({ teamId: them.id, otherTeamId: me, gives: [playerAsset(p.id)], gets: [...offer.values()] });
 
+  const drawRoom = (): void => {
+    const sending = [...offer.values()].flatMap((a) => (a.kind === 'player' ? [a.playerId] : []));
+    const stays = state.rosters[me]!.active.filter((id) => !sending.includes(id));
+    const over = stays.length + 1 - DEFAULT_ROSTER_CONFIG.activeMax;
+    room.hidden = over <= 0;
+    if (over <= 0) { release = []; return; }
+    const after = { ...state, rosters: { ...state.rosters, [me]: { ...state.rosters[me]!, active: [...stays, p.id] } } };
+    if (!release.length || !stays.includes(release[0]!)) release = cutsFor(after, me, [p.id]);
+    cut.replaceChildren(...[...stays].sort((a, b) => overall(state.players[a]!) - overall(state.players[b]!)).map((id) => {
+      const x = state.players[id]!, op = el('option', { text: `${x.position} ${fullName(x)} (${overall(x)})` });
+      op.value = id; op.selected = id === release[0];
+      return op;
+    }));
+    room.replaceChildren(el('span', { text: `You'd have ${stays.length + 1} players; the most is ${DEFAULT_ROSTER_CONFIG.activeMax}. On accept you release:` }), cut);
+  };
   const judge = (): void => {
     const v = evaluateTrade(ctx, sides());
     const head = offer.size === 0 ? 'Add picks or players to make an offer.' : `${DECISION[v.decision] ?? v.decision} · interest ${Math.round(v.interest * 100)}%`;
     verdict.className = `tr-verdict ${offer.size === 0 ? '' : v.decision}`;
-    verdict.replaceChildren(el('b', { text: head }), ...(offer.size ? [el('ul', {}, [...v.blockers, ...v.reasons].map((r) => el('li', { text: r.text })))] : []));
+    verdict.replaceChildren(el('b', { text: head }), ...(offer.size ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
     accept.disabled = offer.size === 0 || !v.accept;
+    drawRoom();
   };
+  cut.addEventListener('change', () => { release = [cut.value]; });
   const toggle = (a: Asset, b: HTMLButtonElement): void => {
     const k = assetKey(a);
     if (offer.has(k)) offer.delete(k); else offer.set(k, a);
@@ -58,12 +79,13 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   accept.addEventListener('click', () => {
     if (accept.disabled) return;
     s.close();
-    o.onAccept(executeTrade(state, sides(), cfg));
+    o.onAccept(executeTrade(state, sides(), cfg, { [me]: release }));
   });
 
   add(s.body,
-    el('p', { className: 'muted', text: `${p.position} · ${teamName(them)} · OVR ${overall(p)}. To them he is ${ROLE[worth.role] ?? worth.role}. ${worth.reasons.map((r) => r.text).join(' ')}` }),
+    el('p', { className: 'muted', text: `${p.position} · ${teamName(them)} · OVR ${overall(p)}. To them he is ${ROLE[worth.role] ?? worth.role}.` }),
     verdict,
+    room,
     el('div', { className: 'tr-row' }, [accept]),
     el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, picks),
     el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, mine),

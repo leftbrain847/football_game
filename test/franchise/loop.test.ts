@@ -1,7 +1,7 @@
 /** The franchise loop's wiring: depth chart edits and explorer views survive a save, games use the saved chart, trades move players and picks. */
 import { describe, expect, it } from 'vitest';
 import {
-  chartIssues, executeTrade, FRANCHISE_VERSION, generateFranchise, matchLineups, pickAsset, pickOwner, picksOwnedBy, placePlayer, playerAsset,
+  chartIssues, cutsFor, executeTrade, overall, validateFranchise, FRANCHISE_VERSION, generateFranchise, matchLineups, pickAsset, pickOwner, picksOwnedBy, placePlayer, playerAsset,
   readSave, teamChart, whereIs, writeSave, DEFAULT_TRADE_CONFIG, type FranchiseState,
 } from '../../src/franchise';
 import { deleteSavedView, PRESETS, savedViewsOf, storeSavedView } from '../../src/franchise/explore';
@@ -75,5 +75,18 @@ describe('executeTrade', () => {
     expect(pickOwner(back, pick)).toBe(ME);
     expect(back.extra?.['trade']).toEqual({ pickOwners: {} });
     expect(() => executeTrade(s, sides)).toThrow();
+  });
+
+  it('a full roster releases on accept: your pick, else your lowest-rated player; the save stays valid', () => {
+    const one = { teamId: THEM, otherTeamId: ME, gives: [playerAsset(target)], gets: [pickAsset(pick.year, pick.round, ME)] };
+    expect(s0.rosters[ME]!.active).toHaveLength(53);
+    const auto = executeTrade(s0, one), lowest = [...s0.rosters[ME]!.active].sort((a, b) => overall(s0.players[a]!) - overall(s0.players[b]!))[0]!;
+    expect(auto.rosters[ME]!.active).toHaveLength(53);
+    expect(auto.rosters[ME]!.active).toContain(target);
+    expect(whereIs(auto, lowest)).toBeNull();
+    expect(validateFranchise(roundTrip(auto)).ok).toBe(true);
+    const chosen = executeTrade(s0, one, DEFAULT_TRADE_CONFIG, { [ME]: [mine] });
+    expect(whereIs(chosen, mine)).toBeNull();
+    expect(cutsFor(s0, ME, [])).toEqual([]);
   });
 });
