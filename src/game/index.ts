@@ -10,3 +10,4 @@ export * from './marks';
 export * from './sound';
 export * from './moves';
 export * from './defense';
+export * from './defense_controls';
