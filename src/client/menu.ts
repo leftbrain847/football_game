@@ -10,6 +10,7 @@ import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
 import { el, render } from './ui';
+import './title.css';
 
 const add = (parent: Node, ...children: Node[]): void => { for (const c of children) parent.appendChild(c); };
 const storage = (): KeyValue | null => { try { return window.localStorage; } catch { return null; } };
@@ -44,16 +45,31 @@ export function showLeague(): void {
   render(el('main', { className: 'menu' }, parts));
 }
 
+/** A night game under the lights, drawn in CSS (decorative: hidden from screen readers). */
+function backdrop(): HTMLElement {
+  const b = el('div', { className: 'title-backdrop' }, [el('div', { className: 'title-lights' }), el('div', { className: 'title-stands' }), el('div', { className: 'title-field' }), el('div', { className: 'title-shade' })]);
+  b.setAttribute('aria-hidden', 'true');
+  return b;
+}
+
+/** The title screen: the game's name over a stadium at night, Play first, then teams. */
 export function showMenu(): void {
   const mine = loadTeams(storage());
-  render(el('main', { className: 'menu' }, [
-    el('h1', { text: config.title }),
+  render(el('main', { className: 'menu title' }, [
+    backdrop(),
+    el('header', { className: 'title-head' }, [
+      el('span', { className: 'title-kicker', text: 'Under the lights' }),
+      el('h1', { className: 'title-name', text: config.title }),
+      el('p', { className: 'title-tag', text: 'Call the play. Read the field. Make the throw.' }),
+    ]),
     el('div', { className: 'menu-actions' }, [
       el('button', { text: 'Play', className: 'menu-play', onClick: () => startGameFlow(showMenu) }),
       el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
       el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
     ]),
-    el('h2', { text: `My teams (${mine.length})` }),
-    mine.length ? el('div', { className: 'team-list' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true)))) : el('p', { className: 'muted', text: 'Teams you save show up here.' }),
+    el('section', { className: 'title-teams' }, [
+      el('h2', { text: `My teams (${mine.length})` }),
+      mine.length ? el('div', { className: 'team-list' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true)))) : el('p', { className: 'muted', text: 'Teams you save show up here.' }),
+    ]),
   ]));
 }

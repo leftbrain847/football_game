@@ -1,0 +1,52 @@
+/* The title screen (menu.ts showMenu): a night game under the lights, drawn in CSS only (no images, no fonts from
+   elsewhere; classes only: the CSP forbids inline styles). Phone first: everything in one portrait column. */
+.menu.title { --t-ink: #f4f6f8; --t-dim: #aab6c4; --t-gold: #ffd21f; --t-glass: rgba(9, 13, 19, 0.62); --t-line: rgba(255, 255, 255, 0.16);
+  position: relative; isolation: isolate; min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px;
+  padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom)); color: var(--t-ink); color-scheme: dark; }
+
+/* Backdrop: sky, light towers, the bowl's stands, a field in perspective, a shade so text reads. */
+.title-backdrop { position: fixed; inset: 0; z-index: -1; isolation: isolate; overflow: hidden; pointer-events: none;
+  background: radial-gradient(120% 60% at 50% 0%, #1b2a40 0%, #0b1119 55%, #05070a 100%); }
+.title-lights { position: absolute; inset: 0;
+  background:
+    radial-gradient(14% 8% at 12% 14%, rgba(255, 250, 225, 0.85), rgba(255, 250, 225, 0) 70%),
+    radial-gradient(14% 8% at 88% 14%, rgba(255, 250, 225, 0.85), rgba(255, 250, 225, 0) 70%),
+    radial-gradient(70% 40% at 12% 14%, rgba(255, 244, 200, 0.16), rgba(255, 244, 200, 0) 70%),
+    radial-gradient(70% 40% at 88% 14%, rgba(255, 244, 200, 0.16), rgba(255, 244, 200, 0) 70%); }
+.title-stands { position: absolute; left: -10%; right: -10%; top: 22%; height: 26%; border-radius: 50% 50% 0 0 / 34% 34% 0 0;
+  background:
+    radial-gradient(circle at 3px 3px, rgba(214, 222, 240, 0.32) 1.2px, transparent 1.6px) 0 0 / 7px 6px,
+    radial-gradient(circle at 3px 3px, rgba(255, 150, 100, 0.28) 1.2px, transparent 1.6px) 3px 2px / 11px 9px,
+    linear-gradient(180deg, #151b28 0%, #1f2637 55%, #2a3245 100%);
+  box-shadow: 0 -2px 0 rgba(255, 255, 255, 0.08), inset 0 -10px 18px rgba(0, 0, 0, 0.45); }
+/* The apron round the field, then the field itself in perspective: its sidelines run in toward the far end. */
+.title-backdrop::after { content: ''; position: absolute; left: 0; right: 0; top: 47%; bottom: 0; background: linear-gradient(180deg, #1d4a26, #123018); z-index: -1; }
+.title-field { position: absolute; left: -40%; right: -40%; bottom: 0; height: 210dvh; transform-origin: 50% 100%; transform: perspective(200dvh) rotateX(62deg);
+  border-left: 10px solid rgba(255, 255, 255, 0.85); border-right: 10px solid rgba(255, 255, 255, 0.85);
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0 4px, transparent 4px 90px),
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0 45px, rgba(255, 255, 255, 0.03) 45px 90px),
+    linear-gradient(180deg, #2f7a3e 0%, #286b35 100%); }
+.title-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 10, 0) 40%, rgba(5, 7, 10, 0.5) 66%, rgba(5, 7, 10, 0.94) 100%); }
+
+/* The name */
+.title-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 6px; }
+.title-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--t-gold); }
+.title-name { margin: 0; font-size: clamp(40px, 13vw, 60px); line-height: 0.95; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); overflow-wrap: anywhere; }
+.title-tag { margin: 4px 0 0; font-size: 15px; color: var(--t-dim); }
+
+/* The buttons (the same three) */
+.title .menu-actions { gap: 10px; }
+.title .menu-actions button { min-height: 54px; border-radius: 999px; font-weight: 700; letter-spacing: 0.02em; }
+.title .menu-play { background: var(--t-ink); color: #0b0f14; font-size: 19px; text-transform: uppercase; letter-spacing: 0.08em; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+.title .menu-play:active { background: #d9dee5; }
+.title button.ghost { background: var(--t-glass); color: var(--t-ink); border: 1px solid var(--t-line); backdrop-filter: blur(6px); }
+.title button:focus-visible { outline-color: var(--t-gold); }
+
+/* My teams */
+.title-teams { background: var(--t-glass); border: 1px solid var(--t-line); border-radius: 16px; padding: 4px 12px 12px; backdrop-filter: blur(6px); }
+.title-teams h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--t-dim); margin: 10px 0 8px; }
+.title-teams .muted { color: var(--t-dim); margin: 0; }
+.title .team-btn { color: var(--t-ink); border-color: var(--t-line); background: rgba(255, 255, 255, 0.04); }
+.title .team-btn-abbr { color: var(--t-dim); }
