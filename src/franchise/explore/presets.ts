@@ -39,10 +39,10 @@ export const PRESETS: readonly Preset[] = [
     }),
   },
   {
-    id: 'switch', blurb: 'Players who would rate higher somewhere else once they learn it.',
+    id: 'switch', blurb: 'Players who would rate higher somewhere else once they learn it (kickers and punters left out: they swap freely).',
     view: view('Position switch candidates', {
       columns: ['pos', 'team', 'age', 'fitHere', 'learnPos', 'learnFit', 'learnGain', 'fitGain'],
-      filters: [{ kind: 'range', col: 'learnGain', min: 1 }],
+      filters: [{ kind: 'range', col: 'learnGain', min: 1 }, { kind: 'set', col: 'pos', values: ['K', 'P'], not: true }],
       sort: { by: 'col', col: 'learnGain', dir: 'desc' },
     }),
   },
