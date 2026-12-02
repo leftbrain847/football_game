@@ -42,6 +42,15 @@ describe('the table', () => {
     expect(t.num.get('bestFit')![0]).toBe(best);
     expect(t.num.get('fitGain')![0]).toBe(best - fitAt(p, 'RB').overall);
     expect(t.num.get('ovr')![0]).toBe(overallOf('RB', p.ratings));
+    expect(t.num.get('fitHere')![0]).toBe(fitAt(p, 'RB').overall);
+  });
+
+  it('"once learned" columns use full familiarity at his best other position', () => {
+    const t = small(), p = t.players[0]!;
+    const learned = POSITIONS.filter((x) => x !== 'RB').map((pos) => fitAt(p, pos, { reps: { [pos]: 10_000 } }).overall);
+    expect(t.num.get('learnFit')![0]).toBe(Math.max(...learned));
+    expect(t.text.get('learnPos')![0]).not.toBe('RB');
+    expect(t.num.get('learnGain')![0]).toBe(t.num.get('learnFit')![0]! - fitAt(p, 'RB').overall);
   });
 
   it('fit columns match the fit model on every player of a generated league (sampled), and fill only when read', () => {

@@ -9,7 +9,7 @@ import { POSITIONS, type Position } from '../positions';
 import { overallOf } from '../ratings';
 import type { Player, PlayerId } from '../types';
 import { DEFAULT_EXPLORE_CONFIG, type ExploreConfig } from './config';
-import { FIT_POSITIONS, modelFit, type Estimate, type ExploreSource, type Known } from './source';
+import { FIT_POSITIONS, learnedReps, modelFit, type Estimate, type ExploreSource, type Known } from './source';
 
 export type ColumnGroup = 'player' | 'body' | 'ratings' | 'potential' | 'personality' | 'contract' | 'season' | 'career' | 'fit' | 'formula';
 export type ColumnFormat = 'int' | 'dec' | 'height' | 'money' | 'round' | 'text';
@@ -55,7 +55,9 @@ const PERSONALITY_LABELS: Record<PersonalityKey, readonly [string, string]> = {
 
 export const fitColumnId = (pos: Position): string => `fit${pos}`;
 /** The columns the fit model fills (lazily: see LazyColumns). */
-export const FIT_IDS: readonly string[] = [...FIT_POSITIONS.map(fitColumnId), 'bestPos', 'bestFit', 'fitGain'];
+export const FIT_IDS: readonly string[] = [...FIT_POSITIONS.map(fitColumnId), 'fitHere', 'bestPos', 'bestFit', 'fitGain'];
+/** The "once he learns it" columns: his best other position with full familiarity there (filled lazily too). */
+export const LEARN_IDS: readonly string[] = ['learnPos', 'learnFit', 'learnGain'];
 
 export interface Table {
   n: number;
@@ -172,9 +174,13 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
   const upside = numCol(b, n, { id: 'upside', label: 'Upside', short: 'UP', group: 'potential', better: 'high', format: 'int', blurb: 'Potential minus overall.' });
   const fits = new Map<Position, Float64Array>();
   for (const p of FIT_POSITIONS) fits.set(p, numCol(b, n, { id: fitColumnId(p), label: `Fit at ${p}`, short: p, group: 'fit', better: 'high', format: 'int', blurb: `Fit model overall at ${p} (75 = a league-average starter there).` }));
+  const fitHere = numCol(b, n, { id: 'fitHere', label: 'Fit at his position', short: 'Fit', group: 'fit', better: 'high', format: 'int', blurb: 'Fit model overall at his listed position (75 = a league-average starter).' });
   const bestPos = textCol(b, n, { id: 'bestPos', label: 'Best position', short: 'Best', group: 'fit', order: POSITIONS });
   const bestFit = numCol(b, n, { id: 'bestFit', label: 'Best fit', short: 'BFit', group: 'fit', better: 'high', format: 'int' });
-  const fitGain = numCol(b, n, { id: 'fitGain', label: 'Gain from moving', short: 'Gain', group: 'fit', better: 'high', format: 'int', blurb: 'Best fit minus fit at his listed position.' });
+  const fitGain = numCol(b, n, { id: 'fitGain', label: 'Gain from moving now', short: 'Gain', group: 'fit', better: 'high', format: 'int', blurb: 'Best fit today minus fit at his listed position (new positions start unfamiliar).' });
+  const learnPos = textCol(b, n, { id: 'learnPos', label: 'Best other position, learned', short: 'Next', group: 'fit', order: POSITIONS, blurb: 'Where else he fits best once he has learned the position.' });
+  const learnFit = numCol(b, n, { id: 'learnFit', label: 'Fit there, learned', short: 'NFit', group: 'fit', better: 'high', format: 'int' });
+  const learnGain = numCol(b, n, { id: 'learnGain', label: 'Gain once learned', short: 'LGain', group: 'fit', better: 'high', format: 'int', blurb: 'Fit at his best other position once learned, minus fit at his own.' });
 
   const known: (Known | null)[] = players.map((p) => src.knowledge?.(p) ?? null);
   const anyPersonality = known.some((k) => k?.personality && Object.keys(k.personality).length > 0);
@@ -249,10 +255,29 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
       }
       bestPos[i] = best;
       bestFit[i] = bestV;
-      fitGain[i] = bestV - fits.get(p.position)![i]!;
+      fitHere[i] = fits.get(p.position)![i]!;
+      fitGain[i] = bestV - fitHere[i]!;
+    }
+  };
+  const fillLearned = (): void => {
+    if (!pending.has(LEARN_IDS[0]!)) return;
+    for (const id of LEARN_IDS) pending.delete(id);
+    fillFits();
+    for (let i = 0; i < n; i++) {
+      const p = players[i]!, kr = knownRatings[i]!;
+      let best: Position | null = null, bestV = -Infinity;
+      for (const fp of FIT_POSITIONS) {
+        if (fp === p.position) continue;
+        const v = fitOf(p, fp, kr, learnedReps(fp));
+        if (v > bestV) { bestV = v; best = fp; }
+      }
+      learnPos[i] = best ?? '';
+      learnFit[i] = bestV;
+      learnGain[i] = bestV - fitHere[i]!;
     }
   };
   for (const id of FIT_IDS) pending.set(id, fillFits);
+  for (const id of LEARN_IDS) pending.set(id, fillLearned);
   const ids = players.map((p) => p.id);
   return {
     n, year: src.year, userTeamId: src.userTeamId === null ? null : src.teamLabel(src.userTeamId), ids, rowOf: new Map(ids.map((id, i) => [id, i])), players,
