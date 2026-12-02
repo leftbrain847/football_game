@@ -1,0 +1,144 @@
+import type { ResolvedConfig } from '../config/game';
+import type { ThrowStyle } from '../config/qb';
+import type { ContestKind } from '../config/sport';
+import { nextFloat } from '../math/rng';
+import { clamp, distance, type Vec } from '../math/vec';
+import { diskParams } from './diskParams';
+import type { PlayState, Side } from './state';
+import * as det from '../math/det';
+
+export interface Contestant {
+  id: string;
+  side: Side;
+  /** Distance to the target point, in yards. */
+  dist: number;
+  /** Speed toward the target point, in yd/s. */
+  closingSpeed: number;
+  contestAttribute: number;
+  catchRadiusYds: number;
+  /** Added to the score (how the ball was thrown); 0 when absent. */
+  bonus?: number;
+}
+
+/** How the ball got there, when it was thrown. */
+export interface Flight {
+  from: Vec;
+  style: ThrowStyle;
+  /** Only this offense player may play the ball (a lateral's target); absent = any. */
+  onlyOffenseId?: string;
+  /** That player's reach is multiplied by this, and his score gets `targetBonus` (sure hands on a lateral). */
+  targetRadiusScale?: number;
+  targetBonus?: number;
+}
+
+export interface ContestOdds {
+  scores: number[];
+  probabilities: number[];
+  /** Top two scores are from opposite sides and within `tipMargin`. */
+  tipped: boolean;
+}
+
+/** `score = w_d·(1 − dist/catchRadius) + w_v·closingSpeed + w_a·contestAttribute + bonus`, softmaxed. */
+export function contestOdds(contestants: Contestant[], config: ResolvedConfig): ContestOdds {
+  const w = config.resolution.weights;
+  const scores = contestants.map(
+    (c) => w.distance * (1 - c.dist / c.catchRadiusYds) + w.closingSpeed * c.closingSpeed + w.attribute * c.contestAttribute + (c.bonus ?? 0),
+  );
+  const t = config.resolution.temperature;
+  const max = Math.max(...scores);
+  const exps = scores.map((s) => det.exp((s - max) / t));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  const probabilities = exps.map((e) => e / sum);
+  const order = scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
+  const [first, second] = order;
+  const tipped =
+    !!first &&
+    !!second &&
+    contestants[first.i]?.side !== contestants[second.i]?.side &&
+    first.s - second.s <= config.resolution.tipMargin;
+  return { scores, probabilities, tipped };
+}
+
+/**
+ * The throw's effect on one contestant: a bullet is harder for the offense to
+ * hold; a touch ball floats over a defender underneath it (between the QB and
+ * the target), the more so the further underneath.
+ */
+function styleBonus(side: Side, pos: Vec, target: Vec, catchRadiusYds: number, flight: Flight, config: ResolvedConfig): number {
+  const st = config.qb.throwStyles[flight.style];
+  if (side === 'offense') return st.catchBonus;
+  const len = distance(flight.from, target);
+  if (len === 0 || st.overUnderneath === 0) return 0;
+  const under = ((pos.x - target.x) * (flight.from.x - target.x) + (pos.y - target.y) * (flight.from.y - target.y)) / len;
+  return -st.overUnderneath * clamp(under / catchRadiusYds, 0, 1);
+}
+
+/** Every disk (except `excludeId`) close enough to the target point to play the ball. */
+export function contestantsAt(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight | null = null): Contestant[] {
+  const out: Contestant[] = [];
+  for (const d of state.disks) {
+    if (d.id === excludeId || (d.side === 'offense' && flight?.onlyOffenseId !== undefined && d.id !== flight.onlyOffenseId)) continue;
+    const p = diskParams(config, d);
+    const isTarget = d.id === flight?.onlyOffenseId;
+    const scale = isTarget ? (flight?.targetRadiusScale ?? 1) : 1;
+    const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale;
+    const dist = distance(d.pos, target);
+    if (dist > reach) continue;
+    const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
+    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0);
+    out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale, bonus });
+  }
+  return out;
+}
+
+export interface ContestResult {
+  kind: ContestKind;
+  winnerId: string | null;
+  /** The winner's probability. */
+  odds: number | null;
+  rng: number;
+}
+
+/** A ball in flight that both sides can play at its target (within catch radius + `slackYds`). */
+export function isContested(state: PlayState, config: ResolvedConfig, slackYds: number): boolean {
+  const ball = state.ball;
+  if (ball.status !== 'inFlight') return false;
+  let offense = false;
+  let defense = false;
+  for (const d of state.disks) {
+    if (d.role === 'QB') continue;
+    if (distance(d.pos, ball.to) > diskParams(config, d).catchRadiusYds + slackYds) continue;
+    if (d.side === 'offense') offense = true;
+    else defense = true;
+  }
+  return offense && defense;
+}
+
+/** The one resolution function: who comes down with the ball at `target`. */
+export function resolveContest(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight | null = null): ContestResult {
+  const contestants = contestantsAt(state, target, config, excludeId, flight);
+  if (contestants.length === 0) return { kind: 'noContest', winnerId: null, odds: null, rng: state.rng };
+  if (config.resolution.winner === 'nearest') {
+    // The ball reaches the closest man first. "Odds" = how clear it was: 1 alone, ½ when the next man was as close.
+    const [first, second] = [...contestants].sort((a, b) => a.dist - b.dist);
+    if (!first) return { kind: 'noContest', winnerId: null, odds: null, rng: state.rng };
+    const odds = second ? second.dist / Math.max(1e-9, first.dist + second.dist) : 1;
+    return { kind: first.side === 'offense' ? 'receiverWins' : 'defenderWins', winnerId: first.id, odds, rng: state.rng };
+  }
+  const { probabilities, tipped } = contestOdds(contestants, config);
+  if (tipped) return { kind: 'tipped', winnerId: null, odds: null, rng: state.rng };
+  const draw = nextFloat(state.rng);
+  let acc = 0;
+  let w = contestants.length - 1;
+  for (let i = 0; i < contestants.length; i++) {
+    acc += probabilities[i] ?? 0;
+    if (draw.value < acc) {
+      w = i;
+      break;
+    }
+  }
+  const winner = contestants[w];
+  if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
+  const kind = winner.side === 'offense' ? 'receiverWins' : 'defenderWins';
+  return { kind, winnerId: winner.id, odds: probabilities[w] ?? null, rng: draw.state };
+}

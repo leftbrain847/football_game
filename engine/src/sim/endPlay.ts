@@ -1,0 +1,57 @@
+import type { ResolvedConfig } from '../config/game';
+import type { ContestKind } from '../config/sport';
+import type { Vec } from '../math/vec';
+import { goalLineY } from './field';
+import type { BallState, EndReason, PlayState } from './state';
+
+function deadBall(state: PlayState): BallState {
+  const ball = state.ball;
+  if (ball.status === 'dead') return ball;
+  if (ball.status === 'inFlight') return { status: 'dead', pos: { ...ball.to } };
+  const carrier = state.disks.find((d) => d.id === ball.carrierId);
+  return { status: 'dead', pos: carrier ? { ...carrier.pos } : { x: 0, y: state.losY } };
+}
+
+/** Move to `resolved`, mapping the contest kind to the sport's outcome and points. */
+export interface EndDetails {
+  yards?: number;
+  yacYards?: number;
+  targetId?: string | null;
+  winnerId?: string | null;
+  odds?: number | null;
+  missYds?: number | null;
+  /** Where the ball ends up (defaults to the carrier, else the LOS). */
+  ballPos?: Vec;
+}
+
+export function endPlay(
+  state: PlayState,
+  kind: ContestKind,
+  reason: EndReason,
+  config: ResolvedConfig,
+  details: EndDetails = {},
+): PlayState {
+  const yards = details.yards ?? 0;
+  const inGoal = kind === 'receiverWins' && state.losY + yards >= goalLineY(config.sport);
+  const outcome = inGoal ? config.sport.outcomeMapping.receiverWinsInGoal : config.sport.outcomeMapping.byKind[kind];
+  const result = {
+      kind,
+      outcome,
+      reason,
+      points: config.sport.scoring[outcome] ?? 0,
+      timeMs: state.timeMs - (state.snapTimeMs ?? state.timeMs),
+      yards,
+      yacYards: details.yacYards ?? 0,
+      targetId: details.targetId ?? null,
+      winnerId: details.winnerId ?? null,
+      odds: details.odds ?? null,
+      missYds: details.missYds ?? null,
+  };
+  return {
+    ...state,
+    phase: 'resolved',
+    ball: details.ballPos ? { status: 'dead', pos: { ...details.ballPos } } : deadBall(state),
+    result,
+    events: [...state.events, { type: 'ball_down', timeMs: state.timeMs, result }],
+  };
+}

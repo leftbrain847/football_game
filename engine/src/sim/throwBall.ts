@@ -1,0 +1,121 @@
+import type { ResolvedConfig } from '../config/game';
+import { throwErrorRadius, type ThrowStyle } from '../config/qb';
+import { nextFloat } from '../math/rng';
+import { clamp, distance, type Vec } from '../math/vec';
+import { trajectory, type Trajectory } from './advanceDisk';
+import { endPlay } from './endPlay';
+import { holder, isReceiver, type PlayState, type Stone } from './state';
+import { traitsOf } from './traits';
+import * as det from '../math/det';
+
+export interface Aim {
+  target: Vec;
+  /** Release + flight time, a whole number of ticks. */
+  ticks: number;
+}
+
+const ticksOf = (ms: number, config: ResolvedConfig) => Math.ceil(ms / config.sim.tickMs);
+
+/** Ticks from now until the ball would reach `p` (release delay included). */
+function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle): number {
+  const t = traitsOf(qb);
+  const flightS = distance(qb.pos, p) / (config.qb.ballSpeed * t.arm * config.qb.throwStyles[style].speedFactor);
+  return ticksOf(t.release, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
+}
+
+/** Fixed point of "where will it be when the ball gets there": aim at `at(ticks)`, re-time, repeat. */
+function solveAim(qb: Stone, from: Vec, at: (ticks: number) => Vec, config: ResolvedConfig, style: ThrowStyle): Aim {
+  let ticks = ticksTo(qb, from, config, style);
+  let target = at(ticks);
+  for (let i = 1; i < config.qb.projectionIterations; i++) {
+    ticks = ticksTo(qb, target, config, style);
+    target = at(ticks);
+  }
+  return { target, ticks };
+}
+
+/** The receiver's own future (pass one in to share it between several questions about the same receiver). */
+const futureOf = (r: Stone, state: PlayState, config: ResolvedConfig, traj?: Trajectory): Trajectory => traj ?? trajectory(r, config, state.losY, state.timeMs);
+
+/**
+ * Where the receiver will be when a ball thrown now gets there. Exact: re-runs
+ * the receiver's own route physics, breaks included. The one aim everyone
+ * uses: the catch dots, a keyboard throw, a release snapped to a dot, and the
+ * automatic QB.
+ */
+export function aimAt(qb: Stone, r: Stone, state: PlayState, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, traj?: Trajectory): Aim {
+  const future = futureOf(r, state, config, traj);
+  return solveAim(qb, r.pos, (t) => future.at(t).pos, config, style);
+}
+
+/**
+ * Ms until the receiver reaches its next break (a waypoint with more route
+ * after it), or `null` when no break is ahead. Looks at most `horizonMs` ahead.
+ */
+export function msToBreak(r: Stone, state: PlayState, config: ResolvedConfig, horizonMs: number, traj?: Trajectory): number | null {
+  const path = r.path;
+  if (!path || path.index >= path.waypoints.length - 1) return null;
+  const future = futureOf(r, state, config, traj);
+  for (let i = 0; i * config.sim.tickMs <= horizonMs; i++) {
+    if ((future.at(i).path?.index ?? 0) > path.index) return i * config.sim.tickMs;
+  }
+  return null;
+}
+
+/** Where an aimed ball actually lands: uniform in a disc that grows with distance and the style's error, and shrinks with touch. */
+export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): { to: Vec; rng: number } {
+  const radius = throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, traitsOf(qb).touch) * config.qb.throwStyles[style].errorFactor;
+  const angle = nextFloat(rng);
+  const reach = nextFloat(angle.state);
+  const r = radius * Math.sqrt(reach.value);
+  const theta = angle.value * 2 * Math.PI;
+  return { to: { x: aim.x + r * det.cos(theta), y: aim.y + r * det.sin(theta) }, rng: reach.state };
+}
+
+/** The QB lets it go toward `aim` on `targetId` (after any release delay). No-op unless the QB holds the ball. */
+export function launch(state: PlayState, targetId: string, aim: Vec, totalMs: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
+  const qb = holder(state);
+  if (!qb) return state;
+  const { to, rng } = scatter(qb, aim, state.rng, config, style);
+  const releaseMs = ticksOf(traitsOf(qb).release, config) * config.sim.tickMs;
+  const arriveMs = state.timeMs + totalMs;
+  return {
+    ...state,
+    rng,
+    ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs },
+    events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style }],
+  };
+}
+
+/** A person's throw to `receiverId`, led to where his route takes him (`aimAt`). Ignored unless the QB holds the ball and it's a receiver. */
+export function throwTo(state: PlayState, receiverId: string, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
+  const qb = holder(state);
+  const r = state.disks.find((d) => d.id === receiverId);
+  if (!qb || !r || !isReceiver(r)) return state;
+  const aim = aimAt(qb, r, state, config, style);
+  const totalMs = aim.ticks * config.sim.tickMs;
+  const thrown = launch(state, receiverId, aim.target, totalMs, config, style);
+  return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: receiverId, target: aim.target, flightMs: totalMs } } };
+}
+
+/**
+ * A person's throw to a spot on the field (no receiver named): the ball flies
+ * there and whoever gets to it plays it. The receiver nearest the spot is the
+ * nominal target (for the record). Ignored unless the QB holds the ball.
+ */
+export function throwToSpot(state: PlayState, spot: Vec, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
+  const qb = holder(state);
+  if (!qb) return state;
+  const to = { x: clamp(spot.x, 0, config.sport.field.widthYds), y: spot.y };
+  let target: Stone | null = null;
+  for (const d of state.disks) if (isReceiver(d) && (!target || distance(d.pos, to) < distance(target.pos, to))) target = d;
+  if (!target) return state;
+  const totalMs = ticksTo(qb, to, config, style) * config.sim.tickMs;
+  const thrown = launch(state, target.id, to, totalMs, config, style);
+  return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: target.id, target: to, flightMs: totalMs } } };
+}
+
+/** A person throws it away: the play ends, nothing gained, nothing lost. */
+export function throwAway(state: PlayState, config: ResolvedConfig): PlayState {
+  return holder(state) ? endPlay(state, 'noContest', 'throwaway', config) : state;
+}

@@ -26,6 +26,7 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 | Path | What | Who edits it |
 | --- | --- | --- |
 | `src/app.ts` | the app's rules: the `GameModule` | you |
+| `engine/` | the football simulation, forked from RedZone (see `engine/README.md`): pure, deterministic, tests in `engine/test/` | you |
 | `src/client/` | the UI (`main.ts`, `ui.ts`, `styles.css`) | you |
 | `test/` | vitest; every rule gets a test | you |
 | `app.config.json` | id, title, mode, targets, host overrides, sprint settings | you |

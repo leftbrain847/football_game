@@ -1,0 +1,31 @@
+export interface ContestWeights {
+  /** Weight on proximity to the target point (1 − dist / catchRadius). */
+  distance: number;
+  /** Weight on closing speed toward the target point (yd/s). */
+  closingSpeed: number;
+  /** Weight on the disk's contest attribute. */
+  attribute: number;
+}
+
+export const WINNER_RULES = ['nearest', 'contest'] as const;
+/** `nearest`: whoever is closest to the ball when it arrives catches it (it reaches him first). `contest`: a seeded draw weighted by the contest score. */
+export type WinnerRule = (typeof WINNER_RULES)[number];
+
+export interface ResolutionConfig {
+  winner: WinnerRule;
+  weights: ContestWeights;
+  /** Softmax temperature; lower = favourite wins more often. */
+  temperature: number;
+  /** When the top two scores are within this margin the ball is tipped (incomplete). */
+  tipMargin: number;
+  /** Beyond this distance from the target point no disk is considered at all, in yards. */
+  incompleteRadiusYds: number;
+}
+
+export const DEFAULT_RESOLUTION: ResolutionConfig = {
+  winner: 'nearest',
+  weights: { distance: 1, closingSpeed: 0.05, attribute: 1 },
+  temperature: 0.5,
+  tipMargin: 0.05,
+  incompleteRadiusYds: 5,
+};
