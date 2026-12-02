@@ -59,7 +59,7 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 ## App-specific notes
 
 ### North star: "Find your Cartavious" (J, 2026-12-02)
-Cartavious Jeffrey was a TE that J moved to HB in another football game and built a whole franchise around. He is the model for this game's depth: things a player makes theirs and lives with for months.
+Cartavious Jeffrey: J got curious whether giant running backs who truck could work, drafted him in the 6th round as a TE, moved him to RB and built a whole franchise around him. That is the model: the game lets a player follow their own curiosity, test their own ideas, and slip deeply into a world they made, over months.
 - **Nobody is the main character.** The game never picks or promotes a hero. The league is full of generated, ordinary players, each with a body, ratings, hidden traits, history and growth.
 - **You choose your own nobody.** The explorer, depth chart and trades exist so a player can find the one worth investing in (the tallest, strongest, fastest TE who can truck) and make him theirs (move him to HB, build around him).
 - **Nothing is written.** His rise or fall comes from the simulation, from chance and from the player's nudges, never from a scripted arc.
