@@ -1,8 +1,8 @@
 # Read nightly by leftbrain847/index. /new-project fills this in; edit any time.
-theme: ""             # one of the index's config.themes
-tags: []              # from the index's config.tags; new tags lowercase_with_underscores
-what: ""              # one line on what this is
-next: ""              # the next step
-active: false         # true pulls this repo's tasks into J's queue
-public: false         # informational; each sprint day's snapshot decides publishing
+theme: games          # one of the index's config.themes
+tags: [3d, mobile, simulation] # from the index's config.tags; new tags lowercase_with_underscores
+what: "Realistic 3D football on a phone: RedZone's reads and controls on an 11-on-11 engine, staged in 3d_engine; built for depth (scouting, franchise) with fully custom teams and uniforms"
+next: "11-on-11 engine fork from RedZone with 5 runs and 5 passes, staged in 3D"
+active: true          # true pulls this repo's tasks into J's queue
+public: true          # informational; each sprint day's snapshot decides publishing
 settings_done: false  # J sets the repo settings listed in CLAUDE.md, then this flips to true

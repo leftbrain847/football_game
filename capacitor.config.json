@@ -1,0 +1,5 @@
+{
+  "appId": "com.example.apps.football_game",
+  "appName": "Football Game",
+  "webDir": "dist/play"
+}
