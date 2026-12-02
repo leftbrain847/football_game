@@ -8,6 +8,7 @@ import { goalLineY } from './field';
 import { isReceiver, type CarryState, type PlayState, type Stone } from './state';
 import { ratingDelta } from './ratings';
 import { engagementOf, lineActive } from './trenches';
+import * as det from '../math/det';
 
 /** Float slack when testing the sideline, in yards. */
 const EDGE_EPS_YDS = 1e-6;
@@ -22,7 +23,7 @@ export function afterCatchOf(d: Stone): AfterCatch {
 /** Speed multiplier for a player this tick: held up in a block, or stumbling after a missed tackle. */
 export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry: CarryState | null = null): number {
   const y = config.yac;
-  if (d.id === carry?.carrierId) return y.carrier.speedFactor;
+  if (d.id === carry?.carrierId) return carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor;
   if (d.block && d.block.untilMs > now) return d.side === 'defense' ? y.block.defenderSlow : y.block.blockerSlow;
   if (active(d.stunUntilMs, now)) return y.tackle.stunSlow;
   return 1;
@@ -55,6 +56,20 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
     t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
     t.perCarrierStrength * ratingDelta(carrier, 'strength', r);
   return Math.max(t.minChance, Math.min(t.maxChance, c));
+}
+
+/**
+ * How the tackler comes at him: head on or from the side, full chance; from
+ * behind (chasing), scaled toward `tackle.fromBehindFactor` by how far behind.
+ */
+export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
+  const speed = det.hypot(carrier.vel.x, carrier.vel.y);
+  const ox = tackler.pos.x - carrier.pos.x;
+  const oy = tackler.pos.y - carrier.pos.y;
+  const gap = det.hypot(ox, oy);
+  if (speed < config.sim.restSpeedEpsilon || gap === 0) return 1;
+  const behind = Math.max(0, -(carrier.vel.x * ox + carrier.vel.y * oy) / (speed * gap));
+  return 1 - (1 - config.yac.tackle.fromBehindFactor) * behind;
 }
 
 /** Forward progress at the tackle: the carrier falls forward, carried on by his momentum upfield, and (or is driven back) by strength against strength, in yards. */
@@ -127,7 +142,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
     const roll = nextFloat(rng);
     rng = roll.state;
-    if (roll.value < tackleChance(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
     disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
     events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }

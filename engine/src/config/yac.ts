@@ -26,8 +26,10 @@ export interface YacConfig {
     control: CarrierControl;
     /** A person-steered carrier turns this many times faster than his route running. */
     steeredTurnFactor: number;
-    /** Top speed with the ball, as a fraction of his speed running routes. */
+    /** Top speed with the ball after a catch, as a fraction of his speed running routes. */
     speedFactor: number;
+    /** Top speed of a back carrying a designed run (he takes it running, ball tucked), as a fraction of his top speed. */
+    runSpeedFactor: number;
   };
   block: {
     /** A blocker engages a defender within (both radii + this), in yards. */
@@ -73,6 +75,8 @@ export interface YacConfig {
     fallPerStrengthYds: number;
     /** …never more than this either way, in yards. */
     maxFallYds: number;
+    /** A tackler coming from behind the carrier (chasing him) only gets an arm on him: the chance is scaled toward this, by how far behind he comes from (1 = no effect). */
+    fromBehindFactor: number;
     /** A defender tied up in a block still gets an arm on a carrier who runs by him: his chance is multiplied by this. */
     blockedFactor: number;
     /** A missed tackle leaves the defender unable to tackle (and slowed) this long, in ms. */
@@ -115,7 +119,7 @@ export interface YacConfig {
 export const DEFAULT_YAC: YacConfig = {
   enabled: true,
   policy: 'heuristic',
-  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.9 },
+  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.82, runSpeedFactor: 0.9 },
   block: { engageMarginYds: 0.4, durationMs: 400, cooldownMs: 1200, defenderSlow: 0.75, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
   tackle: {
     marginYds: 0.5,
@@ -130,6 +134,7 @@ export const DEFAULT_YAC: YacConfig = {
     momentumS: 0.2,
     fallPerStrengthYds: 0.75,
     maxFallYds: 3,
+    fromBehindFactor: 0.7,
     blockedFactor: 0.3,
     missStunMs: 350,
     stunSlow: 0.4,
