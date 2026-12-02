@@ -17,6 +17,7 @@ import { DEFAULT_RUN, type RunConfig } from './run';
 import { DEFAULT_DEFENSE_CALLER, DEFAULT_OFFENSE_CALLER, DEFAULT_PLAYS, type DefenseCallerConfig, type OffenseCallerConfig, type PlaysConfig } from './plays';
 import { DEFAULT_VIEW, type ViewConfig } from './view';
 import { DEFAULT_RATINGS, type RatingsConfig } from './ratings';
+import { DEFAULT_SPECIAL_TEAMS, type SpecialTeamsConfig } from './specialTeams';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
 
@@ -41,6 +42,7 @@ export interface LayeredConfig {
   offenseCaller: OffenseCallerConfig;
   view: ViewConfig;
   ratings: RatingsConfig;
+  specialTeams: SpecialTeamsConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -70,6 +72,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   offenseCaller: DEFAULT_OFFENSE_CALLER,
   view: DEFAULT_VIEW,
   ratings: DEFAULT_RATINGS,
+  specialTeams: DEFAULT_SPECIAL_TEAMS,
   difficulty: DEFAULT_DIFFICULTY,
 };
 

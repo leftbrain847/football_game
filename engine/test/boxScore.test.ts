@@ -8,8 +8,11 @@ import { rates, ratingsByRole, simGame, type GameRates } from '../tune/stats';
  * about 15% of completions 20+, 4–4.6 yards a carry with about 10% for a
  * loss and 10% for 10+. Each band is its target widened by the seed noise of
  * 1500 plays (about 1000 dropbacks and 500 carries); `npm run tune` reports
- * the same rates over more plays. Drives have no punts or field goals yet, so
- * their bands stay wide.
+ * the same rates over more plays. Drives end in punts, field goals and
+ * turnovers (the AI's fourth-down call; pro: about 0.22 touchdowns and 2
+ * points a drive, a punt on 35–40% of drives, 85% of field goals and 94% of
+ * extra points good, 41 net yards a punt); with no penalties yet, drives run a
+ * little long.
  */
 const BANDS: Record<keyof GameRates, [number, number]> = {
   cmpPct: [60, 68],
@@ -22,10 +25,15 @@ const BANDS: Record<keyof GameRates, [number, number]> = {
   runShortPct: [25, 45],
   runTenPlusPct: [6, 14],
   runTwentyPlusPct: [0, 4],
-  passTwentyPlusPct: [9, 19],
-  tdPerDrive: [0.3, 0.7],
-  playsPerDrive: [5, 9],
-  passTdPct: [3, 10],
+  passTwentyPlusPct: [8, 19],
+  tdPerDrive: [0.15, 0.4],
+  playsPerDrive: [5, 7.5],
+  passTdPct: [2.5, 8],
+  pointsPerDrive: [1.4, 3.2],
+  puntPct: [28, 55],
+  fgPct: [65, 95],
+  xpPct: [85, 100],
+  puntNet: [36, 46],
 };
 
 describe('box score (AI v AI, neutral ratings)', () => {

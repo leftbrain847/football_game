@@ -96,7 +96,7 @@ export interface YacConfig {
     /** How far a teammate may be ahead of the carrier and still take a lateral (it's thrown level with the carrier), in yards. */
     forwardToleranceYds: number;
   };
-  /** A tackle may knock the ball loose. Off by default. */
+  /** A tackle may knock the ball loose (lost fumbles end drives). */
   fumbles: {
     enabled: boolean;
     /** Chance per tackle for neutral players. */
@@ -139,7 +139,7 @@ export const DEFAULT_YAC: YacConfig = {
     missStunMs: 350,
     stunSlow: 0.4,
   },
-  fumbles: { enabled: false, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
+  fumbles: { enabled: true, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
   lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5 },
   maxMs: 15000,
   stallMs: 0,

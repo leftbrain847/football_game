@@ -96,7 +96,7 @@ export interface OffenseCallerConfig {
 }
 
 export const DEFAULT_OFFENSE_CALLER: OffenseCallerConfig = {
-  runChance: { short: 0.65, medium: 0.45, long: 0.2 },
+  runChance: { short: 0.7, medium: 0.55, long: 0.3 },
   depthWeights: {
     short: { short: 2, medium: 1, deep: 0.4 },
     medium: { short: 1.2, medium: 1.2, deep: 0.6 },
