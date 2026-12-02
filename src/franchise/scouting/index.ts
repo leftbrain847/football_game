@@ -9,3 +9,7 @@ export * from './scouts';
 export * from './estimate';
 export * from './observe';
 export { normal, gauss, seeded, type Rand } from './rand';
+export * from './calendar';
+export * from './season';
+export * from './consensus';
+export * from './news';

@@ -57,5 +57,5 @@ Reputation is learned, not shown: every year the **scouting report card** compar
 ## Open questions for J
 
 - Show grades as numbers with ranges (current), or words/letters only?
-- Budget and staff size: 4 scouts and 100 points per year is a guess at "enough to matter, not enough to see everyone".
+- Budget and staff size: 4 scouts and 160 points a year (about 110 left after salaries) is a guess at "enough to matter, not enough to see everyone".
 - Should AI trade offers ever arrive outside the draft (e.g. future picks in season)?

@@ -243,6 +243,8 @@ export interface ValueConfig {
   positionBonus: Record<Position, number>;
   agePenalty: number;
   ageFree: number;
+  /** Where a league-average starter at any position sits on the value scale. */
+  anchor: number;
 }
 
 export interface ScoutingConfig {
@@ -259,6 +261,33 @@ export interface ScoutingConfig {
   allstarRegion: Region;
   /** Prospects one all-star assignment sees at once (one position group). */
   allstarGroupSize: number;
+  season: SeasonConfig;
+}
+
+/** The scouting year: its weeks, the budget, staff limits, news and the media board. */
+export interface SeasonConfig {
+  /** Weeks of each window, in order: fall (games), all-star week, testing week, spring (workouts and visits). */
+  fallWeeks: number; allstarWeeks: number; testingWeeks: number; springWeeks: number;
+  /** Budget points a year; scouts' salaries come out of it, the rest pays for assignments. */
+  budget: number;
+  /** Staff size at the start, most and fewest; hiring pool size each year. */
+  staffStart: number; staffMax: number; staffMin: number; poolSize: number;
+  /** Assignments a scout can take per week, and in testing week (everyone is in one place). */
+  tasksPerWeek: number; testingTasks: number;
+  /** Cost of an interview or medical at the testing event (no travel). */
+  eventCost: number;
+  /** Chance per prospect per fall week of each kind of news. */
+  news: { injured: number; bigGame: number; slump: number; suspended: number; returnsToSchool: number };
+  /** Public-signal points a big game or a slump moves; potential points a serious injury costs. */
+  newsSwing: number; injuryCost: number;
+  /** Media board: size; its hype (sd of a sticky per-prospect term), weekly drift sd, big-program bonus, points per testing z (speed vs the class at his position). */
+  boardSize: number; mediaHypeSd: number; mediaDriftSd: number; mediaBigSchool: number; mediaTestingHype: number;
+  /** Weeks back that stock (rank change) is measured over. */
+  stockWeeks: number;
+  /** Speed z (vs the class at his position) that makes testing-week news, for players on the media board. */
+  testingNewsZ: number;
+  /** Media value points taken off per unresolved character rumour. */
+  mediaRumorPenalty: number;
 }
 
 const near = 1, far = 2;
@@ -277,7 +306,7 @@ export const DEFAULT_SCOUTING_CONFIG: ScoutingConfig = {
     storyChance: { transfer: 0.12, position_change: 0.08, walk_on: 0.04, two_sport: 0.05, injury_history: 0.14, breakout: 0.16, captain: 0.12, late_start: 0.04, legacy: 0.05 },
   },
   value: {
-    now: 0.45, ceiling: 0.55, agePenalty: 0.8, ageFree: 21,
+    now: 0.45, ceiling: 0.55, agePenalty: 0.8, ageFree: 21, anchor: 75,
     positionBonus: { QB: 5, RB: -1, WR: 1, TE: 0, OT: 2, OG: -1, C: -1, DE: 2, DT: 0, LB: 0, CB: 1, S: 0, K: -12, P: -13 },
   },
   tiers: {
@@ -320,4 +349,13 @@ export const DEFAULT_SCOUTING_CONFIG: ScoutingConfig = {
   },
   allstarRegion: 'south',
   allstarGroupSize: 6,
+  season: {
+    fallWeeks: 12, allstarWeeks: 1, testingWeeks: 1, springWeeks: 4,
+    budget: 160, staffStart: 4, staffMax: 6, staffMin: 1, poolSize: 6,
+    tasksPerWeek: 1, testingTasks: 3, eventCost: 1,
+    news: { injured: 0.003, bigGame: 0.006, slump: 0.005, suspended: 0.03, returnsToSchool: 0.004 },
+    newsSwing: 3, injuryCost: 4,
+    boardSize: 100, mediaHypeSd: 2, mediaDriftSd: 0.6, mediaBigSchool: 1.5, mediaTestingHype: 1.5,
+    stockWeeks: 4, testingNewsZ: 1.6, mediaRumorPenalty: 2,
+  },
 };
