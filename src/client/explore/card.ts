@@ -8,7 +8,7 @@ import { display, fitColumnId, similarTo, type Table } from '../../franchise/exp
 import { h, mount, t as svgText } from '../teams/svg';
 import { el } from '../ui';
 import { add, chip, openSheet } from './dom';
-import { exploreHooks } from './hooks';
+import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
 
@@ -83,6 +83,13 @@ function moveTo(p: Player, done: () => void): HTMLElement {
   ]);
 }
 
+/** Follow / Following ✓ (any player in the league). */
+function followChip(id: string, f: FollowHook): HTMLButtonElement {
+  const label = (): string => (f.is(id) ? 'Following ✓' : 'Follow');
+  const b: HTMLButtonElement = chip(label(), f.is(id), () => { f.toggle(id); b.textContent = label(); b.classList.toggle('on', f.is(id)); });
+  return b;
+}
+
 export function openCard(c: CardContext, row: number): void {
   const t = c.table, p = t.players[row]!, hooks = exploreHooks();
   const s = openSheet(c.host, `${p.firstName} ${p.lastName}`);
@@ -109,7 +116,7 @@ export function openCard(c: CardContext, row: number): void {
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label} · ${display(t, 'team', row)} · #${p.jersey}` }),
       el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
     ])]),
-    el('div', { className: 'xc-actions' }, [compare, moveBtn, tradeBtn]),
+    el('div', { className: 'xc-actions' }, [compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => t.num.get(k)![row]!))]),
     fits(c, row),

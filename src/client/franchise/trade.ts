@@ -16,7 +16,8 @@ export interface TradeSheetOptions {
   playerId: string;
   host: HTMLElement;
   /** The franchise after an accepted trade. */
-  onAccept: (next: FranchiseState) => void;
+  /** The franchise after the trade, and the trade as agreed (for the players' memories). */
+  onAccept: (next: FranchiseState, sides: TradeSides) => void;
 }
 
 /** Sheet settings: other positions shown under "If you move him" (2). */
@@ -82,7 +83,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   accept.addEventListener('click', () => {
     if (accept.disabled) return;
     s.close();
-    o.onAccept(executeTrade(state, sides(), cfg, { [me]: release }));
+    const t = sides();
+    o.onAccept(executeTrade(state, t, cfg, { [me]: release }), t);
   });
 
   // The move you might be trading him for: his best other positions once learned, and what the bet costs.

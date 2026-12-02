@@ -14,7 +14,7 @@ import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } 
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
 
-export const FRANCHISE_VERSION = 2;
+export const FRANCHISE_VERSION = 3;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -40,6 +40,11 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
   (s) => {
     const extra = isObj(s['extra']) ? s['extra'] : {};
     return { ...s, extra: { ...extra, explore: isObj(extra['explore']) ? extra['explore'] : { views: [] } } };
+  },
+  // v3: careers, memory and followed players (`extra.career`, src/franchise/career). Old saves start with none.
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {};
+    return { ...s, extra: { ...extra, career: isObj(extra['career']) ? extra['career'] : { games: [], players: {}, follow: [] } } };
   },
 ];
 

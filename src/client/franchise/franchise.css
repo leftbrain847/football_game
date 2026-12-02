@@ -30,3 +30,26 @@
 .tr-moves { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 .tr-moves b { color: var(--fg); }
 .tr-moves ul { margin: 4px 0 0; padding-left: 18px; }
+/* Careers: follow stars, the hub's followed list, a followed player's page. */
+.fr-star { min-width: 40px; min-height: 40px; padding: 0; background: transparent; color: var(--muted); font-size: 20px; }
+.fr-star.on { color: #e0a526; }
+.fr-followed { display: grid; gap: 8px; margin: 8px 0 14px; }
+.fr-followed h3 { margin: 0; }
+.fr-fol { display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left; border-radius: var(--radius); }
+.fr-fol-txt { display: grid; gap: 2px; }
+.fr-fol-txt span { color: var(--muted); font-size: 14px; font-weight: 400; }
+.fr-follow-hint { font-size: 14px; }
+.cr .row { justify-content: space-between; }
+.cr-follow.on { color: #e0a526; }
+.cr-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin: 10px 0; }
+.cr-id h1 { margin: 0 0 6px; }
+.cr-id p { margin: 2px 0; font-size: 15px; }
+.cr-sec { margin: 14px 0; }
+.cr-sec h3 { margin: 0 0 6px; }
+.cr-sec p { margin: 3px 0; }
+.cr-memory { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.cr-memory li { display: grid; grid-template-columns: 3.2em 1fr; gap: 8px; line-height: 1.35; }
+.cr-year { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cr-games { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.cr-games li { display: grid; gap: 2px; }
+.cr-games span { color: var(--muted); }

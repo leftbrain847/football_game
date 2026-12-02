@@ -1,0 +1,110 @@
+/**
+ * Box score from the engine's own events: one play's events (every `step`'s, in order) plus who was on the field
+ * give each franchise player's stat line for that play. Nothing is estimated: a stat exists only if the sim emitted
+ * the event. Pure and deterministic.
+ *
+ * Attribution: the passer is the play's QB; a carry starts with a handoff (or the QB keeping a designed run), a catch,
+ * a lateral or an interception, and broken tackles and moves go to whoever carries the ball at that moment. Yards are
+ * the series' yards for the play (where the ball was spotted), credited to the carry that started it (rushing for a
+ * run, receiving and passing for a completion).
+ */
+import { passerOf, type PlayState, type SeriesOutcome, type SimEvent } from '../../../engine/src';
+import type { LineupPlayer } from '../bridge';
+import type { PlayerId } from '../types';
+
+/**
+ * Stat keys in storage order (a stored line is an array in this order, so never reorder; add new keys at the end).
+ * pa/pc/py/pt/pi passing attempts, completions, yards, touchdowns, interceptions thrown; ra/ry/rt rushing; rc/cy/ct
+ * receiving; tk tackles; sk sacks; ik interceptions made; bt broken tackles; mv moves that beat a defender.
+ */
+export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv'] as const;
+export type StatKey = (typeof STAT_KEYS)[number];
+export type StatLine = Partial<Record<StatKey, number>>;
+
+/** A touchdown, as the memory needs it: who, how, how far, and the tackles he broke on the way. */
+export interface ScoreMoment {
+  id: PlayerId;
+  how: 'run' | 'catch' | 'throw';
+  yards: number;
+  brokenTackles: number;
+  /** The receiver, for a touchdown pass. */
+  to?: PlayerId;
+}
+
+/** A game's box score so far: stat lines by player and the touchdowns in order. */
+export interface GameBox {
+  lines: Record<PlayerId, StatLine>;
+  scores: ScoreMoment[];
+}
+
+export const emptyBox = (): GameBox => ({ lines: {}, scores: [] });
+
+/** Add one play to a box (a new box; the old one is untouched). */
+export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>, events: readonly SimEvent[], onField: Readonly<Record<string, LineupPlayer>>, outcome: SeriesOutcome, yards: number): GameBox {
+  const lines: Record<PlayerId, StatLine> = { ...box.lines };
+  const pid = (disk: string | null | undefined): PlayerId | null => (disk ? onField[disk]?.id ?? null : null);
+  const add = (disk: string | null | undefined, k: StatKey, n = 1): void => {
+    const id = pid(disk);
+    if (!id || n === 0) return;
+    const l = { ...lines[id] };
+    l[k] = (l[k] ?? 0) + n;
+    lines[id] = l;
+  };
+  const qb = passerOf(play)?.id ?? null, gain = Math.round(yards);
+  let carrier: string | null = null, start: 'run' | 'catch' | null = null, catcher: string | null = null, turnover = false;
+  const broke = new Map<string, number>();
+  for (const e of events) {
+    switch (e.type) {
+      case 'throw': if (qb) add(qb, 'pa'); break;
+      case 'catch': add(e.receiverId, 'rc'); add(qb, 'pc'); carrier = catcher = e.receiverId; start = 'catch'; break;
+      case 'handoff': add(e.toId, 'ra'); carrier = e.toId; start = 'run'; break;
+      case 'lateral': carrier = e.toId; break;
+      case 'sack': add(e.rusherId, 'sk'); break;
+      case 'tackle': add(e.tacklerId, 'tk'); break;
+      case 'interception': add(e.defenderId, 'ik'); add(qb, 'pi'); carrier = e.defenderId; turnover = true; break;
+      case 'brokenTackle': if (carrier) { add(carrier, 'bt'); broke.set(carrier, (broke.get(carrier) ?? 0) + 1); } break;
+      case 'move': if (e.outcome === 'beat') add(e.carrierId, 'mv'); break;
+      default: break;
+    }
+  }
+  // A designed run with no handoff: the QB kept it.
+  if (!start && play.call.type === 'run' && qb && !events.some((e) => e.type === 'sack')) { add(qb, 'ra'); carrier = qb; start = 'run'; }
+  const scores = [...box.scores];
+  if (start === 'run' && !turnover) {
+    const runner = events.find((e) => e.type === 'handoff')?.toId ?? qb;
+    add(runner, 'ry', gain);
+    if (outcome === 'touchdown' && carrier) { add(carrier, 'rt'); push(scores, pid(carrier), 'run', gain, broke.get(carrier) ?? 0); }
+  } else if (start === 'catch' && !turnover && catcher) {
+    add(catcher, 'cy', gain); add(qb, 'py', gain);
+    if (outcome === 'touchdown' && carrier) {
+      add(carrier, 'ct'); add(qb, 'pt');
+      push(scores, pid(carrier), 'catch', gain, broke.get(carrier) ?? 0);
+      const thrower = pid(qb), to = pid(carrier);
+      if (thrower) scores.push({ id: thrower, how: 'throw', yards: gain, brokenTackles: 0, ...(to ? { to } : {}) });
+    }
+  }
+  return { lines, scores };
+}
+
+function push(scores: ScoreMoment[], id: PlayerId | null, how: 'run' | 'catch', yards: number, brokenTackles: number): void {
+  if (id) scores.push({ id, how, yards, brokenTackles });
+}
+
+/** A line as stored: values in STAT_KEYS order, trailing zeros dropped (a lineman's empty game is `[]`). */
+export function packLine(l: StatLine): number[] {
+  const out = STAT_KEYS.map((k) => l[k] ?? 0);
+  while (out.length && out[out.length - 1] === 0) out.pop();
+  return out;
+}
+
+export function unpackLine(a: readonly number[]): StatLine {
+  const l: StatLine = {};
+  STAT_KEYS.forEach((k, i) => { if (a[i]) l[k] = a[i]; });
+  return l;
+}
+
+export function addLines(a: StatLine, b: StatLine): StatLine {
+  const out: StatLine = { ...a };
+  for (const k of STAT_KEYS) if (b[k]) out[k] = (out[k] ?? 0) + b[k]!;
+  return out;
+}

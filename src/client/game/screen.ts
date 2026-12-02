@@ -23,6 +23,7 @@ import {
   type PlayState,
   type PlayerInput,
   type RenderView,
+  type SimEvent,
   type DefenseCall,
   type ThrowStyle,
   type Vec,
@@ -92,7 +93,7 @@ import {
   type SoundConfig,
   type Stage,
 } from '../../game';
-import { creditLine, jerseysOf, shortName } from '../../franchise';
+import { creditLine, jerseysOf, shortName, type GameBox } from '../../franchise';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { el } from '../ui';
@@ -149,8 +150,8 @@ const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?
 /** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
 export function runGame(
   home: TeamSpec, away: TeamSpec, onExit: () => void,
-  /** `onFinal`: each game that reaches the final whistle (franchise reps). */
-  opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number]) => void } = {},
+  /** `onFinal`: each game that reaches the final whistle, with its box score (franchise reps and careers). */
+  opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox) => void } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
@@ -184,6 +185,8 @@ export function runGame(
   let stage: Stage = { kind: 'call' };
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
+  // Every event of the play under way (each step's), for the franchise box score.
+  let tape: SimEvent[] = [];
   // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
   const lineups: Lineups = opts.lineups ?? null;
   let np: NextPlay = nextPlay(game, base, null, lineups);
@@ -312,6 +315,7 @@ export function runGame(
     humanId = null;
     actionBtn = null;
     curr = prev = createPlay(cfg(), np.setup);
+    tape = [];
     currV = prevV = renderView(curr, cfg());
     pending = [];
     acc = 0;
@@ -340,7 +344,7 @@ export function runGame(
       theirSnapAt = null;
       showDefensePicker();
     } else if (s.kind === 'final') {
-      if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]]);
+      if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]], game.box);
       credited = true;
       showFinal();
     }
@@ -524,7 +528,7 @@ export function runGame(
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    const res = finishGamePlay(game, state, playId, cfg(), F);
+    const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     game = res.game;
     return res.record;
   }
@@ -581,6 +585,7 @@ export function runGame(
     prevV = currV;
     curr = step(curr, pending, cfg());
     pending = [];
+    tape.push(...curr.events);
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
