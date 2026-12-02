@@ -13,6 +13,8 @@ export interface QbEvaluation {
   decision: QbDecision;
   /** Score per receiver id, logged for overlays and tuning. */
   scores: Record<string, number>;
+  /** Where he is in his progression after this look (absent = unchanged). */
+  read?: { read: number; readSinceMs: number | null };
 }
 
 export interface QbContext {
@@ -22,6 +24,8 @@ export interface QbContext {
   forced: boolean;
   /** A free rusher is closing on him (`qb.pressure.radiusYds`): get it out now. */
   pressured: boolean;
+  /** How long since he first felt pressure this play, in ms (0 if he hasn't). */
+  pressuredMs?: number;
 }
 
 /** A pure QB brain: called on decision ticks during the live phase. */

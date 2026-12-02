@@ -47,12 +47,14 @@ export const defenseLayer = (call: DefenseCall): DeepPartial<LayeredConfig> => (
   defense: { coverage: call.coverage, rush: { blitzers: call.blitzers } },
 });
 
-/** The offensive coordinator for computer possessions: run or pass by distance, then a play of that kind from the book. */
+/** The offensive coordinator for computer possessions: run or pass by distance, then a play of that kind from the book (passes weighted by depth for the distance). */
 export function callOffense(situation: Situation, config: Pick<GameConfig, 'offenseCaller' | 'defenseCaller' | 'plays'>, seed: number): string {
   const rand = drawer(seed);
-  const run = rand() < config.offenseCaller.runChance[yardageBand(situation.distance, config)];
+  const band = yardageBand(situation.distance, config);
+  const run = rand() < config.offenseCaller.runChance[band];
   const pool = config.plays.entries.filter((p) => (p.type === 'run') === run);
-  const pick = pool[Math.floor(rand() * pool.length)] ?? config.plays.entries[0];
+  const w = config.offenseCaller.depthWeights[band];
+  const pick = pickWeighted(pool, (p) => (p.type === 'pass' ? w[p.depth ?? 'medium'] : 1), rand()) ?? config.plays.entries[0];
   if (!pick) throw new Error('The playbook is empty');
   return pick.id;
 }

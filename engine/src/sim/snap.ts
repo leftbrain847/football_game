@@ -3,6 +3,7 @@ import { findPath, pathFor } from '../routes/resolvePath';
 import { isReceiver, type Stone, type PlayState } from './state';
 import { runPlayOf, startLine } from './trenches';
 import { snapFake, snapRun } from './run';
+import { progressionOf } from './progression';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -23,5 +24,6 @@ export function snap(state: PlayState, config: ResolvedConfig): PlayState {
   });
   const play = runPlayOf(state, config);
   const live: PlayState = play && state.call.type === 'run' ? snapRun({ ...state, disks }, play, state.call.dir, config) : snapFake({ ...state, disks }, config);
-  return { ...live, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] };
+  const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
+  return { ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] };
 }
