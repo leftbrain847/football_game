@@ -39,9 +39,11 @@
 .xg-c.n, .xp .xg-h.n { justify-content: flex-end; }
 .xp .xg-h { height: 36px; font-size: 11px; font-weight: 650; letter-spacing: 0.03em; color: var(--muted); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .xp .xg-h.on { color: var(--fg); }
-.w-name { width: 132px; position: sticky; left: 0; z-index: 1; background: var(--bg); border-right: 1px solid var(--x-line); font-weight: 560; }
+.w-name { width: 160px; position: sticky; left: 0; z-index: 1; background: var(--bg); border-right: 1px solid var(--x-line); font-weight: 560; }
 .xg-head .w-name { background: var(--x-head); z-index: 3; }
 .xg-row.mine .w-name { box-shadow: inset 3px 0 0 #c79a1e; }
+.xg-c .face-row { flex: 0 0 auto; width: 28px; height: 28px; margin-right: 6px; }
+.xg-nm { overflow: hidden; text-overflow: ellipsis; }
 .w-num { width: 44px; }
 .w-mid { width: 62px; }
 .w-wide { width: 140px; }

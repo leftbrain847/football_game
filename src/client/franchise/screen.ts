@@ -5,7 +5,6 @@
 import { deriveSeed, generateFranchise, readSave, writeSave, type FranchiseState } from '../../franchise';
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
 import { el, render } from '../ui';
-import { setFaceSource } from '../faces';
 import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import './franchise.css';
@@ -70,7 +69,6 @@ function showNew(onExit: () => void): void {
 
 /** Your team's hub (./hub.ts). */
 function showHome(state: FranchiseState, slot: string | null, onExit: () => void, notes: string[]): void {
-  setFaceSource(state);
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;
   showHub(state, slot, { onBack: () => void showFranchises(onExit), onExport: (s, back) => showExport(writeText(s, team), back), notes });
 }

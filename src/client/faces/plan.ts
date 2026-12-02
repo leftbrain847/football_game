@@ -12,6 +12,8 @@ export const FACE_UI = {
   /** CSS pixels per size ([w, h]); the studio renders at the device's pixel ratio up to `maxScale`. */
   sizes: { row: [32, 32], thumb: [64, 64], card: [180, 225] } as Record<FaceSize, [number, number]>,
   maxScale: 2,
+  /** 3d_engine's PORTRAIT.version (framing, lights): in the cache key, so a new studio re-renders. A test keeps them equal. */
+  studioVersion: 2,
   /** Pictures kept on the device (each a small WebP); the oldest-used go first past this. */
   maxCached: 4000,
   /** Free agents and unknown teams: a neutral backdrop. */
@@ -57,9 +59,9 @@ export function faceJob(state: FranchiseState, playerId: PlayerId): FaceJob | nu
   };
 }
 
-/** The cache key of one picture: who, his face (and its generator's version), the size and the helmet. */
+/** The cache key of one picture: who, his face (and its generator's version), the studio's version, the size and the helmet. */
 export const faceCacheKey = (job: Pick<FaceJob, 'playerId' | 'face' | 'number' | 'uniformKey'>, size: FaceSize, helmet: boolean, scale: number): string =>
-  `${job.playerId}|${faceKeyOf(job.face)}|${size}@${scale}|${helmet ? 'h' : 'n'}|${job.uniformKey}|${job.number}`;
+  `${job.playerId}|${faceKeyOf(job.face)}|p${FACE_UI.studioVersion}|${size}@${scale}|${helmet ? 'h' : 'n'}|${job.uniformKey}|${job.number}`;
 
 /** Which cached keys to drop: the least recently used beyond `max`. entries: [key, lastUsed]. */
 export function evictions(entries: readonly (readonly [string, number])[], max: number = FACE_UI.maxCached): string[] {

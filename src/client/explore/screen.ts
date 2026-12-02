@@ -69,6 +69,7 @@ export function openExplorer(o: ExplorerOptions): void {
     open: (r) => openPlayer(r),
     sort: (c: ColumnDef) => apply({ ...view, sort: { by: 'col', ...nextSort(view.sort?.by === 'col' ? view.sort : null, c) } }),
     filter: (c: ColumnDef) => columnSheet(ctx, c),
+    face: (r) => { const f = exploreHooks().face, p = result.table.players[r]; return f && p ? f(p, 'row') : null; },
   });
 
   function openPlayer(row: number): void {

@@ -16,6 +16,7 @@ import { registerExploreHooks } from '../explore/hooks';
 import { openExplorer } from '../explore/screen';
 import { runGame } from '../game/screen';
 import { el, render } from '../ui';
+import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
 import { openTradeSheet } from './trade';
 
@@ -42,7 +43,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       note = 'Saved.';
     } catch (e) { note = (e as Error).message; }
   };
-  const change = (next: FranchiseState, now: boolean): void => { state = next; dirty = true; if (now) void persist(); };
+  // faces: drawn from the franchise as it is now (ages move with the clock; traded players wear their new team's kit)
+  setFaceSource(state);
+  const change = (next: FranchiseState, now: boolean): void => { state = next; setFaceSource(state); dirty = true; if (now) void persist(); };
+  const face = (id: string): Node => facePortrait(id, 'row');
 
   const explorer = (openPlayerId?: string, back: () => void = home): void => openExplorer({
     onClose: back, tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
@@ -57,9 +61,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onChange: (next) => change(next, false),
     onExit: () => { if (dirty) void persist().then(home); else home(); },
     openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg })); },
+    face,
   });
   registerExploreHooks({
     franchise: () => state,
+    face: (p, size) => facePortrait(p.id, size),
     moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined); },
     tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next) => { change(next, true); explorer(p.id); } }),
   });
@@ -74,11 +80,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const rows = r.active.map((id) => state.players[id]!)
       .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
       .map((p) => el('tr', {}, [
-        el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
+        el('td', { className: 'fr-face' }, [face(p.id)]), el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
         el('td', { className: 'fr-num', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'fr-num', text: String(overall(p)) }),
       ]));
     page(home, team.abbreviation, el('h1', { text: 'Roster' }), el('table', { className: 'fr-roster' }, [
-      el('thead', {}, [el('tr', {}, ['Pos', '#', 'Name', 'Age', 'Ovr'].map((h) => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, ['', 'Pos', '#', 'Name', 'Age', 'Ovr'].map((h) => el('th', { text: h })))]),
       el('tbody', {}, rows),
     ]));
   }

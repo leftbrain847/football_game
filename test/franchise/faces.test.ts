@@ -6,6 +6,7 @@ import { evictions, faceCacheKey, faceJob, kitUniform, FACE_UI } from '../../src
 import { memoryFaceStore } from '../../src/client/faces/store';
 import { resolveUniform } from '../../src/teams';
 import { faceDistance } from '3d_engine/faces.js';
+import { PORTRAIT } from '3d_engine/portrait.js';
 
 const F = generateFranchise(11);
 const ids = Object.keys(F.players);
@@ -59,6 +60,9 @@ describe('faces', () => {
     expect(faceCacheKey(job, 'card', false, 2)).not.toBe(k);
     expect(faceCacheKey({ ...job, uniformKey: 'x:2' }, 'thumb', false, 2)).not.toBe(k);
     expect(faceCacheKey(faceJob(F, ids[8]!)!, 'thumb', false, 2)).not.toBe(k);
+    // the studio's version is in the key (new framing or lights re-render) and matches the vendored engine
+    expect(k).toContain(`|p${FACE_UI.studioVersion}|`);
+    expect(FACE_UI.studioVersion).toBe(PORTRAIT.version);
     expect(evictions([['a', 3], ['b', 1], ['c', 2]], 2)).toEqual(['b']);
     expect(evictions([['a', 1]], 2)).toEqual([]);
     const s = memoryFaceStore(), blob = new Blob(['x']);

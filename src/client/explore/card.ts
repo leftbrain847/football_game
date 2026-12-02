@@ -87,7 +87,7 @@ export function openCard(c: CardContext, row: number): void {
   const t = c.table, p = t.players[row]!, hooks = exploreHooks();
   const s = openSheet(c.host, `${p.firstName} ${p.lastName}`);
   const face = el('div', { className: 'xc-face' });
-  const custom = hooks.face?.(p);
+  const custom = hooks.face?.(p, 'thumb');
   face.appendChild(custom ?? mount(h('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' }, [
     h('circle', { cx: 32, cy: 32, r: 30, class: 'xc-face-bg' }), svgText('text', { x: 32, y: 34, 'text-anchor': 'middle', 'dominant-baseline': 'middle', class: 'xc-face-txt' }, `${p.firstName[0] ?? ''}${p.lastName[0] ?? ''}`),
   ])));

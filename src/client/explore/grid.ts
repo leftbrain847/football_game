@@ -15,6 +15,8 @@ export interface GridHooks {
   sort: (col: ColumnDef) => void;
   /** A header was held. */
   filter: (col: ColumnDef) => void;
+  /** A face for the row's player, shown in the name column (null or absent: text only). */
+  face?: (row: number) => Node | null;
 }
 
 export interface Grid {
@@ -68,7 +70,9 @@ export function createGrid(hooks: GridHooks): Grid {
       const c = cols[i]!, cellNode = cells[i] as HTMLElement, p = pcts[i];
       const b = p ? bucketOf(p[row]!, t.cfg.colourBuckets) : -1;
       cellNode.className = `xg-c ${widthClass(c)}${c.kind === 'num' ? ' n' : ''}${b >= 0 ? ` ${scales[i]}${b}` : ''}`;
-      cellNode.textContent = display(t, c.id, row);
+      const face = c.id === 'name' ? hooks.face?.(row) ?? null : null;
+      if (face) cellNode.replaceChildren(face, el('span', { className: 'xg-nm', text: display(t, c.id, row) }));
+      else cellNode.textContent = display(t, c.id, row);
     }
   };
 

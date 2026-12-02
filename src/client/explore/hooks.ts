@@ -1,7 +1,7 @@
 /**
  * Seams to other franchise work. The explorer works without them; each lights up when its owner registers it:
  * - `franchise`: the loaded franchise (fr-save). Until then, a generated league from a fixed seed.
- * - `face`: a player's face (faces).
+ * - `face`: a player's face (faces): `row` in the table's name column, `thumb` on the player card.
  * - `moveTo`: put a player at another position (depth chart).
  * - `tradeFor`: open the trade screen for a player (trades).
  * `null` from a hook means "not available for this player" (e.g. trading for your own player).
@@ -10,7 +10,7 @@ import { generateFranchise, type FranchiseState, type Player, type Position } fr
 
 export interface ExploreHooks {
   franchise: () => FranchiseState;
-  face?: (p: Player) => Node | null;
+  face?: (p: Player, size: 'row' | 'thumb') => Node | null;
   moveTo?: (p: Player, pos: Position) => void;
   /** Open the trade sheet over `host` (the explorer). */
   tradeFor?: (p: Player, host: HTMLElement) => void;

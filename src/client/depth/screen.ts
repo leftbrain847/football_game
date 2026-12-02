@@ -47,6 +47,8 @@ export interface DepthScreenOptions {
   focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string };
   /** A link from a candidate row to the player's card (the league explorer). */
   openPlayer?: (id: string, at: { pkg: PackageId; slot: ChartSlot }) => void;
+  /** A player's face for the lineup and depth rows (src/client/faces' row size); absent: names only. */
+  face?: (id: string) => Node | null;
 }
 
 /** The first package that has a slot. */
@@ -167,7 +169,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       const id = pc[slot]?.[0], p = id ? state.players[id] : undefined, f = id ? slotFit(state, id, slot) : null;
       return el('button', { className: `dc-line${slot === selected ? ' on' : ''}`, onClick: () => select(slot) }, kids([
         el('span', { className: 'dc-ls', text: CHART_SLOTS[slot].short }),
-        el('span', { className: 'dc-ln', text: p ? `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}` : 'Empty' }),
+        el('span', { className: 'dc-who' }, kids([p && o.face ? o.face(p.id) : null, el('span', { className: 'dc-ln', text: p ? `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}` : 'Empty' })])),
         p && f && !f.natural && !isRoleSlot(slot) ? el('span', { className: 'dc-pos', text: p.position }) : null,
         el('b', { className: 'dc-lf', text: f ? String(f.overall) : '–' }),
       ]));
@@ -185,7 +187,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       const p = state.players[id]!, f = slotFit(state, id, slot);
       return el('div', { className: 'dc-dep' }, kids([
         el('span', { className: 'dc-dn', text: i === 0 ? 'Starter' : `${i + 1}` }),
-        el('span', { className: 'dc-ln', text: `${p.firstName} ${p.lastName}` }),
+        el('span', { className: 'dc-who' }, kids([o.face ? o.face(id) : null, el('span', { className: 'dc-ln', text: `${p.firstName} ${p.lastName}` })])),
         el('b', { text: String(f.overall) }),
         i > 0 ? el('button', { className: 'dc-sm', text: '↑', onClick: () => commit(placePlayer(state, teamId, pkg, slot, id, i - 1)) }) : null,
         el('button', { className: 'dc-sm', text: '×', onClick: () => commit(removeFromSlot(state, teamId, pkg, slot, id)) }),
