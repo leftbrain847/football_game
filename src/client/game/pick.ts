@@ -1,6 +1,7 @@
 /**
  * Before kickoff: pick your team, then the opponent, from your saved teams and the made-up league. Then the game.
  */
+import { generateFranchise, matchLineups, type FranchiseState } from '../../franchise';
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { EDITOR } from '../teams/editor';
@@ -46,9 +47,16 @@ function pickScreen(title: string, sub: string, skip: TeamSpec | null, onPick: (
   );
 }
 
-/** Pick both teams, then play. `onExit` goes back to the menu. */
+let leagueFranchise: FranchiseState | null = null;
+/** The league's teams with their generated rosters (made once; same seed as the league, so always the same players). */
+export function leagueRosters(): FranchiseState {
+  leagueFranchise ??= generateFranchise(EDITOR.leagueSeed, { leagueSpec: generateLeague(EDITOR.leagueSeed) });
+  return leagueFranchise;
+}
+
+/** Pick both teams, then play. League teams field their rosters (ratings, names, numbers); your own teams play neutral. `onExit` goes back to the menu. */
 export function startGameFlow(onExit: () => void): void {
   pickScreen('Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {
-    pickScreen('Pick the opponent', `${teamName(home)} against…`, home, (away) => runGame(home, away, onExit), () => startGameFlow(onExit));
+    pickScreen('Pick the opponent', `${teamName(home)} against…`, home, (away) => runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id) }), () => startGameFlow(onExit));
   }, onExit);
 }

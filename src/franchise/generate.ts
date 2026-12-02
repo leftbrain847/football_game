@@ -7,7 +7,7 @@
  * (passing, running, front, secondary) and is thin in another (`GenConfig.units`, `unitTilt`).
  */
 import { RATING_KEYS, type Ratings } from '../../engine/src';
-import { generateLeague, seeded, type LeagueConfig, type Rand } from '../teams';
+import { generateLeague, seeded, type LeagueConfig, type LeagueSpec, type Rand } from '../teams';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, TRAIT_IDS, type DevCurveId, type FranchiseConfig, type TraitId } from './config';
 import { DEPTH_SLOT_SPECS, emptySlots, type DepthSlot } from './depth';
 import { DEFAULT_GEN, type GenConfig, type Tier } from './genconfig';
@@ -182,6 +182,8 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
 export interface FranchiseOptions {
   /** Settings for the generated league (src/teams). */
   league?: Partial<LeagueConfig>;
+  /** Use this league as is instead of generating one (e.g. the menu's league, so its teams get rosters). */
+  leagueSpec?: LeagueSpec;
   /** First season (defaults to the league's). */
   year?: number;
   userTeamId?: TeamId | null;
@@ -189,7 +191,7 @@ export interface FranchiseOptions {
 
 /** A whole franchise from one seed: the league, every team's 53 and practice squad, and depth charts. */
 export function generateFranchise(seed: number, o: FranchiseOptions = {}, gen: GenConfig = DEFAULT_GEN, cfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
-  const league = generateLeague(deriveSeed(seed, 'league'), o.league);
+  const league = o.leagueSpec ?? generateLeague(deriveSeed(seed, 'league'), o.league);
   const state = newFranchise({ seed, league, year: o.year, userTeamId: o.userTeamId ?? null }, cfg);
   const year = state.clock.year, teamIds = league.teams.map((t) => t.id), names = new Set<string>();
   // Built in place for speed (a league is ~2,200 players); the state is new and not shared yet.
