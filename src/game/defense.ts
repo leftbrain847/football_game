@@ -1,0 +1,113 @@
+/**
+ * Your defense: the calls you can make when the AI has the ball (a handful of coverages and pressures, each a layer
+ * on the engine's defense config), and the coverage drawn on the formation (zones, man matches, rushers) as lines the
+ * 3D layer and the picker's cards draw. Pure: no DOM.
+ */
+import {
+  assignCoverage,
+  callDefense,
+  observedAt,
+  rushersOf,
+  type CoverageType,
+  type DefenseCall,
+  type GameConfig,
+  type PlayState,
+  type ResolvedConfig,
+  type Situation,
+  type Vec,
+} from '../../engine/src';
+
+/** One call in your defensive book. */
+export interface DefensivePlay {
+  id: string;
+  label: string;
+  /** A few words under the name: what it takes away. */
+  blurb: string;
+  coverage: CoverageType;
+  /** Linebackers who rush on top of the line. */
+  blitzers: number;
+  /** A fixed package (`null` = match the offense's personnel, as the AI coordinator does). */
+  packageId: string | null;
+}
+
+/** How the coverage reads on the field and on the cards. */
+export interface CoverageMarks {
+  /** Zone circles: underneath and deep radii, in yards (smaller than the zones really are: a hint, not a wall). */
+  zoneRadiusYds: number;
+  deepRadiusYds: number;
+  /** Points round a circle. */
+  segments: number;
+  /** A rusher's arrow: this long toward the passer, in yards. */
+  rushYds: number;
+  colors: { zone: string; deep: string; man: string; rush: string };
+}
+
+export interface DefenseCallsConfig {
+  plays: DefensivePlay[];
+  marks: CoverageMarks;
+}
+
+export const DEFAULT_DEFENSE_CALLS: DefenseCallsConfig = {
+  plays: [
+    { id: 'cover2', label: 'Cover 2', blurb: 'Two deep, five under', coverage: 'zone', blitzers: 0, packageId: null },
+    { id: 'cover3', label: 'Cover 3', blurb: 'Three deep, four under', coverage: 'cover3', blitzers: 0, packageId: null },
+    { id: 'quarters', label: 'Quarters', blurb: 'Four deep: no big play', coverage: 'quarters', blitzers: 0, packageId: null },
+    { id: 'cover1', label: 'Cover 1', blurb: 'Man, a safety over the top', coverage: 'cover1', blitzers: 0, packageId: null },
+    { id: 'twoMan', label: '2-Man', blurb: 'Man under, two deep', coverage: 'hybrid', blitzers: 0, packageId: null },
+    { id: 'fireZone', label: 'Fire zone', blurb: 'A backer blitzes, three deep', coverage: 'cover3', blitzers: 1, packageId: null },
+    { id: 'zeroBlitz', label: 'Zero blitz', blurb: 'Six rush, man, no help', coverage: 'man', blitzers: 2, packageId: null },
+    { id: 'runStuff', label: 'Run stuff', blurb: 'Base front, load the box', coverage: 'cover1', blitzers: 1, packageId: 'base43' },
+  ],
+  marks: { zoneRadiusYds: 3.2, deepRadiusYds: 4.5, segments: 20, rushYds: 3, colors: { zone: '#7fd3ff', deep: '#a7b8ff', man: '#ff9f6b', rush: '#ff6b6b' } },
+};
+
+/** Your call as the engine's `DefenseCall`: its coverage and pressure, in its package or the one the personnel calls for. */
+export function yourDefenseCall(play: DefensivePlay, situation: Situation, base: Pick<GameConfig, 'defenseCaller' | 'formation'>, seed: number): DefenseCall {
+  const packageId = play.packageId ?? callDefense(situation, base, seed).packageId;
+  return { packageId, coverage: play.coverage, blitzers: play.blitzers };
+}
+
+/** One line of the coverage drawing: an id (for its colour), the points (the offense's frame, yards), its colour. */
+export interface CoverageLine {
+  id: string;
+  points: Vec[];
+  color: string;
+}
+
+const circle = (c: Vec, r: number, n: number): Vec[] => Array.from({ length: n + 1 }, (_, i) => ({ x: c.x + r * Math.cos((2 * Math.PI * i) / n), y: c.y + r * Math.sin((2 * Math.PI * i) / n) }));
+
+/**
+ * The coverage as the defense lines up: a circle on each zone's landmark (bigger for deep zones), a line from each man
+ * defender to his receiver, an arrow from each rusher toward the passer.
+ */
+export function coverageLines(state: PlayState, config: ResolvedConfig, m: CoverageMarks = DEFAULT_DEFENSE_CALLS.marks): CoverageLine[] {
+  const a = assignCoverage(state, observedAt(state, 0), config);
+  const qb = state.disks.find((d) => d.role === 'QB');
+  const out: CoverageLine[] = [];
+  for (const d of state.disks) {
+    if (d.side !== 'defense') continue;
+    const as = a[d.id];
+    if (as?.type === 'zone') {
+      const r = as.deep ? m.deepRadiusYds : m.zoneRadiusYds;
+      out.push({ id: `cov:${d.id}`, points: circle(as.landmark, r, m.segments), color: as.deep ? m.colors.deep : m.colors.zone });
+    } else if (as?.type === 'man') {
+      const r = state.disks.find((o) => o.id === as.targetId);
+      if (r) out.push({ id: `cov:${d.id}`, points: [d.pos, r.pos], color: m.colors.man });
+    }
+  }
+  for (const id of rushersOf(state, config)) {
+    const d = state.disks.find((x) => x.id === id);
+    if (!d || !qb) continue;
+    const dx = qb.pos.x - d.pos.x;
+    const dy = qb.pos.y - d.pos.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const k = Math.min(m.rushYds, len) / len;
+    const tip = { x: d.pos.x + dx * k, y: d.pos.y + dy * k };
+    // A small arrowhead: two short strokes back from the tip.
+    const ux = dx / len;
+    const uy = dy / len;
+    const head = 0.9;
+    out.push({ id: `rush:${d.id}`, points: [d.pos, tip, { x: tip.x - head * (ux + uy * 0.6), y: tip.y - head * (uy - ux * 0.6) }, tip, { x: tip.x - head * (ux - uy * 0.6), y: tip.y - head * (uy + ux * 0.6) }], color: m.colors.rush });
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 /**
  * The screen's flow: pick your team → pick the opponent → call a play → line up (change a route if you like) → snap →
- * the play → its result → the next call. When the AI has the ball you watch its plays (faster than real time; Skip
- * sims the rest of the drive). After the last possession, the final. A reducer over plain data: events that don't
+ * the play → its result → the next call. When the AI has the ball you call the defense (Sim drive sims the rest of
+ * it), read their formation, and play the snap. After the last possession, the final. A reducer over plain data: events that don't
  * fit the stage are ignored.
  */
 import type { Team } from '../../engine/src';
@@ -15,8 +15,8 @@ export type Stage =
   | { kind: 'presnap' }
   | { kind: 'live' }
   | { kind: 'result' }
-  /** The AI has the ball: one of its plays lining up, running, or its result. */
-  | { kind: 'theirs'; step: 'presnap' | 'live' | 'result' }
+  /** The AI has the ball: your defensive call, then its play lining up, running, and its result. */
+  | { kind: 'theirs'; step: 'call' | 'presnap' | 'live' | 'result' }
   | { kind: 'final' };
 
 export type StageKind = Stage['kind'];
@@ -40,7 +40,7 @@ export type Next = 'yours' | 'theirs' | 'over';
 
 export const nextOf = (g: { over: boolean; series: { drive: { offense: Team } } }): Next => (g.over ? 'over' : g.series.drive.offense === 0 ? 'yours' : 'theirs');
 
-const enter = (next: Next): Stage => (next === 'over' ? { kind: 'final' } : next === 'yours' ? { kind: 'call' } : { kind: 'theirs', step: 'presnap' });
+const enter = (next: Next): Stage => (next === 'over' ? { kind: 'final' } : next === 'yours' ? { kind: 'call' } : { kind: 'theirs', step: 'call' });
 
 export const START: Stage = { kind: 'pickTeam' };
 
@@ -62,6 +62,8 @@ export function advance(stage: Stage, e: FlowEvent): Stage {
       return e.type === 'continue' ? enter(e.next) : stage;
     case 'theirs':
       if (e.type === 'skipped') return enter(e.next);
+      if (stage.step === 'call' && e.type === 'called') return { kind: 'theirs', step: 'presnap' };
+      if (stage.step === 'presnap' && e.type === 'recall') return { kind: 'theirs', step: 'call' };
       if (stage.step === 'presnap' && e.type === 'snapped') return { kind: 'theirs', step: 'live' };
       if (stage.step === 'live' && e.type === 'whistle') return { kind: 'theirs', step: 'result' };
       if (stage.step === 'result' && e.type === 'continue') return enter(e.next);
@@ -72,6 +74,6 @@ export function advance(stage: Stage, e: FlowEvent): Stage {
 }
 
 /** Is a play on the field (lined up, running, or just whistled) at this stage? */
-export const onField = (s: Stage): boolean => s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result' || s.kind === 'theirs';
+export const onField = (s: Stage): boolean => s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result' || (s.kind === 'theirs' && s.step !== 'call');
 /** Does the person control the offense right now? */
 export const youHaveIt = (s: Stage): boolean => s.kind === 'call' || s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig } from '../../engine/src';
-import { calledState, playDiagram, routeLines, runLine } from '../../src/client/game/diagram';
+import { calledState, defenseDiagram, playDiagram, routeLines, runLine } from '../../src/client/game/diagram';
+import { coverageLines } from '../../src/game';
 import { walk } from '../../src/client/teams/svg';
 
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG);
@@ -28,5 +29,15 @@ describe('play cards', () => {
     expect(run.length).toBeGreaterThan(2);
     expect(run[run.length - 1]!.y).toBeGreaterThan(s.losY);
     expect(runLine(s, cfg)).toEqual([]);
+  });
+});
+
+describe('defense cards', () => {
+  it('draws their formation, your eleven and the coverage, with no style attributes', () => {
+    const svg = defenseDiagram(fresh, cfg);
+    const nodes = walk(svg);
+    expect(nodes.filter((n) => n.tag === 'circle')).toHaveLength(11);
+    expect(nodes.filter((n) => n.tag === 'path').length).toBe(11 + coverageLines(fresh, cfg).length);
+    expect(nodes.every((n) => !('style' in n.attrs))).toBe(true);
   });
 });

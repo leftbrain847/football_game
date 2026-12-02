@@ -48,7 +48,7 @@ function pickScreen(title: string, sub: string, skip: TeamSpec | null, onPick: (
 
 /** Pick both teams, then play. `onExit` goes back to the menu. */
 export function startGameFlow(onExit: () => void): void {
-  pickScreen('Pick your team', 'You play offense; the AI calls the defense.', null, (home) => {
+  pickScreen('Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {
     pickScreen('Pick the opponent', `${teamName(home)} against…`, home, (away) => runGame(home, away, onExit), () => startGameFlow(onExit));
   }, onExit);
 }

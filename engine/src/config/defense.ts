@@ -1,7 +1,11 @@
 import type { DefenseRole, ReceiverRole } from './disk';
 
-/** `zone`: two deep (the safeties), the rest underneath. `cover3`: three deep (both outside corners and the middle safety), the rest underneath. `man`, `hybrid`: see `assignCoverage`. */
-export const COVERAGE_TYPES = ['zone', 'cover3', 'man', 'hybrid'] as const;
+/**
+ * `zone`: two deep (the safeties), the rest underneath. `cover3`: three deep (both outside corners and the middle
+ * safety), the rest underneath. `man`, `hybrid` (man under, two deep): see `assignCoverage`. `cover1`: man, with the
+ * safety nearest the ball free in the deep middle. `quarters`: four deep (both outside corners and both safeties).
+ */
+export const COVERAGE_TYPES = ['zone', 'cover3', 'man', 'hybrid', 'cover1', 'quarters'] as const;
 export type CoverageType = (typeof COVERAGE_TYPES)[number];
 
 /** Zone landmarks, measured from the LOS and sidelines. */
