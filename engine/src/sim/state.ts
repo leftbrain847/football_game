@@ -126,6 +126,10 @@ export type SimEvent =
   /** A rusher gets off his block. */
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
+  | { type: 'handoff'; fromId: string; toId: string; timeMs: number }
+  /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
+  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
+  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult };
@@ -159,8 +163,12 @@ export interface QbState {
   decision: QbDecision | null;
 }
 
-/** The carry after a catch. */
+/** The carry after a catch or a handoff. */
 export interface CarryState {
+  /** A carry after a catch, or a run (after the handoff). */
+  kind: 'catch' | 'run';
+  /** A run's lane: the auto carrier heads for `x` until he is past `untilY`, then runs to daylight (`null` = daylight now). */
+  lane: { x: number; untilY: number } | null;
   carrierId: string;
   catchMs: number;
   catchYards: number;
@@ -180,11 +188,21 @@ export interface Engagement {
   contact: Vec;
   /** Absolute time the engagement started, ms. */
   sinceMs: number;
+  /** Run blocks: the way the blocker drives the defender (unit vector); `null` on pass blocks (toward the passer). */
+  drive: Vec | null;
 }
+
+/** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
+export type PlayCall = { type: 'pass' } | { type: 'run'; runId: string; dir: 1 | -1 };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {
-  /** Defenders rushing the passer (linemen plus any blitzers), fixed at the snap. */
+  /**
+   * `pass`: protect the passer (rushers go for the ball holder). `run`: block
+   * for the run (each defender is driven away along his block's drive).
+   */
+  mode: 'pass' | 'run';
+  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap. */
   rushers: string[];
   /** Blocker id → the rusher he's responsible for (`null` = spare: helps where he can). */
   assignments: Record<string, string | null>;
@@ -218,6 +236,8 @@ export interface PlayState {
   control: Vec;
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
+  /** The offense's call (set pre-snap; a pass unless a run is called). */
+  call: PlayCall;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
 }

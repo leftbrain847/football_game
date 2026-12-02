@@ -1,8 +1,10 @@
 import type { ResolvedConfig } from '../config/game';
+import type { RunPlayDef } from '../config/run';
 import { nextFloat } from '../math/rng';
 import { distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
+import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { compareIds, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
@@ -15,8 +17,30 @@ const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   return len === 0 ? fallback : { x: dx / len, y: dy / len };
 };
 
-/** Toward the offense's own end line: where a rusher goes when there's no passer to aim at. */
+/** Toward the offense's own end line: where a rusher goes when there's nobody to aim at. */
 const BACKFIELD: Vec = { x: 0, y: -1 };
+/** Downfield: a run block's drive when the two are level. */
+const UPFIELD: Vec = { x: 0, y: 1 };
+
+const hasRole = (roles: readonly string[], d: Stone): boolean => roles.includes(d.role);
+
+/** The called run's definition, if the call is a run. */
+export function runPlayOf(state: Pick<PlayState, 'call'>, config: ResolvedConfig): RunPlayDef | null {
+  const call = state.call;
+  return call.type === 'run' ? (config.run.plays.find((p) => p.id === call.runId) ?? null) : null;
+}
+
+/** Whoever holds the ball (the QB, or the carrier after a handoff or catch). */
+export function ballHolder(state: Pick<PlayState, 'disks' | 'ball'>): Stone | null {
+  const ball = state.ball;
+  return ball.status === 'held' ? (state.disks.find((d) => d.id === ball.carrierId) ?? null) : null;
+}
+
+/** The trenches matter while the QB holds the ball or a designed run is being carried; a pass in the air ends them. */
+export function lineActive(state: PlayState): boolean {
+  if (!state.line || state.phase !== 'live') return false;
+  return holder(state) !== null || (state.yac?.kind === 'run' && ballHolder(state) !== null);
+}
 
 /**
  * The defenders who rush this play: every player in a rushing role, plus
@@ -24,7 +48,7 @@ const BACKFIELD: Vec = { x: 0, y: -1 };
  */
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
-  const front = state.disks.filter((d) => d.side === 'defense' && (r.roles as readonly string[]).includes(d.role)).map((d) => d.id);
+  const front = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d)).map((d) => d.id);
   const lbs = state.disks
     .filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id))
     .sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))
@@ -33,15 +57,35 @@ export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: Res
   return [...front, ...lbs];
 }
 
+/** Greedy assignment: each blocker in `order` takes the unassigned defender with the lowest `cost`. */
+function assign(blockers: Stone[], defenders: Stone[], cost: (b: Stone, d: Stone) => number): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  const taken = new Set<string>();
+  for (const b of blockers) {
+    let pick: Stone | null = null;
+    let best = Number.POSITIVE_INFINITY;
+    for (const d of defenders) {
+      if (taken.has(d.id)) continue;
+      const c = cost(b, d);
+      if (c < best || (c === best && pick && compareIds(d.id, pick.id) < 0)) {
+        best = c;
+        pick = d;
+      }
+    }
+    out[b.id] = pick?.id ?? null;
+    if (pick) taken.add(pick.id);
+  }
+  return out;
+}
+
 /**
- * At the snap: who rushes and who blocks whom. Rushers are taken inside out;
- * each gets the nearest unassigned protector across the field. Protectors
- * left over are spare (they help, or pick up whoever comes free). `null` when
- * nobody rushes or nobody protects.
+ * Pass protection: rushers inside out, each to the nearest unassigned
+ * protector across the field; leftovers are spare (they help, or pick up
+ * whoever comes free).
  */
-export function startLine(state: PlayState, config: ResolvedConfig): LineState | null {
+function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   const rushers = rushersOf(state, config);
-  const protectors = state.disks.filter((d) => d.side === 'offense' && (config.line.protectors as readonly string[]).includes(d.role));
+  const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d));
   if (rushers.length === 0 || protectors.length === 0) return null;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
   const order = [...rushers].sort((a, b) => {
@@ -60,7 +104,50 @@ export function startLine(state: PlayState, config: ResolvedConfig): LineState |
     }
     if (pick) assignments[pick.id] = id;
   }
-  return { rushers, assignments, engagements: [], freeUntil: {} };
+  return { mode: 'pass', rushers, assignments, engagements: [], freeUntil: {} };
+}
+
+/**
+ * Run blocking. Zone: from the play side back, each blocker takes the man in
+ * his play-side gap. Gap: the line down-blocks toward the back side and the
+ * pullers take whoever is left at the point of attack (play side first).
+ * Line before linebackers either way (`depthCostPerYd`).
+ */
+function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): LineState | null {
+  const R = config.run;
+  const front = state.disks.filter((d) => d.side === 'defense' && hasRole(R.front, d));
+  const blockers = state.disks.filter((d) => d.side === 'offense' && hasRole(R.blockers, d));
+  if (front.length === 0 || blockers.length === 0) return null;
+  const playSide = (x: number) => (x - state.spotX) * dir;
+  const depth = (d: Stone) => Math.max(0, d.pos.y - state.losY) * R.depthCostPerYd;
+  const ol = blockers.filter((b) => b.role === 'OL').sort((a, b) => playSide(a.pos.x) - playSide(b.pos.x) || compareIds(a.id, b.id));
+  const pullerIds = new Set<string>();
+  for (const p of play.pullers) {
+    const b = p === 'backsideTackle' ? ol[0] : ol[1];
+    if (b) pullerIds.add(b.id);
+  }
+  const fromPlaySide = [...blockers].sort((a, b) => playSide(b.pos.x) - playSide(a.pos.x) || compareIds(a.id, b.id));
+  const reach = play.scheme === 'gap' ? -R.downReachYds : R.zoneReachYds;
+  const base = assign(
+    fromPlaySide.filter((b) => !pullerIds.has(b.id)),
+    front,
+    (b, d) => Math.abs(playSide(d.pos.x) - (playSide(b.pos.x) + reach)) + depth(d),
+  );
+  const taken = new Set(Object.values(base).filter((x): x is string => x !== null));
+  const left = front.filter((d) => !taken.has(d.id));
+  const pulled = assign(
+    fromPlaySide.filter((b) => pullerIds.has(b.id)),
+    left,
+    (_b, d) => Math.abs(playSide(d.pos.x) - play.hole.x) + depth(d),
+  );
+  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {} };
+}
+
+/** At the snap: who blocks whom. Designed runs block for the run (a draw pass-sets); anything else protects the passer. */
+export function startLine(state: PlayState, config: ResolvedConfig): LineState | null {
+  const play = runPlayOf(state, config);
+  if (play && state.call.type === 'run' && play.scheme !== 'draw') return runLine(state, play, state.call.dir, config);
+  return passLine(state, config);
 }
 
 /** The engagement a player is in, if any. */
@@ -70,44 +157,67 @@ export const engagementOf = (line: LineState | null, id: string): Engagement | u
 /** A rusher (engaged or free) is within `qb.pressure.radiusYds` of the passer while he holds the ball. */
 export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   const qb = holder(state);
-  if (!qb || !state.line) return false;
+  if (!qb || !state.line || state.line.mode !== 'pass') return false;
   const r = config.qb.pressure.radiusYds;
   return state.disks.some((d) => state.line?.rushers.includes(d.id) && distance(d.pos, qb.pos) <= r);
 }
 
-/** Power score of one player (rushing or blocking), −1…1-ish. */
-function power(p: Stone, rushing: boolean, config: ResolvedConfig): number {
-  const w = config.line.power;
+/** Power of one player in a block, −1…1-ish (pass: rush / pass block; run: block shedding / run block). */
+function power(p: Stone, rushing: boolean, mode: LineState['mode'], config: ResolvedConfig): number {
   const r = config.ratings;
+  if (mode === 'run') {
+    const w = config.run.power;
+    return w.technique * ratingDelta(p, rushing ? 'blockShedding' : 'runBlock', r) + w.strength * ratingDelta(p, 'strength', r);
+  }
+  const w = config.line.power;
   return rushing
     ? w.passRush * ratingDelta(p, 'passRush', r) + w.strength * ratingDelta(p, 'strength', r)
     : w.passBlock * ratingDelta(p, 'passBlock', r) + w.strength * ratingDelta(p, 'strength', r);
 }
 
-/** Rusher power minus the block's (extra blockers add `doubleTeamWeight` of theirs). */
-export function engagementDiff(rusher: Stone, blockers: Stone[], config: ResolvedConfig): number {
-  const block = blockers.reduce((sum, b, i) => sum + power(b, false, config) * (i === 0 ? 1 : config.line.doubleTeamWeight), 0);
-  return power(rusher, true, config) - block;
+/** Defender power minus the block's (extra blockers add `line.doubleTeamWeight` of theirs). */
+export function engagementDiff(rusher: Stone, blockers: Stone[], config: ResolvedConfig, mode: LineState['mode'] = 'pass'): number {
+  const block = blockers.reduce((sum, b, i) => sum + power(b, false, mode, config) * (i === 0 ? 1 : config.line.doubleTeamWeight), 0);
+  return power(rusher, true, mode, config) - block;
+}
+
+/** Where a run's blockers fit: the carrier once he has it, else the designed hole. */
+function runAim(state: PlayState, config: ResolvedConfig): Vec {
+  const carrier = state.yac ? ballHolder(state) : null;
+  if (carrier) return carrier.pos;
+  const play = runPlayOf(state, config);
+  const dir = state.call.type === 'run' ? state.call.dir : 1;
+  return play ? { x: state.spotX + play.hole.x * dir, y: state.losY + play.hole.y } : { x: state.spotX, y: state.losY };
 }
 
 /**
- * Steering for the trenches while the passer holds the ball: free rushers go
- * at him; unengaged protectors step in front of their man (or of whoever is
- * coming free, or toward a teammate's block to double it). Engaged players are
- * placed by `trenchTick`, so they just brake here.
+ * Steering for the trenches while they're active: free rushers go at the
+ * ball (the passer, or a pursuit angle on a runner); unengaged blockers step
+ * in front of their man (or of whoever is coming free, or toward a
+ * teammate's block to double it). Engaged players are placed by
+ * `trenchTick`, so they just brake here. On a run, linebackers play their
+ * coverage until they read it (`run.lbReadMs`).
  */
 export function lineCommands(state: PlayState, config: ResolvedConfig): Record<string, SteerCommand> {
   const line = state.line;
-  const qb = holder(state);
   const out: Record<string, SteerCommand> = {};
-  if (!line || !qb || state.phase !== 'live') return out;
+  const ball = ballHolder(state);
+  if (!line || !ball || !lineActive(state)) return out;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
+  const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   for (const id of line.rushers) {
     const r = byId.get(id);
     if (!r) continue;
-    if (engagementOf(line, id)) out[id] = { type: 'stop' };
-    else out[id] = { type: 'seek', point: qb.pos, speed: diskParams(config, r).maxSpeed * config.defense.speedMultiplier, arrive: false };
+    if (engagementOf(line, id)) {
+      out[id] = { type: 'stop' };
+      continue;
+    }
+    if (line.mode === 'run' && r.role === 'LB' && elapsed < config.run.lbReadMs) continue;
+    const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
+    const point = ball.role === 'QB' ? ball.pos : pursuitPoint(r.pos, ball.pos, ball.vel, speed, config);
+    out[id] = { type: 'seek', point, speed, arrive: false };
   }
+  const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;
   for (const [id, assigned] of Object.entries(line.assignments)) {
     const b = byId.get(id);
     if (!b) continue;
@@ -116,20 +226,19 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       continue;
     }
     const target = blockTarget(b, assigned, state, config);
-    const speed = diskParams(config, b).maxSpeed;
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
     }
-    // Get between him and the passer.
-    const u = unit(target.pos, qb.pos, BACKFIELD);
+    // Get between him and the ball.
+    const u = unit(target.pos, fit, BACKFIELD);
     const reach = diskParams(config, target).radiusYds + diskParams(config, b).radiusYds;
-    out[id] = { type: 'seek', point: { x: target.pos.x + u.x * reach, y: target.pos.y + u.y * reach }, speed, arrive: false };
+    out[id] = { type: 'seek', point: { x: target.pos.x + u.x * reach, y: target.pos.y + u.y * reach }, speed: diskParams(config, b).maxSpeed, arrive: false };
   }
   return out;
 }
 
-/** Who a protector goes for: his man if he's blockable, else the nearest free rusher, else the nearest block he can double. */
+/** Who a blocker goes for: his man if he's blockable, else the nearest free defender, else the nearest block he can double. */
 function blockTarget(b: Stone, assigned: string | null, state: PlayState, config: ResolvedConfig): Stone | null {
   const line = state.line;
   if (!line) return null;
@@ -150,16 +259,18 @@ function blockTarget(b: Stone, assigned: string | null, state: PlayState, config
 
 /**
  * One tick of the trenches, after everyone has moved: blocks start, engaged
- * pairs are driven toward (or away from) the passer, rushers roll to shed
- * their block, and a free rusher who reaches the passer rolls for the sack.
- * When the passer no longer holds the ball every block breaks up.
+ * pairs move (pass: toward the passer, at a pace set by ratings and a pocket
+ * that collapses over time; run: along the blocker's drive), defenders roll
+ * to shed their block, and a free rusher who reaches the passer rolls for the
+ * sack. When the trenches stop mattering (a pass is thrown) every block breaks up.
  */
 export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState {
   const line = state.line;
   if (!line || state.phase !== 'live') return state;
-  const qb = holder(state);
-  if (!qb) return line.engagements.length === 0 ? state : { ...state, line: { ...line, engagements: [] } };
+  const ball = ballHolder(state);
+  if (!ball || !lineActive(state)) return line.engagements.length === 0 ? state : { ...state, line: { ...line, engagements: [] } };
   const L = config.line;
+  const run = line.mode === 'run';
   const now = state.timeMs;
   const dt = config.sim.tickMs / 1000;
   const playS = (now - (state.snapTimeMs ?? now)) / 1000;
@@ -178,7 +289,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   const freeUntil = { ...line.freeUntil };
   const engaged = (id: string) => engagements.some((e) => e.rusherId === id || e.blockerIds.includes(id));
 
-  // New blocks: each free protector takes on his target once they meet.
+  // New blocks: each free blocker takes on his target once they meet.
   for (const [bid, assigned] of Object.entries(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
@@ -191,39 +302,53 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       if (existing.blockerIds.length >= L.maxBlockersPerRusher) continue;
       existing.blockerIds.push(bid);
     } else {
-      engagements.push({ rusherId: target.id, blockerIds: [bid], contact: { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 }, sinceMs: now });
+      const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
+      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null });
     }
     events.push({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
   }
 
-  // Engaged pairs: push, place, and roll for the shed.
+  // Engaged pairs: move, place, and roll for the shed.
   let rng = state.rng;
   const kept: Engagement[] = [];
   for (const e of engagements) {
     const r = get(e.rusherId);
     const blockers = e.blockerIds.map(get).filter((b): b is Stone => !!b);
     if (!r || blockers.length === 0) continue;
-    const diff = engagementDiff(r, blockers, config);
+    const diff = engagementDiff(r, blockers, config, line.mode);
     const rr = diskParams(config, r).radiusYds;
-    const u = unit(e.contact, qb.pos, BACKFIELD);
-    const room = distance(e.contact, qb.pos) - diskParams(config, qb).radiusYds - rr - L.push.stopShortYds;
-    let v = L.push.baseYdsPerS + L.push.perPowerYdsPerS * diff + L.push.collapseYdsPerS2 * playS;
-    v = Math.max(L.push.minYdsPerS, Math.min(L.push.maxYdsPerS, v));
-    const move = Math.min(v * dt, Math.max(0, room));
+    let u: Vec;
+    let move: number;
+    if (e.drive) {
+      // Run block: the blocker drives him along the drive (back toward the ball if the defender wins).
+      const P = config.run.push;
+      const v = Math.max(P.minYdsPerS, Math.min(P.maxYdsPerS, P.baseYdsPerS - P.perPowerYdsPerS * diff));
+      u = e.drive;
+      move = v * dt;
+    } else {
+      u = unit(e.contact, ball.pos, BACKFIELD);
+      const room = distance(e.contact, ball.pos) - diskParams(config, ball).radiusYds - rr - L.push.stopShortYds;
+      let v = L.push.baseYdsPerS + L.push.perPowerYdsPerS * diff + L.push.collapseYdsPerS2 * playS;
+      v = Math.max(L.push.minYdsPerS, Math.min(L.push.maxYdsPerS, v));
+      // Pass block: the contact point moves toward the passer (u), the rusher on the far side of it.
+      u = { x: -u.x, y: -u.y };
+      move = -Math.min(v * dt, Math.max(0, room));
+    }
+    // `u` points from the blocker to the defender; the contact point moves `move` along it.
     const contact = { x: e.contact.x + u.x * move, y: e.contact.y + u.y * move };
     const vel = { x: (u.x * move) / dt, y: (u.y * move) / dt };
-    put({ ...r, pos: { x: contact.x - u.x * rr, y: contact.y - u.y * rr }, vel });
+    put({ ...r, pos: { x: contact.x + u.x * rr, y: contact.y + u.y * rr }, vel });
     blockers.forEach((b, i) => {
       const rb = diskParams(config, b).radiusYds;
       // The second man fits in beside the first, on the side he came from.
       const side = b.pos.x < contact.x ? -1 : 1;
       const off = i === 0 ? 0 : 2 * rb * side;
-      put({ ...b, pos: { x: contact.x + u.x * rb - u.y * off, y: contact.y + u.y * rb + u.x * off }, vel });
+      put({ ...b, pos: { x: contact.x - u.x * rb - u.y * off, y: contact.y - u.y * rb + u.x * off }, vel });
     });
 
-    const shed = L.shed;
-    const factor = Math.max(shed.minFactor, 1 + shed.perPower * diff) * (blockers.length > 1 ? shed.doubleTeamFactor : 1);
-    const perS = (shed.basePerS + shed.growthPerS2 * playS) * factor;
+    const shed = run ? config.run.shed : L.shed;
+    const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
+    const perS = (shed.basePerS + shed.growthPerS2 * playS) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double;
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -236,19 +361,22 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   engagements = kept;
 
   // A free rusher on the passer: the sack.
-  const qbNow = get(qb.id) ?? qb;
-  const qr = diskParams(config, qbNow).radiusYds;
-  for (const id of line.rushers) {
-    const r = get(id);
-    if (!r || engaged(id) || (r.stunUntilMs !== null && r.stunUntilMs > now)) continue;
-    if (distance(r.pos, qbNow.pos) > qr + diskParams(config, r).radiusYds + L.sack.marginYds) continue;
-    const s = L.sack;
-    const chance = s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings);
-    const roll = nextFloat(rng);
-    rng = roll.state;
-    const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil } };
-    if (roll.value < chance) return sack(next, qbNow, r, config);
-    put({ ...r, stunUntilMs: now + s.missStunMs });
+  const qb = holder(state);
+  if (qb && !run) {
+    const qbNow = get(qb.id) ?? qb;
+    const qr = diskParams(config, qbNow).radiusYds;
+    for (const id of line.rushers) {
+      const r = get(id);
+      if (!r || engaged(id) || (r.stunUntilMs !== null && r.stunUntilMs > now)) continue;
+      if (distance(r.pos, qbNow.pos) > qr + diskParams(config, r).radiusYds + L.sack.marginYds) continue;
+      const s = L.sack;
+      const chance = s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings);
+      const roll = nextFloat(rng);
+      rng = roll.state;
+      const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil } };
+      if (roll.value < chance) return sack(next, qbNow, r, config);
+      put({ ...r, stunUntilMs: now + s.missStunMs });
+    }
   }
   return { ...state, disks, rng, events, line: { ...line, engagements, freeUntil } };
 }

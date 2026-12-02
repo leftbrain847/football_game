@@ -32,7 +32,7 @@ export function endPlay(
   details: EndDetails = {},
 ): PlayState {
   const yards = details.yards ?? 0;
-  const inGoal = kind === 'receiverWins' && state.losY + yards >= goalLineY(config.sport);
+  const inGoal = (kind === 'receiverWins' || kind === 'run') && state.losY + yards >= goalLineY(config.sport);
   const outcome = inGoal ? config.sport.outcomeMapping.receiverWinsInGoal : config.sport.outcomeMapping.byKind[kind];
   const result = {
       kind,

@@ -64,6 +64,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     control: { x: 0, y: 0 },
     yac: null,
     line: null,
+    call: { type: 'pass' },
   };
   return disguise({ ...state, observed: [snapshot(state)] }, config);
 }

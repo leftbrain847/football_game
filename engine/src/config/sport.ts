@@ -2,7 +2,7 @@ import type { DeepPartial } from '../math/merge';
 import type { LayeredConfig } from './game';
 
 /** Sport-independent result of a play; each sport maps these to its own outcome ids. */
-export const CONTEST_KINDS = ['receiverWins', 'defenderWins', 'noContest', 'tipped', 'sack'] as const;
+export const CONTEST_KINDS = ['receiverWins', 'defenderWins', 'noContest', 'tipped', 'sack', 'run', 'fumbleLost'] as const;
 export type ContestKind = (typeof CONTEST_KINDS)[number];
 
 export interface FieldDimensions {

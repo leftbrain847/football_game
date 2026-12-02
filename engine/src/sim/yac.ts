@@ -6,6 +6,8 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { goalLineY } from './field';
 import { isReceiver, type CarryState, type PlayState, type Stone } from './state';
+import { ratingDelta } from './ratings';
+import { engagementOf, lineActive } from './trenches';
 
 /** Float slack when testing the sideline, in yards. */
 const EDGE_EPS_YDS = 1e-6;
@@ -26,18 +28,40 @@ export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry:
   return 1;
 }
 
-/** End the play with the carrier down where he stands. */
-function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState {
+/** End the play with the carrier down where he stands (or at `spotY`, his forward progress). */
+function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y): PlayState {
   const y = state.yac;
-  const yards = carrier.pos.y - state.losY;
-  return endPlay(state, 'receiverWins', reason, config, {
+  const yards = spotY - state.losY;
+  const run = y?.kind === 'run';
+  return endPlay(state, run ? 'run' : 'receiverWins', reason, config, {
     yards,
-    yacYards: yards - (y?.catchYards ?? yards),
+    yacYards: run ? 0 : yards - (y?.catchYards ?? yards),
     targetId: y?.targetId ?? carrier.id,
     winnerId: carrier.id,
     odds: y?.odds ?? null,
-    ballPos: carrier.pos,
+    ballPos: { x: carrier.pos.x, y: spotY },
   });
+}
+
+/** Chance a tackle attempt holds: the base, plus the tackler's tackling and strength, minus the carrier's elusiveness and strength. */
+export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
+  const t = config.yac.tackle;
+  const r = config.ratings;
+  const c =
+    t.chancePerTick +
+    t.perTackling * ratingDelta(tackler, 'tackling', r) +
+    t.perStrength * ratingDelta(tackler, 'strength', r) -
+    t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
+    t.perCarrierStrength * ratingDelta(carrier, 'strength', r);
+  return Math.max(t.minChance, Math.min(t.maxChance, c));
+}
+
+/** Forward progress at the tackle: the carrier falls forward (or is driven back) by strength against strength, in yards. */
+export function fallForward(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
+  const t = config.yac.tackle;
+  const r = config.ratings;
+  const f = t.fallForwardYds + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
+  return Math.max(-t.maxFallYds, Math.min(t.maxFallYds, f));
 }
 
 /** The catch: the receiver now carries the ball (or it's a touchdown already). */
@@ -49,14 +73,14 @@ export function startYac(
   catchY: number,
   config: ResolvedConfig,
   /** A lateral continues the carry it came from (its catch time and yards). */
-  continues: Pick<CarryState, 'catchMs' | 'catchYards'> | null = null,
+  continues: Pick<CarryState, 'catchMs' | 'catchYards' | 'kind'> | null = null,
 ): PlayState {
   const catchYards = continues?.catchYards ?? catchY - state.losY;
   const carrier = state.disks.find((d) => d.id === carrierId);
   const s: PlayState = {
     ...state,
     ball: { status: 'held', carrierId },
-    yac: { carrierId, catchMs: continues?.catchMs ?? state.timeMs, catchYards, targetId, odds, bestY: catchY, bestMs: state.timeMs },
+    yac: { kind: continues?.kind ?? 'catch', lane: null, carrierId, catchMs: continues?.catchMs ?? state.timeMs, catchYards, targetId, odds, bestY: catchY, bestMs: state.timeMs },
     events: [...state.events, { type: 'catch', receiverId: carrierId, timeMs: state.timeMs, yards: catchYards }],
   };
   return carrier && catchY >= goalLineY(config.sport) ? down(s, { ...carrier, pos: { x: carrier.pos.x, y: catchY } }, 'touchdown', config) : s;
@@ -81,6 +105,10 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     return down(state, carrier, 'outOfBounds', config);
   }
 
+  // Players tied up in the trenches (run blocks) are left to them.
+  const trenches = lineActive(state) ? state.line : null;
+  const inLine = (id: string): boolean => !!engagementOf(trenches, id) || (trenches?.assignments[id] !== undefined && trenches.mode === 'run');
+
   // One working copy for the tick; each change replaces that player's entry.
   const disks = [...state.disks];
   const events = [...state.events];
@@ -92,12 +120,12 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   // New blocks: each free blocker engages the nearest free defender in reach.
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
-    if (!b || !isReceiver(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block') continue;
+    if (!b || !isReceiver(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
     const br = diskParams(config, b).radiusYds + y.block.engageMarginYds;
     let ti = -1;
     let best = Number.POSITIVE_INFINITY;
     disks.forEach((d, i) => {
-      if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now)) return;
+      if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now) || inLine(d.id)) return;
       const dist = distance(b.pos, d.pos);
       if (dist <= br + diskParams(config, d).radiusYds && dist < best) {
         best = dist;
@@ -116,11 +144,11 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   let rng = state.rng;
   for (let i = 0; i < disks.length; i++) {
     const d = disks[i];
-    if (!d || d.side !== 'defense' || d.block || active(d.stunUntilMs, now)) continue;
+    if (!d || d.side !== 'defense' || d.block || active(d.stunUntilMs, now) || engagementOf(trenches, d.id)) continue;
     if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
     const roll = nextFloat(rng);
     rng = roll.state;
-    if (roll.value < y.tackle.chancePerTick) return down({ ...state, disks, rng, events }, carrier, 'tackle', config);
+    if (roll.value < tackleChance(d, carrier, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
     disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
     events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }
@@ -131,4 +159,32 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const next = { ...state, disks, rng, events, yac: carry };
   const stalled = y.stallMs > 0 && now - carry.bestMs >= y.stallMs;
   return now - yac.catchMs >= y.maxMs || stalled ? down(next, carrier, 'whistle', config) : next;
+}
+
+/**
+ * The carrier is brought down: forward progress decides the spot (a touchdown
+ * if it breaks the plane). With fumbles on, the hit may knock it loose
+ * (seeded): the defense recovering ends the play as a turnover.
+ */
+function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig): PlayState {
+  const goal = goalLineY(config.sport);
+  const spotY = carrier.pos.y + fallForward(tackler, carrier, config);
+  const f = config.yac.fumbles;
+  let s = state;
+  if (f.enabled && spotY < goal) {
+    const r = config.ratings;
+    const chance = Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+    const roll = nextFloat(s.rng);
+    s = { ...s, rng: roll.state };
+    if (roll.value < chance) {
+      const rec = nextFloat(s.rng);
+      s = { ...s, rng: rec.state };
+      const lost = rec.value >= f.offenseRecoveryChance;
+      s = { ...s, events: [...s.events, { type: 'fumble', carrierId: carrier.id, recoveredById: lost ? tackler.id : carrier.id, timeMs: s.timeMs }] };
+      if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards: spotY - s.losY, targetId: s.yac?.targetId ?? carrier.id, winnerId: tackler.id, ballPos: { x: carrier.pos.x, y: spotY } });
+    }
+  }
+  if (spotY >= goal) return down(s, carrier, 'touchdown', config, goal);
+  s = { ...s, events: [...s.events, { type: 'tackle', tacklerId: tackler.id, carrierId: carrier.id, timeMs: s.timeMs, yards: spotY - s.losY }] };
+  return down(s, carrier, 'tackle', config, spotY);
 }

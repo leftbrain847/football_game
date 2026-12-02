@@ -15,6 +15,16 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Trenches** (`config/line.ts`, `sim/trenches.ts`): at the snap the line picks up the rushers (inside out, nearest lineman; a spare doubles). Engaged pairs are driven toward the passer at a speed set by the two sides' ratings plus a collapse that grows with time, and each rusher rolls (seeded) to shed his block. A free rusher who reaches the passer rolls for the sack. The pocket timer stays as a backstop.
 - **Coverage**: linebackers and the secondary play RedZone's zone / man / hybrid coverage; linemen (and any blitzers, `defense.rush.blitzers`) rush. Man matches use `defense.man.rolePenalty` so corners take receivers and linebackers backs and tight ends.
 
+## The run game
+
+`{ type: 'setRun', runId, dir }` before the snap calls one of `run.plays` (inside zone, outside zone, power, counter, draw; `config/run.ts`), run to the right (`dir: 1`) or left (`-1`).
+
+- **Mesh** (`sim/run.ts`): the QB and the back follow the play's paths; the handoff comes once it's time and they're close (a missed mesh: the QB keeps it). The back reads the play's lanes at the handoff.
+- **Blocking** (`sim/trenches.ts`, run mode): zone blockers take the man in their play-side gap; gap plays down-block and pull the back-side guard (and tackle on counter). Blocks drive defenders along the block by run block against block shedding (plus strength); defenders roll to shed. The draw pass-sets.
+- **Carrier**: the same `steer` dial as after a catch. With no input he follows the hole he read, then runs to daylight.
+- **Defense**: the box attacks the ball (linebackers after `run.lbReadMs`); everyone pursues on an angle (`sim/pursuit.ts`).
+- **Tackles** (`yac.tackle`): the chance per contact comes from tackling and strength against elusiveness and strength. Forward progress: the ball is spotted where he falls (strength against strength). Fumbles: `yac.fumbles.enabled`, off by default.
+
 RedZone's small-sided game (QB + 4 v 4, no line) is still a config: see `SMALL_SIDED` in `test/helpers.ts`, which the inherited rule tests run on.
 
 ## Rules

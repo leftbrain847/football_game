@@ -46,6 +46,11 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
         s = { ...s, qb: { ...s.qb, slideId: input.slideId } };
         break;
       }
+      case 'setRun': {
+        if (input.runId === null) s = { ...s, call: { type: 'pass' } };
+        else if (config.run.plays.some((p) => p.id === input.runId)) s = { ...s, call: { type: 'run', runId: input.runId, dir: input.dir === -1 ? -1 : 1 } };
+        break;
+      }
       case 'snap':
         hike = true;
         break;

@@ -1,0 +1,149 @@
+import type { DefenseRole, OffenseRole } from './disk';
+
+/** A spot in a run play's design: `x` yards toward the play side from the ball, `y` yards past the LOS (negative = backfield). */
+export interface PlayPoint {
+  x: number;
+  y: number;
+  /** Fraction of top speed heading to this point (default 1). */
+  speed?: number;
+}
+
+export const RUN_SCHEMES = ['zone', 'gap', 'draw'] as const;
+/**
+ * `zone`: every blocker takes the man in his play-side gap and drives him; the back reads the lanes.
+ * `gap`: down blocks toward the back side, pullers lead through the hole (power, counter).
+ * `draw`: the line pass-sets, the QB drops, the back takes it late.
+ */
+export type RunScheme = (typeof RUN_SCHEMES)[number];
+
+export const PULLERS = ['backsideGuard', 'backsideTackle'] as const;
+export type Puller = (typeof PULLERS)[number];
+
+/** One designed run. Mirrored by the call's direction: `x > 0` is always the play side. */
+export interface RunPlayDef {
+  id: string;
+  label: string;
+  scheme: RunScheme;
+  /** The designed hole: where the back aims to cross the LOS. */
+  hole: PlayPoint;
+  /** Lanes the back reads at the handoff, as x offsets from the hole (0 = the hole; negative = cutback). */
+  reads: number[];
+  /** The QB's path to the mesh. */
+  qbPath: PlayPoint[];
+  /** The ball carrier's path to the mesh and on to the hole. */
+  backPath: PlayPoint[];
+  /** The handoff can't happen before this, ms after the snap. */
+  handoffAfterMs: number;
+  /** Linemen who pull to lead through the hole (`gap` scheme). */
+  pullers: Puller[];
+}
+
+/** The run game: the plays, who blocks whom, and the blocks themselves. */
+export interface RunConfig {
+  plays: RunPlayDef[];
+  /** Offense roles that block on a run (the rest of the receivers block once the back has it). */
+  blockers: OffenseRole[];
+  /** Defense roles in the box: blocked by the line, and they attack the ball from the snap. */
+  front: DefenseRole[];
+  /** Linebackers read run this long after the snap (until then they play their pass coverage), in ms. */
+  lbReadMs: number;
+  /** The handoff happens once the back is this close to the QB, in yards… */
+  meshRadiusYds: number;
+  /** …or, if they missed, this close once `meshLateMs` more have passed (a long reach), in yards… */
+  meshReachYds: number;
+  meshLateMs: number;
+  /** …and if the mesh never comes, the QB keeps it and runs this long after the handoff could first have happened, in ms. */
+  keepAfterMs: number;
+  /** Assigning blocks: a zone blocker looks for a man this far to his play side, a down blocker this far to his back side, in yards. */
+  zoneReachYds: number;
+  downReachYds: number;
+  /** Assigning blocks: cost per yard a defender is off the line (blockers take the line before the linebackers). */
+  depthCostPerYd: number;
+  /** Power on a run block: `runBlock`/`blockShedding` weight and `strength` weight (each rating's Δ in −1…1). */
+  power: { technique: number; strength: number };
+  /** How fast a block moves the defender along the drive direction, in yd/s: `base + perPower · (block − defender)`, clamped. */
+  push: { baseYdsPerS: number; perPowerYdsPerS: number; maxYdsPerS: number; minYdsPerS: number };
+  /** Getting off a run block: chance per second, `(base + growth · seconds) · max(minFactor, 1 + perPower · (defender − block))`. */
+  shed: { basePerS: number; growthPerS2: number; perPower: number; minFactor: number; freeMs: number };
+  /** The auto carrier follows the lane until he's this far past the LOS, then runs to daylight, in yards. */
+  laneDepthYds: number;
+  /** Reading a lane: cost per yard of the lane from the hole (backs prefer the design). */
+  readCostPerYd: number;
+}
+
+export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
+  {
+    id: 'insideZone',
+    label: 'Inside zone',
+    scheme: 'zone',
+    hole: { x: 1.6, y: 1 },
+    reads: [0, -3.2, 3.2],
+    qbPath: [{ x: 0, y: -5.5, speed: 0.5 }],
+    backPath: [{ x: 0.8, y: -4.8, speed: 0.8 }, { x: 1.6, y: 0 }, { x: 1.6, y: 4 }],
+    handoffAfterMs: 300,
+    pullers: [],
+  },
+  {
+    id: 'outsideZone',
+    label: 'Outside zone',
+    scheme: 'zone',
+    hole: { x: 5.5, y: 1 },
+    reads: [0, -3.2, 4],
+    qbPath: [{ x: 0.8, y: -5.5, speed: 0.5 }],
+    backPath: [{ x: 1.6, y: -5, speed: 0.9 }, { x: 5.5, y: -1 }, { x: 5.5, y: 4 }],
+    handoffAfterMs: 150,
+    pullers: [],
+  },
+  {
+    id: 'power',
+    label: 'Power',
+    scheme: 'gap',
+    hole: { x: 2.4, y: 1 },
+    reads: [0, 1.6],
+    qbPath: [{ x: 0, y: -5.5, speed: 0.5 }],
+    backPath: [{ x: 0.8, y: -4.8, speed: 0.7 }, { x: 2.4, y: -1 }, { x: 2.4, y: 4 }],
+    handoffAfterMs: 400,
+    pullers: ['backsideGuard'],
+  },
+  {
+    id: 'counter',
+    label: 'Counter',
+    scheme: 'gap',
+    hole: { x: 2.4, y: 1 },
+    reads: [0, 1.6],
+    qbPath: [{ x: 0, y: -5.5, speed: 0.5 }],
+    backPath: [{ x: -1.2, y: -5.2, speed: 0.6 }, { x: 0.4, y: -4.6, speed: 0.7 }, { x: 2.4, y: -1 }, { x: 2.4, y: 4 }],
+    handoffAfterMs: 550,
+    pullers: ['backsideGuard', 'backsideTackle'],
+  },
+  {
+    id: 'draw',
+    label: 'Draw',
+    scheme: 'draw',
+    hole: { x: 0.8, y: 1 },
+    reads: [0, -3, 3],
+    qbPath: [{ x: 0, y: -7, speed: 0.6 }],
+    backPath: [{ x: 0.6, y: -5.5, speed: 0.2 }, { x: 0.6, y: -6.2, speed: 0.4 }, { x: 0.8, y: 0, speed: 1 }, { x: 0.8, y: 4 }],
+    handoffAfterMs: 900,
+    pullers: [],
+  },
+];
+
+export const DEFAULT_RUN: RunConfig = {
+  plays: DEFAULT_RUN_PLAYS,
+  blockers: ['OL', 'TE'],
+  front: ['DL', 'LB'],
+  lbReadMs: 350,
+  meshRadiusYds: 1.6,
+  meshReachYds: 3,
+  meshLateMs: 250,
+  keepAfterMs: 800,
+  zoneReachYds: 1.2,
+  downReachYds: 1.2,
+  depthCostPerYd: 0.6,
+  power: { technique: 0.7, strength: 0.3 },
+  push: { baseYdsPerS: 0.6, perPowerYdsPerS: 1.2, maxYdsPerS: 2.5, minYdsPerS: -1.5 },
+  shed: { basePerS: 0.25, growthPerS2: 0.25, perPower: 1.5, minFactor: 0.1, freeMs: 700 },
+  laneDepthYds: 2,
+  readCostPerYd: 0.4,
+};

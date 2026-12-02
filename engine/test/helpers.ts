@@ -26,6 +26,7 @@ export const SMALL_SIDED: DeepPartial<GameConfig> = {
   qbSlides: { defaultSlideId: 'hold' },
   defense: { zone: { deepSidelineMarginYds: 8, deepRadiusYds: 8, deepCushionYds: 0 } },
   sim: { pocketTimerMs: 3500 },
+  yac: { maxMs: 2500, tackle: { fallForwardYds: 0 } },
 };
 
 /** Small-sided, with placeholder brains. */
