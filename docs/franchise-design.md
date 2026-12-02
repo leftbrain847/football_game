@@ -31,6 +31,16 @@ engine = 50 + (rating − baseline[position][key]) × scale      clamped 0–100
 
 `baseline` (`POSITION_SPECS[pos].baseline`) is a league-average starter. So an average starter plays exactly like the engine's defaults and the tuned box score holds; a player 15 over his position's average is 15 over neutral. The generator (fr-gen) uses the same baselines as its means, so the scales can't drift apart. `scale` (`DEFAULT_RATING_MAP`) tunes how much talent matters on the field. OT, OG and C play the engine's `OL`; DE and DT play `DL`; K and P are read by special teams only. `overallOf` is a weighted mean per position for screens and sorting; the engine never reads it.
 
+## Position fit (`src/franchise/fit/`)
+
+Any player at any position, with the reasons. `fitAt(player, pos, { reps })` returns his effective ratings there, the engine ratings the sim plays, an overall on that position's scale (an average starter is 75 everywhere, so a 78 RB and a 78 CB are equally good at their jobs), each component against the average starter, notes and a one-line why ("64 RB: trucking 81, hands 80, speed 90, but elusiveness 45 and ball security 51").
+
+1. **Body:** height and weight against the position's ideal (the generator's mean ± 1.5 sd is free); past it, each inch or 10 lb moves named ratings (`DEFAULT_BODY`): a 6'7" back runs high (agility, elusiveness), a heavy one trucks (strength).
+2. **Familiarity:** 1 at home; elsewhere it starts from a related-position table (OT→OG 0.8, WR→RB 0.3, unrelated 0) and rises with snaps there, fastest early, to 1 at 600. Technique ratings (`DEFAULT_LEARNABLE`) lose up to 12 points until he learns the spot. `skillGrowth` is the development hook: technique below the position average grows with snaps (work ethic scales it); the season sim applies it.
+3. **Overall:** weighted mean (`DEFAULT_FIT_WEIGHTS`) of ratings and composites (`COMPOSITES`: burst, trucking, vision, separation, pass pro, run push, …).
+
+`rankAt(pos, players)` ranks candidates (auto-fill, the depth chart's candidate list, the league explorer); `bestPositions(player)` finds where he fits. Every weight is in `fit/config.ts` (`DEFAULT_FIT_CONFIG`).
+
 ## Save format
 
 The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version: 1`). Loading always runs `migrateFranchise` (one step per version in `FRANCHISE_MIGRATIONS`, never edited once shipped; a newer save is refused) and then `validateFranchise` (shape, ranges, ids, one list per player, roster limits, depth charts reference active players who can play the slot, id counter ahead of every id). A save that fails is never used. `extra` is room for additions before a version bump.
@@ -46,6 +56,18 @@ The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version:
 ## Saves (fr-save)
 
 `save.ts` (pure): `writeSave` wraps the state as `{ kind: 'franchise-save', format: 1, meta, data }`. `meta` holds the name, team, season and a FNV-1a checksum of the data text. `readSave` refuses bad JSON, a checksum mismatch (a cut-off or edited file), newer formats and anything that fails `validateFranchise`, and migrates old versions. It also accepts a bare FranchiseState. Export and import use the same text, shown in a textarea to copy and paste. `src/client/franchise/store.ts` uses IndexedDB, falling back to localStorage and then memory. Each slot holds `save`, plus a `backup` (the save before it) and a transient `next`. A write goes to `next`, is read back and checked, and only then becomes `save`. Load falls back to `backup` when `save` is damaged. The menu's Franchise screen lists slots (8 by default, `DEFAULT_SAVE_CONFIG`) and offers new / load / export / delete / import. A franchise home shows the roster and plays a game with both teams' rosters.
+
+## Depth chart (`src/franchise/chart/`)
+
+Per team, per personnel package, per slot: players in order, starter first. Packages (`PACKAGES`): offense base (11), 2-minute, short yardage (12), goal line (22); defense base 4-3, nickel, dime, goal line; special teams field goal (K, holder, snapper), punt, kick return, punt return. `packageFor` picks one per snap: goal line inside the 3, short yardage on 3rd/4th and 2 or less, 2-minute under 2:00 when a clock is known; defense follows the engine's package call (`base43`, `nickel`, `dime`), with goal-line D in place of base.
+
+- **Any player, any slot.** Each slot is judged at one position through the fit model (returners, holder and snapper with their own weights), so out of position is allowed and priced; a starter under 50% familiar is a warning. fr-model's eligibility check is now a warning too.
+- **Moves** (pure, new state): `setSlot`, `placePlayer` (placing a starter where another starts swaps them), `swapStarters`, `toggleLock`, `setShares`, `autoFill` (best fit per slot in package priority, one start per player per package, locked slots kept).
+- **Rules:** `packageIssues` (11 on the field; offense one QB, five linemen, seven on the line), `chartIssues` (enough healthy players, every slot has a healthy starter, no double starts, active players only).
+- **Ratings:** `unitRatings` (passing, rushing, protection, pass rush, run defense, coverage, special; offense, defense, team), `packageRating`, `ratingDeltas(before, after)` for the delta badges.
+- **Rotation:** `snapShares` (defaults per slot, e.g. RB 70/30, DT 70/30), `pickForSnap` (whoever is furthest behind his share, resting anyone tired past 0.6), `tickFatigue`. A hook: the engine doesn't rotate yet.
+- **Storage:** `state.extra.depth` (`{ teams, reps }`), no version bump. A team without one derives its chart from the fr-model chart. Every write mirrors back onto `state.depthCharts`. `recordSnaps` adds snaps per position (familiarity).
+- **Bridge:** lineups carry each slot's fit ratings and one lineup per package (`packagedLineupOf`). `nextPlay` sends each side's package (`lineupFor`), and a package's starters fill spots no slot names before any fallback does.
 
 ## What later PRs add
 
