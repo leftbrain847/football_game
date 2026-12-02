@@ -24,7 +24,7 @@ import {
   type SeriesState,
   type Team,
 } from '../../engine/src';
-import { withPersonnel, type LineupPlayer, type TeamLineup } from '../franchise';
+import { lineupFor, withPersonnel, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { FlowConfig } from './config';
 
 /** One play in the game log. */
@@ -79,7 +79,9 @@ export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall |
   const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : [])];
   const config = resolveConfig(base, ...layers);
   if (!lineups) return { offense, setup, config, onField: {} };
-  const p = withPersonnel(config, setup, lineups[offense], lineups[offense === 0 ? 1 : 0]);
+  // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).
+  const pkg = config.formation.defensePackageId;
+  const p = withPersonnel(config, setup, lineupFor(lineups[offense], 'offense', setup, pkg), lineupFor(lineups[offense === 0 ? 1 : 0], 'defense', setup, pkg));
   return { offense, setup: p.setup, config, onField: p.onField };
 }
 

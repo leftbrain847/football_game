@@ -53,6 +53,18 @@ The save is the `FranchiseState` itself, as JSON (`kind: 'franchise'`, `version:
 
 `bridge.ts`: `lineupOf(state, teamId)` resolves a depth chart into healthy players with engine ratings. `personnelFor(play, offense, defense)` maps them onto one play's formation spots: QB; receivers by the playbook's letters (`slotsOf`: X, Z, Y, H, RB; a second back or tight end takes RB2/Y2, extra wideouts the H list); the line left to right (LT…RT); defensive linemen left to right (LE, LDT, RDT, RE), linebackers (WLB, MLB, SLB), corners in cover order (CB1, CB2, NB), safeties (FS, SS). A slot that runs dry takes the best unused player from `BRIDGE.fallback`. `withPersonnel` writes their ratings into `PlaySetup.ratings`. `kickersOf` gives special teams' `Kicker`s. In the game, `nextPlay`/`simTheirDrive` take optional `Lineups`; the pick flow gives league teams their rosters (`generateFranchise(leagueSeed, { leagueSpec })`), your own teams play neutral, and the HUD shows the passer, the selected receiver and who made the play by number and name, with real numbers on the jerseys.
 
+## Depth chart (`src/franchise/chart/`)
+
+Per team, per personnel package, per slot: players in order, starter first. Packages (`PACKAGES`): offense base (11), 2-minute, short yardage (12), goal line (22); defense base 4-3, nickel, dime, goal line; special teams field goal (K, holder, snapper), punt, kick return, punt return. `packageFor` picks one per snap: goal line inside the 3, short yardage on 3rd/4th and 2 or less, 2-minute under 2:00 when a clock is known; defense follows the engine's package call (`base43`, `nickel`, `dime`), with goal-line D in place of base.
+
+- **Any player, any slot.** Each slot is judged at one position through the fit model (returners, holder and snapper with their own weights), so out of position is allowed and priced; a starter under 50% familiar is a warning. fr-model's eligibility check is now a warning too.
+- **Moves** (pure, new state): `setSlot`, `placePlayer` (placing a starter where another starts swaps them), `swapStarters`, `toggleLock`, `setShares`, `autoFill` (best fit per slot in package priority, one start per player per package, locked slots kept).
+- **Rules:** `packageIssues` (11 on the field; offense one QB, five linemen, seven on the line), `chartIssues` (enough healthy players, every slot has a healthy starter, no double starts, active players only).
+- **Ratings:** `unitRatings` (passing, rushing, protection, pass rush, run defense, coverage, special; offense, defense, team), `packageRating`, `ratingDeltas(before, after)` for the delta badges.
+- **Rotation:** `snapShares` (defaults per slot, e.g. RB 70/30, DT 70/30), `pickForSnap` (whoever is furthest behind his share, resting anyone tired past 0.6), `tickFatigue`. A hook: the engine doesn't rotate yet.
+- **Storage:** `state.extra.depth` (`{ teams, reps }`), no version bump. A team without one derives its chart from the fr-model chart. Every write mirrors back onto `state.depthCharts`. `recordSnaps` adds snaps per position (familiarity).
+- **Bridge:** lineups carry each slot's fit ratings and one lineup per package (`packagedLineupOf`). `nextPlay` sends each side's package (`lineupFor`), and a package's starters fill spots no slot names before any fallback does.
+
 ## What later PRs add
 
 1. **fr-gen**: seeded players (position bodies and rating spreads around the baselines, age and experience, star/starter/role/depth tiers so 32 rosters are balanced but different), a large original name list with a test against a fixture of famous real athletes, fictional origins, auto depth charts.
