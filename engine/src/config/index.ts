@@ -17,3 +17,4 @@ export * from './line';
 export * from './run';
 export * from './plays';
 export * from './view';
+export * from './specialTeams';
