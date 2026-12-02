@@ -139,7 +139,13 @@ export type SimEvent =
   | { type: 'incomplete'; targetId: string | null; timeMs: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
-  | { type: 'ball_down'; timeMs: number; result: PlayResult };
+  | { type: 'ball_down'; timeMs: number; result: PlayResult }
+  /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
+  | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
+  /** The person's defender dove at the carrier (`made` = brought him down). */
+  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  /** The person's rusher tried a move on his blocker (`made` = he's free). */
+  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean };
 
 /** What the defense can see: the offense and the ball at one moment. */
 export interface Observation {
@@ -232,6 +238,17 @@ export interface LineState {
   freeUntil: Record<string, number>;
 }
 
+/** The defender the person controls (playing defense). */
+export interface HumanDefender {
+  id: string;
+  /** The dial (x across, y downfield); 0,0 = let go: the AI plays him. */
+  steer: Vec;
+  /** He went up for the ball in the air: when, and which throw (its launch time). */
+  jump: { atMs: number; launchMs: number } | null;
+  /** His next pass-rush move can't come before this, ms. */
+  moveReadyMs: number;
+}
+
 /** The whole simulation state. Plain JSON: no classes, no functions. */
 export interface PlayState {
   tick: number;
@@ -263,6 +280,8 @@ export interface PlayState {
   playId: string | null;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
+  /** The defender the person controls, if any (`null` = the AI plays all eleven). */
+  human: HumanDefender | null;
 }
 
 /** Order by id with plain code-unit comparison (the same on every device, unlike `localeCompare`). */

@@ -1,5 +1,6 @@
 export * from './assist';
 export * from './defense';
+export * from './defender';
 export * from './difficulty';
 export * from './disk';
 export * from './epa';
