@@ -12,3 +12,4 @@ export * from './state';
 export * from './genconfig';
 export * from './generate';
 export { FIRST_NAMES, LAST_NAMES, ORIGINS } from './names';
+export * from './bridge';
