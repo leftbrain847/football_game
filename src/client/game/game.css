@@ -82,6 +82,13 @@
 .game .sim { flex: 0 0 auto; min-height: 32px; }
 .def-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
+/* Playing a defender: the action button, bottom right (the dial is bottom centre, drawn on the overlay) */
+.game .def-action { position: absolute; right: 14px; bottom: max(40px, calc(env(safe-area-inset-bottom) + 28px)); width: 92px; height: 92px; min-height: 92px; padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.9); background: rgba(255, 210, 31, 0.9); color: #14100a; font-size: 16px; font-weight: 800; line-height: 1.1;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); touch-action: none; transition: background 0.12s ease, opacity 0.12s ease, transform 0.08s ease; }
+.game .def-action:active { transform: scale(0.95); }
+.game .def-action.off { background: rgba(255, 255, 255, 0.12); color: var(--g-dim); border-color: rgba(255, 255, 255, 0.45); backdrop-filter: blur(4px); }
+
 /* Route chips (pre-snap) */
 .route-chips { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: 14px; padding: 8px; }
 .chips-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 6px; padding-left: 4px; }
