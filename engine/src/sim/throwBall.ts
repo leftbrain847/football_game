@@ -5,7 +5,8 @@ import { clamp, distance, type Vec } from '../math/vec';
 import { trajectory, type Trajectory } from './advanceDisk';
 import { endPlay } from './endPlay';
 import { holder, isReceiver, type PlayState, type Stone } from './state';
-import { traitsOf } from './traits';
+import { ratingFactor } from './ratings';
+import { pressureOn } from './trenches';
 import * as det from '../math/det';
 
 export interface Aim {
@@ -16,11 +17,16 @@ export interface Aim {
 
 const ticksOf = (ms: number, config: ResolvedConfig) => Math.ceil(ms / config.sim.tickMs);
 
+/** Ball-speed multiplier from the passer's throw power. */
+export const armOf = (qb: Stone, config: ResolvedConfig): number => ratingFactor(qb, 'throwPower', config.ratings.effects.throwPower, config.ratings);
+
+/** Throw-error divisor from the passer's accuracy. */
+export const touchOf = (qb: Stone, config: ResolvedConfig): number => ratingFactor(qb, 'throwAccuracy', config.ratings.effects.throwAccuracy, config.ratings);
+
 /** Ticks from now until the ball would reach `p` (release delay included). */
 function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle): number {
-  const t = traitsOf(qb);
-  const flightS = distance(qb.pos, p) / (config.qb.ballSpeed * t.arm * config.qb.throwStyles[style].speedFactor);
-  return ticksOf(t.release, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
+  const flightS = distance(qb.pos, p) / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor);
+  return ticksOf(config.qb.releaseMs, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
 }
 
 /** Fixed point of "where will it be when the ball gets there": aim at `at(ticks)`, re-time, repeat. */
@@ -62,9 +68,16 @@ export function msToBreak(r: Stone, state: PlayState, config: ResolvedConfig, ho
   return null;
 }
 
-/** Where an aimed ball actually lands: uniform in a disc that grows with distance and the style's error, and shrinks with touch. */
-export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): { to: Vec; rng: number } {
-  const radius = throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, traitsOf(qb).touch) * config.qb.throwStyles[style].errorFactor;
+/**
+ * Where an aimed ball actually lands: uniform in a disc that grows with
+ * distance and the style's error, shrinks with accuracy, and grows when a
+ * free rusher is in the passer's face (`pressure`).
+ */
+export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false): { to: Vec; rng: number } {
+  const radius =
+    throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
+    config.qb.throwStyles[style].errorFactor *
+    (pressure ? config.qb.pressure.errorFactor : 1);
   const angle = nextFloat(rng);
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);
@@ -76,8 +89,8 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
 export function launch(state: PlayState, targetId: string, aim: Vec, totalMs: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
   const qb = holder(state);
   if (!qb) return state;
-  const { to, rng } = scatter(qb, aim, state.rng, config, style);
-  const releaseMs = ticksOf(traitsOf(qb).release, config) * config.sim.tickMs;
+  const { to, rng } = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
+  const releaseMs = ticksOf(config.qb.releaseMs, config) * config.sim.tickMs;
   const arriveMs = state.timeMs + totalMs;
   return {
     ...state,

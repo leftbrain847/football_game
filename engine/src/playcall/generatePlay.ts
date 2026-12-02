@@ -3,7 +3,6 @@ import type { DistanceBand, RouteBreak, RouteTag } from '../config/playbook';
 import { pickWeighted } from '../math/pickWeighted';
 import { distance } from '../math/vec';
 import { findPath, pathFor } from '../routes/resolvePath';
-import { ballX } from '../sim/field';
 import { compareIds, type PlayState, type Stone } from '../sim/state';
 
 /** One receiver's route in a generated play. */
@@ -91,7 +90,7 @@ export function generatePlay(
     return t ? t.weight * lean[t.depth] : 0;
   };
 
-  const roster = slots(receivers, ballX(config.sport));
+  const roster = slots(receivers, state.spotX);
   let best: RouteCall[] = [];
   let bestBroken = Infinity;
   for (let t = 0; t < Math.max(1, rules.maxTries) && bestBroken > 0; t++) {

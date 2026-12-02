@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
-import { canRun } from './traits';
+import { canRun } from './ratings';
 import type { PlayerInput } from './inputs';
 import { isReceiver, type Stone, type PlayState } from './state';
 

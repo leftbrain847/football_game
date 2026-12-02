@@ -2,7 +2,6 @@ import type { ResolvedConfig } from '../config/game';
 import type { Concept, DistanceBand } from '../config/playbook';
 import { pickWeighted } from '../math/pickWeighted';
 import { drawer } from '../math/rng';
-import { ballX } from '../sim/field';
 import type { PlayerInput } from '../sim/inputs';
 import { generatePlay } from './generatePlay';
 import { compareIds, isReceiver, type Stone, type PlayState } from '../sim/state';
@@ -40,7 +39,7 @@ export function callPlay(state: PlayState, config: ResolvedConfig, seed: number)
   const usable = book.concepts.filter((c) => [...c.strong, ...c.weak].every((id) => known.has(id)));
   const lean = book.situational.weights[band];
   const concept: Concept | undefined = generated ? undefined : pickWeighted(usable, (c) => det.pow(c.fit[coverage], book.fitSharpness) * lean[c.depth], rand());
-  const cx = ballX(config.sport);
+  const cx = state.spotX;
   const left = receivers.filter((d) => d.pos.x < cx);
   const right = receivers.filter((d) => d.pos.x >= cx);
   const coin = rand();

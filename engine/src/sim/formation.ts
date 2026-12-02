@@ -1,8 +1,8 @@
 import type { DiskRole } from '../config/disk';
+import type { DefensePackage } from '../config/formation';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
-import { ballX } from './field';
-import type { Side } from './state';
+import { compareIds, type Side } from './state';
 
 export interface FormationSpot {
   id: string;
@@ -11,10 +11,15 @@ export interface FormationSpot {
   pos: Vec;
 }
 
-/** `count` evenly spaced values from `a` to `b` (just `a` when count is 1). */
+/** `count` evenly spaced values from `a` to `b` (just the midpoint when count is 1). */
 function spread(a: number, b: number, count: number): number[] {
-  if (count === 1) return [a];
+  if (count === 1) return [(a + b) / 2];
   return Array.from({ length: count }, (_, i) => a + ((b - a) * i) / (count - 1));
+}
+
+/** Like `spread`, but a single value sits at `a` (the old receiver rule: a lone player stays outside). */
+function spreadFromA(a: number, b: number, count: number): number[] {
+  return count === 1 ? [a] : spread(a, b, count);
 }
 
 function assertInRange(label: string, value: number, range: { min: number; max: number }): void {
@@ -23,16 +28,26 @@ function assertInRange(label: string, value: number, range: { min: number; max: 
   }
 }
 
+/** Half the width of the offensive line, centre to centre (0 with one lineman or none). */
+export const lineHalfWidth = (config: ResolvedConfig): number => (Math.max(1, config.formation.lineCount) - 1) * config.formation.lineSplitYds * 0.5;
+
+/** y of a player on the line of scrimmage, on `side`. */
+const onLine = (config: ResolvedConfig, losY: number, role: DiskRole, side: Side): number => {
+  const off = config.sim.losGapYds + config.disks.roles[role].radiusYds;
+  return side === 'offense' ? losY - off : losY + off;
+};
+
 /**
- * Generate offense spots: QB behind the ball; receivers split left/right;
- * per side, wide receivers (outside) then tight ends (inside) are spread from
- * the sideline margin inward; backs stack beside the QB.
+ * Offense spots: QB behind the ball; the line centred on it; receivers split
+ * left/right; per side, wide receivers (outside) then tight ends (inside,
+ * just outside the line) are spread from the sideline margin inward; backs
+ * beside the QB. Ids: `o0` QB, then receivers `o1…`, then linemen.
  */
-function offenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
+function offenseSpots(config: ResolvedConfig, losY: number, cx: number): FormationSpot[] {
   const f = config.formation;
   const width = config.sport.field.widthYds;
-  const cx = ballX(config.sport);
-  const lineY = (role: DiskRole): number => losY - config.sim.losGapYds - config.disks.roles[role].radiusYds;
+  const lineHalf = f.lineCount > 0 ? lineHalfWidth(config) + f.teSplitYds : f.teSplitYds;
+  const lineY = (role: DiskRole): number => onLine(config, losY, role, 'offense');
 
   const spots: FormationSpot[] = [{ id: 'o0', side: 'offense', role: 'QB', pos: { x: cx, y: losY - f.qbDepthYds } }];
   const sides: { WR: string[]; TE: string[] }[] = [
@@ -44,7 +59,8 @@ function offenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
   let wrCount = 0;
   let teCount = 0;
 
-  for (let i = 1; i < f.offenseCount; i++) {
+  const receivers = f.offenseCount - 1 - f.lineCount;
+  for (let i = 1; i <= receivers; i++) {
     const role = f.receiverRoles[(i - 1) % f.receiverRoles.length] ?? 'WR';
     const id = `o${i}`;
     roles.set(id, role);
@@ -56,10 +72,10 @@ function offenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
   sides.forEach((side, s) => {
     const dir = s === 0 ? -1 : 1;
     const outerX = s === 0 ? f.sidelineMarginYds : width - f.sidelineMarginYds;
-    const inner = side.TE.length > 0 ? f.teSplitYds : f.wrInnerSplitYds;
+    const inner = side.TE.length > 0 ? lineHalf : Math.max(f.wrInnerSplitYds, lineHalf + f.lineSplitYds);
     const ordered = [...side.WR, ...side.TE];
     const lone = ordered.length === 1 && side.TE.length === 1;
-    const xs = lone ? [cx + dir * f.teSplitYds] : spread(outerX, cx + dir * inner, ordered.length);
+    const xs = lone ? [cx + dir * lineHalf] : spreadFromA(outerX, cx + dir * inner, ordered.length);
     ordered.forEach((id, j) => {
       const role = roles.get(id) ?? 'WR';
       const isSlot = role === 'WR' && j > 0;
@@ -72,6 +88,12 @@ function offenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
     const x = cx + dir * (f.backOffsetYds + Math.floor(j / 2) * f.stackSpacingYds);
     spots.push({ id, side: 'offense', role: 'RB', pos: { x, y: losY - f.backDepthYds } });
   });
+
+  const half = lineHalfWidth(config);
+  for (let i = 0; i < f.lineCount; i++) {
+    const x = f.lineCount === 1 ? cx : cx - half + i * f.lineSplitYds;
+    spots.push({ id: `o${receivers + 1 + i}`, side: 'offense', role: 'OL', pos: { x, y: lineY('OL') } });
+  }
 
   return spots.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
 }
@@ -89,8 +111,8 @@ function apportion(total: number, weights: number[]): number[] {
   return counts;
 }
 
-/** Defenders fill depth bands, each spread evenly across the field. */
-function defenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
+/** Generic defenders fill depth bands, each spread evenly across the field (small-sided play). */
+function bandSpots(config: ResolvedConfig, losY: number, cx: number): FormationSpot[] {
   const f = config.formation;
   const width = config.sport.field.widthYds;
   const counts = apportion(f.defenseCount, f.defenseBands.map((b) => b.weight));
@@ -98,10 +120,7 @@ function defenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
   f.defenseBands.forEach((band, b) => {
     const count = counts[b] ?? 0;
     if (count === 0) return;
-    const xs =
-      count === 1
-        ? [ballX(config.sport)]
-        : spread(f.defenseSidelineMarginYds, width - f.defenseSidelineMarginYds, count);
+    const xs = count === 1 ? [cx] : spread(f.defenseSidelineMarginYds, width - f.defenseSidelineMarginYds, count);
     xs.forEach((x) => {
       spots.push({ id: `d${spots.length}`, side: 'defense', role: 'DEF', pos: { x, y: losY + band.depthYds } });
     });
@@ -109,10 +128,78 @@ function defenseSpots(config: ResolvedConfig, losY: number): FormationSpot[] {
   return spots;
 }
 
-/** Formation spots for the configured counts. Throws if a count is out of range. */
-export function generateFormation(config: ResolvedConfig, losY: number): FormationSpot[] {
+/**
+ * Receivers corners line up over, in order: the widest on each side
+ * (left, then right), then the next widest on each side, and so on.
+ * Backs in the backfield don't count.
+ */
+function coverOrder(offense: FormationSpot[], cx: number): FormationSpot[] {
+  const split = offense.filter((o) => o.role === 'WR' || o.role === 'TE');
+  const side = (left: boolean) =>
+    split.filter((o) => (o.pos.x < cx) === left).sort((a, b) => Math.abs(b.pos.x - cx) - Math.abs(a.pos.x - cx) || compareIds(a.id, b.id));
+  const left = side(true);
+  const right = side(false);
+  const out: FormationSpot[] = [];
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const l = left[i];
+    const r = right[i];
+    if (l) out.push(l);
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * A personnel package: linemen across the offensive line, linebackers in the
+ * box, corners over the receivers (widest first; inside ones a little
+ * shallower), safeties deep either side of the ball. Ids `d0…` in that order.
+ */
+function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number, cx: number, offense: FormationSpot[]): FormationSpot[] {
+  const a = config.formation.defenseAlignment;
+  const width = config.sport.field.widthYds;
+  const spots: FormationSpot[] = [];
+  const add = (role: DiskRole, x: number, y: number) => spots.push({ id: `d${spots.length}`, side: 'defense', role, pos: { x, y } });
+
+  const dlHalf = lineHalfWidth(config) + a.dlWidenYds;
+  for (const x of spread(cx - dlHalf, cx + dlHalf, pkg.counts.DL)) add('DL', x, onLine(config, losY, 'DL', 'defense'));
+  for (const x of spread(cx - a.lbSpanYds / 2, cx + a.lbSpanYds / 2, pkg.counts.LB)) add('LB', x, losY + a.lbDepthYds);
+
+  const over = coverOrder(offense, cx);
+  const margin = config.formation.defenseSidelineMarginYds;
+  const extra = spread(margin, width - margin, Math.max(1, pkg.counts.CB));
+  for (let i = 0; i < pkg.counts.CB; i++) {
+    const r = over[i];
+    const inside = r !== undefined && over.slice(0, i).some((o) => (o.pos.x < cx) === (r.pos.x < cx));
+    if (r) add('CB', r.pos.x, losY + (inside ? a.slotCbDepthYds : a.cbDepthYds));
+    else add('CB', extra[i] ?? cx, losY + a.cbDepthYds);
+  }
+  const sx = pkg.counts.S === 2 ? [cx - a.safetySplitYds, cx + a.safetySplitYds] : spread(cx - a.safetySplitYds, cx + a.safetySplitYds, pkg.counts.S);
+  for (const x of sx) add('S', x, losY + a.safetyDepthYds);
+  return spots;
+}
+
+/** The selected package, or `null` for generic defenders. Throws on an unknown id. */
+export function defensePackage(config: ResolvedConfig): DefensePackage | null {
+  const id = config.formation.defensePackageId;
+  if (id === null) return null;
+  const pkg = config.formation.defensePackages.find((p) => p.id === id);
+  if (!pkg) throw new Error(`Unknown defense package "${id}"`);
+  return pkg;
+}
+
+/** Formation spots for the configured personnel, around the ball at `spotX`. Throws if a count is out of range. */
+export function generateFormation(config: ResolvedConfig, losY: number, spotX: number): FormationSpot[] {
   const f = config.formation;
   assertInRange('offenseCount', f.offenseCount, f.offenseCountRange);
-  assertInRange('defenseCount', f.defenseCount, f.defenseCountRange);
-  return [...offenseSpots(config, losY), ...defenseSpots(config, losY)];
+  if (!Number.isInteger(f.lineCount) || f.lineCount < 0 || f.lineCount > f.offenseCount - 1) {
+    throw new Error(`lineCount ${f.lineCount} must be 0–${f.offenseCount - 1}`);
+  }
+  const offense = offenseSpots(config, losY, spotX);
+  const pkg = defensePackage(config);
+  if (!pkg) {
+    assertInRange('defenseCount', f.defenseCount, f.defenseCountRange);
+    return [...offense, ...bandSpots(config, losY, spotX)];
+  }
+  assertInRange(`defense package "${pkg.id}" count`, pkg.counts.DL + pkg.counts.LB + pkg.counts.CB + pkg.counts.S, f.defenseCountRange);
+  return [...offense, ...packageSpots(config, pkg, losY, spotX, offense)];
 }

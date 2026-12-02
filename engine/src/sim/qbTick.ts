@@ -3,6 +3,7 @@ import { qbPolicy } from '../policies/registry';
 import { endPlay } from './endPlay';
 import { holder, type PlayState } from './state';
 import { launch } from './throwBall';
+import { pressureOn } from './trenches';
 
 /**
  * Live phase, while the QB holds the ball: on each decision tick (every
@@ -16,10 +17,11 @@ export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
   const elapsedMs = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   const forced = elapsedMs >= config.sim.pocketTimerMs;
   const last = state.qb.lastDecisionMs;
-  const due = forced || last === null || elapsedMs - last >= config.qb.decisionCadenceMs;
+  const pressured = pressureOn(state, config);
+  const due = forced || pressured || last === null || elapsedMs - last >= config.qb.decisionCadenceMs;
   if (!due) return state;
 
-  const { decision, scores } = qbPolicy(config.qb.policy).evaluate(state, config, { elapsedMs, forced });
+  const { decision, scores } = qbPolicy(config.qb.policy).evaluate(state, config, { elapsedMs, forced, pressured });
   const next: PlayState = { ...state, qb: { ...state.qb, lastDecisionMs: elapsedMs, scores, decision } };
   if (decision.type === 'throw') return launch(next, decision.targetId, decision.target, decision.flightMs, config);
   // The pocket timer is a rule, not a suggestion: a forced QB that holds throws it away.

@@ -7,6 +7,16 @@ A renderer reads its state; it never reads the renderer.
 
 **Removed in the fork:** RedZone's arcade layer (the Reader run: points per yard, touchdown bonus, lateral doublings, lineup growth by touchdown, lessons, the reader config and its tuning batch), the downfield "gauntlet" rows of waiting defenders, and the waiting "escort" teammates. Everything else (the step loop, routes, coverage, the QB read, the catch contest, the carrier and laterals) is unchanged.
 
+## 11 on 11
+
+The defaults are real football: QB in the shotgun, five linemen, a back, a tight end and three receivers against a nickel package (`formation`), on a 100-yard field with 10-yard end zones, 53⅓ wide, with the ball spotted between the hashes (`sport.field`, `PlaySetup.spotX`).
+
+- **Ratings** (`config/ratings.ts`): every player carries 0–100 ratings (speed, acceleration, agility, strength, pass block, run block, pass rush, block shedding, tackling, hands, route running, coverage, awareness, throw power, throw accuracy, ball security, elusiveness), neutral 50 when missing. Pass them per player id in `PlaySetup.ratings`. `RatingsConfig.effects` says how far each moves the sim; each field's doc says what it does.
+- **Trenches** (`config/line.ts`, `sim/trenches.ts`): at the snap the line picks up the rushers (inside out, nearest lineman; a spare doubles). Engaged pairs are driven toward the passer at a speed set by the two sides' ratings plus a collapse that grows with time, and each rusher rolls (seeded) to shed his block. A free rusher who reaches the passer rolls for the sack. The pocket timer stays as a backstop.
+- **Coverage**: linebackers and the secondary play RedZone's zone / man / hybrid coverage; linemen (and any blitzers, `defense.rush.blitzers`) rush. Man matches use `defense.man.rolePenalty` so corners take receivers and linebackers backs and tight ends.
+
+RedZone's small-sided game (QB + 4 v 4, no line) is still a config: see `SMALL_SIDED` in `test/helpers.ts`, which the inherited rule tests run on.
+
 ## Rules
 
 - `step(state, inputs, config) → state` on a fixed tick (`config.sim.tickMs`). Never mutates its input.

@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../config/game';
 import { applyLos, reflectFieldEdges } from './boundaries';
 import { diskParams } from './diskParams';
+import { ratingFactor } from './ratings';
 import { followPath } from './pathFollow';
 import type { Stone, Phase } from './state';
 import { integrate, type SteerCommand } from './steering';
@@ -23,7 +24,9 @@ export function advanceDisk(
   turnScale = 1,
 ): Stone {
   const base = diskParams(config, disk);
-  const params = speedScale === 1 && turnScale === 1 ? base : { ...base, maxSpeed: base.maxSpeed * speedScale, turnRate: base.turnRate * turnScale };
+  // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
+  const turn = turnScale * (disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1);
+  const params = speedScale === 1 && turn === 1 ? base : { ...base, maxSpeed: base.maxSpeed * speedScale, turnRate: base.turnRate * turn };
   let path = disk.path;
   let cmd = command ?? STOP;
   if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim));

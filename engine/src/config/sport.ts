@@ -2,7 +2,7 @@ import type { DeepPartial } from '../math/merge';
 import type { LayeredConfig } from './game';
 
 /** Sport-independent result of a play; each sport maps these to its own outcome ids. */
-export const CONTEST_KINDS = ['receiverWins', 'defenderWins', 'noContest', 'tipped'] as const;
+export const CONTEST_KINDS = ['receiverWins', 'defenderWins', 'noContest', 'tipped', 'sack'] as const;
 export type ContestKind = (typeof CONTEST_KINDS)[number];
 
 export interface FieldDimensions {
@@ -12,6 +12,8 @@ export interface FieldDimensions {
   lengthYds: number;
   /** Depth of each end zone (or goal area), in yards. */
   endZoneYds: number;
+  /** Each row of hash marks is this far from the middle of the field, in yards; the ball is always spotted between them. */
+  hashFromCenterYds: number;
 }
 
 export interface LineOfScrimmageRules {

@@ -1,5 +1,4 @@
 import type { PathDef } from '../config/path';
-import type { SportConfig } from '../config/sport';
 import { clamp, type Vec } from '../math/vec';
 import { outsideSign } from '../sim/field';
 import type { ResolvedConfig } from '../config/game';
@@ -26,10 +25,10 @@ export function pathFor(
   def: PathDef,
   kind: PathKind,
   phase: Phase,
-  state: Pick<PlayState, 'losY' | 'timeMs'>,
+  state: Pick<PlayState, 'losY' | 'timeMs' | 'spotX'>,
   config: ResolvedConfig,
 ): ActivePath {
-  return resolvePath(def, kind, d.pos, state.timeMs, config.sport, diskBounds(d, diskParams(config, d).radiusYds, phase, state.losY, config));
+  return resolvePath(def, kind, d.pos, state.timeMs, state.spotX, diskBounds(d, diskParams(config, d).radiusYds, phase, state.losY, config));
 }
 
 /**
@@ -42,10 +41,11 @@ export function resolvePath(
   kind: PathKind,
   origin: Vec,
   startMs: number,
-  sport: SportConfig,
+  /** The ball's spot across the field: mirrored paths point away from it. */
+  spotX: number,
   bounds: Bounds,
 ): ActivePath {
-  const sign = def.mirror ? outsideSign(sport, origin.x) : 1;
+  const sign = def.mirror ? outsideSign(spotX, origin.x) : 1;
   return {
     kind,
     defId: def.id,

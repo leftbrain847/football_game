@@ -1,4 +1,4 @@
-import type { ReceiverRole } from './disk';
+import type { DefenseRole, ReceiverRole } from './disk';
 
 export interface CountRange {
   min: number;
@@ -13,17 +13,51 @@ export interface DefenseBand {
   weight: number;
 }
 
+/** A defensive personnel package: how many of each position take the field. */
+export interface DefensePackage {
+  id: string;
+  label: string;
+  counts: Record<Exclude<DefenseRole, 'DEF'>, number>;
+}
+
+/** Where a package's players line up, relative to the ball and the offense. */
+export interface DefenseAlignment {
+  /** Defensive linemen spread across the offensive line, plus this much beyond each end, in yards. */
+  dlWidenYds: number;
+  /** Linebacker depth past the LOS, in yards. */
+  lbDepthYds: number;
+  /** Linebackers spread across this width, centred on the ball, in yards. */
+  lbSpanYds: number;
+  /** Corners line up over receivers (widest first, alternating sides) at this depth, in yards. */
+  cbDepthYds: number;
+  /** A corner over a slot (inside) receiver plays this deep instead, in yards. */
+  slotCbDepthYds: number;
+  /** Safety depth past the LOS, in yards. */
+  safetyDepthYds: number;
+  /** Two safeties line up this far either side of the ball, in yards. */
+  safetySplitYds: number;
+}
+
 /**
  * Parametric formation generator. Positions are derived for any offense /
  * defense count within the ranges; nothing is a hand-placed spot list.
  */
 export interface FormationConfig {
-  /** Offense disks including the QB. */
+  /** Offense players including the QB and the line. */
   offenseCount: number;
+  /** Defenders, when no package is selected (a package sets its own count). */
   defenseCount: number;
+  /** Offensive linemen, centred on the ball (0 = none, e.g. small-sided play). */
+  lineCount: number;
+  /** Centre-to-centre spacing between linemen, in yards. */
+  lineSplitYds: number;
+  /** Defensive package in use (`null` = generic defenders in `defenseBands`). */
+  defensePackageId: string | null;
+  defensePackages: DefensePackage[];
+  defenseAlignment: DefenseAlignment;
   offenseCountRange: CountRange;
   defenseCountRange: CountRange;
-  /** Roles given to receivers in order (cycled when there are more receivers than entries). */
+  /** Roles given to receivers (everyone but the QB and the line) in order (cycled when there are more receivers than entries). */
   receiverRoles: ReceiverRole[];
   /** QB depth behind the LOS, in yards. */
   qbDepthYds: number;
@@ -33,7 +67,7 @@ export interface FormationConfig {
   backDepthYds: number;
   /** Lateral offset of the first running back from the ball, in yards. */
   backOffsetYds: number;
-  /** Lateral split of the first tight end from the ball, in yards. */
+  /** Lateral split of the first tight end from the end of the line (from the ball with no line), in yards. */
   teSplitYds: number;
   /** Lateral spacing between stacked disks of the same role on the same side, in yards. */
   stackSpacingYds: number;
@@ -46,17 +80,29 @@ export interface FormationConfig {
   defenseBands: DefenseBand[];
 }
 
+export const DEFENSE_PACKAGES: DefensePackage[] = [
+  { id: 'base43', label: '4-3 base', counts: { DL: 4, LB: 3, CB: 2, S: 2 } },
+  { id: 'nickel', label: 'Nickel', counts: { DL: 4, LB: 2, CB: 3, S: 2 } },
+  { id: 'dime', label: 'Dime', counts: { DL: 4, LB: 1, CB: 4, S: 2 } },
+];
+
+/** 11 on 11: QB in the shotgun, five linemen, a back, a tight end, three receivers, against nickel. */
 export const DEFAULT_FORMATION: FormationConfig = {
-  offenseCount: 5,
-  defenseCount: 4,
+  offenseCount: 11,
+  defenseCount: 11,
+  lineCount: 5,
+  lineSplitYds: 1.6,
+  defensePackageId: 'nickel',
+  defensePackages: DEFENSE_PACKAGES,
+  defenseAlignment: { dlWidenYds: 0.9, lbDepthYds: 5, lbSpanYds: 10, cbDepthYds: 6, slotCbDepthYds: 5, safetyDepthYds: 12, safetySplitYds: 8 },
   offenseCountRange: { min: 2, max: 11 },
   defenseCountRange: { min: 1, max: 11 },
   receiverRoles: ['WR', 'WR', 'TE', 'WR', 'RB', 'WR', 'TE', 'WR', 'RB', 'WR'],
   qbDepthYds: 5,
   slotDepthYds: 1,
-  backDepthYds: 7,
-  backOffsetYds: 2.5,
-  teSplitYds: 4,
+  backDepthYds: 5,
+  backOffsetYds: 2,
+  teSplitYds: 2,
   stackSpacingYds: 2,
   sidelineMarginYds: 4,
   wrInnerSplitYds: 8,

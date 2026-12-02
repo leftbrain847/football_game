@@ -9,8 +9,15 @@ export const goalLineY = (sport: SportConfig): number => sport.field.endZoneYds 
 export const losYFromYardsToGoal = (sport: SportConfig, yardsToGoal: number): number =>
   goalLineY(sport) - yardsToGoal;
 
-/** Lateral position of the ball (always the middle of the field in v1). */
+/** The middle of the field, across. */
 export const ballX = (sport: SportConfig): number => sport.field.widthYds / 2;
 
-/** −1 when `x` is left of the ball, +1 otherwise: the direction of that side's sideline. */
-export const outsideSign = (sport: SportConfig, x: number): number => (x < ballX(sport) ? -1 : 1);
+/** Where the ball may be spotted: `x` clamped between the hash marks. */
+export const spotBetweenHashes = (sport: SportConfig, x: number): number => {
+  const mid = ballX(sport);
+  const h = sport.field.hashFromCenterYds;
+  return Math.min(mid + h, Math.max(mid - h, x));
+};
+
+/** −1 when `x` is left of the ball at `spotX`, +1 otherwise: the direction of that side's sideline. */
+export const outsideSign = (spotX: number, x: number): number => (x < spotX ? -1 : 1);

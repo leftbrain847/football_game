@@ -1,5 +1,5 @@
 import { COVERAGE_TYPES } from './config/defense';
-import { DISK_ROLES } from './config/disk';
+import { DEFENSE_ROLES, OFFENSE_ROLES, RECEIVER_ROLES } from './config/disk';
 import { AFTER_CATCH, PATH_ENDS } from './config/path';
 import { CONCEPT_DEPTHS } from './config/playbook';
 import { QB_VALUE_MODELS } from './config/qb';
@@ -22,7 +22,9 @@ export const CONFIG_ENUMS: Record<string, readonly string[]> = {
   'defense.coverage': COVERAGE_TYPES,
   'resolution.winner': WINNER_RULES,
   'sport.conversion.mode': CONVERSION_MODES,
-  'formation.receiverRoles.*': DISK_ROLES.filter((r) => r !== 'QB' && r !== 'DEF'),
+  'formation.receiverRoles.*': RECEIVER_ROLES,
+  'defense.rush.roles.*': DEFENSE_ROLES,
+  'line.protectors.*': OFFENSE_ROLES,
   'routes.entries.*.end': PATH_ENDS,
   'routes.entries.*.afterCatch': AFTER_CATCH,
   'playbook.concepts.*.depth': CONCEPT_DEPTHS,

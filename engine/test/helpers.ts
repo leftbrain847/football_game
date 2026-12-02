@@ -17,12 +17,29 @@ export const SETUP: PlaySetup = { seed: 42, down: 1, distance: 10, yardsToGoal: 
 /** Placeholder brains (QB never throws, defense holds) so rule tests aren't coupled to AI behaviour. */
 const RULES_ONLY: DeepPartial<GameConfig> = { qb: { policy: 'pocketExpiry' }, defense: { policy: 'hold' } };
 
+/**
+ * RedZone's small-sided game (QB + 4 receivers v 4 generic defenders, no
+ * line, no rush), which the inherited rule tests were written against.
+ */
+export const SMALL_SIDED: DeepPartial<GameConfig> = {
+  formation: { offenseCount: 5, defenseCount: 4, lineCount: 0, defensePackageId: null, backDepthYds: 7, backOffsetYds: 2.5, teSplitYds: 4 },
+  qbSlides: { defaultSlideId: 'hold' },
+  defense: { zone: { deepSidelineMarginYds: 8, deepRadiusYds: 8, deepCushionYds: 0 } },
+  sim: { pocketTimerMs: 3500 },
+};
+
+/** Small-sided, with placeholder brains. */
 export function config(overrides: DeepPartial<GameConfig> = {}): ResolvedConfig {
-  return resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, RULES_ONLY, overrides));
+  return resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, SMALL_SIDED, RULES_ONLY, overrides));
 }
 
-/** The shipped defaults, real QB and defense included. */
+/** Small-sided, with the shipped QB and defense. */
 export function gameConfig(overrides: DeepPartial<GameConfig> = {}): ResolvedConfig {
+  return resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, SMALL_SIDED, overrides));
+}
+
+/** The shipped defaults: 11 on 11. */
+export function fullConfig(overrides: DeepPartial<GameConfig> = {}): ResolvedConfig {
   return resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, overrides));
 }
 
