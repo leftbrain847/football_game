@@ -1,0 +1,227 @@
+import type { ResolvedConfig } from '../config/game';
+import type { MoveKind, MoveSpec, MoveWindow } from '../config/moves';
+import * as det from '../math/det';
+import { nextFloat } from '../math/rng';
+import type { Vec } from '../math/vec';
+import { diskParams } from './diskParams';
+import { ratingDelta } from './ratings';
+import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, Stone } from './state';
+import type { SteerCommand } from './steering';
+import { engagementOf, lineActive } from './trenches';
+import { carrierDown } from './yac';
+
+/**
+ * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
+ * and moves are on. A move that works on a tackler is aimed at the nearest threat (`threatOf`); its chance comes from
+ * the two players' ratings, the angle and closing speed, times how well it was timed and how much stamina is left.
+ * One seeded roll, at the start. Beaten: the tackler is stunned (`stunUntilMs`, the missed-tackle rule), so he can't
+ * tackle for `beatMs`. Held: the carrier is exposed (tackles and fumbles likelier for a while).
+ *
+ * The rest of the sim reads moves through three hooks: `moveSteer` (moveDisks), `moveTackleFactor` and
+ * `moveFumbleFactor` (yac). Nothing happens without a move input, so AI v AI play is unchanged.
+ */
+
+/** The nearest tackler: who, how far (yards, centre to centre), when he gets there (ms; 0 = in reach now) and from what angle. */
+export interface Threat {
+  defenderId: string;
+  distYds: number;
+  contactMs: number;
+  /** Cosine of his angle off the carrier's heading: +1 dead ahead, −1 right behind. */
+  headOn: number;
+  /** How fast the gap is closing, yd/s. */
+  closingYdsPerS: number;
+}
+
+const unit = (v: Vec): Vec | null => {
+  const l = det.hypot(v.x, v.y);
+  return l > 1e-9 ? { x: v.x / l, y: v.y / l } : null;
+};
+
+/** The carrier's heading: where he's running, else where he faces. */
+export function headingOf(d: Stone): Vec {
+  return unit(d.vel) ?? { x: det.cos(d.facing), y: det.sin(d.facing) };
+}
+
+/** The man with the ball after the catch or handoff, if any. */
+export const carrierOf = (state: PlayState): Stone | null => (state.yac ? (state.disks.find((d) => d.id === state.yac?.carrierId) ?? null) : null);
+
+/** Stamina at `nowMs` (it comes back over time, up to the max). */
+export function staminaAt(m: CarrierMoves | undefined, carrierId: string, nowMs: number, config: ResolvedConfig): number {
+  const s = config.moves.stamina;
+  if (!m || m.carrierId !== carrierId) return s.max;
+  return Math.min(s.max, m.stamina + (s.regenPerS * Math.max(0, nowMs - m.staminaMs)) / 1000);
+}
+
+/** This carrier's moves state (a fresh one for a new carrier). */
+const movesOf = (state: PlayState, carrierId: string, config: ResolvedConfig): CarrierMoves =>
+  state.moves && state.moves.carrierId === carrierId
+    ? state.moves
+    : { carrierId, stamina: config.moves.stamina.max, staminaMs: state.timeMs, cooldownUntilMs: 0, active: null, exposed: null };
+
+/**
+ * The tackler a move would work on: the free defender (not in a block, not stunned) within `moves.threatYds` who
+ * reaches the carrier soonest (ties: nearest, then id). `null` if nobody is coming.
+ */
+export function threatOf(state: PlayState, config: ResolvedConfig): Threat | null {
+  const c = carrierOf(state);
+  if (!c || state.phase !== 'live') return null;
+  const reach = diskParams(config, c).radiusYds + config.yac.tackle.marginYds;
+  const heading = headingOf(c);
+  const trenches = lineActive(state) ? state.line : null;
+  let best: Threat | null = null;
+  for (const d of state.disks) {
+    if (d.side !== 'defense' || d.block || engagementOf(trenches, d.id)) continue;
+    if (d.stunUntilMs !== null && d.stunUntilMs > state.timeMs) continue;
+    const dx = d.pos.x - c.pos.x;
+    const dy = d.pos.y - c.pos.y;
+    const dist = det.hypot(dx, dy);
+    if (dist > config.moves.threatYds) continue;
+    const to = unit({ x: dx, y: dy }) ?? heading;
+    // Closing speed: how fast the gap shrinks (both men's velocities along the line between them).
+    const closing = (c.vel.x - d.vel.x) * to.x + (c.vel.y - d.vel.y) * to.y;
+    const gap = dist - reach - diskParams(config, d).radiusYds;
+    const contactMs = gap <= 0 ? 0 : closing > 1e-6 ? (gap / closing) * 1000 : Number.POSITIVE_INFINITY;
+    const t: Threat = { defenderId: d.id, distYds: dist, contactMs, headOn: heading.x * to.x + heading.y * to.y, closingYdsPerS: closing };
+    if (!best || t.contactMs < best.contactMs || (t.contactMs === best.contactMs && (t.distYds < best.distYds || (t.distYds === best.distYds && t.defenderId < best.defenderId)))) best = t;
+  }
+  return best;
+}
+
+/** How well a move is timed for contact in `contactMs`: 1 inside the window, fading to 0 over the slack either side. */
+export function timingShare(contactMs: number, w: MoveWindow): number {
+  if (!Number.isFinite(contactMs)) return 0;
+  if (contactMs >= w.fromMs && contactMs <= w.toMs) return 1;
+  const off = contactMs < w.fromMs ? w.fromMs - contactMs : contactMs - w.toMs;
+  return w.slackMs <= 0 ? 0 : Math.max(0, 1 - off / w.slackMs);
+}
+
+/** The chance a move beats a tackler, before timing and stamina: ratings, the angle and the closing speed, clamped. */
+export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig): number {
+  const r = config.ratings;
+  let p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
+  for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
+  for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
+  return Math.max(spec.minChance, Math.min(spec.maxChance, p));
+}
+
+/** Whether a move input would start a move now. */
+export function canMove(state: PlayState, config: ResolvedConfig): boolean {
+  const c = carrierOf(state);
+  if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
+  const m = state.moves?.carrierId === c.id ? state.moves : undefined;
+  return !m || (state.timeMs >= m.cooldownUntilMs && !(m.active?.kind === 'slide'));
+}
+
+/** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
+export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
+  if (!canMove(state, config)) return state;
+  const carrier = carrierOf(state);
+  const spec = config.moves.moves[kind];
+  if (!carrier || !spec) return state;
+  const now = state.timeMs;
+  const prior = movesOf(state, carrier.id, config);
+  const stamina = staminaAt(prior, carrier.id, now, config);
+  const fresh = spec.cost > 0 ? Math.min(1, stamina / spec.cost) : 1;
+  const axis = headingOf(carrier);
+  const side: -1 | 0 | 1 = kind === 'juke' ? (dir ?? 1) : 0;
+
+  let rng = state.rng;
+  let outcome: MoveOutcome = 'clear';
+  let defenderId: string | null = null;
+  let timing = 1;
+  let disks = state.disks;
+  let exposed = prior.exposed;
+  if (spec.window) {
+    const threat = threatOf(state, config);
+    const tackler = threat && state.disks.find((d) => d.id === threat.defenderId);
+    timing = threat ? timingShare(threat.contactMs, spec.window) : 0;
+    if (!threat || !tackler || timing <= 0) outcome = 'whiff';
+    else {
+      defenderId = tackler.id;
+      const roll = nextFloat(rng);
+      rng = roll.state;
+      const chance = moveChance(spec, carrier, tackler, threat, config) * timing * fresh;
+      outcome = roll.value < chance ? 'beat' : 'held';
+    }
+    if (outcome === 'beat' && tackler) {
+      const away = unit({ x: tackler.pos.x - carrier.pos.x, y: tackler.pos.y - carrier.pos.y }) ?? axis;
+      disks = disks.map((d) =>
+        d.id === tackler.id
+          ? { ...d, stunUntilMs: now + spec.beatMs, pos: spec.shoveYds > 0 ? { x: d.pos.x + away.x * spec.shoveYds, y: d.pos.y + away.y * spec.shoveYds } : d.pos }
+          : d,
+      );
+    }
+    if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor };
+  }
+  // The momentum cost.
+  disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
+  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis };
+  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
+  return {
+    ...state,
+    rng,
+    disks,
+    moves,
+    events: [...state.events, { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now }],
+  };
+}
+
+/** The carrier's move this tick, if one is under way. */
+export function activeMove(state: Pick<PlayState, 'moves' | 'yac' | 'timeMs'>): ActiveMove | null {
+  const m = state.moves;
+  if (!m || m.carrierId !== state.yac?.carrierId || !m.active) return null;
+  return m.active.untilMs > state.timeMs ? m.active : null;
+}
+
+/**
+ * Hook for moveDisks: how a move changes the carrier's running this tick (top speed and turn multipliers; a juke
+ * steps across his heading). `null` for anyone else, or no move.
+ */
+export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): { speed: number; turn: number; cmd: SteerCommand | null } | null {
+  if (d.id !== state.yac?.carrierId) return null;
+  const a = activeMove(state);
+  if (!a) return null;
+  const spec = config.moves.moves[a.kind];
+  let cmd: SteerCommand | null = null;
+  if (spec.sideStep > 0 && a.dir !== 0) {
+    // His right is the heading turned clockwise: (y, −x).
+    const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
+    const ahead = config.yac.carrier.lookaheadYds;
+    cmd = {
+      type: 'seek',
+      point: { x: d.pos.x + (a.axis.x + side.x * spec.sideStep) * ahead, y: d.pos.y + (a.axis.y + side.y * spec.sideStep) * ahead },
+      speed: diskParams(config, d).maxSpeed,
+      arrive: false,
+    };
+  }
+  return { speed: spec.speedScale, turn: spec.turnScale, cmd };
+}
+
+/** Hook for tackles: how much likelier a tackle on the carrier is now (a move's own factor, or exposure after a failed one). */
+export function moveTackleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
+  const m = state.moves;
+  if (!m || m.carrierId !== carrierId) return 1;
+  const a = activeMove(state);
+  const own = a ? config.moves.moves[a.kind].tackleFactor : 1;
+  const exp = m.exposed && m.exposed.untilMs > state.timeMs ? m.exposed.tackleFactor : 1;
+  return own * exp;
+}
+
+/** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
+export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
+  const m = state.moves;
+  if (!m || m.carrierId !== carrierId) return 1;
+  const a = activeMove(state);
+  const own = a ? config.moves.moves[a.kind].fumbleFactor : 1;
+  const exp = m.exposed && m.exposed.untilMs > state.timeMs ? m.exposed.fumbleFactor : 1;
+  return own * exp;
+}
+
+/** End of a tick: a slide that has run its course ends the play where he went down (he gave himself up). */
+export function moveTick(state: PlayState, config: ResolvedConfig): PlayState {
+  const m = state.moves;
+  const c = carrierOf(state);
+  if (!m?.active || !c || m.carrierId !== c.id || state.phase !== 'live') return state;
+  if (config.moves.moves[m.active.kind].endsPlay && state.timeMs >= m.active.untilMs) return carrierDown(state, c, 'whistle', config);
+  return state;
+}

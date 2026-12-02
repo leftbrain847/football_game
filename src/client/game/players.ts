@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { DiskRole } from '../../../engine/src';
 import type { Uniform } from '../../teams';
-import { DEFAULT_POSE, easePose, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
+import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
@@ -259,6 +259,11 @@ function player(teamRes: unknown, o: PlayerOptions): PlayerFigure {
       phase = nextPhase(phase, movedM, DEFAULT_POSE);
       pose = easePose(pose, bodyPose({ ...input, phase }, DEFAULT_POSE), dtS, DEFAULT_POSE);
       apply(pose);
+      // A carrier's move: lean into a juke, spin round, leave the turf on a hurdle.
+      const f = moveFlair(input.move);
+      body.rotation.y = f.twirl;
+      body.rotation.z = f.roll;
+      body.position.y += f.lift;
     },
     dispose() {
       root.removeFromParent();

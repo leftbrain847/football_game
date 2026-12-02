@@ -37,7 +37,12 @@ import {
   blendDots,
   cameraInput,
   catchDots,
+  classifyGesture,
   dealReceiverKeys,
+  DEFAULT_MOVE_CONTROLS,
+  moveCue,
+  moveInput,
+  moveShown,
   DEFAULT_CONTROLS,
   DEFAULT_SCREEN,
   dialSteer,
@@ -66,6 +71,7 @@ import {
   type ControlsConfig,
   type FieldSize,
   type GameState,
+  type MoveControlsConfig,
   type NextPlay,
   type PlayRecord,
   type ReceiverKeys,
@@ -101,6 +107,8 @@ export interface GameScreenConfig {
   cheerMs: number;
   /** RedZone's cues and the crowd bed (src/game/sound.ts). */
   sound: SoundConfig;
+  /** Ball-carrier moves: gestures, keys, the hint and the tackler cue (src/game/moves.ts). */
+  moves: MoveControlsConfig;
   /** Your defensive calls and how the coverage is drawn (src/game/defense.ts). */
   defense: DefenseCallsConfig;
 }
@@ -115,6 +123,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   dialFromBottomPx: 92,
   cheerMs: 2600,
   sound: DEFAULT_SOUND,
+  moves: DEFAULT_MOVE_CONTROLS,
   defense: DEFAULT_DEFENSE_CALLS,
 };
 
@@ -185,7 +194,10 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
   let lateralTaps: { count: number; at: number } | null = null;
-  const touches = new Map<number, { x: number; y: number; at: number; moved: number }>();
+  const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[]; burst: boolean }>();
+  const MV = C.moves;
+  let carries = 0;
+  let touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -449,6 +461,11 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() }, C.sound));
     if (wasPre && curr.phase !== 'presnap') onSnapped();
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
+    // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
+    if (!prev.yac && curr.yac && yours() && curr.phase === 'live') {
+      if (carries < MV.hintCarries) hud.setHint(touchFirst ? MV.hint.touch : MV.hint.keys);
+      carries++;
+    }
     const next = yours() ? catchDots(curr, cfg(), K.dots) : [];
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
     if (snapThrow && curr.phase === 'live') {
@@ -464,7 +481,21 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (curr.phase === 'resolved' && whistledAt === null) onWhistle(now);
   }
 
+  /** A carrier move picked by gesture or key: queued for the next tick if one can start now. */
+  function queueMove(pick: { move: Parameters<typeof moveInput>[2]['move']; dir?: -1 | 1 }): void {
+    if (!yours() || pending.some((i) => i.type === 'move')) return;
+    const input = moveInput(curr, cfg(), pick, MV.gestures);
+    if (input) pending.push(input);
+  }
+
   function update(now: number): void {
+    // Press and hold (off the dial) while carrying: burst.
+    if (curr.yac && yours())
+      for (const [id, t] of touches)
+        if (id !== steerTouch && !t.burst && t.moved <= T.tapMaxMovePx && now - t.at >= MV.gestures.holdMs) {
+          t.burst = true;
+          queueMove({ move: 'burst' });
+        }
     if (lateralTaps && now - lateralTaps.at > T.multiTapMs) {
       const order = lateralOrder(curr, cfg());
       const id = order[Math.min(lateralTaps.count, order.length) - 1];
@@ -507,6 +538,8 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
       carrierId: shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
       showTints: shown.tints,
       camera: venue.camera.position,
+      move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
+      cue: cueNow(),
     });
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
@@ -547,6 +580,13 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     }
     draw(dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
+  }
+
+  /** The tackler a move would land on now (your carries only), once the timing is good enough to show. */
+  function cueNow(): { defenderId: string; share: number; color: string; opacity: number } | null {
+    if (!yours() || !curr.yac) return null;
+    const c = moveCue(curr, cfg());
+    return c && c.share >= MV.cue.minShare ? { ...c, color: MV.cue.color, opacity: MV.cue.opacity } : null;
   }
 
   // --- input --------------------------------------------------------------------------------------------------------
@@ -603,7 +643,8 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (onControl(e)) return;
     const p = local(e);
     const now = performance.now();
-    touches.set(e.pointerId, { ...p, at: now, moved: 0 });
+    touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }], burst: false });
+    touchFirst = e.pointerType !== 'mouse';
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
     if (!yours()) return;
     if (stage.kind === 'presnap') {
@@ -639,8 +680,11 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   function move(e: PointerEvent): void {
     const t = touches.get(e.pointerId);
     const p = local(e);
-    if (t) t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
     const now = performance.now();
+    if (t) {
+      t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
+      t.samples.push({ ...p, at: now });
+    }
     if (sling && e.pointerId === sling.id) {
       sling.samples.push({ ...p, at: now });
       while (sling.samples.length > 2 && now - (sling.samples[0]?.at ?? now) > T.sling.releaseWindowMs * 2) sling.samples.shift();
@@ -668,8 +712,12 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
       return;
     }
     if (aiming && aiming.key === null) return release(now);
-    if (curr.yac && yours() && t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) {
-      lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
+    if (curr.yac && yours() && t) {
+      // Off the dial while carrying: a tap pitches it; a flick, a circle or a swipe is a move; a hold was a burst.
+      if (t.burst) return;
+      const g = classifyGesture([...t.samples, { ...p, at: now }], T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
+      if (g?.kind === 'tap') lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
+      else if (g?.kind === 'move') queueMove(g);
       return;
     }
     if (!sling || e.pointerId !== sling.id) return;
@@ -721,6 +769,13 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
       return;
     }
     const moment = momentOf(curr);
+    const mk = moment === 'carry' ? MV.keys[key] : undefined;
+    if (mk) {
+      e.preventDefault();
+      touchFirst = false;
+      if (!e.repeat) queueMove(mk);
+      return;
+    }
     const a = keyAction(key, e.shiftKey, digit, moment, keys, K, curr.yac?.carrierId ?? null);
     if (!a) return;
     e.preventDefault();
@@ -797,8 +852,8 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     sound.dispose();
   }
 
-  // A debugging and play-testing handle (read-only use): the stage and the play.
-  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys };
+  // A debugging and play-testing handle (read-only use): the stage, the play and the move cue.
+  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow() };
   // Play-testing (dev server only): hand them the ball now, to reach the defense without playing a drive.
   if (import.meta.env.DEV) {
     hooks['theirBall'] = () => {
