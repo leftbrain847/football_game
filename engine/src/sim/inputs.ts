@@ -1,0 +1,22 @@
+import type { ThrowStyle } from '../config/qb';
+
+/**
+ * Events fed to `step`. Pre-snap: routes, motions, slide, `snap`. Live:
+ * `throw` / `throwAway` (only while the QB holds the ball); `steer` and `lateral` (any time;
+ * they apply once someone is carrying the ball after a catch). `tick` is a no-op
+ * (every call advances time anyway). Anything else is ignored.
+ */
+export type PlayerInput =
+  | { type: 'tick' }
+  | { type: 'throw'; receiverId: string; style?: ThrowStyle }
+  /** Throw to a spot on the field (yards); whoever gets there plays it. */
+  | { type: 'throwAt'; x: number; y: number; style?: ThrowStyle }
+  | { type: 'throwAway' }
+  /** Steer the ball carrier after the catch: a direction (x across, y downfield); 0,0 = straight upfield. */
+  | { type: 'steer'; x: number; y: number }
+  /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */
+  | { type: 'lateral'; receiverId: string }
+  | { type: 'setRoute'; diskId: string; routeId: string | null }
+  | { type: 'setMotion'; diskId: string; motionId: string | null }
+  | { type: 'setQbSlide'; slideId: string | null }
+  | { type: 'snap' };
