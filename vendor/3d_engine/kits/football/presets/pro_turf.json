@@ -1,0 +1,12 @@
+{
+  "kind": "field", "version": 1, "id": "pro_turf", "name": "Pro field (artificial turf)", "seed": 3,
+  "size": { "unit": "yd", "length": 100, "width": 53.33, "end_zone": 10, "surround": 14, "surround_ends": 8 },
+  "markings": { "style": "gridiron" },
+  "lines": { "color": "#f6f6f2", "width": 0.111, "boundary": 2, "every": 5, "ticks": true, "tick_length": 0.667, "conversion": 2 },
+  "hashes": { "width": 6.17, "length": 0.667 },
+  "numbers": { "on": true, "every": 10, "height": 2, "inset": 10, "arrows": true, "color": "#f6f6f2", "font": "sans" },
+  "end_zone": { "fill": true, "color_a": "#0b2a4a", "color_b": "#0b2a4a", "text_a": "NORTH", "text_b": "NORTH", "text_color": "#f6f6f2", "text_height": 4 },
+  "team_area": { "on": true, "from": 32, "depth": 6, "gap": 1, "color": "#f6f6f2" },
+  "logo": { "on": true, "size": 10, "turn": "0" },
+  "turf": { "kind": "artificial", "pattern": "stripes", "stripe_every": 5, "strength": 0.45, "color": "#2f6b34", "wear": 0 }
+}
