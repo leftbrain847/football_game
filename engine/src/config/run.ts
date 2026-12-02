@@ -54,9 +54,13 @@ export interface RunConfig {
   meshLateMs: number;
   /** …and if the mesh never comes, the QB keeps it and runs this long after the handoff could first have happened, in ms. */
   keepAfterMs: number;
+  /** A run blocker fires out and takes on his man within (both radii + this), in yards. */
+  engageMarginYds: number;
   /** Assigning blocks: a zone blocker looks for a man this far to his play side, a down blocker this far to his back side, in yards. */
   zoneReachYds: number;
   downReachYds: number;
+  /** Assigning blocks: defenders deeper than this past the LOS are second level (blocked by whoever is left, nearest first), in yards. */
+  secondLevelYds: number;
   /** Assigning blocks: cost per yard a defender is off the line (blockers take the line before the linebackers). */
   depthCostPerYd: number;
   /** Power on a run block: `runBlock`/`blockShedding` weight and `strength` weight (each rating's Δ in −1…1). */
@@ -69,6 +73,8 @@ export interface RunConfig {
   laneDepthYds: number;
   /** Reading a lane: cost per yard of the lane from the hole (backs prefer the design). */
   readCostPerYd: number;
+  /** Before he's through the line the back switches lanes when another is this much better (yards of room), in yards. */
+  recutMarginYds: number;
 }
 
 export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
@@ -138,12 +144,15 @@ export const DEFAULT_RUN: RunConfig = {
   meshReachYds: 3,
   meshLateMs: 250,
   keepAfterMs: 800,
+  engageMarginYds: 1,
   zoneReachYds: 1.2,
   downReachYds: 1.2,
+  secondLevelYds: 2.5,
   depthCostPerYd: 0.6,
   power: { technique: 0.7, strength: 0.3 },
   push: { baseYdsPerS: 0.6, perPowerYdsPerS: 1.2, maxYdsPerS: 2.5, minYdsPerS: -1.5 },
-  shed: { basePerS: 0.25, growthPerS2: 0.25, perPower: 1.5, minFactor: 0.1, freeMs: 700 },
+  shed: { basePerS: 0.05, growthPerS2: 0.08, perPower: 1.5, minFactor: 0.1, freeMs: 700 },
   laneDepthYds: 2,
   readCostPerYd: 0.4,
+  recutMarginYds: 1.5,
 };

@@ -34,21 +34,26 @@ export interface Flight {
 export interface ContestOdds {
   scores: number[];
   probabilities: number[];
+  /** Chance nobody holds on (`resolution.groundScore`; 0 without it). */
+  ground: number;
   /** Top two scores are from opposite sides and within `tipMargin`. */
   tipped: boolean;
 }
 
-/** `score = w_d·(1 − dist/catchRadius) + w_v·closingSpeed + w_a·contestAttribute + bonus`, softmaxed. */
+/** `score = w_d·(1 − dist/catchRadius) + w_v·closingSpeed + w_a·contestAttribute + bonus`, softmaxed (with the ground, when it plays). */
 export function contestOdds(contestants: Contestant[], config: ResolvedConfig): ContestOdds {
   const w = config.resolution.weights;
   const scores = contestants.map(
     (c) => w.distance * (1 - c.dist / c.catchRadiusYds) + w.closingSpeed * c.closingSpeed + w.attribute * c.contestAttribute + (c.bonus ?? 0),
   );
   const t = config.resolution.temperature;
-  const max = Math.max(...scores);
+  const g = config.resolution.groundScore;
+  const max = Math.max(...scores, g ?? Number.NEGATIVE_INFINITY);
   const exps = scores.map((s) => det.exp((s - max) / t));
-  const sum = exps.reduce((a, b) => a + b, 0);
+  const groundExp = g === null ? 0 : det.exp((g - max) / t);
+  const sum = exps.reduce((a, b) => a + b, groundExp);
   const probabilities = exps.map((e) => e / sum);
+  const ground = groundExp / sum;
   const order = scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
   const [first, second] = order;
   const tipped =
@@ -56,7 +61,7 @@ export function contestOdds(contestants: Contestant[], config: ResolvedConfig): 
     !!second &&
     contestants[first.i]?.side !== contestants[second.i]?.side &&
     first.s - second.s <= config.resolution.tipMargin;
-  return { scores, probabilities, tipped };
+  return { scores, probabilities, ground, tipped };
 }
 
 /**
@@ -129,7 +134,8 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   if (tipped) return { kind: 'tipped', winnerId: null, odds: null, rng: state.rng };
   const draw = nextFloat(state.rng);
   let acc = 0;
-  let w = contestants.length - 1;
+  // Past every contestant: the ground won (nobody held on).
+  let w = config.resolution.groundScore === null ? contestants.length - 1 : -1;
   for (let i = 0; i < contestants.length; i++) {
     acc += probabilities[i] ?? 0;
     if (draw.value < acc) {
@@ -139,6 +145,12 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   }
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
+  if (winner.side === 'defense' && config.resolution.interceptChance < 1) {
+    // He got there first: does he hold on, or knock it away?
+    const pick = nextFloat(draw.state);
+    if (pick.value >= config.resolution.interceptChance) return { kind: 'tipped', winnerId: null, odds: null, rng: pick.state };
+    return { kind: 'defenderWins', winnerId: winner.id, odds: probabilities[w] ?? null, rng: pick.state };
+  }
   const kind = winner.side === 'offense' ? 'receiverWins' : 'defenderWins';
   return { kind, winnerId: winner.id, odds: probabilities[w] ?? null, rng: draw.state };
 }

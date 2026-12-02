@@ -1,6 +1,7 @@
 import type { DefenseRole, ReceiverRole } from './disk';
 
-export const COVERAGE_TYPES = ['zone', 'man', 'hybrid'] as const;
+/** `zone`: two deep (the safeties), the rest underneath. `cover3`: three deep (both outside corners and the middle safety), the rest underneath. `man`, `hybrid`: see `assignCoverage`. */
+export const COVERAGE_TYPES = ['zone', 'cover3', 'man', 'hybrid'] as const;
 export type CoverageType = (typeof COVERAGE_TYPES)[number];
 
 /** Zone landmarks, measured from the LOS and sidelines. */
@@ -15,10 +16,20 @@ export interface ZoneGeometry {
   radiusYds: number;
   /** Deep zones: outermost landmark distance from the sideline (deep halves / thirds), in yards. */
   deepSidelineMarginYds: number;
+  /** Cover 3: the outside deep thirds' landmarks sit this far from the sideline, in yards. */
+  thirdsSidelineMarginYds: number;
   /** A deep defender plays a receiver within this distance of his landmark, in yards. */
   deepRadiusYds: number;
   /** A deep defender stays this far past the receiver he's playing (over the top), in yards. */
   deepCushionYds: number;
+  /** A deep defender adds this many seconds of the receiver's downfield speed to his cushion (he bails before he's beaten). */
+  deepBailS: number;
+  /** An underneath defender sits this far past the receiver he's walling off (negative = underneath him), in yards. */
+  underneathCushionYds: number;
+  /** An underneath defender carries a receiver no deeper than this past his landmark (the deep zone takes over), in yards. */
+  carryYds: number;
+  /** Underneath defenders play this far inside the receiver (toward the ball), in yards. */
+  leverageYds: number;
 }
 
 /** Man-coverage technique. */
@@ -27,6 +38,8 @@ export interface ManTechnique {
   cushionYds: number;
   /** Off coverage: a defender this far (or less) past his receiver holds his depth instead of coming downhill to the cushion, in yards. */
   maxCushionYds: number;
+  /** Inside leverage: the defender plays this far inside the receiver (toward the ball), in yards. */
+  leverageYds: number;
   /** How far ahead (ms) a defender projects the receiver, scaled by `anticipationWeight`. */
   lookaheadMs: number;
   /**
@@ -67,6 +80,8 @@ export interface BallBreak {
   deepReactMs: number;
   /** Deep defenders break on a ball landing within this many yards. */
   deepRangeYds: number;
+  /** Breaking on the ball he comes to balance at the spot (true) instead of running through it (and past the catch). */
+  arrive: boolean;
 }
 
 /** Showing one coverage pre-snap and playing another. */
@@ -93,8 +108,13 @@ export interface DefensePolicyConfig {
   reactionDelayMs: number;
   /** Multiplier on defender max speed (0–1+). */
   speedMultiplier: number;
-  /** Weight (0–1) on where a receiver is going vs. where it is. */
+  /** Weight (0–1) on where a receiver is going vs. where it is (beyond reckoning him forward over the reaction delay). */
   anticipationWeight: number;
+  /**
+   * Covering a receiver: a defender runs with him (the velocity he saw) and
+   * closes on his spot (cushion, leverage) at this many yd/s per yard off it.
+   */
+  trackGainPerS: number;
   realign: RealignRules;
   man: ManTechnique;
   ballBreak: BallBreak;
@@ -109,14 +129,16 @@ export interface DefensePolicyConfig {
 export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   policy: 'coverage',
   coverage: 'zone',
-  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 13, deepRadiusYds: 14, deepCushionYds: 3 },
+  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 13, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 0.6, underneathCushionYds: 0, carryYds: 6, leverageYds: 1 },
   reactionDelayMs: 400,
-  speedMultiplier: 0.95,
-  anticipationWeight: 0.3,
+  speedMultiplier: 1,
+  anticipationWeight: 0,
+  trackGainPerS: 2,
   realign: { enabled: true, followFraction: 0.8, maxShiftYds: 10 },
   man: {
     cushionYds: 1.5,
     maxCushionYds: 7,
+    leverageYds: 1,
     lookaheadMs: 400,
     rolePenalty: {
       DEF: { WR: 0, TE: 0, RB: 0 },
@@ -128,7 +150,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   },
   pursuitLead: 1,
   pursuit: { iterations: 3, minSpeed: 1 },
-  ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20 },
+  ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20, arrive: true },
   disguise: { rate: 0, rotationSpeed: 1, rotationMs: 1000, tell: 0.4 },
   rush: { roles: ['DL'], blitzers: 0 },
 };

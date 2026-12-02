@@ -11,6 +11,7 @@
     "snapshot": "npm run build:demo && node demo/snapshot.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "tune": "vitest run --config vitest.tune.config.ts",
     "worker:dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "smoke": "node scripts/smoke.mjs",

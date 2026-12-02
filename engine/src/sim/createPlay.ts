@@ -57,7 +57,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     snapTimeMs: null,
     disks,
     ball: { status: 'held', carrierId: qb.id },
-    qb: { slideId: null, lastDecisionMs: null, scores: {}, decision: null },
+    qb: { slideId: null, lastDecisionMs: null, scores: {}, decision: null, windup: null },
     result: null,
     observed: [],
     defense: { assignments: null, look: null },

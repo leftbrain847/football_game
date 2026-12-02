@@ -34,6 +34,19 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 
 RedZone's small-sided game (QB + 4 v 4, no line) is still a config: see `SMALL_SIDED` in `test/helpers.ts`, which the inherited rule tests run on.
 
+## Tuning
+
+AI v AI games should read like pro football. `npm run tune` (`vitest.tune.config.ts`, `engine/tune/`) plays seeded AI v AI games and prints the box score: completion %, yards an attempt and a completion, sack and interception rates, yards a carry and its spread, touchdowns and plays a drive; also a ratings sweep and how long the pocket holds. `PLAYS=4000` for more plays, `OVER='{"qb":{"riskAversion":0.8}}'` to try a config. `test/boxScore.test.ts` holds the same rates to bands on a fixed seed set in the normal `npm test`, and checks that ratings still move them.
+
+What makes it realistic (each a config with its default documented):
+
+- **Coverage** (`policies/coverageDefense.ts`): a defender reckons a receiver forward from what he saw a reaction delay ago (`reckon`), so a straight stem is tracked exactly and a cut is seen late; he runs with the receiver and closes on his spot (`defense.trackGainPerS`, cushion, `man.leverageYds`). Underneath zones wall off and pass receivers on (`zone.carryYds`); deep zones stay over the top and bail with a vertical (`zone.deepBailS`). Cover 3 (`cover3`) plays both corners and the middle safety deep. A defender breaking on the ball arrives under control (`ballBreak.arrive`).
+- **The catch** (`resolution`): the `contest` rule with the ground as a contestant (`groundScore`: drops and balls just out of reach) and a defender who wins it mostly knocking it away (`interceptChance`).
+- **The QB** (`policies/heuristicQb.ts`): throws on rhythm to his reads (`qb.reads`: a route is a read from just before its break until he's moved on), values a throw as expected points (catch, incompletion, interception) less `riskAversion` × its spread, and needs `releaseMs` to throw, during which he can be sacked. He judges a defender's reach from a standstill (`windows.ts`: acceleration counts) and by where the defender is running (`readsDefenderMotion`).
+- **After the catch and in the run game** (`sim/yac.ts`, `sim/run.ts`, `sim/trenches.ts`): carrying the ball costs speed (`yac.carrier.speedFactor`), so pursuit can run a carrier down; tackles reach (`tackle.marginYds`), come before blocks, and carry the runner on by his momentum (`tackle.momentumS`); a blocked defender still gets an arm out (`tackle.blockedFactor`). Run blockers fire out (`run.engageMarginYds`), zone blockers left over climb to the nearest linebacker, a draw turns into run blocking at the handoff, and the back keeps reading lanes until he's through the line (`run.recutMarginYds`).
+
+Default box score (4000 plays): completion 57%, 10.1 yards an attempt, 17.6 a completion, sacks 1.4%, interceptions 4.3%, 3.2 yards a carry (11% for a loss, 1.2% for 10+), 0.52 touchdowns and 5.7 plays a drive. Still off: too many deep completions and pass touchdowns, too few sacks and interceptions-to-breakups, no explosive runs, and drives are long and productive because there are no punts or field goals yet (fourth down always goes for it).
+
 ## Rules
 
 - `step(state, inputs, config) → state` on a fixed tick (`config.sim.tickMs`). Never mutates its input.

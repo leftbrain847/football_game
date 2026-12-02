@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from '../config/game';
-import { clamp, distance, type Vec } from '../math/vec';
+import { clamp, distance, length, type Vec } from '../math/vec';
 import { ballBreakFor, isDeep, reactionDelayOf } from '../sim/defenseRoles';
 import { rushersOf } from '../sim/trenches';
 import { pursuitPoint } from '../sim/pursuit';
@@ -26,9 +26,21 @@ function zoneShift(receivers: Seen[], state: PlayState, config: ResolvedConfig):
 }
 
 function spreadX(count: number, i: number, spotX: number, config: ResolvedConfig, deep: boolean): number {
-  const margin = deep ? config.defense.zone.deepSidelineMarginYds : config.defense.zone.sidelineMarginYds;
+  const z = config.defense.zone;
+  const margin = deep ? (count >= 3 ? z.thirdsSidelineMarginYds : z.deepSidelineMarginYds) : z.sidelineMarginYds;
   if (count === 1) return spotX;
   return margin + ((config.sport.field.widthYds - 2 * margin) * i) / (count - 1);
+}
+
+/** Cover 3's deep players: the widest corner on each side and the safety nearest the ball (the other safety rolls down). */
+function thirdsOf(zone: Stone[], state: PlayState): Set<string> {
+  const out = new Set<string>();
+  const wide = (left: boolean) =>
+    zone.filter((d) => d.role === 'CB' && (d.home.x < state.spotX) === left).sort((a, b) => Math.abs(b.home.x - state.spotX) - Math.abs(a.home.x - state.spotX) || compareIds(a.id, b.id))[0];
+  for (const c of [wide(true), wide(false)]) if (c) out.add(c.id);
+  const middle = zone.filter((d) => d.role === 'S').sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))[0];
+  if (middle) out.add(middle.id);
+  return out;
 }
 
 /** The defenders in coverage: everyone who isn't rushing the passer. */
@@ -83,8 +95,9 @@ export function assignCoverage(
 
   const shift = zoneShift(receivers, state, config);
   const zone = defenders.filter((d) => !out[d.id]);
+  const deepSet = cov === 'cover3' ? thirdsOf(zone, state) : new Set(zone.filter((d) => isDeep(d, state.losY, config)).map((d) => d.id));
   for (const deep of [true, false]) {
-    const group = zone.filter((d) => isDeep(d, state.losY, config) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
+    const group = zone.filter((d) => deepSet.has(d.id) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
     const depth = deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds;
     group.forEach((d, i) => {
       const x = clamp(spreadX(group.length, i, state.spotX, config, deep) + shift, 0, config.sport.field.widthYds);
@@ -104,39 +117,75 @@ function pursue(d: Stone, seen: Observation, carrierId: string, speed: number, c
   return { type: 'seek', point: pursuitPoint(d.pos, c.pos, c.vel, speed, config), speed, arrive: false };
 }
 
+/**
+ * Where a defender reckons a receiver is now: the last thing he saw (his
+ * reaction delay ago) carried forward on the velocity he saw, plus
+ * `anticipationWeight` of `man.lookaheadMs` more. A straight stem is tracked
+ * exactly; a cut is only seen a reaction delay late.
+ */
+export function reckon(s: Seen, seen: Observation, state: PlayState, config: ResolvedConfig): Vec {
+  const t = (state.timeMs - seen.timeMs) / 1000 + (config.defense.anticipationWeight * config.defense.man.lookaheadMs) / 1000;
+  return { x: s.pos.x + s.vel.x * t, y: s.pos.y + s.vel.y * t };
+}
+
+/**
+ * Cover a moving spot: run with the receiver (his seen velocity) and close
+ * the gap to the spot at `trackGainPerS` per yard off it, up to top speed.
+ */
+function track(d: Stone, spot: Vec, vel: Vec, speed: number, config: ResolvedConfig): SteerCommand {
+  const k = config.defense.trackGainPerS;
+  const want = { x: vel.x + k * (spot.x - d.pos.x), y: vel.y + k * (spot.y - d.pos.y) };
+  const v = length(want);
+  if (v < config.sim.restSpeedEpsilon) return { type: 'stop' };
+  return { type: 'seek', point: { x: d.pos.x + want.x, y: d.pos.y + want.y }, speed: Math.min(speed, v), arrive: false };
+}
+
+/** Inside leverage: this many yards toward the ball from the receiver. */
+const inside = (x: number, yds: number, state: PlayState): number => x + (x < state.spotX ? yds : x > state.spotX ? -yds : 0);
+
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   if (state.yac) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
-  const br = ballBreakFor(d, state, config);
+  const b = config.defense.ballBreak;
+  // A deep zone (whoever plays it) reads the throw like a deep defender.
+  const br = a.type === 'zone' && a.deep ? { reactMs: b.deepReactMs, rangeYds: b.deepRangeYds } : ballBreakFor(d, state, config);
   const ball = observedAt(state, br.reactMs).ball;
   if (ball.status === 'inFlight' && distance(d.pos, ball.to) <= br.rangeYds) {
-    return { type: 'seek', point: ball.to, speed, arrive: false };
+    return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
-  const lookS = (config.defense.anticipationWeight * config.defense.man.lookaheadMs) / 1000;
-  const ahead = (s: Seen): Vec => ({ x: s.pos.x + s.vel.x * lookS, y: s.pos.y + s.vel.y * lookS });
   if (a.type === 'man') {
     const r = seen.offense.find((o) => o.id === a.targetId);
     if (!r) return { type: 'stop' };
-    const p = ahead(r);
+    const p = reckon(r, seen, state, config);
     const m = config.defense.man;
-    // Keep the cushion, but don't come downhill to it: hold depth until the receiver eats it up.
+    // Keep the cushion, but don't come downhill to it: hold depth until the receiver eats it up; then run with him.
     const y = Math.min(p.y + Math.max(m.cushionYds, m.maxCushionYds), Math.max(p.y + m.cushionYds, d.pos.y));
-    return { type: 'seek', point: { x: p.x, y }, speed, arrive: false };
+    return track(d, { x: inside(p.x, m.leverageYds, state), y }, r.vel, speed, config);
   }
   const z = config.defense.zone;
   const radius = a.deep ? z.deepRadiusYds : z.radiusYds;
-  let closest: Seen | null = null;
+  let pick: Seen | null = null;
   for (const r of seen.offense) {
-    const dist = distance(r.pos, a.landmark);
-    if (dist <= radius && (!closest || dist < distance(closest.pos, a.landmark))) closest = r;
+    if (distance(r.pos, a.landmark) > radius) continue;
+    // The man nearest the landmark (deep: only one heading past the underneath zones, by his reckoned spot and speed, counts as a threat).
+    if (a.deep && reckon(r, seen, state, config).y + Math.max(0, r.vel.y) * z.deepBailS < state.losY + z.underneathDepthYds) continue;
+    const better = !pick || distance(r.pos, a.landmark) < distance(pick.pos, a.landmark);
+    if (better) pick = r;
   }
-  if (closest) {
-    const p = ahead(closest);
-    // Deep: stay over the top of him, never shallower than the landmark.
-    return { type: 'seek', point: a.deep ? { x: p.x, y: Math.max(a.landmark.y, p.y + z.deepCushionYds) } : p, speed, arrive: false };
+  if (!pick) return { type: 'seek', point: a.landmark, speed, arrive: true };
+  const p = reckon(pick, seen, state, config);
+  if (a.deep) {
+    // Stay over the top of him, never shallower than the landmark.
+    // The cushion grows with his speed downfield: bail early enough to be running when he gets there.
+    const cushion = z.deepCushionYds + Math.max(0, pick.vel.y) * z.deepBailS;
+    const over = p.y + cushion > a.landmark.y;
+    return track(d, { x: p.x, y: over ? p.y + cushion : a.landmark.y }, { x: pick.vel.x, y: over ? pick.vel.y : 0 }, speed, config);
   }
-  return { type: 'seek', point: a.landmark, speed, arrive: true };
+  // Underneath: wall him off from inside, carrying him no deeper than `carryYds` past the landmark.
+  const cap = a.landmark.y + z.carryYds;
+  const capped = p.y + z.underneathCushionYds > cap;
+  return track(d, { x: inside(p.x, z.leverageYds, state), y: capped ? cap : p.y + z.underneathCushionYds }, { x: pick.vel.x, y: capped ? 0 : pick.vel.y }, speed, config);
 }
 
 /** Pre-snap x a defender would take under assignment `a`. */

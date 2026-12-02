@@ -11,12 +11,14 @@ Built on [app_builder](https://github.com/leftbrain847/app_builder).
 npm ci
 npm run dev      # local dev server: the menu, the team editor and the league
 npm test         # the rules' tests
+npm run tune     # AI v AI box score over many plays (slow; not part of npm test)
 ```
 
 | Command | Does |
 | --- | --- |
 | `npm run dev` | local dev server (no login, no host) |
 | `npm test` | the rules' tests |
+| `npm run tune` | the engine's tuning batch: AI v AI box score, ratings sweep, rush clock (`PLAYS=4000`, `OVER='{json}'` to try a config) |
 | `npm run worker:dev` | the full Worker locally (uses no Cloudflare quota) |
 | `npm run build:play` | the offline Play bundle, checked for network code |
 

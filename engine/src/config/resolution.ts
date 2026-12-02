@@ -20,12 +20,27 @@ export interface ResolutionConfig {
   tipMargin: number;
   /** Beyond this distance from the target point no disk is considered at all, in yards. */
   incompleteRadiusYds: number;
+  /**
+   * `contest` only: the ball itself is a contestant with this score; when it
+   * wins, nobody holds on (a drop, or a ball just out of reach) and the pass
+   * falls incomplete. A receiver alone at the spot (score ≈ 1 + hands) still
+   * catches most; one reaching for it (`dist` near his catch radius) often
+   * doesn't. `null` = no ground: someone in reach always comes down with it.
+   */
+  groundScore: number | null;
+  /**
+   * `contest` only: a defender who wins the ball holds on for an interception
+   * this often; otherwise he knocks it away (incomplete). 1 = every win is a pick.
+   */
+  interceptChance: number;
 }
 
 export const DEFAULT_RESOLUTION: ResolutionConfig = {
-  winner: 'nearest',
+  winner: 'contest',
   weights: { distance: 1, closingSpeed: 0.05, attribute: 1 },
-  temperature: 0.5,
+  temperature: 0.3,
   tipMargin: 0.05,
   incompleteRadiusYds: 5,
+  groundScore: 0.8,
+  interceptChance: 0.15,
 };
