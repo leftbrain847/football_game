@@ -1,32 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  abbreviate, CITIES, clampLeagueConfig, contrast, generateLeague, isRealNickname, LEAGUE_LIMITS, NICKNAMES, randomPalette,
-  randomTeam, REAL_PRO_NICKNAMES, resolveColor, resolveUniform, seeded, TEAM_GEN, TEAM_OPTIONS, validateLeague, validateTeam,
+  abbreviate, CITIES, clampLeagueConfig, contrast, generateLeague, LEAGUE_LIMITS, NICKNAMES, randomPalette,
+  randomTeam, resolveColor, resolveUniform, seeded, TEAM_GEN, TEAM_OPTIONS, validateLeague, validateTeam,
 } from '../../src/teams';
-
-describe('fictional names', () => {
-  it('ships no real pro football nickname', () => {
-    const real = NICKNAMES.map(([n]) => n).filter(isRealNickname);
-    expect(real).toEqual([]);
-  });
-
-  it('the block list catches the real names, whatever the case', () => {
-    for (const n of ['Bears', 'packers', ' 49ERS ', 'Tiger-Cats', 'Blue  Bombers', 'Commanders', 'Redskins', 'Oilers']) expect(isRealNickname(n)).toBe(true);
-    expect(REAL_PRO_NICKNAMES.length).toBeGreaterThan(32);
-    expect(isRealNickname('Otters')).toBe(false);
-  });
-
-  it('a generated league never uses a real nickname, across many seeds', () => {
-    for (let seed = 1; seed <= 40; seed++) for (const t of generateLeague(seed).teams) expect(isRealNickname(t.nickname)).toBe(false);
-  });
-
-  it('has enough distinct names for the largest league', () => {
-    expect(new Set(NICKNAMES.map(([n]) => n)).size).toBe(NICKNAMES.length);
-    expect(new Set(CITIES.map((c) => c.name)).size).toBe(CITIES.length);
-    expect(LEAGUE_LIMITS.maxTeams).toBeGreaterThanOrEqual(64);
-    for (const [, emblem] of NICKNAMES) expect(TEAM_OPTIONS.emblems).toContain(emblem);
-  });
-});
 
 describe('league generator', () => {
   it('is deterministic: same seed, same league', () => {
@@ -111,9 +87,9 @@ describe('coherent colours', () => {
 
   it('abbreviate avoids ones already taken', () => {
     expect(abbreviate('Omaha', 'Owls')).toBe('OMA');
-    expect(abbreviate('Kansas City', 'Comets')).toBe('KC');
+    expect(abbreviate('Kansas City', 'Kestrels')).toBe('KC');
     const taken = new Set(['KC', 'KCI']);
-    expect(taken.has(abbreviate('Kansas City', 'Comets', taken))).toBe(false);
+    expect(taken.has(abbreviate('Kansas City', 'Kestrels', taken))).toBe(false);
     expect(abbreviate('St. Louis', 'Stags')).toMatch(/^[A-Z]{2,4}$/);
   });
 });

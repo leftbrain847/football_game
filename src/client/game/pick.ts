@@ -54,6 +54,11 @@ export function leagueRosters(): FranchiseState {
   return leagueFranchise;
 }
 
+/** Replace the league's rosters (the depth chart screen's edits), so the next game plays them. */
+export function setLeagueRosters(s: FranchiseState): void {
+  leagueFranchise = s;
+}
+
 /** Pick both teams, then play. League teams field their rosters (ratings, names, numbers); your own teams play neutral. `onExit` goes back to the menu. */
 export function startGameFlow(onExit: () => void): void {
   pickScreen('Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {

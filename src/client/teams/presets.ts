@@ -25,7 +25,7 @@ export const PRESETS: Preset[] = [
     'helmet.finish': 'metallic', 'helmet.stripe.style': 'none', 'helmet.facemaskStyle': 'cage', 'helmet.facemask': 'dark',
     'jersey.yoke': per('dark', 'primary', 'secondary'), 'jersey.sleeveStripes.count': 0, 'jersey.number.font': 'modern', 'jersey.number.outlineWidth': 0, 'jersey.number.onSleeves': true,
     'pants.stripe.style': 'single', 'socks.stripe.style': 'none', 'visor': 'smoke' } },
-  { id: 'mono', name: 'Colour rush', note: 'One colour head to toe', set: {
+  { id: 'mono', name: 'Monochrome', note: 'One colour head to toe', set: {
     'helmet.shell': per('primary', 'light', 'secondary'), 'helmet.stripe.style': 'none',
     'jersey.body': per('primary', 'light', 'secondary'), 'jersey.sleeve': per('primary', 'light', 'secondary'), 'jersey.yoke': per('primary', 'light', 'secondary'), 'jersey.collar': per('primary', 'light', 'secondary'),
     'jersey.sleeveStripes.count': 0, 'pants.color': per('primary', 'light', 'secondary'), 'pants.stripe.style': 'none',

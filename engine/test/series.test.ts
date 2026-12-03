@@ -26,10 +26,10 @@ import { SETUP, disk, feed, fullConfig, idle, play } from './helpers';
 
 const cfg = fullConfig();
 const PASSES = ['slants', 'fourVerticals', 'mesh', 'smash', 'paBoot', 'stick', 'curlFlat', 'drive'];
-const RUNS = ['insideZone', 'outsideZone', 'power', 'counter', 'draw'];
+const RUNS = ['insideZone', 'outsideZone', 'power', 'sweep', 'toss', 'counter', 'draw'];
 
 describe('the playbook', () => {
-  it('holds eight passes and five runs, each callable', () => {
+  it('holds eight passes and seven runs, each callable', () => {
     expect(cfg.plays.entries.filter((p) => p.type === 'pass').map((p) => p.id)).toEqual(PASSES);
     expect(cfg.plays.entries.filter((p) => p.type === 'run').map((p) => p.id)).toEqual(RUNS);
     for (const id of [...PASSES, ...RUNS]) expect(expandPlay(play(cfg), id, cfg)).not.toBeNull();

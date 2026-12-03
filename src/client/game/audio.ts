@@ -34,7 +34,8 @@ export class Sound {
       this.master.connect(this.ctx.destination);
       this.startCrowd(this.ctx, this.master);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // No gesture yet (the tutorial opens on load): resume waits, and a close before then is fine.
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
 
   get isMuted(): boolean {
@@ -49,7 +50,7 @@ export class Sound {
   }
 
   dispose(): void {
-    void this.ctx?.close();
+    this.ctx?.close().catch(() => {});
     this.ctx = null;
     this.master = null;
     this.crowd = null;

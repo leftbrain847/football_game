@@ -22,9 +22,10 @@ import {
   type ResolvedConfig,
   type SeriesOutcome,
   type SeriesState,
+  type SimEvent,
   type Team,
 } from '../../engine/src';
-import { withPersonnel, type LineupPlayer, type TeamLineup } from '../franchise';
+import { emptyBox, lineupFor, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { FlowConfig } from './config';
 
 /** One play in the game log. */
@@ -44,13 +45,15 @@ export interface GameState {
   drives: [number, number];
   over: boolean;
   log: PlayRecord[];
+  /** Franchise box score (careers): stat lines of the players on the field, from the engine's events. Empty in quick play. */
+  box: GameBox;
 }
 
 /** On your snaps you throw the passes and steer the ball carrier (with no input he follows his blocks on a run, or runs straight upfield after a catch). */
 export const YOU_PLAY: DeepPartial<LayeredConfig> = { qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } };
 
 export function newGame(seed: number, base: GameConfig): GameState {
-  return { seed, series: startSeries(resolveConfig(base)), drives: [1, 0], over: false, log: [] };
+  return { seed, series: startSeries(resolveConfig(base)), drives: [1, 0], over: false, log: [], box: emptyBox() };
 }
 
 /** A per-play seed from the game's: same game, same plays. */
@@ -79,7 +82,9 @@ export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall |
   const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : [])];
   const config = resolveConfig(base, ...layers);
   if (!lineups) return { offense, setup, config, onField: {} };
-  const p = withPersonnel(config, setup, lineups[offense], lineups[offense === 0 ? 1 : 0]);
+  // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).
+  const pkg = config.formation.defensePackageId;
+  const p = withPersonnel(config, setup, lineupFor(lineups[offense], 'offense', setup, pkg), lineupFor(lineups[offense === 0 ? 1 : 0], 'defense', setup, pkg));
   return { offense, setup: p.setup, config, onField: p.onField };
 }
 
@@ -110,8 +115,11 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
   }
 }
 
-/** Move the game on after a finished play: chains, score, possessions, the end. */
-export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: ResolvedConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>): { game: GameState; record: PlayRecord } {
+/** What happened on the field, for the box score: every event of the play (all its steps) and who played each spot. */
+export interface PlayTape { events: readonly SimEvent[]; onField: Readonly<Record<string, LineupPlayer>> }
+
+/** Move the game on after a finished play: chains, score, possessions, the end (and the box score, given a tape). */
+export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: ResolvedConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>, tape?: PlayTape): { game: GameState; record: PlayRecord } {
   const offense = g.series.drive.offense;
   const series = applyPlay(g.series, play, cfg);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
@@ -127,15 +135,18 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
     if (drives[next] >= flow.drivesPerTeam) over = true;
     else drives[next] += 1;
   }
-  return { game: { ...g, series, drives, over, log: [...g.log, record] }, record };
+  const box = tape && Object.keys(tape.onField).length ? tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards) : g.box;
+  return { game: { ...g, series, drives, over, log: [...g.log, record], box }, record };
 }
 
 /** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
 export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>, lineups: Lineups = null): { game: GameState; record: PlayRecord } {
   const n = nextPlay(g, base, null, lineups);
   const playId = theirCall(g, base);
-  const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
-  return finishPlay(g, r.state, playId, n.config, flow);
+  // inputsAt sees the state after each step: it collects that step's events for the box score (the last step's are on r.state).
+  const events: SimEvent[] = [];
+  const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
+  return finishPlay(g, r.state, playId, n.config, flow, { events: [...events, ...r.state.events], onField: n.onField });
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */

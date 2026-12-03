@@ -104,3 +104,28 @@
 .final-line { font-size: 16px; }
 .final-actions { display: flex; gap: 10px; margin-top: 6px; }
 .final-actions button { padding: 0 18px; }
+
+/* The carry close-up: the carrier's face under his helmet, bottom left, like a broadcast's lower third. */
+.facecam { position: absolute; left: 10px; top: 128px; display: none; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; background: rgba(10, 14, 20, 0.72); color: #fff; font-size: 13px; pointer-events: none; }
+.facecam.on { display: flex; }
+.facecam .face { border-radius: 8px; }
+
+/* The first-run tutorial: no score bug (no game yet), a small Skip in the top corner under the bar. */
+.game.tutorial .scorebug { display: none; }
+.game .tut-skip { position: absolute; top: 58px; right: 10px; z-index: 5; pointer-events: auto; }
+
+/* Tutorial instructions: large, heavy and boxed so they read at a glance over the field. System fonts only. */
+.hud-hint.lesson {
+  bottom: 170px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(8, 12, 18, 0.72);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  text-shadow: none;
+}
+.hud-hint.lesson.show { opacity: 1; }

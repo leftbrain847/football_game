@@ -1,0 +1,170 @@
+/**
+ * The first-run tutorial ("Your first snap"): three short plays on the real game screen that teach the throw (the
+ * slingshot onto a catch dot), the read (throw to the open man) and the carry (steer with the dial, juke). Each lesson
+ * is a small-sided engine setup plus a pass rule; the screen plays it with the normal controls. Pure: the rules, the
+ * setups and the done flag live here, the DOM and the clock in src/client/game.
+ */
+import {
+  DEFAULT_GAME_CONFIG,
+  deepMerge,
+  resolveConfig,
+  type DeepPartial,
+  type GameConfig,
+  type PlaySetup,
+  type PlayState,
+  type ResolvedConfig,
+} from '../../engine/src';
+import { YOU_PLAY } from './session';
+
+export type LessonId = 'throw' | 'read' | 'run';
+
+export interface LessonConfig {
+  id: LessonId;
+  /** Shown over the field while the lesson is on. */
+  title: string;
+  /** The one line of instruction (touch, and keyboard on a PC). */
+  hint: { touch: string; keys: string };
+  /** Shown again after a miss. */
+  retry: string;
+  /** Shown once the ball is caught (the run lesson's carry), or null to keep the hint. */
+  carryHint: { touch: string; keys: string } | null;
+  /** The play called and snapped at once (the field is live as soon as the lesson starts). */
+  playId: string;
+  /** Engine overrides on top of the small-sided base: head count, coverage, how long the carry lasts. */
+  layer: DeepPartial<GameConfig>;
+  /** Only this receiver's catch dot shows (null: every receiver's, lit by how open he is). */
+  onlyDot: string | null;
+  /** Passing yards from the line that also pass a carry lesson (with a juke); null = a catch is enough. */
+  passYds: number | null;
+  /** Overrides on the shared setup for this lesson (e.g. a longer field for the carry). */
+  setup?: Partial<PlaySetup>;
+  /** A move that beats the defender on the carry (juke, spin, stiff-arm, …) passes the lesson. */
+  jukePasses: boolean;
+}
+
+export interface TutorialConfig {
+  /** localStorage key for "seen it" (any value means done). */
+  storageKey: string;
+  /** The small-sided base every lesson builds on (QB and receivers, no line, no rush). */
+  base: DeepPartial<GameConfig>;
+  setup: PlaySetup;
+  lessons: LessonConfig[];
+  /** The verdict stays up this long before the next play, ms. */
+  verdictMs: number;
+  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; play: string; again: string; learn: string };
+}
+
+/** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you. */
+const SMALL_SIDED: DeepPartial<GameConfig> = {
+  formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, sidelineMarginYds: 14, defenseCountRange: { min: 0, max: 11 } },
+  qbSlides: { defaultSlideId: 'hold' },
+  defense: { man: { maxCushionYds: 1.5 }, speedMultiplier: 0.95, coverage: 'man' },
+  yac: { maxMs: 700, tackle: { fallForwardYds: 0, marginYds: 0 }, carrier: { speedFactor: 0.95 } },
+  sim: { pocketTimerMs: 8000 },
+  resolution: { winner: 'nearest', groundScore: null, interceptChance: 1 },
+  qb: { releaseMs: 0, reads: { enabled: false } },
+};
+
+export const DEFAULT_TUTORIAL: TutorialConfig = {
+  storageKey: 'fg.tutorial.done',
+  base: SMALL_SIDED,
+  setup: { seed: 7, down: 1, distance: 10, yardsToGoal: 60 },
+  lessons: [
+    {
+      id: 'throw',
+      title: 'Throw',
+      hint: { touch: 'Pull back anywhere and let go on the glowing dot', keys: 'Pull back with the mouse and let go on the glowing dot (or press A)' },
+      retry: 'Not quite. Pull back anywhere and let go on the glowing dot',
+      carryHint: null,
+      playId: 'slants',
+      layer: { formation: { offenseCount: 2, defenseCount: 0 } },
+      onlyDot: 'o1',
+      passYds: null,
+      jukePasses: false,
+    },
+    {
+      id: 'read',
+      title: 'Read',
+      hint: { touch: "Throw to the receiver who's open", keys: "Throw to the receiver who's open (press A or S)" },
+      retry: "Covered. Throw to the receiver who's open",
+      carryHint: null,
+      playId: 'curlFlat',
+      layer: { formation: { offenseCount: 3, defenseCount: 1 } },
+      onlyDot: null,
+      passYds: null,
+      jukePasses: false,
+    },
+    {
+      id: 'run',
+      title: 'Beat your man',
+      hint: { touch: 'Throw it short, then take it 80 yards', keys: 'Throw it short (press A), then take it 80 yards' },
+      retry: 'Again: when he gets close, flick left or right to juke, or flick up to truck him',
+      carryHint: {
+        touch: 'One man to beat. When he gets close: flick left or right to juke, flick up to truck him, draw a quick circle to spin. Drag to steer.',
+        keys: 'One man to beat. When he gets close: Q or E to juke, T to truck him, R to spin. Arrows steer.',
+      },
+      playId: 'smash',
+      setup: { yardsToGoal: 80 },
+      layer: { formation: { offenseCount: 2, defenseCount: 1, defenseBands: [{ depthYds: 15, weight: 1 }] }, yac: { maxMs: 20000 } },
+      onlyDot: 'o1',
+      passYds: 80,
+      jukePasses: true,
+    },
+  ],
+  verdictMs: 1100,
+  words: {
+    heading: 'Your first snap',
+    pass: 'Nice!',
+    miss: 'Try again',
+    ready: "You're ready",
+    readyLine: 'Call the play. Read the field. Make the throw.',
+    skip: 'Skip',
+    play: 'Play',
+    again: 'Again',
+    learn: 'Learn to play',
+  },
+};
+
+/** A lesson's engine config (you throw and you carry) and its setup. */
+export function lessonPlay(t: TutorialConfig, i: number): { config: ResolvedConfig; setup: PlaySetup; lesson: LessonConfig } {
+  const lesson = t.lessons[i];
+  if (!lesson) throw new Error(`no lesson ${i}`);
+  return { config: resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer), YOU_PLAY), setup: { ...t.setup, ...lesson.setup }, lesson };
+}
+
+/** Did this finished play pass the lesson? A catch passes throw and read; the carry needs a juke or `passYds`. */
+export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result' | 'events'>, juked: boolean): boolean {
+  const r = play.result;
+  if (!r || r.outcome !== 'catch' && r.outcome !== 'touchdown') return false;
+  if (lesson.passYds === null && !lesson.jukePasses) return true;
+  return (lesson.jukePasses && juked) || (lesson.passYds !== null && r.yards >= lesson.passYds);
+}
+
+/** Where the tutorial goes after a play: the same lesson again, the next, or the end card. */
+export function nextLesson(t: TutorialConfig, i: number, passed: boolean): number | 'done' {
+  if (!passed) return i;
+  return i + 1 >= t.lessons.length ? 'done' : i + 1;
+}
+
+export interface KeyValueStore { getItem(k: string): string | null; setItem(k: string, v: string): void }
+
+/** Has this browser finished (or skipped) the tutorial? No storage (blocked): treat it as done, so the menu still opens. */
+export function tutorialDone(store: KeyValueStore | null, t: Pick<TutorialConfig, 'storageKey'> = DEFAULT_TUTORIAL): boolean {
+  if (!store) return true;
+  try {
+    return store.getItem(t.storageKey) !== null;
+  } catch {
+    return true;
+  }
+}
+
+export function markTutorialDone(store: KeyValueStore | null, t: Pick<TutorialConfig, 'storageKey'> = DEFAULT_TUTORIAL): void {
+  try {
+    store?.setItem(t.storageKey, '1');
+  } catch {
+    // Storage full or blocked: the tutorial shows again next time, which is harmless.
+  }
+}
+
+/** The first screen on opening the app: the tutorial the first time, the title screen after. */
+export const firstScreen = (store: KeyValueStore | null, t: Pick<TutorialConfig, 'storageKey'> = DEFAULT_TUTORIAL): 'tutorial' | 'menu' => (tutorialDone(store, t) ? 'menu' : 'tutorial');

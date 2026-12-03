@@ -20,7 +20,7 @@ const BANDS: Record<keyof GameRates, [number, number]> = {
   ypc: [10, 12.5],
   sackPct: [4, 8.5],
   intPct: [1.5, 3.5],
-  ypCarry: [4, 4.8],
+  ypCarry: [4, 5.3], // sweep and toss (J, 2026-12-02) lift it to ~5.0: J found running too hard
   runLossPct: [6, 13],
   runShortPct: [25, 45],
   runTenPlusPct: [6, 14],

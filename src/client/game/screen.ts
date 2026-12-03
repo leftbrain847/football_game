@@ -23,6 +23,7 @@ import {
   type PlayState,
   type PlayerInput,
   type RenderView,
+  type SimEvent,
   type DefenseCall,
   type ThrowStyle,
   type Vec,
@@ -91,8 +92,12 @@ import {
   type ScreenConfig,
   type SoundConfig,
   type Stage,
+  lessonPassed,
+  lessonPlay,
+  nextLesson,
+  type TutorialConfig,
 } from '../../game';
-import { creditLine, jerseysOf, shortName } from '../../franchise';
+import { creditLine, jerseysOf, shortName, type GameBox } from '../../franchise';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { el } from '../ui';
@@ -102,6 +107,7 @@ import { Hud } from './hud';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
+import { facePortrait } from '../faces';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -143,10 +149,23 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   defenseControls: DEFAULT_DEFENSE_CONTROLS,
 };
 
+/** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
+export interface TutorialRun {
+  config: TutorialConfig;
+  /** Finished or skipped (marks it done): `play` from the end card's Play, `menu` from Skip or the ‹ button. */
+  onDone: (then: 'play' | 'menu') => void;
+  /** The last lesson passed (the end card is up): mark it done even if they leave another way. */
+  onFinish: () => void;
+}
+
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
 /** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
-export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups } = {}): () => void {
+export function runGame(
+  home: TeamSpec, away: TeamSpec, onExit: () => void,
+  /** `onFinal`: each game that reaches the final whistle, with its box score (franchise reps and careers). */
+  opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox) => void; tutorial?: TutorialRun } = {},
+): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
   const T = K.touch;
@@ -169,10 +188,18 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     sound.unlock();
     hud.setMute(sound.toggleMute());
   });
+  // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
+  const faceCam = el('div', { className: 'facecam' });
+  hud.phone.appendChild(faceCam);
+  let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
   let stage: Stage = { kind: 'call' };
+  // Whether this game's final whistle has been reported (`onFinal` fires once per game).
+  let credited = false;
+  // Every event of the play under way (each step's), for the franchise box score.
+  let tape: SimEvent[] = [];
   // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
   const lineups: Lineups = opts.lineups ?? null;
   let np: NextPlay = nextPlay(game, base, null, lineups);
@@ -225,6 +252,17 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   const MV = C.moves;
   let carries = 0;
   let touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // The tutorial: which lesson, whether the last try missed, and whether this carry has juked.
+  const tut = opts.tutorial ?? null;
+  let lessonIx = 0;
+  let missed = false;
+  let juked = false;
+  const lesson = () => (tut ? lessonPlay(tut.config, lessonIx).lesson : null);
+  const say = (h: { touch: string; keys: string }) => (touchFirst ? h.touch : h.keys);
+  if (tut) {
+    hud.root.classList.add('tutorial');
+    hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => endTutorial('menu') }));
+  }
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -248,11 +286,16 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     const d = game.series.drive;
     const own = sides[d.offense].abbreviation;
     const theirs = sides[d.offense === 0 ? 1 : 0].abbreviation;
+    if (tut) {
+      const l = lesson();
+      return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
+    }
     hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
   function hint(text: string): void {
+    if (tut) return hud.setHint(text, true);
     hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
   }
 
@@ -296,11 +339,16 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   // --- the flow -----------------------------------------------------------------------------------------------------
   function newSnap(yourCall: DefenseCall | null = null): void {
-    np = nextPlay(game, base, yourCall, lineups);
+    if (tut) {
+      const lp = lessonPlay(tut.config, lessonIx);
+      np = { offense: 0, setup: lp.setup, config: lp.config, onField: {} };
+      juked = false;
+    } else np = nextPlay(game, base, yourCall, lineups);
     coverage = [];
     humanId = null;
     actionBtn = null;
     curr = prev = createPlay(cfg(), np.setup);
+    tape = [];
     currV = prevV = renderView(curr, cfg());
     pending = [];
     acc = 0;
@@ -321,14 +369,24 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   function enter(s: Stage): void {
     stage = s;
-    if (s.kind === 'call') {
+    if (s.kind === 'call' && tut) {
+      // A lesson: its play is called and snapped at once, so the field is live from the start.
+      newSnap();
+      call(lesson()?.playId ?? '');
+      hud.controls();
+      snapNow();
+    } else if (s.kind === 'call') {
       newSnap();
       showPicker();
     } else if (s.kind === 'theirs' && s.step === 'call') {
       newSnap();
       theirSnapAt = null;
       showDefensePicker();
-    } else if (s.kind === 'final') showFinal();
+    } else if (s.kind === 'final') {
+      if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]], game.box);
+      credited = true;
+      showFinal();
+    }
     refreshScore();
   }
 
@@ -467,7 +525,10 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
-    if (yours()) {
+    if (tut) {
+      const l = lesson();
+      if (l) hint(missed ? l.retry : say(l.hint));
+    } else if (yours()) {
       hud.controls();
       hint(curr.call.type === 'run' ? 'Steer with the dial · tap to pitch it' : 'Throw when a dot lights up');
     } else {
@@ -476,7 +537,22 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     }
   }
 
+  /** A lesson's whistle: passed (on to the next, or the end card) or missed (the same play again). */
+  function lessonWhistle(now: number): void {
+    const l = lesson();
+    if (!tut || !l) return;
+    whistledAt = now;
+    stage = advance(stage, { type: 'whistle' });
+    const passed = lessonPassed(l, curr, juked);
+    missed = !passed;
+    const W = tut.config.words;
+    hud.showBanner(passed ? W.pass : W.miss, passed ? '' : l.retry, passed ? 'good' : 'bad', tut.config.verdictMs);
+    if (passed) venue.stadium.cheer(1);
+    hud.setHint('');
+  }
+
   function onWhistle(now: number): void {
+    if (tut) return lessonWhistle(now);
     const r = finishPlay(curr);
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
@@ -509,7 +585,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    const res = finishGamePlay(game, state, playId, cfg(), F);
+    const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     game = res.game;
     return res.record;
   }
@@ -517,6 +593,14 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   function goOn(): void {
     if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
     hud.hideBanner();
+    if (tut) {
+      venue.stadium.cheer(0);
+      const nx = nextLesson(tut.config, lessonIx, !missed);
+      if (nx === 'done') return showReady();
+      lessonIx = nx;
+      stage = { kind: 'call' };
+      return enter(stage);
+    }
     stage = advance(stage, { type: 'continue', next: nextOf(game) });
     if (cheerUntil === 0) venue.stadium.cheer(0);
     enter(stage);
@@ -533,6 +617,38 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     enter(stage);
   }
 
+  /** The tutorial's end card: Play (on to a game) or Again (the lessons from the top). */
+  function showReady(): void {
+    if (!tut) return;
+    const W = tut.config.words;
+    stage = { kind: 'final' };
+    tut.onFinish();
+    hud.setHint('');
+    hud.controls(
+      el('div', { className: 'final' }, [
+        el('div', { className: 'final-head', text: W.ready }),
+        el('div', { className: 'final-line', text: W.readyLine }),
+        el('div', { className: 'final-actions' }, [
+          el('button', { text: W.play, onClick: () => endTutorial('play') }),
+          el('button', {
+            className: 'ghost',
+            text: W.again,
+            onClick: () => {
+              lessonIx = 0;
+              missed = false;
+              enter({ kind: 'call' });
+            },
+          }),
+        ]),
+      ]),
+    );
+  }
+
+  function endTutorial(then: 'play' | 'menu'): void {
+    stop();
+    tut?.onDone(then);
+  }
+
   function showFinal(): void {
     const [a, b] = game.series.score;
     const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'A tie';
@@ -547,6 +663,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
             text: 'Play again',
             onClick: () => {
               game = newGame(randomSeed(), base);
+              credited = false;
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });
             },
@@ -565,6 +682,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     prevV = currV;
     curr = step(curr, pending, cfg());
     pending = [];
+    tape.push(...curr.events);
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
@@ -574,11 +692,18 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (wasPre && curr.phase !== 'presnap') onSnapped();
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
-    if (!prev.yac && curr.yac && yours() && curr.phase === 'live') {
+    if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
+    if (!prev.yac && curr.yac && tut) {
+      const ch = lesson()?.carryHint;
+      if (ch) hud.setHint(say(ch), true);
+    } else if (!prev.yac && curr.yac && yours() && curr.phase === 'live') {
       if (carries < MV.hintCarries) hud.setHint(touchFirst ? MV.hint.touch : MV.hint.keys);
       carries++;
     }
-    const next = yours() ? catchDots(curr, cfg(), K.dots) : [];
+    const only = lesson()?.onlyDot ?? null;
+    const all = yours() ? catchDots(curr, cfg(), K.dots) : [];
+    // A lesson with one target: only his dot shows, lit full (the glowing dot).
+    const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
     if (snapThrow && curr.phase === 'live') {
       const qb = qbOf();
@@ -620,7 +745,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
       snapNow();
     }
     if (whistledAt !== null && !devPaused && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
-      const hold = F.resultHoldMs;
+      const hold = tut ? tut.config.verdictMs : F.resultHoldMs;
       if (now - whistledAt >= hold) goOn();
     }
     if (cheerUntil && now > cheerUntil) {
@@ -665,6 +790,12 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
     if (shotIn.behind) {
       rigCfg.behind['back'] = shotIn.behind.back;
       rigCfg.behind['height'] = shotIn.behind.height;
+    }
+    const carrier = shotIn.behind && curr.yac ? np.onField[curr.yac.carrierId] : undefined;
+    if ((carrier?.id ?? null) !== faceCamId) {
+      faceCamId = carrier?.id ?? null;
+      faceCam.replaceChildren(...(carrier ? [facePortrait(carrier.id, 'thumb', { helmet: true }), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
+      faceCam.classList.toggle('on', !!carrier);
     }
     const shot = rig.update(shotIn, dtS);
     venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
@@ -1006,6 +1137,7 @@ export function runGame(home: TeamSpec, away: TeamSpec, onExit: () => void, opts
   window.addEventListener('blur', blur);
 
   function quit(): void {
+    if (tut) return endTutorial('menu');
     stop();
     onExit();
   }

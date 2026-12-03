@@ -1,0 +1,101 @@
+// The football motion set: actions a game asks for (setAction(player, action, params)) over the clips in
+// assets/players/motions.gltf, which tools/football/motions.mjs bakes from motion/ (poses keyed by hand and gaits
+// generated from speed, all written in this repo). Plain data: src/motion_state.js reads it, src/motion.js applies
+// it. Body space: +z forward, +y up, +x the body's left; metres; feet at y = 0.
+//
+// params every action takes: speed (m/s, locomotion), heading (radians, the way to face), target ([x, y, z] in body
+// space: where a hand should reach: the ball for a catch, the runner for a handoff), rate (playback multiplier).
+import { HOLD, THROW_RELEASE_AT } from './motion/index.js';
+
+/** Hand targets the actions use when the game gives none (body space, metres). */
+export const MOTION_POINTS = {
+  tuck: HOLD.tuckL,                  // the ball tucked high and tight: left hand at its front point, forearm along it
+  tuckPole: HOLD.tuckPoleL,          // the left elbow in against the ribs
+  chest: [0, 1.31, 0.27],            // the ball at the chest in both hands (a QB's drop)
+  handoff: [-0.42, 1.04, 0.2],       // the QB's right hand meets the runner's belly
+  catchHigh: [0, 2.15, 0.33], catchChest: [0, 1.37, 0.46], catchLow: [0, 0.6, 0.55],
+  ground3: [-0.22, 0.09, 0.47],      // three-point stance: the right hand on the turf (knuckles down)
+  punch: [0, 1.28, 0.6],              // pass block: both hands up at the chest, punching out
+  drive: [0, 1.15, 0.52],            // run block: hands on the defender's chest, lower
+  set: [0, 1.22, 0.36],              // pass set: hands up, ready to punch
+};
+
+const RUN = ['walk', 'jog', 'run', 'sprint'];
+const tuck = { hand: 'left', at: MOTION_POINTS.tuck, pole: MOTION_POINTS.tuckPole, from: 0, to: 0.05 };
+export const FOOTBALL_ACTIONS = {
+  idle: { clip: 'idle', fade: 0.3 },
+  stance2: { clip: 'stance2', once: true, fade: 0.3, turn: false },
+  stance3: { clip: 'stance3', once: true, fade: 0.3, turn: false, ik: { hand: 'right', at: MOTION_POINTS.ground3, from: 0.62, to: 0.8 } },
+  stance_qb_center: { clip: 'stance_qb_center', once: true, fade: 0.3, turn: false },
+  stance_qb_gun: { clip: 'stance_qb_gun', once: true, fade: 0.3, turn: false },
+  // locomotion: one action per style; the clip mix follows params.speed (walk 1.4, jog 3.2, run 5.5, sprint 8 m/s at rate 1)
+  run: { blend: RUN, fade: 0.25 },
+  jog: { blend: ['walk', 'jog'], fade: 0.25 },
+  sprint: { blend: ['run', 'sprint'], fade: 0.2 },
+  backpedal: { blend: ['backpedal'], fade: 0.2 },
+  qb_drop: { blend: ['qb_drop'], fade: 0.2, ik: { hand: 'both', at: MOTION_POINTS.chest, width: 0.05, pole: [0.6, -0.6, -0.2] } },
+  shuffle_left: { blend: ['shuffle_left'], fade: 0.15 },
+  shuffle_right: { blend: ['shuffle_right'], fade: 0.15 },
+  carry: { blend: RUN, fade: 0.25, ik: tuck },
+  burst: { blend: ['burst'], fade: 0.15, ik: tuck },
+  cut: { clip: 'cut', once: true, next: 'run', fade: 0.1 },
+  // the carrier's moves (the ball stays tucked in the left arm); upper-body ones ride on the run's legs
+  juke: { clip: 'juke', once: true, next: 'carry', fade: 0.1, ik: tuck },
+  spin: { clip: 'spin', once: true, next: 'carry', fade: 0.1, turn: false, ik: tuck },
+  stiff_arm: { blend: RUN, upper: 'stiff_arm_arms', fade: 0.12, ik: tuck },
+  stiff_arm_arms: { clip: 'stiff_arm', once: true },
+  protect: { blend: RUN, upper: 'protect_arms', fade: 0.15 },
+  protect_arms: { clip: 'protect', once: true },
+  truck: { clip: 'truck', once: true, next: 'carry', fade: 0.1, ik: tuck },
+  hurdle: { clip: 'hurdle', once: true, next: 'carry', fade: 0.1, ik: tuck },
+  slide: { clip: 'slide', once: true, next: 'down_back', fade: 0.12, turn: false },
+  throw: { clip: 'throw', once: true, next: 'idle', fade: 0.15, events: { release: THROW_RELEASE_AT } },
+  handoff: { clip: 'handoff', once: true, next: 'idle', fade: 0.15, events: { exchange: 0.5 }, ik: { hand: 'right', at: 'target', from: 0.25, to: 0.38, until: 0.62, out: 0.12 } },
+  handoff_take: { blend: RUN, upper: 'handoff_take_arms', next: 'carry', fade: 0.12 },
+  handoff_take_arms: { clip: 'handoff_take', once: true, events: { secure: 0.55 } },
+  catch: { clip: 'catch', once: true, next: 'idle', fade: 0.12, ik: { hand: 'both', at: 'target', from: 0.08, to: 0.22, until: 0.45, out: 0.12 }, events: { secure: 0.5 } },
+  catch_high: { clip: 'catch_high', once: true, next: 'idle', fade: 0.12, events: { secure: 0.42 } },
+  catch_low: { clip: 'catch_low', once: true, next: 'idle', fade: 0.12, events: { secure: 0.45 } },
+  catch_over: { blend: RUN, upper: 'catch_over_arms', next: 'carry', fade: 0.12 },
+  catch_over_arms: { clip: 'catch_over', once: true, events: { secure: 0.55 } },
+  block: { blend: ['block'], fade: 0.2, idleRate: 0.6, ik: { hand: 'both', at: MOTION_POINTS.punch, width: 0.14, pole: HOLD.punchPoleL } },
+  block_engage: { clip: 'engage', once: true, fade: 0.1, ik: { hand: 'both', at: MOTION_POINTS.punch, width: 0.14, pole: HOLD.punchPoleL, from: 0.4, to: 0.5 } },
+  block_drive: { blend: ['drive', 'block'], fade: 0.2, ik: { hand: 'both', at: MOTION_POINTS.drive, width: 0.15, pole: HOLD.punchPoleL } },
+  pass_set: { blend: ['pass_set'], fade: 0.15, idleRate: 0.5, ik: { hand: 'both', at: MOTION_POINTS.set, width: 0.15, pole: HOLD.punchPoleL } },
+  pass_rush: { blend: RUN, upper: 'block_engage', fade: 0.2 },
+  rush_swim: { blend: RUN, upper: 'rush_swim_arms', next: 'pass_rush', fade: 0.1 },
+  rush_swim_arms: { clip: 'rush_swim', once: true },
+  rush_rip: { blend: RUN, upper: 'rush_rip_arms', next: 'pass_rush', fade: 0.1 },
+  rush_rip_arms: { clip: 'rush_rip', once: true },
+  bull_rush: { blend: ['drive', 'block'], upper: 'block_engage', fade: 0.15 },
+  tackle_wrap: { blend: RUN, upper: 'wrap_arms', fade: 0.1 },
+  wrap_arms: { clip: 'wrap', once: true },
+  tackle_dive: { clip: 'dive', once: true, next: 'down', fade: 0.1, turn: false },
+  fall: { clip: 'fall', once: true, next: 'down', fade: 0.1, turn: false },
+  down: { clip: 'getup', fade: 0.2, rate: 0, turn: false },               // lying face down (the get-up's first frame)
+  down_back: { clip: 'getup_back', fade: 0.2, rate: 0, turn: false },     // lying on the back (where a slide ends)
+  get_up: { clip: 'getup', once: true, next: 'idle', fade: 0.15, turn: false },
+  get_up_back: { clip: 'getup_back', once: true, next: 'idle', fade: 0.15, turn: false },
+  celebrate: { clip: 'celebrate', once: true, next: 'idle', fade: 0.2 },
+};
+
+/** The action list a game or an editor can offer, with plain labels. */
+export const FOOTBALL_ACTION_LABELS = {
+  idle: 'Idle', stance2: 'Two-point stance', stance3: 'Three-point stance', stance_qb_center: 'QB under center', stance_qb_gun: 'QB in the shotgun',
+  run: 'Run (walk to sprint by speed)', jog: 'Jog', sprint: 'Sprint', backpedal: 'Backpedal', qb_drop: 'QB drop', shuffle_left: 'Shuffle left',
+  shuffle_right: 'Shuffle right', carry: 'Carry (ball tucked)', burst: 'Burst', cut: 'Cut', juke: 'Juke', spin: 'Spin move', stiff_arm: 'Stiff-arm',
+  stiff_arm_arms: 'Stiff-arm (arms only)', protect: 'Protect the ball', protect_arms: 'Protect the ball (arms only)', truck: 'Truck', hurdle: 'Hurdle',
+  slide: 'Slide (feet first)', throw: 'Throw', handoff: 'Handoff', handoff_take: 'Take the handoff', handoff_take_arms: 'Take the handoff (arms only)',
+  catch: 'Catch (at the ball)', catch_high: 'Catch high', catch_low: 'Catch low', catch_over: 'Catch over the shoulder', catch_over_arms: 'Catch over the shoulder (arms only)',
+  block: 'Block (hold)', block_engage: 'Block: engage', block_drive: 'Block: drive', pass_set: 'Pass set', pass_rush: 'Pass rush', rush_swim: 'Rush: swim',
+  rush_swim_arms: 'Rush: swim (arms only)', rush_rip: 'Rush: rip', rush_rip_arms: 'Rush: rip (arms only)', bull_rush: 'Rush: bull', tackle_wrap: 'Tackle: wrap',
+  wrap_arms: 'Tackle: wrap (arms only)', tackle_dive: 'Tackle: dive', fall: 'Fall', down: 'On the ground', down_back: 'On the back', get_up: 'Get up',
+  get_up_back: 'Get up (from the back)', celebrate: 'Celebrate',
+};
+
+/** The motion table for src/motion_state.js, given the clip facts from motions.json ({ clips: { name: { frames, fps, speed, loop } } }). */
+export function footballMotionTable(meta) {
+  const clips = {};
+  for (const [n, c] of Object.entries(meta.clips)) clips[n] = { duration: c.frames / c.fps, speed: c.speed, loop: c.loop !== false };
+  return { clips, actions: FOOTBALL_ACTIONS };
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, runPlay, type PlaySetup } from '../../engine/src';
 import {
   BRIDGE, creditLine, emptyLineup, generateFranchise, jerseysOf, kickersOf, lineupOf, matchLineups, personnelFor, shortName, toEngineRatings,
-  withPersonnel, type FranchiseState, type TeamLineup,
+  slotFit, withPersonnel, type FranchiseState, type TeamLineup,
 } from '../../src/franchise';
 import { newGame, nextPlay, simTheirDrive } from '../../src/game';
 
@@ -17,6 +17,7 @@ describe('lineups', () => {
   it('follow the depth chart, with ratings on the engine scale', () => {
     const qb = F.players[F.depthCharts[T0]!.slots.QB[0]!]!;
     expect(L0.slots.QB[0]!.id).toBe(qb.id);
+    expect(L0.slots.QB[0]!.ratings).toEqual(slotFit(F, qb.id, 'QB').engine);
     expect(L0.slots.QB[0]!.ratings).toEqual(toEngineRatings('QB', qb.ratings));
     expect(L0.pool).toHaveLength(53);
   });

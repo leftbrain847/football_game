@@ -68,7 +68,7 @@
     {
       "path": "",
       "name": "Football Game",
-      "note": "This game's own code (src/, engine/, which forks the same owner's RedZone). Not third-party code."
+      "note": "This game's own code (src/, engine/, including the engine forked from the same owner's earlier game). Not third-party code."
     }
   ]
 }

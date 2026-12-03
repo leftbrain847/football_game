@@ -2,7 +2,7 @@
 theme: games          # one of the index's config.themes
 tags: [3d, mobile, simulation] # from the index's config.tags; new tags lowercase_with_underscores
 what: "Realistic 3D football on a phone: RedZone's reads and controls on an 11-on-11 engine, staged in 3d_engine; built for depth (scouting, franchise) with fully custom teams and uniforms"
-next: "Real 3D football players (3d_engine gear and motion) in place of the stand-ins; play-by-play sound; game clock"
+next: "Find your Cartavious: player careers and memory (a story log written by the sim, career timeline, follow a player), seasons that run for months (development, aging, draft), faces that hold attachment"
 active: true          # true pulls this repo's tasks into J's queue
 public: true          # informational; each sprint day's snapshot decides publishing
 settings_done: true   # J set the repo settings on 2026-12-02
