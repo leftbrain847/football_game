@@ -11,6 +11,7 @@ import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
+import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { startTutorial } from './tutorial';
 import { showDaily } from './daily';
 import { DEFAULT_TUTORIAL } from '../game';
@@ -81,7 +82,10 @@ export function showMenu(): void {
         ? el('div', { className: 'title-team-row' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true))))
         : el('p', { className: 'muted', text: 'Teams you create and save show up here.' }),
     ]),
-    el('footer', { className: 'title-foot' }, [el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) })]),
+    el('footer', { className: 'title-foot' }, [
+      el('button', { text: DIFFICULTY_COPY.settings, className: 'title-licences', onClick: () => showSettings(showMenu) }),
+      el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) }),
+    ]),
   ]));
   window.scrollTo(0, 0);
 }

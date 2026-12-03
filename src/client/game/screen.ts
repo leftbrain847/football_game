@@ -19,7 +19,9 @@ import {
   isReceiver,
   renderView,
   step,
+  type DeepPartial,
   type GameConfig,
+  type LayeredConfig,
   type PlayState,
   type PlayerInput,
   type RenderView,
@@ -99,6 +101,8 @@ import {
   type TutorialConfig,
 } from '../../game';
 import { jerseysOf, shortName, type GameBox } from '../../franchise';
+import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
+import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
@@ -215,6 +219,17 @@ export function runGame(
     hud.hideHelp();
   }
   hud.onHelpPress(() => (helpAt === null ? openHelp() : closeHelp()));
+  // The gear: difficulty in a sheet over the game; a change holds from the next snap.
+  hud.onSettingsPress(() => {
+    if (hud.sheetOpen) return hud.hideSheet();
+    hud.showSheet(DIFFICULTY_COPY.heading, [
+      difficultyPanel(difficulty, (s) => {
+        difficulty = s;
+        saveDifficulty(diffStore, s);
+      }),
+      el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
+    ], () => hud.hideSheet());
+  });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
@@ -237,6 +252,15 @@ export function runGame(
   // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
   const lineups: Lineups = opts.lineups ?? null;
   let np: NextPlay = nextPlay(game, base, null, lineups);
+  // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
+  // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
+  const diffStore = storage();
+  let difficulty = loadDifficulty(diffStore);
+  /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
+  const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
+    const p = base.plays.entries.find((x) => x.id === id);
+    return p ? [difficultyLayer(base, difficulty, axisOfPlay(p.type), side)] : [];
+  };
   let playId = '';
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
@@ -373,12 +397,13 @@ export function runGame(
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
-  function newSnap(yourCall: DefenseCall | null = null): void {
+  /** Set up the next snap. `extra`: its difficulty layer, once the offense's play is known (none in the tutorial). */
+  function newSnap(yourCall: DefenseCall | null = null, extra: DeepPartial<LayeredConfig>[] = []): void {
     if (tut) {
       const lp = lessonPlay(tut.config, lessonIx);
       np = { offense: 0, setup: lp.setup, config: lp.config, onField: {} };
       juked = false;
-    } else np = nextPlay(game, base, yourCall, lineups);
+    } else np = nextPlay(game, base, yourCall, lineups, extra);
     coverage = [];
     humanId = null;
     actionBtn = null;
@@ -443,8 +468,9 @@ export function runGame(
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
     defCallId = id;
-    newSnap(yourDefenseCall(p, np.setup, base, playSeed(game)));
+    // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = forcedPlay ?? theirCall(game, base);
+    newSnap(yourDefenseCall(p, np.setup, base, playSeed(game)), difficultyFor(playId, 'defense'));
     applyNow({ type: 'callPlay', playId });
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
@@ -519,6 +545,8 @@ export function runGame(
 
   function call(id: string): void {
     if (stage.kind !== 'call') return;
+    // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
+    if (!tut) newSnap(null, difficultyFor(id, 'offense'));
     playId = id;
     applyNow({ type: 'callPlay', playId: id });
     stage = advance(stage, { type: 'called' });
@@ -1083,6 +1111,11 @@ export function runGame(
     }
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
+      return;
+    }
+    // The difficulty sheet takes the keys while it's open; Escape closes it.
+    if (hud.sheetOpen) {
+      if (e.key === 'Escape') hud.hideSheet();
       return;
     }
     sound.unlock();
