@@ -33,6 +33,7 @@ import {
   startSeries,
   twoPointSetup,
   type DeepPartial,
+  type DefenseCall,
   type GameClock,
   type GameConfig,
   type PlaySetup,
@@ -44,6 +45,7 @@ import {
 import { emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withPersonnel, type GameBox, type TeamLineup } from '../franchise';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from './config';
+import { callCounter, callProgram, type LeagueNorm, type TeamStaff } from './adapt/staff';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
 export interface GameResult {
@@ -70,9 +72,13 @@ export interface Tape {
   defense: Record<string, TapeLine>;
   /** By the first ball carrier: `<position>:<weight bin>` (bin = weight rounded down to `weightBinLb`). */
   carriers: Record<string, TapeLine>;
+  /** By offense team, then play: who runs what. */
+  teams: Record<TeamId, Record<string, TapeLine>>;
+  /** By defensive call against each play: `<call>|<play>`. */
+  matchups: Record<string, TapeLine>;
 }
 
-export const emptyTape = (): Tape => ({ plays: {}, defense: {}, carriers: {} });
+export const emptyTape = (): Tape => ({ plays: {}, defense: {}, carriers: {}, teams: {}, matchups: {} });
 
 export function addTapeLine(into: Record<string, TapeLine>, key: string, l: TapeLine): void {
   const c = into[key];
@@ -80,13 +86,18 @@ export function addTapeLine(into: Record<string, TapeLine>, key: string, l: Tape
 }
 
 export function mergeTape(a: Tape, b: Tape): Tape {
-  const out = { plays: { ...a.plays }, defense: { ...a.defense }, carriers: { ...a.carriers } };
-  for (const k of ['plays', 'defense', 'carriers'] as const) for (const [key, l] of Object.entries(b[k])) addTapeLine(out[k], key, l);
+  const out: Tape = { plays: { ...a.plays }, defense: { ...a.defense }, carriers: { ...a.carriers }, teams: { ...a.teams }, matchups: { ...a.matchups } };
+  for (const k of ['plays', 'defense', 'carriers', 'matchups'] as const) for (const [key, l] of Object.entries(b[k] ?? {})) addTapeLine(out[k], key, l);
+  for (const [t, lines] of Object.entries(b.teams ?? {})) {
+    const into = { ...(out.teams[t] ?? {}) };
+    for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
+    out.teams[t] = into;
+  }
   return out;
 }
 
 /** A successful snap: enough of the distance for its down (the share in `success`), or a score. */
-function succeeded(down: number, distance: number, yards: number, outcome: string, success: readonly number[]): boolean {
+export function succeeded(down: number, distance: number, yards: number, outcome: string, success: readonly number[]): boolean {
   if (outcome === 'touchdown' || outcome === 'firstDown') return true;
   return yards >= distance * (success[Math.min(down, success.length) - 1] ?? 1);
 }
@@ -107,7 +118,15 @@ export interface PlayGameOptions {
   config?: GameSimConfig;
   /** Lineups to use instead of the franchise's (tests; a rules lab). */
   lineups?: readonly [TeamLineup, TeamLineup];
+  /**
+   * The two staffs (home, away) of an adaptive league: each calls from its own book and counters the other's mix.
+   * Without them the engine's own callers call every snap (the standard league).
+   */
+  staffs?: readonly [GameStaff, GameStaff];
 }
+
+/** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
+export interface GameStaff { staff: TeamStaff; opponentMix: Readonly<Record<string, number>>; norm?: LeagueNorm }
 
 /** Play `home` against `away` (home is the engine's team 0). */
 export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed: number, o: PlayGameOptions = {}): GameResult {
@@ -146,10 +165,20 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         continue;
       }
     }
-    const raw = playSetupOf(series, s);
-    const dcall = callDefense(raw, base, s * 7);
-    const pc = resolveConfig(base, defenseLayer(dcall));
-    const playId = callOffense(raw, base, s * 13);
+    const raw = playSetupOf(series, s), sit = series.drive;
+    const team = offense === 0 ? home : away;
+    let dcall: DefenseCall, pc: ResolvedConfig, playId: string;
+    if (o.staffs) {
+      const off = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
+      const call = callProgram(off.staff, sit, base, s * 13, off.norm);
+      playId = call.entry.program.id;
+      dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7);
+      pc = resolveConfig(base, call.layer, defenseLayer(dcall));
+    } else {
+      dcall = callDefense(raw, base, s * 7);
+      pc = resolveConfig(base, defenseLayer(dcall));
+      playId = callOffense(raw, base, s * 13);
+    }
     const { setup, onField } = personnel(pc, raw, offense);
     const { state: play, events } = snap(pc, setup, playId);
     plays++;
@@ -163,6 +192,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const line: TapeLine = [1, Math.round(last.yards), ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to];
       addTapeLine(tape.plays, playId, line);
       addTapeLine(tape.defense, `${dcall.coverage}+${dcall.blitzers}`, line);
+      addTapeLine(tape.matchups, `${dcall.coverage}+${dcall.blitzers}|${playId}`, line);
+      addTapeLine((tape.teams[team] ??= {}), playId, line);
       const first = events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
@@ -174,9 +205,19 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const scorer = offense;
       if (conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
         const raw2 = twoPointSetup(series, cfg, s * 19);
-        const cfg2 = resolveConfig(base, defenseLayer(callDefense(raw2, base, s * 23)));
+        let cfg2: ResolvedConfig, id2: string;
+        if (o.staffs) {
+          const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
+          const call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29, o.staffs[scorer].norm);
+          const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23);
+          cfg2 = resolveConfig(base, call.layer, defenseLayer(d2));
+          id2 = call.entry.program.id;
+        } else {
+          cfg2 = resolveConfig(base, defenseLayer(callDefense(raw2, base, s * 23)));
+          id2 = callOffense(raw2, base, s * 29);
+        }
         const p2 = personnel(cfg2, raw2, scorer);
-        const t = snap(cfg2, p2.setup, callOffense(raw2, base, s * 29));
+        const t = snap(cfg2, p2.setup, id2);
         const r2 = applyTwoPoint(series, t.state, cfg2);
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {

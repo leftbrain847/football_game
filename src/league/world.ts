@@ -10,7 +10,21 @@ import type { FranchiseState, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
-import { playSeason, rankTeams, type LeagueSeason } from './season';
+import { playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
+
+/** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
+export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
+  const books = Object.values(a.staffs).map((s) => new Set(s.book.map((e) => e.program.id)));
+  const all = new Set(books.flatMap((b) => [...b]));
+  let pairs = 0, sum = 0;
+  for (let i = 0; i < books.length; i++) for (let j = i + 1; j < books.length; j++) {
+    const A = books[i]!, B = books[j]!, inter = [...A].filter((x) => B.has(x)).length;
+    sum += inter / (A.size + B.size - inter || 1); pairs++;
+  }
+  const inUse = [...all];
+  return { distinct: all.size, meanBook: books.reduce((x, b) => x + b.size, 0) / Math.max(1, books.length), overlap: pairs ? sum / pairs : 1, invented: inUse.filter((id) => !id.startsWith('base.')).length, base: inUse.filter((id) => id.startsWith('base.')).length };
+}
 
 export interface LeagueWorld {
   kind: 'league-world';
@@ -25,13 +39,22 @@ export interface LeagueWorld {
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next season on. */
   rules: DeepPartial<GameConfig>;
+  /** The adaptive league (staffs that learn, invent and copy), or null: every team plays the engine's standard book. */
+  adapt: AdaptState | null;
 }
 
 export const LEAGUE_WORLD_VERSION = 1;
 
-export function newWorld(franchise: FranchiseState): LeagueWorld {
-  return { kind: 'league-world', version: LEAGUE_WORLD_VERSION, franchise: rebuildDepthCharts({ ...franchise, userTeamId: null }), history: [], careers: {}, hall: [], unsigned: {}, rules: {} };
+export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean } = {}, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
+  const f = rebuildDepthCharts({ ...franchise, userTeamId: null });
+  return { kind: 'league-world', version: LEAGUE_WORLD_VERSION, franchise: f, history: [], careers: {}, hall: [], unsigned: {}, rules: {}, adapt: o.adaptive ? newAdaptState(f, acfg) : null };
 }
+
+/** Turn the adaptive league on (every staff starts from the standard book) or off. */
+export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld =>
+  ({ ...w, adapt: on ? (w.adapt ?? newAdaptState(w.franchise, acfg)) : null });
+
+export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: w.adapt.staffs, mix: w.adapt.mix, norm: w.adapt.norm } : undefined);
 
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
 export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { world: LeagueWorld; moves: SeasonSummary['moves'] } {
@@ -64,11 +87,22 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
 export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
-  const season = playSeason(w.franchise, ruled, onWeek);
+  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w));
+  return afterSeason(w, season, ruled, cfg, fcfg);
+}
+
+/** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
+export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const summary = summarize(w.franchise, season, ruled, w.rules);
   const withCareers = { ...w, careers: addCareers(w.careers, season) };
   const o = offseason(withCareers, season, cfg, fcfg);
-  return { ...o.world, history: [...w.history, { ...summary, moves: o.moves }] };
+  let world = o.world, adapt: SeasonSummary['adapt'];
+  if (w.adapt) {
+    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg);
+    world = { ...world, adapt: a.adapt };
+    adapt = { ...a.report, books: bookStats(a.adapt) };
+  }
+  return { ...world, history: [...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }] };
 }
 
 export function simYears(w: LeagueWorld, n: number, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onYear?: (w: LeagueWorld) => void): LeagueWorld {

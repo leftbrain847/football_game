@@ -36,6 +36,8 @@ export interface SeasonSummary {
   rules: DeepPartial<GameConfig>;
   /** Offseason after this season: retirements, rookies drafted, trades, free-agent signings. */
   moves: { retired: number; drafted: number; trades: number };
+  /** Adaptive league: what the staffs did that offseason and how varied the books are. */
+  adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number } };
 }
 
 /** A player's league career so far: games, seasons, totals, teams in order. */
@@ -94,8 +96,14 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
   return {
     year: s.year, champion: s.champion, runnerUp, records,
     playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
-    averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: s.tape, rules,
+    averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...s.tape, matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,
   };
+}
+
+/** The matchups (defensive call against play) of plays with at least `share` of the season's snaps: enough to see counters, small enough to keep. */
+export function keyMatchups(t: Tape, share: number): Tape['matchups'] {
+  const total = Object.values(t.plays).reduce((a, l) => a + l[0], 0), keep = new Set(Object.entries(t.plays).filter(([, l]) => l[0] >= share * total).map(([k]) => k));
+  return Object.fromEntries(Object.entries(t.matchups).filter(([k]) => keep.has(k.slice(k.indexOf('|') + 1))));
 }
 
 /** Add a season's lines to the running careers. */

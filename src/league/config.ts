@@ -81,6 +81,8 @@ export interface HistoryConfig {
   leadersPerStat: number;
   /** A retired player is kept in the history when his career reached this many games... */
   notableGames: number;
+  /** Matchups (defensive call against play) are kept for plays with at least this share of a season's snaps. */
+  matchupShare: number;
   /** ...or any of these career totals. */
   notableTotals: Partial<Record<'py' | 'ry' | 'cy' | 'tk' | 'sk' | 'ik', number>>;
 }
@@ -114,5 +116,5 @@ export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
   freeAgency: { rounds: 3, upgradeBy: 4, practiceFill: 10 },
   trades: { attemptsPerTeam: 1, starters: { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 } },
   playoffs: { perConference: 7, byes: 1, overtimePeriods: 10 },
-  history: { leadersPerStat: 3, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 } },
+  history: { leadersPerStat: 3, matchupShare: 0.01, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 } },
 };

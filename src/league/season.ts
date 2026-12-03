@@ -10,7 +10,17 @@ import { deriveSeed } from '../franchise/seeds';
 import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
-import { emptyTape, mergeTape, playGame, type GameResult, type Tape } from './match';
+import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
+import type { LeagueNorm, TeamStaff } from './adapt/staff';
+
+/** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league norm. */
+export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; norm: LeagueNorm }
+
+/** The two staffs of one game (home, away), each preparing for the other's mix. */
+export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId): readonly [GameStaff, GameStaff] | undefined {
+  if (!c) return undefined;
+  return [{ staff: c.staffs[home]!, opponentMix: c.mix[away] ?? {}, norm: c.norm }, { staff: c.staffs[away]!, opponentMix: c.mix[home] ?? {}, norm: c.norm }];
+}
 
 /** A played game, as the season keeps it. */
 export interface GameLine { id: string; week: number; home: TeamId; away: TeamId; score: [number, number]; ot: boolean; plays: number }
@@ -104,8 +114,8 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
 }
 
 /** Play the next week of the regular season. */
-export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): LeagueSeason {
-  const results = nextWeekGames(s).map((g) => playGame(state, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game }));
+export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
+  const results = nextWeekGames(s).map((g) => playGame(state, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game, ...optStaffs(coaching, g.home, g.away) }));
   return applyWeek(state, s, results);
 }
 
@@ -144,21 +154,23 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 }
 
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
-function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig): PlayoffGame {
+const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st ? { staffs: st } : {}; };
+
+function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig, coaching?: Coaching): PlayoffGame {
   const ot = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
-  const r = playGame(state, home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot });
+  const r = playGame(state, home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot, ...optStaffs(coaching, home, away) });
   return { round, home, away, score: r.score, ot: r.overtime, winner: r.winner ?? home };
 }
 
 /** The whole postseason: conference brackets (reseeded each round), then the conference champions (by record). */
-export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): LeagueSeason {
+export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
   const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [];
   let round = 1;
   const runBracket = (field: TeamId[], byes: number): TeamId => {
     let alive = field;
     for (let first = true; alive.length > 1; first = false, round++) {
       const p = pairings(alive, first ? byes : 0), won: TeamId[] = [];
-      for (const [h, a] of p.games) { const g = playoffGame(state, s, round, h, a, cfg); games.push(g); won.push(g.winner); }
+      for (const [h, a] of p.games) { const g = playoffGame(state, s, round, h, a, cfg, coaching); games.push(g); won.push(g.winner); }
       // Reseed: survivors keep their original order.
       alive = field.filter((id) => p.sit.includes(id) || won.includes(id));
     }
@@ -173,8 +185,8 @@ export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: League
 }
 
 /** Play out the regular season and the playoffs. */
-export function playSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void): LeagueSeason {
+export function playSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, coaching?: Coaching): LeagueSeason {
   let s = newSeason(state, cfg);
-  while (!regularSeasonOver(s)) { s = playWeek(state, s, cfg); onWeek?.(s); }
-  return playPlayoffs(state, s, cfg);
+  while (!regularSeasonOver(s)) { s = playWeek(state, s, cfg, coaching); onWeek?.(s); }
+  return playPlayoffs(state, s, cfg, coaching);
 }
