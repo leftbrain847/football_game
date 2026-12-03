@@ -48,8 +48,10 @@ describe('box score (AI v AI, neutral ratings)', () => {
   it('ratings still matter: receivers who win (speed, burst, route running) against corners who don’t gain more a throw than the reverse', { timeout: 60_000 }, () => {
     const good = { speed: 90, acceleration: 90, routeRunning: 90 };
     const poor = { speed: 40, acceleration: 40, routeRunning: 40 };
-    const win = rates(simGame({ plays: 600, ratings: ratingsByRole({ WR: good, CB: { ...poor, coverage: 40 } }) }));
-    const lose = rates(simGame({ plays: 600, ratings: ratingsByRole({ WR: poor, CB: { speed: 90, acceleration: 90, coverage: 90 } }) }));
+    // 1200 plays each (was 600): since zones match routes and defenders plant (coverage PR), the gap is about 1.45 yards
+    // an attempt over four seed sets (was about 2.4), so 600 plays' noise could put one seed set under the 1-yard bar.
+    const win = rates(simGame({ plays: 1200, ratings: ratingsByRole({ WR: good, CB: { ...poor, coverage: 40 } }) }));
+    const lose = rates(simGame({ plays: 1200, ratings: ratingsByRole({ WR: poor, CB: { speed: 90, acceleration: 90, coverage: 90 } }) }));
     expect(win.ypa).toBeGreaterThan(lose.ypa + 1);
   });
 

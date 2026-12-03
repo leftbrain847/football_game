@@ -124,6 +124,61 @@ export function assignCoverage(
   return out;
 }
 
+/** Launch point: how far the underneath landmarks slide with the passer's move across the field (`defense.match.launchShift`), as seen `seen`. */
+export function launchShiftOf(state: PlayState, seen: Observation, config: ResolvedConfig): number {
+  const m = config.defense.match;
+  if (!m.enabled || m.launchShift === 0) return 0;
+  const qb = state.disks.find((d) => d.side === 'offense' && d.role === 'QB');
+  const at = qb ? seen.offense.find((o) => o.id === qb.id) : undefined;
+  if (!qb || !at) return 0;
+  return clamp((at.pos.x - qb.home.x) * m.launchShift, -m.maxLaunchShiftYds, m.maxLaunchShiftYds);
+}
+
+/** An underneath landmark slid to the launch point (kept on the field). */
+const slid = (landmark: Vec, shift: number, config: ResolvedConfig): Vec => ({ x: clamp(landmark.x + shift, 0, config.sport.field.widthYds), y: landmark.y });
+
+/**
+ * Pattern matching underneath (`defense.match`): share the receivers out among the underneath zone defenders. Each
+ * pair costs the receiver's distance to the defender's landmark (depth behind it counting `behindWeight`; past
+ * `zone.radiusYds` only as a carry, `handoffYds` dearer, up to `carryYds` more); pairs are taken cheapest first, one
+ * receiver per defender. A receiver past the carry depth belongs to the deep zones. Returns defender id → receiver id
+ * (`null` = nobody: he plays his landmark).
+ */
+export function matchUnderneath(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, config: ResolvedConfig): Map<string, string | null> {
+  const m = config.defense.match;
+  const z = config.defense.zone;
+  const shift = launchShiftOf(state, seen, config);
+  const under = state.disks
+    .filter((d) => isActiveDefender(d))
+    .flatMap((d) => {
+      const a = assignments[d.id];
+      return a && a.type === 'zone' && !a.deep ? [{ id: d.id, landmark: slid(a.landmark, shift, config) }] : [];
+    });
+  const pairs: { d: string; r: string; cost: number }[] = [];
+  for (const u of under) {
+    for (const r of seen.offense) {
+      // Matched where he's going (`leadS` ahead on his line), so a crosser goes to the defender in front of him.
+      const at = { x: r.pos.x + r.vel.x * m.leadS, y: r.pos.y + r.vel.y * m.leadS };
+      const dy = at.y - u.landmark.y;
+      if (dy > z.carryYds || at.y < state.losY - m.backfieldYds) continue;
+      const d = length({ x: at.x - u.landmark.x, y: dy > 0 ? dy * m.behindWeight : dy });
+      // A drag well under him is left to run (someone rallies on it); the route coming in behind him is walled first.
+      const under = dy < -m.shallowYds ? m.shallowPenaltyYds : 0;
+      if (d <= z.radiusYds) pairs.push({ d: u.id, r: r.id, cost: d + under });
+      else if (d <= z.radiusYds + m.carryYds) pairs.push({ d: u.id, r: r.id, cost: d + m.handoffYds + under });
+    }
+  }
+  pairs.sort((a, b) => a.cost - b.cost || compareIds(a.d, b.d) || compareIds(a.r, b.r));
+  const out = new Map<string, string | null>(under.map((u) => [u.id, null]));
+  const taken = new Set<string>();
+  for (const p of pairs) {
+    if (out.get(p.d) !== null || taken.has(p.r)) continue;
+    out.set(p.d, p.r);
+    taken.add(p.r);
+  }
+  return out;
+}
+
 /**
  * After a catch everyone chases the carrier on an intercept angle: aim where
  * he'll be by the time they could get there (refined a few times), scaled by `pursuitLead`.
@@ -160,7 +215,16 @@ function track(d: Stone, spot: Vec, vel: Vec, speed: number, config: ResolvedCon
 /** Inside leverage: this many yards toward the ball from the receiver. */
 const inside = (x: number, yds: number, state: PlayState): number => x + (x < state.spotX ? yds : x > state.spotX ? -yds : 0);
 
-function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
+/**
+ * `match`: pattern matching underneath (`defense.match`): the receiver this underneath defender has been given
+ * (`null` = nobody), and how far the landmarks have slid with the launch point. Absent = the old rule.
+ */
+interface UnderneathMatch {
+  receiverId: string | null;
+  shift: number;
+}
+
+function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary plays pass until it reads run (`run.secondaryReadMs`).
   const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && !config.run.front.includes(d.role as never);
@@ -183,13 +247,29 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     return track(d, { x: inside(p.x, m.leverageYds, state), y }, r.vel, speed, config);
   }
   const z = config.defense.zone;
+  if (!a.deep && match) {
+    // Pattern matching: the receiver he's been given, walled from inside at no shallower than his floor and carried no deeper than the cap.
+    const landmark = slid(a.landmark, match.shift, config);
+    const mine = match.receiverId === null ? undefined : seen.offense.find((o) => o.id === match.receiverId);
+    if (!mine) return { type: 'seek', point: landmark, speed, arrive: true };
+    const p = reckon(mine, seen, state, config);
+    const cap = landmark.y + z.carryYds;
+    const floor = landmark.y - config.defense.match.floorYds;
+    const want = p.y + z.underneathCushionYds + Math.max(0, mine.vel.y) * config.defense.match.sinkS;
+    const y = clamp(want, floor, cap);
+    return track(d, { x: inside(p.x, z.leverageYds, state), y }, { x: mine.vel.x, y: y === want ? mine.vel.y : 0 }, speed, config);
+  }
   const radius = a.deep ? z.deepRadiusYds : z.radiusYds;
   let pick: Seen | null = null;
+  const M = config.defense.match;
+  // Deep, with pattern matching: the man running vertical is the threat, not one breaking off under him (`match.deepVerticalS`).
+  const vertical = a.deep && M.enabled ? M.deepVerticalS : 0;
+  const cost = (r: Seen): number => distance(r.pos, a.landmark) - vertical * Math.max(0, r.vel.y);
   for (const r of seen.offense) {
     if (distance(r.pos, a.landmark) > radius) continue;
     // The man nearest the landmark (deep: only one heading past the underneath zones, by his reckoned spot and speed, counts as a threat).
     if (a.deep && reckon(r, seen, state, config).y + Math.max(0, r.vel.y) * z.deepBailS < state.losY + z.underneathDepthYds) continue;
-    const better = !pick || distance(r.pos, a.landmark) < distance(pick.pos, a.landmark);
+    const better = !pick || cost(r) < cost(pick);
     if (better) pick = r;
   }
   if (!pick) return { type: 'seek', point: a.landmark, speed, arrive: true };
@@ -265,6 +345,9 @@ export const coverageDefense: DefensePolicy = {
     const rotating = live && state.defense.look !== null && state.timeMs - (state.snapTimeMs ?? 0) < disguise.rotationMs;
     const tell = !live && state.defense.look !== null && disguise.tell > 0 ? tellOf(state, view, assignments, config) : null;
     const commands: Record<string, SteerCommand> = {};
+    // Pattern matching underneath: the receivers shared out once for the whole unit (as the slowest common read sees them).
+    const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
+    const shift = matched ? launchShiftOf(state, view, config) : 0;
     for (const d of state.disks) {
       if (d.side !== 'defense') continue;
       const a = assignments[d.id];
@@ -275,7 +358,10 @@ export const coverageDefense: DefensePolicy = {
       } else if (live && bitten(d, state, config)) {
         commands[d.id] = { type: 'seek', point: biteSpot(state, config), speed, arrive: true };
       } else if (live) {
-        commands[d.id] = liveCommand(d, a, viewOf(d), state, speed, config);
+        const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
+        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m);
+        // In coverage (until someone has caught it) a reversal is a plant and drive (`sim.plant`).
+        commands[d.id] = cmd.type === 'seek' && !state.yac && config.defense.plant ? { ...cmd, plant: true } : cmd;
       } else {
         const shownX = alignX(d, a, view, config);
         const x = tell?.id === d.id ? shownX + (tell.x - shownX) * disguise.tell : shownX;

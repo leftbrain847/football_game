@@ -103,6 +103,81 @@ export interface DisguiseRules {
   tell: number;
 }
 
+/**
+ * Pattern matching underneath (every zone coverage's underneath defenders). Real underneath zones don't each guard a
+ * patch of grass: they share out the receivers who come into their areas, wall them at their own depth, carry a
+ * crosser until a teammate can take him and hand him off, slide with the passer's launch point, and break on the throw.
+ */
+export interface ZoneMatchRules {
+  /** Off = each underneath defender plays the man nearest his landmark on his own (the old rule). */
+  enabled: boolean;
+  /**
+   * Before the throw an underneath defender plays no shallower than this many yards short of his landmark: he walls a
+   * shallow route at his depth and rallies when the ball is thrown, instead of running downhill at it and opening the
+   * void behind him.
+   */
+  floorYds: number;
+  /**
+   * Sinking: he walls a receiver this many seconds of the receiver's upfield speed deeper than the man is, so he's
+   * already gaining depth when a vertical stem reaches him (a defender standing still gets run past and has to turn).
+   */
+  sinkS: number;
+  /**
+   * Sharing out: each receiver within `zone.radiusYds` of a landmark costs his distance to it, and the pairs are taken
+   * cheapest first, one receiver per defender. A receiver deeper than the landmark counts this share of his depth past
+   * it: a route behind the defender is the bigger threat (the dig behind two drags).
+   */
+  behindWeight: number;
+  /** Receivers are measured where they'll be this many seconds ahead on their line: a crosser belongs to the defender he's running at, not the one he's leaving. */
+  leadS: number;
+  /**
+   * Hook and curl defenders wall the route coming in behind them before a drag running under them: a receiver more
+   * than `shallowYds` shallower than the landmark costs `shallowPenaltyYds` more, so the dig takes the defender and the
+   * drag is handed on (or rallied on when it's caught).
+   */
+  shallowYds: number;
+  shallowPenaltyYds: number;
+  /**
+   * Carry and hand off: a defender may keep a receiver up to this many yards past `zone.radiusYds` from his landmark,
+   * at `handoffYds` of extra cost, so a free teammate who's nearer takes him (the hand-off) and nobody lets a crosser
+   * go before someone has him (the carry).
+   */
+  carryYds: number;
+  handoffYds: number;
+  /** Launch point: underneath landmarks slide this share of the passer's move across the field since the snap (a boot drags the zones with him). */
+  launchShift: number;
+  /** The slide stops at this many yards. */
+  maxLaunchShiftYds: number;
+  /**
+   * Deep zones: among the receivers in his area, a deep defender takes the one nearest his landmark less this many
+   * seconds of the man's upfield speed: the man still running vertical (a seam) is the threat, not one breaking off
+   * flat under him (a dig the underneath zones have). 0 = nearest only.
+   */
+  deepVerticalS: number;
+  /**
+   * A receiver (by where he's headed, `leadS` on) more than this many yards behind the line isn't in the pattern yet
+   * (a back at the mesh): nobody matches him. Without it, the hook defenders shaded to the back on every run.
+   */
+  backfieldYds: number;
+}
+
+/**
+ * Contain against a passer on the move (boots, rollouts). The edge rushers keep outside leverage: when the passer
+ * leaves the pocket toward one, his block gives way (a tackle can't stay square to a man running with the QB) and he
+ * forces the passer, while the far edge chases from behind. Free rushers take an angle on a moving passer.
+ */
+export interface ContainRules {
+  enabled: boolean;
+  /** The passer is out of the pocket once he's this far across from the ball's spot, in yards. */
+  pocketYds: number;
+  /** An engaged edge rusher (the widest on his side) on the side the passer has left the pocket to adds this chance per second to shed his block. */
+  edgeShedPerS: number;
+  /** The edge rusher on the far side (the passer has gone away from him) adds this chance per second: the chase. */
+  chaseShedPerS: number;
+  /** Free rushers aim where a moving passer will be (the pursuit angle, `pursuitLead`) instead of where he is. */
+  leadPasser: boolean;
+}
+
 export interface DefensePolicyConfig {
   /** Registered DefensePolicy name. */
   policy: string;
@@ -135,12 +210,20 @@ export interface DefensePolicyConfig {
    * would stand its deep zones on the end line and leave the goal line empty.)
    */
   compress: { roomYds: number; minScale: number };
+  /** Pattern matching underneath (see `ZoneMatchRules`). */
+  match: ZoneMatchRules;
+  /** Contain against a passer on the move (see `ContainRules`). */
+  contain: ContainRules;
+  /** Defenders in coverage plant and drive on a reversal (`sim.plant`) until the ball is caught. Off = they curve round at their turn rate (the old rule). */
+  plant: boolean;
 }
 
 export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   policy: 'coverage',
   coverage: 'zone',
-  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 13, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 0.6, underneathCushionYds: 0, carryYds: 6, leverageYds: 1 },
+  // deepSidelineMarginYds 16 (was 13): deep halves 13 yards in from the sideline left a 20-yard seam between the
+  // safeties that the dig-and-seam concepts lived in (test/realism/plays.ts).
+  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 16, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 0.6, underneathCushionYds: 0, carryYds: 6, leverageYds: 1 },
   reactionDelayMs: 400,
   speedMultiplier: 1,
   anticipationWeight: 0,
@@ -165,4 +248,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   disguise: { rate: 0, rotationSpeed: 1, rotationMs: 1000, tell: 0.4 },
   rush: { roles: ['DL'], blitzers: 0 },
   compress: { roomYds: 30, minScale: 0.4 },
+  match: { enabled: true, floorYds: 0, sinkS: 0.5, behindWeight: 0.5, leadS: 0.6, shallowYds: 3, shallowPenaltyYds: 4, carryYds: 6, handoffYds: 3, launchShift: 0.5, maxLaunchShiftYds: 5, deepVerticalS: 1, backfieldYds: 1 },
+  plant: true,
+  contain: { enabled: true, pocketYds: 4, edgeShedPerS: 1.5, chaseShedPerS: 0.5, leadPasser: true },
 };

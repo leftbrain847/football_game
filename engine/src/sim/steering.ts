@@ -3,10 +3,16 @@ import type { SimConfig } from '../config/sim';
 import { angleDelta, angleOf, approach, clamp, distance, fromAngle, length, type Vec } from '../math/vec';
 import * as det from '../math/det';
 
+const HALF_PI = 1.5707963267948966;
+
 /** What a disk is trying to do this tick. */
 export type SteerCommand =
-  /** Head for `point` at `speed` yd/s; with `arrive`, slow down to stop on it. */
-  | { type: 'seek'; point: Vec; speed: number; arrive: boolean }
+  /**
+   * Head for `point` at `speed` yd/s; with `arrive`, slow down to stop on it. With `plant`, a reversal (more than 90°
+   * off his heading) is a plant and drive, as a defender in coverage does it: he brakes along his line
+   * (`sim.plant.brakeFactor`) instead of curving round at his turn rate, and turns at once when slow enough.
+   */
+  | { type: 'seek'; point: Vec; speed: number; arrive: boolean; plant?: boolean }
   /** Keep the current velocity. */
   | { type: 'coast' }
   /** Brake to a standstill. */
@@ -47,6 +53,16 @@ export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, 
   }
   const speed = length(k.vel);
   const want = desire(k, cmd, params, sim);
+  if (cmd.type === 'seek' && cmd.plant && speed >= sim.restSpeedEpsilon && Math.abs(angleDelta(angleOf(k.vel), want.heading)) > HALF_PI) {
+    // Plant and drive: brake along his line; once he's down to the free-turn speed he turns at once and drives.
+    const braked = Math.max(0, speed - params.accel * sim.plant.brakeFactor * dt);
+    if (braked > params.maxSpeed * sim.plant.freeTurnFraction) {
+      const vel = braked === 0 ? { x: 0, y: 0 } : fromAngle(angleOf(k.vel), braked);
+      return { vel, pos: { x: k.pos.x + vel.x * dt, y: k.pos.y + vel.y * dt } };
+    }
+    const vel = braked === 0 ? { x: 0, y: 0 } : fromAngle(want.heading, braked);
+    return { vel, pos: { x: k.pos.x + vel.x * dt, y: k.pos.y + vel.y * dt } };
+  }
   const nextSpeed = clamp(approach(speed, want.speed, params.accel * dt), 0, params.maxSpeed);
   const heading =
     speed < sim.restSpeedEpsilon

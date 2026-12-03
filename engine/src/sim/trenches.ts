@@ -198,6 +198,26 @@ export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   return state.disks.some((d) => line.rushers.includes(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
 }
 
+/**
+ * Contain (`defense.contain`): the extra chance per second this engaged rusher sheds his block because the passer has
+ * left the pocket. The edge rusher (the widest on his side) on the side the passer has gone to keeps outside leverage
+ * and gets off his block to force him (`edgeShedPerS`); the edge on the far side chases (`chaseShedPerS`). Interior
+ * rushers and a passer still in the pocket: 0.
+ */
+export function containShedPerS(state: Pick<PlayState, 'disks' | 'spotX'>, rusherId: string, rushers: readonly string[], passer: Stone, config: ResolvedConfig): number {
+  const c = config.defense.contain;
+  if (!c.enabled) return 0;
+  const off = passer.pos.x - state.spotX;
+  if (Math.abs(off) <= c.pocketYds) return 0;
+  const r = state.disks.find((d) => d.id === rusherId);
+  if (!r) return 0;
+  const side = r.home.x < state.spotX ? -1 : 1;
+  // The edge: nobody rushing from further out on his side.
+  const wider = state.disks.some((d) => d.id !== r.id && rushers.includes(d.id) && (d.home.x < state.spotX ? -1 : 1) === side && Math.abs(d.home.x - state.spotX) > Math.abs(r.home.x - state.spotX));
+  if (wider) return 0;
+  return (off < 0 ? -1 : 1) === side ? c.edgeShedPerS : c.chaseShedPerS;
+}
+
 /** Power of one player in a block, −1…1-ish (pass: rush / pass block; run: block shedding / run block). */
 function power(p: Stone, rushing: boolean, mode: LineState['mode'], config: ResolvedConfig): number {
   const r = config.ratings;
@@ -250,7 +270,9 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     }
     if (line.mode === 'run' && r.role === 'LB' && elapsed < config.run.lbReadMs) continue;
     const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
-    const point = ball.role === 'QB' ? ball.pos : pursuitPoint(r.pos, ball.pos, ball.vel, speed, config);
+    // A passer on the move gets an angle taken on him too (`defense.contain.leadPasser`).
+    const lead = ball.role !== 'QB' || (config.defense.contain.enabled && config.defense.contain.leadPasser);
+    const point = lead ? pursuitPoint(r.pos, ball.pos, ball.vel, speed, config) : ball.pos;
     out[id] = { type: 'seek', point, speed, arrive: false };
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;
@@ -398,7 +420,9 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
     const shed = run ? config.run.shed : L.shed;
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double;
+    // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
+    const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double;
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {

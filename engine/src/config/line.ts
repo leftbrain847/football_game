@@ -80,6 +80,8 @@ export const DEFAULT_LINE: LineConfig = {
   maxBlockersPerRusher: 2,
   doubleTeamWeight: 0.6,
   push: { baseYdsPerS: 0.35, perPowerYdsPerS: 0.8, collapseYdsPerS2: 0.25, maxYdsPerS: 3, minYdsPerS: -1, stopShortYds: 0.2 },
-  shed: { basePerS: 0.01, growthPerS2: 0.02, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600, burstYdsPerS: 5 },
+  // growthPerS2 0.03 (was 0.02): with the quicker ball (qb.ballSpeed 22) the QB got it out before the rush got home
+  // (1.9 sacks a game in the realism batch, test/realism); 0.03 puts it back at about 2.2.
+  shed: { basePerS: 0.01, growthPerS2: 0.03, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600, burstYdsPerS: 5 },
   sack: { marginYds: 0.2, chancePerTick: 0.6, perTackling: 0.3, perElusiveness: 0.3, missStunMs: 400, engagedReachYds: 1.6, engagedFactor: 0.1 },
 };

@@ -167,7 +167,8 @@ export const DEFAULT_QB: QbPolicyConfig = {
   riskAversion: 0.3,
   yacPerOpenYd: 1,
   doubtPerFlightS: 0.15,
-  window: { padYds: 1, padYdsPerS: 1 },
+  // padYds 1.25 (was 1) with ballSpeed 22: see ballSpeed.
+  window: { padYds: 1.25, padYdsPerS: 1 },
   // shotMinCatch 0.45: at 0.35 the QB took deep shots that came down about 1 in 3 with 1 in 10 picked (the boot's post).
   reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.2, shotValue: 0.5, shotMinCatch: 0.45, lateMaxAirYds: 10 } },
   turnoverPenalty: 4,
@@ -175,7 +176,12 @@ export const DEFAULT_QB: QbPolicyConfig = {
   throwMargin: 0.05,
   patience: 0.6,
   valueModel: 'series',
-  ballSpeed: 20,
+  // 22 (was 20), with window.padYds 1.25 (was 1) and line.shed.growthPerS2 0.03: once zones matched crossers and
+  // defenders could plant and drive, a 20 yd/s ball let them close on every window (realism batch: 5.4 YPA, 56%
+  // completion). A quicker ball with a QB a little pickier about his windows puts it back (200 games: 22.0 points,
+  // 64.6%, 7.0 YPA, 2.2 sacks; test/realism). A pickier QB (pad 1.75) also flattened what receiver ratings are worth
+  // (engine/test/boxScore 'ratings still matter').
+  ballSpeed: 22,
   epa: DEFAULT_EPA_TABLE,
   // On the move: about 1.3x the miss at a 5 yd/s rollout, 1.6x thrown back across his body (without it the boot was
   // the book's best play by far: realism harness, test/realism).
