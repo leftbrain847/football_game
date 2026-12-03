@@ -29,6 +29,19 @@ function compute(config: ResolvedConfig, stone: Who): DiskParams {
 
 /** Role defaults, then the per-instance override, then the player's ratings. Shared and frozen: never mutate the result. */
 export function diskParams(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
+  const ratings = stone.ratings;
+  // The last answer for this ratings object (a player's ratings object is his for the play): one lookup, no key building.
+  const last = ratings ? lastFor.get(ratings) : undefined;
+  if (last && last.config === config && last.id === stone.id && last.role === stone.role && last.side === stone.side) return last.params;
+  const params = lookup(config, stone);
+  if (ratings) lastFor.set(ratings, { config, id: stone.id, role: stone.role, side: stone.side, params });
+  return params;
+}
+
+/** Per ratings object: the config, player and params of its latest lookup. */
+const lastFor = new WeakMap<object, { config: ResolvedConfig; id: string; role: string; side: Stone['side'] | undefined; params: Readonly<DiskParams> }>();
+
+function lookup(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
   if (stone.ratings && hasRatings(stone)) {
     let byRatings = ratedMemo.get(config);
     if (!byRatings) ratedMemo.set(config, (byRatings = new WeakMap()));

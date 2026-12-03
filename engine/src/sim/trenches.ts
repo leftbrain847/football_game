@@ -250,7 +250,8 @@ export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   const line = state.line;
   if (!qb || !line || line.mode !== 'pass' || state.yac) return false;
   const p = config.qb.pressure;
-  return state.disks.some((d) => line.rushers.includes(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
+  const rushing = rusherSet(line);
+  return state.disks.some((d) => rushing.has(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
 }
 
 /** Power of one player in a block, −1…1-ish (pass: rush / pass block; run: block shedding / run block). */
@@ -295,7 +296,9 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   const out: Record<string, SteerCommand> = {};
   const ball = ballHolder(state);
   if (!line || !ball || !lineActive(state)) return out;
-  const byId = new Map(state.disks.map((d) => [d.id, d]));
+  const disks = state.disks;
+  // A handful of lookups in 22 players: a scan beats building a map every tick.
+  const byId = { get: (id: string): Stone | undefined => disks.find((d) => d.id === id) };
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   for (const id of line.rushers) {
     const r = byId.get(id);
@@ -312,6 +315,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     out[id] = { type: 'seek', point, speed, arrive: false };
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;
+  const rushers = rushersOnField(state.disks, line);
   for (const [id, assigned] of Object.entries(line.assignments)) {
     const b = byId.get(id);
     if (!b) continue;
@@ -319,7 +323,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    const target = blockTarget(b, assigned, state, config);
+    const target = blockTarget(b, assigned, line, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -332,13 +336,20 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   return out;
 }
 
+/** The rushers, in the order they stand in `disks`. */
+const rushersOnField = (disks: readonly Stone[], line: LineState): Stone[] => { const set = rusherSet(line); return disks.filter((d) => set.has(d.id)); };
+
+/** `line.rushers` as a set (the list is carried unchanged from tick to tick, so each is built once). */
+const rusherSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+function rusherSet(line: LineState): ReadonlySet<string> {
+  let s = rusherSets.get(line.rushers);
+  if (!s) rusherSets.set(line.rushers, (s = new Set(line.rushers)));
+  return s;
+}
+
 /** Who a blocker goes for: his man if he's blockable, else the nearest free defender, else the nearest block he can double. */
-function blockTarget(b: Stone, assigned: string | null, state: PlayState, config: ResolvedConfig): Stone | null {
-  const line = state.line;
-  if (!line) return null;
-  const now = state.timeMs;
+function blockTarget(b: Stone, assigned: string | null, line: LineState, now: number, rushers: readonly Stone[], config: ResolvedConfig): Stone | null {
   const blockable = (r: Stone) => !engagementOf(line, r.id) && (line.freeUntil[r.id] ?? -Infinity) <= now;
-  const rushers = state.disks.filter((d) => line.rushers.includes(d.id));
   const mine = rushers.find((r) => r.id === assigned);
   if (mine && blockable(mine)) return mine;
   let best: Stone | null = null;
@@ -369,26 +380,24 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   const dt = config.sim.tickMs / 1000;
   const playS = (now - (state.snapTimeMs ?? now)) / 1000;
   const disks = [...state.disks];
-  const index = new Map(disks.map((d, i) => [d.id, i]));
-  const get = (id: string): Stone | undefined => {
-    const i = index.get(id);
-    return i === undefined ? undefined : disks[i];
-  };
+  // Ids are unique: a scan of 22 players is cheaper than building a map every tick.
+  const get = (id: string): Stone | undefined => disks.find((d) => d.id === id);
   const put = (d: Stone) => {
-    const i = index.get(d.id);
-    if (i !== undefined) disks[i] = d;
+    const i = disks.findIndex((x) => x.id === d.id);
+    if (i >= 0) disks[i] = d;
   };
   const events = [...state.events];
   let engagements = line.engagements.map((e) => ({ ...e, blockerIds: [...e.blockerIds] }));
   const freeUntil = { ...line.freeUntil };
   const engaged = (id: string) => engagements.some((e) => e.rusherId === id || e.blockerIds.includes(id));
 
-  // New blocks: each free blocker takes on his target once they meet.
+  // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
+  const rushers = rushersOnField(disks, line);
   let rngT = state.rng;
   for (const [bid, assigned] of Object.entries(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    const target = blockTarget(b, assigned, { ...state, disks, line: { ...line, engagements, freeUntil } }, config);
+    const target = blockTarget(b, assigned, { ...line, engagements, freeUntil }, now, rushers, config);
     if (!target) continue;
     const reach = diskParams(config, b).radiusYds + diskParams(config, target).radiusYds + (run ? config.run.engageMarginYds : L.engageMarginYds);
     if (distance(b.pos, target.pos) > reach) continue;

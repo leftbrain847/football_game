@@ -4,11 +4,13 @@ import { fieldLength } from './field';
 import type { Kinematics } from './steering';
 import type { Stone, Phase } from './state';
 
-/** Reflect off all four field edges, keeping `restitution` of the normal velocity. */
+/** Reflect off all four field edges, keeping `restitution` of the normal velocity. Returns `k` itself when no edge is hit. */
 export function reflectFieldEdges(k: Kinematics, radius: number, config: ResolvedConfig): Kinematics {
-  const e = config.sim.boundaryRestitution;
   const maxX = config.sport.field.widthYds - radius;
   const maxY = fieldLength(config.sport) - radius;
+  // Inside the field (nearly always): nothing to copy.
+  if (k.pos.x >= radius && k.pos.x <= maxX && k.pos.y >= radius && k.pos.y <= maxY) return k;
+  const e = config.sim.boundaryRestitution;
   const pos = { ...k.pos };
   const vel = { ...k.vel };
   if (pos.x < radius) {
@@ -44,11 +46,16 @@ export function applyLos(
   losY: number,
   config: ResolvedConfig,
 ): LosResult {
-  const pos = { ...k.pos };
-  const vel = { ...k.vel };
   const rules = config.sport.los;
   const gap = config.sim.losGapYds;
   let crossedLos = disk.crossedLos;
+  // Live and nothing to hold back (nearly always): no copies.
+  if (phase !== 'presnap' && !(disk.side === 'offense' && rules.oneWayAfterSnap && crossedLos && k.pos.y < losY)) {
+    if (disk.side === 'offense' && rules.oneWayAfterSnap && k.pos.y > losY) crossedLos = true;
+    return { pos: k.pos, vel: k.vel, crossedLos };
+  }
+  const pos = { ...k.pos };
+  const vel = { ...k.vel };
 
   if (phase === 'presnap') {
     if (disk.side === 'offense' && rules.offenseConfinedPresnap && pos.y > losY - radius - gap) {

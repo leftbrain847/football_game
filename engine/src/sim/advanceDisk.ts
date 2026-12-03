@@ -1,4 +1,5 @@
 import { angleOf, length } from '../math/vec';
+import type { DiskParams } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
 import { applyLos, reflectFieldEdges } from './boundaries';
 import { diskParams } from './diskParams';
@@ -27,7 +28,11 @@ export function advanceDisk(
   const base = diskParams(config, disk);
   // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
   const turn = turnScale * (disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1);
-  const params = speedScale === 1 && turn === 1 ? base : { ...base, maxSpeed: base.maxSpeed * speedScale, turnRate: base.turnRate * turn };
+  // Field by field (one fixed shape, no spread of a frozen object on the hot path).
+  const params: DiskParams = speedScale === 1 && turn === 1 ? base : {
+    radiusYds: base.radiusYds, maxSpeed: base.maxSpeed * speedScale, accel: base.accel, turnRate: base.turnRate * turn,
+    catchRadiusYds: base.catchRadiusYds, contestAttribute: base.contestAttribute,
+  };
   let path = disk.path;
   let cmd = command ?? STOP;
   if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim));
@@ -49,15 +54,56 @@ export interface Trajectory {
 }
 
 export function trajectory(disk: Stone, config: ResolvedConfig, losY: number, timeMs: number): Trajectory {
-  const steps: Stone[] = [disk];
+  // A future already worked out (by an earlier look this play) that passes through this exact disk at this time is
+  // this disk's future: advanceDisk is a pure function of the disk, the config, the LOS and the time.
+  let byId = futures.get(config);
+  if (!byId) futures.set(config, (byId = new Map()));
+  const known = byId.get(disk.id);
+  if (known && known.losY === losY) {
+    const k = (timeMs - known.timeMs) / config.sim.tickMs;
+    const at = known.steps[k];
+    if (Number.isInteger(k) && at && sameStone(at, disk)) return view(known, k, config);
+  }
+  const fresh: Future = { steps: [disk], timeMs, losY, disk };
+  byId.set(disk.id, fresh);
+  return view(fresh, 0, config);
+}
+
+/** One disk's future from `timeMs`, tick by tick, computed as far as anyone has asked. */
+interface Future { steps: Stone[]; timeMs: number; losY: number; disk: Stone }
+/** The latest future per config and disk id (a resolved config lives for a snap). */
+const futures = new WeakMap<ResolvedConfig, Map<string, Future>>();
+
+function view(f: Future, offset: number, config: ResolvedConfig): Trajectory {
+  const { steps } = f;
   return {
     at(ticks) {
-      let d = steps[steps.length - 1] ?? disk;
-      while (steps.length <= ticks) {
-        d = advanceDisk(d, config, 'live', losY, timeMs + (steps.length - 1) * config.sim.tickMs);
+      const want = offset + ticks;
+      let d = steps[steps.length - 1] ?? f.disk;
+      while (steps.length <= want) {
+        d = advanceDisk(d, config, 'live', f.losY, f.timeMs + (steps.length - 1) * config.sim.tickMs);
         steps.push(d);
       }
-      return steps[ticks] ?? d;
+      return steps[want] ?? d;
     },
   };
+}
+
+/** Equal for advanceDisk: every field the same value (Object.is, so −0 ≠ 0), nested plain objects compared one level down. */
+function sameStone(a: Stone, b: Stone): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  const A = a as unknown as Record<string, unknown>, B = b as unknown as Record<string, unknown>;
+  for (const k of ka) if (!(k in B) || !sameValue(A[k], B[k], 1)) return false;
+  return true;
+}
+
+function sameValue(x: unknown, y: unknown, depth: number): boolean {
+  if (Object.is(x, y)) return true;
+  if (depth <= 0 || typeof x !== 'object' || typeof y !== 'object' || x === null || y === null || Array.isArray(x) || Array.isArray(y)) return false;
+  const X = x as Record<string, unknown>, Y = y as Record<string, unknown>, kx = Object.keys(X);
+  if (kx.length !== Object.keys(Y).length) return false;
+  for (const k of kx) if (!(k in Y) || !sameValue(X[k], Y[k], depth - 1)) return false;
+  return true;
 }

@@ -7,7 +7,8 @@ export function snapshot(state: PlayState): Observation {
     timeMs: state.timeMs,
     offense: state.disks
       .filter((d) => d.side === 'offense')
-      .map((d) => ({ id: d.id, pos: { ...d.pos }, vel: { ...d.vel } })),
+      // Positions are never mutated (every tick builds new ones), so the snapshot can share them.
+      .map((d) => ({ id: d.id, pos: d.pos, vel: d.vel })),
     ball: state.ball,
   };
 }

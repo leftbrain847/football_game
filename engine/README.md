@@ -33,7 +33,7 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Unbalanced lines** (`formation.unbalanced`): the back-side tackle lines up outside the play-side one; the centre stays over the ball, tight ends go outside the long side, the defensive line follows the actual line, and run fits come from the real gaps.
 - **Fullbacks** (`formation.backSpots`, `run.leadBacks`): place the backs anywhere (the I formation: QB under centre with `qbDepthYds: 1`, backs at 7 and 4.5 yards). A back who isn't the carrier leads through the hole and takes a box defender left over.
 - **Direct snaps** (`RunPlayDef.directSnap`, `formation.qbSpot`): the ball goes straight to the carrier at the snap (no mesh); split the QB out with `qbSpot`. `EXTRA_RUN_PLAYS` holds `directPower` and `iso`, outside the default book.
-- **Speed**: `npm run tune` prints ms a game (`tune/speed.tune.ts`); `test/speedBudget.test.ts` holds a loose bound. Measured 2026-12-03 on this container: 505 ms a full-length game (148 plays), down from 563.
+- **Speed**: `npm run tune` prints ms a game (`tune/speed.tune.ts`); `test/speedBudget.test.ts` holds a loose bound. Measured 2026-12-03 on this container: 505 ms a full-length game (148 plays), down from 563. A league game (`playGame`, franchise players on the field) went from 626–689 ms to 474–513 ms (median of 10 games, best of 3 runs each, results bit for bit the same) with: a receiver's future (`trajectory`) reused across the QB's looks when the real receiver is exactly where it said he'd be, `diskParams` answering from one lookup per ratings object, no copies of positions that didn't change (field edges, the LOS, observations) and no per-tick maps in the trenches and coverage.
 
 ## Carrier moves
 

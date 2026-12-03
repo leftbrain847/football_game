@@ -65,9 +65,8 @@ function eligibleOf(state: PlayState, seen: Observation): Observation {
   // Observations are kept unchanged from tick to tick and roles never change in a play: filter each one once.
   const hit = eligibleMemo.get(seen);
   if (hit) return hit;
-  const roles = new Map(state.disks.map((d) => [d.id, d.role]));
   const out = { ...seen, offense: seen.offense.filter((o) => {
-    const role = roles.get(o.id);
+    const role = state.disks.find((d) => d.id === o.id)?.role;
     return role !== undefined && isReceiverRole(role);
   }) };
   eligibleMemo.set(seen, out);
