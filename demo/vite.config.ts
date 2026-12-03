@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import config from '../app.config.json';
 import { ENGINE_3D, THREE_URL_FREE } from '../vite.config';
+import { thirdPartyNotices } from '../licences/notices.mjs';
 
 // The sprint demo: the whole app in one page that runs with no server (a Claude artifact, or the public sprint
 // site). One JS chunk and one stylesheet, which demo/inline.mjs folds into a single file. Solo apps build their
@@ -9,7 +10,7 @@ export default defineConfig({
   root: 'demo',
   base: './',
   mode: 'demo',
-  plugins: [THREE_URL_FREE],
+  plugins: [THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
   resolve: { alias: [ENGINE_3D] },
   define: config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {},
   build: {

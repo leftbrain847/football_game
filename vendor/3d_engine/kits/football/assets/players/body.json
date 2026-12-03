@@ -1,0 +1,193 @@
+{
+ "clips": {},
+ "bones": [
+  "Hips",
+  "LHipJoint",
+  "LeftUpLeg",
+  "LeftLeg",
+  "LeftFoot",
+  "LeftToeBase",
+  "LowerBack",
+  "Spine",
+  "Spine1",
+  "LeftShoulder",
+  "LeftArm",
+  "LeftForeArm",
+  "LeftHand",
+  "LThumb",
+  "LeftFingerBase",
+  "LeftHandFinger1",
+  "Neck",
+  "Neck1",
+  "Head",
+  "RightShoulder",
+  "RightArm",
+  "RightForeArm",
+  "RightHand",
+  "RThumb",
+  "RightFingerBase",
+  "RightHandFinger1",
+  "RHipJoint",
+  "RightUpLeg",
+  "RightLeg",
+  "RightFoot",
+  "RightToeBase"
+ ],
+ "joints": {
+  "Hips": [
+   0.0,
+   1.00566,
+   0.00354
+  ],
+  "LHipJoint": [
+   0.0,
+   1.00566,
+   0.00354
+  ],
+  "LeftUpLeg": [
+   0.11413,
+   0.99998,
+   -0.00747
+  ],
+  "LeftLeg": [
+   0.15893,
+   0.53491,
+   0.02847
+  ],
+  "LeftFoot": [
+   0.20808,
+   0.0771,
+   0.01234
+  ],
+  "LeftToeBase": [
+   0.22367,
+   0.02805,
+   0.16356
+  ],
+  "LowerBack": [
+   0.0,
+   1.0971,
+   -0.02979
+  ],
+  "Spine": [
+   -0.0,
+   1.23878,
+   -0.02869
+  ],
+  "Spine1": [
+   -0.0,
+   1.38442,
+   -0.05166
+  ],
+  "LeftShoulder": [
+   0.02402,
+   1.52311,
+   0.0255
+  ],
+  "LeftArm": [
+   0.19312,
+   1.48031,
+   0.01877
+  ],
+  "LeftForeArm": [
+   0.2878,
+   1.22017,
+   0.01905
+  ],
+  "LeftHand": [
+   0.37165,
+   1.04053,
+   0.22392
+  ],
+  "LThumb": [
+   0.36995,
+   1.03324,
+   0.27577
+  ],
+  "LeftFingerBase": [
+   0.37673,
+   1.01964,
+   0.25544
+  ],
+  "LeftHandFinger1": [
+   0.38552,
+   0.98835,
+   0.33584
+  ],
+  "Neck": [
+   -0.0,
+   1.60133,
+   0.01212
+  ],
+  "Neck1": [
+   0.00307,
+   1.64502,
+   0.02439
+  ],
+  "Head": [
+   0.0,
+   1.7035,
+   0.0482
+  ],
+  "RightShoulder": [
+   -0.02402,
+   1.52311,
+   0.0255
+  ],
+  "RightArm": [
+   -0.19312,
+   1.48031,
+   0.01877
+  ],
+  "RightForeArm": [
+   -0.2878,
+   1.22017,
+   0.01905
+  ],
+  "RightHand": [
+   -0.37165,
+   1.04053,
+   0.22392
+  ],
+  "RThumb": [
+   -0.36995,
+   1.03324,
+   0.27577
+  ],
+  "RightFingerBase": [
+   -0.37673,
+   1.01964,
+   0.25544
+  ],
+  "RightHandFinger1": [
+   -0.38552,
+   0.98835,
+   0.33584
+  ],
+  "RHipJoint": [
+   0.0,
+   1.00566,
+   0.00354
+  ],
+  "RightUpLeg": [
+   -0.11413,
+   0.99998,
+   -0.00747
+  ],
+  "RightLeg": [
+   -0.15893,
+   0.53491,
+   0.02847
+  ],
+  "RightFoot": [
+   -0.20808,
+   0.0771,
+   0.01234
+  ],
+  "RightToeBase": [
+   -0.22367,
+   0.02805,
+   0.16356
+  ]
+ }
+}

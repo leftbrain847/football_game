@@ -1,5 +1,7 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import config from './app.config.json';
+import { thirdPartyNotices } from './licences/notices.mjs';
 
 // Friends build: served at /<id>/ on the shared hostname. Play build: bundled into the app, relative paths.
 const play = process.env.VITE_TARGET === 'play';
@@ -22,8 +24,14 @@ export const THREE_URL_FREE = {
 };
 
 export default defineConfig({
-  plugins: [THREE_URL_FREE],
+  // Licence gate + THIRD_PARTY_NOTICES.txt from what the bundle really contains (licences/notices.mjs).
+  plugins: [THREE_URL_FREE, thirdPartyNotices({ target: play ? 'play' : 'friends' })],
   resolve: { alias: [ENGINE_3D] },
+  // Whole-game sims and league scans take seconds; 5 s timed out on busy runners. Fail on real hangs, not load.
+  test: { testTimeout: 30_000 },
+  // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
+  // imports them with ?inline so the Play build needs no file request.
+  assetsInclude: ['**/*.bin'],
   base: play ? './' : `/${config.id}/`,
   build: {
     outDir: play ? 'dist/play' : 'dist/friends',

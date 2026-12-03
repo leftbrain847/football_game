@@ -1,0 +1,81 @@
+/**
+ * A followed player's page: his face, who he is, how far he has come at a new position, his career in numbers and
+ * his memory (the moments the sim wrote, in words). Pure drawing over src/franchise/career; text goes in as text.
+ */
+import {
+  ageOf, careerOf, careerTotals, fullName, gapsLine, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
+  unpackLine, type FranchiseState, type PlayerId, type StatLine,
+} from '../../franchise';
+import { facePortrait } from '../faces';
+import { el } from '../ui';
+
+/** Page settings. */
+export const CAREER_UI = {
+  /** Most recent games listed in the game log (8). */
+  gameLog: 8,
+};
+
+const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
+
+/** His stats in words, only what he did: "12 car, 131 yds, 1 TD rushing · 3 broken tackles". */
+export function statWords(l: StatLine): string[] {
+  const out: string[] = [];
+  if (n(l, 'pa')) out.push(`${n(l, 'pc')}/${n(l, 'pa')}, ${n(l, 'py')} yds, ${n(l, 'pt')} TD, ${n(l, 'pi')} INT passing`);
+  if (n(l, 'ra')) out.push(`${n(l, 'ra')} car, ${n(l, 'ry')} yds, ${n(l, 'rt')} TD rushing`);
+  if (n(l, 'rc')) out.push(`${n(l, 'rc')} rec, ${n(l, 'cy')} yds, ${n(l, 'ct')} TD receiving`);
+  const d = [n(l, 'tk') && `${n(l, 'tk')} tackles`, n(l, 'sk') && `${n(l, 'sk')} sacks`, n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
+  if (d.length) out.push(d.join(', '));
+  const c = [n(l, 'bt') && `${n(l, 'bt')} broken tackles`, n(l, 'mv') && `${n(l, 'mv')} moves that beat a man`].filter(Boolean);
+  if (c.length) out.push(c.join(', '));
+  return out;
+}
+
+const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 12}"`;
+
+export interface CareerPageOptions {
+  back: () => void;
+  backLabel: string;
+  following: boolean;
+  onFollow: () => void;
+}
+
+/** The page for one player (any player in the league). */
+export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOptions): HTMLElement {
+  const p = state.players[id]!, role = roleOf(state, id), c = playerCareer(state, id), totals = careerTotals(c);
+  const team = role ? state.league.teams.find((t) => t.id === role.teamId) : undefined;
+  const games = careerOf(state).games;
+  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec' }, [el('h3', { text: title }), ...kids]);
+
+  const bio = [
+    `${POSITION_SPECS[p.position].label}${role && role.pos !== p.position ? `, playing ${role.pos}` : ''}`,
+    `${team ? team.city : 'Free agent'} · #${p.jersey}`,
+    `Age ${ageOf(p, state.clock.year)} · ${feet(p.heightIn)}, ${p.weightLb} lb · ${p.origin}`,
+  ];
+  const move = role && role.pos !== p.position ? moveOutlook(p, role.pos, repsOf(state, id)) : null;
+  const snaps = POSITIONS.filter((x) => c.sn[x]).map((x) => `${x} ${c.sn[x]}`).join(' · ');
+  const log = [...c.l].reverse().slice(0, CAREER_UI.gameLog).map((g) => {
+    const e = games[g[0]!], side = g[1] ?? 0;
+    const vs = e ? state.league.teams.find((t) => t.id === (side === 0 ? e.a : e.h)) : undefined;
+    const score = e ? `${e.s[side]}–${e.s[1 - side]}` : '';
+    const words = statWords(unpackLine(g.slice(2)));
+    return el('li', {}, [el('b', { text: `${e?.y ?? ''} vs ${vs?.abbreviation ?? '?'} ${score}` }), el('span', { text: words.length ? words.join(' · ') : 'Played' })]);
+  });
+  const memory = memoryOf(state, id).reverse();
+
+  const follow = el('button', { className: `cr-follow${o.following ? ' on' : ''}`, text: o.following ? 'Following ✓' : 'Follow', onClick: o.onFollow });
+  return el('main', { className: 'menu cr' }, [
+    el('div', { className: 'row' }, [el('button', { text: `‹ ${o.backLabel}`, className: 'ghost', onClick: o.back }), follow]),
+    el('div', { className: 'cr-head' }, [
+      facePortrait(id, 'card'),
+      el('div', { className: 'cr-id' }, [el('h1', { text: fullName(p) }), ...bio.map((t) => el('p', { className: 'muted', text: t }))]),
+    ]),
+    ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
+    section('Career',
+      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from the hub.' }),
+      ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t }))),
+    section('Memory', memory.length
+      ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
+      : el('p', { className: 'muted', text: 'Nothing yet. His story is written by what happens to him.' })),
+    ...(log.length ? [section('Games', el('ul', { className: 'cr-games' }, log))] : []),
+  ]);
+}

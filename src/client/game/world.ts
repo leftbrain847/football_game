@@ -227,8 +227,8 @@ export class FieldPlay {
     return toWorld(p, hYds, this.offense, this.size, this.yardM);
   }
 
-  /** A new play: the players for its two sides (offense = `offense`'s uniform). */
-  setPlay(view: RenderView, offense: Team): void {
+  /** A new play: the players for its two sides (offense = `offense`'s uniform). `numbers`: jersey per player id (franchise rosters); others get a made-up one. */
+  setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}): void {
     this.offense = offense;
     for (const f of this.figures.values()) {
       f.fig.dispose();
@@ -240,7 +240,7 @@ export class FieldPlay {
       const team: Team = p.side === 'offense' ? offense : offense === 0 ? 1 : 0;
       const fig = this.kit.player(this.teams![team], {
         role: p.role,
-        number: jerseyNumber(p.role, i + team * 11),
+        number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
         skin: SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
         bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
       });

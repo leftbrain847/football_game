@@ -7,7 +7,7 @@
  * (passing, running, front, secondary) and is thin in another (`GenConfig.units`, `unitTilt`).
  */
 import { RATING_KEYS, type Ratings } from '../../engine/src';
-import { generateLeague, seeded, type LeagueConfig, type Rand } from '../teams';
+import { generateLeague, seeded, type LeagueConfig, type LeagueSpec, type Rand } from '../teams';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, TRAIT_IDS, type DevCurveId, type FranchiseConfig, type TraitId } from './config';
 import { DEPTH_SLOT_SPECS, emptySlots, type DepthSlot } from './depth';
 import { DEFAULT_GEN, type GenConfig, type Tier } from './genconfig';
@@ -16,6 +16,7 @@ import { careerAges } from './player';
 import { POSITION_SPECS, POSITIONS, RATING_FLOOR, type Position } from './positions';
 import { baselineOf, overallOf } from './ratings';
 import { deriveSeed, playerIdOf } from './seeds';
+import { DEFAULT_OUTLIER_CONFIG, maybeOutlier, type OutlierConfig } from './outliers';
 import { newFranchise } from './state';
 import type { DepthChart, FranchiseState, Player, TeamId } from './types';
 
@@ -39,6 +40,8 @@ export interface PlayerContext {
   tilt?: number;
   /** Teams that could have drafted him. */
   teamIds: readonly TeamId[];
+  /** A draft prospect: his age comes from here (not his tier), he has no experience and hasn't been drafted yet. */
+  rookie?: { age: { mean: number; sd: number } };
 }
 
 /** One player's body, ratings, age, potential and personality (no name or number yet). */
@@ -55,8 +58,9 @@ export function generatePlayerCore(rand: Rand, ctx: PlayerContext, gen: GenConfi
     ratings[k] = Math.round(clamp(v, 0, gen.ratingCap));
   }
   const shift = careerAges({ devCurve: 'standard', position: ctx.position }).declineAge - DEV_CURVES.standard.declineAge;
-  const age = Math.round(clamp(tier.age.mean + gauss(rand) * tier.age.sd, cfg.ages.min + 1, 36 + shift));
-  const experience = clamp(age - cfg.ages.rookie + Math.round(gauss(rand) * 0.5), 0, age - cfg.ages.min);
+  const ageSpec = ctx.rookie?.age ?? tier.age;
+  const age = Math.round(clamp(ageSpec.mean + gauss(rand) * ageSpec.sd, cfg.ages.min + (ctx.rookie ? 0 : 1), 36 + shift));
+  const experience = ctx.rookie ? 0 : clamp(age - cfg.ages.rookie + Math.round(gauss(rand) * 0.5), 0, age - cfg.ages.min);
   const curveIds = Object.keys(gen.devCurves) as DevCurveId[];
   const devCurve = curveIds[weightedIndex(rand, curveIds.map((c) => gen.devCurves[c]))]!;
   const ov = overallOf(ctx.position, ratings);
@@ -75,7 +79,7 @@ export function generatePlayerCore(rand: Rand, ctx: PlayerContext, gen: GenConfi
   const handedness = rand() < gen.leftHanded ? 'L' : 'R';
   const origin = pick(rand, ORIGINS);
   let draft: Player['draft'] = null;
-  if (rand() >= tier.undrafted && ctx.teamIds.length) {
+  if (rand() >= tier.undrafted && ctx.teamIds.length && !ctx.rookie) {
     draft = { year: ctx.year - experience, round: weightedIndex(rand, tier.rounds) + 1, pick: 1 + Math.floor(rand() * ctx.teamIds.length), teamId: pick(rand, ctx.teamIds) };
   }
   return {
@@ -182,14 +186,18 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
 export interface FranchiseOptions {
   /** Settings for the generated league (src/teams). */
   league?: Partial<LeagueConfig>;
+  /** Use this league as is instead of generating one (e.g. the menu's league, so its teams get rosters). */
+  leagueSpec?: LeagueSpec;
   /** First season (defaults to the league's). */
   year?: number;
   userTeamId?: TeamId | null;
+  /** Rare outlier bodies (outliers.ts); applied after normal generation from each player's own seed. */
+  outliers?: OutlierConfig;
 }
 
 /** A whole franchise from one seed: the league, every team's 53 and practice squad, and depth charts. */
 export function generateFranchise(seed: number, o: FranchiseOptions = {}, gen: GenConfig = DEFAULT_GEN, cfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
-  const league = generateLeague(deriveSeed(seed, 'league'), o.league);
+  const league = o.leagueSpec ?? generateLeague(deriveSeed(seed, 'league'), o.league);
   const state = newFranchise({ seed, league, year: o.year, userTeamId: o.userTeamId ?? null }, cfg);
   const year = state.clock.year, teamIds = league.teams.map((t) => t.id), names = new Set<string>();
   // Built in place for speed (a league is ~2,200 players); the state is new and not shared yet.
@@ -201,7 +209,7 @@ export function generateFranchise(seed: number, o: FranchiseOptions = {}, gen: G
     for (const [list, entries] of [['active', plan.active], ['practice', plan.practice]] as const) for (const e of entries) {
       const core = generatePlayerCore(rand, { position: e.position, tier: e.tier, year, tilt: tiltOf(e.position, e.tier), teamIds }, gen, cfg);
       const id = playerIdOf(state.nextPlayerNo++);
-      state.players[id] = { id, ...generateName(rand, names, gen), jersey: pickJersey(rand, e.position, jerseys), ...core };
+      state.players[id] = maybeOutlier(seed, { id, ...generateName(rand, names, gen), jersey: pickJersey(rand, e.position, jerseys), ...core }, o.outliers ?? DEFAULT_OUTLIER_CONFIG);
       roster[list].push(id);
     }
     state.depthCharts[teamId] = autoDepthChart(state, teamId, gen);

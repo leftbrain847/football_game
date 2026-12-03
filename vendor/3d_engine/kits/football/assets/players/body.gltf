@@ -1,0 +1,966 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0"
+  },
+  "accessors": [
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 14517,
+      "bufferView": 0,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 14517,
+      "max": [
+        14401,
+        32767,
+        8381
+      ],
+      "min": [
+        -14401,
+        -32743,
+        -8369
+      ],
+      "normalized": true,
+      "bufferView": 0,
+      "byteOffset": 4
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 14517,
+      "normalized": true,
+      "bufferView": 0,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5123,
+      "count": 14517,
+      "normalized": true,
+      "bufferView": 0,
+      "byteOffset": 20
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 14517,
+      "normalized": true,
+      "bufferView": 0,
+      "byteOffset": 24
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 80268,
+      "bufferView": 1,
+      "byteOffset": 0
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 32106,
+      "bufferView": 1,
+      "byteOffset": 160536
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 4812,
+      "bufferView": 1,
+      "byteOffset": 224748
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 840,
+      "bufferView": 1,
+      "byteOffset": 234372
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 5811,
+      "bufferView": 2,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 5811,
+      "max": [
+        14385,
+        32767,
+        8385
+      ],
+      "min": [
+        -14373,
+        -32767,
+        -8369
+      ],
+      "normalized": true,
+      "bufferView": 2,
+      "byteOffset": 4
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 5811,
+      "normalized": true,
+      "bufferView": 2,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5123,
+      "count": 5811,
+      "normalized": true,
+      "bufferView": 2,
+      "byteOffset": 20
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 5811,
+      "normalized": true,
+      "bufferView": 2,
+      "byteOffset": 24
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 1050,
+      "bufferView": 3,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 1050,
+      "max": [
+        14385,
+        32711,
+        8385
+      ],
+      "min": [
+        -14373,
+        -32767,
+        -8385
+      ],
+      "normalized": true,
+      "bufferView": 3,
+      "byteOffset": 4
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 1050,
+      "normalized": true,
+      "bufferView": 3,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5123,
+      "count": 1050,
+      "normalized": true,
+      "bufferView": 3,
+      "byteOffset": 20
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 1050,
+      "normalized": true,
+      "bufferView": 3,
+      "byteOffset": 24
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 144,
+      "bufferView": 4,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 144,
+      "max": [
+        1632,
+        29263,
+        352
+      ],
+      "min": [
+        -1632,
+        28231,
+        -824
+      ],
+      "normalized": true,
+      "bufferView": 4,
+      "byteOffset": 4
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5122,
+      "count": 144,
+      "normalized": true,
+      "bufferView": 4,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5123,
+      "count": 144,
+      "normalized": true,
+      "bufferView": 4,
+      "byteOffset": 20
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5121,
+      "count": 144,
+      "normalized": true,
+      "bufferView": 4,
+      "byteOffset": 24
+    },
+    {
+      "type": "MAT4",
+      "componentType": 5126,
+      "count": 31,
+      "bufferView": 5,
+      "byteOffset": 0
+    },
+    {
+      "type": "MAT4",
+      "componentType": 5126,
+      "count": 31,
+      "bufferView": 6,
+      "byteOffset": 0
+    },
+    {
+      "type": "MAT4",
+      "componentType": 5126,
+      "count": 31,
+      "bufferView": 6,
+      "byteOffset": 1984
+    },
+    {
+      "type": "MAT4",
+      "componentType": 5126,
+      "count": 31,
+      "bufferView": 6,
+      "byteOffset": 3968
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 406476,
+      "byteStride": 28,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 406476,
+      "byteLength": 236052,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 642528,
+      "byteLength": 162708,
+      "byteStride": 28,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 805236,
+      "byteLength": 29400,
+      "byteStride": 28,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 834636,
+      "byteLength": 4032,
+      "byteStride": 28,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 838668,
+      "byteLength": 1984
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 840652,
+      "byteLength": 5952
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "body.bin",
+      "byteLength": 846604
+    }
+  ],
+  "meshes": [
+    {
+      "name": "body",
+      "primitives": [
+        {
+          "attributes": {
+            "JOINTS_0": 0,
+            "POSITION": 1,
+            "NORMAL": 2,
+            "TEXCOORD_0": 3,
+            "WEIGHTS_0": 4
+          },
+          "mode": 4,
+          "indices": 5
+        }
+      ]
+    },
+    {
+      "name": "body.001",
+      "primitives": [
+        {
+          "attributes": {
+            "JOINTS_0": 9,
+            "POSITION": 10,
+            "NORMAL": 11,
+            "TEXCOORD_0": 12,
+            "WEIGHTS_0": 13
+          },
+          "mode": 4,
+          "indices": 6
+        }
+      ]
+    },
+    {
+      "name": "body.002",
+      "primitives": [
+        {
+          "attributes": {
+            "JOINTS_0": 14,
+            "POSITION": 15,
+            "NORMAL": 16,
+            "TEXCOORD_0": 17,
+            "WEIGHTS_0": 18
+          },
+          "mode": 4,
+          "indices": 7
+        }
+      ]
+    },
+    {
+      "name": "eyes",
+      "primitives": [
+        {
+          "attributes": {
+            "JOINTS_0": 19,
+            "POSITION": 20,
+            "NORMAL": 21,
+            "TEXCOORD_0": 22,
+            "WEIGHTS_0": 23
+          },
+          "mode": 4,
+          "indices": 8
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "LeftToeBase",
+      "translation": [
+        6.28642737865448e-9,
+        0.15973587334156036,
+        -5.587935447692871e-9
+      ],
+      "rotation": [
+        -0.08538869023323059,
+        -0.37527379393577576,
+        0.06385336816310883,
+        0.9207611680030823
+      ]
+    },
+    {
+      "name": "LeftFoot",
+      "translation": [
+        1.4493707567453384e-8,
+        0.46072161197662354,
+        9.313225746154785e-10
+      ],
+      "rotation": [
+        -0.5982679128646851,
+        -0.02613302692770958,
+        -0.029486756771802902,
+        0.8003268837928772
+      ],
+      "children": [
+        0
+      ]
+    },
+    {
+      "name": "LeftLeg",
+      "translation": [
+        1.6720150597393513e-8,
+        0.4686051607131958,
+        1.3969838619232178e-9
+      ],
+      "rotation": [
+        0.055917881429195404,
+        0.004985377658158541,
+        -0.0048991357907652855,
+        0.9984108805656433
+      ],
+      "children": [
+        1
+      ]
+    },
+    {
+      "name": "LeftUpLeg",
+      "translation": [
+        -1.210719347000122e-8,
+        0.11480561643838882,
+        -1.5599653124809265e-8
+      ],
+      "rotation": [
+        0.4827442765235901,
+        0.6081339120864868,
+        0.44562283158302307,
+        0.44559112191200256
+      ],
+      "children": [
+        2
+      ]
+    },
+    {
+      "name": "LHipJoint",
+      "rotation": [
+        0.49350738525390625,
+        0.538255512714386,
+        -0.5130771994590759,
+        0.45109134912490845
+      ],
+      "children": [
+        3
+      ]
+    },
+    {
+      "name": "LeftHandFinger1",
+      "translation": [
+        7.450580596923828e-8,
+        0.08672060072422028,
+        7.078051567077637e-8
+      ],
+      "rotation": [
+        0.24219927191734314,
+        -0.3044177293777466,
+        -0.08990591019392014,
+        0.9168349504470825
+      ]
+    },
+    {
+      "name": "LeftFingerBase",
+      "translation": [
+        0,
+        0.03815529868006706,
+        -1.1920928955078125e-7
+      ],
+      "rotation": [
+        0.04758147895336151,
+        0.8066222667694092,
+        0.09616228938102722,
+        0.5812481045722961
+      ],
+      "children": [
+        5
+      ]
+    },
+    {
+      "name": "LThumb",
+      "translation": [
+        0.0009474083781242371,
+        0.04659925028681755,
+        0.023911461234092712
+      ],
+      "rotation": [
+        -0.3475024402141571,
+        -0.8821176886558533,
+        -0.2789733409881592,
+        0.15259216725826263
+      ]
+    },
+    {
+      "name": "LeftHand",
+      "translation": [
+        -3.585591912269592e-8,
+        0.2850835919380188,
+        -1.4901161193847656e-8
+      ],
+      "rotation": [
+        0.08687278628349304,
+        -0.01061358954757452,
+        -0.05959945172071457,
+        0.994378387928009
+      ],
+      "children": [
+        6,
+        7
+      ]
+    },
+    {
+      "name": "LeftForeArm",
+      "translation": [
+        -2.293381839990616e-8,
+        0.27683791518211365,
+        1.862645149230957e-9
+      ],
+      "rotation": [
+        0.3907914459705353,
+        0.028310004621744156,
+        0.023310065269470215,
+        0.9197484850883484
+      ],
+      "children": [
+        8
+      ]
+    },
+    {
+      "name": "LeftArm",
+      "translation": [
+        2.2922176867723465e-7,
+        0.1745607852935791,
+        -9.313225746154785e-10
+      ],
+      "rotation": [
+        -0.017149392515420914,
+        0.024946637451648712,
+        -0.46783071756362915,
+        0.8832994699478149
+      ],
+      "children": [
+        9
+      ]
+    },
+    {
+      "name": "LeftShoulder",
+      "translation": [
+        0.024020018056035042,
+        0.15483003854751587,
+        0.0349053218960762
+      ],
+      "rotation": [
+        -0.13530176877975464,
+        -0.12523403763771057,
+        -0.7776596546173096,
+        0.6010451912879944
+      ],
+      "children": [
+        10
+      ]
+    },
+    {
+      "name": "Head",
+      "translation": [
+        1.0474742850874463e-8,
+        0.06321638822555542,
+        -6.32796499644428e-8
+      ],
+      "rotation": [
+        -0.21097294986248016,
+        -0.030088378116488457,
+        -0.03133613243699074,
+        0.9765260815620422
+      ]
+    },
+    {
+      "name": "Neck1",
+      "translation": [
+        -3.259629011154175e-9,
+        0.04548461735248566,
+        -3.8475263863801956e-8
+      ],
+      "rotation": [
+        0.05693094804883003,
+        0.0807451605796814,
+        0.05739237368106842,
+        0.9934511184692383
+      ],
+      "children": [
+        12
+      ]
+    },
+    {
+      "name": "Neck",
+      "translation": [
+        -2.649562899583917e-25,
+        0.2260994017124176,
+        -3.725290298461914e-9
+      ],
+      "rotation": [
+        -0.007625067140907049,
+        -0.044661834836006165,
+        -0.03341975808143616,
+        0.9984139204025269
+      ],
+      "children": [
+        13
+      ]
+    },
+    {
+      "name": "RightHandFinger1",
+      "translation": [
+        -7.450580596923828e-8,
+        0.08672060072422028,
+        7.078051567077637e-8
+      ],
+      "rotation": [
+        0.24219927191734314,
+        0.3044177293777466,
+        0.08990591019392014,
+        0.9168349504470825
+      ]
+    },
+    {
+      "name": "RightFingerBase",
+      "translation": [
+        0,
+        0.03815529868006706,
+        -1.1920928955078125e-7
+      ],
+      "rotation": [
+        0.04758147895336151,
+        -0.8066222667694092,
+        -0.09616228938102722,
+        0.5812481045722961
+      ],
+      "children": [
+        15
+      ]
+    },
+    {
+      "name": "RThumb",
+      "translation": [
+        -0.0009474083781242371,
+        0.04659925028681755,
+        0.023911461234092712
+      ],
+      "rotation": [
+        -0.3475024402141571,
+        0.8821176886558533,
+        0.2789733409881592,
+        0.15259216725826263
+      ]
+    },
+    {
+      "name": "RightHand",
+      "translation": [
+        3.585591912269592e-8,
+        0.2850835919380188,
+        -1.4901161193847656e-8
+      ],
+      "rotation": [
+        0.08687278628349304,
+        0.01061358954757452,
+        0.05959945172071457,
+        0.994378387928009
+      ],
+      "children": [
+        16,
+        17
+      ]
+    },
+    {
+      "name": "RightForeArm",
+      "translation": [
+        2.293381839990616e-8,
+        0.27683791518211365,
+        1.862645149230957e-9
+      ],
+      "rotation": [
+        0.3907914459705353,
+        -0.028310004621744156,
+        -0.023310065269470215,
+        0.9197484850883484
+      ],
+      "children": [
+        18
+      ]
+    },
+    {
+      "name": "RightArm",
+      "translation": [
+        -2.2922176867723465e-7,
+        0.1745607852935791,
+        -9.313225746154785e-10
+      ],
+      "rotation": [
+        -0.017149392515420914,
+        -0.024946637451648712,
+        0.46783071756362915,
+        0.8832994699478149
+      ],
+      "children": [
+        19
+      ]
+    },
+    {
+      "name": "RightShoulder",
+      "translation": [
+        -0.024020018056035042,
+        0.15483003854751587,
+        0.0349053218960762
+      ],
+      "rotation": [
+        -0.13530176877975464,
+        0.12523403763771057,
+        0.7776596546173096,
+        0.6010451912879944
+      ],
+      "children": [
+        20
+      ]
+    },
+    {
+      "name": "Spine1",
+      "translation": [
+        -1.431456675629546e-26,
+        0.14743904769420624,
+        0
+      ],
+      "rotation": [
+        0.21941570937633514,
+        -5.200003712389839e-19,
+        -6.084477956095586e-19,
+        0.9756314754486084
+      ],
+      "children": [
+        11,
+        14,
+        21
+      ]
+    },
+    {
+      "name": "Spine",
+      "translation": [
+        -6.139231108792002e-26,
+        0.1416809856891632,
+        0
+      ],
+      "rotation": [
+        -0.08199545741081238,
+        -7.058416435939889e-19,
+        -8.258984309047822e-19,
+        0.9966327548027039
+      ],
+      "children": [
+        22
+      ]
+    },
+    {
+      "name": "LowerBack",
+      "translation": [
+        0,
+        0.09732534736394882,
+        7.450580596923828e-9
+      ],
+      "rotation": [
+        0.1776951104402542,
+        6.229319866293035e-19,
+        8.90099071871108e-19,
+        0.9840855598449707
+      ],
+      "children": [
+        23
+      ]
+    },
+    {
+      "name": "RightToeBase",
+      "translation": [
+        -6.28642737865448e-9,
+        0.15973587334156036,
+        -5.587935447692871e-9
+      ],
+      "rotation": [
+        -0.08538869023323059,
+        0.37527379393577576,
+        -0.06385336816310883,
+        0.9207611680030823
+      ]
+    },
+    {
+      "name": "RightFoot",
+      "translation": [
+        -1.4493707567453384e-8,
+        0.46072161197662354,
+        9.313225746154785e-10
+      ],
+      "rotation": [
+        -0.5982679128646851,
+        0.02613302692770958,
+        0.029486756771802902,
+        0.8003268837928772
+      ],
+      "children": [
+        25
+      ]
+    },
+    {
+      "name": "RightLeg",
+      "translation": [
+        -1.6720150597393513e-8,
+        0.4686051607131958,
+        1.3969838619232178e-9
+      ],
+      "rotation": [
+        0.055917881429195404,
+        -0.004985377658158541,
+        0.0048991357907652855,
+        0.9984108805656433
+      ],
+      "children": [
+        26
+      ]
+    },
+    {
+      "name": "RightUpLeg",
+      "translation": [
+        1.210719347000122e-8,
+        0.11480561643838882,
+        -1.5599653124809265e-8
+      ],
+      "rotation": [
+        0.4827442765235901,
+        -0.6081339120864868,
+        -0.44562283158302307,
+        0.44559112191200256
+      ],
+      "children": [
+        27
+      ]
+    },
+    {
+      "name": "RHipJoint",
+      "rotation": [
+        0.49350738525390625,
+        -0.538255512714386,
+        0.5130771994590759,
+        0.45109134912490845
+      ],
+      "children": [
+        28
+      ]
+    },
+    {
+      "name": "Hips",
+      "translation": [
+        0,
+        1.005661964416504,
+        0.003544999985024333
+      ],
+      "rotation": [
+        -0.1738874465227127,
+        0,
+        0,
+        0.9847655296325684
+      ],
+      "children": [
+        4,
+        24,
+        29
+      ]
+    },
+    {
+      "name": "body",
+      "mesh": 0,
+      "skin": 0
+    },
+    {
+      "name": "body_lod1",
+      "mesh": 1,
+      "skin": 0
+    },
+    {
+      "name": "body_lod2",
+      "mesh": 2,
+      "skin": 0
+    },
+    {
+      "name": "eyes",
+      "mesh": 3,
+      "skin": 0
+    },
+    {
+      "name": "rig",
+      "children": [
+        31,
+        32,
+        33,
+        34,
+        30
+      ]
+    }
+  ],
+  "skins": [
+    {
+      "name": "rig",
+      "inverseBindMatrices": 24,
+      "joints": [
+        30,
+        4,
+        3,
+        2,
+        1,
+        0,
+        24,
+        23,
+        22,
+        11,
+        10,
+        9,
+        8,
+        6,
+        5,
+        7,
+        14,
+        13,
+        12,
+        21,
+        20,
+        19,
+        18,
+        16,
+        15,
+        17,
+        29,
+        28,
+        27,
+        26,
+        25
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        35
+      ]
+    }
+  ],
+  "scene": 0,
+  "extensionsUsed": [
+    "KHR_mesh_quantization"
+  ],
+  "extensionsRequired": [
+    "KHR_mesh_quantization"
+  ]
+}

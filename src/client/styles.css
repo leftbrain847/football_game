@@ -109,3 +109,17 @@ h3 {
   margin: 14px 0 6px;
   color: var(--muted);
 }
+
+/* Player faces (src/client/faces): the canvas holds device pixels; CSS sets its size. Empty until drawn. */
+.face { display: block; border-radius: 6px; background: rgba(127, 127, 127, 0.18); }
+.face-row { width: 32px; height: 32px; border-radius: 50%; }
+.face-thumb { width: 64px; height: 64px; }
+.face-card { width: 180px; height: 225px; border-radius: 10px; }
+
+/* First open: the intro card before the tutorial (src/client/tutorial.ts). */
+.intro { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 0.75rem; padding: 1.5rem; }
+.intro h1 { margin: 0; font-size: 2rem; }
+.intro p { margin: 0 0 0.5rem; color: var(--muted); }
+.intro button { min-height: 48px; border-radius: var(--radius); font: inherit; font-size: 1.1rem; }
+.intro-start { background: var(--accent); color: var(--accent-ink); border: 0; }
+.intro-skip { background: transparent; color: var(--fg); border: 1px solid var(--muted); }
