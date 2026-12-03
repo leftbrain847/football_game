@@ -295,7 +295,7 @@ export function runGame(
   }
 
   function hint(text: string): void {
-    if (tut) return hud.setHint(text);
+    if (tut) return hud.setHint(text, true);
     hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
   }
 
@@ -695,7 +695,7 @@ export function runGame(
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
     if (!prev.yac && curr.yac && tut) {
       const ch = lesson()?.carryHint;
-      if (ch) hud.setHint(say(ch));
+      if (ch) hud.setHint(say(ch), true);
     } else if (!prev.yac && curr.yac && yours() && curr.phase === 'live') {
       if (carries < MV.hintCarries) hud.setHint(touchFirst ? MV.hint.touch : MV.hint.keys);
       carries++;
