@@ -5,7 +5,7 @@ import { distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { goalLineY } from './field';
-import { isReceiver, type CarryState, type PlayState, type Stone } from './state';
+import { isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
@@ -115,7 +115,7 @@ export function startYac(
   continues: Pick<CarryState, 'catchMs' | 'catchYards' | 'kind'> | null = null,
 ): PlayState {
   const catchYards = continues?.catchYards ?? catchY - state.losY;
-  const carrier = state.disks.find((d) => d.id === carrierId);
+  const carrier = diskOf(state.disks, carrierId);
   const s: PlayState = {
     ...state,
     ball: { status: 'held', carrierId },
@@ -135,7 +135,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (!yac || state.phase !== 'live') return state;
   const y = config.yac;
   const now = state.timeMs;
-  const carrier = state.disks.find((d) => d.id === yac.carrierId);
+  const carrier = diskOf(state.disks, yac.carrierId);
   if (!carrier) return state;
   const r = diskParams(config, carrier).radiusYds;
 

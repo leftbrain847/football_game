@@ -3,20 +3,21 @@ import { longestReactMs } from './defenseRoles';
 import type { Observation, PlayState } from './state';
 
 export function snapshot(state: PlayState): Observation {
-  return {
-    timeMs: state.timeMs,
-    offense: state.disks
-      .filter((d) => d.side === 'offense')
-      // Positions are never mutated (every tick builds new ones), so the snapshot can share them.
-      .map((d) => ({ id: d.id, pos: d.pos, vel: d.vel })),
-    ball: state.ball,
-  };
+  // Positions are never mutated (every tick builds new ones), so the snapshot can share them.
+  const offense: Observation['offense'] = [];
+  for (const d of state.disks) if (d.side === 'offense') offense.push({ id: d.id, pos: d.pos, vel: d.vel });
+  return { timeMs: state.timeMs, offense, ball: state.ball };
 }
 
 /** Append the current moment and drop what no defender can still be reacting to. */
 export function observe(state: PlayState, config: ResolvedConfig): PlayState {
   const horizon = state.timeMs - longestReactMs(config) - config.sim.tickMs;
-  const observed = [...state.observed.filter((o) => o.timeMs >= horizon), snapshot(state)];
+  // Observations are in time order (one appended per tick), so the ones still kept are the newest run of them.
+  const obs = state.observed;
+  let first = obs.length;
+  while (first > 0 && obs[first - 1]!.timeMs >= horizon) first--;
+  const observed = obs.slice(first);
+  observed.push(snapshot(state));
   return { ...state, observed };
 }
 

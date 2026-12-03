@@ -8,8 +8,8 @@ import { lineCommands } from './trenches';
 import { moveSteer } from './moves';
 import { humanCommand } from './human';
 
-/** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). */
-export function moveDisks(state: PlayState, config: ResolvedConfig): PlayState {
+/** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
+export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 0): PlayState {
   const { commands, memory } = defensePolicy(config.defense.policy).commands(state, config);
   // After the catch (and while a lateral is in the air), the man with the ball and the blockers take orders; anyone not ordered keeps running the route.
   const lateralUp = state.ball.status === 'inFlight' && state.ball.lateral !== null;
@@ -32,7 +32,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig): PlayState {
     const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1);
     return advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn);
   });
-  return { ...state, disks, defense: memory };
+  // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).
+  return advanceMs ? { ...state, disks, defense: memory, tick: state.tick + 1, timeMs: state.timeMs + advanceMs } : { ...state, disks, defense: memory };
 }
 
 /** A run's carrier in traffic: within `run.traffic.radiusYds` of a block, he runs at `speedFactor` (bodies in the way). */

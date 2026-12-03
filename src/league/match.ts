@@ -146,16 +146,30 @@ function snap(config: ResolvedConfig, setup: PlaySetup, playId: string): { state
  * roster). Starter id → his sub. Seeded by the snap and the player, so a snap always rotates the same way.
  */
 export function restingOf(l: TeamLineup, rotation: RotationConfig, seed: number): Map<PlayerId, LineupPlayer> {
-  const out = new Map<PlayerId, LineupPlayer>(), used = new Set<PlayerId>();
-  for (const list of Object.values(l.slots)) if (list[0]) used.add(list[0].id);
+  // Every slot's first man (the same for a lineup all game: worked out once per lineup), and the subs taken this snap.
+  const starting = startersOf(l), subbed = new Set<PlayerId>();
+  const used = (id: PlayerId): boolean => starting.has(id) || subbed.has(id);
+  const out = new Map<PlayerId, LineupPlayer>();
   for (const [slot, share] of Object.entries(rotation) as [ChartSlot, number][]) {
     const list = l.slots[slot] ?? [], first = list[0], pos = CHART_SLOTS[slot].position;
     if (!first || out.has(first.id) || unit(seed, 'rest', first.id) < share) continue;
-    const ok = (p: LineupPlayer): boolean => p.position === pos && !used.has(p.id);
+    const ok = (p: LineupPlayer): boolean => p.position === pos && !used(p.id);
     const sub = list.slice(1).find(ok) ?? l.pool.find(ok);
-    if (sub) { out.set(first.id, sub); used.add(sub.id); }
+    if (sub) { out.set(first.id, sub); subbed.add(sub.id); }
   }
   return out;
+}
+
+/** The ids at the head of a lineup's slots (lineups are never changed: a new one comes in when someone is hurt). */
+const starterSets = new WeakMap<TeamLineup, ReadonlySet<PlayerId>>();
+function startersOf(l: TeamLineup): ReadonlySet<PlayerId> {
+  let s = starterSets.get(l);
+  if (!s) {
+    const ids = new Set<PlayerId>();
+    for (const list of Object.values(l.slots)) if (list[0]) ids.add(list[0].id);
+    starterSets.set(l, (s = ids));
+  }
+  return s;
 }
 
 export interface PlayGameOptions {

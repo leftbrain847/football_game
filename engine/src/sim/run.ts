@@ -3,7 +3,7 @@ import type { PlayPoint, RunPlayDef } from '../config/run';
 import { clamp, distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { fieldLength } from './field';
-import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone } from './state';
+import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { drawToRun, engagementOf, runPlayOf } from './trenches';
 
 /** The back who carries a designed run: the first running back. */
@@ -81,7 +81,7 @@ export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState 
   const y = state.yac;
   if (state.phase !== 'live' || !y || y.kind !== 'run' || !y.lane || state.call.type !== 'run') return state;
   const play = runPlayOf(state, config);
-  const carrier = state.disks.find((d) => d.id === y.carrierId);
+  const carrier = diskOf(state.disks, y.carrierId);
   if (!play || !carrier || carrier.pos.y >= y.lane.untilY) return state;
   const dir = state.call.dir;
   const next = readLane(state, play, dir, config);

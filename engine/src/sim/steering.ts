@@ -23,23 +23,26 @@ export interface Kinematics {
   vel: Vec;
 }
 
-/** Desired heading and speed for a command, before accel / turn limits. */
-function desire(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig, speed: number, heading: number): { heading: number; speed: number } {
-  if (cmd.type === 'coast') return { heading, speed };
-  if (cmd.type === 'stop') return { heading, speed: 0 };
+/** Desired heading and speed for a command, before accel / turn limits (written to `out`: no object per tick). */
+function desire(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig, speed: number, heading: number, out: { heading: number; speed: number }): void {
+  if (cmd.type === 'coast') { out.heading = heading; out.speed = speed; return; }
+  if (cmd.type === 'stop') { out.heading = heading; out.speed = 0; return; }
 
-  const toTarget = { x: cmd.point.x - k.pos.x, y: cmd.point.y - k.pos.y };
-  const want = angleOf(toTarget);
+  // angleOf(point − pos), without the vector.
+  const want = det.atan2(cmd.point.y - k.pos.y, cmd.point.x - k.pos.x);
   const dist = distance(k.pos, cmd.point);
-  if (cmd.arrive && dist <= sim.arriveRadiusYds) return { heading, speed: 0 };
+  if (cmd.arrive && dist <= sim.arriveRadiusYds) { out.heading = heading; out.speed = 0; return; }
   let target = Math.min(cmd.speed, params.maxSpeed);
   if (cmd.arrive) target = Math.min(target, Math.sqrt(2 * params.accel * dist));
   if (speed >= sim.restSpeedEpsilon) {
     // Slow into cuts: full speed straight ahead, down to the floor at 90° or more.
     target *= Math.max(sim.cutSpeedFloor, det.cos(angleDelta(heading, want)));
   }
-  return { heading: want, speed: target };
+  out.heading = want;
+  out.speed = target;
 }
+/** Scratch for `desire` (read at once by `integrate`, never kept). */
+const WANT = { heading: 0, speed: 0 };
 
 /**
  * Advance one disk by `dt` seconds under accel and turn-rate limits
@@ -51,7 +54,8 @@ export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, 
   }
   const speed = length(k.vel);
   const current = angleOf(k.vel);
-  const want = desire(k, cmd, params, sim, speed, current);
+  desire(k, cmd, params, sim, speed, current, WANT);
+  const want = WANT;
   if (cmd.type === 'seek' && cmd.plant && speed >= sim.restSpeedEpsilon && Math.abs(angleDelta(current, want.heading)) > HALF_PI) {
     // Plant and drive: brake along his line; once he's down to the free-turn speed he turns at once and drives.
     const braked = Math.max(0, speed - params.accel * sim.plant.brakeFactor * dt);

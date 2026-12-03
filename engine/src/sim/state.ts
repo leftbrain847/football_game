@@ -326,6 +326,30 @@ export interface PlayState {
   human: HumanDefender | null;
 }
 
+/**
+ * Where a player stands in `disks`: a play's players keep their order from tick to tick (and every play of a formation
+ * has the same order), so each id's last index is remembered, checked and only searched for when it doesn't match.
+ * Ids are unique within a play. −1 when he isn't there.
+ */
+export function diskIndex(disks: readonly Pick<Stone, 'id'>[], id: string): number {
+  const i = lastIndex.get(id);
+  if (i !== undefined && disks[i]?.id === id) return i;
+  for (let j = 0; j < disks.length; j++) {
+    if (disks[j]!.id === id) {
+      lastIndex.set(id, j);
+      return j;
+    }
+  }
+  return -1;
+}
+const lastIndex = new Map<string, number>();
+
+/** The player with this id (`disks.find` by id, through `diskIndex`). */
+export function diskOf<T extends Pick<Stone, 'id'>>(disks: readonly T[], id: string): T | undefined {
+  const i = diskIndex(disks, id);
+  return i < 0 ? undefined : disks[i];
+}
+
 /** Order by id with plain code-unit comparison (the same on every device, unlike `localeCompare`). */
 export const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
