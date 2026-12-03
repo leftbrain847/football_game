@@ -1,0 +1,54 @@
+/**
+ * A year of a player's life: he grows toward his potential, holds at his peak, then declines (legs first). Pure and
+ * seeded: `deriveSeed(seed, 'develop', year, id)` drives every draw, so a player's arc never depends on anyone else's.
+ */
+import { RATING_KEYS, type Ratings } from '../../engine/src';
+import { seeded } from '../teams';
+import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, type FranchiseConfig } from '../franchise/config';
+import { gauss } from '../franchise/generate';
+import { DEFAULT_GEN } from '../franchise/genconfig';
+import { ageOf, careerAges } from '../franchise/player';
+import { POSITION_SPECS } from '../franchise/positions';
+import { overallOf } from '../franchise/ratings';
+import { deriveSeed } from '../franchise/seeds';
+import type { Player } from '../franchise/types';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type AgingConfig } from './config';
+
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+
+/** How far his overall should move this year (before the potential cap), from where he is on his curve. */
+export function overallChange(p: Player, year: number, rand: () => number, cfg: AgingConfig): number {
+  const age = ageOf(p, year), { peakAge, declineAge } = careerAges(p), curve = DEV_CURVES[p.devCurve];
+  if (age < peakAge) {
+    const share = cfg.growth.base + cfg.growth.workEthic * (p.personality.workEthic / 100);
+    return curve.growthPerYear * share + gauss(rand) * cfg.growth.sd;
+  }
+  if (age < declineAge) return gauss(rand) * cfg.peakSd;
+  const past = age - declineAge;
+  return -(curve.declinePerYear * (cfg.decline.base + cfg.decline.perYear * past)) + gauss(rand) * cfg.decline.sd;
+}
+
+/**
+ * The player one season on (`year` is the season he is entering): ratings moved, a year more experience, weight
+ * drifted. Growth stops at his potential; ratings stay within 0 and the generator's cap.
+ */
+export function developPlayer(p: Player, year: number, seed: number, cfg: AgingConfig = DEFAULT_LEAGUE_SIM_CONFIG.aging, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): Player {
+  const rand = seeded(deriveSeed(seed, 'develop', year, p.id));
+  const before = overallOf(p.position, p.ratings);
+  let delta = overallChange(p, year, rand, cfg);
+  if (delta > 0) delta = Math.min(delta, Math.max(0, p.potential - before));
+  const weights = POSITION_SPECS[p.position].overall as Partial<Record<keyof Ratings, number>>;
+  const physical = new Set<string>(cfg.physical.keys);
+  const ratings = { ...p.ratings };
+  for (const k of RATING_KEYS) {
+    const inOverall = (weights[k] ?? 0) > 0;
+    let d = delta * (inOverall ? 1 : cfg.offOverallShare);
+    if (physical.has(k)) d *= delta > 0 ? cfg.physical.growthShare : cfg.physical.extra;
+    ratings[k] = Math.round(clamp(p.ratings[k] + d + (rand() - 0.5), 0, DEFAULT_GEN.ratingCap));
+  }
+  const { peakAge } = careerAges(p), w = cfg.weight;
+  const up = ageOf(p, year) >= peakAge ? w.upAfterPeak : 0.5;
+  const dw = Math.round((rand() < up ? 1 : -1) * rand() * w.perYearMax);
+  const weightLb = clamp(p.weightLb + dw, fcfg.weightLb.min, fcfg.weightLb.max);
+  return { ...p, ratings, weightLb, experience: p.experience + 1 };
+}

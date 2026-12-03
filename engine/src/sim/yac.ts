@@ -170,7 +170,8 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     rng = roll.state;
     if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
     disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
-    events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
+    // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
+    if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }
 
   // New blocks: each free blocker engages the nearest free defender in reach.
