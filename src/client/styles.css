@@ -85,6 +85,9 @@ button.ghost {
   border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
   min-width: 0;
 }
+.team-btn:not(:has(.team-btn-logo)) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .team-btn-logo {
   grid-row: 1 / 3;
   width: 40px;

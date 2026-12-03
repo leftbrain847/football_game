@@ -15,6 +15,7 @@ import { openDepthChart } from '../depth/screen';
 import { chartsTool } from '../explore/charts/charts';
 import { registerExploreHooks } from '../explore/hooks';
 import { openExplorer } from '../explore/screen';
+import { teamButton } from '../game/pick';
 import { runGame } from '../game/screen';
 import { el, render } from '../ui';
 import { facePortrait, setFaceSource } from '../faces';
@@ -117,13 +118,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     page(home, team.abbreviation,
       el('h1', { text: 'Pick the opponent' }),
       el('p', { className: 'muted', text: 'Both teams play their saved depth charts.' }),
-      el('div', { className: 'team-list pick-list' }, others.map((t) => el('button', {
-        className: 'team-btn', onClick: () => runGame(team, t, home, {
-          lineups: matchLineups(state, team.id, t.id),
-          // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
-          onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
-        }),
-      }, [el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation })]))),
+      el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
+        lineups: matchLineups(state, team.id, t.id),
+        // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
+        onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
+      })))),
     );
   }
 

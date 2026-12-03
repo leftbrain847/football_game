@@ -98,10 +98,10 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       id: 'run',
       title: 'Beat your man',
       hint: { touch: 'Throw it short, then take it 80 yards', keys: 'Throw it short (press A), then take it 80 yards' },
-      retry: 'Again: when he gets close, flick left or right to juke, or flick up to truck him',
+      retry: 'Again. When he’s close, flick sideways to juke him',
       carryHint: {
-        touch: 'One man to beat. When he gets close: flick left or right to juke, flick up to truck him, draw a quick circle to spin. Drag to steer.',
-        keys: 'One man to beat. When he gets close: Q or E to juke, T to truck him, R to spin. Arrows steer.',
+        touch: 'One man to beat. When he’s close, flick sideways to juke him',
+        keys: 'One man to beat. When he’s close, press Q or E to juke him',
       },
       playId: 'smash',
       setup: { yardsToGoal: 80 },

@@ -66,7 +66,8 @@
 .dr-recent { padding-top: 2px; padding-bottom: 2px; }
 .dr-pick { flex: 0 0 auto; padding: 4px 10px; border-radius: 999px; background: var(--x-fill); font-size: 12px; white-space: nowrap; }
 .dr-pick.mine { background: #c79a1e; color: #15120a; }
-.dr-sim { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 8px; }
+.dr-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 8px; }
+.dr-sim-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
 .dr .dr-sim button { min-height: 38px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--x-line); font-size: 13px; }
 .dr-n { display: inline-flex; gap: 4px; align-items: center; }
 .dr-n input { width: 3.2em; height: 38px; box-sizing: border-box; padding: 0 6px; border-radius: 10px; border: 1px solid var(--x-line); background: var(--x-fill); color: var(--fg); font: inherit; }

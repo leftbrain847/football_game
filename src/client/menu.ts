@@ -37,7 +37,7 @@ export function showLeague(): void {
   const parts: Node[] = [
     el('div', { className: 'row' }, [el('button', { text: '‹ Menu', className: 'ghost', onClick: showMenu })]),
     el('h1', { text: L.name }),
-    el('p', { className: 'muted', text: `${L.teams.length} made-up teams, season ${L.season}. Tap one to edit a copy.` }),
+    el('p', { className: 'muted', text: `${L.teams.length} teams, ${L.season} season. Tap a team to make your own copy.` }),
   ];
   for (const c of L.conferences) {
     parts.push(el('h2', { text: c.name }));

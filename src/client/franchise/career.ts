@@ -75,7 +75,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t }))),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
-      : el('p', { className: 'muted', text: 'Nothing yet. His story is written by what happens to him.' })),
+      : el('p', { className: 'muted', text: 'No story yet. It builds as he plays.' })),
     ...(log.length ? [section('Games', el('ul', { className: 'cr-games' }, log))] : []),
   ]);
 }
