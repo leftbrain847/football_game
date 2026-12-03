@@ -3,6 +3,7 @@
  * shape 3d_engine's football kit reads), the cache key, and which cached pictures to drop when the cache is full.
  */
 import { faceOf, faceKeyOf, teamOfPlayer, FACE_BUILD, type FaceSpec, type FranchiseState, type PlayerId } from '../../franchise';
+import { leagueOf } from '../../league/saved';
 import { resolveUniform } from '../../teams';
 import type { TeamSpec, Uniform } from '../../teams';
 
@@ -18,6 +19,8 @@ export const FACE_UI = {
   maxCached: 4000,
   /** Free agents and unknown teams: a neutral backdrop. */
   neutral: { primary: '#3a4150', secondary: '#c9ced6' },
+  /** A hall of famer saved without a birth year is drawn as if he came into the league at this age. */
+  hallRookieAge: 22,
   db: { name: 'football-game-faces', store: 'portraits', version: 1 },
 };
 
@@ -47,12 +50,28 @@ export function kitUniform(u: Uniform, team: Pick<TeamSpec, 'abbreviation' | 'pa
   };
 }
 
-/** The job for a player in a franchise, or null if he isn't in it. */
+/**
+ * The job for a player in a franchise, or null if he isn't in it. A player in the league's hall of fame (retired, so
+ * no longer in the franchise) keeps his face as it was in his last season, in his last team's uniform.
+ */
 export function faceJob(state: FranchiseState, playerId: PlayerId): FaceJob | null {
-  const p = state.players[playerId]; if (!p) return null;
+  const p = state.players[playerId]; if (!p) return hallJob(state, playerId);
   const teamId = teamOfPlayer(state, playerId), team = teamId ? state.league.teams.find((t) => t.id === teamId) ?? null : null;
   return {
     playerId, face: faceOf(state, p), body: FACE_BUILD[p.position], number: p.jersey,
+    team: team ? { primary: team.palette.primary, secondary: team.palette.secondary } : FACE_UI.neutral,
+    uniform: team ? kitUniform(resolveUniform(team, 'home'), team) : null,
+    uniformKey: team ? `${team.id}:${team.version}` : 'none',
+  };
+}
+
+/** A hall of famer's face: his last season's (no birth year kept: he's taken to have come in at 22). */
+function hallJob(state: FranchiseState, playerId: PlayerId): FaceJob | null {
+  const e = leagueOf(state)?.hall.find((x) => x.id === playerId); if (!e) return null;
+  const teamId = e.teams[e.teams.length - 1], team = teamId ? state.league.teams.find((t) => t.id === teamId) ?? null : null;
+  return {
+    playerId, face: faceOf({ seed: state.seed, clock: { ...state.clock, year: e.last } }, { id: e.id, position: e.pos, birthYear: e.born ?? e.first - FACE_UI.hallRookieAge }),
+    body: FACE_BUILD[e.pos], number: e.jersey ?? 0,
     team: team ? { primary: team.palette.primary, secondary: team.palette.secondary } : FACE_UI.neutral,
     uniform: team ? kitUniform(resolveUniform(team, 'home'), team) : null,
     uniformKey: team ? `${team.id}:${team.version}` : 'none',

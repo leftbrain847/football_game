@@ -6,6 +6,7 @@ import {
   ageOf, careerOf, careerTotals, fullName, gapsLine, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
+import { leagueOf } from '../../league/saved';
 import { facePortrait } from '../faces';
 import { el } from '../ui';
 
@@ -61,6 +62,8 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     return el('li', {}, [el('b', { text: `${e?.y ?? ''} vs ${vs?.abbreviation ?? '?'} ${score}` }), el('span', { text: words.length ? words.join(' · ') : 'Played' })]);
   });
   const memory = memoryOf(state, id).reverse();
+  // His simmed seasons (src/league): the league keeps every player's totals.
+  const league = leagueOf(state)?.careers[id] ?? null;
 
   const follow = el('button', { className: `cr-follow${o.following ? ' on' : ''}`, text: o.following ? 'Following ✓' : 'Follow', onClick: o.onFollow });
   return el('main', { className: 'menu cr' }, [
@@ -70,9 +73,13 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       el('div', { className: 'cr-id' }, [el('h1', { text: fullName(p) }), ...bio.map((t) => el('p', { className: 'muted', text: t }))]),
     ]),
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
-    section('Career',
+    // Games played from the hub (a player with only simmed seasons shows those instead).
+    ...(totals.games || !league ? [section('Career',
       el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from the hub.' }),
-      ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t }))),
+      ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
+    ...(league ? [section('League seasons',
+      el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
+      ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
       : el('p', { className: 'muted', text: 'Nothing yet. His story is written by what happens to him.' })),

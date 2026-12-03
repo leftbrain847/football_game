@@ -34,7 +34,11 @@ export type Moment =
   | { k: 'benched'; y: number; pos: Position }
   | { k: 'traded'; y: number; from: TeamId; to: TeamId; for: string[] }
   | { k: 'released'; y: number; from: TeamId }
-  | { k: 'learned'; y: number; pos: Position; ovr: number };
+  | { k: 'learned'; y: number; pos: Position; ovr: number }
+  /** Hurt in week `wk` against `vs`: what (an injury id, read as words), weeks out; `se` = for the rest of the season. */
+  | { k: 'hurt'; y: number; wk: number; vs: TeamId; what: string; out: number; se?: 1 }
+  /** Back from an injury after missing `n` games. */
+  | { k: 'back'; y: number; what: string; n: number };
 
 export interface PlayerCareer {
   /** Games: `[gameNo, side (0 home, 1 away), ...packed stat line]`. */
@@ -186,6 +190,14 @@ export function noteRoleChanges(before: FranchiseState, after: FranchiseState, t
     }
   }
   return any ? withCareer(after, { ...c, players }) : after;
+}
+
+/** Remember moments the league produced (injuries and returns), in order. */
+export function addMoments(state: FranchiseState, ms: readonly (readonly [PlayerId, Moment])[], cfg: CareerConfig = DEFAULT_CAREER_CONFIG): FranchiseState {
+  if (!ms.length) return state;
+  const c = careerOf(state), players = { ...c.players };
+  for (const [id, m] of ms) remember(players, id, [m], cfg);
+  return withCareer(state, { ...c, players });
 }
 
 /** A trade's pieces in words, as of the trade: "Jo Smith", "a 2027 4th-round pick". */

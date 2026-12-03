@@ -804,7 +804,8 @@ export function runGame(
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
     venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
-    const carrying = (yours() && momentOf(curr) === 'carry') || (defending() && curr.phase === 'live');
+    // While you hold the ball on a pass the dial shows too: grab it to scramble.
+    const carrying = (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
     hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
   }
@@ -921,6 +922,17 @@ export function runGame(
       const hit = receiverAt(p);
       if (hit) return select(hit);
       if (selectedId) return select(null);
+    }
+    // Holding the ball on a pass: grab the dial to tuck it and run (a scramble), then steer him like any carrier.
+    if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null) {
+      const c = dialCentre();
+      if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
+        pending.push({ type: 'scramble' });
+        steerTouch = e.pointerId;
+        thumb = dialSteer(p, c, T);
+        sendSteer();
+        return;
+      }
     }
     if (curr.yac && yours()) {
       const c = dialCentre();
@@ -1099,6 +1111,11 @@ export function runGame(
       case 'throwAway':
         if (canThrow()) pending.push({ type: 'throwAway' });
         return;
+      case 'scramble':
+        if (!canThrow()) return;
+        pending.push({ type: 'scramble' });
+        held.add(key);
+        return sendSteer();
       case 'lateral':
         pending.push({ type: 'lateral', receiverId: a.receiverId });
         return;

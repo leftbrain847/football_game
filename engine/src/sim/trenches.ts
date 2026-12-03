@@ -6,6 +6,7 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
+import { massUnits } from './body';
 import { compareIds, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import * as det from '../math/det';
@@ -150,12 +151,66 @@ function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resolv
   const base = { ...first, ...Object.fromEntries(climbers.map((b) => [b.id, second[b.id] ?? null])) };
   const taken = new Set(Object.values(base).filter((x): x is string => x !== null));
   const left = front.filter((d) => !taken.has(d.id));
+  // Pullers and lead backs (fullbacks) take whoever is left at the point of attack.
+  const carrier = state.disks.filter((d) => d.side === 'offense' && d.role === 'RB').sort((a, b) => compareIds(a.id, b.id))[0];
+  const leads = R.leadBacks ? state.disks.filter((d) => d.side === 'offense' && d.role === 'RB' && d.id !== carrier?.id && d.pos.y < state.losY) : [];
   const pulled = assign(
-    fromPlaySide.filter((b) => pullerIds.has(b.id)),
+    [...fromPlaySide.filter((b) => pullerIds.has(b.id)), ...leads],
     left,
     (_b, d) => Math.abs(playSide(d.pos.x) - play.hole.x) + depth(d),
   );
-  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {} };
+  const fits = R.fit.enabled ? fitsOf(state, front, blockers, config) : undefined;
+  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {}, ...(fits ? { fits } : {}) };
+}
+
+/**
+ * Run fits (`run.fit`): the gaps are the spaces between neighbouring blockers on the line, plus one outside each
+ * end. Linemen take the nearest free gap first, then linebackers; once every gap is taken the rest double the
+ * nearest one. Returns defender id → the gap's x.
+ */
+export function fitsOf(state: Pick<PlayState, 'losY'>, front: Stone[], blockers: Stone[], config: ResolvedConfig): Record<string, number> {
+  const F = config.run.fit;
+  const onLine = blockers.filter((b) => b.pos.y - state.losY > -config.run.secondLevelYds).map((b) => b.pos.x).sort((a, b) => a - b);
+  if (onLine.length === 0) return {};
+  const gaps: number[] = [onLine[0]! - F.outsideGapYds];
+  for (let i = 1; i < onLine.length; i++) gaps.push((onLine[i - 1]! + onLine[i]!) / 2);
+  gaps.push(onLine[onLine.length - 1]! + F.outsideGapYds);
+  const order = [...front].sort((a, b) => (a.role === 'DL' ? 0 : 1) - (b.role === 'DL' ? 0 : 1) || a.pos.y - b.pos.y || compareIds(a.id, b.id));
+  const taken = new Set<number>();
+  const out: Record<string, number> = {};
+  for (const d of order) {
+    let pick = -1;
+    for (let i = 0; i < gaps.length; i++) {
+      if (taken.has(i) && taken.size < gaps.length) continue;
+      if (pick < 0 || Math.abs(gaps[i]! - d.pos.x) < Math.abs(gaps[pick]! - d.pos.x)) pick = i;
+    }
+    taken.add(pick);
+    out[d.id] = gaps[pick]!;
+  }
+  return out;
+}
+
+/**
+ * Where a box defender plays his run fit, or `null` once the ball has declared (he pursues): his gap, slid with the
+ * ball's flow (the widest man on the side the ball leaves stays home with `contain`); linemen attack through it,
+ * linebackers fill it.
+ */
+export function fitPoint(r: Stone, ball: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
+  const F = config.run.fit;
+  const gap = state.line?.fits?.[r.id];
+  if (!F.enabled || gap === undefined) return null;
+  const moved = ball.pos.x - state.spotX;
+  let flow = r.role === 'DL' ? F.flow.DL : F.flow.LB;
+  if (F.contain && moved !== 0) {
+    const fits = state.line?.fits ?? {};
+    const side = Math.sign(gap - state.spotX);
+    const widest = Object.values(fits).every((x) => Math.sign(x - state.spotX) !== side || Math.abs(x - state.spotX) <= Math.abs(gap - state.spotX));
+    if (widest && side === -Math.sign(moved)) flow = 0;
+  }
+  const x = gap + Math.max(-F.maxFlowYds, Math.min(F.maxFlowYds, moved * flow));
+  const carried = state.yac?.kind === 'run';
+  if (carried && (ball.pos.y > state.losY + F.declareYds || Math.abs(ball.pos.x - x) <= F.releaseYds)) return null;
+  return { x, y: state.losY + (r.role === 'DL' ? -F.penetrateYds : F.fillYds) };
 }
 
 /** At the snap: who blocks whom. Designed runs block for the run (a draw pass-sets); anything else protects the passer. */
@@ -193,22 +248,44 @@ export const engagementOf = (line: LineState | null, id: string): Engagement | u
 export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   const qb = holder(state);
   const line = state.line;
-  if (!qb || !line || line.mode !== 'pass') return false;
+  if (!qb || !line || line.mode !== 'pass' || state.yac) return false;
   const p = config.qb.pressure;
-  return state.disks.some((d) => line.rushers.includes(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
+  const rushing = rusherSet(line);
+  return state.disks.some((d) => rushing.has(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
+}
+
+/**
+ * Contain (`defense.contain`): the extra chance per second this engaged rusher sheds his block because the passer has
+ * left the pocket. The edge rusher (the widest on his side) on the side the passer has gone to keeps outside leverage
+ * and gets off his block to force him (`edgeShedPerS`); the edge on the far side chases (`chaseShedPerS`). Interior
+ * rushers and a passer still in the pocket: 0.
+ */
+export function containShedPerS(state: Pick<PlayState, 'disks' | 'spotX'>, rusherId: string, rushers: readonly string[], passer: Stone, config: ResolvedConfig): number {
+  const c = config.defense.contain;
+  if (!c.enabled) return 0;
+  const off = passer.pos.x - state.spotX;
+  if (Math.abs(off) <= c.pocketYds) return 0;
+  const r = state.disks.find((d) => d.id === rusherId);
+  if (!r) return 0;
+  const side = r.home.x < state.spotX ? -1 : 1;
+  // The edge: nobody rushing from further out on his side.
+  const wider = state.disks.some((d) => d.id !== r.id && rushers.includes(d.id) && (d.home.x < state.spotX ? -1 : 1) === side && Math.abs(d.home.x - state.spotX) > Math.abs(r.home.x - state.spotX));
+  if (wider) return 0;
+  return (off < 0 ? -1 : 1) === side ? c.edgeShedPerS : c.chaseShedPerS;
 }
 
 /** Power of one player in a block, −1…1-ish (pass: rush / pass block; run: block shedding / run block). */
 function power(p: Stone, rushing: boolean, mode: LineState['mode'], config: ResolvedConfig): number {
   const r = config.ratings;
+  const mass = config.body.block[mode] * massUnits(p, config);
   if (mode === 'run') {
     const w = config.run.power;
-    return w.technique * ratingDelta(p, rushing ? 'blockShedding' : 'runBlock', r) + w.strength * ratingDelta(p, 'strength', r);
+    return mass + w.technique * ratingDelta(p, rushing ? 'blockShedding' : 'runBlock', r) + w.strength * ratingDelta(p, 'strength', r);
   }
   const w = config.line.power;
-  return rushing
+  return mass + (rushing
     ? w.passRush * ratingDelta(p, 'passRush', r) + w.strength * ratingDelta(p, 'strength', r)
-    : w.passBlock * ratingDelta(p, 'passBlock', r) + w.strength * ratingDelta(p, 'strength', r);
+    : w.passBlock * ratingDelta(p, 'passBlock', r) + w.strength * ratingDelta(p, 'strength', r));
 }
 
 /** Defender power minus the block's (extra blockers add `line.doubleTeamWeight` of theirs). */
@@ -239,7 +316,9 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   const out: Record<string, SteerCommand> = {};
   const ball = ballHolder(state);
   if (!line || !ball || !lineActive(state)) return out;
-  const byId = new Map(state.disks.map((d) => [d.id, d]));
+  const disks = state.disks;
+  // A handful of lookups in 22 players: a scan beats building a map every tick.
+  const byId = { get: (id: string): Stone | undefined => disks.find((d) => d.id === id) };
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   for (const id of line.rushers) {
     const r = byId.get(id);
@@ -250,10 +329,15 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     }
     if (line.mode === 'run' && r.role === 'LB' && elapsed < config.run.lbReadMs) continue;
     const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
-    const point = ball.role === 'QB' ? ball.pos : pursuitPoint(r.pos, ball.pos, ball.vel, speed, config);
+    // On a run the box plays its fits until the ball declares (`run.fit`).
+    const fit = line.mode === 'run' ? fitPoint(r, ball, state, config) : null;
+    // A passer on the move gets an angle taken on him too (`defense.contain.leadPasser`).
+    const lead = ball.role !== 'QB' || (config.defense.contain.enabled && config.defense.contain.leadPasser);
+    const point = fit ?? (lead ? pursuitPoint(r.pos, ball.pos, ball.vel, speed, config) : ball.pos);
     out[id] = { type: 'seek', point, speed, arrive: false };
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;
+  const rushers = rushersOnField(state.disks, line);
   for (const [id, assigned] of Object.entries(line.assignments)) {
     const b = byId.get(id);
     if (!b) continue;
@@ -261,7 +345,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    const target = blockTarget(b, assigned, state, config);
+    const target = blockTarget(b, assigned, line, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -274,13 +358,20 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   return out;
 }
 
+/** The rushers, in the order they stand in `disks`. */
+const rushersOnField = (disks: readonly Stone[], line: LineState): Stone[] => { const set = rusherSet(line); return disks.filter((d) => set.has(d.id)); };
+
+/** `line.rushers` as a set (the list is carried unchanged from tick to tick, so each is built once). */
+const rusherSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+function rusherSet(line: LineState): ReadonlySet<string> {
+  let s = rusherSets.get(line.rushers);
+  if (!s) rusherSets.set(line.rushers, (s = new Set(line.rushers)));
+  return s;
+}
+
 /** Who a blocker goes for: his man if he's blockable, else the nearest free defender, else the nearest block he can double. */
-function blockTarget(b: Stone, assigned: string | null, state: PlayState, config: ResolvedConfig): Stone | null {
-  const line = state.line;
-  if (!line) return null;
-  const now = state.timeMs;
+function blockTarget(b: Stone, assigned: string | null, line: LineState, now: number, rushers: readonly Stone[], config: ResolvedConfig): Stone | null {
   const blockable = (r: Stone) => !engagementOf(line, r.id) && (line.freeUntil[r.id] ?? -Infinity) <= now;
-  const rushers = state.disks.filter((d) => line.rushers.includes(d.id));
   const mine = rushers.find((r) => r.id === assigned);
   if (mine && blockable(mine)) return mine;
   let best: Stone | null = null;
@@ -311,26 +402,24 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   const dt = config.sim.tickMs / 1000;
   const playS = (now - (state.snapTimeMs ?? now)) / 1000;
   const disks = [...state.disks];
-  const index = new Map(disks.map((d, i) => [d.id, i]));
-  const get = (id: string): Stone | undefined => {
-    const i = index.get(id);
-    return i === undefined ? undefined : disks[i];
-  };
+  // Ids are unique: a scan of 22 players is cheaper than building a map every tick.
+  const get = (id: string): Stone | undefined => disks.find((d) => d.id === id);
   const put = (d: Stone) => {
-    const i = index.get(d.id);
-    if (i !== undefined) disks[i] = d;
+    const i = disks.findIndex((x) => x.id === d.id);
+    if (i >= 0) disks[i] = d;
   };
   const events = [...state.events];
   let engagements = line.engagements.map((e) => ({ ...e, blockerIds: [...e.blockerIds] }));
   const freeUntil = { ...line.freeUntil };
   const engaged = (id: string) => engagements.some((e) => e.rusherId === id || e.blockerIds.includes(id));
 
-  // New blocks: each free blocker takes on his target once they meet.
+  // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
+  const rushers = rushersOnField(disks, line);
   let rngT = state.rng;
   for (const [bid, assigned] of Object.entries(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    const target = blockTarget(b, assigned, { ...state, disks, line: { ...line, engagements, freeUntil } }, config);
+    const target = blockTarget(b, assigned, { ...line, engagements, freeUntil }, now, rushers, config);
     if (!target) continue;
     const reach = diskParams(config, b).radiusYds + diskParams(config, target).radiusYds + (run ? config.run.engageMarginYds : L.engageMarginYds);
     if (distance(b.pos, target.pos) > reach) continue;
@@ -398,7 +487,9 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
     const shed = run ? config.run.shed : L.shed;
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double;
+    // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
+    const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double;
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -420,7 +511,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
   // A free rusher on the passer: the sack.
   const qb = holder(state);
-  if (qb && !run) {
+  if (qb && !run && !state.yac) {
     const qbNow = get(qb.id) ?? qb;
     const qr = diskParams(config, qbNow).radiusYds;
     for (const id of line.rushers) {

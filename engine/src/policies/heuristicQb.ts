@@ -4,7 +4,7 @@ import { distance, length, type Vec } from '../math/vec';
 import { contestOdds, type Contestant } from '../sim/contest';
 import { diskParams } from '../sim/diskParams';
 import { isActiveDefender, isReceiver, passerOf, type Stone, type PlayState } from '../sim/state';
-import { aimAt, touchOf } from '../sim/throwBall';
+import { aimAt, movingErrorFactor, touchOf } from '../sim/throwBall';
 import { trajectory, type Trajectory } from '../sim/advanceDisk';
 import { nearestThreat, threatMargin } from '../sim/windows';
 import { expectedPoints } from './epaLookup';
@@ -31,8 +31,8 @@ export interface ThrowOption {
 export const windowPad = (flightS: number, config: ResolvedConfig): number => config.qb.window.padYds + config.qb.window.padYdsPerS * flightS;
 
 /** Error is uniform in a disc, so P(within catch radius) = (catchRadius / errorRadius)², capped at 1. */
-export function onTargetChance(throwYds: number, catchRadiusYds: number, config: ResolvedConfig, touch = 1): number {
-  const err = throwErrorRadius(throwYds, config.qb.accuracy, touch);
+export function onTargetChance(throwYds: number, catchRadiusYds: number, config: ResolvedConfig, touch = 1, moving = 1): number {
+  const err = throwErrorRadius(throwYds, config.qb.accuracy, touch) * moving;
   return err <= catchRadiusYds ? 1 : det.pow(catchRadiusYds / err, 2);
 }
 
@@ -136,8 +136,10 @@ export function throwOptions(state: PlayState, config: ResolvedConfig): ThrowOpt
       const yac = config.qb.yacPerOpenYd * Math.max(0, Math.min(openness, config.qb.opennessCap));
       const epa = epaOfCatch({ x: target.x, y: target.y + yac }, state, config);
       const throwYds = distance(qb.pos, target);
-      const pOnTarget = onTargetChance(throwYds, diskParams(config, r).catchRadiusYds, config, touchOf(qb, config));
-      const miss = (2 / 3) * throwErrorRadius(throwYds, config.qb.accuracy, touchOf(qb, config));
+      // He knows he's less accurate on the move (and throwing back across his body).
+      const moving = movingErrorFactor(qb, target, config);
+      const pOnTarget = onTargetChance(throwYds, diskParams(config, r).catchRadiusYds, config, touchOf(qb, config), moving);
+      const miss = (2 / 3) * throwErrorRadius(throwYds, config.qb.accuracy, touchOf(qb, config)) * moving;
       const odds = catchOdds(r, target, flightS, miss, defenders, config, state.losY);
       // The longer it hangs, the more can go wrong that he can't see yet.
       const pCatch = odds.pCatch * pOnTarget * Math.max(0, 1 - config.qb.doubtPerFlightS * flightS);

@@ -27,4 +27,10 @@ export interface DraftState {
   /** Players who can be drafted (undrafted ones stay free agents). Drafted players join rosters when it ends. */
   pool: PlayerId[];
   picks: DraftPick[];
+  /**
+   * Teams' body preferences (an adaptive league's staffs, learned from film): a value multiplier on top of 1 per
+   * `<position>:<weight bin>` (bin = weight rounded down to `prefBinLb`). Absent: every body is valued the same.
+   */
+  prefs?: Record<TeamId, Record<string, number>>;
+  prefBinLb?: number;
 }

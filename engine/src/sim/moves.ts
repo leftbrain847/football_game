@@ -5,6 +5,7 @@ import { nextFloat } from '../math/rng';
 import type { Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { ratingDelta } from './ratings';
+import { massUnits, momentumUnits } from './body';
 import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, Stone } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
@@ -96,9 +97,12 @@ export function timingShare(contactMs: number, w: MoveWindow): number {
 }
 
 /** The chance a move beats a tackler, before timing and stamina: ratings, the angle and the closing speed, clamped. */
-export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig): number {
+export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig, kind?: MoveKind): number {
   const r = config.ratings;
   let p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
+  // Contact moves: the bigger man moving wins more (`body.moves`).
+  const mass = kind === 'truck' || kind === 'stiffArm' ? config.body.moves[kind] : 0;
+  if (mass) p += mass * (massUnits(carrier, config) + momentumUnits(carrier, config) - massUnits(tackler, config));
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
   return Math.max(spec.minChance, Math.min(spec.maxChance, p));
@@ -140,7 +144,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       defenderId = tackler.id;
       const roll = nextFloat(rng);
       rng = roll.state;
-      const chance = moveChance(spec, carrier, tackler, threat, config) * timing * fresh;
+      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh;
       outcome = roll.value < chance ? 'beat' : 'held';
     }
     if (outcome === 'beat' && tackler) {

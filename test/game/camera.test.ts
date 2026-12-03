@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView, type Team } from '../../engine/src';
-import { cameraInput, carryFocus, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { cameraInput, carryFocus, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
 
 const cam = DEFAULT_SCREEN.camera;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
@@ -176,5 +176,16 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(far(def.keep)).toBeGreaterThan(far(off.keep));
     const at = toWorld(you, 0, 1, size, 0.9144);
     expect(def.keep.some((p) => Math.abs(p.x - at.x) < 1e-6 && Math.abs(p.z - at.z) < 1e-6)).toBe(true);
+  });
+});
+
+describe('the carry shot shows who is coming', () => {
+  const cam = DEFAULT_SCREEN.camera;
+  const p = (id: string, side: 'offense' | 'defense', x: number, y: number, action = 'run') => ({ id, side, role: side === 'offense' ? 'RB' : 'LB', pos: { x, y }, action }) as never;
+  it('keeps the nearest defenders ahead (within threatYds), not those behind him, down or far away', () => {
+    const carrier = { pos: { x: 20, y: 50 } };
+    const view = { players: [p('c', 'offense', 20, 50), p('a', 'defense', 22, 53), p('b', 'defense', 18, 55), p('far', 'defense', 20, 70), p('behind', 'defense', 20, 45), p('down', 'defense', 21, 51, 'down'), p('third', 'defense', 25, 56)] };
+    expect(carryThreats(view, carrier, cam)).toEqual([{ x: 22, y: 53 }, { x: 18, y: 55 }]);
+    expect(carryThreats(view, carrier, { ...cam, carry: { ...cam.carry, threats: 0 } })).toEqual([]);
   });
 });

@@ -36,6 +36,11 @@ export interface RunPlayDef {
   handoffAfterMs: number;
   /** Linemen who pull to lead through the hole (`gap` scheme). */
   pullers: Puller[];
+  /**
+   * Direct snap: the ball goes straight to the carrier at the snap (no mesh, no handoff), from wherever he lines up
+   * (a back in the shotgun, a wildcat look with the QB split out). The QB, if any, doesn't run `qbPath`.
+   */
+  directSnap?: boolean;
 }
 
 /** The run game: the plays, who blocks whom, and the blocks themselves. */
@@ -43,6 +48,8 @@ export interface RunConfig {
   plays: RunPlayDef[];
   /** Offense roles that block on a run (the rest of the receivers block once the back has it). */
   blockers: OffenseRole[];
+  /** Fullbacks: backs other than the carrier lead through the hole and take a box defender left over (like a puller). */
+  leadBacks: boolean;
   /** Defense roles in the box: blocked by the line, and they attack the ball from the snap. */
   front: DefenseRole[];
   /** Linebackers read run this long after the snap (until then they play their pass coverage), in ms. */
@@ -85,6 +92,36 @@ export interface RunConfig {
   readCostPerYd: number;
   /** Before he's through the line the back switches lanes when another is this much better (yards of room), in yards. */
   recutMarginYds: number;
+  /**
+   * Run fits: at the snap every box defender takes a gap (the spaces between the blockers on the line, plus one
+   * outside each end) and plays it until the ball declares: linemen attack through it, linebackers fill it once they
+   * read run (`lbReadMs`). The whole front slides with the ball's flow (`flow`: yards of slide per yard the ball has
+   * moved across, linemen and linebackers), never more than `maxFlowYds`; with `contain`, the widest man on the side
+   * the ball is leaving stays home for the cutback and the bootleg. A defender leaves his gap for the ball once the
+   * carrier is within `releaseYds` of it across the field or `declareYds` past the line. Off: the box goes straight
+   * for the ball from the snap.
+   */
+  fit: {
+    enabled: boolean;
+    /** The outside gaps sit this far outside the last blocker on each end, in yards. */
+    outsideGapYds: number;
+    flow: { DL: number; LB: number };
+    maxFlowYds: number;
+    contain: boolean;
+    releaseYds: number;
+    declareYds: number;
+    /** Linemen attack this far into the backfield through their gap; linebackers fill this far past the line, in yards. */
+    penetrateYds: number;
+    fillYds: number;
+  };
+  /**
+   * A defender still engaged in a run block can get a hand on a carrier who runs within reach of him: a tackle try at
+   * `factor` of the usual chance, times `max(minFactor, 1 + perPower · (defender − block))` (a defender winning his
+   * block gets off it to tackle). 0 = blocked defenders can't tackle at all.
+   */
+  engagedTackle: { factor: number; perPower: number; minFactor: number };
+  /** Traffic: a carrier within `radiusYds` of a block (its contact point) runs at `speedFactor` of his speed (bodies in the way). */
+  traffic: { radiusYds: number; speedFactor: number };
 }
 
 export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
@@ -167,9 +204,37 @@ export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
   },
 ];
 
+/** Runs not in the default book: primitives a play designer (or a staff inventing plays) can use. */
+export const EXTRA_RUN_PLAYS: RunPlayDef[] = [
+  {
+    id: 'directPower',
+    label: 'Direct snap power',
+    scheme: 'gap',
+    hole: { x: 2.4, y: 1 },
+    reads: [0, 1.6],
+    qbPath: [],
+    backPath: [{ x: 1, y: -3, speed: 0.8 }, { x: 2.4, y: -0.5 }, { x: 2.4, y: 4 }],
+    handoffAfterMs: 0,
+    pullers: ['backsideGuard'],
+    directSnap: true,
+  },
+  {
+    id: 'iso',
+    label: 'Iso (fullback leads)',
+    scheme: 'gap',
+    hole: { x: 0.8, y: 1 },
+    reads: [0, 2.4, -2.4],
+    qbPath: [{ x: 0, y: -3.5, speed: 0.5 }],
+    backPath: [{ x: 0.3, y: -4, speed: 0.7 }, { x: 0.8, y: 0 }, { x: 0.8, y: 4 }],
+    handoffAfterMs: 450,
+    pullers: [],
+  },
+];
+
 export const DEFAULT_RUN: RunConfig = {
   plays: DEFAULT_RUN_PLAYS,
   blockers: ['OL', 'TE'],
+  leadBacks: true,
   front: ['DL', 'LB'],
   lbReadMs: 350,
   meshRadiusYds: 1.6,
@@ -185,9 +250,12 @@ export const DEFAULT_RUN: RunConfig = {
   power: { technique: 0.7, strength: 0.3 },
   push: { baseYdsPerS: 0.6, perPowerYdsPerS: 1.2, maxYdsPerS: 2.5, minYdsPerS: -1.5 },
   shed: { basePerS: 0.05, growthPerS2: 0.08, perPower: 1.5, minFactor: 0.1, freeMs: 700 },
-  penetration: { chance: 0.04, perPower: 1, minFactor: 0.2 },
+  penetration: { chance: 0.06, perPower: 1, minFactor: 0.2 },
   secondaryReadMs: 800,
   laneDepthYds: 2,
   readCostPerYd: 0.4,
   recutMarginYds: 1.5,
+  fit: { enabled: true, outsideGapYds: 1.6, flow: { DL: 0.35, LB: 0.75 }, maxFlowYds: 6, contain: true, releaseYds: 1.8, declareYds: 0.5, penetrateYds: 1, fillYds: 0.8 },
+  engagedTackle: { factor: 0.12, perPower: 1, minFactor: 0.2 },
+  traffic: { radiusYds: 1.3, speedFactor: 0.75 },
 };

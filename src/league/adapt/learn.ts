@@ -1,0 +1,358 @@
+/**
+ * The offseason of an adaptive league: every staff re-reads the rulebook, studies the season's film (all of it public,
+ * every snap real), gets better at what it ran, copies what it has seen work (if its players fit the play and it has
+ * the proof), and invents: it recombines and mutates its own plays and tries each idea in a small, noisy practice test
+ * (real engine snaps against its own defense). Most ideas fail. Survivors get a name and a history. Plays nobody runs
+ * any more die. Pure and seeded.
+ */
+import {
+  DEFAULT_GAME_CONFIG,
+  applyPlay,
+  callDefense,
+  deepMerge,
+  defenseLayer,
+  resolveConfig,
+  runPlay,
+  startSeries,
+  type DeepPartial,
+  type GameConfig,
+  type PlaySetup,
+} from '../../../engine/src';
+import { lineupFor, matchLineups, withPersonnel } from '../../franchise';
+import { overall } from '../../franchise/player';
+import { deriveSeed } from '../../franchise/seeds';
+import { hashNormal, hashUnit } from '../../franchise/trade';
+import type { FranchiseState, TeamId } from '../../franchise/types';
+import { seeded } from '../../teams';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from '../config';
+import { type Tape, type TapeLine } from '../match';
+import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
+import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } from './epa';
+import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
+import { playName } from './names';
+import { baseBook, compileProgram, type PlayProgram } from './program';
+import { DEFAULT_CALLER_CONFIG, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
+
+export interface AdaptConfig {
+  /** Share of last year's beliefs kept before this season's film is added (old film fades). */
+  keep: number;
+  /** Share kept when the rulebook changed (old film says little about the new game). */
+  keepOnRuleChange: number;
+  /** Beliefs with less film than this (snaps, after fading) are forgotten. */
+  forgetSnaps: number;
+  /** In season, each week's league film is added to what a staff knows, at this weight (0 = staffs learn only between seasons). */
+  inSeasonFilm: number;
+  /** Decimal places kept in stored film: snaps and EPA sums. */
+  round: { snaps: number; epa: number };
+  /** A dead play is struck from the lore after this many seasons unless it was ever in this many books. */
+  lore: { forgetAfter: number; notableTeams: number };
+  /** A staff counts its own snaps this many times (it knows its own plays best). */
+  ownWeight: number;
+  /** Film study is noisy: each staff misreads a play's EPA per snap by about this much / √(snaps/100). */
+  filmSd: number;
+  mastery: {
+    /** Gain a season just from practice, plus `perShare` × the play's share of the team's snaps. */
+    practice: number; perShare: number;
+    /** Mastery a copied play and an invented play start at. */
+    copied: number; invented: number;
+  };
+  copy: {
+    /** League film a play needs before anyone copies it: this share of the season's snaps (at least `minProof`). */
+    proofShare: number;
+    minProof: number;
+    /** It must beat the staff's own median play of its kind by this much (EPA per snap). */
+    margin: number;
+    /** Most plays a staff copies in one offseason. */
+    max: number;
+    /** A deep pass needs top receivers at least this close (speed points) to the league's median to fit. */
+    speedFit: number;
+  };
+  invent: {
+    /** Ideas a staff with curiosity 1 tries in an offseason. */
+    maxIdeas: number;
+    /** Extra ideas (multiplier) in the offseason after a rule change. */
+    ruleChangeBoost: number;
+    /** Practice snaps per idea (and for the yardstick play it's paired with). */
+    snaps: number;
+    /** An idea is kept when its practice EPA per snap beats the yardstick's by this much. */
+    keepMargin: number;
+  };
+  book: {
+    /** Most plays a staff keeps; the worst go first. */
+    max: number;
+    minRuns: number;
+    minPasses: number;
+  };
+  /** Staff leanings drawn per team (uniform ranges). */
+  style: { runLeanSd: number; trust: [number, number]; curiosity: [number, number]; copycat: [number, number] };
+  caller: CallerConfig;
+  mutate: MutateConfig;
+  epa: EpaConfig;
+  prefs: PrefsConfig;
+}
+
+export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
+  keep: 0.5,
+  keepOnRuleChange: 0.15,
+  forgetSnaps: 3,
+  round: { snaps: 1, epa: 2 },
+  inSeasonFilm: 1,
+  lore: { forgetAfter: 3, notableTeams: 3 },
+  ownWeight: 2,
+  filmSd: 0.1,
+  mastery: { practice: 0.15, perShare: 1.5, copied: 0.35, invented: 0.5 },
+  copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2, speedFit: 4 },
+  invent: { maxIdeas: 4, ruleChangeBoost: 2, snaps: 32, keepMargin: 0.1 },
+  book: { max: 20, minRuns: 5, minPasses: 6 },
+  style: { runLeanSd: 0.06, trust: [0.5, 2], curiosity: [0.2, 1], copycat: [0.2, 0.9] },
+  caller: DEFAULT_CALLER_CONFIG,
+  mutate: DEFAULT_MUTATE_CONFIG,
+  epa: DEFAULT_EPA_CONFIG,
+  prefs: DEFAULT_PREFS_CONFIG,
+};
+
+/** A play's life in the league: who drew it up, when, how far it spread, and when the last team dropped it. */
+export interface PlayLore {
+  program: PlayProgram;
+  by: TeamId | null;
+  born: number;
+  died: number | null;
+  /** Teams with it in their book now, and the most ever. */
+  teams: number;
+  peakTeams: number;
+  /** League snaps run with it, all time. */
+  snaps: number;
+}
+
+export interface AdaptState {
+  staffs: Record<TeamId, TeamStaff>;
+  lore: Record<string, PlayLore>;
+  /** Each team's play mix last season (public film: what a defense prepares for). */
+  mix: Record<TeamId, Record<string, number>>;
+  /** Expected points as the league's film has shown them (refit every offseason). */
+  ep: EpModel;
+  /** Rules the staffs last studied (a change resets what they know). */
+  rulesKey: string;
+}
+
+const between = (seed: number, [lo, hi]: [number, number], ...labels: (string | number)[]): number => lo + (hi - lo) * hashUnit(seed, ...labels);
+
+export function newAdaptState(state: FranchiseState, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): AdaptState {
+  const year = state.clock.year, book = baseBook(), staffs: Record<TeamId, TeamStaff> = {}, lore: Record<string, PlayLore> = {};
+  for (const t of state.league.teams) {
+    const style: Style = {
+      runLean: hashNormal(state.seed, 'style-run', t.id) * cfg.style.runLeanSd,
+      trust: between(state.seed, cfg.style.trust, 'style-trust', t.id),
+      curiosity: between(state.seed, cfg.style.curiosity, 'style-curiosity', t.id),
+      copycat: between(state.seed, cfg.style.copycat, 'style-copy', t.id),
+    };
+    staffs[t.id] = { teamId: t.id, style, book: book.map((program) => ({ program, mastery: 1, since: year, origin: 'base' })), beliefs: {}, defense: {} };
+  }
+  for (const p of book) lore[p.id] = { program: p, by: null, born: year, died: null, teams: state.league.teams.length, peakTeams: state.league.teams.length, snaps: 0 };
+  return { staffs, lore, mix: {}, ep: {}, rulesKey: '{}' };
+}
+
+const fade = (b: readonly number[], k: number): number[] => b.map((x) => x * k);
+const add = (a: readonly number[], b: readonly number[], w = 1): number[] => a.map((x, i) => x + (b[i] ?? 0) * w);
+
+/** A staff studies the film: old beliefs fade, the season's snaps are added (its own count double), read with a little noise. */
+export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keep: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
+  const beliefs: TeamStaff['beliefs'] = {}, defense: TeamStaff['defense'] = {};
+  // Film too old to matter (under `forgetSnaps` left after fading) is forgotten: a save doesn't grow forever.
+  for (const [k, b] of Object.entries(staff.beliefs)) if (b[0] * keep >= cfg.forgetSnaps) beliefs[k] = fade(b, keep) as TeamStaff['beliefs'][string];
+  for (const [k, b] of Object.entries(staff.defense)) if (b[0] * keep >= cfg.forgetSnaps) defense[k] = fade(b, keep) as [number, number];
+  const own = tape.teams[staff.teamId] ?? {};
+  for (const [pid, l] of Object.entries(tape.plays)) {
+    const mine = own[pid];
+    // Their misreading: a seeded error on EPA per snap, smaller the more film there is.
+    const err = hashNormal(seed, 'film', year, staff.teamId, pid) * cfg.filmSd / Math.sqrt(Math.max(1, l[0] / 100));
+    const w = cfg.ownWeight - 1, n = l[0] + w * (mine?.[0] ?? 0);
+    beliefs[pid] = add(beliefs[pid] ?? [0, 0], [n, (l[5] + w * (mine?.[5] ?? 0)) / 100 + err * n]) as Belief;
+  }
+  for (const [k, l] of Object.entries(tape.sits ?? {})) beliefs[k] = add(beliefs[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
+  const bodies: Record<string, Belief> = {};
+  for (const [k, b] of Object.entries(staff.bodies ?? {})) if (b[0] * keep >= cfg.forgetSnaps) bodies[k] = fade(b, keep) as Belief;
+  for (const [k, l] of Object.entries(tape.carriers)) bodies[k] = add(bodies[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
+  for (const src of [tape.matchups, tape.defSits ?? {}]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
+  return { ...staff, beliefs: tidy(beliefs, cfg), defense: tidy(defense, cfg), bodies: tidy(bodies, cfg) };
+}
+
+/** Stored film is rounded (snaps to `round.snaps`, EPA sums to `round.epa` places): long float tails only bloat a save. */
+function tidy<T extends Record<string, readonly number[]>>(m: T, cfg: AdaptConfig): T {
+  const r = (x: number, d: number) => { const f = Math.pow(10, d); return Math.round(x * f) / f; };
+  for (const k of Object.keys(m)) { const b = m[k]!; (m as unknown as Record<string, number[]>)[k] = [r(b[0]!, cfg.round.snaps), r(b[1]!, cfg.round.epa)]; }
+  return m;
+}
+
+/** The program a film entry is about (`pid`, `pid@sit`, `call|pid`, `call|pid@sit`), or null for one about a call alone (`call@sit`). */
+export function programOfKey(key: string, defense: boolean): string | null {
+  if (defense) { const bar = key.indexOf('|'); if (bar < 0) return null; key = key.slice(bar + 1); }
+  const at = key.indexOf('@');
+  return at < 0 ? key : key.slice(0, at);
+}
+
+/** Drops every staff's film on programs no team runs any more: a dead play can't be called, copied or faced. */
+export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlySet<string>): void {
+  for (const st of Object.values(staffs)) {
+    for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
+    for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
+  }
+}
+
+/**
+ * A staff during the season: what it knew on opening day plus the league's film so far (`film`, every game played this
+ * season). A play nobody has run in a game isn't on it, so a staff can't prepare for an idea before it's been shown, and
+ * its read of a new play builds with every rep it sees.
+ */
+export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
+  const w = cfg.inSeasonFilm;
+  if (w <= 0 || !Object.keys(film.plays).length) return staff;
+  const beliefs: TeamStaff['beliefs'] = { ...staff.beliefs }, defense: TeamStaff['defense'] = { ...staff.defense };
+  for (const src of [film.plays, film.sits]) for (const [k, l] of Object.entries(src)) beliefs[k] = add(beliefs[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+  for (const src of [film.matchups, film.defSits]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+  return { ...staff, beliefs, defense };
+}
+
+/** An opponent's tendencies as a staff knows them in season: last season's mix plus every snap he has shown this season. */
+export function mixInSeason(lastSeason: Readonly<Record<string, number>> | undefined, film: Tape, team: TeamId, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): Record<string, number> {
+  const out: Record<string, number> = { ...(lastSeason ?? {}) };
+  if (cfg.inSeasonFilm > 0) for (const [pid, l] of Object.entries(film.teams[team] ?? {})) out[pid] = (out[pid] ?? 0) + (l as TapeLine)[0] * cfg.inSeasonFilm;
+  return out;
+}
+
+/** Practice: the EPA per snap of `program` over a fixed set of practice snaps against the team's own defense. */
+export function practiceScore(state: FranchiseState, teamId: TeamId, program: PlayProgram, mastery: number, seed: number, rules: DeepPartial<GameConfig>, game: GameSimConfig, ep: EpModel = {}, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): number {
+  const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), rc = resolveConfig(base);
+  const lineups = matchLineups(state, teamId, teamId);
+  if (!lineups) return 0;
+  let total = 0;
+  for (let i = 0; i < cfg.invent.snaps; i++) {
+    const s = deriveSeed(seed, 'practice', i);
+    // Situations cycle through the downs and distances a play gets called on.
+    const down = 1 + (i % 3), distance = [10, 7, 4, 2][i % 4]!, ytg = 20 + ((i * 17) % 60);
+    const series0 = startSeries(rc);
+    const series = { ...series0, drive: { ...series0.drive, down, distance: Math.min(distance, ytg), yardsToGoal: ytg } };
+    const setup: PlaySetup = { seed: s, down, distance: Math.min(distance, ytg), yardsToGoal: ytg, spotX: series.drive.spotX };
+    const layer = compileProgram(program, mastery, s ^ 0x2545f491, cfg.caller.mastery);
+    const pc = resolveConfig(base, layer, defenseLayer(callDefense(setup, base, s * 7)));
+    const pkg = pc.formation.defensePackageId;
+    const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
+    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: program.id } }, { tick: 1, input: { type: 'snap' } }], log: false });
+    const after = applyPlay(series, r.state, pc), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
+    const nd = after.drive;
+    total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);
+  }
+  return total / cfg.invent.snaps;
+}
+
+/** Does a team's roster fit a program? Its formation's backs and tight ends exist, and a deep pass has the speed. */
+export function fits(state: FranchiseState, teamId: TeamId, p: PlayProgram, speedMedian: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): boolean {
+  const roster = (state.rosters[teamId]?.active ?? []).map((id) => state.players[id]!);
+  const count = (pos: string): number => roster.filter((x) => x.position === pos).length;
+  const need = (role: string): number => p.formation.receivers.filter((r) => r === role).length;
+  if (need('TE') > count('TE') || need('RB') > count('RB') + count('TE')) return false;
+  if (p.kind === 'pass' && p.pass?.depth === 'deep') return topSpeed(state, teamId) >= speedMedian - cfg.copy.speedFit;
+  return true;
+}
+
+/** The mean speed of a team's three best receivers. */
+export function topSpeed(state: FranchiseState, teamId: TeamId): number {
+  const wrs = (state.rosters[teamId]?.active ?? []).map((id) => state.players[id]!).filter((x) => x.position === 'WR').sort((a, b) => overall(b) - overall(a)).slice(0, 3);
+  return wrs.length ? wrs.reduce((a, x) => a + x.ratings.speed, 0) / wrs.length : 0;
+}
+
+export interface OffseasonReport { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[] }
+
+/**
+ * The adaptive offseason for every staff, after `tape` (the season's film) and before next season's games.
+ * `rules` is the rulebook in force next season; a change from what the staffs studied fades their beliefs harder and
+ * sends them back to the drawing board.
+ */
+export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape, year: number, rules: DeepPartial<GameConfig>, game: GameSimConfig = DEFAULT_LEAGUE_SIM_CONFIG.game, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): { adapt: AdaptState; report: OffseasonReport } {
+  const rulesKey = JSON.stringify(rules), changed = rulesKey !== a.rulesKey;
+  const keep = changed ? cfg.keepOnRuleChange : cfg.keep, seed = state.seed;
+  // What situations are worth, refit from this season's snaps (old film fades like the beliefs do).
+  const ep = refitEp(a.ep, tape.ep ?? {}, keep);
+  const lore: Record<string, PlayLore> = {};
+  for (const [k, v] of Object.entries(a.lore)) lore[k] = { ...v, snaps: v.snaps + (tape.plays[k]?.[0] ?? 0) };
+  const names = new Set(Object.values(lore).map((l) => l.program.name));
+  const speeds = state.league.teams.map((t) => topSpeed(state, t.id)).sort((x, y) => x - y), speedMedian = speeds[Math.floor(speeds.length / 2)] ?? 0;
+  const leagueSnaps = Object.values(tape.plays).reduce((x, l) => x + l[0], 0);
+  const proof = Math.max(cfg.copy.minProof, cfg.copy.proofShare * leagueSnaps);
+  const report: OffseasonReport = { invented: 0, tried: 0, copied: 0, dropped: 0, born: [], died: [] };
+  const staffs: Record<TeamId, TeamStaff> = {};
+  const teamIds = state.league.teams.map((t) => t.id);
+  for (const t of teamIds) {
+    let st = studyFilm(seed, year, a.staffs[t]!, tape, keep, cfg);
+    const own = tape.teams[t] ?? {}, ownTotal = Object.values(own).reduce((x, l) => x + l[0], 0) || 1;
+    // Mastery: practice plus reps.
+    let book: BookEntry[] = st.book.map((e) => ({ ...e, mastery: Math.min(1, e.mastery + cfg.mastery.practice + cfg.mastery.perShare * ((own[e.program.id]?.[0] ?? 0) / ownTotal)) }));
+    const score = (pid: string): number => scoreOf(st, pid, null, cfg.caller);
+    const median = (kind: 'run' | 'pass'): number => { const s = book.filter((e) => e.program.kind === kind).map((e) => score(e.program.id)).sort((x, y) => x - y); return s[Math.floor(s.length / 2)] ?? 0; };
+    // Copy: proven plays from the film this staff doesn't have, that its roster fits.
+    const have = new Set(book.map((e) => e.program.id));
+    const candidates = Object.entries(tape.plays).filter(([pid, l]) => !have.has(pid) && lore[pid] && l[0] >= proof)
+      .map(([pid]) => pid).filter((pid) => score(pid) > median(lore[pid]!.program.kind) + cfg.copy.margin && fits(state, t, lore[pid]!.program, speedMedian, cfg))
+      .sort((x, y) => score(y) - score(x) || (x < y ? -1 : 1));
+    let copied = 0;
+    for (const pid of candidates) {
+      if (copied >= cfg.copy.max) break;
+      if (hashUnit(seed, 'copy', year, t, pid) >= st.style.copycat) continue;
+      const from = Object.entries(tape.teams).filter(([, m]) => m[pid]).sort((x, y) => (y[1][pid]![0] - x[1][pid]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
+      book.push({ program: lore[pid]!.program, mastery: cfg.mastery.copied, since: year, origin: 'copied', ...(from ? { from } : {}) });
+      copied++;
+    }
+    report.copied += copied;
+    // Invent: ideas from its own book, each tried in practice against a yardstick of the same kind.
+    const ideas = Math.round(cfg.invent.maxIdeas * st.style.curiosity * (changed ? cfg.invent.ruleChangeBoost : 1));
+    const rand = seeded(deriveSeed(seed, 'ideas', year, t));
+    const yard: Partial<Record<'run' | 'pass', number>> = {};
+    for (let i = 0; i < ideas; i++) {
+      const parents = [...book].sort((x, y) => score(y.program.id) - score(x.program.id)).slice(0, Math.max(4, Math.ceil(book.length / 2))).map((e) => e.program);
+      const raw = ideaFrom(parents, rand, cfg.mutate);
+      const id = `${t}.${year}.${i}`;
+      const idea: PlayProgram = { ...raw, id, name: '' };
+      const pseed = deriveSeed(seed, 'practice', year, t, i);
+      const kind = idea.kind;
+      if (yard[kind] === undefined) {
+        const best = book.filter((e) => e.program.kind === kind).sort((x, y) => score(y.program.id) - score(x.program.id))[0];
+        yard[kind] = best ? practiceScore(state, t, best.program, best.mastery, pseed, rules, game, ep, cfg) : 0;
+      }
+      report.tried++;
+      const mine = practiceScore(state, t, idea, cfg.mastery.invented, pseed, rules, game, ep, cfg);
+      if (mine < yard[kind]! + cfg.invent.keepMargin) continue;
+      idea.name = playName(rand, names);
+      names.add(idea.name);
+      book.push({ program: idea, mastery: cfg.mastery.invented, since: year, origin: 'invented' });
+      lore[id] = { program: idea, by: t, born: year, died: null, teams: 0, peakTeams: 0, snaps: 0 };
+      report.invented++;
+      report.born.push(id);
+      // A new play is believed in as much as its practice showed: a little film of its own.
+      st = { ...st, beliefs: { ...st.beliefs, [id]: [cfg.invent.snaps, mine * cfg.invent.snaps] } };
+    }
+    // Trim the book: the worst go first, keeping enough runs and passes.
+    while (book.length > cfg.book.max) {
+      const runs = book.filter((e) => e.program.kind === 'run').length, passes = book.length - runs;
+      const droppable = book.filter((e) => (e.program.kind === 'run' ? runs > cfg.book.minRuns : passes > cfg.book.minPasses) && e.since < year);
+      if (!droppable.length) break;
+      const worst = droppable.sort((x, y) => score(x.program.id) - score(y.program.id) || (x.program.id < y.program.id ? -1 : 1))[0]!;
+      book = book.filter((e) => e !== worst);
+      report.dropped++;
+    }
+    staffs[t] = { ...st, book };
+  }
+  // Lore: who runs what now; a play no team keeps has died.
+  for (const l of Object.values(lore)) l.teams = 0;
+  for (const st of Object.values(staffs)) for (const e of st.book) if (lore[e.program.id]) lore[e.program.id]!.teams++;
+  for (const [id, l] of Object.entries(lore)) {
+    l.peakTeams = Math.max(l.peakTeams, l.teams);
+    if (l.teams === 0 && l.died === null) { l.died = year; report.died.push(id); }
+    if (l.died !== null && year - l.died >= cfg.lore.forgetAfter && l.peakTeams < cfg.lore.notableTeams) delete lore[id];
+  }
+  const live = new Set<string>();
+  for (const st of Object.values(staffs)) for (const e of st.book) live.add(e.program.id);
+  pruneDeadFilm(staffs, live);
+  const mix: AdaptState['mix'] = {};
+  for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
+  return { adapt: { staffs, lore, mix, ep, rulesKey }, report };
+}

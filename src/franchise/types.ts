@@ -15,15 +15,19 @@ export type PlayerId = string;
 export type TeamId = string;
 export type Handedness = 'R' | 'L';
 
-/** Reserved for the season sim: one injury. `null` on a healthy player. */
+/** His current injury (src/league/injury.ts writes it). `null` on a healthy player. */
 export interface Injury {
-  /** What it is, as an id into a later injury table (e.g. `ankle_sprain`). */
+  /** What it is, an id that reads as words (`torn_ACL` → "torn ACL"). */
   kind: string;
   /** Weeks he still misses. */
   weeksOut: number;
   /** Season year and week it happened. */
   year: number;
   week: number;
+  /** How bad (src/league config `InjuryTier`), the team he was hurt against, games missed so far. */
+  tier?: string;
+  vs?: TeamId;
+  missed?: number;
 }
 
 /** Reserved for contracts and the cap: amounts in thousands, one entry per season from `startYear`. */
@@ -68,7 +72,7 @@ export interface Player {
   personality: Record<PersonalityKey, number>;
   traits: TraitId[];
   draft: DraftInfo | null;
-  /** Reserved: the season sim fills these. */
+  /** Hurt and out (`weeksOut` > 0), or null. Contracts are still reserved. */
   injury: Injury | null;
   contract: Contract | null;
 }

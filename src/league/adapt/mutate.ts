@@ -1,0 +1,104 @@
+/**
+ * New ideas from old ones: recombine two programs or mutate one. Every change is a small, legal edit of a program
+ * (a route bent, a route swapped for another from the library, a different drop, a fake added or dropped, a back or
+ * tight end swapped in, reads reordered, a run moved to the other side or to another scheme). Seeded.
+ */
+import { RECEIVER_SLOTS, type ReceiverRole, type ReceiverSlot } from '../../../engine/src';
+import type { Rand } from '../../teams';
+import { ROUTE_LIBRARY, RUN_LIBRARY, type PlayProgram, type RouteGene } from './program';
+
+export interface MutateConfig {
+  /** Chance an idea is a cross of two plays of the same kind (else a mutation of one). */
+  crossChance: number;
+  /** Mutations applied to one idea: 1 up to this many. */
+  maxEdits: number;
+  /** A bent route moves a waypoint by up to this many yards. */
+  bendYds: number;
+  /** QB drops an idea may use. */
+  qbSlides: string[];
+  /** QB depths an idea may use (yards). */
+  qbDepths: number[];
+  /** Fewest wide receivers a formation keeps (so a pass has someone to throw to). */
+  minWr: number;
+}
+
+export const DEFAULT_MUTATE_CONFIG: MutateConfig = {
+  crossChance: 0.35, maxEdits: 3, bendYds: 4,
+  qbSlides: ['drop', 'bootWeak', 'bootStrong', 'hold', 'slideLeft', 'slideRight'],
+  qbDepths: [1, 3, 5, 7],
+  minWr: 1,
+};
+
+const pick = <T>(rand: Rand, xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
+const r1 = (v: number): number => Math.round(v * 10) / 10;
+const clone = (p: PlayProgram): PlayProgram => JSON.parse(JSON.stringify(p)) as PlayProgram;
+const libRoute = (rand: Rand): RouteGene => { const r = pick(rand, ROUTE_LIBRARY); return { waypoints: r.waypoints.map((w) => ({ ...w })), end: r.end }; };
+
+/** One small edit. */
+export function mutateOnce(p: PlayProgram, rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG): PlayProgram {
+  const q = clone(p);
+  const roll = rand();
+  if (q.kind === 'run' && q.run) {
+    if (roll < 0.35) q.run.side = q.run.side === 'strong' ? 'weak' : 'strong';
+    else if (roll < 0.7) q.run.runId = pick(rand, RUN_LIBRARY).id;
+    else q.formation = { ...q.formation, receivers: swapRole(q.formation.receivers, rand, cfg, true), qbDepthYds: pick(rand, cfg.qbDepths) };
+    return q;
+  }
+  const g = q.pass!;
+  const slots = RECEIVER_SLOTS.filter((s) => g.routes[s]);
+  if (roll < 0.35 && slots.length) {
+    // Bend a route: move one waypoint.
+    const r = g.routes[pick(rand, slots)]!, w = r.waypoints[Math.floor(rand() * r.waypoints.length)];
+    if (w) { w.dx = r1(w.dx + (rand() * 2 - 1) * cfg.bendYds); w.dy = r1(Math.max(-2, w.dy + (rand() * 2 - 1) * cfg.bendYds)); }
+  } else if (roll < 0.55) {
+    // Swap a route for one from the library (or give a slot that had none a route).
+    g.routes[pick(rand, RECEIVER_SLOTS)] = libRoute(rand);
+  } else if (roll < 0.65) g.qbSlideId = pick(rand, cfg.qbSlides);
+  else if (roll < 0.72) g.fakeRunId = g.fakeRunId ? null : pick(rand, RUN_LIBRARY.filter((r) => !r.directSnap)).id;
+  else if (roll < 0.8) { const r = [...g.reads]; const i = Math.floor(rand() * r.length), j = Math.floor(rand() * r.length); [r[i], r[j]] = [r[j]!, r[i]!]; g.reads = r; }
+  else if (roll < 0.9) q.formation = { ...q.formation, receivers: swapRole(q.formation.receivers, rand, cfg, false) };
+  else q.formation = { ...q.formation, qbDepthYds: pick(rand, cfg.qbDepths) };
+  g.depth = depthOf(g.routes);
+  return q;
+}
+
+/** Swap one eligible's role (WR ↔ TE ↔ RB), keeping a back for runs and `minWr` receivers. */
+function swapRole(rs: readonly ReceiverRole[], rand: Rand, cfg: MutateConfig, run: boolean): ReceiverRole[] {
+  const out = [...rs], i = Math.floor(rand() * out.length);
+  out[i] = pick(rand, (['WR', 'TE', 'RB'] as ReceiverRole[]).filter((r) => r !== out[i]));
+  const wr = out.filter((r) => r === 'WR').length, rb = out.filter((r) => r === 'RB').length;
+  if (wr < cfg.minWr || (run && rb < 1)) return [...rs];
+  return out;
+}
+
+/** How deep a pass attacks: its deepest route's furthest point. */
+export function depthOf(routes: Partial<Record<ReceiverSlot, RouteGene>>): 'short' | 'medium' | 'deep' {
+  // Waypoints are offsets from where the route starts, so the deepest is the largest dy.
+  let deepest = 0;
+  for (const r of Object.values(routes)) for (const w of r?.waypoints ?? []) deepest = Math.max(deepest, w.dy);
+  return deepest >= 18 ? 'deep' : deepest >= 8 ? 'medium' : 'short';
+}
+
+/** A cross: each slot's route (or the run's parts) from either parent, the formation from one. */
+export function cross(a: PlayProgram, b: PlayProgram, rand: Rand): PlayProgram {
+  const q = clone(a);
+  if (rand() < 0.5) q.formation = clone(b).formation;
+  if (q.kind === 'run' && b.run) { if (rand() < 0.5) q.run!.runId = b.run.runId; return q; }
+  if (q.pass && b.pass) {
+    for (const s of RECEIVER_SLOTS) if (rand() < 0.5) { const r = b.pass.routes[s]; if (r) q.pass.routes[s] = JSON.parse(JSON.stringify(r)) as RouteGene; else delete q.pass.routes[s]; }
+    if (rand() < 0.5) q.pass.qbSlideId = b.pass.qbSlideId;
+    if (rand() < 0.5) q.pass.fakeRunId = b.pass.fakeRunId;
+    q.pass.depth = depthOf(q.pass.routes);
+  }
+  return q;
+}
+
+/** An idea from a staff's book: a cross or 1…maxEdits mutations. */
+export function ideaFrom(parents: readonly PlayProgram[], rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG): PlayProgram {
+  const a = pick(rand, parents);
+  const mates = parents.filter((p) => p.kind === a.kind && p.id !== a.id);
+  let q = mates.length && rand() < cfg.crossChance ? cross(a, pick(rand, mates), rand) : a;
+  const edits = 1 + Math.floor(rand() * cfg.maxEdits);
+  for (let i = 0; i < edits; i++) q = mutateOnce(q, rand, cfg);
+  return q;
+}

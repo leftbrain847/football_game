@@ -1,0 +1,192 @@
+/**
+ * The self-running league's settings: every number src/league reads, each with its documented default. Nothing in
+ * src/league hard-codes a count, a chance or a weight.
+ */
+import { DEFAULT_TAPE_SEASONS } from './film';
+import type { DeepPartial, GameConfig } from '../../engine/src';
+import { DEFAULT_CALENDAR, type CalendarConfig } from '../franchise/config';
+import { DEFAULT_SCHEDULE_CONFIG, type ScheduleConfig } from '../franchise/season';
+import type { RatingKey } from '../../engine/src';
+import type { Position } from '../franchise/positions';
+import type { ChartSlot } from '../franchise/chart';
+import type { TraitId } from '../franchise/config';
+
+export interface GameSimConfig {
+  /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
+  engine: DeepPartial<GameConfig>;
+  /** Snaps after which a game is called (a guard against a clock that never runs out; never reached in practice). */
+  maxPlays: number;
+  /** A snap succeeds when it gains this share of the distance on 1st, 2nd, 3rd (and 4th) down. */
+  success: number[];
+  /** Ball carriers are grouped by weight in bins this wide (lb) for what-worked tables. */
+  weightBinLb: number;
+  injury: InjuryConfig;
+  rotation: RotationConfig;
+}
+
+/** What kind of contact a player was in on a snap (match.ts reads them off the engine's events). */
+export type ContactKind = 'tackled' | 'tackler' | 'sacked' | 'missed' | 'engaged';
+export type InjuryTier = 'game' | 'short' | 'mid' | 'season';
+export const INJURY_TIERS: readonly InjuryTier[] = ['game', 'short', 'mid', 'season'];
+
+/**
+ * Injuries from contact. After every snap each player in contact rolls once per contact: `contact[kind]` times his
+ * factors. The hit: `(the other man's weight / his own) ^ massExp`, times `(closing speed / refSpeedYps) ^ speedExp`
+ * for contacts with `speed` on (the two men's speeds just before contact), clamped to `impact`. Age adds `age.perYear`
+ * for every year past `age.from`. Traits multiply (`traits`). A hit player leaves the game; how long he's out comes
+ * from `severity`. Defaults are tuned so a 17-game season gives a team roughly what a pro team sees (PR: measured).
+ */
+export interface InjuryConfig {
+  contact: Record<ContactKind, { base: number; speed: boolean }>;
+  massExp: number;
+  speedExp: number;
+  refSpeedYps: number;
+  impact: { min: number; max: number };
+  age: { from: number; perYear: number };
+  traits: Partial<Record<TraitId, number>>;
+  /**
+   * How bad, by share (sums to 1): `game` = leaves this game only; `short`/`mid` = out for `weeks` (inclusive range,
+   * seeded); `season` = out for what's left of the season plus 0–`weeks[1]` more weeks (a late one carries into the
+   * next season past the offseason's healing). `kinds` = what it is (ids read as words: `torn_ACL` → "torn ACL").
+   */
+  severity: Record<InjuryTier, { share: number; weeks: [number, number]; kinds: string[] }>;
+  /** Weeks of healing an offseason gives: injuries longer than this carry into the next season. */
+  offseasonWeeks: number;
+  /** An injury out at least this many weeks is remembered in his career (and his return). */
+  momentMinWeeks: number;
+}
+
+/**
+ * Rotation: the starter in these depth chart slots sits a snap with chance `1 − share` (when the slot has a healthy
+ * backup), so a lead back takes about `share` of the snaps and the line rotates. Seeded per snap and player.
+ */
+export type RotationConfig = Partial<Record<ChartSlot, number>>;
+
+export const DEFAULT_INJURY_CONFIG: InjuryConfig = {
+  contact: {
+    // Scaled to about 9 injuries a team a season, 5 of them costing a game or more (a 32-team season, seed 7).
+    tackled: { base: 0.00135, speed: true },
+    tackler: { base: 0.0009, speed: true },
+    sacked: { base: 0.003, speed: true },
+    missed: { base: 0.00075, speed: true },
+    engaged: { base: 0.000225, speed: false },
+  },
+  massExp: 1,
+  speedExp: 1,
+  refSpeedYps: 5,
+  impact: { min: 0.4, max: 3 },
+  age: { from: 28, perYear: 0.06 },
+  traits: { brittle: 1.8, iron_man: 0.45 },
+  severity: {
+    game: { share: 0.43, weeks: [0, 0], kinds: ['stinger', 'bruised_knee', 'hip_pointer', 'rib_bruise'] },
+    short: { share: 0.3, weeks: [1, 3], kinds: ['sprained_ankle', 'hamstring_strain', 'concussion', 'shoulder_sprain'] },
+    mid: { share: 0.15, weeks: [4, 8], kinds: ['high_ankle_sprain', 'sprained_MCL', 'broken_hand', 'separated_shoulder'] },
+    season: { share: 0.12, weeks: [0, 30], kinds: ['torn_ACL', 'broken_leg', 'torn_Achilles', 'torn_pectoral'] },
+  },
+  offseasonWeeks: 26,
+  momentMinWeeks: 1,
+};
+
+export const DEFAULT_ROTATION: RotationConfig = { RB: 0.65, LE: 0.75, RE: 0.75, LDT: 0.7, RDT: 0.7, X: 0.9, Z: 0.9, H: 0.85 };
+
+export interface AgingConfig {
+  /**
+   * A growing player's yearly gain in overall is his curve's `growthPerYear` times this share: `base` plus `workEthic`
+   * times his work ethic (0–100, as a share), plus a seeded normal spread of `sd` points. Never past his potential.
+   */
+  growth: { base: number; workEthic: number; sd: number; window: { min: number; max: number } };
+  /** At his peak: a seeded drift of `sd` points a year, either way. */
+  peakSd: number;
+  /** Declining: his curve's `declinePerYear` times (`base` + `perYear` × years past the decline age), spread `sd`. */
+  decline: { base: number; perYear: number; sd: number };
+  /** Ratings that fade first and come back least (legs): they get `extra` times the decline and `growthShare` of growth. */
+  physical: { keys: RatingKey[]; extra: number; growthShare: number };
+  /** Change in a rating not in the position's overall, as a share of the overall change (a QB's tackling barely moves). */
+  offOverallShare: number;
+  /** Pounds a year a player's weight drifts: up to `perYearMax`, seeded, more likely up after his peak. */
+  weight: { perYearMax: number; upAfterPeak: number };
+}
+
+export interface RetirementConfig {
+  /** Each year past his decline age adds this much to his chance of retiring (from `base`). */
+  base: number;
+  perYearPastDecline: number;
+  /** A player whose overall has fallen this far below his position's starter average is likelier to go: per point. */
+  perPointBelow: number;
+  /** The overall a starter at his position averages (the yardstick for `perPointBelow`). */
+  starterOverall: number;
+  /** A free agent no team signed for this many seasons retires. */
+  unsignedSeasons: number;
+  /** Never retires before this age (rookies get their chance). */
+  minAge: number;
+}
+
+export interface FreeAgencyConfig {
+  /** Rounds of signings: each round, every team short at a position signs the best free agent there it can see. */
+  rounds: number;
+  /** A team signs a free agent beyond its needs when his overall beats its worst player at his position by this much. */
+  upgradeBy: number;
+  /** Fill the practice squad up to this many from what's left. */
+  practiceFill: number;
+}
+
+export interface AiTradeConfig {
+  /** Trades each team proposes in an offseason (the partner is seeded). */
+  attemptsPerTeam: number;
+  /** Starters per position: a team's strength at a spot is the mean overall of this many best players there. */
+  starters: Record<Position, number>;
+}
+
+export interface PlayoffConfig {
+  /** Teams per conference that make it (division winners first, then the best records). */
+  perConference: number;
+  /** Top seeds per conference who skip the first round. */
+  byes: number;
+  /** Overtime periods a playoff game may take (someone must win; past them the higher seed goes through). */
+  overtimePeriods: number;
+}
+
+export interface HistoryConfig {
+  /** Leaders kept per stat per season. */
+  leadersPerStat: number;
+  /** A retired player is kept in the history when his career reached this many games... */
+  notableGames: number;
+  /** Matchups (defensive call against play) are kept for plays with at least this share of a season's snaps. */
+  matchupShare: number;
+  /** ...or any of these career totals. */
+  notableTotals: Partial<Record<'py' | 'ry' | 'cy' | 'tk' | 'sk' | 'ik', number>>;
+  /** Seasons that keep their full film (film.ts); older ones keep each play's line and how many teams ran it. */
+  tapeSeasons: number;
+}
+
+export interface LeagueSimConfig {
+  game: GameSimConfig;
+  /** Weeks of the regular season (the schedule fits its games and byes into them). */
+  calendar: CalendarConfig;
+  schedule: ScheduleConfig;
+  aging: AgingConfig;
+  retirement: RetirementConfig;
+  freeAgency: FreeAgencyConfig;
+  trades: AiTradeConfig;
+  playoffs: PlayoffConfig;
+  history: HistoryConfig;
+}
+
+export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
+  game: { engine: { clock: { quarterSeconds: 900 } }, maxPlays: 1000, success: [0.4, 0.6, 1, 1], weightBinLb: 10, injury: DEFAULT_INJURY_CONFIG, rotation: DEFAULT_ROTATION },
+  calendar: DEFAULT_CALENDAR,
+  schedule: DEFAULT_SCHEDULE_CONFIG,
+  aging: {
+    growth: { base: 0.55, workEthic: 0.6, sd: 1.2, window: { min: 0.4, max: 1.3 } },
+    peakSd: 0.8,
+    decline: { base: 0.7, perYear: 0.15, sd: 1 },
+    physical: { keys: ['speed', 'acceleration', 'agility'], extra: 1.5, growthShare: 0.4 },
+    offOverallShare: 0.3,
+    weight: { perYearMax: 4, upAfterPeak: 0.7 },
+  },
+  retirement: { base: 0.08, perYearPastDecline: 0.1, perPointBelow: 0.02, starterOverall: 70, unsignedSeasons: 2, minAge: 25 },
+  freeAgency: { rounds: 3, upgradeBy: 4, practiceFill: 10 },
+  trades: { attemptsPerTeam: 1, starters: { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 } },
+  playoffs: { perConference: 7, byes: 1, overtimePeriods: 10 },
+  history: { leadersPerStat: 3, matchupShare: 0.01, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 }, tapeSeasons: DEFAULT_TAPE_SEASONS },
+};

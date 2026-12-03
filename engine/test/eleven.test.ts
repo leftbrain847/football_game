@@ -3,6 +3,7 @@ import {
   advanceDisk,
   assignCoverage,
   ballX,
+  depthScale,
   diskParams,
   distance,
   fieldLength,
@@ -67,6 +68,28 @@ describe('11 on 11 formations', () => {
     const cbx = s.disks.filter((d) => d.role === 'CB').map((d) => d.pos.x);
     expect(cbx).toContain(widest[0]?.pos.x);
     expect(cbx).toContain(widest[widest.length - 1]?.pos.x);
+  });
+});
+
+describe('the red zone', () => {
+  it('the defense plays shallower near the goal: alignments and zone landmarks scale with the room to the end line', () => {
+    const cfg = fullConfig({ defense: { coverage: 'cover3' } });
+    const depths = (yardsToGoal: number) => {
+      const s = play(cfg, { ...SETUP, yardsToGoal });
+      const a = assignCoverage(s, observedAt(s, 0), cfg);
+      const deepest = Math.max(...s.disks.filter((d) => d.side === 'defense').map((d) => d.pos.y - s.losY));
+      const landmarks = Object.values(a).flatMap((x) => (x.type === 'zone' ? [x.landmark.y - s.losY] : []));
+      return { scale: depthScale(s.losY, cfg), deepest, deepZone: Math.max(...landmarks) };
+    };
+    const mid = depths(60), red = depths(5);
+    expect(mid.scale).toBe(1);
+    expect(mid.deepZone).toBeCloseTo(cfg.defense.zone.deepDepthYds, 6);
+    // At the 5: 15 yards to the end line of 30 → half depth; nobody lines up on the end line.
+    expect(red.scale).toBeCloseTo(0.5, 6);
+    expect(red.deepZone).toBeCloseTo(cfg.defense.zone.deepDepthYds / 2, 6);
+    expect(red.deepest).toBeLessThan(mid.deepest / 2 + 0.01);
+    expect(red.deepest).toBeLessThan(15 - 2);
+    expect(depths(1).scale).toBe(cfg.defense.compress.minScale);
   });
 });
 

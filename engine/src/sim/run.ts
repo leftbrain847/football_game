@@ -38,7 +38,7 @@ export function snapRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config:
   const carrier = runCarrierOf(state);
   const disks = state.disks.map((d): Stone => {
     if (d.side !== 'offense') return d;
-    if (d.role === 'QB') return { ...d, path: playPath(play.qbPath, d, 'slide', play.id, state, dir, 'stop', config) };
+    if (d.role === 'QB') return { ...d, path: play.directSnap || play.qbPath.length === 0 ? null : playPath(play.qbPath, d, 'slide', play.id, state, dir, 'stop', config) };
     if (d.id === carrier?.id) return { ...d, path: playPath(play.backPath, d, 'route', play.id, state, dir, 'continue', config) };
     return { ...d, path: null };
   });
@@ -97,6 +97,7 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   const qb = holder(state);
   const back = runCarrierOf(state);
   if (!play || !qb || !back) return state;
+  if (play.directSnap) return directSnap(state, play, back, config);
   const late = state.timeMs - (state.snapTimeMs ?? state.timeMs) - play.handoffAfterMs;
   if (late < 0) return state;
   const R = config.run;
@@ -119,6 +120,22 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   const events = give ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: back.id, timeMs: state.timeMs }] : state.events;
   const next: PlayState = { ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events };
   return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
+}
+
+/** A direct snap: the carrier has it from the first live tick. */
+function directSnap(state: PlayState, play: RunPlayDef, back: Stone, config: ResolvedConfig): PlayState {
+  const carry: CarryState = {
+    kind: 'run',
+    lane: readLane(state, play, state.call.type === 'run' ? state.call.dir : 1, config),
+    carrierId: back.id,
+    catchMs: state.timeMs,
+    catchYards: back.pos.y - state.losY,
+    targetId: back.id,
+    odds: null,
+    bestY: back.pos.y,
+    bestMs: state.timeMs,
+  };
+  return { ...state, ball: { status: 'held', carrierId: back.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: back.id, timeMs: state.timeMs }] };
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */

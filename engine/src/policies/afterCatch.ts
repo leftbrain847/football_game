@@ -82,7 +82,7 @@ export const heuristicAfterCatch: AfterCatchPolicy = {
       out[man.id] = { type: 'seek', point: aim, speed: manSpeed, arrive: false };
     }
     const qb = passerOf(state);
-    if (qb) out[qb.id] = { type: 'stop' };
+    if (qb && qb.id !== man.id) out[qb.id] = { type: 'stop' };
 
     const taken = new Set<string>();
     // Players blocking in the trenches on a run are left to them.

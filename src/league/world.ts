@@ -1,0 +1,130 @@
+/**
+ * A league that runs itself: a franchise (every team AI-run), its history and the careers of the players in it.
+ * `simYear` plays a season (every snap by the engine), writes it into the history, then runs the offseason
+ * (offseason.ts). Pure and seeded: the same world simmed the same number of years is the same, bit for bit.
+ */
+import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
+import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
+import { fullName } from '../franchise/player';
+import type { FranchiseState, Player, PlayerId } from '../franchise/types';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
+import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
+import { playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
+import { leaguePrefs } from './adapt/prefs';
+import { addMoments } from '../franchise/career/record';
+import { trimFilm } from './film';
+import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
+
+/** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
+export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
+  const books = Object.values(a.staffs).map((s) => new Set(s.book.map((e) => e.program.id)));
+  const all = new Set(books.flatMap((b) => [...b]));
+  let pairs = 0, sum = 0;
+  for (let i = 0; i < books.length; i++) for (let j = i + 1; j < books.length; j++) {
+    const A = books[i]!, B = books[j]!, inter = [...A].filter((x) => B.has(x)).length;
+    sum += inter / (A.size + B.size - inter || 1); pairs++;
+  }
+  const inUse = [...all];
+  return { distinct: all.size, meanBook: books.reduce((x, b) => x + b.size, 0) / Math.max(1, books.length), overlap: pairs ? sum / pairs : 1, invented: inUse.filter((id) => !id.startsWith('base.')).length, base: inUse.filter((id) => id.startsWith('base.')).length };
+}
+
+export interface LeagueWorld {
+  kind: 'league-world';
+  version: number;
+  franchise: FranchiseState;
+  history: SeasonSummary[];
+  /** Careers of players still in the league. */
+  careers: Record<PlayerId, CareerTotals>;
+  /** Notable players who retired. */
+  hall: HallEntry[];
+  /** Free agents: seasons in a row nobody signed them. */
+  unsigned: Record<PlayerId, number>;
+  /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next season on. */
+  rules: DeepPartial<GameConfig>;
+  /** The adaptive league (staffs that learn, invent and copy), or null: every team plays the engine's standard book. */
+  adapt: AdaptState | null;
+}
+
+export const LEAGUE_WORLD_VERSION = 1;
+
+export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean } = {}, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
+  const f = rebuildDepthCharts({ ...franchise, userTeamId: null });
+  return { kind: 'league-world', version: LEAGUE_WORLD_VERSION, franchise: f, history: [], careers: {}, hall: [], unsigned: {}, rules: {}, adapt: o.adaptive ? newAdaptState(f, acfg) : null };
+}
+
+/** Turn the adaptive league on (every staff starts from the standard book) or off. */
+export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld =>
+  ({ ...w, adapt: on ? (w.adapt ?? newAdaptState(w.franchise, acfg)) : null });
+
+export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: w.adapt.staffs, mix: w.adapt.mix, ep: w.adapt.ep } : undefined);
+
+/** The offseason after `season`, from the season's final state to the next season's opening day. */
+export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): { world: LeagueWorld; moves: SeasonSummary['moves'] } {
+  // An adaptive league's staffs value the bodies their film says win (this season's film included).
+  const prefs = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
+  const year = season.year + 1;
+  let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
+  // The offseason heals: most injuries are gone by camp; the longest carry into the new season.
+  const hurt = f;
+  f = healOffseason(f, cfg.game.injury);
+  f = addMoments(f, healedMoments(hurt, f, cfg.game.injury));
+  f = developAll(f, cfg, fcfg);
+  // The hall of fame's retirees keep their career moments (and a follow); everyone else's go.
+  const inHall = (p: Player): boolean => { const c = w.careers[p.id]; return !!c && isNotable(c, cfg); };
+  const r = retirements(f, w.unsigned, cfg, fcfg, inHall);
+  f = r.state;
+  const careers = { ...w.careers }, hall = [...w.hall];
+  for (const p of r.retired) {
+    const c = careers[p.id];
+    delete careers[p.id];
+    if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
+  }
+  // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
+  const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
+  const order = [...ranked].reverse();
+  if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
+  f = runDraft(f, order, prefs, cfg.game.weightBinLb);
+  // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
+  const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
+  f = freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints);
+  const t = aiTrades(f, order, cfg, fcfg);
+  f = rebuildDepthCharts(t.state);
+  const unsigned: Record<PlayerId, number> = {};
+  for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned }, moves: { retired: r.retired.length, drafted, trades: t.trades.length } };
+}
+
+/** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
+export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
+  const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
+  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w));
+  return afterSeason(w, season, ruled, cfg, fcfg);
+}
+
+/** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
+export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
+  const summary = summarize(w.franchise, season, ruled, w.rules);
+  // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
+  const franchise = addMoments(withInjuries(w.franchise, season.injuries), injuryMoments(season.injuries, season.year, cfg.game.injury));
+  const withCareers = { ...w, franchise, careers: addCareers(w.careers, season) };
+  const o = offseason(withCareers, season, cfg, fcfg, acfg);
+  let world = o.world, adapt: SeasonSummary['adapt'];
+  if (w.adapt) {
+    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg);
+    world = { ...world, adapt: a.adapt };
+    adapt = { ...a.report, books: bookStats(a.adapt) };
+  }
+  // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
+  return { ...world, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+}
+
+export function simYears(w: LeagueWorld, n: number, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onYear?: (w: LeagueWorld) => void): LeagueWorld {
+  let x = w;
+  for (let i = 0; i < n; i++) { x = simYear(x, cfg); onYear?.(x); }
+  return x;
+}
+
+/** Change the rulebook from the next season on (merged over the current rules). */
+export const setRules = (w: LeagueWorld, rules: DeepPartial<GameConfig>): LeagueWorld => ({ ...w, rules: deepMerge(w.rules as GameConfig, rules) as DeepPartial<GameConfig> });

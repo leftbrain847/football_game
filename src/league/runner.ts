@@ -1,0 +1,106 @@
+/**
+ * `simYear` in small steps, so a screen can show progress and stay responsive between them. A year is plain data
+ * (`YearJob`); what it needs next is a list of game jobs (`pendingJobs`: the rest of this week, or the next playoff
+ * game) and their results go back in with `withResults`, whoever played them: this thread one at a time (`stepYear`)
+ * or a pool of workers in parallel (src/client/league/pool.ts). A week's results are folded in with `applyWeek` once
+ * all are in, in any order. The same world comes out as `simYear` gives, bit for bit (tests hold both paths). Pure and
+ * seeded; the playoffs run on a generator, so a job is stepped forward once (don't step the same job twice).
+ */
+import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import type { GameResult } from './match';
+import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
+import { afterSeason, coachingOf, type LeagueWorld } from './world';
+
+export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
+
+export interface YearJob {
+  /** The world as the year began (the result replaces it). */
+  start: LeagueWorld;
+  ruled: LeagueSimConfig;
+  cfg: LeagueSimConfig;
+  /** What every game this year shares (a worker is sent it once a year). */
+  context: GameContext;
+  season: LeagueSeason;
+  /** This week's results so far (folded in once the week is complete). */
+  week: GameResult[];
+  stage: YearStage;
+  /** The postseason in progress: the next game to play, and the games played so far. */
+  playoffs: { jobs: Generator<GameJob, LeagueSeason, GameResult>; next: GameJob; played: number } | null;
+  /** The finished world (stage `done`). */
+  world: LeagueWorld | null;
+}
+
+/** A year ready to play. */
+export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): YearJob {
+  const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
+  const season = newSeason(w.franchise, ruled), coaching = coachingOf(w);
+  const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}) }, season);
+  return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null });
+}
+
+/** Past the regular season: the postseason starts (its first game is due), or the offseason when it has none. */
+function afterWeek(j: YearJob): YearJob {
+  if (!regularSeasonOver(j.season)) return j;
+  const jobs = playoffJobs(j.start.franchise, j.season, j.ruled), first = jobs.next();
+  return first.done ? { ...j, season: first.value, stage: 'offseason' } : { ...j, stage: 'playoffs', playoffs: { jobs, next: first.value, played: 0 } };
+}
+
+/** The games to play next: the rest of this week (any order, in parallel), or the next playoff game; none otherwise. */
+export function pendingJobs(j: YearJob): GameJob[] {
+  if (j.stage === 'season') return weekJobs(j.start.franchise, j.season).slice(j.week.length);
+  if (j.stage === 'playoffs' && j.playoffs) return [j.playoffs.next];
+  return [];
+}
+
+/**
+ * Hand back results of `pendingJobs` (some or all; regular season in any order, playoffs in order). A complete week
+ * is folded into the season.
+ */
+export function withResults(j: YearJob, results: readonly GameResult[]): YearJob {
+  let cur = j;
+  for (const r of results) {
+    if (cur.stage === 'season') {
+      const week = [...cur.week, r];
+      if (week.length < nextWeekGames(cur.season).length) { cur = { ...cur, week }; continue; }
+      const season = applyWeek(cur.start.franchise, cur.season, week);
+      // The week's film goes to the staffs before the next week is played (a new context: workers get it again).
+      cur = afterWeek({ ...cur, season, week: [], context: withFilm(cur.context, season) });
+    } else if (cur.stage === 'playoffs' && cur.playoffs) {
+      const { jobs, played } = cur.playoffs, n = jobs.next(r);
+      cur = n.done ? { ...cur, season: n.value, playoffs: null, stage: 'offseason' } : { ...cur, playoffs: { jobs, next: n.value, played: played + 1 } };
+    } else throw new Error(`no game is due (${cur.stage})`);
+  }
+  return cur;
+}
+
+/** The offseason, once the last game is in: the year's world. */
+export function finishYear(j: YearJob): YearJob {
+  if (j.stage !== 'offseason') return j;
+  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg), stage: 'done' };
+}
+
+/** One step on this thread: the next game, or the offseason. */
+export function stepYear(j: YearJob): YearJob {
+  const next = pendingJobs(j)[0];
+  if (next) return withResults(j, [playJob(j.context, next)]);
+  return finishYear(j);
+}
+
+/** Playoff games a season has: every team but the champion loses once. */
+export function playoffGames(j: Pick<YearJob, 'start' | 'ruled'>): number {
+  const confs = j.start.franchise.league.conferences.length || 1, teams = j.start.franchise.league.teams.length;
+  return Math.max(0, Math.min(j.ruled.playoffs.perConference, Math.floor(teams / confs)) * confs - 1);
+}
+
+/**
+ * How far along the year is (0–1). Each regular-season week counts one (its games in step), the postseason one per
+ * round's worth of games (a week each), the offseason one. `extra`: games finished but not yet handed back.
+ */
+export function yearProgress(j: YearJob, extra = 0): { share: number; week: number; weeks: number; stage: YearStage } {
+  const weeks = j.season.schedule.weeks, rounds = Math.max(1, j.season.rounds), total = weeks + rounds + 1;
+  const done = j.stage === 'season' ? j.season.week + (j.week.length + extra) / Math.max(1, nextWeekGames(j.season).length)
+    : j.stage === 'playoffs' ? weeks + (rounds * ((j.playoffs?.played ?? 0) + extra)) / Math.max(1, playoffGames(j))
+      : j.stage === 'offseason' ? weeks + rounds : total;
+  return { share: Math.min(1, done / total), week: Math.min(weeks, j.season.week + 1), weeks, stage: j.stage };
+}

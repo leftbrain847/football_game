@@ -7,8 +7,10 @@ import { endPlay } from './endPlay';
 import { goalLineY } from './field';
 import { isReceiver, type CarryState, type PlayState, type Stone } from './state';
 import { ratingDelta } from './ratings';
-import { engagementOf, lineActive } from './trenches';
+import { engagementDiff, engagementOf, lineActive } from './trenches';
+import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
+import { massUnits, momentumUnits } from './body';
 import * as det from '../math/det';
 
 /** Float slack when testing the sideline, in yards. */
@@ -49,6 +51,20 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
 /** The carrier goes down (for `sim/moves.ts`: a slide). */
 export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState => down(state, carrier, reason, config);
 
+/** A defender held in a run block: his tackle try's factor (`run.engagedTackle`), by how well he's winning it. */
+export function engagedTackleFactor(d: Stone, e: Engagement, disks: Stone[], config: ResolvedConfig): number {
+  const E = config.run.engagedTackle;
+  if (E.factor <= 0 || e.rusherId !== d.id) return 0;
+  const blockers = e.blockerIds.map((id) => disks.find((x) => x.id === id)).filter((b): b is Stone => !!b);
+  return E.factor * Math.max(E.minFactor, 1 + E.perPower * engagementDiff(d, blockers, config, 'run'));
+}
+
+/** Size in the tackle (`body.tackle`): the tackler's mass helps; the carrier's mass and his momentum fight it. */
+export function bodyTackle(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
+  const b = config.body.tackle;
+  return b.tacklerMass * massUnits(tackler, config) - b.carrierMass * massUnits(carrier, config) - b.carrierMomentum * momentumUnits(carrier, config);
+}
+
 /** Chance a tackle attempt holds: the base, plus the tackler's tackling and strength, minus the carrier's elusiveness and strength. */
 export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const t = config.yac.tackle;
@@ -58,7 +74,8 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
     t.perTackling * ratingDelta(tackler, 'tackling', r) +
     t.perStrength * ratingDelta(tackler, 'strength', r) -
     t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
-    t.perCarrierStrength * ratingDelta(carrier, 'strength', r);
+    t.perCarrierStrength * ratingDelta(carrier, 'strength', r) +
+    bodyTackle(tackler, carrier, config);
   return Math.max(t.minChance, Math.min(t.maxChance, c));
 }
 
@@ -81,7 +98,8 @@ export function fallForward(tackler: Stone, carrier: Stone, config: ResolvedConf
   const t = config.yac.tackle;
   const r = config.ratings;
   const drive = t.momentumS * Math.max(0, carrier.vel.y);
-  const f = t.fallForwardYds + drive + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
+  const mass = config.body.fallPerUnitYds * (massUnits(carrier, config) - massUnits(tackler, config));
+  const f = t.fallForwardYds + drive + mass + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
   return Math.max(-t.maxFallYds, Math.min(t.maxFallYds, f));
 }
 
@@ -142,13 +160,18 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   let rng = state.rng;
   for (let i = 0; i < disks.length; i++) {
     const d = disks[i];
-    if (!d || d.side !== 'defense' || active(d.stunUntilMs, now) || engagementOf(trenches, d.id)) continue;
+    if (!d || d.side !== 'defense' || active(d.stunUntilMs, now)) continue;
+    // Still in a run block: a hand on a carrier who runs within reach (`run.engagedTackle`), better if he's winning it.
+    const held = engagementOf(trenches, d.id);
+    const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;
+    if (heldFactor <= 0) continue;
     if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
     const roll = nextFloat(rng);
     rng = roll.state;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * moveTackleFactor(state, carrier.id, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
     disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
-    events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
+    // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
+    if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }
 
   // New blocks: each free blocker engages the nearest free defender in reach.
