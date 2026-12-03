@@ -58,7 +58,7 @@ export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
   },
   gestures: { flickMinPx: 36, flickMaxMs: 320, longFlickPx: 130, sidewaysRatio: 1.2, circleTurnRad: 4.4, circleMinPx: 120, circleMaxMs: 900, holdMs: 320, truckHeadOn: 0.8 },
   hintCarries: 2,
-  hint: { touch: 'Flick ◀ ▶ juke · circle spin · flick ▲ stiff-arm · hold burst', keys: 'Q E juke · R spin · W stiff-arm · T truck · Space hurdle · Shift burst · C slide' },
+  hint: { touch: 'Flick ◀ ▶ juke · ▲ stiff-arm · circle to spin', keys: 'Arrows steer · Q E juke · ? for all controls' },
   cue: { minShare: 0.5, color: '#ffb347', opacity: 0.75 },
 };
 
