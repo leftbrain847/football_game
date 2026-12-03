@@ -203,32 +203,53 @@ export function runGame(
   });
   // The Controls sheet ("?" in the top bar, or the ? key): the game holds still while it's open.
   let helpAt: number | null = null;
+  // The difficulty sheet holds the game the same way.
+  let sheetAt: number | null = null;
+  const paused = (): boolean => helpAt !== null || sheetAt !== null;
+  // Once nothing holds the game, timers that run on the clock (the result's hold, their snap count) pick up where
+  // they stopped: shifted by how long it was held, counted once when both were open.
+  function resumeTimers(): void {
+    if (paused()) return;
+    const held = performance.now() - heldSince;
+    if (whistledAt !== null) whistledAt += held;
+    if (theirSnapAt !== null) theirSnapAt += held;
+  }
+  let heldSince = 0;
+  function hold(): number {
+    if (!paused()) heldSince = performance.now();
+    return performance.now();
+  }
   function openHelp(): void {
     if (helpAt !== null) return;
     blur();
-    helpAt = performance.now();
+    helpAt = hold();
     hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp);
   }
   function closeHelp(): void {
     if (helpAt === null) return;
-    // Timers that run on the clock (the result's hold, their snap count) pick up where they stopped.
-    const held = performance.now() - helpAt;
-    if (whistledAt !== null) whistledAt += held;
-    if (theirSnapAt !== null) theirSnapAt += held;
     helpAt = null;
+    resumeTimers();
     hud.hideHelp();
   }
   hud.onHelpPress(() => (helpAt === null ? openHelp() : closeHelp()));
   // The gear: difficulty in a sheet over the game; a change holds from the next snap.
+  function closeSheet(): void {
+    if (sheetAt === null) return;
+    sheetAt = null;
+    resumeTimers();
+    hud.hideSheet();
+  }
   hud.onSettingsPress(() => {
-    if (hud.sheetOpen) return hud.hideSheet();
+    if (sheetAt !== null) return closeSheet();
+    blur();
+    sheetAt = hold();
     hud.showSheet(DIFFICULTY_COPY.heading, [
       difficultyPanel(difficulty, (s) => {
         difficulty = s;
         saveDifficulty(diffStore, s);
       }),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
-    ], () => hud.hideSheet());
+    ], closeSheet);
   });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
@@ -894,9 +915,9 @@ export function runGame(
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    if (helpAt === null) update(now);
+    if (!paused()) update(now);
     const tickMs = cfg().sim.tickMs;
-    if (running() && !devPaused && helpAt === null) {
+    if (running() && !devPaused && !paused()) {
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -1114,8 +1135,8 @@ export function runGame(
       return;
     }
     // The difficulty sheet takes the keys while it's open; Escape closes it.
-    if (hud.sheetOpen) {
-      if (e.key === 'Escape') hud.hideSheet();
+    if (sheetAt !== null) {
+      if (e.key === 'Escape') closeSheet();
       return;
     }
     sound.unlock();
