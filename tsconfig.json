@@ -26,6 +26,7 @@
   "include": [
     "demo",
     "engine",
+    "sims",
     "src",
     "worker",
     "test",
