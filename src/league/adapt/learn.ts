@@ -40,6 +40,8 @@ export interface AdaptConfig {
   keepOnRuleChange: number;
   /** Beliefs with less film than this (snaps, after fading) are forgotten. */
   forgetSnaps: number;
+  /** In season, each week's league film is added to what a staff knows, at this weight (0 = staffs learn only between seasons). */
+  inSeasonFilm: number;
   /** Decimal places kept in stored film: snaps and EPA sums. */
   round: { snaps: number; epa: number };
   /** A dead play is struck from the lore after this many seasons unless it was ever in this many books. */
@@ -94,6 +96,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   keepOnRuleChange: 0.15,
   forgetSnaps: 3,
   round: { snaps: 1, epa: 2 },
+  inSeasonFilm: 1,
   lore: { forgetAfter: 3, notableTeams: 3 },
   ownWeight: 2,
   filmSd: 0.1,
@@ -194,6 +197,27 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
     for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
     for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
   }
+}
+
+/**
+ * A staff during the season: what it knew on opening day plus the league's film so far (`film`, every game played this
+ * season). A play nobody has run in a game isn't on it, so a staff can't prepare for an idea before it's been shown, and
+ * its read of a new play builds with every rep it sees.
+ */
+export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
+  const w = cfg.inSeasonFilm;
+  if (w <= 0 || !Object.keys(film.plays).length) return staff;
+  const beliefs: TeamStaff['beliefs'] = { ...staff.beliefs }, defense: TeamStaff['defense'] = { ...staff.defense };
+  for (const src of [film.plays, film.sits]) for (const [k, l] of Object.entries(src)) beliefs[k] = add(beliefs[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+  for (const src of [film.matchups, film.defSits]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+  return { ...staff, beliefs, defense };
+}
+
+/** An opponent's tendencies as a staff knows them in season: last season's mix plus every snap he has shown this season. */
+export function mixInSeason(lastSeason: Readonly<Record<string, number>> | undefined, film: Tape, team: TeamId, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): Record<string, number> {
+  const out: Record<string, number> = { ...(lastSeason ?? {}) };
+  if (cfg.inSeasonFilm > 0) for (const [pid, l] of Object.entries(film.teams[team] ?? {})) out[pid] = (out[pid] ?? 0) + (l as TapeLine)[0] * cfg.inSeasonFilm;
+  return out;
 }
 
 /** Practice: the EPA per snap of `program` over a fixed set of practice snaps against the team's own defense. */
