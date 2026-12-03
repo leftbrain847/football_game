@@ -26,6 +26,7 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
+import { careerOf, withCareer } from '../franchise/career/record';
 
 /** Everyone on a roster. */
 export function rosteredIds(state: FranchiseState): Set<PlayerId> {
@@ -77,7 +78,14 @@ export function removePlayers(state: FranchiseState, gone: ReadonlySet<PlayerId>
     for (const k of Object.keys(slots) as (keyof typeof slots)[]) slots[k] = keep(slots[k]);
     depthCharts[t] = { ...d, slots };
   }
-  return { ...state, players, rosters, depthCharts };
+  // Their career moments go with them (the history's hall keeps the notable), so a long league's save stays small.
+  let out: FranchiseState = { ...state, players, rosters, depthCharts };
+  if (state.extra?.['career']) {
+    const c = careerOf(state), cp = { ...c.players };
+    for (const id of gone) delete cp[id];
+    out = withCareer(out, { ...c, players: cp, follow: c.follow.filter((id) => !gone.has(id)) });
+  }
+  return out;
 }
 
 /** A scouted prospect as a league player: his hidden truth becomes his ratings; his school is his origin. */

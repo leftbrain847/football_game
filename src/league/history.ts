@@ -9,6 +9,7 @@ import { POSITIONS, type Position } from '../franchise/positions';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { Tape } from './match';
+import { tallyInjuries, type InjuryTally } from './injury';
 import type { LeagueSeason } from './season';
 import type { DeepPartial, GameConfig } from '../../engine/src';
 
@@ -18,7 +19,8 @@ export interface LeagueAverages { points: number; plays: number; runShare: numbe
 /** What a starter at a position looks like this season (league average over every team's starters). */
 export interface Archetype { n: number; heightIn: number; weightLb: number; overall: number; age: number; speed: number; strength: number }
 
-export interface Leader { id: PlayerId; name: string; pos: Position; team: TeamId; value: number }
+/** A season leader: `gp` = games he played (a snap or a stat), so a total reads against real participation. */
+export interface Leader { id: PlayerId; name: string; pos: Position; team: TeamId; value: number; gp: number }
 
 export interface SeasonSummary {
   year: number;
@@ -36,6 +38,11 @@ export interface SeasonSummary {
   rules: DeepPartial<GameConfig>;
   /** Offseason after this season: retirements, rookies drafted, trades, free-agent signings. */
   moves: { retired: number; drafted: number; trades: number };
+  /**
+   * Injuries: the league's tally, and per team `[injuries, out a game or more, season-ending, games lost]`. Optional:
+   * histories written before injuries have none.
+   */
+  injuries?: { league: InjuryTally; teams: Record<TeamId, [number, number, number, number]> };
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
   adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number } };
 }
@@ -91,9 +98,12 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
   for (const k of LEADER_KEYS) {
     leaders[k] = Object.entries(s.players).filter(([, p]) => (p.line[k] ?? 0) > 0)
       .sort((a, b) => (b[1].line[k] ?? 0) - (a[1].line[k] ?? 0) || (a[0] < b[0] ? -1 : 1)).slice(0, cfg.history.leadersPerStat)
-      .map(([id, p]) => { const pl = state.players[id]; return { id, name: pl ? fullName(pl) : id, pos: pl?.position ?? 'QB', team: p.team, value: p.line[k] ?? 0 }; });
+      .map(([id, p]) => { const pl = state.players[id]; return { id, name: pl ? fullName(pl) : id, pos: pl?.position ?? 'QB', team: p.team, value: p.line[k] ?? 0, gp: p.gp }; });
   }
+  const inj = tallyInjuries(s.injuries ?? []), teams: NonNullable<SeasonSummary['injuries']>['teams'] = {};
+  for (const [t, x] of Object.entries(inj.teams)) teams[t] = [x.n, x.notable, x.seasonEnding, x.gamesLost];
   return {
+    injuries: { league: inj.league, teams },
     year: s.year, champion: s.champion, runnerUp, records,
     playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
     averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...s.tape, matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,

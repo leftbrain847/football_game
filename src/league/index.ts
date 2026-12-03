@@ -6,3 +6,4 @@ export * from './season';
 export * from './offseason';
 export * from './history';
 export * from './world';
+export * from './injury';

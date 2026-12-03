@@ -161,10 +161,12 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
   const roster = state.rosters[teamId];
   if (!roster) throw new Error(`no team ${teamId}`);
   const slots = emptySlots(), starting: Record<string, Set<string>> = { offense: new Set(), defense: new Set(), special: new Set() };
+  // The hurt (out this week) rank behind every healthy player: the next man up starts, the hurt man keeps a place.
+  const out = (id: string): number => ((state.players[id]!.injury?.weeksOut ?? 0) > 0 ? 1 : 0);
   const ranked = (slot: DepthSlot): string[] => roster.active
     .map((id) => ({ id, score: slotScore(slot, state.players[id]!, gen) }))
     .filter((x) => x.score > -Infinity)
-    .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => out(a.id) - out(b.id) || b.score - a.score || (a.id < b.id ? -1 : 1))
     .map((x) => x.id);
   const starters = new Map<DepthSlot, string>();
   for (const natural of [true, false]) for (const slot of gen.fillOrder) {

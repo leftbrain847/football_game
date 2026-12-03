@@ -1,8 +1,9 @@
 /**
  * A league season: the schedule (src/franchise/season), every game played by the engine (match.ts), standings,
  * playoffs and the season's stat lines. Pure and seeded. A week's games are independent of each other (rosters don't
- * change in season), so a host may play them in parallel (`gameSeed` + `playGame`) and hand the results to
- * `applyWeek` in any order: the season comes out the same.
+ * change in season; who is hurt is fixed for the week), so a host may play them in parallel (`weekState` +
+ * `gameSeed` + `playGame`) and hand the results to `applyWeek` in any order: the season comes out the same.
+ * Injuries (injury.ts) are the season's ledger: a week heals everyone a week, and its games add the new ones.
  */
 import { addLines, type StatLine } from '../franchise/career/stats';
 import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledGame, type TeamPlace } from '../franchise/season';
@@ -13,6 +14,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
 import type { EpModel } from './adapt/epa';
+import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
 
 /** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points model. */
 export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel }
@@ -55,6 +57,10 @@ export interface LeagueSeason {
   champion: TeamId | null;
   /** What worked in the regular season (match.ts `Tape`). */
   tape: Tape;
+  /** Every injury this season (and those carried into it), oldest first: injury.ts. */
+  injuries: SeasonInjury[];
+  /** Playoff rounds this season will have (`playoffRounds`): a season-ending injury misses them too. */
+  rounds: number;
 }
 
 const emptyRecord = (): TeamRecord => ({ w: 0, l: 0, t: 0, pf: 0, pa: 0, div: [0, 0, 0], conf: [0, 0, 0], run: 0, pass: 0 });
@@ -64,7 +70,16 @@ export function newSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
   const schedule = generateSchedule({ league: state.league, year, seed: deriveSeed(state.seed, 'schedule', year), config: cfg.schedule, calendar: cfg.calendar });
   const records: Record<TeamId, TeamRecord> = {};
   for (const t of state.league.teams) records[t.id] = emptyRecord();
-  return { year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape() };
+  return { year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg) };
+}
+
+/** The franchise as the next games see it: who is hurt right now. */
+export const weekState = (state: FranchiseState, s: LeagueSeason): FranchiseState => withInjuries(state, s.injuries);
+
+/** Playoff rounds (the conference brackets, then the final between conference champions). */
+export function playoffRounds(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): number {
+  const n = Math.min(cfg.playoffs.perConference, state.league.teams.length / Math.max(1, state.league.conferences.length));
+  return Math.ceil(Math.log2(Math.max(1, n))) + (state.league.conferences.length > 1 ? 1 : 0);
 }
 
 /** The seed of one scheduled game: the same game, whoever plays it and in whatever order. */
@@ -75,11 +90,12 @@ export const regularSeasonOver = (s: LeagueSeason): boolean => s.week >= s.sched
 /** The games of the next week to play (empty once the regular season is over). */
 export const nextWeekGames = (s: LeagueSeason): ScheduledGame[] => (regularSeasonOver(s) ? [] : weekGames(s.schedule, s.week + 1));
 
-/** Add one game's box to the season's player lines (the team is where he is on the roster). */
+/** Add one game's box to the season's player lines (the team is where he is on the roster). A game played = a snap or a stat. */
 function addBox(state: FranchiseState, players: Record<PlayerId, PlayerSeason>, r: GameResult): void {
-  for (const [id, line] of Object.entries(r.box.lines)) {
-    const cur = players[id] ?? { team: whereIs(state, id)?.teamId ?? r.home, gp: 0, line: {} };
-    players[id] = { ...cur, gp: cur.gp + 1, line: addLines(cur.line, line) };
+  const ids = [...new Set([...Object.keys(r.snaps ?? {}), ...Object.keys(r.box.lines)])].sort();
+  for (const id of ids) {
+    const cur = players[id] ?? { team: whereIs(state, id)?.teamId ?? r.home, gp: 0, line: {} }, line = r.box.lines[id];
+    players[id] = { ...cur, gp: cur.gp + 1, line: line ? addLines(cur.line, line) : cur.line };
   }
 }
 
@@ -94,12 +110,16 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
   const places = new Map(teamPlaces(state.league).map((p) => [p.id, p] as const));
   const records = { ...s.records }, players = { ...s.players }, games = [...s.games];
   let tape = s.tape;
+  // The week goes by for the hurt (a game missed when his team played), then this week's games add theirs.
+  let injuries = tickInjuries(s.injuries, new Set(scheduled.flatMap((g) => [g.home, g.away])), true);
+  const left = s.schedule.weeks - week + s.rounds;
   for (const g of scheduled) {
     const r = byKey.get(`${g.away}@${g.home}`);
     if (!r) throw new Error(`week ${week}: no result for ${g.id}`);
     games.push({ id: g.id, week, home: g.home, away: g.away, score: r.score, ot: r.overtime, plays: r.plays });
     addBox(state, players, r);
     tape = mergeTape(tape, r.tape);
+    injuries = [...injuries, ...fromGame(r.injuries, s.year, week, left)];
     const hp = places.get(g.home)!, ap = places.get(g.away)!;
     ([[g.home, 0, hp, ap], [g.away, 1, ap, hp]] as [TeamId, 0 | 1, TeamPlace, TeamPlace][]).forEach(([id, side, me, them]) => {
       const mine = r.score[side], theirs = r.score[1 - side]!, cur = records[id]!, wlt = tally([cur.w, cur.l, cur.t], mine, theirs);
@@ -111,12 +131,13 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
       };
     });
   }
-  return { ...s, week, games, records, players, tape };
+  return { ...s, week, games, records, players, tape, injuries };
 }
 
 /** Play the next week of the regular season. */
 export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
-  const results = nextWeekGames(s).map((g) => playGame(state, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game, ...optStaffs(coaching, g.home, g.away) }));
+  const now = weekState(state, s);
+  const results = nextWeekGames(s).map((g) => playGame(now, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game, ...optStaffs(coaching, g.home, g.away) }));
   return applyWeek(state, s, results);
 }
 
@@ -157,21 +178,27 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
 const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st && c ? { staffs: st, ep: c.ep } : {}; };
 
-function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig, coaching?: Coaching): PlayoffGame {
+function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig, coaching?: Coaching): { game: PlayoffGame; result: GameResult } {
   const ot = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
-  const r = playGame(state, home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot, ...optStaffs(coaching, home, away) });
-  return { round, home, away, score: r.score, ot: r.overtime, winner: r.winner ?? home };
+  const r = playGame(weekState(state, s), home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot, ...optStaffs(coaching, home, away) });
+  return { game: { round, home, away, score: r.score, ot: r.overtime, winner: r.winner ?? home }, result: r };
 }
 
 /** The whole postseason: conference brackets (reseeded each round), then the conference champions (by record). */
 export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
-  const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [];
-  let round = 1;
+  const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [], rounds = s.rounds;
+  let round = 1, cur = s;
   const runBracket = (field: TeamId[], byes: number): TeamId => {
     let alive = field;
     for (let first = true; alive.length > 1; first = false, round++) {
       const p = pairings(alive, first ? byes : 0), won: TeamId[] = [];
-      for (const [h, a] of p.games) { const g = playoffGame(state, s, round, h, a, cfg, coaching); games.push(g); won.push(g.winner); }
+      for (const [h, a] of p.games) {
+        const { game: g, result } = playoffGame(state, cur, round, h, a, cfg, coaching);
+        games.push(g); won.push(g.winner);
+        // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
+        const week = s.schedule.weeks + round;
+        cur = { ...cur, injuries: [...tickInjuries(cur.injuries, new Set([h, a]), false), ...fromGame(result.injuries, s.year, week, rounds - round)] };
+      }
       // Reseed: survivors keep their original order.
       alive = field.filter((id) => p.sit.includes(id) || won.includes(id));
     }
@@ -182,7 +209,7 @@ export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: League
   const champs = seeds.map((field) => { round = start; return runBracket(field, cfg.playoffs.byes); });
   const final = rankTeams(state, s, champs);
   const champion = final.length === 1 ? final[0]! : runBracket(final, 0);
-  return { ...s, seeds, playoffs: games, champion };
+  return { ...cur, seeds, playoffs: games, champion };
 }
 
 /** Play out the regular season and the playoffs. */

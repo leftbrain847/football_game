@@ -121,6 +121,44 @@ export function lineupFor(l: TeamLineup, side: 'offense' | 'defense', sit: Packa
   return l.packages?.[packageFor(side, sit, enginePackageId)] ?? l;
 }
 
+/**
+ * The lineup without these players (hurt in this game, resting a snap): gone from every slot, the pool and each
+ * package, and each package's starters taken again from the slots' new heads, so the next man up plays.
+ */
+export function withoutPlayers(l: TeamLineup, out: ReadonlySet<PlayerId>, pkg: PackageId | null = null): TeamLineup {
+  if (!out.size) return l;
+  const slots = {} as TeamLineup['slots'];
+  for (const s of CHART_SLOT_IDS) slots[s] = l.slots[s].filter((p) => !out.has(p.id));
+  const starters = !l.starters ? undefined : pkg ? PACKAGES[pkg].slots.map((s) => slots[s][0]).filter((x): x is LineupPlayer => !!x) : l.starters.filter((p) => !out.has(p.id));
+  let packages: TeamLineup['packages'];
+  if (l.packages) {
+    packages = {};
+    for (const [id, sub] of Object.entries(l.packages) as [PackageId, TeamLineup][]) packages[id] = withoutPlayers(sub, out, id);
+  }
+  return { teamId: l.teamId, slots, pool: l.pool.filter((p) => !out.has(p.id)), ...(starters ? { starters } : {}), ...(packages ? { packages } : {}) };
+}
+
+/**
+ * The lineup with substitutes in (a rotation): each starter's place in every slot and package goes to his sub (who
+ * leaves any later place he had), and the starter is out of the pool for the snap.
+ */
+export function withSubstitutes(l: TeamLineup, subs: ReadonlyMap<PlayerId, LineupPlayer>): TeamLineup {
+  if (!subs.size) return l;
+  const swap = (list: readonly LineupPlayer[]): LineupPlayer[] => {
+    const out: LineupPlayer[] = [];
+    for (const p of list) { const q = subs.get(p.id) ?? p; if (!out.some((x) => x.id === q.id)) out.push(q); }
+    return out;
+  };
+  const slots = {} as TeamLineup['slots'];
+  for (const s of CHART_SLOT_IDS) slots[s] = swap(l.slots[s]);
+  let packages: TeamLineup['packages'];
+  if (l.packages) {
+    packages = {};
+    for (const [id, sub] of Object.entries(l.packages) as [PackageId, TeamLineup][]) packages[id] = withSubstitutes(sub, subs);
+  }
+  return { teamId: l.teamId, slots, pool: l.pool.filter((p) => !subs.has(p.id)), ...(l.starters ? { starters: swap(l.starters) } : {}), ...(packages ? { packages } : {}) };
+}
+
 /** A lineup with nobody in it: a team without a franchise roster (its spots stay neutral). */
 export function emptyLineup(teamId: TeamId): TeamLineup {
   const slots = {} as TeamLineup['slots'];

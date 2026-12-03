@@ -7,6 +7,8 @@ import { DEFAULT_CALENDAR, type CalendarConfig } from '../franchise/config';
 import { DEFAULT_SCHEDULE_CONFIG, type ScheduleConfig } from '../franchise/season';
 import type { RatingKey } from '../../engine/src';
 import type { Position } from '../franchise/positions';
+import type { ChartSlot } from '../franchise/chart';
+import type { TraitId } from '../franchise/config';
 
 export interface GameSimConfig {
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
@@ -17,7 +19,73 @@ export interface GameSimConfig {
   success: number[];
   /** Ball carriers are grouped by weight in bins this wide (lb) for what-worked tables. */
   weightBinLb: number;
+  injury: InjuryConfig;
+  rotation: RotationConfig;
 }
+
+/** What kind of contact a player was in on a snap (match.ts reads them off the engine's events). */
+export type ContactKind = 'tackled' | 'tackler' | 'sacked' | 'missed' | 'engaged';
+export type InjuryTier = 'game' | 'short' | 'mid' | 'season';
+export const INJURY_TIERS: readonly InjuryTier[] = ['game', 'short', 'mid', 'season'];
+
+/**
+ * Injuries from contact. After every snap each player in contact rolls once per contact: `contact[kind]` times his
+ * factors. The hit: `(the other man's weight / his own) ^ massExp`, times `(closing speed / refSpeedYps) ^ speedExp`
+ * for contacts with `speed` on (the two men's speeds just before contact), clamped to `impact`. Age adds `age.perYear`
+ * for every year past `age.from`. Traits multiply (`traits`). A hit player leaves the game; how long he's out comes
+ * from `severity`. Defaults are tuned so a 17-game season gives a team roughly what a pro team sees (PR: measured).
+ */
+export interface InjuryConfig {
+  contact: Record<ContactKind, { base: number; speed: boolean }>;
+  massExp: number;
+  speedExp: number;
+  refSpeedYps: number;
+  impact: { min: number; max: number };
+  age: { from: number; perYear: number };
+  traits: Partial<Record<TraitId, number>>;
+  /**
+   * How bad, by share (sums to 1): `game` = leaves this game only; `short`/`mid` = out for `weeks` (inclusive range,
+   * seeded); `season` = out for what's left of the season plus 0–`weeks[1]` more weeks (a late one carries into the
+   * next season past the offseason's healing). `kinds` = what it is (ids read as words: `torn_ACL` → "torn ACL").
+   */
+  severity: Record<InjuryTier, { share: number; weeks: [number, number]; kinds: string[] }>;
+  /** Weeks of healing an offseason gives: injuries longer than this carry into the next season. */
+  offseasonWeeks: number;
+  /** An injury out at least this many weeks is remembered in his career (and his return). */
+  momentMinWeeks: number;
+}
+
+/**
+ * Rotation: the starter in these depth chart slots sits a snap with chance `1 − share` (when the slot has a healthy
+ * backup), so a lead back takes about `share` of the snaps and the line rotates. Seeded per snap and player.
+ */
+export type RotationConfig = Partial<Record<ChartSlot, number>>;
+
+export const DEFAULT_INJURY_CONFIG: InjuryConfig = {
+  contact: {
+    tackled: { base: 0.0018, speed: true },
+    tackler: { base: 0.0012, speed: true },
+    sacked: { base: 0.004, speed: true },
+    missed: { base: 0.001, speed: true },
+    engaged: { base: 0.0003, speed: false },
+  },
+  massExp: 1,
+  speedExp: 1,
+  refSpeedYps: 5,
+  impact: { min: 0.4, max: 3 },
+  age: { from: 28, perYear: 0.06 },
+  traits: { brittle: 1.8, iron_man: 0.45 },
+  severity: {
+    game: { share: 0.43, weeks: [0, 0], kinds: ['stinger', 'bruised_knee', 'hip_pointer', 'rib_bruise'] },
+    short: { share: 0.3, weeks: [1, 3], kinds: ['sprained_ankle', 'hamstring_strain', 'concussion', 'shoulder_sprain'] },
+    mid: { share: 0.15, weeks: [4, 8], kinds: ['high_ankle_sprain', 'sprained_MCL', 'broken_hand', 'separated_shoulder'] },
+    season: { share: 0.12, weeks: [0, 30], kinds: ['torn_ACL', 'broken_leg', 'torn_Achilles', 'torn_pectoral'] },
+  },
+  offseasonWeeks: 26,
+  momentMinWeeks: 1,
+};
+
+export const DEFAULT_ROTATION: RotationConfig = { RB: 0.65, LE: 0.75, RE: 0.75, LDT: 0.7, RDT: 0.7, X: 0.9, Z: 0.9, H: 0.85 };
 
 export interface AgingConfig {
   /**
@@ -101,7 +169,7 @@ export interface LeagueSimConfig {
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
-  game: { engine: { clock: { quarterSeconds: 900 } }, maxPlays: 1000, success: [0.4, 0.6, 1, 1], weightBinLb: 10 },
+  game: { engine: { clock: { quarterSeconds: 900 } }, maxPlays: 1000, success: [0.4, 0.6, 1, 1], weightBinLb: 10, injury: DEFAULT_INJURY_CONFIG, rotation: DEFAULT_ROTATION },
   calendar: DEFAULT_CALENDAR,
   schedule: DEFAULT_SCHEDULE_CONFIG,
   aging: {

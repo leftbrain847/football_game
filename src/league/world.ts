@@ -12,6 +12,8 @@ import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, ty
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
 import { playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
 import { leaguePrefs } from './adapt/prefs';
+import { addMoments } from '../franchise/career/record';
+import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
@@ -63,6 +65,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const prefs = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
   const year = season.year + 1;
   let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
+  // The offseason heals: most injuries are gone by camp; the longest carry into the new season.
+  const hurt = f;
+  f = healOffseason(f, cfg.game.injury);
+  f = addMoments(f, healedMoments(hurt, f, cfg.game.injury));
   f = developAll(f, cfg, fcfg);
   const r = retirements(f, w.unsigned, cfg, fcfg);
   f = r.state;
@@ -97,7 +103,9 @@ export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SI
 /** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
 export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const summary = summarize(w.franchise, season, ruled, w.rules);
-  const withCareers = { ...w, careers: addCareers(w.careers, season) };
+  // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
+  const franchise = addMoments(withInjuries(w.franchise, season.injuries), injuryMoments(season.injuries, season.year, cfg.game.injury));
+  const withCareers = { ...w, franchise, careers: addCareers(w.careers, season) };
   const o = offseason(withCareers, season, cfg, fcfg, acfg);
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (w.adapt) {

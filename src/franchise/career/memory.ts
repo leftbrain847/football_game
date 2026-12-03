@@ -26,7 +26,14 @@ export const PHRASES: Record<string, readonly string[]> = {
   traded: ['Traded from {from} to {to} for {for}.', 'Dealt by {from} to {to} for {for}.'],
   released: ['Released by {from}.', 'Cut by {from}.'],
   learned: ['Learned {pos}: now a {ovr}.', 'Finished learning {pos}, a {ovr} there now.'],
+  hurt: ['Left the game against {vs} with a {what}; out {out}.', 'Hurt against {vs} in week {wk}: a {what}, out {out}.'],
+  hurtSeason: ['A {what} against {vs} in week {wk} ended his season.', 'Lost for the season to a {what} against {vs}.'],
+  back: ['Back from his {what} after missing {n}.', 'Returned from a {what}; missed {n}.'],
 };
+
+/** An injury id in words: `torn_ACL` → "torn ACL". */
+export const injuryWords = (kind: string): string => kind.replace(/_/g, ' ');
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const STAT_WORDS: Partial<Record<StatKey, (n: number) => string>> = {
   py: (n) => `Threw for ${n} yards`, ry: (n) => `Ran for ${n} yards`, cy: (n) => `${n} receiving yards`,
@@ -66,6 +73,8 @@ export function sentenceOf(state: FranchiseState, playerId: PlayerId, m: Moment)
     case 'traded': v['from'] = city(m.from); v['to'] = city(m.to); v['for'] = list(m.for); break;
     case 'released': v['from'] = city(m.from); break;
     case 'learned': v['pos'] = m.pos; v['ovr'] = String(m.ovr); break;
+    case 'hurt': v['vs'] = city(m.vs); v['wk'] = String(m.wk); v['what'] = injuryWords(m.what); v['out'] = plural(m.out, 'week'); if (m.se) kind = 'hurtSeason'; break;
+    case 'back': v['what'] = injuryWords(m.what); v['n'] = plural(m.n, 'game'); break;
   }
   const options = PHRASES[kind] ?? ['{kind}'];
   return fill(options[deriveSeed(state.seed, 'memory', playerId, JSON.stringify(m)) % options.length]!, v);

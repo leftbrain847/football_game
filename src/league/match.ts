@@ -37,14 +37,18 @@ import {
   type GameClock,
   type GameConfig,
   type PlaySetup,
+  type PlayState,
   type ResolvedConfig,
   type SeriesState,
   type SimEvent,
   type Team,
 } from '../../engine/src';
-import { emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withPersonnel, type GameBox, type TeamLineup } from '../franchise';
-import type { FranchiseState, TeamId } from '../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from './config';
+import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { ageOf } from '../franchise/player';
+import { deriveSeed } from '../franchise/seeds';
+import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
+import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callCounter, callProgram, type TeamStaff } from './adapt/staff';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 
@@ -62,6 +66,10 @@ export interface GameResult {
   calls: [{ run: number; pass: number }, { run: number; pass: number }];
   /** What worked: every snap by offensive play, by defensive call, and by who carried it (position and weight). */
   tape: Tape;
+  /** Who got hurt, in order (each left the game on that play). */
+  injuries: GameInjury[];
+  /** Snaps each player was on the field for (scrimmage plays and two-point tries). */
+  snaps: Record<PlayerId, number>;
 }
 
 /** Snaps, yards, successes, touchdowns, turnovers, EPA (summed, in hundredths of a point). */
@@ -119,11 +127,35 @@ export function succeeded(down: number, distance: number, yards: number, outcome
 /** A per-snap seed from the game's: the n-th snap of the same game is always the same draw. */
 const snapSeed = (seed: number, n: number): number => (Math.imul(seed ^ 0x9e3779b9, 7919) + Math.imul(n, 2654435761)) >>> 0;
 
-/** Run one snap headless and collect every step's events for the box score. */
-function snap(config: ResolvedConfig, setup: PlaySetup, playId: string): { state: ReturnType<typeof runPlay>['state']; events: SimEvent[] } {
-  const events: SimEvent[] = [];
-  const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
-  return { state: r.state, events: [...events, ...r.state.events] };
+/** A unit draw from a seed and labels. */
+const unit = (seed: number, ...labels: (string | number)[]): number => deriveSeed(seed, ...labels) / 4294967296;
+
+/** Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). */
+function snap(config: ResolvedConfig, setup: PlaySetup, playId: string): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
+  const events: SimEvent[] = [], contacts: Contact[] = [];
+  let prev: PlayState | null = null;
+  const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; };
+  const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
+  look(r.state);
+  return { state: r.state, events: [...events, ...r.state.events], contacts };
+}
+
+/**
+ * Rotation for one snap: each rotating slot's starter sits with chance `1 − share`, for a backup of the slot's
+ * position who starts nowhere else and isn't already coming in for someone (from the slot's list, else the
+ * roster). Starter id → his sub. Seeded by the snap and the player, so a snap always rotates the same way.
+ */
+export function restingOf(l: TeamLineup, rotation: RotationConfig, seed: number): Map<PlayerId, LineupPlayer> {
+  const out = new Map<PlayerId, LineupPlayer>(), used = new Set<PlayerId>();
+  for (const list of Object.values(l.slots)) if (list[0]) used.add(list[0].id);
+  for (const [slot, share] of Object.entries(rotation) as [ChartSlot, number][]) {
+    const list = l.slots[slot] ?? [], first = list[0], pos = CHART_SLOTS[slot].position;
+    if (!first || out.has(first.id) || unit(seed, 'rest', first.id) < share) continue;
+    const ok = (p: LineupPlayer): boolean => p.position === pos && !used.has(p.id);
+    const sub = list.slice(1).find(ok) ?? l.pool.find(ok);
+    if (sub) { out.set(first.id, sub); used.add(sub.id); }
+  }
+  return out;
 }
 
 export interface PlayGameOptions {
@@ -149,8 +181,31 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const cfgSim = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG.game;
   const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, cfgSim.engine), o.engine ?? {});
   const cfg = resolveConfig(base);
-  const lineups = o.lineups ?? matchLineups(state, home, away);
-  if (!lineups) throw new Error(`no rosters for ${home} or ${away}`);
+  const full = o.lineups ?? matchLineups(state, home, away);
+  if (!full) throw new Error(`no rosters for ${home} or ${away}`);
+  // Hurt in this game: out of the lineup for every later snap.
+  const hurt = [new Set<PlayerId>(), new Set<PlayerId>()] as const;
+  const lineups: [TeamLineup, TeamLineup] = [full[0], full[1]];
+  const injuries: GameInjury[] = [], snaps: Record<PlayerId, number> = {}, I = cfgSim.injury;
+  const teamIds = [home, away] as const;
+  /** Roll every contact of a snap; the hurt leave the game. */
+  const contactRolls = (contacts: readonly Contact[], onField: Record<string, LineupPlayer>, offense: Team, n: number, sub: string): void => {
+    contacts.forEach((c, i) => {
+      const me = onField[c.self];
+      if (!me) return;
+      const team: Team = c.self.startsWith('o') ? offense : offense === 0 ? 1 : 0;
+      if (hurt[team].has(me.id)) return;
+      const p = state.players[me.id], opp = c.opp ? onField[c.opp] : undefined;
+      const body = { weightLb: me.body?.weightLb ?? p?.weightLb ?? 0, age: p ? ageOf(p, state.clock.year) : 0, traits: p?.traits ?? [] };
+      if (!body.weightLb) return;
+      if (unit(seed, 'injury', n, sub, i, me.id) >= injuryChance(I, c, body, opp?.body?.weightLb ?? null)) return;
+      const sev = injurySeverity(I, [unit(seed, 'injury-tier', n, me.id), unit(seed, 'injury-kind', n, me.id), unit(seed, 'injury-weeks', n, me.id)]);
+      hurt[team].add(me.id);
+      lineups[team] = withoutPlayers(full[team], hurt[team]);
+      injuries.push({ id: me.id, team: teamIds[team], vs: teamIds[team === 0 ? 1 : 0], ...sev, play: n });
+    });
+  };
+  const countSnaps = (onField: Record<string, LineupPlayer>): void => { for (const p of Object.values(onField)) snaps[p.id] = (snaps[p.id] ?? 0) + 1; };
   const kick = [kickersOf(lineups[0]), kickersOf(lineups[1])] as const;
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   const tape = emptyTape(), ep = o.ep ?? {};
@@ -172,9 +227,13 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   let box = emptyBox(), plays = 0;
   const over = (): boolean => clock.phase === 'final';
   const step = (after: SeriesState, ev: ReturnType<typeof clockEventOfKick>): void => { clock = afterPlay(series, after, clock, ev, cfg); series = after; };
-  const personnel = (pc: ResolvedConfig, setup: PlaySetup, offense: Team) => {
-    const pkg = pc.formation.defensePackageId;
-    return withPersonnel(pc, setup, lineupFor(lineups[offense], 'offense', setup, pkg), lineupFor(lineups[offense === 0 ? 1 : 0], 'defense', setup, pkg));
+  const personnel = (pc: ResolvedConfig, setup: PlaySetup, offense: Team, s: number) => {
+    const pkg = pc.formation.defensePackageId, defense: Team = offense === 0 ? 1 : 0;
+    const side = (t: Team, as: 'offense' | 'defense'): TeamLineup => {
+      const l = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(l, cfgSim.rotation, deriveSeed(s, t));
+      return subs.size ? withSubstitutes(l, subs) : l;
+    };
+    return withPersonnel(pc, setup, side(offense, 'offense'), side(defense, 'defense'));
   };
   for (let n = 1; n <= cfgSim.maxPlays && !over(); n++) {
     const s = snapSeed(seed, n);
@@ -211,8 +270,10 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       pc = resolveConfig(base, defenseLayer(dcall));
       playId = callOffense(raw, base, s * 13);
     }
-    const { setup, onField } = personnel(pc, raw, offense);
-    const { state: play, events } = snap(pc, setup, playId);
+    const { setup, onField } = personnel(pc, raw, offense, s);
+    const { state: play, events, contacts } = snap(pc, setup, playId);
+    countSnaps(onField);
+    contactRolls(contacts, onField, offense, n, 'play');
     plays++;
     calls[offense][play.call.type === 'run' ? 'run' : 'pass']++;
     const after = applyPlay(series, play, pc);
@@ -253,8 +314,10 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
           cfg2 = resolveConfig(base, defenseLayer(callDefense(raw2, base, s * 23)));
           id2 = callOffense(raw2, base, s * 29);
         }
-        const p2 = personnel(cfg2, raw2, scorer);
+        const p2 = personnel(cfg2, raw2, scorer, s * 37);
         const t = snap(cfg2, p2.setup, id2);
+        countSnaps(p2.onField);
+        contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         const r2 = applyTwoPoint(series, t.state, cfg2);
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
@@ -271,5 +334,5 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   settle(null, 0);
   const score: [number, number] = [series.score[0], series.score[1]];
   const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
-  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape };
+  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps };
 }
