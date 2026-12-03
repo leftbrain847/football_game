@@ -18,6 +18,8 @@ export const CAREER_UI = {
 };
 
 const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
+/** "1 sack", "3 sacks". */
+const count = (v: number, one: string): string => `${v} ${one}${v === 1 ? '' : 's'}`;
 
 /** His stats in words, only what he did: "12 car, 131 yds, 1 TD rushing · 3 broken tackles". */
 export function statWords(l: StatLine): string[] {
@@ -25,9 +27,9 @@ export function statWords(l: StatLine): string[] {
   if (n(l, 'pa')) out.push(`${n(l, 'pc')}/${n(l, 'pa')}, ${n(l, 'py')} yds, ${n(l, 'pt')} TD, ${n(l, 'pi')} INT passing`);
   if (n(l, 'ra')) out.push(`${n(l, 'ra')} car, ${n(l, 'ry')} yds, ${n(l, 'rt')} TD rushing`);
   if (n(l, 'rc')) out.push(`${n(l, 'rc')} rec, ${n(l, 'cy')} yds, ${n(l, 'ct')} TD receiving`);
-  const d = [n(l, 'tk') && `${n(l, 'tk')} tackles`, n(l, 'sk') && `${n(l, 'sk')} sacks`, n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
+  const d = [n(l, 'tk') && count(n(l, 'tk'), 'tackle'), n(l, 'sk') && count(n(l, 'sk'), 'sack'), n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
   if (d.length) out.push(d.join(', '));
-  const c = [n(l, 'bt') && `${n(l, 'bt')} broken tackles`, n(l, 'mv') && `${n(l, 'mv')} moves that beat a man`].filter(Boolean);
+  const c = [n(l, 'bt') && count(n(l, 'bt'), 'broken tackle'), n(l, 'mv') && `${count(n(l, 'mv'), 'move')} that beat a man`].filter(Boolean);
   if (c.length) out.push(c.join(', '));
   return out;
 }

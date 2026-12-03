@@ -5,6 +5,7 @@
  */
 import { leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
 import type { FranchiseState } from '../../franchise';
+import { hero } from '../kit';
 import { el } from '../ui';
 
 export interface RulesOptions {
@@ -28,23 +29,26 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   const pending = withRules(rules, draft), changes = ruleChanges(rules, pending);
   const lastPlayed = league.history[league.history.length - 1]?.rules ?? {};
 
-  const groups = ruleGroups().map((g) => el('section', { className: 'lg-sec' }, [
-    el('h3', { text: g.group }),
-    ...g.rules.map((r) => {
+  const groups = ruleGroups().map((g) => el('section', { className: 'lg-sec lg-bare' }, [
+    el('h2', { text: g.group }),
+    el('div', { className: 'lg-rules' }, g.rules.map((r) => {
       const now = ruleValue(rules, r), picked = ruleValue(pending, r), was = ruleValue(lastPlayed, r);
       const status = picked !== now ? `Not confirmed: ${ruleWords(r, now)} → ${ruleWords(r, picked)}`
         : now !== was && league.history.length ? `New for ${next}: was ${ruleWords(r, was)}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
-      return el('div', { className: 'lg-card lg-rule' }, [
-        el('b', { text: r.label }),
-        el('span', { className: 'muted', text: r.help }),
-        el('div', { className: 'lg-choices' }, r.choices.map((c) => {
-          const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); } });
-          b.setAttribute('aria-pressed', String(c.value === picked));
-          return b;
-        })),
-        el('span', { className: `lg-rule-status${picked !== now ? ' pending' : ''}`, text: status }),
+      const seg = el('div', { className: 'lg-seg' }, r.choices.map((c) => {
+        const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); } });
+        b.setAttribute('aria-pressed', String(c.value === picked));
+        return b;
+      }));
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', r.label);
+      return el('div', { className: `ui-card lg-rule${picked !== now ? ' pending' : ''}` }, [
+        el('b', { className: 'lg-rule-name', text: r.label }),
+        el('p', { className: 'lg-rule-help', text: r.help }),
+        seg,
+        el('span', { className: `lg-rule-status${picked !== now ? ' pending' : now !== was && league.history.length ? ' new' : ''}`, text: status }),
       ]);
-    }),
+    })),
   ]));
 
   const confirm = async (): Promise<void> => {
@@ -57,33 +61,35 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     window.scrollTo(0, 0);
   };
   const review = (): void => o.review([
-    el('h1', { text: 'New rules' }),
-    el('p', { text: `From the ${next} season:` }),
-    el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text }))),
-    el('p', { className: 'muted', text: 'Every staff notices: last season\'s film counts for less, and they try more new ideas in the offseason. Games already played keep the rules they were played under.' }),
-    o.busy() ? el('p', { className: 'fr-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'row' }, [
-      (() => { const b = el('button', { text: 'Confirm', onClick: () => { b.disabled = true; b.textContent = 'Saving…'; void confirm(); } }); return b; })(),
+    hero('New rules', `From the ${next} season on.`, 'Commissioner'),
+    el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: 'Changes' }), el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text })))]),
+    el('p', { className: 'ui-note', text: 'Every staff notices: last season\'s film counts for less, and they try more new ideas in the offseason. Games already played keep the rules they were played under.' }),
+    o.busy() ? el('p', { className: 'ui-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'ui-actionbar' }, [
       el('button', { className: 'ghost', text: 'Not yet', onClick: o.redraw }),
+      (() => { const b = el('button', { text: 'Confirm', onClick: () => { b.disabled = true; b.textContent = 'Saving…'; void confirm(); } }); return b; })(),
     ]),
   ], o.redraw);
 
   const toStandard = Object.fromEntries(ruleGroups().flatMap((g) => g.rules).map((r) => [r.id, standardOf(r)]));
   const log = rulesLog(league.history, { year: next, rules });
-  return el('div', {}, [
-    el('p', { className: 'muted lg-small', text: `You are the commissioner. Changes start with the ${next} season.` }),
-    ...(said ? [el('p', { className: 'fr-note', text: said })] : []),
-    ...groups,
-    el('div', { className: 'lg-review row' }, [
-      el('button', { text: changes.length ? `Review ${changes.length} change${changes.length === 1 ? '' : 's'}` : 'No changes picked', onClick: review }),
-      ...(changes.length ? [el('button', { className: 'ghost', text: 'Clear', onClick: () => { draft = {}; o.redraw(); } })] : []),
+  return el('div', { className: 'lg-rulebook' }, [
+    el('div', { className: 'lg-rules-intro' }, [
+      el('p', { className: 'ui-note', text: `You are the commissioner. Changes start with the ${next} season.` }),
+      el('button', { className: 'ghost lg-small-btn', text: 'Pick the standard rules', onClick: () => { draft = toStandard; said = ''; o.redraw(); } }),
     ]),
-    el('div', { className: 'row' }, [el('button', { className: 'ghost', text: 'Pick the standard rules', onClick: () => { draft = toStandard; said = ''; o.redraw(); } })]),
-    el('section', { className: 'lg-sec' }, [
+    ...(said ? [el('p', { className: 'lg-said', text: said })] : []),
+    ...groups,
+    el('section', { className: 'lg-sec ui-card' }, [
       el('h3', { text: 'Rule changes' }),
       log.length ? el('ol', { className: 'cr-memory' }, log.map((e) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(e.year) }),
         el('span', { text: `${e.year === next && !league.history.some((h) => h.year === next) ? 'From next season: ' : ''}${e.changes.map((c) => c.text).join('; ')}` }),
-      ]))) : el('p', { className: 'muted', text: 'None yet: the league plays the standard rules.' }),
+      ]))) : el('p', { className: 'ui-note', text: 'None yet: the league plays the standard rules.' }),
     ]),
+    // The review bar shows once something is picked, in thumb reach at the bottom.
+    ...(changes.length ? [el('div', { className: 'ui-actionbar lg-review' }, [
+      el('button', { className: 'ghost', text: 'Clear', onClick: () => { draft = {}; o.redraw(); } }),
+      el('button', { text: `Review ${changes.length} change${changes.length === 1 ? '' : 's'}`, onClick: review }),
+    ])] : []),
   ]);
 }
