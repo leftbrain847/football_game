@@ -13,7 +13,7 @@
  * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
  */
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { DEFAULT_DRAFT_CONFIG, finishDraft, simRest, startDraft, type DraftConfig } from '../franchise/draft';
+import { DEFAULT_DRAFT_CONFIG, bodyKey, finishDraft, simRest, startDraft, type DraftConfig } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
 import { DEFAULT_GEN } from '../franchise/genconfig';
 import { ageOf, careerAges, overall } from '../franchise/player';
@@ -110,11 +110,14 @@ export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg:
   return { state: { ...state, players, nextPlayerNo: next }, ids };
 }
 
-/** 3. The rookie draft, `order` = each round's teams (worst record first). */
-export function runDraft(state: FranchiseState, order: readonly TeamId[]): FranchiseState {
+/** Teams' body preferences (adaptive staffs): value multiplier on top of 1 per `<position>:<weight bin>`. */
+export type Prefs = Record<TeamId, Record<string, number>>;
+
+/** 3. The rookie draft, `order` = each round's teams (worst record first); `prefs` tilt the boards toward bodies a staff likes. */
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear);
-  let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order });
+  let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
   s = simRest(s);
   return finishDraft(s);
 }
@@ -122,15 +125,17 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[]): Franc
 const countAt = (state: FranchiseState, ids: readonly PlayerId[], pos: Position): number => ids.filter((id) => state.players[id]!.position === pos).length;
 
 /** 4. Free agency (teams in `order`, worst first, take turns). */
-export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30): FranchiseState {
   const F = cfg.freeAgency, R = fcfg.roster, targets = DEFAULT_GEN.plan;
   const rosters: FranchiseState['rosters'] = {};
   for (const [t, r] of Object.entries(state.rosters)) rosters[t] = { ...r, active: [...r.active], practice: [...r.practice], reserve: [...r.reserve] };
   const s = { ...state, rosters };
   const pool = new Set(freeAgents(state));
-  const best = (pos?: Position): PlayerId | null => {
-    let top: PlayerId | null = null, v = -1;
-    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; const o = overall(p); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
+  // A player's worth to a team: his overall, plus what its staff thinks of his body.
+  const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return overall(p) + prefPoints * (prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0); };
+  const best = (t: TeamId, pos?: Position): PlayerId | null => {
+    let top: PlayerId | null = null, v = -Infinity;
+    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
     return top;
   };
   const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice'): void => { pool.delete(id); rosters[t]![list].push(id); };
@@ -139,19 +144,19 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     // Needs: positions under the roster minimum, then under the plan's target.
     const need = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0)) ?? POSITIONS.find((p) => countAt(s, r.active, p) < targets[p].count);
     if (r.active.length < R.activeMax) {
-      const id = (need && best(need)) || best();
+      const id = (need && best(t, need)) || best(t);
       if (id) sign(t, id, 'active');
       continue;
     }
     // Full: upgrade the weakest spot where a free agent clearly beats the worst player there.
     let swap: [PlayerId, PlayerId, number] | null = null;
     for (const pos of POSITIONS) {
-      const fa = best(pos);
+      const fa = best(t, pos);
       if (!fa) continue;
       const mine = r.active.filter((id) => s.players[id]!.position === pos);
       if (!mine.length) continue;
-      const worst = mine.reduce((a, b) => (overall(s.players[a]!) <= overall(s.players[b]!) ? a : b));
-      const gain = overall(s.players[fa]!) - overall(s.players[worst]!);
+      const worst = mine.reduce((a, b) => (worth(t, a) <= worth(t, b) ? a : b));
+      const gain = worth(t, fa) - worth(t, worst);
       if (gain >= F.upgradeBy && (!swap || gain > swap[2])) swap = [fa, worst, gain];
     }
     if (swap) { r.active = r.active.filter((id) => id !== swap![1]); pool.add(swap[1]); sign(t, swap[0], 'active'); }

@@ -57,6 +57,8 @@ export interface TeamStaff {
   beliefs: Record<string, Belief>;
   /** EPA allowed by each defensive call (`<coverage>+<rushers>`) against each program and in each situation. */
   defense: Record<string, Belief>;
+  /** EPA per carry by who carried it (`<position>:<weight bin>`): which bodies win (prefs.ts). */
+  bodies?: Record<string, Belief>;
 }
 
 export interface CallerConfig {

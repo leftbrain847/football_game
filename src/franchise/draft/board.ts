@@ -13,7 +13,7 @@
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../config';
 import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, hashNormal, perceive, talentValue, tradeContext, type FitModel, type TradeConfig, type TradeContext } from '../trade';
 import { POSITIONS, type Position } from '../positions';
-import type { FranchiseState, PlayerId, TeamId } from '../types';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../types';
 import { DEFAULT_DRAFT_CONFIG, type DraftConfig } from './config';
 import type { DraftState } from './types';
 
@@ -45,6 +45,9 @@ function memoFit(base: FitModel): FitModel {
 const noiseOf = (seed: number, d: DraftState, teamId: TeamId, id: PlayerId, cfg: DraftConfig): number =>
   Math.max(0.1, 1 + hashNormal(seed, 'draft-board', d.year, teamId, id) * cfg.boardNoise);
 
+/** A body as preferences key it: position and weight bin. */
+export const bodyKey = (p: Pick<Player, 'position' | 'weightLb'>, binLb: number): string => `${p.position}:${Math.floor(p.weightLb / binLb) * binLb}`;
+
 function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcfg: TradeConfig): Boards {
   const ctx = tradeContext(state, tcfg, { ...DEFAULT_TRADE_MODELS, fit: memoFit(DEFAULT_FIT_MODEL) });
   const teams: Record<TeamId, TeamBoard> = {};
@@ -53,7 +56,8 @@ function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcf
     for (const pos of POSITIONS) byPos[pos] = [];
     for (const id of d.pool) {
       const p = state.players[id]!, tv = talentValue(ctx, t.id, p, p.position);
-      byPos[p.position].push({ id, value: tv.base * tv.longevity * noiseOf(state.seed, d, t.id, id, cfg) });
+      const pref = d.prefs?.[t.id]?.[bodyKey(p, d.prefBinLb ?? 10)] ?? 0;
+      byPos[p.position].push({ id, value: tv.base * tv.longevity * noiseOf(state.seed, d, t.id, id, cfg) * (1 + pref) });
     }
     for (const pos of POSITIONS) byPos[pos].sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
     teams[t.id] = { byPos };
@@ -66,7 +70,7 @@ let cached: { key: string; boards: Boards; state: FranchiseState } | null = null
 
 /** The AI boards for a draft (built once per draft and kept; the rosters and players they read don't change mid-draft). */
 export function boardsFor(state: FranchiseState, d: DraftState, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, tcfg: TradeConfig = DEFAULT_TRADE_CONFIG): Boards {
-  const key = `${state.id}|${state.seed}|${d.kind}|${d.year}|${d.pool.length}|${d.pool[0] ?? ''}|${d.pool[d.pool.length - 1] ?? ''}`;
+  const key = `${state.id}|${state.seed}|${d.kind}|${d.year}|${d.pool.length}|${d.pool[0] ?? ''}|${d.pool[d.pool.length - 1] ?? ''}|${d.prefs ? JSON.stringify(d.prefs) : ''}`;
   const sameInputs = cached && cached.key === key && cached.state.players === state.players && cached.state.rosters === state.rosters;
   if (sameInputs && cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) return cached!.boards;
   const boards = buildBoards(state, d, cfg, tcfg);

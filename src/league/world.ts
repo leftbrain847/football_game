@@ -11,6 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
 import { playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
+import { leaguePrefs } from './adapt/prefs';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
@@ -57,7 +58,9 @@ export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEF
 export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: w.adapt.staffs, mix: w.adapt.mix, ep: w.adapt.ep } : undefined);
 
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
-export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { world: LeagueWorld; moves: SeasonSummary['moves'] } {
+export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): { world: LeagueWorld; moves: SeasonSummary['moves'] } {
+  // An adaptive league's staffs value the bodies their film says win (this season's film included).
+  const prefs = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
   const year = season.year + 1;
   let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
   f = developAll(f, cfg, fcfg);
@@ -73,10 +76,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
-  f = runDraft(f, order);
+  f = runDraft(f, order, prefs, cfg.game.weightBinLb);
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = freeAgency(f, order, cfg, fcfg);
+  f = freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints);
   const t = aiTrades(f, order, cfg, fcfg);
   f = rebuildDepthCharts(t.state);
   const unsigned: Record<PlayerId, number> = {};
@@ -95,7 +98,7 @@ export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SI
 export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const summary = summarize(w.franchise, season, ruled, w.rules);
   const withCareers = { ...w, careers: addCareers(w.careers, season) };
-  const o = offseason(withCareers, season, cfg, fcfg);
+  const o = offseason(withCareers, season, cfg, fcfg, acfg);
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (w.adapt) {
     const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg);

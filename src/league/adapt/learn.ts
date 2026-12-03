@@ -26,6 +26,7 @@ import type { FranchiseState, TeamId } from '../../franchise/types';
 import { seeded } from '../../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from '../config';
 import { type Tape, type TapeLine } from '../match';
+import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
 import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } from './epa';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
@@ -83,6 +84,7 @@ export interface AdaptConfig {
   caller: CallerConfig;
   mutate: MutateConfig;
   epa: EpaConfig;
+  prefs: PrefsConfig;
 }
 
 export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
@@ -100,6 +102,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   caller: DEFAULT_CALLER_CONFIG,
   mutate: DEFAULT_MUTATE_CONFIG,
   epa: DEFAULT_EPA_CONFIG,
+  prefs: DEFAULT_PREFS_CONFIG,
 };
 
 /** A play's life in the league: who drew it up, when, how far it spread, and when the last team dropped it. */
@@ -161,8 +164,11 @@ export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Ta
     beliefs[pid] = add(beliefs[pid] ?? [0, 0], [n, (l[5] + w * (mine?.[5] ?? 0)) / 100 + err * n]) as Belief;
   }
   for (const [k, l] of Object.entries(tape.sits ?? {})) beliefs[k] = add(beliefs[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
+  const bodies: Record<string, Belief> = {};
+  for (const [k, b] of Object.entries(staff.bodies ?? {})) if (b[0] * keep >= cfg.forgetSnaps) bodies[k] = fade(b, keep) as Belief;
+  for (const [k, l] of Object.entries(tape.carriers)) bodies[k] = add(bodies[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
   for (const src of [tape.matchups, tape.defSits ?? {}]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
-  return { ...staff, beliefs, defense };
+  return { ...staff, beliefs, defense, bodies };
 }
 
 /** Practice: the EPA per snap of `program` over a fixed set of practice snaps against the team's own defense. */

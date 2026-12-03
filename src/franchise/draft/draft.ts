@@ -92,7 +92,7 @@ export function draftOrder(state: FranchiseState, kind: DraftKind, year: number,
  * `o.pool`: a rookie class already in the franchise as free agents (the league's scouting class) instead of a new one.
  * `o.teamOrder`: each round's order (e.g. worst record first) instead of the trade model's team strength.
  */
-export interface StartDraftOptions { pool?: readonly PlayerId[]; teamOrder?: readonly TeamId[] }
+export interface StartDraftOptions { pool?: readonly PlayerId[]; teamOrder?: readonly TeamId[]; prefs?: DraftState['prefs']; prefBinLb?: number }
 
 export function startDraft(state: FranchiseState, kind: DraftKind, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, gen: GenConfig = DEFAULT_GEN, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, o: StartDraftOptions = {}): FranchiseState {
   const seasonYear = state.clock.year, year = seasonYear - 1, nTeams = state.league.teams.length;
@@ -115,7 +115,7 @@ export function startDraft(state: FranchiseState, kind: DraftKind, cfg: DraftCon
     pool = Object.keys(s.players).sort();
   }
   const order = draftOrder(s, kind, year, rounds, cfg.snake[kind], DEFAULT_TRADE_CONFIG, o.teamOrder);
-  return withDraft(s, { kind, year, seasonYear, rounds, order, pool, picks: [] });
+  return withDraft(s, { kind, year, seasonYear, rounds, order, pool, picks: [], ...(o.prefs ? { prefs: o.prefs, prefBinLb: o.prefBinLb ?? 10 } : {}) });
 }
 
 /** The person (or a sim) takes a player for the team on the clock. Throws if the draft is over or he isn't available. */
