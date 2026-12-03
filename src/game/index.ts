@@ -6,6 +6,7 @@ export * from './controls';
 export * from './session';
 export * from './flow';
 export * from './pose';
+export * from './motion_pick';
 export * from './marks';
 export * from './sound';
 export * from './moves';

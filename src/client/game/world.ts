@@ -24,6 +24,8 @@ export interface MarksConfig {
   routeOpacity: number;
   /** Route lines fade out over this long after the snap, ms (sim time). */
   routeFadeMs: number;
+  /** A player moving against the way he faces by more than this share of his speed is moving backward (a backpedal, a drop). */
+  backwardShare: number;
   dotRadiusM: number;
   ringM: [number, number];
   /**
@@ -53,6 +55,7 @@ export const DEFAULT_MARKS: MarksConfig = {
   routeWidthM: 0.34,
   routeOpacity: 0.85,
   routeFadeMs: 450,
+  backwardShare: 0.5,
   dotRadiusM: 0.6,
   ringM: [0.62, 0.82],
   aim: { radiusM: 1.7, color: '#e6decc', glowOpacity: 0.55, edge: '#f4efe4', edgeOpacity: 0.9, edgeWidthM: 0.16, inFlight: 0.6 },
@@ -170,7 +173,7 @@ export class FieldPlay {
 
   constructor(
     scene: any,
-    private readonly kit: PlayerKit,
+    private kit: PlayerKit,
     private readonly sides: [TeamSpec, TeamSpec],
     private readonly sets: [UniformSet, UniformSet],
     private readonly size: FieldSize,
@@ -179,7 +182,7 @@ export class FieldPlay {
     private readonly m: MarksConfig = DEFAULT_MARKS,
   ) {
     scene.add(this.group);
-    this.teams = [kit.team({ uniform: resolveUniform(sides[0], sets[0]) }), kit.team({ uniform: resolveUniform(sides[1], sets[1]) })];
+    this.teams = this.makeTeams();
     const b = m.ball;
     const ballGeo = new THREE.SphereGeometry(1, 16, 10).scale(b.radiusM, b.radiusM, b.halfLengthM);
     this.ball = new THREE.Group();
@@ -223,6 +226,21 @@ export class FieldPlay {
     this.group.add(this.cueRing);
   }
 
+  private makeTeams(): [unknown, unknown] {
+    const look = (i: 0 | 1) => ({ uniform: resolveUniform(this.sides[i], this.sets[i]), team: this.sides[i] });
+    return [this.kit.team(look(0)), this.kit.team(look(1))];
+  }
+
+  private last: { view: RenderView; offense: Team; numbers: Record<string, number> } | null = null;
+
+  /** Swap the players' kit (the real gear once it has loaded): the current play's players are rebuilt in it. */
+  useKit(kit: PlayerKit): void {
+    if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
+    this.kit = kit;
+    this.teams = this.makeTeams();
+    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers);
+  }
+
   private w(p: Vec, hYds = 0) {
     return toWorld(p, hYds, this.offense, this.size, this.yardM);
   }
@@ -230,6 +248,7 @@ export class FieldPlay {
   /** A new play: the players for its two sides (offense = `offense`'s uniform). `numbers`: jersey per player id (franchise rosters); others get a made-up one. */
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}): void {
     this.offense = offense;
+    this.last = { view, offense, numbers };
     for (const f of this.figures.values()) {
       f.fig.dispose();
       f.shadow.removeFromParent();
@@ -300,7 +319,16 @@ export class FieldPlay {
       f.last = { x: q.x, z: q.z };
       const speed = Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       const move = o.move && o.move.carrierId === p.id ? o.move : null;
-      f.fig.animate({ action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move }, moved, dtS);
+      const along = Math.cos(p.facing) * p.vel.x + Math.sin(p.facing) * p.vel.y;
+      f.fig.animate(
+        {
+          action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
+          id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
+          backward: along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera,
+        },
+        moved,
+        dtS,
+      );
       f.shadow.position.set(q.x + 0.15, this.m.lift, q.z + 0.1);
     }
     this.placeBall(prev, curr, alpha, o.snapMs);

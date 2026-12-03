@@ -134,6 +134,8 @@ export interface GameScreenConfig {
   defense: DefenseCallsConfig;
   /** Playing a defender: keys, the action button's labels, callouts (src/game/defense_controls.ts). */
   defenseControls: DefenseControlsConfig;
+  /** Swap in 3d_engine's real players (skinned bodies, uniforms, motion clips) once they load; off = the stand-ins. */
+  realPlayers: boolean;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -149,6 +151,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   moves: DEFAULT_MOVE_CONTROLS,
   defense: DEFAULT_DEFENSE_CALLS,
   defenseControls: DEFAULT_DEFENSE_CONTROLS,
+  realPlayers: true,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -213,6 +216,13 @@ export function runGame(
   hud.phone.appendChild(faceCam);
   let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
+  // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
+  // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
+  if (!opts.kit && C.realPlayers)
+    void import('./engine_kit')
+      .then((m) => m.loadEngineKit())
+      .then((kit) => { if (!stopped) field.useKit(kit); })
+      .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
   let stage: Stage = { kind: 'call' };
