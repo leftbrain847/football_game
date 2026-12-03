@@ -113,3 +113,19 @@
 /* The first-run tutorial: no score bug (no game yet), a small Skip in the top corner under the bar. */
 .game.tutorial .scorebug { display: none; }
 .game .tut-skip { position: absolute; top: 58px; right: 10px; z-index: 5; pointer-events: auto; }
+
+/* Tutorial instructions: large, heavy and boxed so they read at a glance over the field. System fonts only. */
+.hud-hint.lesson {
+  bottom: 170px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(8, 12, 18, 0.72);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  text-shadow: none;
+}
+.hud-hint.lesson.show { opacity: 1; }
