@@ -178,3 +178,44 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   const pick = options[pickIndex(options.map((o) => o.w), unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }
+
+/**
+ * Film familiarity: defenders read a play faster the more of it their staff has studied. A play nobody has seen gets
+ * slow reads (late reactions, a bigger bite on its fake); one the whole league runs is read early. This is what makes a
+ * new idea pay at first and fade as it spreads. Film is counted per team (league snaps / teams), so the scale doesn't
+ * depend on the league's size; the standard book is known to everyone (`baseKnown`). Familiarity 0.5 is the engine's
+ * own calibration (no change).
+ */
+export interface FamiliarityConfig {
+  /** Film per team (snaps) at which familiarity is 0.5. */
+  halfSnaps: number;
+  /** Film per team every staff has of the standard book (`base.*`) before seeing a snap. */
+  baseKnown: number;
+  /** Reaction times (read, ball break, fake bite) at familiarity 0 are this much slower, at 1 this much faster. */
+  reactionCut: number;
+  /** Anticipation added at familiarity 1 (`defense.anticipationWeight`); none below 0.5. */
+  anticipation: number;
+  /** Off: no layer (the league before familiarity). */
+  enabled: boolean;
+}
+
+export const DEFAULT_FAMILIARITY: FamiliarityConfig = { halfSnaps: 40, baseKnown: 40, reactionCut: 0.35, anticipation: 0.5, enabled: true };
+
+/** How well `staff` knows program `pid` (0–1), in a league of `teams`. */
+export function familiarity(staff: Pick<TeamStaff, 'beliefs'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): number {
+  const x = (staff.beliefs[pid]?.[0] ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0);
+  return x / (x + cfg.halfSnaps);
+}
+
+/** The defense's engine layer for one snap against `pid`: reactions scaled by familiarity (empty when it's off). */
+export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): DeepPartial<GameConfig> {
+  if (!cfg.enabled) return {};
+  const f = familiarity(staff, pid, teams, cfg), k = 1 + cfg.reactionCut * (1 - 2 * f), d = base.defense;
+  return {
+    defense: {
+      reactionDelayMs: Math.round(d.reactionDelayMs * k),
+      anticipationWeight: d.anticipationWeight + cfg.anticipation * Math.max(0, 2 * f - 1),
+      ballBreak: { underneathReactMs: Math.round(d.ballBreak.underneathReactMs * k), deepReactMs: Math.round(d.ballBreak.deepReactMs * k) },
+    },
+  };
+}
