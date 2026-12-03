@@ -119,6 +119,8 @@
 
 /* The first-run tutorial: no score bug (no game yet), a small Skip in the top corner under the bar. */
 .game.tutorial .scorebug { display: none; }
+.game.tutorial .facecam { display: none; }
+.game.tutorial .hud-banner { top: calc(max(8px, env(safe-area-inset-top)) + 88px); }
 .game .tut-skip { position: absolute; top: 58px; right: 10px; z-index: 5; pointer-events: auto; }
 
 /* Tutorial instructions: large, heavy and boxed so they read at a glance over the field. System fonts only. */

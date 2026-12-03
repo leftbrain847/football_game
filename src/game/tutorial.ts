@@ -65,6 +65,9 @@ const SMALL_SIDED: DeepPartial<GameConfig> = {
   qb: { releaseMs: 0, reads: { enabled: false } },
 };
 
+/** A move that always beats the man closing on him (the drill teaches the moves, not the odds). */
+const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
+
 export const DEFAULT_TUTORIAL: TutorialConfig = {
   storageKey: 'fg.tutorial.done',
   base: SMALL_SIDED,
@@ -96,19 +99,22 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     },
     {
       id: 'run',
-      title: 'Beat your man',
-      hint: { touch: 'Throw it short, then take it 80 yards', keys: 'Throw it short (press A), then take it 80 yards' },
-      retry: 'Again. When he’s close, flick sideways to juke him',
-      carryHint: {
-        touch: 'One man to beat. When he’s close, flick sideways to juke him',
-        keys: 'One man to beat. When he’s close, press Q or E to juke him',
-      },
-      playId: 'smash',
+      title: 'Oklahoma drill',
+      hint: { touch: 'Beat four men. Flick to juke or truck, draw a circle to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
+      retry: 'Again. Make your move as he closes',
+      carryHint: null,
+      playId: 'insideZone',
       setup: { yardsToGoal: 80 },
-      layer: { formation: { offenseCount: 2, defenseCount: 1, defenseBands: [{ depthYds: 15, weight: 1 }] }, yac: { maxMs: 20000 } },
-      onlyDot: 'o1',
+      layer: {
+        // You, the back and a defender every 20 yards. Each waits in your lane until you're close; any move beats him.
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 4, defenseBands: [15, 35, 55, 75].map((depthYds) => ({ depthYds, weight: 1 })) },
+        defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
+        yac: { maxMs: 30000 },
+        moves: { stamina: { regenPerS: 10 }, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
+      },
+      onlyDot: null,
       passYds: 80,
-      jukePasses: true,
+      jukePasses: false,
     },
   ],
   verdictMs: 1100,
@@ -135,7 +141,7 @@ export function lessonPlay(t: TutorialConfig, i: number): { config: ResolvedConf
 /** Did this finished play pass the lesson? A catch passes throw and read; the carry needs a juke or `passYds`. */
 export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result' | 'events'>, juked: boolean): boolean {
   const r = play.result;
-  if (!r || r.outcome !== 'catch' && r.outcome !== 'touchdown') return false;
+  if (!r || (r.outcome !== 'catch' && r.outcome !== 'touchdown' && r.outcome !== 'run')) return false;
   if (lesson.passYds === null && !lesson.jukePasses) return true;
   return (lesson.jukePasses && juked) || (lesson.passYds !== null && r.yards >= lesson.passYds);
 }
