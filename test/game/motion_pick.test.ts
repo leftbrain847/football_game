@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import type { SimEvent } from '../../engine/src';
+import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
+
+const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
+const base: MotionInput = { id: 'rb', role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: 1000, tick: 20, speedMps: 7, backward: false, carrying: true, events: [] };
+
+describe('motion picks', () => {
+  it('stances by role before the snap', () => {
+    const pick = (role: MotionInput['role']) => pickMotion(newPickState(), { ...base, role, action: 'stance' }, C).pick.action;
+    expect(pick('QB')).toBe('stance_qb_gun');
+    expect(pick('OL')).toBe('stance3');
+    expect(pick('WR')).toBe('stance2');
+  });
+
+  it('a juke plays its clip retimed to the sim move, holds for it, then the carry comes back', () => {
+    const ev: SimEvent = { type: 'move', carrierId: 'rb', move: 'juke', dir: 1, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 };
+    let r = pickMotion(newPickState(), { ...base, events: [ev] }, C);
+    expect(r.pick.action).toBe('juke');
+    expect(r.pick.rate).toBeCloseTo(0.78 / 0.35, 5);
+    r = pickMotion(r.state, { ...base, tick: 21, timeMs: 1300 }, C);
+    expect(r.pick.action).toBe('juke');
+    r = pickMotion(r.state, { ...base, tick: 22, timeMs: 1400 }, C);
+    expect(r.pick.action).toBe('carry');
+  });
+
+  it("events are read once per tick: the same tick's frames don't restart anything", () => {
+    const ev: SimEvent = { type: 'move', carrierId: 'rb', move: 'truck', dir: 0, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 };
+    const a = pickMotion(newPickState(), { ...base, events: [ev] }, C);
+    const b = pickMotion(a.state, { ...base, events: [ev], timeMs: 1020 }, C);
+    expect(b.state.cue).toEqual(a.state.cue);
+  });
+
+  it('a tackle: the tackler wraps, the carrier falls, then lies down', () => {
+    const ev: SimEvent = { type: 'tackle', tacklerId: 'lb', carrierId: 'rb', timeMs: 1000, yards: 3 };
+    expect(pickMotion(newPickState(), { ...base, id: 'lb', role: 'LB', side: 'defense', action: 'run', events: [ev] }, C).pick.action).toBe('tackle_wrap');
+    const r = pickMotion(newPickState(), { ...base, events: [ev] }, C);
+    expect(r.pick.action).toBe('fall');
+    expect(pickMotion(r.state, { ...base, action: 'down', tick: 40, timeMs: 3000 }, C).pick.action).toBe('down');
+  });
+
+  it('handoff both ways, catches, blocks, the backpedal and the drop', () => {
+    const h: SimEvent = { type: 'handoff', fromId: 'qb', toId: 'rb', timeMs: 900 };
+    expect(pickMotion(newPickState(), { ...base, id: 'qb', role: 'QB', events: [h] }, C).pick.action).toBe('handoff');
+    expect(pickMotion(newPickState(), { ...base, events: [h] }, C).pick.action).toBe('handoff_take');
+    const c: SimEvent = { type: 'catch', receiverId: 'wr', timeMs: 900, yards: 8 };
+    expect(pickMotion(newPickState(), { ...base, id: 'wr', role: 'WR', speedMps: 2, events: [c] }, C).pick.action).toBe('catch');
+    expect(pickMotion(newPickState(), { ...base, id: 'wr', role: 'WR', speedMps: 7, events: [c] }, C).pick.action).toBe('catch_over');
+    expect(pickMotion(newPickState(), { ...base, role: 'OL', action: 'engaged', playType: 'pass' }, C).pick.action).toBe('block');
+    expect(pickMotion(newPickState(), { ...base, role: 'DL', side: 'defense', action: 'engaged' }, C).pick.action).toBe('bull_rush');
+    expect(pickMotion(newPickState(), { ...base, role: 'CB', side: 'defense', action: 'run', backward: true, speedMps: 3 }, C).pick.action).toBe('backpedal');
+    expect(pickMotion(newPickState(), { ...base, role: 'QB', playType: 'pass', backward: true, speedMps: 3 }, C).pick.action).toBe('qb_drop');
+  });
+
+  it('every action it can pick is in the kit', async () => {
+    const { FOOTBALL_ACTIONS } = await import('3d_engine/kits/football/motions.js');
+    const names = ['stance_qb_gun', 'stance3', 'stance2', 'down', 'idle', 'throw', 'catch', 'catch_over', 'catch_high', 'bull_rush', 'block_drive', 'block', 'pass_set', 'qb_drop', 'carry', 'backpedal', 'run',
+      'handoff', 'handoff_take', 'block_engage', 'rush_rip', 'rush_swim', 'tackle_wrap', 'fall', 'tackle_dive', 'celebrate', 'juke', 'spin', 'truck', 'hurdle', 'stiff_arm', 'protect', 'slide'];
+    for (const n of names) expect(FOOTBALL_ACTIONS[n], n).toBeDefined();
+  });
+});
