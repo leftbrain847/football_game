@@ -6,13 +6,16 @@
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
 import type { SvgNode } from '../teams/svg';
-import { mount } from '../teams/svg';
+import { isHex } from '../../teams/spec';
+import { h, mount } from '../teams/svg';
 import { el } from '../ui';
 
 export interface Side {
   abbr: string;
   score: number;
   logo: SvgNode;
+  /** The team's primary colour (hex): the bar under its side of the score bug. */
+  color?: string;
   /** You (team 0) or the AI. */
   you: boolean;
   /** Has the ball. */
@@ -77,7 +80,11 @@ export class Hud {
       ...sides.map((s) => {
         const logo = el('span', { className: 'bug-logo' });
         logo.appendChild(mount(s.logo));
-        return el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
+        // the team's colour as a bar along the bottom (an SVG fill: the CSP allows no inline colours)
+        const bar = mount(h('svg', { class: 'bug-color', viewBox: '0 0 10 1', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('rect', { width: 10, height: 1, fill: isHex(s.color) ? s.color : '#5a6573' })]));
+        const team = el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
+        team.appendChild(bar);
+        return team;
       }),
     );
   }

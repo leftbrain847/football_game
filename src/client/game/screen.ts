@@ -101,6 +101,7 @@ import {
 import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
+import { mount } from '../teams/svg';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
@@ -301,8 +302,8 @@ export function runGame(
   function refreshScore(): void {
     const off = game.series.drive.offense;
     hud.score([
-      { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), you: true, ball: off === 0 && stage.kind !== 'final' },
-      { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), you: false, ball: off === 1 && stage.kind !== 'final' },
+      { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), color: home.palette.primary, you: true, ball: off === 0 && stage.kind !== 'final' },
+      { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), color: away.palette.primary, you: false, ball: off === 1 && stage.kind !== 'final' },
     ]);
     const d = game.series.drive;
     const own = sides[d.offense].abbreviation;
@@ -668,12 +669,23 @@ export function runGame(
 
   function showFinal(): void {
     const [a, b] = game.series.score;
-    const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'Tie game';
+    const line = a > b ? 'You win' : a < b ? `The ${away.nickname} win` : 'Tie game';
+    const side = (t: TeamSpec, key: string, won: boolean): HTMLElement => {
+      const logo = el('span', { className: 'final-logo' });
+      logo.appendChild(mount(drawLogo(t, key)));
+      return el('span', { className: `final-team${won ? ' won' : ''}` }, [logo, el('span', { className: 'final-abbr', text: t.abbreviation })]);
+    };
     hud.hideBanner();
     hud.controls(
-      el('div', { className: 'final' }, [
+      el('div', { className: `final ${a > b ? 'good' : a < b ? 'bad' : 'plain'}` }, [
         el('div', { className: 'final-head', text: 'Final' }),
-        el('div', { className: 'final-score', text: `${home.abbreviation} ${a} – ${b} ${away.abbreviation}` }),
+        el('div', { className: 'final-board' }, [
+          side(home, 'final-home', a > b),
+          el('span', { className: 'final-score', text: `${a}` }),
+          el('span', { className: 'final-dash', text: '–' }),
+          el('span', { className: 'final-score', text: `${b}` }),
+          side(away, 'final-away', b > a),
+        ]),
         el('div', { className: 'final-line', text: line }),
         el('div', { className: 'final-actions' }, [
           el('button', {
