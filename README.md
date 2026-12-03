@@ -38,6 +38,8 @@ node dist/sims/report.js runs/adaptive-2027 runs/control-2027 --out report.md
 
 `--preset small` plays the 8-team test league; `--budget-minutes N` stops cleanly before a time limit. The records keep every program's shape, so the report can be recomputed with new family cut points or thresholds without re-simulating.
 
+**On GitHub's runners** (`.github/workflows/sims.yml`, started by hand only): Actions → **sims** → Run workflow. Pick `job` (`league`), the `seeds` (one adaptive league each, its own runner), total `seasons`, and `control` for a non-adaptive league on the first seed. Each league uploads its records and checkpoint (artifact `league-<mode>-<seed>`, kept 5 days). A report job then posts the report in the run's summary and uploads it as `report`. A league stops cleanly after about 5.5 hours (roughly 70–120 full seasons; a guess from local timings). To continue it, or extend it to more seasons, run again with `resume_run_id` set to the earlier run's id (the number in its URL) within those 5 days. Runs are free only while the repo is public: on a private repo every job is skipped.
+
 Deploys happen in CI on every push to `main`, followed by a smoke test that rolls the deploy back if the app isn't behind the login wall.
 
 ## Play
