@@ -13,6 +13,8 @@ export type PlayerInput =
   /** Throw to a spot on the field (yards); whoever gets there plays it. */
   | { type: 'throwAt'; x: number; y: number; style?: ThrowStyle }
   | { type: 'throwAway' }
+  /** The QB tucks it and runs (while he holds the ball on a pass, before he's thrown): from then on he's the carrier. */
+  | { type: 'scramble' }
   /** Steer the ball carrier after the catch: a direction (x across, y downfield); 0,0 = straight upfield. */
   | { type: 'steer'; x: number; y: number }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */

@@ -1,0 +1,223 @@
+/**
+ * The offseason of a league that runs itself, in order:
+ * 1. Every player ages a year (develop.ts).
+ * 2. Retirements: age past his decline, slipping below starter level, or nobody signed him for a while.
+ * 3. The draft: a scouting class (src/franchise/scouting `generateClass`: hidden truth, public signal) joins the league
+ *    as free agents, and the AI teams draft it worst record first with the draft engine's boards
+ *    (src/franchise/draft), then cut down to the limits.
+ * 4. Free agency: teams below the active limit sign by need, then the best available; any team upgrades a starter
+ *    when a free agent clearly beats its worst at the position; practice squads fill with the best young ones left.
+ * 5. AI trades: a team short at a position offers a surplus player to a team that has the position to spare and
+ *    needs what it offers; both sides must accept by the trade model (src/franchise/trade `evaluateTrade`).
+ * 6. Depth charts are rebuilt.
+ * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
+ */
+import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
+import { DEFAULT_DRAFT_CONFIG, finishDraft, simRest, startDraft, type DraftConfig } from '../franchise/draft';
+import { autoDepthChart, pickJersey } from '../franchise/generate';
+import { DEFAULT_GEN } from '../franchise/genconfig';
+import { ageOf, careerAges, overall } from '../franchise/player';
+import { POSITIONS, type Position } from '../franchise/positions';
+import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools } from '../franchise/scouting';
+import type { Prospect } from '../franchise/scouting/types';
+import { deriveSeed, playerIdOf } from '../franchise/seeds';
+import { DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeSides } from '../franchise/trade';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
+import { seeded } from '../teams';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import { developPlayer } from './develop';
+
+/** Everyone on a roster. */
+export function rosteredIds(state: FranchiseState): Set<PlayerId> {
+  const out = new Set<PlayerId>();
+  for (const r of Object.values(state.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) out.add(id);
+  return out;
+}
+
+/** Free agents: in the league, on no roster. */
+export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = rosteredIds(state); return Object.keys(state.players).filter((id) => !on.has(id)).sort(); };
+
+/** 1. Everyone one year on (the clock already shows the new season's year). */
+export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+  const players: FranchiseState['players'] = {}, year = state.clock.year;
+  for (const [id, p] of Object.entries(state.players)) players[id] = developPlayer(p, year, state.seed, cfg.aging, fcfg);
+  return { ...state, players };
+}
+
+/** His chance of retiring before `year`'s season. */
+export function retireChance(p: Player, year: number, unsignedFor: number, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): number {
+  const R = cfg.retirement, age = ageOf(p, year);
+  if (age >= fcfg.ages.max || unsignedFor >= R.unsignedSeasons) return 1;
+  if (age < R.minAge) return 0;
+  const past = age - careerAges(p).declineAge;
+  if (past < 0) return 0;
+  const below = Math.max(0, R.starterOverall - overall(p));
+  return Math.min(1, R.base + R.perYearPastDecline * past + R.perPointBelow * below);
+}
+
+/** 2. Who retires: removed from rosters, depth charts and the league. Returns them (the history keeps the notable). */
+export function retirements(state: FranchiseState, unsigned: Readonly<Record<PlayerId, number>>, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { state: FranchiseState; retired: Player[] } {
+  const year = state.clock.year, retired: Player[] = [];
+  for (const id of Object.keys(state.players).sort()) {
+    const p = state.players[id]!;
+    if (hashUnit(state.seed, 'retire', year, id) < retireChance(p, year, unsigned[id] ?? 0, cfg, fcfg)) retired.push(p);
+  }
+  return { state: removePlayers(state, new Set(retired.map((p) => p.id))), retired };
+}
+
+/** Take players out of the league entirely. */
+export function removePlayers(state: FranchiseState, gone: ReadonlySet<PlayerId>): FranchiseState {
+  if (!gone.size) return state;
+  const players = { ...state.players }, rosters: FranchiseState['rosters'] = {}, depthCharts: FranchiseState['depthCharts'] = {};
+  for (const id of gone) delete players[id];
+  const keep = (ids: PlayerId[]): PlayerId[] => ids.filter((id) => !gone.has(id));
+  for (const [t, r] of Object.entries(state.rosters)) rosters[t] = { ...r, active: keep(r.active), practice: keep(r.practice), reserve: keep(r.reserve) };
+  for (const [t, d] of Object.entries(state.depthCharts)) {
+    const slots = { ...d.slots };
+    for (const k of Object.keys(slots) as (keyof typeof slots)[]) slots[k] = keep(slots[k]);
+    depthCharts[t] = { ...d, slots };
+  }
+  return { ...state, players, rosters, depthCharts };
+}
+
+/** A scouted prospect as a league player: his hidden truth becomes his ratings; his school is his origin. */
+export function playerFromProspect(p: Prospect, id: PlayerId, schoolName: string): Player {
+  const t = p.truth;
+  return {
+    id, firstName: p.firstName, lastName: p.lastName, position: p.position,
+    jersey: pickJersey(seeded(deriveSeed(p.year, 'jersey', p.id)), p.position, new Set()),
+    birthYear: p.birthYear, experience: 0, heightIn: t.measurables.heightIn, weightLb: t.measurables.weightLb,
+    handedness: t.handedness, origin: schoolName, ratings: { ...t.ratings }, potential: t.potential, devCurve: t.devCurve,
+    personality: { ...t.personality }, traits: [...t.traits], draft: null, injury: null, contract: null,
+  };
+}
+
+/** 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). */
+export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { state: FranchiseState; ids: PlayerId[] } {
+  const schools = generateSchools(state.seed);
+  const school = new Map(schools.map((s) => [s.id, s.name] as const));
+  // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
+  const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
+  const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
+  const prospects = generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn);
+  const players = { ...state.players }, ids: PlayerId[] = [];
+  let next = state.nextPlayerNo;
+  for (const p of prospects) {
+    const id = playerIdOf(next++);
+    players[id] = playerFromProspect(p, id, school.get(p.schoolId) ?? '');
+    ids.push(id);
+  }
+  return { state: { ...state, players, nextPlayerNo: next }, ids };
+}
+
+/** 3. The rookie draft, `order` = each round's teams (worst record first). */
+export function runDraft(state: FranchiseState, order: readonly TeamId[]): FranchiseState {
+  const draftYear = state.clock.year - 1;
+  const cls = addScoutingClass(state, draftYear);
+  let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order });
+  s = simRest(s);
+  return finishDraft(s);
+}
+
+const countAt = (state: FranchiseState, ids: readonly PlayerId[], pos: Position): number => ids.filter((id) => state.players[id]!.position === pos).length;
+
+/** 4. Free agency (teams in `order`, worst first, take turns). */
+export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+  const F = cfg.freeAgency, R = fcfg.roster, targets = DEFAULT_GEN.plan;
+  const rosters: FranchiseState['rosters'] = {};
+  for (const [t, r] of Object.entries(state.rosters)) rosters[t] = { ...r, active: [...r.active], practice: [...r.practice], reserve: [...r.reserve] };
+  const s = { ...state, rosters };
+  const pool = new Set(freeAgents(state));
+  const best = (pos?: Position): PlayerId | null => {
+    let top: PlayerId | null = null, v = -1;
+    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; const o = overall(p); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
+    return top;
+  };
+  const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice'): void => { pool.delete(id); rosters[t]![list].push(id); };
+  for (let round = 0; round < F.rounds; round++) for (const t of order) {
+    const r = rosters[t]!;
+    // Needs: positions under the roster minimum, then under the plan's target.
+    const need = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0)) ?? POSITIONS.find((p) => countAt(s, r.active, p) < targets[p].count);
+    if (r.active.length < R.activeMax) {
+      const id = (need && best(need)) || best();
+      if (id) sign(t, id, 'active');
+      continue;
+    }
+    // Full: upgrade the weakest spot where a free agent clearly beats the worst player there.
+    let swap: [PlayerId, PlayerId, number] | null = null;
+    for (const pos of POSITIONS) {
+      const fa = best(pos);
+      if (!fa) continue;
+      const mine = r.active.filter((id) => s.players[id]!.position === pos);
+      if (!mine.length) continue;
+      const worst = mine.reduce((a, b) => (overall(s.players[a]!) <= overall(s.players[b]!) ? a : b));
+      const gain = overall(s.players[fa]!) - overall(s.players[worst]!);
+      if (gain >= F.upgradeBy && (!swap || gain > swap[2])) swap = [fa, worst, gain];
+    }
+    if (swap) { r.active = r.active.filter((id) => id !== swap![1]); pool.add(swap[1]); sign(t, swap[0], 'active'); }
+  }
+  // Practice squads: the best young (by room to grow) left.
+  const room = (id: PlayerId): number => { const p = s.players[id]!; return p.potential + overall(p); };
+  for (const t of order) {
+    const r = rosters[t]!, want = Math.min(F.practiceFill, R.practiceMax);
+    while (r.practice.length < want) {
+      const id = [...pool].filter((x) => s.players[x]!.experience <= 2).sort((a, b) => room(b) - room(a) || (a < b ? -1 : 1))[0];
+      if (!id) break;
+      sign(t, id, 'practice');
+    }
+  }
+  return s;
+}
+
+/**
+ * 5. AI trades: each team looks at its weakest starting spot (its best player there against the league's best-per-team
+ * median), finds a team whose backup there beats its starter, and offers its own backup at the spot that team is
+ * weakest. Both sides must accept by the trade model (`evaluateTrade`).
+ */
+export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { state: FranchiseState; trades: TradeSides[] } {
+  let s = state;
+  const done: TradeSides[] = [], year = state.clock.year, starters = cfg.trades.starters;
+  const at = (t: TeamId, p: Position): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === p).sort((a, b) => overall(s.players[b]!) - overall(s.players[a]!) || (a < b ? -1 : 1));
+  const starterOvr = (t: TeamId, p: Position): number => { const ids = at(t, p).slice(0, starters[p]); return ids.length ? ids.reduce((x, id) => x + overall(s.players[id]!), 0) / ids.length : 0; };
+  const gapOf = (t: TeamId): [Position, number][] => {
+    const out: [Position, number][] = [];
+    for (const p of POSITIONS) {
+      const all = order.map((o) => starterOvr(o, p)).sort((x, y) => x - y), median = all[Math.floor(all.length / 2)]!;
+      out.push([p, starterOvr(t, p) - median]);
+    }
+    return out.sort((x, y) => x[1] - y[1]);
+  };
+  const traded = new Set<PlayerId>();
+  for (let n = 0; n < cfg.trades.attemptsPerTeam; n++) for (const t of order) {
+    const [need, gap] = gapOf(t)[0]!;
+    if (gap >= 0) continue;
+    const worst = at(t, need).slice(0, starters[need]).pop();
+    const bar = worst ? overall(s.players[worst]!) : 0;
+    // Partners: a backup at the spot who'd start here.
+    const partners = order.filter((o) => o !== t && at(o, need).slice(starters[need]).some((id) => overall(s.players[id]!) > bar && !traded.has(id)));
+    if (!partners.length) continue;
+    const other = partners[Math.floor(hashUnit(state.seed, 'trade-partner', year, n, t) * partners.length)]!;
+    const get = at(other, need).slice(starters[need]).find((id) => overall(s.players[id]!) > bar && !traded.has(id))!;
+    const theirNeed = gapOf(other).map(([p]) => p).filter((p) => p !== need);
+    let give: PlayerId | undefined;
+    for (const p of theirNeed) { give = at(t, p).slice(starters[p]).find((id) => !traded.has(id)); if (give) break; }
+    if (!give) continue;
+    const sides: TradeSides = { teamId: t, otherTeamId: other, gives: [playerAsset(give)], gets: [playerAsset(get)] };
+    const ctx = tradeContext(s, DEFAULT_TRADE_CONFIG);
+    const mine = evaluateTrade(ctx, sides, fcfg.roster);
+    const theirs = evaluateTrade(ctx, { teamId: other, otherTeamId: t, gives: sides.gets, gets: sides.gives }, fcfg.roster);
+    if (!mine.accept || !theirs.accept) continue;
+    s = executeTrade(s, sides, DEFAULT_TRADE_CONFIG, {}, fcfg.roster);
+    traded.add(give); traded.add(get);
+    done.push(sides);
+  }
+  return { state: s, trades: done };
+}
+
+/** 6. Every team's depth chart from its roster. */
+export function rebuildDepthCharts(state: FranchiseState): FranchiseState {
+  const depthCharts = { ...state.depthCharts };
+  for (const t of state.league.teams) depthCharts[t.id] = autoDepthChart(state, t.id);
+  const extra = state.extra?.['depth'] ? { ...state.extra, depth: { ...(state.extra['depth'] as object), teams: {} } } : state.extra;
+  return { ...state, depthCharts, ...(extra ? { extra } : {}) };
+}

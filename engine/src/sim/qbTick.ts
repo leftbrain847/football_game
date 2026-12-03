@@ -1,11 +1,14 @@
 import type { ResolvedConfig } from '../config/game';
 import { qbPolicy } from '../policies/registry';
 import { endPlay } from './endPlay';
-import { holder, type PlayState } from './state';
+import { holder, type CarryState, type PlayState, type Stone } from './state';
 import { launch } from './throwBall';
-import { pressureOn } from './trenches';
+import { engagementOf, pressureOn } from './trenches';
+import { distance } from '../math/vec';
+import { diskParams } from './diskParams';
+import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
-import { ratingFactor } from './ratings';
+import { ratingDelta, ratingFactor } from './ratings';
 
 /**
  * Live phase, while the QB holds the ball: on each decision tick (every
@@ -14,7 +17,8 @@ import { ratingFactor } from './ratings';
  */
 export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
   const qb = holder(state);
-  if (!qb) return state;
+  // Scrambling: he's a runner now.
+  if (!qb || state.yac) return state;
   // Mid-throw: the ball leaves his hand once the motion is done.
   const w = state.qb.windup;
   if (w) {
@@ -42,13 +46,19 @@ export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
 
   const pressuredMs = since === null ? 0 : elapsedMs - since;
   const { decision, scores, read } = qbPolicy(config.qb.policy).evaluate({ ...state, rng }, config, { elapsedMs, forced, pressured, pressuredMs });
-  const next: PlayState = { ...state, rng, qb: { ...state.qb, lastDecisionMs: elapsedMs, scores, decision, pressuredSinceMs: since, ...(read ?? {}) } };
+  let next: PlayState = { ...state, rng, qb: { ...state.qb, lastDecisionMs: elapsedMs, scores, decision, pressuredSinceMs: since, ...(read ?? {}) } };
   if (decision.type === 'throw') {
     const releaseMs = Math.ceil(config.qb.releaseMs / config.sim.tickMs) * config.sim.tickMs;
     if (releaseMs === 0) return launch(next, decision.targetId, decision.target, decision.flightMs, config);
     // The throwing motion: the aim already allows for it (`flightMs` counts the release).
     const windup = { targetId: decision.targetId, aim: decision.target, arriveMs: state.timeMs + decision.flightMs, releaseAtMs: state.timeMs + releaseMs };
     return { ...next, qb: { ...next.qb, windup } };
+  }
+  // Nobody to throw to (he'd throw it away or the pocket timer ran out, or he's past his last read and still holding after `scramble.afterMs`) and room to run: he tucks it and goes (`qb.scramble`).
+  if (decision.type === 'throwaway' || forced || (decision.type === 'hold' && elapsedMs >= config.qb.scramble.afterMs && next.qb.read >= next.qb.progression.length)) {
+    const sc = tryScramble(next, qb, config);
+    if (sc?.yac) return sc;
+    if (sc) next = sc;
   }
   // The pocket timer is a rule, not a suggestion: a forced QB that holds throws it away.
   if (decision.type === 'throwaway') {
@@ -60,4 +70,52 @@ export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
   }
   if (forced) return endPlay(next, 'noContest', 'pocketExpired', config);
   return next;
+}
+
+/**
+ * Room to run: nobody unblocked within `scramble.clearYds` of him (blocked: `clearBlockedYds`), and some escape lane (`scramble.angles`, degrees off
+ * straight upfield) whose spot `aheadYds` out he reaches (from a standing start) at least `marginS` before any
+ * unblocked defender could.
+ */
+export function scrambleRoom(state: PlayState, qb: Stone, config: ResolvedConfig): boolean {
+  const S = config.qb.scramble;
+  const free = state.disks.filter((d) => d.side === 'defense' && !engagementOf(state.line, d.id));
+  if (state.disks.some((d) => d.side === 'defense' && distance(d.pos, qb.pos) < (free.includes(d) ? S.clearYds : S.clearBlockedYds))) return false;
+  const me = diskParams(config, qb);
+  // Standing start: accelerate to top speed, then run.
+  const tQb = (yds: number) => {
+    const accelYds = (me.maxSpeed * me.maxSpeed) / (2 * me.accel);
+    return yds <= accelYds ? Math.sqrt((2 * yds) / me.accel) : me.maxSpeed / me.accel + (yds - accelYds) / me.maxSpeed;
+  };
+  return S.angles.some((deg) => {
+    const a = (deg * Math.PI) / 180;
+    const spot = { x: qb.pos.x + det.sin(a) * S.aheadYds, y: qb.pos.y + det.cos(a) * S.aheadYds };
+    const mine = tQb(S.aheadYds) + S.marginS;
+    return free.every((d) => distance(d.pos, spot) / diskParams(config, d).maxSpeed > mine);
+  });
+}
+
+/** The QB tucks it and runs, if the rules, the room and a seeded roll (faster, more elusive QBs go more) allow: the state with the carry, the state with the roll spent (he stays), or `null` (no roll). */
+export function tryScramble(state: PlayState, qb: Stone, config: ResolvedConfig): PlayState | null {
+  const S = config.qb.scramble;
+  // A person playing QB scrambles when he says so (the `scramble` input), never on his own.
+  if (!S.enabled || state.yac || config.qb.policy === 'player' || !scrambleRoom(state, qb, config)) return null;
+  const r = config.ratings;
+  const chance = S.chance * Math.max(0, 1 + S.perSpeed * ratingDelta(qb, 'speed', r)) * Math.max(0, 1 + S.perElusiveness * ratingDelta(qb, 'elusiveness', r));
+  const roll = nextFloat(state.rng);
+  if (roll.value >= chance) return { ...state, rng: roll.state };
+  return scrambleNow({ ...state, rng: roll.state }, qb);
+}
+
+/** He's a runner now. */
+function scrambleNow(state: PlayState, qb: Stone): PlayState {
+  const carry: CarryState = { kind: 'run', lane: null, carrierId: qb.id, catchMs: state.timeMs, catchYards: qb.pos.y - state.losY, targetId: qb.id, odds: null, bestY: qb.pos.y, bestMs: state.timeMs };
+  return { ...state, yac: carry, qb: { ...state.qb, windup: null }, events: [...state.events, { type: 'scramble', qbId: qb.id, timeMs: state.timeMs }] };
+}
+
+/** The `scramble` input: the QB still holding the ball on a pass, not mid-throw, tucks it and runs (with `qb.scramble.enabled`). */
+export function startScramble(state: PlayState, config: ResolvedConfig): PlayState {
+  const qb = holder(state);
+  if (!config.qb.scramble.enabled || !qb || state.yac || state.call.type !== 'pass' || state.qb.windup) return state;
+  return scrambleNow(state, qb);
 }

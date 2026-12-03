@@ -3,7 +3,8 @@
  * give each franchise player's stat line for that play. Nothing is estimated: a stat exists only if the sim emitted
  * the event. Pure and deterministic.
  *
- * Attribution: the passer is the play's QB; a carry starts with a handoff (or the QB keeping a designed run), a catch,
+ * Attribution: the passer is the play's QB; a carry starts with a handoff, a direct snap, a QB scramble (or the QB
+ * keeping a designed run), a catch,
  * a lateral or an interception, and broken tackles and moves go to whoever carries the ball at that moment. Yards are
  * the series' yards for the play (where the ball was spotted), credited to the carry that started it (rushing for a
  * run, receiving and passing for a completion).
@@ -52,17 +53,21 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
   };
   const qb = passerOf(play)?.id ?? null, gain = Math.round(yards);
   let carrier: string | null = null, start: 'run' | 'catch' | null = null, catcher: string | null = null, turnover = false;
-  const broke = new Map<string, number>();
+  const broke = new Map<string, number>(), beaten = new Set<string>();
   for (const e of events) {
     switch (e.type) {
       case 'throw': if (qb) add(qb, 'pa'); break;
       case 'catch': add(e.receiverId, 'rc'); add(qb, 'pc'); carrier = catcher = e.receiverId; start = 'catch'; break;
       case 'handoff': add(e.toId, 'ra'); carrier = e.toId; start = 'run'; break;
+      case 'directSnap': add(e.toId, 'ra'); carrier = e.toId; start = 'run'; break;
+      // A scramble is a run by the QB (the pass never left his hand).
+      case 'scramble': add(e.qbId, 'ra'); carrier = e.qbId; start = 'run'; break;
       case 'lateral': carrier = e.toId; break;
       case 'sack': add(e.rusherId, 'sk'); break;
       case 'tackle': add(e.tacklerId, 'tk'); break;
       case 'interception': add(e.defenderId, 'ik'); add(qb, 'pi'); carrier = e.defenderId; turnover = true; break;
-      case 'brokenTackle': if (carrier) { add(carrier, 'bt'); broke.set(carrier, (broke.get(carrier) ?? 0) + 1); } break;
+      // Each defender counts once a carry (he may whiff, recover and whiff again).
+      case 'brokenTackle': if (carrier && !beaten.has(`${carrier}|${e.defenderId}`)) { beaten.add(`${carrier}|${e.defenderId}`); add(carrier, 'bt'); broke.set(carrier, (broke.get(carrier) ?? 0) + 1); } break;
       case 'move': if (e.outcome === 'beat') add(e.carrierId, 'mv'); break;
       default: break;
     }
@@ -71,7 +76,8 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
   if (!start && play.call.type === 'run' && qb && !events.some((e) => e.type === 'sack')) { add(qb, 'ra'); carrier = qb; start = 'run'; }
   const scores = [...box.scores];
   if (start === 'run' && !turnover) {
-    const runner = events.find((e) => e.type === 'handoff')?.toId ?? qb;
+    const first = events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble');
+    const runner = !first ? qb : first.type === 'scramble' ? first.qbId : first.toId;
     add(runner, 'ry', gain);
     if (outcome === 'touchdown' && carrier) { add(carrier, 'rt'); push(scores, pid(carrier), 'run', gain, broke.get(carrier) ?? 0); }
   } else if (start === 'catch' && !turnover && catcher) {

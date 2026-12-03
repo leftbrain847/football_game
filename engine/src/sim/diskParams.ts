@@ -5,9 +5,9 @@ import type { Stone } from './state';
 import { hasRatings, ratingDelta, ratingFactor } from './ratings';
 
 /** Params for unrated players, per resolved config and player (a resolved config is never mutated). */
-const memo = new WeakMap<ResolvedConfig, Map<string, Readonly<DiskParams>>>();
+const memo = new WeakMap<ResolvedConfig, Map<string, Map<string, Readonly<DiskParams>>>>();
 /** Params for rated players, per ratings object (ratings objects are carried unchanged from tick to tick). */
-const ratedMemo = new WeakMap<ResolvedConfig, WeakMap<object, Map<string, Readonly<DiskParams>>>>();
+const ratedMemo = new WeakMap<ResolvedConfig, WeakMap<object, Map<string, Map<string, Readonly<DiskParams>>>>>();
 
 type Who = Pick<Stone, 'id' | 'role'> & { side?: Stone['side']; ratings?: Partial<Ratings> };
 
@@ -35,15 +35,18 @@ export function diskParams(config: ResolvedConfig, stone: Who): Readonly<DiskPar
     // Keyed by the ratings object (carried unchanged tick to tick), then by player.
     let byPlayer = byRatings.get(stone.ratings);
     if (!byPlayer) byRatings.set(stone.ratings, (byPlayer = new Map()));
-    const key = `${stone.role}|${stone.id}`;
-    let p = byPlayer.get(key);
-    if (!p) byPlayer.set(key, (p = Object.freeze(compute(config, stone))));
-    return p;
+    return cached(byPlayer, config, stone);
   }
   let byStone = memo.get(config);
   if (!byStone) memo.set(config, (byStone = new Map()));
-  const key = `${stone.role}|${stone.id}`;
-  let p = byStone.get(key);
-  if (!p) byStone.set(key, (p = Object.freeze(compute(config, stone))));
+  return cached(byStone, config, stone);
+}
+
+/** By role, then id (no string building on the hot path). */
+function cached(byRole: Map<string, Map<string, Readonly<DiskParams>>>, config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
+  let byId = byRole.get(stone.role);
+  if (!byId) byRole.set(stone.role, (byId = new Map()));
+  let p = byId.get(stone.id);
+  if (!p) byId.set(stone.id, (p = Object.freeze(compute(config, stone))));
   return p;
 }

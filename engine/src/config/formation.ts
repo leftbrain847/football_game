@@ -78,6 +78,21 @@ export interface FormationConfig {
   /** Defender distance from the sideline at the widest, in yards. */
   defenseSidelineMarginYds: number;
   defenseBands: DefenseBand[];
+  /**
+   * Unbalanced line: 0 = the line centred on the ball; +1 / −1 = the back-side tackle lines up outside the play-side
+   * one (to the offense's right / left), so the centre is still over the ball but three linemen sit on one side.
+   * Tight ends line up outside the actual end of the line on each side.
+   */
+  unbalanced: -1 | 0 | 1;
+  /** The QB's spot instead of `qbDepthYds` behind the ball (x from the ball, y yards behind the line): split him out wide for a direct snap. `null` = the default. */
+  qbSpot: { x: number; y: number } | null;
+  /**
+   * Backs' spots in order (x from the ball toward the offense's right, y yards behind the line) instead of the
+   * default (side by side at `backOffsetYds`, `backDepthYds`): the I formation is `[{ x: 0, y: 7 }, { x: 0, y: 4.5 }]`
+   * with the QB under centre. A second back in the backfield is a fullback: on a run he leads through the hole.
+   * `null` = the default.
+   */
+  backSpots: { x: number; y: number }[] | null;
 }
 
 export const DEFENSE_PACKAGES: DefensePackage[] = [
@@ -111,4 +126,7 @@ export const DEFAULT_FORMATION: FormationConfig = {
     { depthYds: 5, weight: 0.6 },
     { depthYds: 12, weight: 0.4 },
   ],
+  unbalanced: 0,
+  qbSpot: null,
+  backSpots: null,
 };

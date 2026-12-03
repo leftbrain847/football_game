@@ -20,12 +20,13 @@ export type ShotKind = (typeof SHOT_KINDS)[number];
  * is hidden until it shows: the formation before the snap, wide on the whole play until the ball is handed off or
  * thrown (a run doesn't zoom in on the QB at the snap), then the ball or the carrier.
  */
-export function shotKind(view: Pick<RenderView, 'phase' | 'playType' | 'ball' | 'players'>, defense = false): ShotKind {
+export function shotKind(view: Pick<RenderView, 'phase' | 'playType' | 'ball' | 'players'> & { carry?: boolean }, defense = false): ShotKind {
   if (view.phase === 'resolved') return 'dead';
   if (defense && view.phase === 'presnap') return 'formation';
   if (view.ball.status === 'inFlight') return 'ball';
   const carrier = view.players.find((p) => p.id === view.ball.carrierId);
-  const qbHasIt = !carrier || carrier.role === 'QB';
+  // A QB who tucked it and ran (a scramble) is a carrier like any other.
+  const qbHasIt = !carrier || (carrier.role === 'QB' && !view.carry);
   if ((view.playType === 'pass' || defense) && qbHasIt) return 'routes';
   if (view.phase === 'presnap') return 'formation';
   return 'carrier';
@@ -90,10 +91,10 @@ export function framingPlay(i: FramingInput, cfg: CameraConfig): PlayForFraming 
 }
 
 /** Someone other than the passer has the ball after the snap: the back after the handoff, a receiver after the catch. */
-export function isCarry(view: Pick<RenderView, 'phase' | 'ball' | 'players'>): boolean {
+export function isCarry(view: Pick<RenderView, 'phase' | 'ball' | 'players'> & { carry?: boolean }): boolean {
   if (view.phase !== 'live' || view.ball.status !== 'held') return false;
   const carrier = view.players.find((p) => p.id === view.ball.carrierId);
-  return !!carrier && carrier.role !== 'QB';
+  return !!carrier && (carrier.role !== 'QB' || !!view.carry);
 }
 
 /** The carry shot's focus: the carrier, led along his run (his velocity over the last tick), in the offense's frame. */
@@ -111,6 +112,19 @@ export function carryFocus(i: FramingInput, cfg: CameraConfig): Vec | null {
     ly *= cfg.carry.maxLeadYds / len;
   }
   return { x: carrier.pos.x + lx, y: carrier.pos.y + ly };
+}
+
+/** The carry shot's threats: the nearest defenders ahead of the carrier (`carry.threats` within `carry.threatYds`), in the offense's frame. */
+export function carryThreats(view: Pick<RenderView, 'players'>, carrier: Pick<RenderView['players'][number], 'pos'>, cfg: CameraConfig): Vec[] {
+  const c = cfg.carry;
+  if (c.threats <= 0) return [];
+  return view.players
+    .filter((p) => p.side === 'defense' && p.action !== 'down' && p.pos.y >= carrier.pos.y - c.behindYds)
+    .map((p) => ({ pos: p.pos, d: Math.hypot(p.pos.x - carrier.pos.x, p.pos.y - carrier.pos.y) }))
+    .filter((p) => p.d <= c.threatYds)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, c.threats)
+    .map((p) => p.pos);
 }
 
 /** The rig's `behind` placement for a shot: closer and lower on a carry, `rig.behind`'s otherwise (`null` = leave the rig's). */
@@ -136,7 +150,8 @@ export function cameraInput(
     const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
     const at = toWorld(carrier.pos, 1, i.offense, i.size, i.yardM);
     const f = toWorld(focus, 0, i.offense, i.size, i.yardM);
-    return { focus: { x: f.x, z: f.z }, keep: [{ x: at.x, y: at.y, z: at.z }], zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
+    const keep = [{ x: at.x, y: at.y, z: at.z }, ...carryThreats(i.view, carrier, cfg).map((p) => toWorld(p, 1, i.offense, i.size, i.yardM))];
+    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
   }
   const play = framingPlay(i, cfg);
   if (i.defense && kind === 'routes' && i.view.phase === 'live') {

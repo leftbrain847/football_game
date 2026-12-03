@@ -133,6 +133,15 @@ export interface QbPolicyConfig {
   throwAwayWindup: boolean;
   /** Time from deciding to throw to the ball leaving his hand, in ms (the auto QB can still be sacked during it). */
   releaseMs: number;
+  /**
+   * Scrambles: when he'd throw it away, run out of time, or (past his last read) still be holding `afterMs` after the snap, the auto QB tucks it and runs if
+   * nobody unblocked is within `clearYds` of him (blocked: `clearBlockedYds`) and some escape lane (`angles`, degrees off straight upfield) has a
+   * spot `aheadYds` out that he reaches from a standing start `marginS` before any unblocked defender could, and a
+   * seeded roll
+   * passes `chance` × his speed and elusiveness factors (`perSpeed`, `perElusiveness` per rating delta). Once he
+   * runs he's a carrier: no more throws, tackles not sacks.
+   */
+  scramble: { enabled: boolean; afterMs: number; angles: number[]; aheadYds: number; clearYds: number; clearBlockedYds: number; marginS: number; chance: number; perSpeed: number; perElusiveness: number };
   /** A free (unblocked) rusher closing on the passer. */
   pressure: {
     /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it once he feels it. */
@@ -196,6 +205,7 @@ export const DEFAULT_QB: QbPolicyConfig = {
   defaultThrowStyle: 'touch',
   releaseMs: 250,
   throwAwayWindup: true,
+  scramble: { enabled: true, afterMs: 4500, angles: [0, -35, 35, -70, 70], aheadYds: 4, clearYds: 3, clearBlockedYds: 1.8, marginS: 0.2, chance: 0.5, perSpeed: 0.6, perElusiveness: 0.4 },
   pressure: { radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100 },
 };
 

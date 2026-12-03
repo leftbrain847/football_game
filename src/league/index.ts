@@ -1,0 +1,8 @@
+/** A league that runs itself (pure): games, seasons, offseasons, history. */
+export * from './config';
+export * from './develop';
+export * from './match';
+export * from './season';
+export * from './offseason';
+export * from './history';
+export * from './world';

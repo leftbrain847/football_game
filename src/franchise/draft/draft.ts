@@ -65,10 +65,11 @@ export function picksLeft(d: DraftState, teamId: TeamId): number[] {
  * Rookie draft: weakest team first (the trade model's team strength), and a traded pick goes to its owner.
  * Full draft: a seeded shuffle.
  */
-export function draftOrder(state: FranchiseState, kind: DraftKind, year: number, rounds: number, snake: boolean, tcfg: TradeConfig = DEFAULT_TRADE_CONFIG): TeamId[] {
+export function draftOrder(state: FranchiseState, kind: DraftKind, year: number, rounds: number, snake: boolean, tcfg: TradeConfig = DEFAULT_TRADE_CONFIG, teamOrder?: readonly TeamId[]): TeamId[] {
   const ids = state.league.teams.map((t) => t.id);
   let first: TeamId[];
-  if (kind === 'rookie') {
+  if (teamOrder) first = [...teamOrder];
+  else if (kind === 'rookie') {
     const slot = tradeContext(state, tcfg).draftSlot;
     first = [...ids].sort((a, b) => slot[a]! - slot[b]!);
   } else {
@@ -88,13 +89,18 @@ export function draftOrder(state: FranchiseState, kind: DraftKind, year: number,
  * Start a draft before the season of `state.clock.year`. The clock moves to the draft phase of the year before.
  * - rookie: rosters stay; a new class of prospects is the pool.
  * - full: every player leaves his team (rosters and depth charts empty) and everyone is in the pool.
+ * `o.pool`: a rookie class already in the franchise as free agents (the league's scouting class) instead of a new one.
+ * `o.teamOrder`: each round's order (e.g. worst record first) instead of the trade model's team strength.
  */
-export function startDraft(state: FranchiseState, kind: DraftKind, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, gen: GenConfig = DEFAULT_GEN, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+export interface StartDraftOptions { pool?: readonly PlayerId[]; teamOrder?: readonly TeamId[] }
+
+export function startDraft(state: FranchiseState, kind: DraftKind, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, gen: GenConfig = DEFAULT_GEN, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, o: StartDraftOptions = {}): FranchiseState {
   const seasonYear = state.clock.year, year = seasonYear - 1, nTeams = state.league.teams.length;
   const rounds = kind === 'rookie' ? cfg.rookieRounds : cfg.fullRounds;
   let s: FranchiseState = { ...state, clock: { year, phase: 'draft', week: 0 } };
   let pool: PlayerId[];
-  if (kind === 'rookie') {
+  if (kind === 'rookie' && o.pool) pool = [...o.pool];
+  else if (kind === 'rookie') {
     const added = addDraftClass(s, Math.round(rounds * nTeams * cfg.draftClass.perPick), year, seasonYear, cfg, gen, fcfg);
     s = added.state;
     pool = added.ids;
@@ -108,7 +114,7 @@ export function startDraft(state: FranchiseState, kind: DraftKind, cfg: DraftCon
     if (s.extra?.['depth']) s = { ...s, extra: { ...s.extra, depth: { ...depthDataOf(s), teams: {} } } };
     pool = Object.keys(s.players).sort();
   }
-  const order = draftOrder(s, kind, year, rounds, cfg.snake[kind]);
+  const order = draftOrder(s, kind, year, rounds, cfg.snake[kind], DEFAULT_TRADE_CONFIG, o.teamOrder);
   return withDraft(s, { kind, year, seasonYear, rounds, order, pool, picks: [] });
 }
 

@@ -50,6 +50,13 @@ export interface CameraConfig {
     /** The rig's `behind.back` and `behind.height` (metres) for this shot; the other shots use `rig.behind`'s. */
     backM: number;
     heightM: number;
+    /**
+     * Who's coming: the nearest `threats` defenders ahead of him (no more than `behindYds` behind his shoulder) and
+     * within `threatYds` stay in the frame, so a runner can see the man he has to beat and pick his hole. 0 = only him.
+     */
+    threats: number;
+    threatYds: number;
+    behindYds: number;
   };
 }
 
@@ -86,7 +93,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     rig: { behind: { back: 40, height: 30, ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
     aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
     defense: { padBehindYds: 6, padPastYds: 3, liveZoom: 0.45, aheadM: { formation: 2, routes: 2, ball: 6, carrier: 6, dead: 6 } },
-    carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19 },
+    carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19, threats: 2, threatYds: 9, behindYds: 1 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

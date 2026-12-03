@@ -155,6 +155,15 @@ describe('bridge', () => {
     expect(onO).toEqual(expect.arrayContaining(goal.starters!.map((p) => p.id).slice(0, onO.length)));
   });
 
+  it('every player on the field brings his body (height, weight) to the play', () => {
+    const sit = { seed: 3, down: 1, distance: 10, yardsToGoal: 70 };
+    const { setup, onField } = withPersonnel(config, sit, packagedLineupOf(F, T), packagedLineupOf(F, F.league.teams[1]!.id));
+    for (const [spot, p] of Object.entries(onField)) {
+      const pl = F.players[p.id]!;
+      expect(setup.bodies![spot]).toEqual({ heightIn: pl.heightIn, weightLb: pl.weightLb });
+    }
+  });
+
   it('a receiver moved to running back plays the RB spot with his at-RB ratings', () => {
     const wr = byPos(F, 'WR').find((id) => !PACKAGES.off_base.slots.some((s) => teamChart(F, T).packages.off_base[s]![0] === id))!;
     const s = placePlayer(F, T, 'off_base', 'RB', wr);
