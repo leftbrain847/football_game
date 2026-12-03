@@ -24,7 +24,7 @@ export interface AgingConfig {
    * A growing player's yearly gain in overall is his curve's `growthPerYear` times this share: `base` plus `workEthic`
    * times his work ethic (0–100, as a share), plus a seeded normal spread of `sd` points. Never past his potential.
    */
-  growth: { base: number; workEthic: number; sd: number };
+  growth: { base: number; workEthic: number; sd: number; window: { min: number; max: number } };
   /** At his peak: a seeded drift of `sd` points a year, either way. */
   peakSd: number;
   /** Declining: his curve's `declinePerYear` times (`base` + `perYear` × years past the decline age), spread `sd`. */
@@ -103,7 +103,7 @@ export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
   calendar: DEFAULT_CALENDAR,
   schedule: DEFAULT_SCHEDULE_CONFIG,
   aging: {
-    growth: { base: 0.55, workEthic: 0.6, sd: 1.2 },
+    growth: { base: 0.55, workEthic: 0.6, sd: 1.2, window: { min: 0.4, max: 1.3 } },
     peakSd: 0.8,
     decline: { base: 0.7, perYear: 0.15, sd: 1 },
     physical: { keys: ['speed', 'acceleration', 'agility'], extra: 1.5, growthShare: 0.4 },

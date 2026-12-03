@@ -41,3 +41,22 @@ describe('retireChance', () => {
     expect(b).toBeGreaterThan(a);
   });
 });
+
+describe('a league with nothing changed stays the same league', () => {
+  it('starters at every position stay within a few points of where the generator put them over 15 offseasons', async () => {
+    const { generateFranchise, POSITIONS } = await import('../../src/franchise');
+    const { newWorld, newSeason, offseason } = await import('../../src/league');
+    let w = newWorld(generateFranchise(2027));
+    const starters = () => {
+      const f = w.franchise, ids = new Set<string>();
+      for (const d of Object.values(f.depthCharts)) for (const s of Object.values(d.slots)) if (s[0]) ids.add(s[0]);
+      const by: Record<string, number> = {};
+      for (const pos of POSITIONS) { const ps = [...ids].map((id) => f.players[id]!).filter((p) => p.position === pos); by[pos] = ps.reduce((a, p) => a + overallOf(p.position, p.ratings), 0) / ps.length; }
+      return by;
+    };
+    const before = starters();
+    for (let y = 0; y < 15; y++) w = offseason(w, { ...newSeason(w.franchise), champion: null }).world;
+    const after = starters();
+    for (const pos of POSITIONS) expect(Math.abs(after[pos]! - before[pos]!), pos).toBeLessThan(6);
+  }, 120_000);
+});
