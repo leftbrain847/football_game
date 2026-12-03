@@ -164,7 +164,11 @@ const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?
 export function runGame(
   home: TeamSpec, away: TeamSpec, onExit: () => void,
   /** `onFinal`: each game that reaches the final whistle, with its box score (franchise reps and careers). */
-  opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox) => void; tutorial?: TutorialRun } = {},
+  opts: {
+    seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox) => void; tutorial?: TutorialRun;
+    /** Replace the final card (the Daily Drive's result). `again` replays the same seed; `menu` leaves. */
+    finalCard?: (game: GameState, again: () => void, menu: () => void) => HTMLElement;
+  } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
@@ -290,7 +294,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -650,6 +654,11 @@ export function runGame(
   }
 
   function showFinal(): void {
+    if (opts.finalCard) {
+      hud.hideBanner();
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base); credited = false; enter({ kind: 'call' }); }, () => quit()));
+      return;
+    }
     const [a, b] = game.series.score;
     const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'A tie';
     hud.hideBanner();

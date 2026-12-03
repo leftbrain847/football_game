@@ -123,3 +123,15 @@ h3 {
 .intro button { min-height: 48px; border-radius: var(--radius); font: inherit; font-size: 1.1rem; }
 .intro-start { background: var(--accent); color: var(--accent-ink); border: 0; }
 .intro-skip { background: transparent; color: var(--fg); border: 1px solid var(--muted); }
+
+/* The Daily Drive (src/client/daily.ts). */
+.daily h1 { margin: 4px 0 6px; }
+.daily-blurb { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.daily-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0; }
+.daily-stat { display: flex; flex-direction: column; align-items: center; padding: 12px 4px; border-radius: var(--radius); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.daily-stat-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.daily-stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.daily-done { margin: 0 0 16px; }
+.daily-squares { font-size: 22px; letter-spacing: 2px; line-height: 1.3; word-break: break-all; }
+.daily-final .daily-squares { margin: 6px 0; }
+.daily-note { font-size: 14px; opacity: 0.8; }
