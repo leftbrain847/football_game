@@ -156,7 +156,7 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
 export interface PlayTape { events: readonly SimEvent[]; onField: Readonly<Record<string, LineupPlayer>> }
 
 /** Move the game on after a finished play: chains, score, possessions, the end (and the box score, given a tape). */
-export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: ResolvedConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>, tape?: PlayTape): { game: GameState; record: PlayRecord } {
+export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: ResolvedConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, tape?: PlayTape): { game: GameState; record: PlayRecord } {
   const offense = g.series.drive.offense;
   const series = applyPlay(g.series, play, cfg);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
@@ -169,15 +169,16 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   const drives: [number, number] = [...g.drives];
   let over = false;
   if (changed) {
-    if (drives[next] >= flow.drivesPerTeam) over = true;
+    const limit = next === 1 && flow.theirDrives !== undefined ? flow.theirDrives : flow.drivesPerTeam;
+    if (drives[next] >= limit) over = true;
     else drives[next] += 1;
-  }
+  } else if (offense === 0 && flow.snapLimit !== undefined && series.drive.plays >= flow.snapLimit) over = true;
   const box = tape && Object.keys(tape.onField).length ? tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards) : g.box;
   return { game: { ...g, series, drives, over, log: [...g.log, record], box }, record };
 }
 
 /** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
-export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam'>, lineups: Lineups = null): { game: GameState; record: PlayRecord } {
+export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null): { game: GameState; record: PlayRecord } {
   const n = nextPlay(g, base, null, lineups);
   const playId = theirCall(g, base);
   // inputsAt sees the state after each step: it collects that step's events for the box score (the last step's are on r.state).
@@ -187,7 +188,7 @@ export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConf
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'maxPlaysPerDrive'>, lineups: Lineups = null): { game: GameState; records: PlayRecord[] } {
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && game.series.drive.offense === 1; i++) {

@@ -14,3 +14,4 @@ export * from './defense';
 export * from './defense_controls';
 export * from './tutorial';
 export * from './help';
+export * from './daily';

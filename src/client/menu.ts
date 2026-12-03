@@ -12,6 +12,7 @@ import { startGameFlow } from './game/pick';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
 import { startTutorial } from './tutorial';
+import { showDaily } from './daily';
 import { DEFAULT_TUTORIAL } from '../game';
 import { appBar, hero, page } from './kit';
 import { stadiumBackdrop } from './stadium';
@@ -67,6 +68,7 @@ export function showMenu(): void {
     el('nav', { className: 'menu-actions' }, [
       el('button', { className: 'menu-play', onClick: () => startGameFlow(showMenu) }, [el('b', { text: 'Play' }), el('span', { text: 'Quick game · any two teams' })]),
       el('div', { className: 'title-tiles' }, [
+        menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
         menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, 'Three quick plays', () => startTutorial(showMenu, () => startGameFlow(showMenu))),
         menuTile('Create a team', 'Name, colours, uniforms', () => edit()),
