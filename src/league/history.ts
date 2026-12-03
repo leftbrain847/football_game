@@ -50,7 +50,8 @@ export interface SeasonSummary {
 /** A player's league career so far: games, seasons, totals, teams in order. */
 export interface CareerTotals { gp: number; seasons: number; first: number; last: number; line: StatLine; teams: TeamId[] }
 
-export interface HallEntry { id: PlayerId; name: string; pos: Position; first: number; last: number; gp: number; line: StatLine; teams: TeamId[] }
+/** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). */
+export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[] }
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 

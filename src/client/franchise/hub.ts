@@ -21,9 +21,13 @@ import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
+import { openLeague } from '../league/screen';
+import { leagueOf } from '../../league/saved';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
+
+const seasonsWord = (n: number): string => (n ? `${n} season${n === 1 ? '' : 's'} of history, sim more` : 'Sim seasons, follow the league');
 
 export interface HubOptions {
   /** Back to the save list. */
@@ -92,6 +96,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; explorer(p.id); } }),
   });
 
+  // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
+  const league = (): void => openLeague({
+    state: () => state, backLabel: team.abbreviation, onBack: home,
+    onChange: async (next) => { change(next, false); await persist(); },
+    openPlayer: (id, back) => player(id, back, 'League'),
+  });
+
   function page(back: () => void, backLabel: string, ...children: Node[]): void {
     render(el('main', { className: 'menu' }, [el('div', { className: 'row' }, [el('button', { text: `‹ ${backLabel}`, className: 'ghost', onClick: back })]), ...children]));
   }
@@ -153,6 +164,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('Depth chart', `Team ${u.team} · Off ${u.offense} · Def ${u.defense}`, () => depth()),
         tile('League explorer', 'Find, trade for and move players', () => explorer()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
+        tile('League', seasonsWord(leagueOf(state)?.history.length ?? 0), league),
       ]),
       followed(),
       el('div', { className: 'row' }, [

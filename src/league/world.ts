@@ -76,7 +76,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
-    if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
+    if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
   }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));

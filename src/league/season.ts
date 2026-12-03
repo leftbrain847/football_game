@@ -186,9 +186,15 @@ function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home
 
 /** The whole postseason: conference brackets (reseeded each round), then the conference champions (by record). */
 export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
+  const steps = playoffSteps(state, s, cfg, coaching);
+  for (let r = steps.next(); ; r = steps.next()) if (r.done) return r.value;
+}
+
+/** The postseason one game at a time: yields the games played so far after each one, returns the season. */
+export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): Generator<number, LeagueSeason, void> {
   const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [], rounds = s.rounds;
   let round = 1, cur = s;
-  const runBracket = (field: TeamId[], byes: number): TeamId => {
+  function* runBracket(field: TeamId[], byes: number): Generator<number, TeamId, void> {
     let alive = field;
     for (let first = true; alive.length > 1; first = false, round++) {
       const p = pairings(alive, first ? byes : 0), won: TeamId[] = [];
@@ -198,17 +204,19 @@ export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: League
         // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
         const week = s.schedule.weeks + round;
         cur = { ...cur, injuries: [...tickInjuries(cur.injuries, new Set([h, a]), false), ...fromGame(result.injuries, s.year, week, rounds - round)] };
+        yield games.length;
       }
       // Reseed: survivors keep their original order.
       alive = field.filter((id) => p.sit.includes(id) || won.includes(id));
     }
     return alive[0]!;
-  };
+  }
   // Every conference plays its rounds together: round numbers line up across conferences.
   const start = round;
-  const champs = seeds.map((field) => { round = start; return runBracket(field, cfg.playoffs.byes); });
+  const champs: TeamId[] = [];
+  for (const field of seeds) { round = start; champs.push(yield* runBracket(field, cfg.playoffs.byes)); }
   const final = rankTeams(state, s, champs);
-  const champion = final.length === 1 ? final[0]! : runBracket(final, 0);
+  const champion = final.length === 1 ? final[0]! : yield* runBracket(final, 0);
   return { ...cur, seeds, playoffs: games, champion };
 }
 

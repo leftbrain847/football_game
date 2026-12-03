@@ -15,7 +15,7 @@ import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } 
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
 
-export const FRANCHISE_VERSION = 4;
+export const FRANCHISE_VERSION = 5;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -51,6 +51,12 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
   (s) => {
     const extra = isObj(s['extra']) ? s['extra'] : {};
     return { ...s, extra: { ...extra, draft: isObj(extra['draft']) ? extra['draft'] : null } };
+  },
+  // v5: the league that runs itself (`extra.league`, src/league/saved.ts): history, careers, hall, rulebook, staffs.
+  // Old saves have none until their first simmed season.
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {};
+    return { ...s, extra: { ...extra, league: isObj(extra['league']) ? extra['league'] : null } };
   },
 ];
 
