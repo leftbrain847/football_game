@@ -7,23 +7,23 @@
 .dc button, .dc select { min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .dc-top { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: max(6px, env(safe-area-inset-top)) 8px 4px; }
 .dc-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: 0 4px; }
-.dc-title b { font-size: 16px; }
+.dc-title b { font-size: 17px; font-weight: 850; }
 .dc .dc-team { font-size: 13px; color: var(--muted); max-width: 100%; text-overflow: ellipsis; }
-.dc .dc-ib { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--dc-line); font-size: 20px; display: flex; align-items: center; justify-content: center; }
+.dc .dc-ib { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--c-line-2); background: var(--c-surface-2); font-size: 20px; display: flex; align-items: center; justify-content: center; }
 .dc .dc-ib:disabled { opacity: 0.3; }
-.dc .dc-auto { flex: 0 0 auto; height: 44px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.dc .dc-auto { flex: 0 0 auto; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
 .dc-tabs { flex: 0 0 auto; padding: 0 8px 4px; border-bottom: 1px solid var(--dc-line); }
 .dc-segs { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--dc-fill); }
 .dc .dc-seg { flex: 1 1 0; height: 36px; border-radius: 999px; text-align: center; font-size: 14px; font-weight: 600; color: var(--muted); }
-.dc .dc-seg.on { background: var(--bg); color: var(--fg); }
+.dc .dc-seg.on { background: var(--c-select); color: var(--c-select-ink); }
 .dc-chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; scrollbar-width: none; }
 .dc-chips::-webkit-scrollbar { display: none; }
 .dc .dc-chip { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--dc-line); font-size: 14px; white-space: nowrap; }
-.dc .dc-chip.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.dc .dc-chip.on { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; }
 .dc .dc-chip b { font-variant-numeric: tabular-nums; }
 .dc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 24px; }
 .dc-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px; scrollbar-width: none; }
-.dc-u { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: 10px; background: var(--dc-fill); }
+.dc-u { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: var(--r-md); background: var(--c-surface-1); border: 1px solid var(--c-line); }
 .dc-u span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 .dc-u b { font-size: 20px; font-variant-numeric: tabular-nums; }
 .dc-d { display: inline-block; padding: 0 5px; border-radius: 999px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
@@ -31,7 +31,7 @@
 .dc-d.down { background: var(--dc-down); }
 .dc-field { padding: 0 8px; }
 .dc-svg { display: block; width: 100%; height: auto; border-radius: 12px; touch-action: none; user-select: none; }
-.dc-turf { fill: #2f6b3f; }
+.dc-turf { fill: #24582f; }
 .dc-yd { stroke: rgba(255, 255, 255, 0.18); stroke-width: 0.3; }
 .dc-los { stroke: rgba(255, 255, 255, 0.75); stroke-width: 0.5; stroke-dasharray: 1.2 1; }
 .dc-slot { cursor: pointer; outline: none; }
@@ -60,15 +60,15 @@
 .dc-lf { text-align: right; font-variant-numeric: tabular-nums; }
 .dc-pos { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--dc-warn) 22%, transparent); white-space: nowrap; }
 .dc-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 72vh; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px max(12px, env(safe-area-inset-bottom));
-  background: var(--bg); border-top: 1px solid var(--dc-line); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25); }
+  background: var(--c-surface-1); border-top: 1px solid var(--c-line-2); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--e-3); }
 .dc-sheet.enter { animation: dc-up 160ms ease-out; }
 @keyframes dc-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.dc-sh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 10px 0 6px; background: var(--bg); }
+.dc-sh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 12px 0 8px; background: var(--c-surface-1); }
 .dc-sh b { flex: 1 1 auto; font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dc .dc-sm { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--dc-line); text-align: center; font-size: 16px; }
 .dc .dc-sm.wide { width: auto; padding: 0 12px; font-size: 13px; }
-.dc .dc-sm.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-.dc-dep { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; min-height: 44px; border-bottom: 1px solid var(--dc-line); }
+.dc .dc-sm.on { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; }
+.dc-dep { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-auto-columns: auto; grid-auto-flow: column; align-items: center; gap: 6px; min-height: 52px; border-bottom: 1px solid var(--dc-line); }
 .dc-dn { font-size: 12px; color: var(--muted); }
 .dc-cand { display: flex; align-items: stretch; border-bottom: 1px solid var(--dc-line); }
 .dc-cand.cur { background: var(--dc-fill); }

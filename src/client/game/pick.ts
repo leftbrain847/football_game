@@ -7,7 +7,9 @@ import { drawLogo } from '../teams/draw';
 import { EDITOR } from '../teams/editor';
 import { loadTeams, type KeyValue } from '../teams/store';
 import { mount } from '../teams/svg';
+import { appBar, hero, page, teamBandEl } from '../kit';
 import { el, render } from '../ui';
+import { setFaceSource } from '../faces';
 import { runGame } from './screen';
 
 const storage = (): KeyValue | null => {
@@ -18,7 +20,8 @@ const storage = (): KeyValue | null => {
   }
 };
 
-function teamButton(t: TeamSpec, key: string, onClick: () => void): HTMLElement {
+/** A team as a button: logo, name, abbreviation (`key` keeps the logo's SVG ids unique on the page). */
+export function teamButton(t: TeamSpec, key: string, onClick: () => void): HTMLElement {
   const b = el('button', { className: 'team-btn', onClick });
   const logo = el('span', { className: 'team-btn-logo' });
   logo.appendChild(mount(drawLogo(t, key)));
@@ -31,20 +34,27 @@ export function allTeams(): { mine: TeamSpec[]; league: TeamSpec[] } {
   return { mine: loadTeams(storage()), league: generateLeague(EDITOR.leagueSeed).teams };
 }
 
-function pickScreen(title: string, sub: string, skip: TeamSpec | null, onPick: (t: TeamSpec) => void, onBack: () => void): void {
+function pickScreen(step: string, title: string, sub: string, skip: TeamSpec | null, onPick: (t: TeamSpec) => void, onBack: () => void): void {
   const { mine, league } = allTeams();
   const list = (teams: TeamSpec[], prefix: string) =>
     el('div', { className: 'team-list pick-list' }, teams.filter((t) => t !== skip && t.id !== skip?.id).map((t) => teamButton(t, `${prefix}-${t.id}`, () => onPick(t))));
   render(
-    el('main', { className: 'menu' }, [
-      el('div', { className: 'row' }, [el('button', { text: '‹ Back', className: 'ghost', onClick: onBack })]),
-      el('h1', { text: title }),
-      el('p', { className: 'muted', text: sub }),
+    page(appBar({ kicker: step, title: 'Quick game', back: { label: 'Back', onClick: onBack } }), [
+      hero(title, sub),
+      ...(skip ? [versus(skip)] : []),
       ...(mine.length ? [el('h2', { text: 'My teams' }), list(mine, 'pm')] : []),
       el('h2', { text: 'League teams' }),
       list(league, 'pl'),
     ]),
   );
+  window.scrollTo(0, 0);
+}
+
+/** The team you picked, held at the top of the opponent list. */
+function versus(t: TeamSpec): HTMLElement {
+  const logo = el('span', { className: 'pick-vs-logo' });
+  logo.appendChild(mount(drawLogo(t, `vs-${t.id}`)));
+  return el('div', { className: 'pick-vs' }, [teamBandEl(t, `vs-${t.id}`), logo, el('span', { className: 'pick-vs-txt' }, [el('span', { className: 'ui-kicker', text: 'Your team' }), el('b', { text: teamName(t) })]), el('span', { className: 'pick-vs-at', text: 'vs' })]);
 }
 
 let leagueFranchise: FranchiseState | null = null;
@@ -61,7 +71,11 @@ export function setLeagueRosters(s: FranchiseState): void {
 
 /** Pick both teams, then play. League teams field their rosters (ratings, names, numbers); your own teams play neutral. `onExit` goes back to the menu. */
 export function startGameFlow(onExit: () => void): void {
-  pickScreen('Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {
-    pickScreen('Pick the opponent', `${teamName(home)} against…`, home, (away) => runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id) }), () => startGameFlow(onExit));
+  pickScreen('Step 1 of 2', 'Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {
+    pickScreen('Step 2 of 2', 'Pick the opponent', 'Any team but yours. Kickoff follows.', home, (away) => {
+      // Quick play has no portraits: clear a franchise's face source, whose player ids would name other people here.
+      setFaceSource(null);
+      runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id) });
+    }, () => startGameFlow(onExit));
   }, onExit);
 }

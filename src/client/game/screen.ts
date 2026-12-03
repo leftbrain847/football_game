@@ -37,7 +37,7 @@ import {
   cycleDefender,
   DEFAULT_DEFENSE_CONTROLS,
   defenseDial,
-  yourStop,
+  describePlay,
   type DefenseControlsConfig,
   DEFAULT_DEFENSE_CALLS,
   DEFAULT_SOUND,
@@ -48,6 +48,7 @@ import {
   ballOn,
   blendDots,
   cameraInput,
+  controlsHelp,
   catchDots,
   classifyGesture,
   dealReceiverKeys,
@@ -97,9 +98,10 @@ import {
   nextLesson,
   type TutorialConfig,
 } from '../../game';
-import { creditLine, jerseysOf, shortName, type GameBox } from '../../franchise';
+import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
+import { mount } from '../teams/svg';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
@@ -188,6 +190,24 @@ export function runGame(
     sound.unlock();
     hud.setMute(sound.toggleMute());
   });
+  // The Controls sheet ("?" in the top bar, or the ? key): the game holds still while it's open.
+  let helpAt: number | null = null;
+  function openHelp(): void {
+    if (helpAt !== null) return;
+    blur();
+    helpAt = performance.now();
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp);
+  }
+  function closeHelp(): void {
+    if (helpAt === null) return;
+    // Timers that run on the clock (the result's hold, their snap count) pick up where they stopped.
+    const held = performance.now() - helpAt;
+    if (whistledAt !== null) whistledAt += held;
+    if (theirSnapAt !== null) theirSnapAt += held;
+    helpAt = null;
+    hud.hideHelp();
+  }
+  hud.onHelpPress(() => (helpAt === null ? openHelp() : closeHelp()));
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
@@ -251,7 +271,9 @@ export function runGame(
   const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[]; burst: boolean }>();
   const MV = C.moves;
   let carries = 0;
-  let touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // A phone or tablet: touch words only, never keys (a key pressed there doesn't switch the hints to keys).
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  let touchFirst = coarse;
   // The tutorial: which lesson, whether the last try missed, and whether this carry has juked.
   const tut = opts.tutorial ?? null;
   let lessonIx = 0;
@@ -280,8 +302,8 @@ export function runGame(
   function refreshScore(): void {
     const off = game.series.drive.offense;
     hud.score([
-      { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), you: true, ball: off === 0 && stage.kind !== 'final' },
-      { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), you: false, ball: off === 1 && stage.kind !== 'final' },
+      { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), color: home.palette.primary, you: true, ball: off === 0 && stage.kind !== 'final' },
+      { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), color: away.palette.primary, you: false, ball: off === 1 && stage.kind !== 'final' },
     ]);
     const d = game.series.drive;
     const own = sides[d.offense].abbreviation;
@@ -308,10 +330,9 @@ export function runGame(
   function showPicker(): void {
     const fresh = createPlay(cfg(), np.setup);
     const cards = cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) }));
-    const d = game.series.drive;
     hud.controls(
       hud.picker(
-        `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, home.abbreviation, away.abbreviation)}${passerLine()}`,
+        `Call a play${passerLine()}`,
         cards,
         tab,
         (t) => {
@@ -334,7 +355,7 @@ export function runGame(
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
     } else hud.controls(el('div', { className: 'hike-row' }, [change, hike]));
-    hint(curr.call.type === 'run' ? 'Hike, then steer the back with the dial' : 'Pull back anywhere to throw · tap a receiver to change his route');
+    hint(curr.call.type === 'run' ? 'Hike, then steer with the dial' : 'Pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -399,7 +420,7 @@ export function runGame(
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive));
-    hint('Call a defense · Sim drive to skip it');
+    hint('Pick a defense, or sim the drive');
   }
 
   /** Line up in your call; they call theirs and snap after a moment to read it. */
@@ -423,7 +444,7 @@ export function runGame(
     const change = el('button', { className: 'ghost small', text: 'Change', onClick: () => recall() });
     const skip = el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, skip]));
-    hint('Tap a defender to play him · they snap in a moment');
+    hint('Tap a defender to play him');
   }
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
@@ -530,10 +551,10 @@ export function runGame(
       if (l) hint(missed ? l.retry : say(l.hint));
     } else if (yours()) {
       hud.controls();
-      hint(curr.call.type === 'run' ? 'Steer with the dial · tap to pitch it' : 'Throw when a dot lights up');
+      hint(curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
     } else {
       defenseLiveControls();
-      hint('Dial to steer · tap the field to switch · press to make a play');
+      hint('Dial steers · tap the field to switch');
     }
   }
 
@@ -565,11 +586,8 @@ export function runGame(
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const stop = r.offense === 1 ? yourStop(curr.result, humanId) : null;
-    const names = curr.result ? creditLine(curr.result, np.onField) : '';
-    const base = stop === 'interception' ? 'You picked it off!' : stop === 'sack' ? 'Your sack' : stop === 'tackle' ? `${r.detail} · your tackle` : r.detail;
-    const credit = names && !stop ? `${base} · ${names}` : base;
-    hud.showBanner(`${who}${r.headline}`, credit, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    hud.showBanner(`${who}${words.headline}`, words.detail, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     actionBtn = null;
     if (r.offense === 1) {
       defPlays++;
@@ -651,12 +669,23 @@ export function runGame(
 
   function showFinal(): void {
     const [a, b] = game.series.score;
-    const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'A tie';
+    const line = a > b ? 'You win' : a < b ? `The ${away.nickname} win` : 'Tie game';
+    const side = (t: TeamSpec, key: string, won: boolean): HTMLElement => {
+      const logo = el('span', { className: 'final-logo' });
+      logo.appendChild(mount(drawLogo(t, key)));
+      return el('span', { className: `final-team${won ? ' won' : ''}` }, [logo, el('span', { className: 'final-abbr', text: t.abbreviation })]);
+    };
     hud.hideBanner();
     hud.controls(
-      el('div', { className: 'final' }, [
+      el('div', { className: `final ${a > b ? 'good' : a < b ? 'bad' : 'plain'}` }, [
         el('div', { className: 'final-head', text: 'Final' }),
-        el('div', { className: 'final-score', text: `${home.abbreviation} ${a} – ${b} ${away.abbreviation}` }),
+        el('div', { className: 'final-board' }, [
+          side(home, 'final-home', a > b),
+          el('span', { className: 'final-score', text: `${a}` }),
+          el('span', { className: 'final-dash', text: '–' }),
+          el('span', { className: 'final-score', text: `${b}` }),
+          side(away, 'final-away', b > a),
+        ]),
         el('div', { className: 'final-line', text: line }),
         el('div', { className: 'final-actions' }, [
           el('button', {
@@ -794,7 +823,9 @@ export function runGame(
     const carrier = shotIn.behind && curr.yac ? np.onField[curr.yac.carrierId] : undefined;
     if ((carrier?.id ?? null) !== faceCamId) {
       faceCamId = carrier?.id ?? null;
-      faceCam.replaceChildren(...(carrier ? [facePortrait(carrier.id, 'thumb', { helmet: true }), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
+      const face = carrier ? facePortrait(carrier.id, 'thumb', { helmet: true }) : null;
+      // The portrait only when he has one (a franchise player); it shows once drawn (CSS), so the chip never holds an empty box.
+      faceCam.replaceChildren(...(carrier ? [...(face?.dataset['player'] ? [face] : []), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
       faceCam.classList.toggle('on', !!carrier);
     }
     const shot = rig.update(shotIn, dtS);
@@ -816,9 +847,9 @@ export function runGame(
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    update(now);
+    if (helpAt === null) update(now);
     const tickMs = cfg().sim.tickMs;
-    if (running() && !devPaused) {
+    if (running() && !devPaused && helpAt === null) {
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -898,7 +929,7 @@ export function runGame(
     const p = local(e);
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }], burst: false });
-    touchFirst = e.pointerType !== 'mouse';
+    touchFirst = coarse || e.pointerType !== 'mouse';
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
     if (defending()) {
       if (curr.phase === 'presnap') {
@@ -1027,6 +1058,14 @@ export function runGame(
 
   function keydown(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === '?') {
+      e.preventDefault();
+      return helpAt === null ? openHelp() : closeHelp();
+    }
+    if (helpAt !== null) {
+      if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
+      return;
+    }
     sound.unlock();
     const key = e.key.toLowerCase();
     const digit = digitOfCode(e.code);
@@ -1084,7 +1123,7 @@ export function runGame(
     const mk = moment === 'carry' ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
-      touchFirst = false;
+      touchFirst = coarse;
       if (!e.repeat) queueMove(mk);
       return;
     }

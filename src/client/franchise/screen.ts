@@ -4,6 +4,8 @@
  */
 import { deriveSeed, draftOf, readSave, startFranchise, writeSave, type FranchiseState, type StartMode } from '../../franchise';
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
+import { teamButton } from '../game/pick';
+import { appBar, emptyState, hero, page, tile, toast } from '../kit';
 import { el, render } from '../ui';
 import { openDraftRoom } from './draft';
 import { phaseWord, showHub } from './hub';
@@ -16,33 +18,41 @@ const nowIso = (): string => new Date().toISOString();
 let backend: SaveBackend | null = null;
 const saves = async (): Promise<SaveBackend> => (backend ??= await openSaves());
 
-function page(back: () => void, backLabel: string, ...children: Node[]): void {
-  render(el('main', { className: 'menu' }, [el('div', { className: 'row' }, [el('button', { text: `‹ ${backLabel}`, className: 'ghost', onClick: back })]), ...children]));
+/** A franchise page: the app bar (back, the "Franchise" kicker, a title), then the content. */
+function show(back: () => void, backLabel: string, title: string, ...children: (Node | null)[]): void {
+  render(page(appBar({ kicker: 'Franchise', title, back: { label: backLabel, onClick: back } }), children, 'fr'));
+  window.scrollTo(0, 0);
 }
 
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
   const b = await saves(), list = await listSlots(b);
-  const where = b.kind === 'memory' ? 'This browser keeps no saves: export to keep your franchise.' : b.kind === 'localstorage' ? 'Saved in this browser (limited room: a slot or two).' : 'Saved on this device.';
-  const err = el('p', { className: 'fr-error' });
-  const slots = list.map((e) => el('div', { className: 'fr-slot' }, [
-    el('span', { className: 'fr-slot-name', text: e.meta.name }),
-    el('span', { className: 'fr-slot-sub', text: `${e.meta.teamName || 'No team'} · ${e.meta.year} ${phaseWord(e.meta.phase)}` }),
-    el('div', { className: 'row' }, [
-      el('button', { text: 'Load', onClick: () => void (async () => { const r = await loadFranchise(b, e.slot); if (r.ok) showHome(r.state, e.slot, onExit, r.notes); else err.textContent = r.error; })() }),
-      el('button', { text: 'Export', className: 'ghost', onClick: () => void (async () => { const t = await exportSlot(b, e.slot); if (t) showExport(t, () => void showFranchises(onExit)); })() }),
-      el('button', { text: 'Delete', className: 'ghost', onClick: () => void (async () => { if (confirm(`Delete "${e.meta.name}"?`)) { await deleteSlot(b, e.slot); await showFranchises(onExit); } })() }),
-    ]),
-  ]));
-  page(onExit, 'Menu',
-    el('h1', { text: 'Franchise' }),
-    el('p', { className: 'fr-note', text: where }),
-    el('div', { className: 'row' }, [
-      el('button', { text: 'New franchise', onClick: () => showStart(onExit) }),
-      el('button', { text: 'Import', className: 'ghost', onClick: () => showImport(onExit) }),
-    ]),
-    list.length ? el('div', { className: 'fr-slots' }, slots) : el('p', { className: 'muted', text: 'No saved franchises yet.' }),
+  const where = b.kind === 'memory' ? 'This browser can’t keep saves. Export your franchise to keep it.' : b.kind === 'localstorage' ? 'Saved in this browser, which has room for a slot or two.' : 'Saved on this device.';
+  const err = el('p', { className: 'ui-error', text: '' });
+  err.setAttribute('role', 'alert');
+  const slots = list.map((e) => {
+    const sub = [e.meta.teamName && e.meta.teamName !== e.meta.name ? e.meta.teamName : '', `${e.meta.year} ${phaseWord(e.meta.phase)}`].filter(Boolean).join(' · ');
+    const load = el('button', { className: 'fr-slot-load', onClick: () => void (async () => { const r = await loadFranchise(b, e.slot); if (r.ok) showHome(r.state, e.slot, onExit, r.notes); else err.textContent = r.error; })() }, [
+      el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text: e.meta.name }), el('span', { className: 'ui-row-sub', text: sub })]),
+      el('span', { className: 'fr-slot-go', text: 'Continue ›' }),
+    ]);
+    return el('div', { className: 'fr-slot' }, [
+      load,
+      el('div', { className: 'fr-slot-tools' }, [
+        el('button', { text: 'Export', className: 'ghost', onClick: () => void (async () => { const t = await exportSlot(b, e.slot); if (t) showExport(t, () => void showFranchises(onExit)); })() }),
+        el('button', { text: 'Delete', className: 'ghost fr-danger', onClick: () => void (async () => { if (confirm(`Delete “${e.meta.name}”? This can’t be undone.`)) { await deleteSlot(b, e.slot); toast('Franchise deleted.'); await showFranchises(onExit); } })() }),
+      ]),
+    ]);
+  });
+  show(onExit, 'Back to the menu', 'Your franchises',
+    hero('Franchise', 'Run one team for as many seasons as you like. Draft, trade, set the depth chart, play the games.'),
+    list.length ? el('div', { className: 'fr-slots' }, slots) : emptyState('+', 'No franchises yet', 'Start one and it’s saved here, ready to pick up any time.'),
     err,
+    el('p', { className: 'ui-note fr-where', text: where }),
+    el('div', { className: 'ui-actionbar' }, [
+      el('button', { text: 'Import', className: 'ghost', onClick: () => showImport(onExit) }),
+      el('button', { text: 'New franchise', onClick: () => showStart(onExit) }),
+    ]),
   );
 }
 
@@ -55,10 +65,9 @@ const STARTS: readonly { mode: StartMode; title: string; blurb: string }[] = [
 
 /** How the new franchise starts. */
 function showStart(onExit: () => void): void {
-  page(() => void showFranchises(onExit), 'Back',
-    el('h1', { text: 'New franchise' }),
-    el('p', { className: 'muted', text: 'How do you want to start?' }),
-    el('div', { className: 'fr-starts' }, STARTS.map((s) => el('button', { className: 'fr-tile ghost', onClick: () => showNew(onExit, s.mode) }, [el('b', { text: s.title }), el('span', { text: s.blurb })]))),
+  show(() => void showFranchises(onExit), 'Back to your franchises', 'New franchise',
+    hero('How do you want to start?', 'Every league is new: fresh teams, fresh players, nothing written in advance.'),
+    el('div', { className: 'fr-starts' }, STARTS.map((s, i) => tile(s.title, s.blurb, () => showNew(onExit, s.mode), i === 0))),
   );
 }
 
@@ -70,17 +79,14 @@ function showNew(onExit: () => void, mode: StartMode): void {
     // Saved at once, so depth chart edits, views and trades have a slot to land in.
     void (async () => {
       const b = await saves(), free = freeSlot(await listSlots(b));
-      let slot: string | null = null, note = 'Not saved yet: every slot is full (Save to a slot after deleting one).';
-      if (free) try { slot = await saveFranchise(b, free, state, teamName(t), nowIso()); note = 'Saved.'; } catch (e) { note = (e as Error).message; }
+      let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
+      if (free) try { slot = await saveFranchise(b, free, state, teamName(t), nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }
       showHome(state, slot, onExit, [note]);
     })();
   };
-  page(() => showStart(onExit), 'Back',
-    el('h1', { text: 'New franchise' }),
-    el('p', { className: 'muted', text: `${league.name}, ${league.season}. Pick the team you'll run.` }),
-    el('div', { className: 'team-list pick-list' }, league.teams.map((t) => el('button', { className: 'team-btn', onClick: pickTeam(t) }, [
-      el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation }),
-    ]))),
+  show(() => showStart(onExit), 'Back to how you start', 'New franchise',
+    hero('Pick your team', `${league.name}, ${league.season} season. This is the team you’ll run.`),
+    el('div', { className: 'team-list pick-list' }, league.teams.map((t) => teamButton(t, `new-${t.id}`, pickTeam(t)))),
   );
 }
 
@@ -104,15 +110,15 @@ function showExport(text: string, back: () => void): void {
   const area = el('textarea', { className: 'fr-text' });
   area.readOnly = true;
   area.value = text;
-  const say = el('p', { className: 'fr-note', text: `${Math.round(text.length / 1024)} KB. Copy it somewhere safe; Import reads it back.` });
-  page(back, 'Back',
-    el('h1', { text: 'Export franchise' }),
+  const say = el('p', { className: 'ui-note', text: `${Math.round(text.length / 1024)} KB of save text. Keep it somewhere safe; Import reads it back.` });
+  show(back, 'Back', 'Export',
+    hero('Export franchise', 'Your whole franchise as text you can copy, keep and import on any device.'),
     say,
-    el('div', { className: 'row' }, [
-      el('button', { text: 'Copy', onClick: () => void navigator.clipboard?.writeText(text).then(() => { say.textContent = 'Copied.'; }, () => { area.select(); say.textContent = 'The clipboard is blocked: the text is selected, copy it by hand.'; }) }),
-      el('button', { text: 'Select all', className: 'ghost', onClick: () => { area.focus(); area.select(); } }),
-    ]),
     area,
+    el('div', { className: 'ui-actionbar' }, [
+      el('button', { text: 'Select all', className: 'ghost', onClick: () => { area.focus(); area.select(); } }),
+      el('button', { text: 'Copy', onClick: () => void navigator.clipboard?.writeText(text).then(() => { toast('Copied.'); }, () => { area.select(); say.textContent = 'The clipboard is blocked. The text is selected: copy it by hand.'; }) }),
+    ]),
   );
 }
 
@@ -120,21 +126,22 @@ function showExport(text: string, back: () => void): void {
 function showImport(onExit: () => void): void {
   const area = el('textarea', { className: 'fr-text' });
   area.placeholder = 'Paste an exported franchise here';
-  const say = el('p', { className: 'fr-error' });
+  const say = el('p', { className: 'ui-error', text: '' });
+  say.setAttribute('role', 'alert');
   const go = async (): Promise<void> => {
     const r = readSave(area.value);
     if (!r.ok) { say.textContent = r.error; return; }
     const b = await saves();
-    if (!freeSlot(await listSlots(b))) { say.textContent = 'All save slots are full: delete one first.'; return; }
+    if (!freeSlot(await listSlots(b))) { say.textContent = 'Every save slot is full. Delete one first.'; return; }
     try {
       const slot = await saveFranchise(b, null, r.state, r.meta.name, nowIso());
-      showHome(r.state, slot, onExit, ['Imported.', ...r.notes]);
+      showHome(r.state, slot, onExit, ['Franchise imported.', ...r.notes]);
     } catch (e) { say.textContent = (e as Error).message; }
   };
-  page(() => void showFranchises(onExit), 'Back',
-    el('h1', { text: 'Import franchise' }),
+  show(() => void showFranchises(onExit), 'Back to your franchises', 'Import',
+    hero('Import franchise', 'Paste the text from Export. It’s checked before anything is saved.'),
     area,
-    el('div', { className: 'row' }, [el('button', { text: 'Import', onClick: () => void go() })]),
     say,
+    el('div', { className: 'ui-actionbar' }, [el('button', { text: 'Import', onClick: () => void go() })]),
   );
 }

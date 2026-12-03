@@ -25,7 +25,7 @@ import {
   type SimEvent,
   type Team,
 } from '../../engine/src';
-import { emptyBox, lineupFor, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { emptyBox, lineupFor, shortName, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { FlowConfig } from './config';
 
 /** One play in the game log. */
@@ -91,27 +91,64 @@ export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall |
 /** The AI's call when it has the ball. */
 export const theirCall = (g: GameState, base: GameConfig): string => callOffense(playSetupOf(g.series, playSeed(g)), base, playSeed(g) ^ 0x5bd1e995);
 
-/** A play in words: the headline the screen shows and a line of detail. */
-export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: number): { headline: string; detail: string } {
+/** Who to name in a play's words: the players on the field (franchise rosters; empty in quick play) and the defender you play. */
+export interface PlayNames {
+  onField?: Readonly<Record<string, Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>>>;
+  /** The spot you played on defense: your tackle, sack or pick is credited to you. */
+  you?: string | null;
+}
+
+/**
+ * A play in words: the headline the screen shows and a line of detail. Runs read as runs and passes as passes. With
+ * `names`, the detail credits the players (the ball carrier or receiver, the tackler, the pass rusher, the defender who
+ * picked it off); without, it stays generic (the game log, quick play). An empty detail means nothing more to say.
+ */
+export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: number, names: PlayNames = {}): { headline: string; detail: string } {
   const y = Math.round(yards);
   const gain = y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
-  const kind = result.reason === 'throwaway' ? 'Thrown away' : result.reason === 'pocketExpired' ? 'Held it too long' : result.outcome === 'sack' ? 'Sacked' : null;
+  const name = (id: string | null): string | null => {
+    const p = id ? names.onField?.[id] : undefined;
+    return p ? shortName(p) : null;
+  };
+  const yours = (id: string | null): boolean => !!names.you && id === names.you;
+  const run = result.kind === 'run';
+  // The ball carrier at the whistle (a run's back or QB, a catch's receiver). On a fumble the winner is the defender.
+  const carrier = name(result.kind === 'fumbleLost' ? result.targetId : (result.winnerId ?? result.targetId));
+  const tackler = name(result.tacklerId);
+  if (result.outcome === 'sack' && outcome !== 'safety') {
+    const by = yours(result.tacklerId) ? 'your sack' : tackler;
+    return { headline: outcome === 'turnoverOnDowns' ? 'Turnover on downs' : 'Sacked', detail: by ? `${gain} · ${by}` : gain };
+  }
+  // What the play was and who made it: "Run by #22 J. Doe", "Caught by #84 R. Wexler" (quick play: "Run", "Complete").
+  const play = result.reason === 'lateralDropped' ? 'Lateral dropped' : run ? (carrier ? `Run by ${carrier}` : 'Run') : carrier ? `Caught by ${carrier}` : 'Complete';
+  const tackle = yours(result.tacklerId) ? ' · your tackle' : tackler ? `, tackled by ${tackler}` : '';
   switch (outcome) {
-    case 'touchdown':
-      return { headline: 'Touchdown!', detail: `${y}-yard ${result.kind === 'run' ? 'run' : 'score'}` };
-    case 'interception':
-      return { headline: 'Intercepted', detail: 'Turnover' };
+    case 'touchdown': {
+      const what = `${y}-yard ${run ? 'run' : 'pass'}`;
+      return { headline: 'Touchdown!', detail: carrier ? `${what} ${run ? 'by' : 'to'} ${carrier}` : what };
+    }
+    case 'interception': {
+      const by = name(result.winnerId);
+      return { headline: 'Intercepted', detail: yours(result.winnerId) ? 'You picked it off!' : by ? `Picked off by ${by}` : '' };
+    }
     case 'fumbleLost':
-      return { headline: 'Fumble', detail: 'Lost it: turnover' };
+      return { headline: 'Fumble lost', detail: yours(result.tacklerId) ? 'You forced it!' : tackler ? `Stripped by ${tackler}` : '' };
     case 'safety':
       return { headline: 'Safety', detail: 'Two points the other way' };
     case 'turnoverOnDowns':
-      return { headline: 'Turnover on downs', detail: result.outcome === 'incomplete' ? 'Incomplete' : gain };
+      if (result.outcome === 'incomplete') return { headline: 'Turnover on downs', detail: 'Incomplete' };
+      return { headline: 'Turnover on downs', detail: carrier ? `${gain} · ${play}` : gain };
     case 'firstDown':
-      return { headline: 'First down', detail: gain };
-    case 'continue':
-      if (result.outcome === 'incomplete') return { headline: kind ?? 'Incomplete', detail: kind ? 'Incomplete' : 'Next down' };
-      return { headline: kind ?? gain, detail: kind ? gain : result.outcome === 'catch' ? 'Complete' : 'Run' };
+      return { headline: 'First down', detail: carrier ? `${gain} · ${play}` : gain };
+    case 'continue': {
+      if (result.outcome === 'incomplete') {
+        const target = name(result.targetId);
+        if (result.reason === 'throwaway') return { headline: 'Thrown away', detail: '' };
+        if (result.reason === 'pocketExpired') return { headline: 'Held it too long', detail: '' };
+        return { headline: 'Incomplete', detail: result.kind === 'tipped' ? 'Broken up' : target ? `Intended for ${target}` : '' };
+      }
+      return { headline: gain, detail: `${play}${tackle}` };
+    }
   }
 }
 
