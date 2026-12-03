@@ -14,8 +14,9 @@ import { isPosition } from './positions';
 import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } from './roster';
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
+import { DEFAULT_TAPE_SEASONS, trimFilm, type FilmOf } from '../league/film';
 
-export const FRANCHISE_VERSION = 5;
+export const FRANCHISE_VERSION = 6;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -58,7 +59,18 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
     const extra = isObj(s['extra']) ? s['extra'] : {};
     return { ...s, extra: { ...extra, league: isObj(extra['league']) ? extra['league'] : null } };
   },
+  // v6: only the newest seasons keep their full film (src/league/film.ts); older ones keep each play's line and how
+  // many teams ran it. A league saved before keeps every season's film until this step slims it.
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {}, league = extra['league'];
+    if (!isObj(league) || !Array.isArray(league['history'])) return s;
+    const history = trimFilm((league['history'] as unknown[]).filter(isFilm), DEFAULT_TAPE_SEASONS);
+    return { ...s, extra: { ...extra, league: { ...league, history } } };
+  },
 ];
+
+/** A saved season summary with film to slim (anything else in a history is left to the validator). */
+const isFilm = (h: unknown): h is FilmOf => isObj(h) && isObj(h['tape']) && isObj(h['tape']['plays']);
 
 /** Bring a save up to the current version. Non-franchises come back unchanged; a newer version throws. */
 export function migrateFranchise(raw: unknown): unknown {

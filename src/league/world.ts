@@ -13,6 +13,7 @@ import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retir
 import { playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
 import { leaguePrefs } from './adapt/prefs';
 import { addMoments } from '../franchise/career/record';
+import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
 
@@ -113,7 +114,8 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     world = { ...world, adapt: a.adapt };
     adapt = { ...a.report, books: bookStats(a.adapt) };
   }
-  return { ...world, history: [...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }] };
+  // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
+  return { ...world, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
 }
 
 export function simYears(w: LeagueWorld, n: number, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onYear?: (w: LeagueWorld) => void): LeagueWorld {

@@ -12,3 +12,4 @@ export * from './runner';
 export * from './almanac';
 export * from './rulebook';
 export * from './remote';
+export * from './film';

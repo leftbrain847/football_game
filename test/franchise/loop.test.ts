@@ -38,7 +38,7 @@ describe('saved franchise', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.state.version).toBe(FRANCHISE_VERSION);
-    expect(FRANCHISE_VERSION).toBe(5);
+    expect(FRANCHISE_VERSION).toBe(6);
     expect(r.state.extra).toEqual({ depth: { teams: {}, reps: {} }, explore: { views: [] }, career: { games: [], players: {}, follow: [] }, draft: null, league: null });
     expect(savedViewsOf(r.state)).toEqual([]);
   });

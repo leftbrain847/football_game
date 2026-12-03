@@ -1,7 +1,7 @@
 /**
  * The league world inside a franchise save. A `LeagueWorld` is a franchise plus everything the league remembers
  * (history, careers, the hall, the rulebook, the adaptive staffs); the save keeps the franchise as it always has and
- * the rest under `extra.league` (franchise save version 5). Simming a year takes the franchise into a world, runs it,
+ * the rest under `extra.league` (franchise save version 5; version 6 slims old seasons' film, film.ts). Simming a year takes the franchise into a world, runs it,
  * and puts it back: the user's team plays that year as the AI runs it, and stays the user's team after. Pure.
  */
 import type { FranchiseState, TeamId } from '../franchise/types';

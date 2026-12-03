@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
-import { newWorld, simYears, type LeagueWorld } from '../../src/league';
+import { newWorld, simYears, teamsRan, type LeagueWorld } from '../../src/league';
 import type { PlayLore } from '../../src/league/adapt/learn';
 import { SMALL, smallFranchise } from './fixtures';
 
@@ -37,7 +37,7 @@ describe('the adaptive league', () => {
   it('finds a planted exploit on film, spreads it to teams that fit, and defenses learn to stop it', () => {
     const { w: start } = planted();
     const w = simYears(start, 6, CFG);
-    const users = w.history.map((h) => Object.entries(h.tape.teams).filter(([, m]) => (m['planted']?.[0] ?? 0) > 0).length);
+    const users = w.history.map((h) => teamsRan(h, 'planted'));
     // Copied by real teams from real film: more teams ran it later than the one that had it.
     expect(Math.max(...users)).toBeGreaterThan(1);
     const epa = w.history.map((h) => epaOf(h.tape.plays['planted']));

@@ -3,6 +3,7 @@
  * from games that were played: every line here is counted, never invented. Pure (no DOM); the screens in
  * src/client/league only lay these out.
  */
+import { teamsRan } from './film';
 import type { StatKey } from '../franchise/career/stats';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { teamName } from '../teams';
@@ -249,7 +250,7 @@ export interface LoreRow {
 }
 
 /** Teams that ran a play in a season (from the season's film). */
-const teamsRunning = (h: SeasonSummary, id: string): number => Object.values(h.tape.teams ?? {}).filter((m) => (m[id]?.[0] ?? 0) > 0).length;
+const teamsRunning = (h: SeasonSummary, id: string): number => teamsRan(h, id);
 
 /** A play's seasons on film: teams that ran it, snaps, and points added per play when there were enough snaps. */
 export function playTrend(history: readonly SeasonSummary[], id: string, cfg: AlmanacConfig = DEFAULT_ALMANAC_CONFIG): TrendPoint[] {

@@ -2,6 +2,7 @@
  * The self-running league's settings: every number src/league reads, each with its documented default. Nothing in
  * src/league hard-codes a count, a chance or a weight.
  */
+import { DEFAULT_TAPE_SEASONS } from './film';
 import type { DeepPartial, GameConfig } from '../../engine/src';
 import { DEFAULT_CALENDAR, type CalendarConfig } from '../franchise/config';
 import { DEFAULT_SCHEDULE_CONFIG, type ScheduleConfig } from '../franchise/season';
@@ -153,6 +154,8 @@ export interface HistoryConfig {
   matchupShare: number;
   /** ...or any of these career totals. */
   notableTotals: Partial<Record<'py' | 'ry' | 'cy' | 'tk' | 'sk' | 'ik', number>>;
+  /** Seasons that keep their full film (film.ts); older ones keep each play's line and how many teams ran it. */
+  tapeSeasons: number;
 }
 
 export interface LeagueSimConfig {
@@ -184,5 +187,5 @@ export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
   freeAgency: { rounds: 3, upgradeBy: 4, practiceFill: 10 },
   trades: { attemptsPerTeam: 1, starters: { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 } },
   playoffs: { perConference: 7, byes: 1, overtimePeriods: 10 },
-  history: { leadersPerStat: 3, matchupShare: 0.01, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 } },
+  history: { leadersPerStat: 3, matchupShare: 0.01, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 }, tapeSeasons: DEFAULT_TAPE_SEASONS },
 };
