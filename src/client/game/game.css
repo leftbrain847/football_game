@@ -112,11 +112,15 @@
 
 /* The first-run tutorial: no score bug (no game yet), a small Skip in the top corner under the bar. */
 .game.tutorial .scorebug { display: none; }
+.game.tutorial .facecam { display: none; }
+.game.tutorial .hud-banner { top: calc(max(8px, env(safe-area-inset-top)) + 88px); }
 .game .tut-skip { position: absolute; top: 58px; right: 10px; z-index: 5; pointer-events: auto; }
 
 /* Tutorial instructions: large, heavy and boxed so they read at a glance over the field. System fonts only. */
 .hud-hint.lesson {
-  bottom: 170px;
+  /* Up top, under the heading: never over the field where the player runs or the dial. */
+  top: calc(max(8px, env(safe-area-inset-top)) + 92px);
+  bottom: auto;
   padding: 12px 16px;
   border-radius: 14px;
   background: rgba(8, 12, 18, 0.72);

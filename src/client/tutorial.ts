@@ -51,7 +51,7 @@ function showIntro(showMenu: () => void, play: () => void): void {
   render(
     el('main', { className: 'intro' }, [
       el('h1', { text: 'Your first snap' }),
-      el('p', { text: 'Three quick plays: throw it, read it, run with it.' }),
+      el('p', { text: 'Three quick plays: throw it, read it, run through 4 men.' }),
       el('button', { className: 'intro-start', text: 'Start', onClick: () => startTutorial(showMenu, play) }),
       el('button', {
         className: 'intro-skip',
