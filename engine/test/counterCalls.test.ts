@@ -36,14 +36,14 @@ describe('counter calls: each a shell played with a technique or its own rules',
       expect(w, c).toBeGreaterThan(0);
     }
     for (const c of ['zone', 'cover3', 'man', 'hybrid', 'cover1', 'quarters'] as const) {
-      expect(DEFAULT_DEFENSE.calls[c]).toEqual({ shell: c, trap: false, runBlitz: false, rules: {} });
+      expect(DEFAULT_DEFENSE.calls[c]).toEqual({ shell: c, trap: false, runBlitz: false, tampa: false, rules: {} });
     }
   });
 
   it('the coordinator calls every counter call on some snaps', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 600; seed++) seen.add(callDefense({ down: 1 + (seed % 3), distance: [1, 5, 12][seed % 3]!, yardsToGoal: 60 }, fullConfig(), seed).coverage);
-    for (const c of ['sink', 'trap', 'runBlitz']) expect(seen.has(c), c).toBe(true);
+    for (const c of ['sink', 'trap', 'runBlitz', 'tampa']) expect(seen.has(c), c).toBe(true);
   });
 
   it("a call's rules land on top of the resolved config, and only on its own snaps", () => {

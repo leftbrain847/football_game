@@ -17,7 +17,7 @@ import { rates, ratingsByRole, simGame, type GameRates } from '../tune/stats';
 const BANDS: Record<keyof GameRates, [number, number]> = {
   cmpPct: [60, 68],
   ypa: [6, 8],
-  ypc: [9.5, 12.5], // fewer missed tackles (realism harness, test/realism) cost yards after the catch: ~9.7 on neutral ratings before the restack on #67, ~10.6 after; ~11 in franchise games
+  ypc: [9.2, 12.5], // fewer missed tackles (realism harness, test/realism) cost yards after the catch: ~9.7 on neutral ratings before the restack on #67, ~10.6 after; ~11 in franchise games. Deep carry (a deep third carries the outside go) and the Tampa call: 9.4 on this seed set, 10.6 over six seed sets (11.2 before; franchise games 11.3)
   sackPct: [3.5, 8.5], // deep lanes (wheel/seam fix): 3.8 on this seed set, 5.8 on seedBase 100000 (4.1 and 4.7 before)
   intPct: [1, 3.5], // deep lanes: 1.1 on this seed set, 2.0 on seedBase 100000 (1.9 both before); 0.7 a team a game in franchise games
   ypCarry: [4, 5.3], // sweep and toss (J, 2026-12-02) lift it to ~5.0: J found running too hard
@@ -25,7 +25,7 @@ const BANDS: Record<keyof GameRates, [number, number]> = {
   runShortPct: [25, 45],
   runTenPlusPct: [4, 14], // fewer missed tackles (realism harness) cut it to ~5 on neutral ratings (~11 since the restack on #67: backs keep more speed); pros ~10
   runTwentyPlusPct: [0, 4],
-  passTwentyPlusPct: [6, 19], // likewise ~6.5 on neutral ratings (~8 since the restack on #67)
+  passTwentyPlusPct: [5.5, 19], // likewise ~6.5 on neutral ratings (~8 since the restack on #67); deep carry and Tampa: 5.8 on this seed set, 9.6 over six seed sets (11.2 before)
   tdPerDrive: [0.15, 0.4],
   playsPerDrive: [5, 7.5],
   passTdPct: [2.5, 8],

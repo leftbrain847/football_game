@@ -146,6 +146,8 @@ export function newAdaptState(state: FranchiseState, cfg: AdaptConfig = DEFAULT_
       curiosity: between(state.seed, cfg.style.curiosity, 'style-curiosity', t.id),
       copycat: between(state.seed, cfg.style.copycat, 'style-copy', t.id),
     };
+    const schemes = Object.keys(cfg.caller.schemes).sort();
+    if (schemes.length) style.scheme = schemes[Math.floor(hashUnit(state.seed, 'style-scheme', t.id) * schemes.length) % schemes.length]!;
     staffs[t.id] = { teamId: t.id, style, book: book.map((program) => ({ program, mastery: 1, since: year, origin: 'base' })), beliefs: {}, defense: {} };
   }
   for (const p of book) lore[p.id] = { program: p, by: null, born: year, died: null, teams: state.league.teams.length, peakTeams: state.league.teams.length, snaps: 0 };

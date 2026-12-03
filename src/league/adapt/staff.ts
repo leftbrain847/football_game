@@ -44,6 +44,11 @@ export interface Style {
   curiosity: number;
   /** Readiness to copy other teams' plays (0–1). */
   copycat: number;
+  /**
+   * Its defensive scheme (a name in `CallerConfig.schemes`): what the coordinator calls before the film says otherwise.
+   * Absent or unknown: the engine coordinator's odds as they are.
+   */
+  scheme?: string;
 }
 
 /** `[snaps, EPA summed]`. */
@@ -81,11 +86,29 @@ export interface CallerConfig {
   counterFloor: number;
   /** Snaps of prior for a defensive matchup belief. */
   defensePriorSnaps: number;
+  /**
+   * After the film, every call on the menu keeps at least this share of the band's weight: a staff still shows the
+   * calls the film has turned it off, so the film on them stays fresh and it can go back to one when the league's
+   * offenses move on.
+   */
+  exploreShare: number;
+  /**
+   * Defensive schemes (`Style.scheme`): each multiplies the coordinator's odds for some calls (the rest × 1). A staff's
+   * scheme is its prior: what it calls on opening day, and how much film it takes to move it.
+   */
+  schemes: Record<string, Partial<Record<CoverageType, number>>>;
   mastery: MasteryConfig;
 }
 
 export const DEFAULT_CALLER_CONFIG: CallerConfig = {
-  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, counterScale: 0.4, counterTrust: 1.2, counterFloor: 0.08, defensePriorSnaps: 15,
+  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, counterScale: 0.4, counterTrust: 1.2, counterFloor: 0.08, defensePriorSnaps: 15, exploreShare: 0.02,
+  schemes: {
+    cover3: { cover3: 2, zone: 0.7 },
+    quarters: { quarters: 4, cover3: 0.8, zone: 0.8 },
+    tampa2: { tampa: 3, zone: 1.4, sink: 1.5, cover3: 0.6 },
+    man: { man: 2, cover1: 4, hybrid: 1.5, zone: 0.5, cover3: 0.5 },
+    pressure: { runBlitz: 2, cover1: 1.6, trap: 2, quarters: 0.5 },
+  },
   mastery: { routeSd: 1.2, speedAt0: 0.9 },
 };
 
@@ -149,8 +172,11 @@ export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, 
 export const callKey = (c: Pick<DefenseCall, 'coverage' | 'blitzers'>): string => `${c.coverage}+${c.blitzers}`;
 
 /**
- * The staff's defensive call: the engine caller's package and its odds for each coverage and pressure, leaned away
- * from calls the opponent's plays have beaten on film (weighted by how often the opponent calls each play).
+ * The staff's defensive call. The prior is the engine coordinator's odds for each coverage and pressure, times the
+ * staff's scheme (`Style.scheme`), never under `counterFloor` of the band; the film then leans it away from calls the
+ * opponent's plays have beaten (weighted by how often the opponent calls each play) and onto the call that holds them,
+ * keeping `exploreShare` on every call. So the scheme sets where a staff starts, the film moves it, and when the
+ * offenses move on, so does it.
  */
 export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): DefenseCall {
   const c = base.defenseCaller, band = yardageBand(sit.distance, base);
@@ -159,8 +185,10 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   const packageId = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
   const options: { coverage: CoverageType; blitzers: number; w: number }[] = [];
   const total = COVERAGE_TYPES.reduce((a, t) => a + Math.max(0, c.coverage[band][t] ?? 0), 0);
+  // The scheme (the staff's prior), then the floor: every call is on the menu.
+  const scheme = (staff.style.scheme !== undefined ? cfg.schemes[staff.style.scheme] : undefined) ?? {};
   for (const coverage of COVERAGE_TYPES) {
-    const cw = Math.max(c.coverage[band][coverage] ?? 0, cfg.counterFloor * total);
+    const cw = Math.max((c.coverage[band][coverage] ?? 0) * (scheme[coverage] ?? 1), cfg.counterFloor * total);
     if (cw <= 0) continue;
     options.push({ coverage, blitzers: 0, w: cw * (1 - c.blitzChance[band]) });
     if (c.blitzChance[band] > 0) options.push({ coverage, blitzers: c.blitzers, w: cw * c.blitzChance[band] });
@@ -182,6 +210,10 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   });
   const best = Math.min(...exp);
   options.forEach((o, i) => { const x = Math.max(0, 1 - (cfg.counterTrust * (exp[i]! - best)) / cfg.counterScale); o.w *= x * x; });
+  // Nothing falls off the menu: each call keeps `exploreShare` of the weight (spread over its pressures).
+  const sum = options.reduce((a, o) => a + o.w, 0), per = new Map<CoverageType, number>();
+  for (const o of options) per.set(o.coverage, (per.get(o.coverage) ?? 0) + 1);
+  for (const o of options) o.w = Math.max(o.w, (cfg.exploreShare * sum) / per.get(o.coverage)!);
   const pick = options[pickIndex(options.map((o) => o.w), unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }
