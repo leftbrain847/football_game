@@ -9,7 +9,7 @@
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { GameResult } from './match';
-import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, regularSeasonOver, weekJobs, type GameContext, type GameJob, type LeagueSeason } from './season';
+import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { afterSeason, coachingOf, type LeagueWorld } from './world';
 
 export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
@@ -35,7 +35,7 @@ export interface YearJob {
 export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): YearJob {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const season = newSeason(w.franchise, ruled), coaching = coachingOf(w);
-  const context: GameContext = { franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}) };
+  const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}) }, season);
   return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null });
 }
 
@@ -63,7 +63,9 @@ export function withResults(j: YearJob, results: readonly GameResult[]): YearJob
     if (cur.stage === 'season') {
       const week = [...cur.week, r];
       if (week.length < nextWeekGames(cur.season).length) { cur = { ...cur, week }; continue; }
-      cur = afterWeek({ ...cur, season: applyWeek(cur.start.franchise, cur.season, week), week: [] });
+      const season = applyWeek(cur.start.franchise, cur.season, week);
+      // The week's film goes to the staffs before the next week is played (a new context: workers get it again).
+      cur = afterWeek({ ...cur, season, week: [], context: withFilm(cur.context, season) });
     } else if (cur.stage === 'playoffs' && cur.playoffs) {
       const { jobs, played } = cur.playoffs, n = jobs.next(r);
       cur = n.done ? { ...cur, season: n.value, playoffs: null, stage: 'offseason' } : { ...cur, playoffs: { jobs, next: n.value, played: played + 1 } };

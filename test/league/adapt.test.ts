@@ -16,17 +16,17 @@ const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds
  * An adaptive world where team 0 alone has the play-action boot (the league's best play in this setup, about +0.4 to
  * +0.6 EPA a snap against +0.2 for a typical one) and believes in it as its inventor would; nobody else has it.
  */
-function planted(): { w: LeagueWorld; owner: string } {
+function planted(from = 'base.paBoot'): { w: LeagueWorld; owner: string } {
   let w = newWorld(smallFranchise(11), { adaptive: true });
   const owner = w.franchise.league.teams[0]!.id, a = w.adapt!;
-  const base = a.staffs[owner]!.book.find((e) => e.program.id === 'base.paBoot')!.program;
+  const base = a.staffs[owner]!.book.find((e) => e.program.id === from)!.program;
   const program = { ...base, id: 'planted', name: 'Planted Boot' };
   const staffs = Object.fromEntries(Object.entries(a.staffs).map(([t, s]) => [t, {
-    ...s, book: [...s.book.filter((e) => e.program.id !== 'base.paBoot'), ...(t === owner ? [{ program, mastery: 1, since: w.franchise.clock.year, origin: 'invented' as const }] : [])],
+    ...s, book: [...s.book.filter((e) => e.program.id !== from), ...(t === owner ? [{ program, mastery: 1, since: w.franchise.clock.year, origin: 'invented' as const }] : [])],
     beliefs: t === owner ? { ...s.beliefs, planted: [60, 30] as [number, number] } : s.beliefs,
   }]));
   const lore: Record<string, PlayLore> = { ...a.lore, planted: { program, by: owner, born: w.franchise.clock.year, died: null, teams: 1, peakTeams: 1, snaps: 0 } };
-  delete lore['base.paBoot'];
+  delete lore[from];
   w = { ...w, adapt: { ...a, staffs, lore } };
   return { w, owner };
 }

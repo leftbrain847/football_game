@@ -47,6 +47,9 @@ export interface SimOptions {
   config?: LeagueSimConfig;
 }
 
+/** Context keys a year may use (one per week of film, the playoffs included): keys never repeat across years. */
+const CONTEXTS_PER_YEAR = 1000;
+
 const nextTask = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 
 /** Sim `seasons` years from `state`. `onProgress` after every step; `onSeason` (awaited) after each season. */
@@ -65,11 +68,12 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
     };
     /** The year in workers, as far as they get: the year unchanged past the last thing they finished. */
     const inWorkers = async (n: number, p: SimPool, start: YearJob): Promise<YearJob> => {
-      let j = start;
-      p.setContext(n, j.context);
+      let j = start, sent: YearJob['context'] | null = null, key = n * CONTEXTS_PER_YEAR - 1;
       for (let jobs = pendingJobs(j); jobs.length && !stopped; jobs = pendingJobs(j)) {
+        // The context changes once a week (the season's film): send it again whenever it has.
+        if (j.context !== sent) { sent = j.context; p.setContext(++key, sent); }
         const at = j;
-        const results = await p.play(n, jobs, (k) => { if (!stopped) report(n, at, k); });
+        const results = await p.play(key, jobs, (k) => { if (!stopped) report(n, at, k); });
         if (stopped) return j;
         j = withResults(j, results);
       }

@@ -64,11 +64,12 @@ export type RotationConfig = Partial<Record<ChartSlot, number>>;
 
 export const DEFAULT_INJURY_CONFIG: InjuryConfig = {
   contact: {
-    tackled: { base: 0.0018, speed: true },
-    tackler: { base: 0.0012, speed: true },
-    sacked: { base: 0.004, speed: true },
-    missed: { base: 0.001, speed: true },
-    engaged: { base: 0.0003, speed: false },
+    // Scaled to about 9 injuries a team a season, 5 of them costing a game or more (a 32-team season, seed 7).
+    tackled: { base: 0.00135, speed: true },
+    tackler: { base: 0.0009, speed: true },
+    sacked: { base: 0.003, speed: true },
+    missed: { base: 0.00075, speed: true },
+    engaged: { base: 0.000225, speed: false },
   },
   massExp: 1,
   speedExp: 1,

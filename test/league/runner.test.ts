@@ -23,11 +23,12 @@ function viaWorkers(w0: LeagueWorld, years: number, workers: number): LeagueWorl
   };
   let w = w0, id = 0;
   for (let y = 0; y < years; y++) {
-    let j: YearJob = startYear(w, TINY);
-    for (let i = 0; i < workers; i++) send(i, { type: 'context', key: y, context: j.context });
+    let j: YearJob = startYear(w, TINY), sent: YearJob['context'] | null = null, key = y * 1000 - 1;
     for (let jobs = pendingJobs(j); jobs.length; jobs = pendingJobs(j)) {
+      // The context changes once a week (the season's film): every worker gets it again, under a new key.
+      if (j.context !== sent) { sent = j.context; key++; for (let i = 0; i < workers; i++) send(i, { type: 'context', key, context: sent }); }
       const results = jobs.map((job, n) => {
-        const r = send(n % workers, { type: 'game', id: id++, key: y, job });
+        const r = send(n % workers, { type: 'game', id: id++, key, job });
         if (r?.type !== 'game') throw new Error(r?.type === 'error' ? r.message : 'no result');
         return r.result;
       });

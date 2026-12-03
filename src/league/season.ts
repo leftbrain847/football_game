@@ -14,16 +14,23 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } f
 import type { DeepPartial, GameConfig } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
+import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
 import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
 
 /** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points model. */
 export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel }
 
-/** The two staffs of one game (home, away), each preparing for the other's mix. */
-export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId): readonly [GameStaff, GameStaff] | undefined {
+/**
+ * The two staffs of one game (home, away), each preparing for the other's mix. `film` is the season's games so far: staffs
+ * study it week by week, so what an opponent has shown in games (and only that) shapes how he's defended.
+ */
+export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape = emptyTape()): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
-  return [{ staff: c.staffs[home]!, opponentMix: c.mix[away] ?? {} }, { staff: c.staffs[away]!, opponentMix: c.mix[home] ?? {} }];
+  return [
+    { staff: withSeasonFilm(c.staffs[home]!, film), opponentMix: mixInSeason(c.mix[away], film, away) },
+    { staff: withSeasonFilm(c.staffs[away]!, film), opponentMix: mixInSeason(c.mix[home], film, home) },
+  ];
 }
 
 /**
@@ -32,8 +39,14 @@ export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId): r
  */
 export interface GameJob { home: TeamId; away: TeamId; seed: number; engine?: DeepPartial<GameConfig>; injuries: SeasonInjury[] }
 
-/** What every game of a season shares: the franchise as the season began, the game settings, the staffs. */
-export interface GameContext { franchise: FranchiseState; game: GameSimConfig; coaching?: Coaching }
+/**
+ * What every game of a season shares: the franchise as the season began, the game settings, the staffs, and (an
+ * adaptive league) the season's film so far, which staffs study week by week (`staffsOf`). It changes once a week.
+ */
+export interface GameContext { franchise: FranchiseState; game: GameSimConfig; coaching?: Coaching; film?: Tape }
+
+/** The context for a season's next games: the film is the season's so far (adaptive leagues only). */
+export const withFilm = (ctx: GameContext, s: LeagueSeason): GameContext => (ctx.coaching ? { ...ctx, film: s.tape } : ctx);
 
 /**
  * The franchise as a game reads it: players, rosters, depth charts and the stored charts (`extra.depth`); careers,
@@ -47,7 +60,7 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
   const { home, away } = job;
-  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away) });
+  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()) });
 }
 
 /** The jobs of a regular-season week. */
@@ -164,7 +177,7 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
 
 /** Play the next week of the regular season. */
 export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
-  const ctx: GameContext = { franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) };
+  const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) }, s);
   return applyWeek(state, s, weekJobs(state, s).map((j) => playJob(ctx, j)));
 }
 
@@ -203,7 +216,7 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 }
 
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
-const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st && c ? { staffs: st, ep: c.ep } : {}; };
+const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape) => { const st = staffsOf(c, home, away, film); return st && c ? { staffs: st, ep: c.ep } : {}; };
 
 function playoffJob(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig): GameJob {
   const engine = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
@@ -218,7 +231,7 @@ export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: League
 
 /** The postseason one game at a time: yields the games played so far after each one, returns the season. */
 export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): Generator<number, LeagueSeason, void> {
-  const ctx: GameContext = { franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) }, jobs = playoffJobs(state, s, cfg);
+  const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) }, s), jobs = playoffJobs(state, s, cfg);
   let played = 0;
   for (let r = jobs.next(); ;) {
     if (r.done) return r.value;

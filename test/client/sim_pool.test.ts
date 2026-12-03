@@ -51,7 +51,10 @@ describe('league sim workers', () => {
     const pooled = await run({ workers: 3, pool: (n) => openPool(n, standIn(log)) });
     expect(pooled.result).toEqual({ seasons: 1, stopped: false });
     expect(JSON.stringify(pooled.saved)).toBe(JSON.stringify(main.saved));
-    expect(log.filter((t) => t === 'context')).toHaveLength(3);
+    // Every worker gets each context: one per week of film in an adaptive league, one a year otherwise.
+    const contexts = log.filter((t) => t === 'context').length;
+    expect(contexts % 3).toBe(0);
+    expect(contexts).toBeGreaterThanOrEqual(3);
     expect(log).toContain('offseason');
   }, 300_000);
 
