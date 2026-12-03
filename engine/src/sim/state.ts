@@ -1,6 +1,7 @@
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
+import type { Body } from '../config/body';
 import type { CoverageType } from '../config/defense';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
@@ -45,6 +46,8 @@ export interface Stone {
   role: DiskRole;
   /** 0–100 per rating; missing = neutral. Read only through `sim/ratings.ts`. */
   ratings: Partial<Ratings>;
+  /** His size, if known (`config/body.ts`); none = his role's neutral body. */
+  body?: Body;
   /** Routes this player can run (`null` = all). */
   routeTree: string[] | null;
   pos: Vec;
@@ -132,6 +135,8 @@ export type SimEvent =
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
   | { type: 'handoff'; fromId: string; toId: string; timeMs: number }
+  | { type: 'scramble'; qbId: string; timeMs: number }
+  | { type: 'directSnap'; toId: string; timeMs: number }
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
   | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
   | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }

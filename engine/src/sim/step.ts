@@ -6,7 +6,7 @@ import type { PlayerInput } from './inputs';
 import { moveDisks } from './moveDisks';
 import { observe } from './observe';
 import { applyPresnapInputs } from './presnap';
-import { qbTick } from './qbTick';
+import { qbTick, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
@@ -54,11 +54,12 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
-      // A designed run has no throws (and no QB decisions).
-      else if (s.call.type === 'run') continue;
+      // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.
+      else if (s.call.type === 'run' || s.yac) continue;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style);
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style);
       else if (input.type === 'throwAway') s = throwAway(s, config);
+      else if (input.type === 'scramble') s = startScramble(s, config);
     }
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);

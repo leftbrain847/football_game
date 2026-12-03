@@ -10,6 +10,7 @@ import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
+import { massUnits, momentumUnits } from './body';
 import * as det from '../math/det';
 
 /** Float slack when testing the sideline, in yards. */
@@ -58,6 +59,12 @@ export function engagedTackleFactor(d: Stone, e: Engagement, disks: Stone[], con
   return E.factor * Math.max(E.minFactor, 1 + E.perPower * engagementDiff(d, blockers, config, 'run'));
 }
 
+/** Size in the tackle (`body.tackle`): the tackler's mass helps; the carrier's mass and his momentum fight it. */
+export function bodyTackle(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
+  const b = config.body.tackle;
+  return b.tacklerMass * massUnits(tackler, config) - b.carrierMass * massUnits(carrier, config) - b.carrierMomentum * momentumUnits(carrier, config);
+}
+
 /** Chance a tackle attempt holds: the base, plus the tackler's tackling and strength, minus the carrier's elusiveness and strength. */
 export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const t = config.yac.tackle;
@@ -67,7 +74,8 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
     t.perTackling * ratingDelta(tackler, 'tackling', r) +
     t.perStrength * ratingDelta(tackler, 'strength', r) -
     t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
-    t.perCarrierStrength * ratingDelta(carrier, 'strength', r);
+    t.perCarrierStrength * ratingDelta(carrier, 'strength', r) +
+    bodyTackle(tackler, carrier, config);
   return Math.max(t.minChance, Math.min(t.maxChance, c));
 }
 
@@ -90,7 +98,8 @@ export function fallForward(tackler: Stone, carrier: Stone, config: ResolvedConf
   const t = config.yac.tackle;
   const r = config.ratings;
   const drive = t.momentumS * Math.max(0, carrier.vel.y);
-  const f = t.fallForwardYds + drive + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
+  const mass = config.body.fallPerUnitYds * (massUnits(carrier, config) - massUnits(tackler, config));
+  const f = t.fallForwardYds + drive + mass + t.fallPerStrengthYds * (ratingDelta(carrier, 'strength', r) - ratingDelta(tackler, 'strength', r));
   return Math.max(-t.maxFallYds, Math.min(t.maxFallYds, f));
 }
 

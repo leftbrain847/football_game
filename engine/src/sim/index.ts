@@ -29,3 +29,5 @@ export * from './moves';
 export * from './human';
 export * from './progression';
 export * from './moveDisks';
+export * from './body';
+export * from './qbTick';

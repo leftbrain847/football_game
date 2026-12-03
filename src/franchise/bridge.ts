@@ -13,7 +13,7 @@
  * (src/franchise/chart); `lineupFor` picks the one a play's situation calls for, and its starters fill spots
  * the playbook's letters don't name before anyone else does.
  */
-import { createPlay, slotsOf, type DiskRole, type Kicker, type PlayResult, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig } from '../../engine/src';
+import { createPlay, slotsOf, type Body, type DiskRole, type Kicker, type PlayResult, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig } from '../../engine/src';
 import { CHART_SLOT_IDS, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, packageFor, slotFit, teamChart, type ChartSlot, type PackageId, type PackageSituation } from './chart';
 import { POSITION_SPECS, type Position } from './positions';
 import { DEFAULT_RATING_MAP, overallOf, toEngineRatings, type RatingMapConfig } from './ratings';
@@ -30,6 +30,8 @@ export interface LineupPlayer {
   ratings: Ratings;
   /** Overall at that slot. */
   overall: number;
+  /** His body: size and weight count in blocks and tackles (the engine's `body`). */
+  body?: Body;
 }
 
 export interface TeamLineup {
@@ -91,7 +93,8 @@ export function lineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapCo
     if (!cache.has(key)) {
       const f = slot ? slotFit(state, id, slot, undefined, map) : null;
       cache.set(key, { id, firstName: p.firstName, lastName: p.lastName, jersey: p.jersey, position: p.position,
-        ratings: f ? f.engine : toEngineRatings(p.position, p.ratings, map), overall: f ? f.overall : overallOf(p.position, p.ratings) });
+        ratings: f ? f.engine : toEngineRatings(p.position, p.ratings, map), overall: f ? f.overall : overallOf(p.position, p.ratings),
+        body: { heightIn: p.heightIn, weightLb: p.weightLb } });
     }
     return cache.get(key)!;
   };
@@ -200,8 +203,12 @@ export function personnelFor(play: Pick<PlayState, 'disks' | 'spotX'>, offense: 
 export function withPersonnel(config: ResolvedConfig, setup: PlaySetup, offense: TeamLineup, defense: TeamLineup, cfg: BridgeConfig = BRIDGE): { setup: PlaySetup; onField: Record<string, LineupPlayer> } {
   const onField = personnelFor(createPlay(config, setup), offense, defense, cfg);
   const ratings: Record<string, Ratings> = {};
-  for (const [spot, p] of Object.entries(onField)) ratings[spot] = p.ratings;
-  return { setup: { ...setup, ratings }, onField };
+  const bodies: Record<string, Body> = {};
+  for (const [spot, p] of Object.entries(onField)) {
+    ratings[spot] = p.ratings;
+    if (p.body) bodies[spot] = p.body;
+  }
+  return { setup: { ...setup, ratings, bodies }, onField };
 }
 
 /** Spot id → jersey number, for the figures on the field. */

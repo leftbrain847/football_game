@@ -20,12 +20,13 @@ export type ShotKind = (typeof SHOT_KINDS)[number];
  * is hidden until it shows: the formation before the snap, wide on the whole play until the ball is handed off or
  * thrown (a run doesn't zoom in on the QB at the snap), then the ball or the carrier.
  */
-export function shotKind(view: Pick<RenderView, 'phase' | 'playType' | 'ball' | 'players'>, defense = false): ShotKind {
+export function shotKind(view: Pick<RenderView, 'phase' | 'playType' | 'ball' | 'players'> & { carry?: boolean }, defense = false): ShotKind {
   if (view.phase === 'resolved') return 'dead';
   if (defense && view.phase === 'presnap') return 'formation';
   if (view.ball.status === 'inFlight') return 'ball';
   const carrier = view.players.find((p) => p.id === view.ball.carrierId);
-  const qbHasIt = !carrier || carrier.role === 'QB';
+  // A QB who tucked it and ran (a scramble) is a carrier like any other.
+  const qbHasIt = !carrier || (carrier.role === 'QB' && !view.carry);
   if ((view.playType === 'pass' || defense) && qbHasIt) return 'routes';
   if (view.phase === 'presnap') return 'formation';
   return 'carrier';
@@ -90,10 +91,10 @@ export function framingPlay(i: FramingInput, cfg: CameraConfig): PlayForFraming 
 }
 
 /** Someone other than the passer has the ball after the snap: the back after the handoff, a receiver after the catch. */
-export function isCarry(view: Pick<RenderView, 'phase' | 'ball' | 'players'>): boolean {
+export function isCarry(view: Pick<RenderView, 'phase' | 'ball' | 'players'> & { carry?: boolean }): boolean {
   if (view.phase !== 'live' || view.ball.status !== 'held') return false;
   const carrier = view.players.find((p) => p.id === view.ball.carrierId);
-  return !!carrier && carrier.role !== 'QB';
+  return !!carrier && (carrier.role !== 'QB' || !!view.carry);
 }
 
 /** The carry shot's focus: the carrier, led along his run (his velocity over the last tick), in the offense's frame. */

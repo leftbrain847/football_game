@@ -133,10 +133,11 @@ describe('keys (RedZone layout)', () => {
     expect(keyAction('escape', false, null, 'presnap', keys, C)).toEqual({ kind: 'back' });
   });
 
-  it('live: a letter aims at that receiver, X throws it away; carrying: arrows steer, another letter laterals', () => {
+  it('live: a letter aims at that receiver, X throws it away, an arrow scrambles; carrying: arrows steer, another letter laterals', () => {
     expect(keyAction('d', false, null, 'throw', keys, C)).toEqual({ kind: 'aim', receiverId: keys.d });
     expect(keyAction('x', false, null, 'throw', keys, C)).toEqual({ kind: 'throwAway' });
-    expect(keyAction('arrowleft', false, null, 'throw', keys, C)).toBeNull();
+    expect(keyAction('arrowleft', false, null, 'throw', keys, C)).toEqual({ kind: 'scramble' });
+    expect(keyAction('arrowleft', false, null, 'handoff', keys, C)).toBeNull();
     expect(keyAction('arrowleft', false, null, 'carry', keys, C)).toEqual({ kind: 'steer' });
     expect(keyAction('s', false, null, 'carry', keys, C, keys.a!)).toEqual({ kind: 'lateral', receiverId: keys.s });
     expect(keyAction('a', false, null, 'carry', keys, C, keys.a!)).toBeNull();

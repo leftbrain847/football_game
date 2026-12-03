@@ -18,9 +18,7 @@ export interface Kinematics {
 }
 
 /** Desired heading and speed for a command, before accel / turn limits. */
-function desire(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig): { heading: number; speed: number } {
-  const speed = length(k.vel);
-  const heading = angleOf(k.vel);
+function desire(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig, speed: number, heading: number): { heading: number; speed: number } {
   if (cmd.type === 'coast') return { heading, speed };
   if (cmd.type === 'stop') return { heading, speed: 0 };
 
@@ -46,12 +44,13 @@ export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, 
     return { vel: k.vel, pos: { x: k.pos.x + k.vel.x * dt, y: k.pos.y + k.vel.y * dt } };
   }
   const speed = length(k.vel);
-  const want = desire(k, cmd, params, sim);
+  const current = angleOf(k.vel);
+  const want = desire(k, cmd, params, sim, speed, current);
   const nextSpeed = clamp(approach(speed, want.speed, params.accel * dt), 0, params.maxSpeed);
   const heading =
     speed < sim.restSpeedEpsilon
       ? want.heading
-      : angleOf(k.vel) + clamp(angleDelta(angleOf(k.vel), want.heading), -params.turnRate * dt, params.turnRate * dt);
+      : current + clamp(angleDelta(current, want.heading), -params.turnRate * dt, params.turnRate * dt);
   const vel = nextSpeed === 0 ? { x: 0, y: 0 } : fromAngle(heading, nextSpeed);
   return { vel, pos: { x: k.pos.x + vel.x * dt, y: k.pos.y + vel.y * dt } };
 }

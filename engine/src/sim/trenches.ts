@@ -6,6 +6,7 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
+import { massUnits } from './body';
 import { compareIds, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import * as det from '../math/det';
@@ -150,8 +151,11 @@ function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resolv
   const base = { ...first, ...Object.fromEntries(climbers.map((b) => [b.id, second[b.id] ?? null])) };
   const taken = new Set(Object.values(base).filter((x): x is string => x !== null));
   const left = front.filter((d) => !taken.has(d.id));
+  // Pullers and lead backs (fullbacks) take whoever is left at the point of attack.
+  const carrier = state.disks.filter((d) => d.side === 'offense' && d.role === 'RB').sort((a, b) => compareIds(a.id, b.id))[0];
+  const leads = R.leadBacks ? state.disks.filter((d) => d.side === 'offense' && d.role === 'RB' && d.id !== carrier?.id && d.pos.y < state.losY) : [];
   const pulled = assign(
-    fromPlaySide.filter((b) => pullerIds.has(b.id)),
+    [...fromPlaySide.filter((b) => pullerIds.has(b.id)), ...leads],
     left,
     (_b, d) => Math.abs(playSide(d.pos.x) - play.hole.x) + depth(d),
   );
@@ -244,7 +248,7 @@ export const engagementOf = (line: LineState | null, id: string): Engagement | u
 export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   const qb = holder(state);
   const line = state.line;
-  if (!qb || !line || line.mode !== 'pass') return false;
+  if (!qb || !line || line.mode !== 'pass' || state.yac) return false;
   const p = config.qb.pressure;
   return state.disks.some((d) => line.rushers.includes(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
 }
@@ -252,14 +256,15 @@ export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
 /** Power of one player in a block, −1…1-ish (pass: rush / pass block; run: block shedding / run block). */
 function power(p: Stone, rushing: boolean, mode: LineState['mode'], config: ResolvedConfig): number {
   const r = config.ratings;
+  const mass = config.body.block[mode] * massUnits(p, config);
   if (mode === 'run') {
     const w = config.run.power;
-    return w.technique * ratingDelta(p, rushing ? 'blockShedding' : 'runBlock', r) + w.strength * ratingDelta(p, 'strength', r);
+    return mass + w.technique * ratingDelta(p, rushing ? 'blockShedding' : 'runBlock', r) + w.strength * ratingDelta(p, 'strength', r);
   }
   const w = config.line.power;
-  return rushing
+  return mass + (rushing
     ? w.passRush * ratingDelta(p, 'passRush', r) + w.strength * ratingDelta(p, 'strength', r)
-    : w.passBlock * ratingDelta(p, 'passBlock', r) + w.strength * ratingDelta(p, 'strength', r);
+    : w.passBlock * ratingDelta(p, 'passBlock', r) + w.strength * ratingDelta(p, 'strength', r));
 }
 
 /** Defender power minus the block's (extra blockers add `line.doubleTeamWeight` of theirs). */
@@ -473,7 +478,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
   // A free rusher on the passer: the sack.
   const qb = holder(state);
-  if (qb && !run) {
+  if (qb && !run && !state.yac) {
     const qbNow = get(qb.id) ?? qb;
     const qr = diskParams(config, qbNow).radiusYds;
     for (const id of line.rushers) {

@@ -26,6 +26,15 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Blocks aren't walls you can run through**: a defender held in a run block gets a hand on a carrier in reach (`run.engagedTackle`: a fraction of the usual tackle chance, more if he's winning the block), and a carrier near a block slows in the traffic (`run.traffic`). Holding the dial straight upfield through the pile no longer beats reading the hole.
 - **Tackles** (`yac.tackle`): the chance per contact comes from tackling and strength against elusiveness and strength. Forward progress: the ball is spotted where he falls (strength against strength). Fumbles: `yac.fumbles` (on by default; ball security against the tackler's strength).
 
+## Bodies, scrambles and formations
+
+- **Size and weight** (`config/body.ts`, `sim/body.ts`): `PlaySetup.bodies` gives a player his height and weight. His mass is his weight against his role's neutral body, in 40 lb units, and counts in block power, the tackle (the tackler's mass for, the carrier's mass and momentum against), forward progress and the truck and stiff-arm. No body, or a neutral one, plays exactly as before. The franchise passes every player's real body (`withPersonnel`).
+- **QB scrambles** (`qb.scramble`, `sim/qbTick.ts`): the auto QB tucks it and runs when he'd throw it away, the pocket clock runs out, or he's past his last read and still holding after `afterMs`, if an escape lane is open (he gets there first) and a seeded roll passes (faster, more elusive QBs go more). A person scrambles with the `scramble` input (the dial or an arrow key while holding the ball). Then he's a carrier: no throws, tackles not sacks.
+- **Unbalanced lines** (`formation.unbalanced`): the back-side tackle lines up outside the play-side one; the centre stays over the ball, tight ends go outside the long side, the defensive line follows the actual line, and run fits come from the real gaps.
+- **Fullbacks** (`formation.backSpots`, `run.leadBacks`): place the backs anywhere (the I formation: QB under centre with `qbDepthYds: 1`, backs at 7 and 4.5 yards). A back who isn't the carrier leads through the hole and takes a box defender left over.
+- **Direct snaps** (`RunPlayDef.directSnap`, `formation.qbSpot`): the ball goes straight to the carrier at the snap (no mesh); split the QB out with `qbSpot`. `EXTRA_RUN_PLAYS` holds `directPower` and `iso`, outside the default book.
+- **Speed**: `npm run tune` prints ms a game (`tune/speed.tune.ts`); `test/speedBudget.test.ts` holds a loose bound. Measured 2026-12-03 on this container: 505 ms a full-length game (148 plays), down from 563.
+
 ## Carrier moves
 
 `{ type: 'move', move, dir }` while someone carries the ball (the back after the handoff, a receiver after the catch, a QB who kept it; `sim/moves.ts`, `config/moves.ts`): `juke` (`dir` −1 his left, +1 his right), `spin`, `stiffArm`, `hurdle`, `truck`, `burst`, `protect`, `slide`.

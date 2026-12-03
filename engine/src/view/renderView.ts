@@ -52,6 +52,8 @@ export interface RenderView {
   spotX: number;
   players: PlayerView[];
   ball: BallView;
+  /** Someone is running with the ball (after a handoff, a catch, a direct snap, or a QB who tucked it and ran). */
+  carry: boolean;
   /** What happened on the last step: snap, handoff, throw, catch, tackle, sack, touchdown… */
   events: SimEvent[];
 }
@@ -109,6 +111,7 @@ export function renderView(state: PlayState, config: ResolvedConfig): RenderView
     spotX: state.spotX,
     players: state.disks.map((d) => ({ id: d.id, side: d.side, role: d.role, pos: { ...d.pos }, vel: { ...d.vel }, facing: d.facing, action: actionOf(d, state, config) })),
     ball: ballView(state, config),
+    carry: state.yac !== null && state.ball.status === 'held',
     events: state.events,
   };
 }

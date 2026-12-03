@@ -36,6 +36,11 @@ export interface RunPlayDef {
   handoffAfterMs: number;
   /** Linemen who pull to lead through the hole (`gap` scheme). */
   pullers: Puller[];
+  /**
+   * Direct snap: the ball goes straight to the carrier at the snap (no mesh, no handoff), from wherever he lines up
+   * (a back in the shotgun, a wildcat look with the QB split out). The QB, if any, doesn't run `qbPath`.
+   */
+  directSnap?: boolean;
 }
 
 /** The run game: the plays, who blocks whom, and the blocks themselves. */
@@ -43,6 +48,8 @@ export interface RunConfig {
   plays: RunPlayDef[];
   /** Offense roles that block on a run (the rest of the receivers block once the back has it). */
   blockers: OffenseRole[];
+  /** Fullbacks: backs other than the carrier lead through the hole and take a box defender left over (like a puller). */
+  leadBacks: boolean;
   /** Defense roles in the box: blocked by the line, and they attack the ball from the snap. */
   front: DefenseRole[];
   /** Linebackers read run this long after the snap (until then they play their pass coverage), in ms. */
@@ -197,9 +204,37 @@ export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
   },
 ];
 
+/** Runs not in the default book: primitives a play designer (or a staff inventing plays) can use. */
+export const EXTRA_RUN_PLAYS: RunPlayDef[] = [
+  {
+    id: 'directPower',
+    label: 'Direct snap power',
+    scheme: 'gap',
+    hole: { x: 2.4, y: 1 },
+    reads: [0, 1.6],
+    qbPath: [],
+    backPath: [{ x: 1, y: -3, speed: 0.8 }, { x: 2.4, y: -0.5 }, { x: 2.4, y: 4 }],
+    handoffAfterMs: 0,
+    pullers: ['backsideGuard'],
+    directSnap: true,
+  },
+  {
+    id: 'iso',
+    label: 'Iso (fullback leads)',
+    scheme: 'gap',
+    hole: { x: 0.8, y: 1 },
+    reads: [0, 2.4, -2.4],
+    qbPath: [{ x: 0, y: -3.5, speed: 0.5 }],
+    backPath: [{ x: 0.3, y: -4, speed: 0.7 }, { x: 0.8, y: 0 }, { x: 0.8, y: 4 }],
+    handoffAfterMs: 450,
+    pullers: [],
+  },
+];
+
 export const DEFAULT_RUN: RunConfig = {
   plays: DEFAULT_RUN_PLAYS,
   blockers: ['OL', 'TE'],
+  leadBacks: true,
   front: ['DL', 'LB'],
   lbReadMs: 350,
   meshRadiusYds: 1.6,

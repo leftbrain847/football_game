@@ -31,6 +31,23 @@ function assertInRange(label: string, value: number, range: { min: number; max: 
 /** Half the width of the offensive line, centre to centre (0 with one lineman or none). */
 export const lineHalfWidth = (config: ResolvedConfig): number => (Math.max(1, config.formation.lineCount) - 1) * config.formation.lineSplitYds * 0.5;
 
+/**
+ * The linemen's x, left to right: centred on the ball, or with `formation.unbalanced` the back-side tackle moved
+ * outside the play-side one (the centre stays over the ball).
+ */
+export function lineXsOf(config: ResolvedConfig, cx: number): number[] {
+  const f = config.formation;
+  if (f.lineCount === 0) return [];
+  if (f.lineCount === 1) return [cx];
+  const half = lineHalfWidth(config);
+  const xs = Array.from({ length: f.lineCount }, (_, i) => cx - half + i * f.lineSplitYds);
+  if (!f.unbalanced || f.lineCount < 3) return xs;
+  // Move the end man on the short side to the far end of the long side, then recentre so a lineman sits over the ball.
+  const moved = f.unbalanced > 0 ? [...xs.slice(1), xs[xs.length - 1]! + f.lineSplitYds] : [xs[0]! - f.lineSplitYds, ...xs.slice(0, -1)];
+  const centre = moved.reduce((best, x) => (Math.abs(x - cx) < Math.abs(best - cx) ? x : best), moved[0]!);
+  return moved.map((x) => x - (centre - cx));
+}
+
 /** y of a player on the line of scrimmage, on `side`. */
 const onLine = (config: ResolvedConfig, losY: number, role: DiskRole, side: Side): number => {
   const off = config.sim.losGapYds + config.disks.roles[role].radiusYds;
@@ -46,10 +63,14 @@ const onLine = (config: ResolvedConfig, losY: number, role: DiskRole, side: Side
 function offenseSpots(config: ResolvedConfig, losY: number, cx: number): FormationSpot[] {
   const f = config.formation;
   const width = config.sport.field.widthYds;
-  const lineHalf = f.lineCount > 0 ? lineHalfWidth(config) + f.teSplitYds : f.teSplitYds;
+  const lineXs = lineXsOf(config, cx);
+  // Each side's edge of the line (an unbalanced line has a long side): tight ends line up outside it.
+  const edge = (dir: -1 | 1) =>
+    lineXs.length === 0 ? f.teSplitYds : f.unbalanced ? Math.abs((dir < 0 ? lineXs[0]! : lineXs[lineXs.length - 1]!) - cx) + f.teSplitYds : lineHalfWidth(config) + f.teSplitYds;
   const lineY = (role: DiskRole): number => onLine(config, losY, role, 'offense');
 
-  const spots: FormationSpot[] = [{ id: 'o0', side: 'offense', role: 'QB', pos: { x: cx, y: losY - f.qbDepthYds } }];
+  const qb = f.qbSpot ? { x: cx + f.qbSpot.x, y: losY - f.qbSpot.y } : { x: cx, y: losY - f.qbDepthYds };
+  const spots: FormationSpot[] = [{ id: 'o0', side: 'offense', role: 'QB', pos: qb }];
   const sides: { WR: string[]; TE: string[] }[] = [
     { WR: [], TE: [] },
     { WR: [], TE: [] },
@@ -71,6 +92,7 @@ function offenseSpots(config: ResolvedConfig, losY: number, cx: number): Formati
 
   sides.forEach((side, s) => {
     const dir = s === 0 ? -1 : 1;
+    const lineHalf = edge(dir);
     const outerX = s === 0 ? f.sidelineMarginYds : width - f.sidelineMarginYds;
     const inner = side.TE.length > 0 ? lineHalf : Math.max(f.wrInnerSplitYds, lineHalf + f.lineSplitYds);
     const ordered = [...side.WR, ...side.TE];
@@ -84,16 +106,17 @@ function offenseSpots(config: ResolvedConfig, losY: number, cx: number): Formati
   });
 
   backs.forEach((id, j) => {
+    const at = f.backSpots?.[j];
+    if (at) {
+      spots.push({ id, side: 'offense', role: 'RB', pos: { x: cx + at.x, y: losY - at.y } });
+      return;
+    }
     const dir = j % 2 === 0 ? 1 : -1;
     const x = cx + dir * (f.backOffsetYds + Math.floor(j / 2) * f.stackSpacingYds);
     spots.push({ id, side: 'offense', role: 'RB', pos: { x, y: losY - f.backDepthYds } });
   });
 
-  const half = lineHalfWidth(config);
-  for (let i = 0; i < f.lineCount; i++) {
-    const x = f.lineCount === 1 ? cx : cx - half + i * f.lineSplitYds;
-    spots.push({ id: `o${receivers + 1 + i}`, side: 'offense', role: 'OL', pos: { x, y: lineY('OL') } });
-  }
+  lineXs.forEach((x, i) => spots.push({ id: `o${receivers + 1 + i}`, side: 'offense', role: 'OL', pos: { x, y: lineY('OL') } }));
 
   return spots.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
 }
@@ -160,8 +183,12 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   const spots: FormationSpot[] = [];
   const add = (role: DiskRole, x: number, y: number) => spots.push({ id: `d${spots.length}`, side: 'defense', role, pos: { x, y } });
 
+  // Linemen across the offense's actual line (an unbalanced line pulls them to its long side).
+  const line = lineXsOf(config, cx);
   const dlHalf = lineHalfWidth(config) + a.dlWidenYds;
-  for (const x of spread(cx - dlHalf, cx + dlHalf, pkg.counts.DL)) add('DL', x, onLine(config, losY, 'DL', 'defense'));
+  const left = config.formation.unbalanced ? (line[0] ?? cx) - a.dlWidenYds : cx - dlHalf;
+  const right = config.formation.unbalanced ? (line[line.length - 1] ?? cx) + a.dlWidenYds : cx + dlHalf;
+  for (const x of spread(left, right, pkg.counts.DL)) add('DL', x, onLine(config, losY, 'DL', 'defense'));
   for (const x of spread(cx - a.lbSpanYds / 2, cx + a.lbSpanYds / 2, pkg.counts.LB)) add('LB', x, losY + a.lbDepthYds);
 
   const over = coverOrder(offense, cx);
