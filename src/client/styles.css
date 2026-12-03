@@ -390,18 +390,21 @@ button.team-btn {
 .team-btn-name { align-self: end; font-size: var(--fs-sm); font-weight: var(--fw-bold); line-height: 1.2; overflow-wrap: anywhere; }
 .team-btn-abbr { align-self: start; font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.1em; color: var(--c-ink-3); }
 
+/* The picked team held over the opponent list (game/pick.ts), lit in its colours. */
+.pick-vs { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: var(--sp-3); min-height: 76px; padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-surface-1); box-shadow: var(--e-2); }
+.pick-vs-logo { flex: 0 0 52px; width: 52px; height: 52px; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55)); }
+.pick-vs-logo svg { width: 100%; height: 100%; display: block; }
+.pick-vs-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.pick-vs-txt b { font-size: var(--fs-lg); font-weight: var(--fw-heavy); overflow-wrap: anywhere; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.pick-vs-txt .ui-kicker { color: var(--c-ink); opacity: 0.8; }
+.pick-vs-at { flex: 0 0 auto; font-size: var(--fs-2xl); font-weight: 900; font-style: italic; color: var(--c-accent); text-transform: uppercase; }
+
 /* ---------- Player faces (src/client/faces): the canvas holds device pixels; CSS sets its size. Empty until drawn. ---------- */
 .face { display: block; border-radius: var(--r-sm); background: radial-gradient(circle at 50% 35%, var(--c-surface-3), var(--c-surface-2)); }
 .face-row { width: 32px; height: 32px; border-radius: 50%; }
 .face-thumb { width: 64px; height: 64px; border-radius: var(--r-md); }
 .face-card { width: 180px; height: 225px; border-radius: var(--r-lg); }
-
-/* ---------- First open: the intro card before the tutorial (src/client/tutorial.ts) ---------- */
-.intro { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-3); padding: var(--sp-6); }
-.intro h1 { margin: 0; font-size: var(--fs-3xl); }
-.intro p { margin: 0 0 var(--sp-2); color: var(--c-ink-2); }
-.intro button { min-height: var(--tap-lg); font-size: var(--fs-lg); }
-.intro-skip { background: var(--c-surface-2); color: var(--c-ink); border: 1px solid var(--c-line-2); }
 
 /* ---------- Accessibility: no motion for those who ask. ---------- */
 @media (prefers-reduced-motion: reduce) {
