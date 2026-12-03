@@ -100,9 +100,10 @@ export class Hud {
     this.banner.className = 'hud-banner';
   }
 
-  setHint(text: string): void {
+  /** `lesson`: the tutorial's larger, boxed instruction style. */
+  setHint(text: string, lesson = false): void {
     this.hint.textContent = text;
-    this.hint.className = text ? 'hud-hint show' : 'hud-hint';
+    this.hint.className = text ? `hud-hint show${lesson ? ' lesson' : ''}` : 'hud-hint';
   }
 
   /** Replace the bottom controls. */

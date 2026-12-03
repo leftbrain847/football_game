@@ -74,6 +74,8 @@ export const DEFAULT_PLAYS: PlaysConfig = {
     { id: 'insideZone', label: 'Inside zone', type: 'run', runId: 'insideZone', side: 'strong' },
     { id: 'outsideZone', label: 'Outside zone', type: 'run', runId: 'outsideZone', side: 'strong' },
     { id: 'power', label: 'Power', type: 'run', runId: 'power', side: 'strong' },
+    { id: 'sweep', label: 'Sweep', type: 'run', runId: 'sweep', side: 'strong' },
+    { id: 'toss', label: 'Toss', type: 'run', runId: 'toss', side: 'strong' },
     { id: 'counter', label: 'Counter', type: 'run', runId: 'counter', side: 'weak' },
     { id: 'draw', label: 'Draw', type: 'run', runId: 'draw', side: 'strong' },
     { id: 'slants', depth: 'short', label: 'Slants', type: 'pass', routes: { X: 'slant', Z: 'slant', H: 'slant', Y: 'curl', RB: 'flat' }, qbSlideId: 'drop', fake: null, reads: ['Z', 'H', 'X', 'Y', 'RB'] },

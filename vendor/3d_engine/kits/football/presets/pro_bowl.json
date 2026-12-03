@@ -3,7 +3,7 @@
   "version": 1,
   "seed": 1,
   "id": "pro_bowl",
-  "name": "Pro bowl (three tiers, ring lights)",
+  "name": "Pro stadium (three tiers, ring lights)",
   "field": "pro_field",
   "bowl": {
     "shape": "bowl",

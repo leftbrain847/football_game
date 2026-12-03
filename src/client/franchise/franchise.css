@@ -1,0 +1,81 @@
+/* Franchise screens: save slots, the team home, import and export. Theme tokens come from styles.css. */
+.fr-slots { display: grid; gap: 8px; margin: 12px 0; }
+.fr-slot { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); }
+.fr-slot-name { font-weight: 600; }
+.fr-slot-sub { color: var(--muted); font-size: 15px; }
+.fr-note { color: var(--muted); font-size: 15px; }
+.fr-error { color: #c0392b; font-size: 15px; }
+.fr-roster { width: 100%; border-collapse: collapse; font-size: 15px; }
+.fr-roster th, .fr-roster td { text-align: left; padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
+.fr-roster td.fr-num { text-align: right; font-variant-numeric: tabular-nums; }
+.fr-text { box-sizing: border-box; width: 100%; min-height: 10rem; margin: 8px 0; padding: 8px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: transparent; color: var(--fg); font: 12px/1.3 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.fr-roster td.fr-face { width: 32px; padding: 2px 4px; }
+/* The hub: one tile per screen, two columns on a phone. */
+.fr-hub { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.fr-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 84px; padding: 12px; text-align: left; border-radius: var(--radius); }
+.fr-tile b { font-size: 17px; }
+.fr-tile span { color: var(--muted); font-size: 13px; font-weight: 400; }
+/* The trade sheet (inside the explorer's bottom sheet). */
+.tr-verdict { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--x-line, rgba(127, 127, 127, 0.3)); }
+.tr-verdict.accept { border-color: #2f9e5b; }
+.tr-verdict.decline { border-color: #d9534f; }
+.tr-verdict.counter { border-color: #e0a526; }
+.tr-verdict ul { margin: 6px 0 0; padding-left: 18px; }
+.tr-row { display: flex; justify-content: flex-end; }
+.tr-accept { min-height: 44px; padding: 0 18px; }
+.tr-accept:disabled { opacity: 0.45; }
+.tr-chips { flex-wrap: wrap; }
+.tr-room { display: grid; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.tr-cut { min-height: 40px; max-width: 100%; }
+.tr-moves { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.tr-moves b { color: var(--fg); }
+.tr-moves ul { margin: 4px 0 0; padding-left: 18px; }
+/* Careers: follow stars, the hub's followed list, a followed player's page. */
+.fr-star { min-width: 40px; min-height: 40px; padding: 0; background: transparent; color: var(--muted); font-size: 20px; }
+.fr-star.on { color: #e0a526; }
+.fr-followed { display: grid; gap: 8px; margin: 8px 0 14px; }
+.fr-followed h3 { margin: 0; }
+.fr-fol { display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left; border-radius: var(--radius); }
+.fr-fol-txt { display: grid; gap: 2px; }
+.fr-fol-txt span { color: var(--muted); font-size: 14px; font-weight: 400; }
+.fr-follow-hint { font-size: 14px; }
+.cr .row { justify-content: space-between; }
+.cr-follow.on { color: #e0a526; }
+.cr-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin: 10px 0; }
+.cr-id h1 { margin: 0 0 6px; }
+.cr-id p { margin: 2px 0; font-size: 15px; }
+.cr-sec { margin: 14px 0; }
+.cr-sec h3 { margin: 0 0 6px; }
+.cr-sec p { margin: 3px 0; }
+.cr-memory { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.cr-memory li { display: grid; grid-template-columns: 3.2em 1fr; gap: 8px; line-height: 1.35; }
+.cr-year { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cr-games { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.cr-games li { display: grid; gap: 2px; }
+.cr-games span { color: var(--muted); }
+/* New franchise: the three ways to start. */
+.fr-starts { display: grid; gap: 10px; margin: 14px 0; }
+/* The draft room (draft.ts), inside the explorer's full-screen layout (.xp). */
+.dr .dr-title { font-size: 17px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr .dr-ghost { flex: 0 0 auto; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--x-line); font-size: 13px; }
+.dr-clock { display: grid; gap: 2px; margin: 4px 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--x-line); }
+.dr-clock b { font-size: 16px; }
+.dr-clock span { color: var(--muted); font-size: 13px; }
+.dr-clock.mine { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+.dr-clock.mine span { color: inherit; opacity: 0.85; }
+.dr-recent { padding-top: 2px; padding-bottom: 2px; }
+.dr-pick { flex: 0 0 auto; padding: 4px 10px; border-radius: 999px; background: var(--x-fill); font-size: 12px; white-space: nowrap; }
+.dr-pick.mine { background: #c79a1e; color: #15120a; }
+.dr-sim { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 8px; }
+.dr .dr-sim button { min-height: 38px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--x-line); font-size: 13px; }
+.dr-n { display: inline-flex; gap: 4px; align-items: center; }
+.dr-n input { width: 3.2em; height: 38px; box-sizing: border-box; padding: 0 6px; border-radius: 10px; border: 1px solid var(--x-line); background: var(--x-fill); color: var(--fg); font: inherit; }
+.dr-status { margin: 0; padding: 0 10px; min-height: 16px; font-size: 12px; }
+.dr-bar { padding: 8px; }
+.dr-sel { display: flex; align-items: center; gap: 8px; }
+.dr-sel-txt { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.dr-sel-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr-sel-txt span { color: var(--muted); font-size: 12px; }
+.dr .dr-draft { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.dr .dr-draft:disabled { opacity: 0.45; }
+.dr-mine { margin: 0; padding-left: 22px; display: grid; gap: 6px; }

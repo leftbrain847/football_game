@@ -51,13 +51,15 @@ export function assignPlayer(state: FranchiseState, id: PlayerId, teamId: TeamId
 /** Release a player: he becomes a free agent. */
 export const releasePlayer = (state: FranchiseState, id: PlayerId): FranchiseState => without(state, id);
 
-/** Set one depth chart slot. Throws if a player isn't on the team's active roster or can't play the slot. */
+/**
+ * Set one depth chart slot. Throws if a player isn't on the team's active roster. Any position may take any slot:
+ * playing out of position is a choice the fit model prices (src/franchise/fit), flagged as a warning.
+ */
 export function setDepthSlot(state: FranchiseState, teamId: TeamId, slot: DepthSlot, ids: PlayerId[]): FranchiseState {
   const r = state.rosters[teamId], chart = state.depthCharts[teamId] ?? emptyDepthChart(teamId);
   if (!r) throw new Error(`no team ${teamId}`);
   for (const id of ids) {
     if (!r.active.includes(id)) throw new Error(`${id} is not on ${teamId}'s active roster`);
-    if (!canPlaySlot(slot, state.players[id]!.position)) throw new Error(`${id} can't play ${slot}`);
   }
   if (new Set(ids).size !== ids.length) throw new Error(`a player is listed twice at ${slot}`);
   return { ...state, depthCharts: { ...state.depthCharts, [teamId]: { ...chart, slots: { ...chart.slots, [slot]: [...ids] } } } };
@@ -79,7 +81,7 @@ export function rosterIssues(state: FranchiseState, teamId: TeamId, cfg: RosterC
     const ids = chart.slots[s] ?? [];
     for (const id of ids) {
       if (!r.active.includes(id)) out.push({ level: 'error', path: `depthCharts.${teamId}.${s}`, message: `${id} is on the depth chart at ${s} but not on the active roster.` });
-      else if (!canPlaySlot(s, state.players[id]!.position)) out.push({ level: 'error', path: `depthCharts.${teamId}.${s}`, message: `${id} (${state.players[id]!.position}) can't play ${s}.` });
+      else if (!canPlaySlot(s, state.players[id]!.position)) out.push({ level: 'warning', path: `depthCharts.${teamId}.${s}`, message: `${id} (${state.players[id]!.position}) plays ${s} out of position.` });
     }
     if (ids.length === 0 && r.active.length > 0) out.push({ level: 'warning', path: `depthCharts.${teamId}.${s}`, message: `Nobody at ${s}.` });
   }

@@ -1,0 +1,30 @@
+/**
+ * The draft as saved: plain JSON in the franchise's `extra.draft` (save version 4), so a draft can be left and resumed.
+ * AI boards are not saved: they are a pure function of the franchise and its seed, rebuilt on load.
+ */
+import type { PlayerId, TeamId } from '../types';
+import type { DraftKind } from './config';
+
+export interface DraftPick {
+  /** Overall pick number, from 1. */
+  no: number;
+  round: number;
+  teamId: TeamId;
+  playerId: PlayerId;
+  /** Who chose him: the person, or the AI (AI teams, and the person's team when simmed). */
+  by: 'user' | 'ai';
+}
+
+export interface DraftState {
+  kind: DraftKind;
+  /** The draft's year: drafted rookies carry it in `DraftInfo.year`, and picks are traded under it. */
+  year: number;
+  /** The season the franchise plays once the draft is over (the clock moves to its preseason). */
+  seasonYear: number;
+  rounds: number;
+  /** Team on the clock at each pick, in order (traded picks already resolved to their owner). */
+  order: TeamId[];
+  /** Players who can be drafted (undrafted ones stay free agents). Drafted players join rosters when it ends. */
+  pool: PlayerId[];
+  picks: DraftPick[];
+}

@@ -9,6 +9,10 @@ import { EDITOR, openEditor } from './teams/editor';
 import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
+import { showFranchises } from './franchise/screen';
+import { showLicences } from './licences';
+import { startTutorial } from './tutorial';
+import { DEFAULT_TUTORIAL } from '../game';
 import { el, render } from './ui';
 import './title.css';
 
@@ -64,6 +68,8 @@ export function showMenu(): void {
     ]),
     el('div', { className: 'menu-actions' }, [
       el('button', { text: 'Play', className: 'menu-play', onClick: () => startGameFlow(showMenu) }),
+      el('button', { text: DEFAULT_TUTORIAL.words.learn, className: 'ghost', onClick: () => startTutorial(showMenu, () => startGameFlow(showMenu)) }),
+      el('button', { text: 'Franchise', className: 'ghost', onClick: () => void showFranchises(showMenu) }),
       el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
       el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
     ]),
@@ -71,5 +77,6 @@ export function showMenu(): void {
       el('h2', { text: `My teams (${mine.length})` }),
       mine.length ? el('div', { className: 'team-list' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true)))) : el('p', { className: 'muted', text: 'Teams you save show up here.' }),
     ]),
+    el('footer', { className: 'title-foot' }, [el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) })]),
   ]));
 }

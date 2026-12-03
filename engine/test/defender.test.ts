@@ -215,6 +215,7 @@ describe('the pass-rush move', () => {
     expect(after.events.find((e) => e.type === 'rushMove')).toMatchObject({ defenderId: dl, made: true });
     expect(after.events.some((e) => e.type === 'shed' && e.rusherId === dl)).toBe(true);
     expect(after.human?.moveReadyMs).toBe(s.timeMs + cfg.defender.rushMove.cooldownMs);
+    expect(after.line?.freeUntil[dl]).toBe(s.timeMs + cfg.defender.rushMove.freeMs);
   });
 
   it('a move that fails keeps him blocked', () => {
