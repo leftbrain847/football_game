@@ -40,6 +40,8 @@ export interface AdaptConfig {
   keepOnRuleChange: number;
   /** Beliefs with less film than this (snaps, after fading) are forgotten. */
   forgetSnaps: number;
+  /** Decimal places kept in stored film: snaps and EPA sums. */
+  round: { snaps: number; epa: number };
   /** A dead play is struck from the lore after this many seasons unless it was ever in this many books. */
   lore: { forgetAfter: number; notableTeams: number };
   /** A staff counts its own snaps this many times (it knows its own plays best). */
@@ -91,6 +93,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   keep: 0.5,
   keepOnRuleChange: 0.15,
   forgetSnaps: 3,
+  round: { snaps: 1, epa: 2 },
   lore: { forgetAfter: 3, notableTeams: 3 },
   ownWeight: 2,
   filmSd: 0.1,
@@ -168,7 +171,29 @@ export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Ta
   for (const [k, b] of Object.entries(staff.bodies ?? {})) if (b[0] * keep >= cfg.forgetSnaps) bodies[k] = fade(b, keep) as Belief;
   for (const [k, l] of Object.entries(tape.carriers)) bodies[k] = add(bodies[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
   for (const src of [tape.matchups, tape.defSits ?? {}]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
-  return { ...staff, beliefs, defense, bodies };
+  return { ...staff, beliefs: tidy(beliefs, cfg), defense: tidy(defense, cfg), bodies: tidy(bodies, cfg) };
+}
+
+/** Stored film is rounded (snaps to `round.snaps`, EPA sums to `round.epa` places): long float tails only bloat a save. */
+function tidy<T extends Record<string, readonly number[]>>(m: T, cfg: AdaptConfig): T {
+  const r = (x: number, d: number) => { const f = Math.pow(10, d); return Math.round(x * f) / f; };
+  for (const k of Object.keys(m)) { const b = m[k]!; (m as unknown as Record<string, number[]>)[k] = [r(b[0]!, cfg.round.snaps), r(b[1]!, cfg.round.epa)]; }
+  return m;
+}
+
+/** The program a film entry is about (`pid`, `pid@sit`, `call|pid`, `call|pid@sit`), or null for one about a call alone (`call@sit`). */
+export function programOfKey(key: string, defense: boolean): string | null {
+  if (defense) { const bar = key.indexOf('|'); if (bar < 0) return null; key = key.slice(bar + 1); }
+  const at = key.indexOf('@');
+  return at < 0 ? key : key.slice(0, at);
+}
+
+/** Drops every staff's film on programs no team runs any more: a dead play can't be called, copied or faced. */
+export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlySet<string>): void {
+  for (const st of Object.values(staffs)) {
+    for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
+    for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
+  }
 }
 
 /** Practice: the EPA per snap of `program` over a fixed set of practice snaps against the team's own defense. */
@@ -300,6 +325,9 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     if (l.teams === 0 && l.died === null) { l.died = year; report.died.push(id); }
     if (l.died !== null && year - l.died >= cfg.lore.forgetAfter && l.peakTeams < cfg.lore.notableTeams) delete lore[id];
   }
+  const live = new Set<string>();
+  for (const st of Object.values(staffs)) for (const e of st.book) live.add(e.program.id);
+  pruneDeadFilm(staffs, live);
   const mix: AdaptState['mix'] = {};
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
   return { adapt: { staffs, lore, mix, ep, rulesKey }, report };
