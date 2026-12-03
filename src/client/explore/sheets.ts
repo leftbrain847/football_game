@@ -4,12 +4,13 @@
  * Each takes the current view and hands a new one back through `apply`.
  */
 import {
-  COLUMN_GROUPS, evaluateFormula, formatValue, parseView, PRESETS, serializeView, setIndex, sortedIndex, textRank,
+  COLUMN_GROUPS, describeView, evaluateFormula, moveView, parseView, PRESETS, renameView, serializeView,
   type ColumnDef, type Table, type View,
 } from '../../franchise/explore';
 import { el } from '../ui';
 import { add, chip, field, input, openSheet } from './dom';
-import { addFormula, clearFilter, filterOn, formulaId, removeFormula, setFilter, toggleColumn } from './edit';
+import { addFormula, formulaId, removeFormula, toggleColumn } from './edit';
+import { filterEditor } from './filters';
 import { EXPLORE_UI } from './layout';
 
 export interface SheetContext {
@@ -19,7 +20,14 @@ export interface SheetContext {
   apply: (v: View) => void;
 }
 
-const num = (s: string): number | undefined => (s.trim() === '' || !Number.isFinite(Number(s)) ? undefined : Number(s));
+/** Your presets (saved views): each call returns an error message, or null when it worked. */
+export interface PresetApi {
+  list: () => View[];
+  save: (v: View) => string | null;
+  remove: (name: string) => string | null;
+  /** Replace the whole list (rename, reorder); absent where the store can't. */
+  put?: (list: View[]) => string | null;
+}
 
 /** Columns, grouped; tap to show or hide. Also the percentile scope the colours use. */
 export function columnsSheet(c: SheetContext): void {
@@ -53,38 +61,7 @@ export function columnSheet(c: SheetContext, col: ColumnDef): void {
   const parts: Node[] = [];
   if (col.blurb) parts.push(el('p', { className: 'muted', text: col.blurb }));
   parts.push(el('div', { className: 'x-row' }, [sortBtn('desc', col.kind === 'num' ? 'High first' : 'Z–A'), sortBtn('asc', col.kind === 'num' ? 'Low first' : 'A–Z')]));
-  if (col.kind === 'num') {
-    const f = filterOn(v, col.id, 'range');
-    const lo = input('number', f?.min?.toString() ?? ''), hi = input('number', f?.max?.toString() ?? '');
-    let pct = f?.scale === 'pct';
-    const vals = sortedIndex(t, col.id).values;
-    const range = vals.length ? `League: ${formatValue(col, vals[0]!, t.cfg)} to ${formatValue(col, vals[vals.length - 1]!, t.cfg)}` : '';
-    lo.placeholder = 'min'; hi.placeholder = 'max';
-    const scaleRow = el('div', { className: 'x-row' }, []);
-    const drawScale = (): void => { scaleRow.replaceChildren(chip('Value', !pct, () => { pct = false; drawScale(); }), chip('Percentile', pct, () => { pct = true; drawScale(); })); };
-    drawScale();
-    parts.push(el('h3', { text: 'Filter' }), el('p', { className: 'muted', text: col.format === 'height' ? `${range} (enter inches)` : range }), scaleRow,
-      el('div', { className: 'x-row' }, [field('At least', lo), field('At most', hi)]),
-      el('div', { className: 'x-row' }, [
-        el('button', { className: 'x-btn', text: 'Apply', onClick: () => {
-          const min = num(lo.value), max = num(hi.value);
-          c.apply(min === undefined && max === undefined ? clearFilter(c.view(), col.id, 'range') : setFilter(c.view(), { kind: 'range', col: col.id, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}), ...(pct ? { scale: 'pct' as const } : {}) }));
-          s.close();
-        } }),
-        el('button', { className: 'x-btn ghost', text: 'Clear', onClick: () => { c.apply(clearFilter(c.view(), col.id, 'range')); s.close(); } }),
-      ]));
-  } else if (col.id !== 'name') {
-    const f = filterOn(v, col.id, 'set'), rank = textRank(t, col.id);
-    const values = [...setIndex(t, col.id).keys()].filter((x) => x !== '').sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
-    const picked = new Set(f && !f.not ? f.values : []);
-    const box = el('div', { className: 'x-chips wrap' });
-    const draw = (): void => { box.replaceChildren(...values.map((x) => chip(x, picked.has(x), () => { if (picked.has(x)) picked.delete(x); else picked.add(x); draw(); }))); };
-    draw();
-    parts.push(el('h3', { text: 'Show only' }), box, el('div', { className: 'x-row' }, [
-      el('button', { className: 'x-btn', text: 'Apply', onClick: () => { c.apply(picked.size ? setFilter(c.view(), { kind: 'set', col: col.id, values: [...picked] }) : clearFilter(c.view(), col.id, 'set')); s.close(); } }),
-      el('button', { className: 'x-btn ghost', text: 'Clear', onClick: () => { c.apply(clearFilter(c.view(), col.id, 'set')); s.close(); } }),
-    ]));
-  }
+  parts.push(...filterEditor(c, col, () => s.close()));
   if (col.id !== 'name') {
     const isFormula = col.group === 'formula';
     parts.push(el('div', { className: 'x-row' }, [
@@ -138,36 +115,80 @@ export function formulaSheet(c: SheetContext): void {
   add(s.body, field('Name', name), field('Formula', expr), el('h3', { text: 'Insert a column' }), insert, el('h3', { text: 'Examples' }), examples, status, preview, el('div', { className: 'x-row' }, [addBtn]));
 }
 
-/** Views: the presets, your saved ones, save this one, and copy / paste a view as text. */
-export function viewsSheet(c: SheetContext, saved: () => View[], save: (v: View) => string | null, remove: (name: string) => void): void {
-  const s = openSheet(c.host, 'Views');
+/** "Save as preset": name the current filters, sort and columns. */
+export function savePresetSheet(c: SheetContext, api: PresetApi): void {
+  const s = openSheet(c.host, 'Save as preset');
+  const cur = c.view();
+  const nameIn = input('text', PRESETS.some((p) => p.view.name === cur.name) ? '' : cur.name, 'Name it, e.g. Big fast backs');
+  nameIn.maxLength = c.table().cfg.nameMax;
+  const msg = el('p', { className: 'muted' });
+  const save = (): void => {
+    const n = nameIn.value.trim();
+    if (!n) { msg.textContent = 'Give it a name first.'; return; }
+    const err = api.save({ ...c.view(), name: n });
+    if (err) { msg.textContent = err; return; }
+    c.apply({ ...c.view(), name: n });
+    s.close();
+  };
+  nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  add(s.body,
+    el('p', { className: 'muted', text: `Keeps ${describeView(cur)}. It shows up as a ★ chip next to the built-in presets.` }),
+    el('div', { className: 'x-row' }, [nameIn, el('button', { className: 'x-btn', text: 'Save', onClick: save })]), msg);
+  nameIn.focus();
+}
+
+/** Presets: yours (open, rename, reorder, delete), the built-in ones, save this one, and copy / paste one as text. */
+export function viewsSheet(c: SheetContext, api: PresetApi): void {
+  const s = openSheet(c.host, 'Presets');
+  let renaming: string | null = null;
+  const msg = el('p', { className: 'muted' });
   const draw = (): void => {
-    const cur = c.view();
+    const cur = c.view(), mine = api.list();
     const presetList = el('div', { className: 'xv-list' }, PRESETS.map((p) => el('button', { className: `xv-item${cur.name === p.view.name ? ' on' : ''}`, onClick: () => { c.apply(p.view); s.close(); } }, [
       el('b', { text: p.view.name }), el('span', { className: 'muted', text: p.blurb }),
     ])));
-    const mine = saved();
-    const mineList = mine.length ? el('div', { className: 'xv-list' }, mine.map((v) => el('div', { className: 'xv-mine' }, [
-      el('button', { className: 'xv-item', onClick: () => { c.apply(v); s.close(); } }, [el('b', { text: v.name }), el('span', { className: 'muted', text: `${v.columns.length} columns, ${v.filters.length} filters` })]),
-      el('button', { className: 'x-ib', text: '🗑', onClick: () => { remove(v.name); draw(); } }),
-    ]))) : el('p', { className: 'muted', text: 'Views you save show up here.' });
-    const nameIn = input('text', PRESETS.some((p) => p.view.name === cur.name) ? '' : cur.name, 'Name this view');
-    nameIn.maxLength = c.table().cfg.nameMax;
-    const msg = el('p', { className: 'muted' });
+    const put = api.put;
+    const act = (err: string | null): void => { msg.textContent = err ?? ''; draw(); };
+    const row = (v: View, i: number): HTMLElement => {
+      if (renaming === v.name && put) {
+        const nameIn = input('text', v.name, 'New name');
+        nameIn.maxLength = c.table().cfg.nameMax;
+        const ok = (): void => {
+          const r = renameView(mine, v.name, nameIn.value, c.table().cfg);
+          if (!r.ok) { msg.textContent = r.error; return; }
+          renaming = null;
+          const err = put(r.list);
+          if (!err && c.view().name === v.name) c.apply({ ...c.view(), name: nameIn.value.trim() });
+          act(err);
+        };
+        nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+        setTimeout(() => nameIn.focus(), 0);
+        return el('div', { className: 'xv-mine' }, [nameIn, el('button', { className: 'x-btn', text: 'OK', onClick: ok }), el('button', { className: 'x-btn ghost', text: 'Cancel', onClick: () => { renaming = null; draw(); } })]);
+      }
+      const ib = (text: string, label: string, on: () => void, off = false): HTMLButtonElement => {
+        const b = el('button', { className: 'x-ib', text, onClick: on });
+        b.setAttribute('aria-label', `${label} ${v.name}`);
+        b.disabled = off;
+        return b;
+      };
+      return el('div', { className: 'xv-mine' }, [
+        el('button', { className: `xv-item${cur.name === v.name ? ' on' : ''}`, onClick: () => { c.apply(v); s.close(); } }, [el('b', { text: `★ ${v.name}` }), el('span', { className: 'muted', text: describeView(v) })]),
+        ...(put ? [
+          ib('↑', 'Move up', () => act(put(moveView(mine, v.name, -1))), i === 0),
+          ib('↓', 'Move down', () => act(put(moveView(mine, v.name, 1))), i === mine.length - 1),
+          ib('✎', 'Rename', () => { renaming = v.name; draw(); }),
+        ] : []),
+        ib('🗑', 'Delete', () => act(api.remove(v.name))),
+      ]);
+    };
+    const mineList = mine.length ? el('div', { className: 'xv-list' }, mine.map(row)) : el('p', { className: 'muted', text: 'Presets you save show up here and as ★ chips above the table.' });
     const text = el('textarea', { className: 'xv-json' });
     text.value = serializeView(cur);
     text.spellcheck = false;
     s.body.replaceChildren(
-      el('h3', { text: 'Save this view' }), el('div', { className: 'x-row' }, [nameIn, el('button', { className: 'x-btn', text: 'Save', onClick: () => {
-        const n = nameIn.value.trim();
-        if (!n) { msg.textContent = 'Give it a name first.'; return; }
-        const err = save({ ...c.view(), name: n });
-        if (err) { msg.textContent = err; return; }
-        c.apply({ ...c.view(), name: n });
-        draw();
-      } })]), msg,
+      el('div', { className: 'x-row' }, [el('button', { className: 'x-btn', text: '★ Save current as preset', onClick: () => { s.close(); savePresetSheet(c, api); } })]), msg,
       el('h3', { text: 'Yours' }), mineList,
-      el('h3', { text: 'Presets' }), presetList,
+      el('h3', { text: 'Built in' }), presetList,
       el('h3', { text: 'Share as text' }), text,
       el('div', { className: 'x-row' }, [
         el('button', { className: 'x-btn ghost', text: 'Copy', onClick: () => { void navigator.clipboard?.writeText(text.value).then(() => { msg.textContent = 'Copied.'; }, () => { text.select(); }); } }),

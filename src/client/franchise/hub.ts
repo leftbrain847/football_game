@@ -9,7 +9,7 @@ import {
   ageOf, careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, overall, POSITIONS, recordGame,
   slotForPosition, toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
-import { deleteSavedView, savedViewsOf, storeSavedView } from '../../franchise/explore';
+import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName } from '../../teams';
 import { openDepthChart } from '../depth/screen';
 import { chartsTool } from '../explore/charts/charts';
@@ -65,6 +65,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       load: () => savedViewsOf(state),
       save: (v) => { change(storeSavedView(state, v), true); return savedViewsOf(state); },
       remove: (name) => { change(deleteSavedView(state, name), true); return savedViewsOf(state); },
+      put: (list) => { change(setSavedViews(state, list), true); return savedViewsOf(state); },
     },
   });
   const player = (id: PlayerId, back: () => void, backLabel: string): void => {
