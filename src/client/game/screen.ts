@@ -692,7 +692,7 @@ export function runGame(
     if (wasPre && curr.phase !== 'presnap') onSnapped();
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
-    if (tut && curr.events.some((e) => e.type === 'move' && e.move === 'juke')) juked = true;
+    if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
     if (!prev.yac && curr.yac && tut) {
       const ch = lesson()?.carryHint;
       if (ch) hud.setHint(say(ch));
