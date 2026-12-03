@@ -23,12 +23,15 @@ export interface DepthScreenConfig {
   undoLimit: number;
   /** Units shown in the rating strip per side. */
   units: Record<Side, readonly UnitId[]>;
+  /** The strip's short labels, so five tiles fit a phone (the full name is the tile's tooltip). */
+  short: Record<UnitId | 'team' | 'offense' | 'defense', string>;
 }
 
 export const DEPTH_SCREEN: DepthScreenConfig = {
   pageSize: 12,
   undoLimit: 60,
   units: { offense: ['passing', 'rushing', 'protection'], defense: ['passRush', 'runDefense', 'coverage'], special: ['special'] },
+  short: { team: 'Team', offense: 'Off', defense: 'Def', passing: 'Pass', rushing: 'Run', protection: 'Block', passRush: 'Rush', runDefense: 'Run D', coverage: 'Cover', special: 'Special' },
 };
 
 const UNIT_LABEL = (u: UnitId): string => DEFAULT_CHART_CONFIG.units[u].label;
@@ -117,12 +120,16 @@ export function openDepthChart(o: DepthScreenOptions): void {
 
   function strip(): HTMLElement {
     const u = unitRatings(state, teamId), side = PACKAGES[pkg].side;
-    const cell = (label: string, v: number, d: number | undefined): HTMLElement => el('div', { className: 'dc-u' }, kids([el('span', { text: label }), el('b', { text: String(v) }), badge(d)]));
+    const cell = (label: string, full: string, v: number, d: number | undefined): HTMLElement => {
+      const c = el('div', { className: 'dc-u' }, kids([el('span', { text: label }), el('b', { text: String(v) }), badge(d)]));
+      c.title = full;
+      return c;
+    };
     const sideKey = side === 'defense' ? 'defense' : 'offense';
     return el('div', { className: 'dc-strip' }, [
-      cell('Team', u.team, last['team']),
-      ...(side === 'special' ? [] : [cell(side === 'defense' ? 'Defense' : 'Offense', u[sideKey], last[sideKey])]),
-      ...C.units[side].map((k) => cell(UNIT_LABEL(k), u[k], last[k])),
+      cell(C.short.team, 'Team', u.team, last['team']),
+      ...(side === 'special' ? [] : [cell(C.short[sideKey], side === 'defense' ? 'Defense' : 'Offense', u[sideKey], last[sideKey])]),
+      ...C.units[side].map((k) => cell(C.short[k], UNIT_LABEL(k), u[k], last[k])),
     ]);
   }
 

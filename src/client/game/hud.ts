@@ -4,14 +4,18 @@
  * (play picker, Hike, route chips, Skip, the final). Text goes in as text; no inline styles (classes only).
  */
 import type { PlayDef } from '../../../engine/src';
+import type { HelpSection } from '../../game';
 import type { SvgNode } from '../teams/svg';
-import { mount } from '../teams/svg';
+import { isHex } from '../../teams/spec';
+import { h, mount } from '../teams/svg';
 import { el } from '../ui';
 
 export interface Side {
   abbr: string;
   score: number;
   logo: SvgNode;
+  /** The team's primary colour (hex): the bar under its side of the score bug. */
+  color?: string;
   /** You (team 0) or the AI. */
   you: boolean;
   /** Has the ball. */
@@ -42,6 +46,9 @@ export class Hud {
   readonly bottom: HTMLElement;
   private readonly muteBtn: HTMLButtonElement;
   private onMute: () => void = () => {};
+  private onHelp: () => void = () => {};
+  private readonly helpBtn: HTMLButtonElement;
+  private help: HTMLElement | null = null;
   private bannerTimer = 0;
 
   constructor(onQuit: () => void) {
@@ -53,7 +60,10 @@ export class Hud {
     quit.setAttribute('aria-label', 'Leave the game');
     this.muteBtn = el('button', { className: 'hud-mute', text: '♪', onClick: () => this.onMute() });
     this.muteBtn.setAttribute('aria-label', 'Sound');
-    const top = el('div', { className: 'hud-top' }, [quit, el('div', { className: 'hud-bug' }, [this.bug, this.situation]), this.muteBtn]);
+    this.helpBtn = el('button', { className: 'hud-help-btn', text: '?', onClick: () => this.onHelp() });
+    this.helpBtn.setAttribute('aria-label', 'Controls');
+    // Left: leave, and under it the Controls sheet; right: sound. The score bug stays centred between them.
+    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-bug' }, [this.bug, this.situation]), this.muteBtn]);
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -70,7 +80,11 @@ export class Hud {
       ...sides.map((s) => {
         const logo = el('span', { className: 'bug-logo' });
         logo.appendChild(mount(s.logo));
-        return el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
+        // the team's colour as a bar along the bottom (an SVG fill: the CSP allows no inline colours)
+        const bar = mount(h('svg', { class: 'bug-color', viewBox: '0 0 10 1', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('rect', { width: 10, height: 1, fill: isHex(s.color) ? s.color : '#5a6573' })]));
+        const team = el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
+        team.appendChild(bar);
+        return team;
       }),
     );
   }
@@ -81,6 +95,45 @@ export class Hud {
     this.muteBtn.className = muted ? 'hud-mute muted' : 'hud-mute';
     this.muteBtn.setAttribute('aria-pressed', String(!muted));
     this.muteBtn.title = muted ? 'Sound off' : 'Sound on';
+  }
+
+  /** What the "?" button does (open the Controls sheet). */
+  onHelpPress(fn: () => void): void {
+    this.onHelp = fn;
+  }
+
+  get helpOpen(): boolean {
+    return this.help !== null;
+  }
+
+  /** The Controls sheet over the game (outside the touch pad, so taps on it never reach the field). */
+  showHelp(sections: HelpSection[], note: string, onClose: () => void): void {
+    this.hideHelp();
+    const close = el('button', { className: 'help-close', text: 'Done', onClick: onClose });
+    const body = el('div', { className: 'help-body' }, [
+      ...sections.map((s) =>
+        el('section', { className: 'help-section' }, [
+          el('h3', { text: s.title }),
+          el('dl', {}, s.rows.flatMap((r) => [el('dt', { text: r.action }), el('dd', { text: r.how })])),
+        ]),
+      ),
+      ...(note ? [el('p', { className: 'help-note', text: note })] : []),
+    ]);
+    const sheet = el('div', { className: 'help-sheet' }, [el('div', { className: 'help-head' }, [el('h2', { text: 'Controls' }), close]), body]);
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'Controls');
+    const scrim = el('div', { className: 'help-scrim' }, [sheet]);
+    scrim.addEventListener('pointerdown', (e) => {
+      if (e.target === scrim) onClose();
+    });
+    this.help = scrim;
+    this.phone.appendChild(scrim);
+    close.focus();
+  }
+
+  hideHelp(): void {
+    this.help?.remove();
+    this.help = null;
   }
 
   setSituation(text: string): void {

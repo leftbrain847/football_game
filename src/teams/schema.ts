@@ -176,12 +176,12 @@ export const TEAM_SCHEMA: Schema = {
     {
       id: 'team', label: 'Team',
       fields: [
-        text('id', 'Id', 'new_team', 48, ID),
+        text('id', 'Team ID', 'new_team', 48, { ...ID, help: 'Names the save. Lowercase letters, digits and underscores.' }),
         text('city', 'City', 'River City', 24, { help: 'Any place name, real or made up.' }),
-        text('nickname', 'Nickname', 'Lamplighters', 20, { help: 'Fictional: the game ships no real team names.' }),
+        text('nickname', 'Nickname', 'Lamplighters', 20, { help: 'Make one up: no real team names.' }),
         text('abbreviation', 'Abbreviation', 'RVC', 4, ABBR),
         int('founded', 'Founded', 1900, 2100, 1960),
-        int('seed', 'Seed', 0, 999999, 1, { help: 'Same seed, same random details.' }),
+        int('seed', 'Random seed', 0, 999999, 1, { help: 'Change it for new random details.' }),
         text('notes', 'Notes', '', 400),
       ],
     },

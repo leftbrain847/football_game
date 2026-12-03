@@ -258,6 +258,9 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary plays pass until it reads run (`run.secondaryReadMs`).
   const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && !config.run.front.includes(d.role as never);
+  const range = config.defense.pursuitRangeYds;
+  const carrier = state.yac && range !== null ? state.disks.find((o) => o.id === state.yac?.carrierId) : undefined;
+  if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };
   if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const b = config.defense.ballBreak;

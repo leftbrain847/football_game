@@ -8,6 +8,7 @@ import {
 } from '../../franchise';
 import { leagueOf } from '../../league/saved';
 import { facePortrait } from '../faces';
+import { appBar, page, teamBandEl } from '../kit';
 import { el } from '../ui';
 
 /** Page settings. */
@@ -45,7 +46,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   const p = state.players[id]!, role = roleOf(state, id), c = playerCareer(state, id), totals = careerTotals(c);
   const team = role ? state.league.teams.find((t) => t.id === role.teamId) : undefined;
   const games = careerOf(state).games;
-  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec' }, [el('h3', { text: title }), ...kids]);
+  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
 
   const bio = [
     `${POSITION_SPECS[p.position].label}${role && role.pos !== p.position ? `, playing ${role.pos}` : ''}`,
@@ -65,12 +66,17 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
 
-  const follow = el('button', { className: `cr-follow${o.following ? ' on' : ''}`, text: o.following ? 'Following ✓' : 'Follow', onClick: o.onFollow });
-  return el('main', { className: 'menu cr' }, [
-    el('div', { className: 'row' }, [el('button', { text: `‹ ${o.backLabel}`, className: 'ghost', onClick: o.back }), follow]),
+  const follow = el('button', { className: `cr-follow${o.following ? ' on' : ' ghost'}`, text: o.following ? '★ Following' : '☆ Follow', onClick: o.onFollow });
+  follow.setAttribute('aria-pressed', String(o.following));
+  return page(appBar({ kicker: 'Player', title: fullName(p), back: { label: o.backLabel, onClick: o.back }, actions: [follow] }), [
     el('div', { className: 'cr-head' }, [
+      ...(team ? [teamBandEl(team, `cr-${id}`)] : []),
       facePortrait(id, 'card'),
-      el('div', { className: 'cr-id' }, [el('h1', { text: fullName(p) }), ...bio.map((t) => el('p', { className: 'muted', text: t }))]),
+      el('div', { className: 'cr-id' }, [
+        el('span', { className: 'ui-kicker', text: bio[0]! }),
+        el('h1', { text: fullName(p) }),
+        ...bio.slice(1).map((t) => el('p', { text: t })),
+      ]),
     ]),
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
@@ -82,7 +88,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
-      : el('p', { className: 'muted', text: 'Nothing yet. His story is written by what happens to him.' })),
+      : el('p', { className: 'muted', text: 'No story yet. It builds as he plays.' })),
     ...(log.length ? [section('Games', el('ul', { className: 'cr-games' }, log))] : []),
-  ]);
+  ], 'cr');
 }
