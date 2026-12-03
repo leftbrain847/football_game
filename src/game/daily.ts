@@ -34,7 +34,7 @@ export const DEFAULT_DAILY: DailyConfig = {
   salt: 0x6d2b79f5,
   kinds: [
     { id: 'twoMinute', title: 'Two-minute drill', blurb: '{yds} yards to go and {snaps} snaps to get there.', yardsToGoal: [70, 80], snaps: [10, 12] },
-    { id: 'redZone', title: 'Red zone', blurb: 'Punch it in from {yds} out. You have {snaps} snaps.', yardsToGoal: [12, 22], snaps: [4, 5] },
+    { id: 'inside20', title: 'Inside the 20', blurb: 'Punch it in from {yds} out. You have {snaps} snaps.', yardsToGoal: [12, 22], snaps: [4, 5] },
     { id: 'comeback', title: 'Comeback', blurb: 'Win it from midfield: {yds} yards, {snaps} snaps.', yardsToGoal: [45, 55], snaps: [7, 8] },
     { id: 'backedUp', title: 'Backed up', blurb: 'Pinned at your own {own}. Go {yds} yards in {snaps} snaps.', yardsToGoal: [90, 95], snaps: [14, 15] },
   ],
