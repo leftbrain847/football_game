@@ -6,7 +6,8 @@ North star: see CLAUDE.md "Find your Cartavious". The game exists so a player ca
 
 1. **Offseason scouting and the draft, with fog of war until draft day.** You see a limited view of every prospect and spend scouting points on the players you choose. Three ways to play it: hands-on (assign scouts and points yourself), position groups (pick the groups you care about and the rest is simmed), or simmed completely.
    - Built, parked on branches: `claude/eager-wozniak-8nmbg9-scout-gen` (prospects, hidden truth, scouts with biases, estimates as ranges) and `claude/eager-wozniak-8nmbg9-scout-season` (the scouting year, budget, media board, stock moves). Design: `docs/scouting-design.md` on those branches.
-   - To build: the draft engine (order, AI boards, pick trades with the value model in `src/franchise/trade/`), the draft room UI, the three modes above, and the yearly scouting report card.
+   - Built: start modes (preseason, before the draft, full draft), the draft engine (order, AI boards from the trade and fit models, needs, sims) and the draft room (`src/franchise/draft/`, `src/client/franchise/draft.ts`).
+   - To build: fog of war on the class (the scouting branches), trading picks during the draft, the three scouting modes above, and the yearly scouting report card.
 2. **Rare outlier bodies.** Most players ordinary; rare freaks (size with speed, tiny with balance) so a find feels like a discovery. In progress: branch `claude/eager-wozniak-8nmbg9-outliers`.
 3. **Season sim.** Weeks advance without playing every game; careers (`src/franchise/career/`) take any box score. The schedule exists on `claude/eager-wozniak-8nmbg9-season-schedule`.
 4. **Curiosity lab.** A practice field: any player at any position against any defense, run a play N times in the headless engine and see the distribution (yards after contact, broken tackles, fumbles). Plus what-if seasons (sim the rest of the year with and without a change).

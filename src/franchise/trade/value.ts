@@ -130,21 +130,43 @@ function roleAt(ctx: TradeContext, teamId: TeamId, playerId: PlayerId, pos: Posi
 
 const ROLE_WORDS: Record<Role, string> = { starter: 'a starter', backup: 'a backup', depth: 'buried on the depth chart' };
 
+/** A team's price for a player's talent at a position, before his role on their roster and any need. */
+export interface TalentValue {
+  perception: Perception;
+  /** starterValue × positionWeight × scheme × 2^((effective − average starter) / doublingPoints). */
+  base: number;
+  scheme: string;
+  schemeMult: number;
+  /** Perceived effective overall minus the average starter's. */
+  delta: number;
+  age: number;
+  yearsLeft: number;
+  /** Share of the team's horizon he still has good years for (0..1). */
+  longevity: number;
+}
+
+/** The role-free part of a player's value to a team: its read of his talent, scheme and years left. */
+export function talentValue(ctx: TradeContext, teamId: TeamId, player: Player, pos: Position, learned = false): TalentValue {
+  const { cfg, models, state } = ctx, pc = cfg.player, mw = cfg.modes.weights[ctx.modes[teamId] ?? 'middle'];
+  const perception = perceive(ctx, teamId, player.id, pos, learned);
+  const scheme = models.fit.schemeOf(state, teamId, cfg), schemeMult = cfg.schemes[scheme]?.positionMultiplier[pos] ?? 1;
+  const delta = perception.effective - averageStarterOverall(pos);
+  const base = pc.starterValue * pc.positionWeight[pos] * schemeMult * exp((delta * LN2) / pc.doublingPoints);
+  const age = ageOf(player, state.clock.year), { declineAge } = careerAges(player);
+  const yearsLeft = Math.max(0, declineAge + pc.declineTailYears - age);
+  const longevity = clamp((yearsLeft + 1) / mw.horizonYears, 0, 1);
+  return { perception, base, scheme, schemeMult, delta, age, yearsLeft, longevity };
+}
+
 /** What a player is worth to a team at one position. */
 function valueAt(ctx: TradeContext, teamId: TeamId, player: Player, pos: Position, view: RosterView, learned = false): PlayerValuation {
   const { cfg, models, state } = ctx, pc = cfg.player, mode = ctx.modes[teamId] ?? 'middle', mw = cfg.modes.weights[mode];
-  const perc = perceive(ctx, teamId, player.id, pos, learned);
-  const scheme = models.fit.schemeOf(state, teamId, cfg), schemeMult = cfg.schemes[scheme]?.positionMultiplier[pos] ?? 1;
-  const delta = perc.effective - averageStarterOverall(pos);
-  const base = pc.starterValue * pc.positionWeight[pos] * schemeMult * exp((delta * LN2) / pc.doublingPoints);
+  const { perception: perc, base, scheme, schemeMult, delta, age, yearsLeft, longevity } = talentValue(ctx, teamId, player, pos, learned);
   const { role, lift, others } = roleAt(ctx, teamId, player.id, pos, view, learned);
   const roleMult = role === 'starter' ? mw.starterPremium
     : role === 'backup' ? pc.backupFactor + (mw.starterPremium - pc.backupFactor) * lift
     : pc.depthFactor + (pc.backupFactor - pc.depthFactor) * lift;
   const need = role !== 'depth' && others < pc.starters[pos] + pc.backups[pos];
-  const age = ageOf(player, state.clock.year), { declineAge } = careerAges(player);
-  const yearsLeft = Math.max(0, declineAge + pc.declineTailYears - age);
-  const longevity = clamp((yearsLeft + 1) / mw.horizonYears, 0, 1);
   const contract = models.contract.factor(state, teamId, player);
   const value = Math.max(0, base * roleMult * (need ? pc.needBonus : 1) * longevity * contract.factor);
 

@@ -2,9 +2,10 @@
  * Franchise screens: the save slots, a new franchise (pick your team, saved at once), the team hub (./hub.ts),
  * and export / import as copy-paste text. Logic lives in src/franchise; storage in ./store.ts.
  */
-import { deriveSeed, generateFranchise, readSave, writeSave, type FranchiseState } from '../../franchise';
+import { deriveSeed, draftOf, readSave, startFranchise, writeSave, type FranchiseState, type StartMode } from '../../franchise';
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
 import { el, render } from '../ui';
+import { openDraftRoom } from './draft';
 import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import './franchise.css';
@@ -37,7 +38,7 @@ export async function showFranchises(onExit: () => void): Promise<void> {
     el('h1', { text: 'Franchise' }),
     el('p', { className: 'fr-note', text: where }),
     el('div', { className: 'row' }, [
-      el('button', { text: 'New franchise', onClick: () => showNew(onExit) }),
+      el('button', { text: 'New franchise', onClick: () => showStart(onExit) }),
       el('button', { text: 'Import', className: 'ghost', onClick: () => showImport(onExit) }),
     ]),
     list.length ? el('div', { className: 'fr-slots' }, slots) : el('p', { className: 'muted', text: 'No saved franchises yet.' }),
@@ -45,11 +46,27 @@ export async function showFranchises(onExit: () => void): Promise<void> {
   );
 }
 
+/** The three ways to start a franchise (src/franchise/draft/start.ts). */
+const STARTS: readonly { mode: StartMode; title: string; blurb: string }[] = [
+  { mode: 'post_draft', title: 'Preseason', blurb: 'Full rosters, straight into the preseason. The draft has already happened.' },
+  { mode: 'pre_draft', title: 'Before the draft', blurb: 'Full rosters and a new rookie class. Seven rounds, weakest team first.' },
+  { mode: 'full_draft', title: 'Full draft', blurb: 'Nobody has a team yet. Every player is in one pool and every team drafts a whole roster, snake order.' },
+];
+
+/** How the new franchise starts. */
+function showStart(onExit: () => void): void {
+  page(() => void showFranchises(onExit), 'Back',
+    el('h1', { text: 'New franchise' }),
+    el('p', { className: 'muted', text: 'How do you want to start?' }),
+    el('div', { className: 'fr-starts' }, STARTS.map((s) => el('button', { className: 'fr-tile ghost', onClick: () => showNew(onExit, s.mode) }, [el('b', { text: s.title }), el('span', { text: s.blurb })]))),
+  );
+}
+
 /** Pick the team you'll run in a new, freshly generated league. */
-function showNew(onExit: () => void): void {
+function showNew(onExit: () => void, mode: StartMode): void {
   const seed = randomSeed(), league = generateLeague(deriveSeed(seed, 'league'));
   const pickTeam = (t: TeamSpec) => () => {
-    const state = generateFranchise(seed, { leagueSpec: league, userTeamId: t.id });
+    const state = startFranchise(seed, mode, { leagueSpec: league, userTeamId: t.id });
     // Saved at once, so depth chart edits, views and trades have a slot to land in.
     void (async () => {
       const b = await saves(), free = freeSlot(await listSlots(b));
@@ -58,7 +75,7 @@ function showNew(onExit: () => void): void {
       showHome(state, slot, onExit, [note]);
     })();
   };
-  page(() => void showFranchises(onExit), 'Back',
+  page(() => showStart(onExit), 'Back',
     el('h1', { text: 'New franchise' }),
     el('p', { className: 'muted', text: `${league.name}, ${league.season}. Pick the team you'll run.` }),
     el('div', { className: 'team-list pick-list' }, league.teams.map((t) => el('button', { className: 'team-btn', onClick: pickTeam(t) }, [
@@ -67,9 +84,15 @@ function showNew(onExit: () => void): void {
   );
 }
 
-/** Your team's hub (./hub.ts). */
+/** Your team's hub (./hub.ts), or the draft room while a draft is on (it opens the hub when the draft ends). */
 function showHome(state: FranchiseState, slot: string | null, onExit: () => void, notes: string[]): void {
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;
+  if (draftOf(state)) {
+    let at = slot;
+    const save = async (s: FranchiseState): Promise<void> => { at = await saveFranchise(await saves(), at, s, teamName(team), nowIso()); };
+    openDraftRoom(state, { save, onLeave: () => void showFranchises(onExit), onDone: (s) => showHome(s, at, onExit, ['Draft complete.']) });
+    return;
+  }
   showHub(state, slot, { onBack: () => void showFranchises(onExit), onExport: (s, back) => showExport(writeText(s, team), back), notes });
 }
 
