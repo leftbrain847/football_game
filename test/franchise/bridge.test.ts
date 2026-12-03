@@ -91,6 +91,7 @@ describe('personnel per play', () => {
     const [o, d] = [play.disks.find((x) => x.role === 'WR')!.id, play.disks.find((x) => x.role === 'LB')!.id];
     expect(creditLine({ outcome: 'catch', targetId: o, winnerId: o, tacklerId: d }, who)).toBe(`Caught by ${shortName(who[o]!)}, stopped by ${shortName(who[d]!)}`);
     expect(creditLine({ outcome: 'interception', targetId: o, winnerId: d, tacklerId: null }, who)).toBe(`Picked by ${shortName(who[d]!)}`);
+    expect(creditLine({ kind: 'run', outcome: 'touchdown', targetId: o, winnerId: o, tacklerId: d }, who)).toBe(`Carried by ${shortName(who[o]!)}, stopped by ${shortName(who[d]!)}`);
     expect(creditLine({ outcome: 'incomplete', targetId: null, winnerId: null, tacklerId: null }, who)).toBe('');
   });
 });

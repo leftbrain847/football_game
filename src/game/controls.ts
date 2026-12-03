@@ -8,6 +8,8 @@
  * - **Catch dots:** per receiver, where a ball thrown now would meet him; they glow when that spot is open.
  * - **Carry:** the dial at the bottom centre steers the ball carrier like an analog stick, after the catch and (new
  *   here) after the handoff on runs. Taps lateral: one to the nearest teammate not ahead of you, two the next.
+ * - **Scramble (new here):** while the QB holds the ball on a pass the dial shows; grab it (or press an arrow key) and
+ *   he tucks it and runs, steered by the dial from then on.
  * - **Pre-snap:** tap a receiver to change his route.
  * - **Keyboard (PC):** A S D F G are the receivers left to right (Shift + letter picks one pre-snap, 1-9 its route),
  *   tap a letter for a touch ball, hold for a bullet; X throws it away; arrows steer; a letter while carrying
@@ -245,6 +247,8 @@ export type KeyAction =
   | { kind: 'hike' }
   | { kind: 'aim'; receiverId: string }
   | { kind: 'throwAway' }
+  /** An arrow key while the QB holds the ball on a pass: he tucks it and runs. */
+  | { kind: 'scramble' }
   | { kind: 'lateral'; receiverId: string }
   | { kind: 'steer' }
   | { kind: 'next' }
@@ -253,7 +257,7 @@ export type KeyAction =
 
 /** Map a key press (lower-case key, Shift, a digit 1-9 by position or null) to an action for this moment. */
 export function keyAction(key: string, shift: boolean, digit: number | null, moment: Moment, keys: ReceiverKeys, c: ControlsConfig, carrierId: string | null = null): KeyAction {
-  if (c.steer[key]) return moment === 'carry' ? { kind: 'steer' } : null;
+  if (c.steer[key]) return moment === 'carry' ? { kind: 'steer' } : moment === 'throw' ? { kind: 'scramble' } : null;
   const receiver = keys[key];
   if (moment === 'presnap') {
     if (receiver && (shift || !c.pickNeedsShift)) return { kind: 'pick', receiverId: receiver };

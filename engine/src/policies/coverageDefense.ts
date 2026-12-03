@@ -62,12 +62,18 @@ export function coverageDefenders(state: PlayState, config: ResolvedConfig): Sto
 
 /** The eligible receivers in an observation (the passer and the line are never covered). */
 function eligibleOf(state: PlayState, seen: Observation): Observation {
+  // Observations are kept unchanged from tick to tick and roles never change in a play: filter each one once.
+  const hit = eligibleMemo.get(seen);
+  if (hit) return hit;
   const roles = new Map(state.disks.map((d) => [d.id, d.role]));
-  return { ...seen, offense: seen.offense.filter((o) => {
+  const out = { ...seen, offense: seen.offense.filter((o) => {
     const role = roles.get(o.id);
     return role !== undefined && isReceiverRole(role);
   }) };
+  eligibleMemo.set(seen, out);
+  return out;
 }
+const eligibleMemo = new WeakMap<Observation, Observation>();
 
 /**
  * Man matches (outside receivers first, each to the free eligible defender

@@ -3,6 +3,7 @@ import { COVERAGE_TYPES } from '../config/defense';
 import { nextFloat, seedRng } from '../math/rng';
 import { ballX, losYFromYardsToGoal, spotBetweenHashes } from './field';
 import type { Ratings } from '../config/ratings';
+import type { Body } from '../config/body';
 import { generateFormation } from './formation';
 import { snapshot } from './observe';
 import type { PlayState, Situation, Stone } from './state';
@@ -13,6 +14,8 @@ export interface PlaySetup extends Situation {
   spotX?: number;
   /** Ratings per player id (`o0`, `d3`…); players not listed are neutral. */
   ratings?: Record<string, Partial<Ratings>>;
+  /** Bodies per player id (height, weight); missing = the role's neutral body. */
+  bodies?: Record<string, Body>;
   /** Route trees per player id (players not listed can run every route). */
   routeTrees?: Record<string, string[]>;
 }
@@ -24,6 +27,7 @@ function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>, setup: Pla
     side: spot.side,
     role: spot.role,
     ratings: setup.ratings?.[spot.id] ?? {},
+    ...(setup.bodies?.[spot.id] ? { body: setup.bodies[spot.id] } : {}),
     routeTree: setup.routeTrees?.[spot.id] ?? null,
     pos: { ...spot.pos },
     vel: { x: 0, y: 0 },

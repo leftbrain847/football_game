@@ -1,0 +1,115 @@
+/**
+ * The league's memory: one compact summary per season (champion, records, playoff results, league averages, leaders,
+ * what starters at each position look like) and a hall of notable retired players. Facts only, from the games played:
+ * nothing here is generated or scripted. Kept small on purpose: 200 seasons must fit in a save.
+ */
+import { addLines, type StatKey, type StatLine } from '../franchise/career/stats';
+import { fullName, overall } from '../franchise/player';
+import { POSITIONS, type Position } from '../franchise/positions';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import type { Tape } from './match';
+import type { LeagueSeason } from './season';
+import type { DeepPartial, GameConfig } from '../../engine/src';
+
+/** League per-team-game averages. */
+export interface LeagueAverages { points: number; plays: number; runShare: number; ypc: number; compPct: number; ypa: number; sacks: number; ints: number; brokenTackles: number }
+
+/** What a starter at a position looks like this season (league average over every team's starters). */
+export interface Archetype { n: number; heightIn: number; weightLb: number; overall: number; age: number; speed: number; strength: number }
+
+export interface Leader { id: PlayerId; name: string; pos: Position; team: TeamId; value: number }
+
+export interface SeasonSummary {
+  year: number;
+  champion: TeamId | null;
+  runnerUp: TeamId | null;
+  /** Per team: wins, losses, ties, points for, points against, run share of calls (%). */
+  records: Record<TeamId, [number, number, number, number, number, number]>;
+  playoffs: { r: number; h: TeamId; a: TeamId; s: [number, number]; ot: boolean }[];
+  averages: LeagueAverages;
+  leaders: Partial<Record<StatKey, Leader[]>>;
+  archetypes: Partial<Record<Position, Archetype>>;
+  /** What worked this season: by play, defensive call and ball carrier's body. */
+  tape: Tape;
+  /** The rulebook in force (overrides on the engine's defaults; {} = the standard game). */
+  rules: DeepPartial<GameConfig>;
+  /** Offseason after this season: retirements, rookies drafted, trades, free-agent signings. */
+  moves: { retired: number; drafted: number; trades: number };
+}
+
+/** A player's league career so far: games, seasons, totals, teams in order. */
+export interface CareerTotals { gp: number; seasons: number; first: number; last: number; line: StatLine; teams: TeamId[] }
+
+export interface HallEntry { id: PlayerId; name: string; pos: Position; first: number; last: number; gp: number; line: StatLine; teams: TeamId[] }
+
+const r1 = (v: number): number => Math.round(v * 10) / 10;
+
+export const LEADER_KEYS: readonly StatKey[] = ['py', 'pt', 'ry', 'rt', 'cy', 'rc', 'ct', 'tk', 'sk', 'ik', 'bt'];
+
+export function averagesOf(s: LeagueSeason): LeagueAverages {
+  const tg = Math.max(1, s.games.length * 2), t: StatLine = Object.values(s.players).reduce<StatLine>((a, p) => addLines(a, p.line), {});
+  const run = Object.values(s.records).reduce((a, r) => a + r.run, 0), pass = Object.values(s.records).reduce((a, r) => a + r.pass, 0);
+  const g = (k: StatKey): number => t[k] ?? 0;
+  return {
+    points: r1(s.games.reduce((a, x) => a + x.score[0] + x.score[1], 0) / tg),
+    plays: r1(s.games.reduce((a, x) => a + x.plays, 0) / tg),
+    runShare: r1((100 * run) / Math.max(1, run + pass)),
+    ypc: r1(g('ry') / Math.max(1, g('ra'))), compPct: r1((100 * g('pc')) / Math.max(1, g('pa'))), ypa: r1(g('py') / Math.max(1, g('pa'))),
+    sacks: r1(g('sk') / tg), ints: r1(g('pi') / tg), brokenTackles: r1(g('bt') / tg),
+  };
+}
+
+/** Starters (the first name in every depth-chart slot), by position. */
+export function archetypesOf(state: FranchiseState): Partial<Record<Position, Archetype>> {
+  const year = state.clock.year, by = new Map<Position, Player[]>(), seen = new Set<PlayerId>();
+  for (const d of Object.values(state.depthCharts)) for (const ids of Object.values(d.slots)) {
+    const id = ids[0];
+    if (!id || seen.has(id) || !state.players[id]) continue;
+    seen.add(id);
+    const p = state.players[id]!;
+    by.set(p.position, [...(by.get(p.position) ?? []), p]);
+  }
+  const out: Partial<Record<Position, Archetype>> = {};
+  for (const pos of POSITIONS) {
+    const ps = by.get(pos);
+    if (!ps?.length) continue;
+    const avg = (f: (p: Player) => number): number => r1(ps.reduce((a, p) => a + f(p), 0) / ps.length);
+    out[pos] = { n: ps.length, heightIn: avg((p) => p.heightIn), weightLb: avg((p) => p.weightLb), overall: avg(overall), age: avg((p) => year - p.birthYear), speed: avg((p) => p.ratings.speed), strength: avg((p) => p.ratings.strength) };
+  }
+  return out;
+}
+
+export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, rules: DeepPartial<GameConfig> = {}): Omit<SeasonSummary, 'moves'> {
+  const records: SeasonSummary['records'] = {};
+  for (const [id, r] of Object.entries(s.records)) records[id] = [r.w, r.l, r.t, r.pf, r.pa, Math.round((100 * r.run) / Math.max(1, r.run + r.pass))];
+  const final = s.playoffs[s.playoffs.length - 1];
+  const runnerUp = final ? (final.winner === final.home ? final.away : final.home) : null;
+  const leaders: SeasonSummary['leaders'] = {};
+  for (const k of LEADER_KEYS) {
+    leaders[k] = Object.entries(s.players).filter(([, p]) => (p.line[k] ?? 0) > 0)
+      .sort((a, b) => (b[1].line[k] ?? 0) - (a[1].line[k] ?? 0) || (a[0] < b[0] ? -1 : 1)).slice(0, cfg.history.leadersPerStat)
+      .map(([id, p]) => { const pl = state.players[id]; return { id, name: pl ? fullName(pl) : id, pos: pl?.position ?? 'QB', team: p.team, value: p.line[k] ?? 0 }; });
+  }
+  return {
+    year: s.year, champion: s.champion, runnerUp, records,
+    playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
+    averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: s.tape, rules,
+  };
+}
+
+/** Add a season's lines to the running careers. */
+export function addCareers(careers: Record<PlayerId, CareerTotals>, s: LeagueSeason): Record<PlayerId, CareerTotals> {
+  const out = { ...careers };
+  for (const [id, p] of Object.entries(s.players)) {
+    const c = out[id] ?? { gp: 0, seasons: 0, first: s.year, last: s.year, line: {}, teams: [] };
+    out[id] = { gp: c.gp + p.gp, seasons: c.seasons + 1, first: c.first, last: s.year, line: addLines(c.line, p.line), teams: c.teams[c.teams.length - 1] === p.team ? c.teams : [...c.teams, p.team] };
+  }
+  return out;
+}
+
+/** Is a finished career worth keeping? */
+export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
+  if (c.gp >= cfg.history.notableGames) return true;
+  return Object.entries(cfg.history.notableTotals).some(([k, v]) => (c.line[k as StatKey] ?? 0) >= (v ?? Infinity));
+}

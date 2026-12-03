@@ -1,4 +1,5 @@
 import type { ResolvedConfig } from '../config/game';
+import { distance } from '../math/vec';
 import { afterCatchPolicy, defensePolicy } from '../policies/registry';
 import { advanceDisk } from './advanceDisk';
 import type { PlayState, Stone } from './state';
@@ -21,13 +22,22 @@ export function moveDisks(state: PlayState, config: ResolvedConfig): PlayState {
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1);
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config);
     const mine = d.id === humanId ? human : null;
-    const cmd = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : (mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : (mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
+    const cmd = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
     const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1);
     return advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn);
   });
   return { ...state, disks, defense: memory };
+}
+
+/** A run's carrier in traffic: within `run.traffic.radiusYds` of a block, he runs at `speedFactor` (bodies in the way). */
+export function trafficFactor(state: PlayState, d: Stone, config: ResolvedConfig): number {
+  if (state.yac?.kind !== 'run' || d.id !== state.yac.carrierId || !state.line) return 1;
+  const T = config.run.traffic;
+  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? T.speedFactor : 1;
 }
