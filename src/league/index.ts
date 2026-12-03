@@ -11,3 +11,4 @@ export * from './saved';
 export * from './runner';
 export * from './almanac';
 export * from './rulebook';
+export * from './remote';

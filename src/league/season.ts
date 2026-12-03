@@ -10,7 +10,8 @@ import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledG
 import { deriveSeed } from '../franchise/seeds';
 import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import type { DeepPartial, GameConfig } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
 import type { EpModel } from './adapt/epa';
@@ -24,6 +25,33 @@ export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId): r
   if (!c) return undefined;
   return [{ staff: c.staffs[home]!, opponentMix: c.mix[away] ?? {} }, { staff: c.staffs[away]!, opponentMix: c.mix[home] ?? {} }];
 }
+
+/**
+ * One game to play, as plain data (a worker can be sent it): who, the seed, any extra engine overrides (a playoff
+ * game's overtime), and the season's injuries as it kicks off (who is out is fixed for the game).
+ */
+export interface GameJob { home: TeamId; away: TeamId; seed: number; engine?: DeepPartial<GameConfig>; injuries: SeasonInjury[] }
+
+/** What every game of a season shares: the franchise as the season began, the game settings, the staffs. */
+export interface GameContext { franchise: FranchiseState; game: GameSimConfig; coaching?: Coaching }
+
+/**
+ * The franchise as a game reads it: players, rosters, depth charts and the stored charts (`extra.depth`); careers,
+ * the explorer and the rest of `extra` stay behind (smaller to send to a worker). Same games as the whole franchise.
+ */
+export function gameFranchise(state: FranchiseState): FranchiseState {
+  const depth = state.extra?.['depth'];
+  return { ...state, extra: depth === undefined ? {} : { depth } };
+}
+
+/** Play one job. The only way a league game is played, on the main thread or in a worker. */
+export function playJob(ctx: GameContext, job: GameJob): GameResult {
+  const { home, away } = job;
+  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away) });
+}
+
+/** The jobs of a regular-season week. */
+export const weekJobs = (state: FranchiseState, s: LeagueSeason): GameJob[] => nextWeekGames(s).map((g) => ({ home: g.home, away: g.away, seed: gameSeed(state, s.year, g.id), injuries: s.injuries }));
 
 /** A played game, as the season keeps it. */
 export interface GameLine { id: string; week: number; home: TeamId; away: TeamId; score: [number, number]; ot: boolean; plays: number }
@@ -136,9 +164,8 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
 
 /** Play the next week of the regular season. */
 export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
-  const now = weekState(state, s);
-  const results = nextWeekGames(s).map((g) => playGame(now, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game, ...optStaffs(coaching, g.home, g.away) }));
-  return applyWeek(state, s, results);
+  const ctx: GameContext = { franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) };
+  return applyWeek(state, s, weekJobs(state, s).map((j) => playJob(ctx, j)));
 }
 
 const pct = (r: TeamRecord): number => { const n = r.w + r.l + r.t; return n ? (r.w + r.t / 2) / n : 0; };
@@ -178,10 +205,9 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
 const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st && c ? { staffs: st, ep: c.ep } : {}; };
 
-function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig, coaching?: Coaching): { game: PlayoffGame; result: GameResult } {
-  const ot = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
-  const r = playGame(weekState(state, s), home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot, ...optStaffs(coaching, home, away) });
-  return { game: { round, home, away, score: r.score, ot: r.overtime, winner: r.winner ?? home }, result: r };
+function playoffJob(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig): GameJob {
+  const engine = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
+  return { home, away, seed: deriveSeed(state.seed, 'playoff', s.year, round, home, away), engine, injuries: s.injuries };
 }
 
 /** The whole postseason: conference brackets (reseeded each round), then the conference champions (by record). */
@@ -192,19 +218,34 @@ export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: League
 
 /** The postseason one game at a time: yields the games played so far after each one, returns the season. */
 export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): Generator<number, LeagueSeason, void> {
+  const ctx: GameContext = { franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) }, jobs = playoffJobs(state, s, cfg);
+  let played = 0;
+  for (let r = jobs.next(); ;) {
+    if (r.done) return r.value;
+    const result = playJob(ctx, r.value);
+    yield ++played;
+    r = jobs.next(result);
+  }
+}
+
+/**
+ * The postseason as jobs: yields the next game to play and takes its result back (whoever played it), returns the
+ * season. Each game waits for the one before it (the bracket and who is hurt depend on it).
+ */
+export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<GameJob, LeagueSeason, GameResult> {
   const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [], rounds = s.rounds;
   let round = 1, cur = s;
-  function* runBracket(field: TeamId[], byes: number): Generator<number, TeamId, void> {
+  function* runBracket(field: TeamId[], byes: number): Generator<GameJob, TeamId, GameResult> {
     let alive = field;
     for (let first = true; alive.length > 1; first = false, round++) {
       const p = pairings(alive, first ? byes : 0), won: TeamId[] = [];
       for (const [h, a] of p.games) {
-        const { game: g, result } = playoffGame(state, cur, round, h, a, cfg, coaching);
+        const result = yield playoffJob(state, cur, round, h, a, cfg);
+        const g: PlayoffGame = { round, home: h, away: a, score: result.score, ot: result.overtime, winner: result.winner ?? h };
         games.push(g); won.push(g.winner);
         // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
         const week = s.schedule.weeks + round;
         cur = { ...cur, injuries: [...tickInjuries(cur.injuries, new Set([h, a]), false), ...fromGame(result.injuries, s.year, week, rounds - round)] };
-        yield games.length;
       }
       // Reseed: survivors keep their original order.
       alive = field.filter((id) => p.sit.includes(id) || won.includes(id));

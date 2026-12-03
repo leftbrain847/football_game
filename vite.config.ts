@@ -32,6 +32,8 @@ export default defineConfig({
   // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
   // imports them with ?inline so the Play build needs no file request.
   assetsInclude: ['**/*.bin'],
+  // League sim workers (src/client/league/sim.worker.ts) as ES modules, each its own file from the app's origin.
+  worker: { format: 'es' },
   base: play ? './' : `/${config.id}/`,
   build: {
     outDir: play ? 'dist/play' : 'dist/friends',
