@@ -13,16 +13,23 @@ import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
+import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
 import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
 
 /** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points model. */
 export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel }
 
-/** The two staffs of one game (home, away), each preparing for the other's mix. */
-export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId): readonly [GameStaff, GameStaff] | undefined {
+/**
+ * The two staffs of one game (home, away), each preparing for the other's mix. `film` is the season's games so far: staffs
+ * study it week by week, so what an opponent has shown in games (and only that) shapes how he's defended.
+ */
+export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape = emptyTape()): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
-  return [{ staff: c.staffs[home]!, opponentMix: c.mix[away] ?? {} }, { staff: c.staffs[away]!, opponentMix: c.mix[home] ?? {} }];
+  return [
+    { staff: withSeasonFilm(c.staffs[home]!, film), opponentMix: mixInSeason(c.mix[away], film, away) },
+    { staff: withSeasonFilm(c.staffs[away]!, film), opponentMix: mixInSeason(c.mix[home], film, home) },
+  ];
 }
 
 /** A played game, as the season keeps it. */
@@ -137,7 +144,7 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
 /** Play the next week of the regular season. */
 export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
   const now = weekState(state, s);
-  const results = nextWeekGames(s).map((g) => playGame(now, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game, ...optStaffs(coaching, g.home, g.away) }));
+  const results = nextWeekGames(s).map((g) => playGame(now, g.home, g.away, gameSeed(state, s.year, g.id), { config: cfg.game, ...optStaffs(coaching, g.home, g.away, s.tape) }));
   return applyWeek(state, s, results);
 }
 
@@ -176,11 +183,11 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 }
 
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
-const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st && c ? { staffs: st, ep: c.ep } : {}; };
+const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape) => { const st = staffsOf(c, home, away, film); return st && c ? { staffs: st, ep: c.ep } : {}; };
 
 function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig, coaching?: Coaching): { game: PlayoffGame; result: GameResult } {
   const ot = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
-  const r = playGame(weekState(state, s), home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot, ...optStaffs(coaching, home, away) });
+  const r = playGame(weekState(state, s), home, away, deriveSeed(state.seed, 'playoff', s.year, round, home, away), { config: cfg.game, engine: ot, ...optStaffs(coaching, home, away, s.tape) });
   return { game: { round, home, away, score: r.score, ot: r.overtime, winner: r.winner ?? home }, result: r };
 }
 
