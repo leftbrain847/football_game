@@ -42,6 +42,8 @@ export class Hud {
   readonly bottom: HTMLElement;
   private readonly muteBtn: HTMLButtonElement;
   private onMute: () => void = () => {};
+  private onSettings: () => void = () => {};
+  private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
 
   constructor(onQuit: () => void) {
@@ -53,7 +55,11 @@ export class Hud {
     quit.setAttribute('aria-label', 'Leave the game');
     this.muteBtn = el('button', { className: 'hud-mute', text: '♪', onClick: () => this.onMute() });
     this.muteBtn.setAttribute('aria-label', 'Sound');
-    const top = el('div', { className: 'hud-top' }, [quit, el('div', { className: 'hud-bug' }, [this.bug, this.situation]), this.muteBtn]);
+    // U+FE0E keeps the gear a text glyph (not an emoji) so it takes the HUD's colour.
+    const gear = el('button', { className: 'hud-gear', text: '\u2699\uFE0E', onClick: () => this.onSettings() });
+    gear.setAttribute('aria-label', 'Difficulty');
+    // Right: sound, and under it difficulty. The score bug stays centred between the two sides.
+    const top = el('div', { className: 'hud-top' }, [quit, el('div', { className: 'hud-bug' }, [this.bug, this.situation]), el('div', { className: 'hud-side' }, [this.muteBtn, gear])]);
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -81,6 +87,36 @@ export class Hud {
     this.muteBtn.className = muted ? 'hud-mute muted' : 'hud-mute';
     this.muteBtn.setAttribute('aria-pressed', String(!muted));
     this.muteBtn.title = muted ? 'Sound off' : 'Sound on';
+  }
+
+  /** What the gear button does (open the difficulty sheet). */
+  onSettingsPress(fn: () => void): void {
+    this.onSettings = fn;
+  }
+
+  get sheetOpen(): boolean {
+    return this.sheet !== null;
+  }
+
+  /** A sheet over the game (outside the touch pad, so taps on it never reach the field): a title, Done, the body. */
+  showSheet(title: string, body: Node[], onClose: () => void): void {
+    this.hideSheet();
+    const done = el('button', { className: 'sheet-done', text: 'Done', onClick: onClose });
+    const panel = el('div', { className: 'sheet' }, [el('div', { className: 'sheet-head' }, [el('h2', { text: title }), done]), el('div', { className: 'sheet-body' }, body)]);
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', title);
+    const scrim = el('div', { className: 'sheet-scrim' }, [panel]);
+    scrim.addEventListener('pointerdown', (e) => {
+      if (e.target === scrim) onClose();
+    });
+    this.sheet = scrim;
+    this.phone.appendChild(scrim);
+    done.focus();
+  }
+
+  hideSheet(): void {
+    this.sheet?.remove();
+    this.sheet = null;
   }
 
   setSituation(text: string): void {

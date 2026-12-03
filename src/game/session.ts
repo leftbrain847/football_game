@@ -72,14 +72,16 @@ export type Lineups = readonly [TeamLineup, TeamLineup] | null;
 
 /**
  * The next snap: its setup, and its config with the defense's call (and, on your snaps, you as the passer). On their
- * snaps `yourCall` is your defensive call (none = the AI coordinator calls it, as on a simmed drive).
+ * snaps `yourCall` is your defensive call (none = the AI coordinator calls it, as on a simmed drive). `extra`: layers
+ * the caller adds last; the game screen passes its difficulty layer here (src/game/difficulty.ts), and nothing else
+ * does, so simmed drives and AI-vs-AI games never carry one.
  */
-export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null): NextPlay {
+export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null, extra: readonly DeepPartial<LayeredConfig>[] = []): NextPlay {
   const seed = playSeed(g);
   const setup = playSetupOf(g.series, seed);
   const offense = g.series.drive.offense;
   const call = offense === 1 && yourCall ? yourCall : callDefense(setup, base, seed);
-  const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : [])];
+  const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : []), ...extra];
   const config = resolveConfig(base, ...layers);
   if (!lineups) return { offense, setup, config, onField: {} };
   // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).

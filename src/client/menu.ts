@@ -11,6 +11,7 @@ import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
+import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { startTutorial } from './tutorial';
 import { DEFAULT_TUTORIAL } from '../game';
 import { el, render } from './ui';
@@ -72,6 +73,7 @@ export function showMenu(): void {
       el('button', { text: 'Franchise', className: 'ghost', onClick: () => void showFranchises(showMenu) }),
       el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
       el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
+      el('button', { text: DIFFICULTY_COPY.settings, className: 'ghost', onClick: () => showSettings(showMenu) }),
     ]),
     el('section', { className: 'title-teams' }, [
       el('h2', { text: `My teams (${mine.length})` }),

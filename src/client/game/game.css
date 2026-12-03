@@ -129,3 +129,17 @@
   text-shadow: none;
 }
 .hud-hint.lesson.show { opacity: 1; }
+
+/* Difficulty: the gear under the sound button, and its sheet over the game (src/client/difficulty.ts). */
+.hud-side { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.game .hud-gear { flex: 0 0 auto; position: relative; width: 40px; height: 40px; min-height: 40px; padding: 0; background: var(--g-glass); color: var(--g-ink); font-size: 19px; line-height: 1; border: 1px solid var(--g-line); }
+.sheet-scrim { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; background: rgba(3, 5, 8, 0.55); }
+.sheet { box-sizing: border-box; width: 100%; max-height: 88%; overflow-y: auto; padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+  background: rgba(12, 17, 24, 0.98); border-top: 1px solid var(--g-line); border-radius: 18px 18px 0 0; user-select: text; -webkit-user-select: text; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheet-head h2 { margin: 0; font-size: 20px; }
+.game .sheet-done { padding: 0 18px; background: var(--g-gold); color: #10151c; font-weight: 700; border: 0; }
+.sheet-foot { margin: 16px 0 0; font-size: 13px; color: var(--g-dim); }
+/* A 44 px tap target round the 40 px glyph. */
+.game .hud-gear::before { content: ''; position: absolute; inset: -2px; }
+.tutorial .hud-gear { display: none; }
