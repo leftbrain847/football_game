@@ -29,7 +29,9 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
       onFinish: () => markTutorialDone(storage(), config),
       onDone: (then) => {
         markTutorialDone(storage(), config);
-        (then === 'play' ? onPlay : onMenu)();
+        // Finished or skipped, the tutorial hands over to the main menu (franchise, quick play, teams).
+        void then;
+        onMenu();
       },
     },
   });

@@ -44,10 +44,10 @@ describe('tutorial lessons', () => {
     expect(s.disks.filter((d) => d.side === 'offense' && d.role !== 'QB')).toHaveLength(2);
   });
 
-  it('lesson 3 passes on a juke or on reaching the yards, not on a short catch alone', () => {
+  it('lesson 3 passes on a move that beats him or on reaching the end zone, not on a short catch alone', () => {
     const L = T.lessons[2]!;
     const run = playLesson(2, 'o1', [{ type: 'move', move: 'juke', dir: 1 }]);
-    expect(run.state.result?.outcome).toBe('catch');
+    expect(['catch', 'touchdown']).toContain(run.state.result?.outcome);
     expect(run.juked).toBe(true);
     expect(lessonPassed(L, run.state, true)).toBe(true);
     const fake = (yards: number, outcome = 'catch') => ({ result: { ...run.state.result!, outcome, yards }, events: [] });

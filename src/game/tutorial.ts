@@ -36,7 +36,9 @@ export interface LessonConfig {
   onlyDot: string | null;
   /** Passing yards from the line that also pass a carry lesson (with a juke); null = a catch is enough. */
   passYds: number | null;
-  /** A juke on the carry passes the lesson. */
+  /** Overrides on the shared setup for this lesson (e.g. a longer field for the carry). */
+  setup?: Partial<PlaySetup>;
+  /** A move that beats the defender on the carry (juke, spin, stiff-arm, …) passes the lesson. */
   jukePasses: boolean;
 }
 
@@ -94,14 +96,18 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     },
     {
       id: 'run',
-      title: 'Run with it',
-      hint: { touch: 'Throw it short, then run with it', keys: 'Throw it short (press A), then run with it' },
-      retry: 'Again: catch it, then drag to steer and flick sideways to juke',
-      carryHint: { touch: 'Drag to steer. Flick sideways to juke.', keys: 'Arrows to steer. Q or E to juke.' },
+      title: 'Beat your man',
+      hint: { touch: 'Throw it short, then take it 80 yards', keys: 'Throw it short (press A), then take it 80 yards' },
+      retry: 'Again: when he gets close, flick your thumb left or right to juke him',
+      carryHint: {
+        touch: 'One man to beat. When he gets close, flick your thumb left or right anywhere on the screen to juke him. A quick circle spins. Drag to steer.',
+        keys: 'One man to beat. When he gets close, press Q or E to juke him, R to spin. Arrows steer.',
+      },
       playId: 'smash',
-      layer: { formation: { offenseCount: 2, defenseCount: 1 }, yac: { maxMs: 2500 } },
+      setup: { yardsToGoal: 80 },
+      layer: { formation: { offenseCount: 2, defenseCount: 1, defenseBands: [{ depthYds: 15, weight: 1 }] }, yac: { maxMs: 20000 } },
       onlyDot: 'o1',
-      passYds: 10,
+      passYds: 80,
       jukePasses: true,
     },
   ],
@@ -123,7 +129,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
 export function lessonPlay(t: TutorialConfig, i: number): { config: ResolvedConfig; setup: PlaySetup; lesson: LessonConfig } {
   const lesson = t.lessons[i];
   if (!lesson) throw new Error(`no lesson ${i}`);
-  return { config: resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer), YOU_PLAY), setup: t.setup, lesson };
+  return { config: resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer), YOU_PLAY), setup: { ...t.setup, ...lesson.setup }, lesson };
 }
 
 /** Did this finished play pass the lesson? A catch passes throw and read; the carry needs a juke or `passYds`. */
