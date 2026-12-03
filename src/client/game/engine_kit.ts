@@ -4,14 +4,11 @@
  * and events). Loaded on demand; the game shows the stand-ins until it's ready and if it fails.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
-import { createMotion, loadMotionLibrary } from '3d_engine/motion.js';
+import { readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
+import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
 import { bodySpec, POSITION_BODY } from '3d_engine/kits/football/bodies.js';
-import motionsGltf from '3d_engine/kits/football/assets/players/motions.gltf?raw';
-import motionsBin from '3d_engine/kits/football/assets/players/motions.bin?inline';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionPickConfig, type PickState } from '../../game';
@@ -38,12 +35,9 @@ interface EngineTeam {
 
 /** Load the bodies and the motion library, and build the kit. */
 export async function loadEngineKit(): Promise<PlayerKit> {
-  const assets = await loadFigureAssets({ body: 'players/body.gltf', read, skins: SKINS, normal: NORMAL });
-  const json = JSON.parse(motionsGltf) as { buffers: { uri?: string }[] };
-  for (const b of json.buffers) b.uri = motionsBin;
-  const gltf = await new GLTFLoader().parseAsync(JSON.stringify(json), '');
+  const assets = await readFigureAssets({ body: 'players/body.gltf', read, skins: SKINS, normal: NORMAL });
   const table = footballMotionTable(JSON.parse(motionsMeta));
-  const lib = await loadMotionLibrary(gltf, table);
+  const lib = await readMotionLibrary('players/motions.gltf', table, { read });
   const moveMs: Partial<Record<MoveKind, number>> = {};
   for (const [k, m] of Object.entries(DEFAULT_MOVES.moves)) moveMs[k as MoveKind] = m.durationMs;
   const cfg: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: Object.fromEntries(Object.entries(table.clips).map(([k, c]) => [k, c.duration])), moveMs };

@@ -130,11 +130,15 @@ declare module '3d_engine/portrait.js' {
 
 declare module '3d_engine/figures.js' {
   export function loadFigureAssets(o: { body: string; read?: (url: string) => Promise<ArrayBuffer>; skins?: Record<string, string>; normal?: string; textures?: boolean }): Promise<unknown>;
+  /** The same assets from bytes the caller supplies (no request code): skins and normal as data: URLs, bytes or paths read through `read`. */
+  export function readFigureAssets(o: { body: string; read: (path: string) => Promise<ArrayBuffer>; skins?: Record<string, string>; normal?: string; textures?: boolean }): Promise<unknown>;
   export function teamCache(): unknown;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
 declare module '3d_engine/motion.js' {
   export function loadMotionLibrary(gltf: unknown, table: unknown, o?: Record<string, unknown>): Promise<any>;
+  /** The motion library from a glTF file the caller reads (no request code). */
+  export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
   export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number }): any;
 }
 declare module '3d_engine/kits/football/motions.js' {

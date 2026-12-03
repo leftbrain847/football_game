@@ -1,6 +1,7 @@
 // Figures: rigged people dressed by a kit's outfit, shaped by character specs, in detail levels, for crowds.
 //
 //   const assets = await loadFigureAssets({ body: 'kits/football/assets/players/body.gltf', skins: { light: url, ... } });
+//   const assets = await readFigureAssets({ body: 'players/body.gltf', read, skins: { light: bytes } });   // no request code
 //   const team = teamCache();                                       // shared per team: atlas, outfit material, pieces
 //   const fig = makeFigure(assets, { spec, skin: 'dark', outfit, team, names, device: 'phone' });
 //   scene.add(fig.root);  fig.update(camera.position);              // each frame (or when the camera moves): detail level
@@ -11,8 +12,9 @@
 // pieces (a helmet). Geometry is shared by every figure with the same body spec and outfit shape; materials by every
 // figure on a team (a figure's own prints ride a cheap clone).
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { parseGltf, dataUriBytes } from './gltf.js';
+import { readUrl, textureUrl } from './asset_urls.js';
 import { applyCharacter, bakeGeometry, morphWeights } from './characters.js';
 import { prepareFaceAssets, bakeFace, faceParts } from './face_render.js';
 import {
@@ -41,24 +43,37 @@ export const FIGURES = {
   restCurl: { LeftHandFinger1: [[0, 0, 1], 28], RightHandFinger1: [[0, 0, 1], -28], LThumb: [[0, 0, 1], 10], RThumb: [[0, 0, 1], -10] },
 };
 
-/** A URL as an ArrayBuffer through three's FileLoader (tests and games that bundle their files pass `read`). */
-const loadBuf = (url) => new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url);
+/**
+ * Load the body asset, its morph set and skin textures by URL. o: { body: url of the .gltf, morphs (default: beside
+ * it), skins: { tone: url }, normal: url, read: async (url) => ArrayBuffer (for node), textures: false to skip images }.
+ * Files are read through three's FileLoader and images through its TextureLoader unless `read` is given (images still
+ * load by URL). A game that must bundle no request code calls readFigureAssets instead (this function references
+ * src/asset_urls.js; that one does not).
+ */
+export function loadFigureAssets(o) {
+  return readFigureAssets({ ...o, read: o.read || readUrl, texture: o.texture || textureUrl });
+}
 
 /**
- * Load the body asset, its morph set and skin textures. o: { body: url of the .gltf, morphs (default: beside it),
- * skins: { tone: url }, normal: url, read: async (url) => ArrayBuffer (for node), textures: false to skip images }.
+ * The same assets from bytes the caller supplies, with no request code anywhere on the path. o: {
+ *   body: path of the .gltf (its directory is where the buffer and morph set are read from),
+ *   read: async (path) => ArrayBuffer (the .gltf, its .bin, the morph set, and skins given as paths),
+ *   gltf: an already-parsed glTF ({ scene }) instead of reading `body`; parse: async (bytes, { read, base }) => { scene }
+ *     (default: src/gltf.js parseGltf; pass three's GLTFLoader.parseAsync if you prefer it),
+ *   morphs: { json, bin } paths (default: <body>.morphs.json / .bin beside it) or { set } (a readMorphSet result),
+ *   skins: { tone: image }, normal: image, where an image is a THREE.Texture, an ImageBitmap / image / canvas, bytes
+ *     (ArrayBuffer, typed array, Blob), a data: URL, or a path read through `read`,
+ *   texture: async (url) => THREE.Texture for images given as paths (loadFigureAssets sets TextureLoader's),
+ *   decode: async (bytes, mime) => ImageBitmap (default createImageBitmap), textures: false to skip images }.
  */
-export async function loadFigureAssets(o) {
-  const read = o.read || loadBuf;
-  const base = o.body.replace(/[^/]*$/, ''), stem = o.body.replace(/^.*\//, '').replace(/\.gltf$/, '');
-  const [gltfBuf, mj, mb] = await Promise.all([read(o.body), read(o.morphs?.json || `${base}${stem}.morphs.json`), read(o.morphs?.bin || `${base}${stem}.morphs.bin`)]);
-  const loader = new GLTFLoader();
-  let gltf;
-  if (o.read) { // the buffer through `read` too (node, bundled files): hand the loader one GLB
-    const json = JSON.parse(new TextDecoder().decode(gltfBuf)); const bin = await read(base + json.buffers[0].uri);
-    delete json.buffers[0].uri; gltf = await loader.parseAsync(glb(json, bin), base);
-  } else gltf = await loader.parseAsync(gltfBuf, base);
-  const set = readMorphSet(JSON.parse(new TextDecoder().decode(mj)), mb);
+export async function readFigureAssets(o) {
+  const read = o.read || (() => { throw new Error('readFigureAssets needs read (or gltf and morphs.set)'); });
+  const body = o.body || '', base = body.replace(/[^/]*$/, ''), stem = body.replace(/^.*\//, '').replace(/\.gltf$/, '');
+  const [gltf, set] = await Promise.all([
+    o.gltf || read(body).then((bytes) => (o.parse || parseGltf)(bytes, { read, base })),
+    o.morphs?.set || Promise.all([read(o.morphs?.json || `${base}${stem}.morphs.json`), read(o.morphs?.bin || `${base}${stem}.morphs.bin`)])
+      .then(([mj, mb]) => readMorphSet(JSON.parse(new TextDecoder().decode(mj)), mb)),
+  ]);
   const meshes = {}; let skeleton = null;
   gltf.scene.traverse((m) => { if (m.isSkinnedMesh) { meshes[m.name] = m; skeleton ||= m.skeleton; } });
   const unitOf = (n) => set.meshes[n] || set.meshes.body || { unit: [1, 1, 1], offset: [0, 0, 0] };
@@ -66,14 +81,36 @@ export async function loadFigureAssets(o) {
     dequantizeSkinned(m, unitOf(n).unit, unitOf(n).offset);
     if (set.meshes[n]) attachMorphs(m.geometry, set, n);
   }
+  const image = (src) => textureFrom(src, { read, texture: o.texture, decode: o.decode });
   const skins = {};
   if (o.textures !== false && o.skins) {
-    const tl = new THREE.TextureLoader();
-    for (const [tone, url] of Object.entries(o.skins)) { const t = await tl.loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; skins[tone] = t; }
+    for (const [tone, src] of Object.entries(o.skins)) { const t = await image(src); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; skins[tone] = t; }
   }
   let normal = null;
-  if (o.textures !== false && o.normal) { normal = await new THREE.TextureLoader().loadAsync(o.normal); normal.flipY = false; }
+  if (o.textures !== false && o.normal) { normal = await image(o.normal); normal.flipY = false; }
   return prepareFaceAssets({ gltf, meshes, skeleton, morphs: set, skins, normal, joints: restJoints(Object.values(meshes)[0]), cache: new Map(), materials: new Map() });
+}
+
+const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', avif: 'image/avif' };
+
+/**
+ * A texture from whatever the caller has: a THREE.Texture (as is), an ImageBitmap / image / canvas, bytes (ArrayBuffer,
+ * typed array, Blob), a data: URL, or a path (o.texture(path) when given, else read through o.read). o: { read,
+ * texture, decode: async (bytes, mime) => ImageBitmap }. Bytes decode with createImageBitmap (no request).
+ */
+export async function textureFrom(src, o = {}) {
+  if (src?.isTexture) return src;
+  let mime = '';
+  if (typeof src === 'string') {
+    if (src.startsWith('data:')) { mime = /^data:([^;,]*)/.exec(src)[1]; src = dataUriBytes(src); }
+    else if (o.texture) return o.texture(src);
+    else { mime = MIME[src.replace(/[?#].*$/, '').replace(/^.*\./, '').toLowerCase()] || ''; if (!o.read) throw new Error(`no read for image ${src}`); src = await o.read(src); }
+  }
+  if (src instanceof ArrayBuffer || ArrayBuffer.isView(src) || (typeof Blob !== 'undefined' && src instanceof Blob)) {
+    const decode = o.decode || ((bytes, type) => createImageBitmap(bytes instanceof Blob ? bytes : new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    src = await decode(src, mime);
+  }
+  const t = new THREE.Texture(src); t.needsUpdate = true; return t;
 }
 
 /** A GLB (binary glTF) from a glTF's JSON and its one buffer. */
@@ -198,8 +235,21 @@ float skNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
 
 function shared(assets, key, make) { let m = assets.materials.get(key); if (!m) { m = make(); assets.materials.set(key, m); } return m; }
 
-/** The toolkit an outfit's hooks get: THREE, the atlas drawing helpers and the shell paint. */
-export const FIGURE_TOOLKIT = { THREE, blockGlyph, paintedShellMaterial };
+/**
+ * The three.js classes an outfit's hooks get as `T.THREE`: a named list, not the whole namespace, so a bundler keeps only
+ * what is used (the namespace object would pin all of three, its request code included). A kit that needs another
+ * class adds it here; tests/gltf.test.mjs checks every `THREE.X` the kits use is listed.
+ */
+export const KIT_THREE = {
+  BufferAttribute: THREE.BufferAttribute, BufferGeometry: THREE.BufferGeometry, Float32BufferAttribute: THREE.Float32BufferAttribute,
+  CatmullRomCurve3: THREE.CatmullRomCurve3, TubeGeometry: THREE.TubeGeometry, CylinderGeometry: THREE.CylinderGeometry, SphereGeometry: THREE.SphereGeometry,
+  MeshStandardMaterial: THREE.MeshStandardMaterial, MeshPhysicalMaterial: THREE.MeshPhysicalMaterial, Mesh: THREE.Mesh, Group: THREE.Group,
+  Vector2: THREE.Vector2, Vector3: THREE.Vector3, Quaternion: THREE.Quaternion, Matrix4: THREE.Matrix4, Color: THREE.Color, MathUtils: THREE.MathUtils,
+  FrontSide: THREE.FrontSide, BackSide: THREE.BackSide, DoubleSide: THREE.DoubleSide,
+};
+
+/** The toolkit an outfit's hooks get: three's classes (KIT_THREE), the atlas drawing helpers and the shell paint. */
+export const FIGURE_TOOLKIT = { THREE: KIT_THREE, blockGlyph, paintedShellMaterial };
 
 /**
  * A dressed, shaped figure. o: { spec (character spec), skin (tone key), outfit (a kit recipe), team (teamCache()),

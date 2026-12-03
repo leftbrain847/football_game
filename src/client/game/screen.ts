@@ -198,7 +198,7 @@ export function runGame(
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
   // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
-  if (!opts.kit && C.realPlayers && import.meta.env.VITE_TARGET !== 'play')
+  if (!opts.kit && C.realPlayers)
     void import('./engine_kit')
       .then((m) => m.loadEngineKit())
       .then((kit) => { if (!stopped) field.useKit(kit); })
