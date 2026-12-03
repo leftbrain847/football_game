@@ -10,3 +10,4 @@ export * from './injury';
 export * from './saved';
 export * from './runner';
 export * from './almanac';
+export * from './rulebook';

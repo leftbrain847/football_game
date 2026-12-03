@@ -1,0 +1,170 @@
+/**
+ * The commissioner's rulebook: the league rules a player can change, each with plain words, its choices and the
+ * engine setting it writes (`LeagueWorld.rules`, overrides on the engine's game from the next season on). Only
+ * settings that change a simmed league game are here. A rule back at its standard value is taken out of the
+ * rulebook, so a league that changed nothing has `{}`. The log of changes comes from the history: every season keeps
+ * the rules it was played under. Pure.
+ */
+import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig } from '../../engine/src';
+import type { SeasonSummary } from './history';
+
+export type RuleValue = number | string;
+export interface RuleChoice { value: RuleValue; label: string }
+
+export interface RuleSpec {
+  id: string;
+  group: string;
+  label: string;
+  /** What it does, in a sentence or two, for someone who has never read the engine. */
+  help: string;
+  /**
+   * `set`: the choice is written to every path as it is. `scale`: the choice multiplies each path's standard value
+   * (one dial for several settings that belong together).
+   */
+  kind: 'set' | 'scale';
+  paths: string[][];
+  choices: RuleChoice[];
+}
+
+const SCALE: RuleChoice[] = [
+  { value: 0, label: 'Off' },
+  { value: 0.5, label: 'Half' },
+  { value: 1, label: 'Standard' },
+  { value: 2, label: 'Double' },
+  { value: 3, label: 'Triple' },
+];
+
+export const RULEBOOK: readonly RuleSpec[] = [
+  {
+    id: 'downs', group: 'Downs', label: 'Downs', kind: 'set', paths: [['sport', 'series', 'downsPerSeries']],
+    help: 'Plays an offense gets to gain a first down. With fewer, teams punt sooner and throw more on early downs.',
+    choices: [{ value: 3, label: '3' }, { value: 4, label: '4' }, { value: 5, label: '5' }],
+  },
+  {
+    id: 'firstDown', group: 'Downs', label: 'Yards for a first down', kind: 'set', paths: [['sport', 'series', 'yardsForFirstDown']],
+    help: 'How far an offense must go within its downs to earn a new set.',
+    choices: [5, 8, 10, 12, 15].map((v) => ({ value: v, label: `${v} yds` })),
+  },
+  {
+    id: 'kickoffs', group: 'Kicking', label: 'Kickoffs', kind: 'set', paths: [['specialTeams', 'kickoff', 'mode']],
+    help: 'Touchback: every kickoff ends in a touchback. Returned: the return sets the field position, and now and then goes all the way.',
+    choices: [{ value: 'touchback', label: 'Touchback' }, { value: 'return', label: 'Returned' }],
+  },
+  {
+    id: 'touchback', group: 'Kicking', label: 'Touchback spot', kind: 'set', paths: [['specialTeams', 'kickoff', 'touchbackYardsToGoal']],
+    help: 'Where a drive starts after a touchback.',
+    choices: [{ value: 80, label: 'Own 20' }, { value: 75, label: 'Own 25' }, { value: 70, label: 'Own 30' }, { value: 65, label: 'Own 35' }],
+  },
+  {
+    id: 'fieldGoal', group: 'Kicking', label: 'Field goal', kind: 'set', paths: [['specialTeams', 'fieldGoal', 'points']],
+    help: 'Points for a field goal. Worth more, coaches kick more and go for it on fourth down less.',
+    choices: [2, 3, 4].map((v) => ({ value: v, label: `${v} pts` })),
+  },
+  {
+    id: 'extraPoint', group: 'Kicking', label: 'Extra point kick', kind: 'set', paths: [['specialTeams', 'extraPoint', 'distanceYds']],
+    help: 'How long the kick after a touchdown is. Longer, more of them miss.',
+    choices: [20, 33, 45].map((v) => ({ value: v, label: `${v} yds` })),
+  },
+  {
+    id: 'truck', group: 'Contact', label: 'Truck power', kind: 'scale', paths: [['body', 'tackle', 'carrierMass'], ['body', 'tackle', 'carrierMomentum']],
+    help: "How much a ball carrier's weight, and his speed into the hit, carry him through a tackle. Higher: big backs who run downhill break more tackles.",
+    choices: SCALE,
+  },
+  {
+    id: 'fallForward', group: 'Contact', label: 'Falling forward', kind: 'scale', paths: [['body', 'fallPerUnitYds']],
+    help: 'Extra yards a heavier ball carrier gets as he goes down.',
+    choices: SCALE,
+  },
+  {
+    id: 'tacklerSize', group: 'Contact', label: 'Tackler size', kind: 'scale', paths: [['body', 'tackle', 'tacklerMass']],
+    help: "How much a tackler's weight helps him bring a ball carrier down.",
+    choices: SCALE,
+  },
+];
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const get = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown>((x, k) => (isObj(x) ? x[k] : undefined), o);
+
+/** The standard game's value at a path. */
+const standardAt = (path: readonly string[]): unknown => get(DEFAULT_GAME_CONFIG, path);
+
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
+/** The rule's standard choice. */
+export const standardOf = (r: RuleSpec): RuleValue => (r.kind === 'scale' ? 1 : (standardAt(r.paths[0]!) as RuleValue));
+
+/** The rule's value in a rulebook (its standard when the rulebook doesn't set it). */
+export function ruleValue(rules: DeepPartial<GameConfig>, r: RuleSpec): RuleValue {
+  const v = get(rules, r.paths[0]!);
+  if (r.kind === 'set') return (v ?? standardAt(r.paths[0]!)) as RuleValue;
+  const std = standardAt(r.paths[0]!) as number;
+  return typeof v === 'number' && std ? r2(v / std) : 1;
+}
+
+/** A value in words: its choice's label (a scale off the list reads "1.3×"). */
+export function ruleWords(r: RuleSpec, v: RuleValue): string {
+  return r.choices.find((c) => c.value === v)?.label ?? (typeof v === 'number' && r.kind === 'scale' ? `${v}×` : String(v));
+}
+
+function setPath(o: Obj, path: readonly string[], v: unknown): Obj {
+  const [k, ...rest] = path;
+  if (k === undefined) return o;
+  const out = { ...o };
+  if (!rest.length) { if (v === undefined) delete out[k]; else out[k] = v; } else {
+    const child = setPath(isObj(out[k]) ? (out[k] as Obj) : {}, rest, v);
+    if (Object.keys(child).length) out[k] = child; else delete out[k];
+  }
+  return out;
+}
+
+/** The rulebook with one rule set (taken out when it's back at standard). */
+export function withRule(rules: DeepPartial<GameConfig>, r: RuleSpec, v: RuleValue): DeepPartial<GameConfig> {
+  let out = rules as Obj;
+  for (const p of r.paths) {
+    const std = standardAt(p);
+    const val = r.kind === 'scale' ? (v === 1 ? undefined : Math.round((std as number) * (v as number) * 1e6) / 1e6) : v === std ? undefined : v;
+    out = setPath(out, p, val);
+  }
+  return out as DeepPartial<GameConfig>;
+}
+
+/** Several rules at once (id → value). Unknown ids are ignored. */
+export function withRules(rules: DeepPartial<GameConfig>, edits: Readonly<Record<string, RuleValue>>): DeepPartial<GameConfig> {
+  return RULEBOOK.reduce((acc, r) => (r.id in edits ? withRule(acc, r, edits[r.id]!) : acc), rules);
+}
+
+export interface RuleChange { rule: RuleSpec; from: RuleValue; to: RuleValue; text: string }
+
+/** What differs between two rulebooks, rule by rule, in words: "Downs: 4 → 3". */
+export function ruleChanges(before: DeepPartial<GameConfig>, after: DeepPartial<GameConfig>): RuleChange[] {
+  return RULEBOOK.flatMap((r) => {
+    const from = ruleValue(before, r), to = ruleValue(after, r);
+    return from === to ? [] : [{ rule: r, from, to, text: `${r.label}: ${ruleWords(r, from)} → ${ruleWords(r, to)}` }];
+  });
+}
+
+export interface RulesLogEntry { year: number; changes: RuleChange[] }
+
+/**
+ * Every rule change, newest first: each season's rules against the season before (the first against the standard
+ * game). `next` (the rulebook waiting for next season) adds an entry for `nextYear` when it differs.
+ */
+export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules'>[], next?: { year: number; rules: DeepPartial<GameConfig> }): RulesLogEntry[] {
+  const out: RulesLogEntry[] = [];
+  let prev: DeepPartial<GameConfig> = {};
+  for (const h of history) {
+    const changes = ruleChanges(prev, h.rules);
+    if (changes.length) out.push({ year: h.year, changes });
+    prev = h.rules;
+  }
+  if (next) {
+    const changes = ruleChanges(prev, next.rules);
+    if (changes.length) out.push({ year: next.year, changes });
+  }
+  return out.reverse();
+}
+
+/** Rule groups in order, each with its rules. */
+export const ruleGroups = (): { group: string; rules: RuleSpec[] }[] =>
+  [...new Set(RULEBOOK.map((r) => r.group))].map((group) => ({ group, rules: RULEBOOK.filter((r) => r.group === group) }));

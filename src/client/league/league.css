@@ -50,4 +50,13 @@
 .lg-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .lg-dot { fill: var(--accent); }
 .lg-bar { fill: var(--accent); opacity: 0.85; }
+/* The commissioner (rules.ts): choices per rule, the review bar stays in reach at the bottom while you scroll. */
+.lg-rule { gap: 4px; }
+.lg-rule > .muted { font-size: 14px; }
+.lg-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.lg-choice { min-width: 44px; min-height: 40px; padding: 0 12px; border-radius: 999px; background: transparent; color: var(--fg); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); font-size: 14px; }
+.lg-choice.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.lg-rule-status { font-size: 12px; color: var(--muted); }
+.lg-rule-status.pending { color: var(--fg); font-weight: 600; }
+.lg-review { position: sticky; bottom: 0; padding: 10px 0 max(10px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
 .lg-sec > p { font-size: 15px; margin: 4px 0; }

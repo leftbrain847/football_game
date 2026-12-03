@@ -1,7 +1,7 @@
 /**
  * The League section, off the franchise hub: the seasons (each with its standings, bracket, leaders, injuries and
- * notes), the playbook lore, how the staffs differ, and the hall of fame, plus Sim a season / 5 / 10. Everything on
- * screen comes from src/league/almanac.ts; this file only lays it out. Text goes in as text; charts are SVG trees
+ * notes), the playbook lore, how the staffs differ, the hall of fame and the commissioner's rules, plus Sim a season / 5 / 10. Everything on
+ * screen comes from src/league/almanac.ts (the Rules tab: rules.ts over src/league/rulebook.ts); this file only lays it out. Text goes in as text; charts are SVG trees
  * (draw.ts) with classes for colour (league.css).
  */
 import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, styleRows, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow } from '../../league';
@@ -11,6 +11,7 @@ import { statWords } from '../franchise/career';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { barChart, lineChart } from './draw';
+import { rulesTab } from './rules';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
 import './league.css';
 
@@ -26,12 +27,13 @@ export interface LeagueScreenOptions {
   openPlayer: (id: PlayerId, back: () => void) => void;
 }
 
-type Tab = 'seasons' | 'plays' | 'styles' | 'hall';
+type Tab = 'seasons' | 'plays' | 'styles' | 'hall' | 'rules';
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'seasons', label: 'Seasons' },
   { id: 'plays', label: 'Plays' },
   { id: 'styles', label: 'Styles' },
   { id: 'hall', label: 'Hall' },
+  { id: 'rules', label: 'Rules' },
 ];
 
 export const LEAGUE_UI = {
@@ -113,7 +115,10 @@ export function openLeague(o: LeagueScreenOptions): void {
     const s = o.state(), src = source(), l = leagueOf(s);
     const tabs = el('div', { className: 'lg-tabs', }, TABS.map((x) => el('button', { className: `lg-tab${x.id === tab ? ' on' : ''}`, text: x.label, onClick: () => { tab = x.id; home(); } })));
     tabs.setAttribute('role', 'tablist');
-    const body = !src ? empty('No seasons yet. Sim a season and the league starts keeping its history: champions, records, the plays that win, the players who last.')
+    const body = tab === 'rules' ? rulesTab({
+      state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: home,
+      review: (kids, back) => page(back, 'Rules', ...kids),
+    }) : !src ? empty('No seasons yet. Sim a season and the league starts keeping its history: champions, records, the plays that win, the players who last.')
       : tab === 'seasons' ? seasons(src) : tab === 'plays' ? plays(src) : tab === 'styles' ? styles(src) : hall(src);
     page(leave, o.backLabel,
       el('h1', { text: 'League' }),
