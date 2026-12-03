@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import { clamp, distance, length, type Vec } from '../math/vec';
+import * as det from '../math/det';
 import { ballBreakFor, depthScale, isDeep, reactionDelayOf } from '../sim/defenseRoles';
 import { boxSafetyOf, rushersOf } from '../sim/trenches';
 import { pursuitPoint } from '../sim/pursuit';
@@ -164,10 +165,10 @@ export function matchUnderneath(state: PlayState, seen: Observation, assignments
   for (const u of under) {
     for (const r of seen.offense) {
       // Matched where he's going (`leadS` ahead on his line), so a crosser goes to the defender in front of him.
-      const at = { x: r.pos.x + r.vel.x * m.leadS, y: r.pos.y + r.vel.y * m.leadS };
-      const dy = at.y - u.landmark.y;
-      if (dy > u.carry || at.y < state.losY - m.backfieldYds) continue;
-      const d = length({ x: at.x - u.landmark.x, y: dy > 0 ? dy * m.behindWeight : dy });
+      const atX = r.pos.x + r.vel.x * m.leadS, atY = r.pos.y + r.vel.y * m.leadS;
+      const dy = atY - u.landmark.y;
+      if (dy > u.carry || atY < state.losY - m.backfieldYds) continue;
+      const d = det.hypot(atX - u.landmark.x, dy > 0 ? dy * m.behindWeight : dy);
       // A drag well under him is left to run (someone rallies on it); the route coming in behind him is walled first.
       const under = dy < -m.shallowYds ? m.shallowPenaltyYds : 0;
       if (d <= z.radiusYds) pairs.push({ d: u.id, r: r.id, cost: d + under });
@@ -403,7 +404,7 @@ function biteSpot(d: Stone, state: PlayState, config: ResolvedConfig): Vec {
  * freezes assignments; then it plays them, breaking on a thrown ball.
  */
 export const coverageDefense: DefensePolicy = {
-  commands(state, config) {
+  commands(state, config, steered) {
     // Each observation's eligible receivers, worked out once this tick (several reaction delays see the same moment).
     const eligible = new Map<Observation, Observation>();
     const eligibleAt = (delay: number): Observation => {
@@ -436,7 +437,7 @@ export const coverageDefense: DefensePolicy = {
     // A run blitz: the box safety (`defense.runBlitz`), who bites with the linebackers on a pass.
     const boxId = live ? boxSafetyOf(state, config)?.id : undefined;
     for (const d of state.disks) {
-      if (d.side !== 'defense') continue;
+      if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
       if (!a) {

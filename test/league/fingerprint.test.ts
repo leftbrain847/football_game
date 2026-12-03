@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, DEFAULT_PLAYS, callDefense, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type CoverageType, type DeepPartial, type DefenseCall, type LayeredConfig, type PlaySetup, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { generateFranchise, lineupFor, matchLineups } from '../../src/franchise';
 import { withPersonnel } from '../../src/franchise/bridge';
-import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, gameSeed, newSeason, newWorld, nextWeekGames, playGame, simYears, staffsOf, type LeagueSimConfig } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, gameSeed, mergeTape, newSeason, newWorld, nextWeekGames, playGame, simYears, staffsOf, type LeagueSimConfig } from '../../src/league';
 import { COUNTER_CALLS, LEAGUE_CONCEPTS, conceptLayer, type CallKind } from '../realism/plays';
 import { leagueOf } from '../realism/harness';
 import { SMALL, smallFranchise } from './fixtures';
@@ -21,8 +21,8 @@ const LONG = !!process.env.LONG;
 const EXPECTED = {
   plays: '4954eba4cc3bcbb83b78e1c76faeb3c1',
   inputs: '0231df220edd68a15e103302d6bf0bc4',
-  games: 'c45aa1f10ca51dc99bb22403affce606',
-  long: '2885e1c1a52235cc706ad86b66161bd1',
+  games: '6a1b688bdee337d03143c5bae845c3af',
+  long: '02c0138662838df462cc246fe43aaa1e',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
@@ -166,16 +166,23 @@ function leagueHash(years: number): string {
   return createHash().update(JSON.stringify(w)).digest();
 }
 
-/** Full-length league games with adaptive staffs (and one standard game): every result whole. */
+/**
+ * Full-length league games with adaptive staffs (and one standard game): every result whole. The first half are played
+ * with fresh staffs; the second half with the first half's film (staffs that have seen plays, defenses that have seen
+ * calls beaten, each opponent's mix).
+ */
 function gamesHash(n: number): string {
   const h = createHash();
   const w = newWorld(generateFranchise(2027), { adaptive: true });
   const s = newSeason(w.franchise, DEFAULT_LEAGUE_SIM_CONFIG);
   const games = nextWeekGames(s).slice(0, n);
-  for (const g of games) {
-    const st = staffsOf(coachingOf(w), g.home, g.away, s.tape);
-    h.update(JSON.stringify(playGame(w.franchise, g.home, g.away, gameSeed(w.franchise, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(st ? { staffs: st, ep: coachingOf(w)!.ep } : {}) })));
-  }
+  let film = s.tape;
+  games.forEach((g, i) => {
+    const st = staffsOf(coachingOf(w), g.home, g.away, i < n / 2 ? s.tape : film);
+    const r = playGame(w.franchise, g.home, g.away, gameSeed(w.franchise, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(st ? { staffs: st, ep: coachingOf(w)!.ep } : {}) });
+    if (i < n / 2) film = mergeTape(film, r.tape);
+    h.update(JSON.stringify(r));
+  });
   const g = games[0]!;
   h.update(JSON.stringify(playGame(w.franchise, g.away, g.home, 12345, { config: DEFAULT_LEAGUE_SIM_CONFIG.game })));
   return h.digest();
@@ -189,7 +196,7 @@ const check = (name: keyof typeof EXPECTED, got: string): void => {
 describe('golden fingerprint: the simulation plays exactly as it did', () => {
   it('every play in the book and the league concepts against every call, tick by tick', { timeout: 120_000 }, () => check('plays', playsHash(1, 1)));
   it('plays with a person at the controls (carrier, passer, defender)', { timeout: 120_000 }, () => check('inputs', inputsHash()));
-  it('full-length league games with adaptive staffs, and a standard one', { timeout: 120_000 }, () => check('games', gamesHash(2)));
+  it('full-length league games with adaptive staffs (fresh, then with film), and a standard one', { timeout: 120_000 }, () => check('games', gamesHash(4)));
   it.runIf(LONG)('LONG: more snaps, more games, and two seasons of a small adaptive league (film, learning, offseason)', { timeout: 1_800_000 }, () => {
     const h = createHash().update(playsHash(3, 101)).update(gamesHash(8)).update(leagueHash(2));
     check('long', h.digest());

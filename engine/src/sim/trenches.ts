@@ -432,10 +432,19 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const i = diskIndex(disks, d.id);
     if (i >= 0) disks[i] = d;
   };
-  const events = [...state.events];
+  // Events and the free times are copied on their first change this tick (most ticks have none).
+  let events = state.events;
+  const emit = (e: PlayState['events'][number]): void => {
+    if (events === state.events) events = [...events];
+    events.push(e);
+  };
   // Engagements are copied when one changes (a second blocker joins), not every tick.
   let engagements = [...line.engagements];
-  const freeUntil = { ...line.freeUntil };
+  let freeUntil = line.freeUntil;
+  const setFree = (id: string, ms: number): void => {
+    if (freeUntil === line.freeUntil) freeUntil = { ...freeUntil };
+    freeUntil[id] = ms;
+  };
   const engaged = (id: string) => engagementIn(engagements, id) !== undefined;
 
   // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
@@ -455,8 +464,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const roll = nextFloat(rngT);
       rngT = roll.state;
       if (roll.value < P.chance * Math.max(P.minFactor, 1 + P.perPower * engagementDiff(target, [b], config, 'run'))) {
-        freeUntil[target.id] = now + config.run.shed.freeMs;
-        events.push({ type: 'shed', rusherId: target.id, timeMs: now });
+        setFree(target.id, now + config.run.shed.freeMs);
+        emit({ type: 'shed', rusherId: target.id, timeMs: now });
         continue;
       }
     }
@@ -467,7 +476,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
       engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null });
     }
-    events.push({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
+    emit({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
   }
 
   // Engaged pairs: move, place, and roll for the shed.
@@ -518,7 +527,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
-      freeUntil[e.rusherId] = now + shed.freeMs;
+      setFree(e.rusherId, now + shed.freeMs);
       // Pass rush: he comes off the block already moving at the passer.
       if (!run && L.shed.burstYdsPerS > 0) {
         const cur = get(e.rusherId);
@@ -527,7 +536,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
           put({ ...cur, vel: { x: to.x * L.shed.burstYdsPerS, y: to.y * L.shed.burstYdsPerS } });
         }
       }
-      events.push({ type: 'shed', rusherId: e.rusherId, timeMs: now });
+      emit({ type: 'shed', rusherId: e.rusherId, timeMs: now });
       continue;
     }
     kept.push({ ...e, contact });

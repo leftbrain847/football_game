@@ -149,10 +149,31 @@ export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, 
 export const callKey = (c: Pick<DefenseCall, 'coverage' | 'blitzers'>): string => `${c.coverage}+${c.blitzers}`;
 
 /**
+ * What `callCounter` works out from a staff's film and an opponent's mix that doesn't change with the snap: each call's
+ * film against every play, and each call's expected EPA against the mix. Neither changes during a game, so a game keeps
+ * one per defensive staff (`playGame`); without one, every call works it all out again (the same numbers).
+ */
+export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }> }
+export const counterMemo = (): CounterMemo => ({ byCall: null, byKey: new Map() });
+
+/** Each call's film against every play (`<call>|<play>`), summed in the film's order (the same sums as adding them up call by call). */
+function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Belief> {
+  const out = new Map<string, Belief>();
+  for (const [k, v] of Object.entries(defense)) {
+    const bar = k.indexOf('|');
+    if (bar < 0) continue;
+    const call = k.slice(0, bar);
+    const all = out.get(call);
+    if (all) { all[0] += v[0]; all[1] += v[1]; } else out.set(call, [0 + v[0], 0 + v[1]]);
+  }
+  return out;
+}
+
+/**
  * The staff's defensive call: the engine caller's package and its odds for each coverage and pressure, leaned away
  * from calls the opponent's plays have beaten on film (weighted by how often the opponent calls each play).
  */
-export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): DefenseCall {
+export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo()): DefenseCall {
   const c = base.defenseCaller, band = yardageBand(sit.distance, base);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
@@ -168,16 +189,20 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   // Expected EPA allowed by each option: against this opponent's mix (each matchup shrunk toward the option's overall
   // mean), plus how the option does in this situation compared with its overall mean.
   const mixTotal = Object.values(oppMix).reduce((a, b) => a + b, 0), sk = situationOf(sit, base);
+  const byCall = (memo.byCall ??= filmByCall(staff.defense));
   const exp = options.map((o) => {
     const key = callKey(o);
-    const all: Belief = [0, 0];
-    for (const [k, v] of Object.entries(staff.defense)) if (k.startsWith(`${key}|`)) { all[0] += v[0]; all[1] += v[1]; }
-    const mean = shrink(all, 0, cfg.defensePriorSnaps);
-    let e = mean;
-    if (mixTotal > 0) {
-      e = 0;
-      for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], mean, cfg.defensePriorSnaps);
+    let known = memo.byKey.get(key);
+    if (!known) {
+      const mean = shrink(byCall.get(key) ?? [0, 0], 0, cfg.defensePriorSnaps);
+      let e = mean;
+      if (mixTotal > 0) {
+        e = 0;
+        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], mean, cfg.defensePriorSnaps);
+      }
+      memo.byKey.set(key, (known = { mean, e }));
     }
+    const { mean, e } = known;
     return e + shrink(staff.defense[`${key}@${sk}`], mean, cfg.defensePriorSnaps) - mean;
   });
   const best = Math.min(...exp);

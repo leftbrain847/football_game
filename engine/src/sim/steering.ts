@@ -47,13 +47,15 @@ const WANT = { heading: 0, speed: 0 };
 /**
  * Advance one disk by `dt` seconds under accel and turn-rate limits
  * (semi-implicit Euler). A disk at rest may face any direction instantly.
+ * `heading`, if given, must be `angleOf(k.vel)` (a caller that has it saves working it out again).
  */
-export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig, dt: number): Kinematics {
+export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, sim: SimConfig, dt: number, heading?: number): Kinematics {
   if (cmd.type === 'coast' && length(k.vel) <= params.maxSpeed) {
     return { vel: k.vel, pos: { x: k.pos.x + k.vel.x * dt, y: k.pos.y + k.vel.y * dt } };
   }
   const speed = length(k.vel);
-  const current = angleOf(k.vel);
+  // `heading`: `angleOf(k.vel)` when the caller already has it.
+  const current = heading ?? angleOf(k.vel);
   desire(k, cmd, params, sim, speed, current, WANT);
   const want = WANT;
   if (cmd.type === 'seek' && cmd.plant && speed >= sim.restSpeedEpsilon && Math.abs(angleDelta(current, want.heading)) > HALF_PI) {
@@ -67,10 +69,10 @@ export function integrate(k: Kinematics, cmd: SteerCommand, params: DiskParams, 
     return { vel, pos: { x: k.pos.x + vel.x * dt, y: k.pos.y + vel.y * dt } };
   }
   const nextSpeed = clamp(approach(speed, want.speed, params.accel * dt), 0, params.maxSpeed);
-  const heading =
+  const next =
     speed < sim.restSpeedEpsilon
       ? want.heading
       : current + clamp(angleDelta(current, want.heading), -params.turnRate * dt, params.turnRate * dt);
-  const vel = nextSpeed === 0 ? { x: 0, y: 0 } : fromAngle(heading, nextSpeed);
+  const vel = nextSpeed === 0 ? { x: 0, y: 0 } : fromAngle(next, nextSpeed);
   return { vel, pos: { x: k.pos.x + vel.x * dt, y: k.pos.y + vel.y * dt } };
 }

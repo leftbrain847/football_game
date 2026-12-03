@@ -10,15 +10,16 @@ import { humanCommand } from './human';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
 export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 0): PlayState {
-  const { commands, memory } = defensePolicy(config.defense.policy).commands(state, config);
-  // After the catch (and while a lateral is in the air), the man with the ball and the blockers take orders; anyone not ordered keeps running the route.
-  const lateralUp = state.ball.status === 'inFlight' && state.ball.lateral !== null;
-  const offense = state.yac || lateralUp ? afterCatchPolicy(config.yac.policy).commands(state, config) : {};
   // While the passer holds the ball the trenches steer the protectors and the rushers.
   const line = lineCommands(state, config);
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
+  // The defense policy needn't steer the defenders the trenches or the person already do (their commands win below).
+  const { commands, memory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
+  // After the catch (and while a lateral is in the air), the man with the ball and the blockers take orders; anyone not ordered keeps running the route.
+  const lateralUp = state.ball.status === 'inFlight' && state.ball.lateral !== null;
+  const offense = state.yac || lateralUp ? afterCatchPolicy(config.yac.policy).commands(state, config) : {};
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);

@@ -13,5 +13,6 @@ export interface DefenseOutput {
 }
 
 export interface DefensePolicy {
-  commands(state: PlayState, config: ResolvedConfig): DefenseOutput;
+  /** `steered`: defenders someone else steers this tick (the trenches, the person); the policy may leave them out. */
+  commands(state: PlayState, config: ResolvedConfig, steered?: (id: string) => boolean): DefenseOutput;
 }
