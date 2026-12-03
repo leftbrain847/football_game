@@ -15,7 +15,11 @@
 .xp-title .muted { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 .xp .xp-view { font-size: 18px; font-weight: 650; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 32px; }
 .xp .x-ib, .xs .x-ib { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--x-line, rgba(127, 127, 127, 0.3)); font-size: 18px; line-height: 1; display: flex; align-items: center; justify-content: center; }
-.xp-search { padding: 4px 8px; }
+.xp-search { display: flex; gap: 6px; align-items: center; padding: 4px 8px; }
+.xp .xp-filter { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); font-weight: 650; }
+.xp .xp-filter.on { background: var(--accent); color: var(--accent-ink); }
+.xp-badge { min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--accent-ink); color: var(--accent); font-size: 12px; line-height: 20px; text-align: center; }
+.xp-hint { margin: 2px 8px 4px; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--accent); font-size: 13px; color: var(--fg); }
 .xp-search input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--x-line); background: var(--x-fill); color: var(--fg); font: inherit; }
 
 .x-chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; flex: 0 0 auto; }
@@ -25,6 +29,10 @@
 .xp .x-chip.on, .xs .x-chip.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .xp .x-chip.mine.on { background: #c79a1e; color: #15120a; }
 .xp .x-chip.pill { min-height: 28px; font-size: 12px; }
+.xp .x-chip.yours { border-color: #c79a1e; }
+.xp .x-chip.yours.on { background: #c79a1e; color: #15120a; }
+.xp .x-chip.add { border-style: dashed; color: var(--muted); }
+.xp-presets .x-chip { min-height: 30px; font-size: 12px; }
 .xs .x-chip:disabled { opacity: 0.4; }
 .xp-notes { margin: 0; padding: 0 10px; font-size: 12px; }
 
@@ -80,6 +88,11 @@
 .xs .xv-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 10px; text-align: left; flex: 1 1 auto; }
 .xs .xv-item.on { border-color: var(--accent); }
 .xv-mine { display: flex; gap: 6px; align-items: center; }
+.xs .xv-mine > input { flex: 1 1 auto; width: auto; }
+.xs .x-ib:disabled { opacity: 0.3; }
+.xf-sliders { display: flex; flex-direction: column; gap: 4px; }
+.xs .xf-slider { width: 100%; padding: 0; border: none; background: none; accent-color: var(--accent); min-height: 32px; }
+.xf-readout { margin: 4px 0; font-variant-numeric: tabular-nums; }
 .xv-json { min-height: 72px; font: 12px ui-monospace, Menlo, Consolas, monospace !important; }
 
 /* Player card. */

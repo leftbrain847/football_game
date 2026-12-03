@@ -77,3 +77,9 @@ export function describeFilter(f: Filter, label: (col: string) => string): strin
   if (f.min !== undefined && f.max !== undefined) return `${name} ${f.min}–${f.max}${unit}`;
   return f.min !== undefined ? `${name} ≥ ${f.min}${unit}` : `${name} ≤ ${f.max}${unit}`;
 }
+
+/** The filters the Filter button counts and the pills show: everything but the name search. */
+export const activeFilters = (v: View): Filter[] => v.filters.filter((f) => f.kind !== 'text');
+
+/** "Clear all": drop every filter but the name search. */
+export const clearAllFilters = (v: View): View => ({ ...v, filters: v.filters.filter((f) => f.kind === 'text') });

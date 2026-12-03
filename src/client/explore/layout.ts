@@ -21,6 +21,10 @@ export const EXPLORE_UI = {
   lookalikes: 5,
   /** Positions offered as quick filter chips, in order. */
   quickPositions: ['QB', 'RB', 'WR', 'TE', 'OT', 'OG', 'C', 'DE', 'DT', 'LB', 'CB', 'S', 'K', 'P'],
+  /** Notches across a number filter's slider (whole-number columns step by 1). */
+  sliderSteps: 100,
+  /** localStorage key remembering the "how to filter" hint was seen (shown until the first filter). */
+  hintKey: 'football.explore.filterHint.v1',
   /** localStorage key of the saved views. */
   storageKey: 'football.explore.views.v1',
 } as const;

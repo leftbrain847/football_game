@@ -152,3 +152,28 @@ export const serializeView = (v: View): string => JSON.stringify(v);
 export function saveView(list: readonly View[], v: View, cfg: ExploreConfig = DEFAULT_EXPLORE_CONFIG): View[] {
   return [v, ...list.filter((x) => x.name !== v.name)].slice(0, cfg.savedViewsMax);
 }
+
+/** Rename a saved view. Refuses a blank or too-long name, or one another saved view already has; keeps its place. */
+export function renameView(list: readonly View[], from: string, to: string, cfg: ExploreConfig = DEFAULT_EXPLORE_CONFIG): { ok: true; list: View[] } | { ok: false; error: string } {
+  const name = to.trim();
+  if (!name || name.length > cfg.nameMax) return { ok: false, error: `A name needs 1–${cfg.nameMax} characters.` };
+  if (name !== from && list.some((x) => x.name === name)) return { ok: false, error: `You already have one called ${name}.` };
+  return { ok: true, list: list.map((x) => (x.name === from ? { ...x, name } : x)) };
+}
+
+/** Move a saved view `by` places (−1 = up), clamped to the list. */
+export function moveView(list: readonly View[], name: string, by: number): View[] {
+  const out = [...list], i = out.findIndex((x) => x.name === name);
+  if (i < 0) return out;
+  const j = Math.max(0, Math.min(out.length - 1, i + by));
+  const [v] = out.splice(i, 1);
+  out.splice(j, 0, v!);
+  return out;
+}
+
+/** A view in a few words: its filters, sort and columns (for preset lists). */
+export function describeView(v: View): string {
+  const n = v.filters.filter((f) => f.kind !== 'text').length, plural = (k: number, w: string): string => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const sort = !v.sort ? 'unsorted' : v.sort.by === 'col' ? `sorted by ${v.sort.col}` : 'sorted by a blend';
+  return `${plural(n, 'filter')}, ${sort}, ${plural(v.columns.length, 'column')}`;
+}
