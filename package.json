@@ -15,7 +15,8 @@
     "worker:dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "smoke": "node scripts/smoke.mjs",
-    "depth": "node scripts/depth-check.mjs"
+    "depth": "node scripts/depth-check.mjs",
+    "sims:build": "esbuild sims/league.ts sims/report.ts --bundle --platform=node --format=esm --outdir=dist/sims --log-level=warning --alias:3d_engine=./vendor/3d_engine"
   },
   "dependencies": {
     "@app-builder/client-sdk": "file:platform/client-sdk",
