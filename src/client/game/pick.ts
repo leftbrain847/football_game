@@ -18,7 +18,8 @@ const storage = (): KeyValue | null => {
   }
 };
 
-function teamButton(t: TeamSpec, key: string, onClick: () => void): HTMLElement {
+/** A team as a button: logo, name, abbreviation (`key` keeps the logo's SVG ids unique on the page). */
+export function teamButton(t: TeamSpec, key: string, onClick: () => void): HTMLElement {
   const b = el('button', { className: 'team-btn', onClick });
   const logo = el('span', { className: 'team-btn-logo' });
   logo.appendChild(mount(drawLogo(t, key)));

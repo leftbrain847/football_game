@@ -54,7 +54,7 @@ export const DEFAULT_DEFENSE_CALLS: DefenseCallsConfig = {
     { id: 'quarters', label: 'Quarters', blurb: 'Four deep: no big play', coverage: 'quarters', blitzers: 0, packageId: null },
     { id: 'cover1', label: 'Cover 1', blurb: 'Man, a safety over the top', coverage: 'cover1', blitzers: 0, packageId: null },
     { id: 'twoMan', label: '2-Man', blurb: 'Man under, two deep', coverage: 'hybrid', blitzers: 0, packageId: null },
-    { id: 'fireZone', label: 'Fire zone', blurb: 'A backer blitzes, three deep', coverage: 'cover3', blitzers: 1, packageId: null },
+    { id: 'fireZone', label: 'Fire zone', blurb: 'Linebacker blitz, three deep', coverage: 'cover3', blitzers: 1, packageId: null },
     { id: 'zeroBlitz', label: 'Zero blitz', blurb: 'Six rush, man, no help', coverage: 'man', blitzers: 2, packageId: null },
     { id: 'runStuff', label: 'Run stuff', blurb: 'Base front, load the box', coverage: 'cover1', blitzers: 1, packageId: 'base43' },
   ],

@@ -4,6 +4,7 @@
  */
 import { deriveSeed, draftOf, readSave, startFranchise, writeSave, type FranchiseState, type StartMode } from '../../franchise';
 import { generateLeague, teamName, type TeamSpec } from '../../teams';
+import { teamButton } from '../game/pick';
 import { el, render } from '../ui';
 import { openDraftRoom } from './draft';
 import { phaseWord, showHub } from './hub';
@@ -78,9 +79,7 @@ function showNew(onExit: () => void, mode: StartMode): void {
   page(() => showStart(onExit), 'Back',
     el('h1', { text: 'New franchise' }),
     el('p', { className: 'muted', text: `${league.name}, ${league.season}. Pick the team you'll run.` }),
-    el('div', { className: 'team-list pick-list' }, league.teams.map((t) => el('button', { className: 'team-btn', onClick: pickTeam(t) }, [
-      el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation }),
-    ]))),
+    el('div', { className: 'team-list pick-list' }, league.teams.map((t) => teamButton(t, `new-${t.id}`, pickTeam(t)))),
   );
 }
 

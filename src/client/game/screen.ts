@@ -308,10 +308,9 @@ export function runGame(
   function showPicker(): void {
     const fresh = createPlay(cfg(), np.setup);
     const cards = cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) }));
-    const d = game.series.drive;
     hud.controls(
       hud.picker(
-        `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, home.abbreviation, away.abbreviation)}${passerLine()}`,
+        `Call a play${passerLine()}`,
         cards,
         tab,
         (t) => {
@@ -651,7 +650,7 @@ export function runGame(
 
   function showFinal(): void {
     const [a, b] = game.series.score;
-    const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'A tie';
+    const line = a > b ? 'You win' : a < b ? `${away.nickname} win` : 'Tie game';
     hud.hideBanner();
     hud.controls(
       el('div', { className: 'final' }, [
