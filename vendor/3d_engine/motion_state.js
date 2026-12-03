@@ -29,6 +29,25 @@ export const MOTION = {
   rate: [0.35, 2.4],
   /** A fading action with less weight than this is dropped. */
   minWeight: 0.01,
+  /**
+   * Foot planting (src/motion_layers.js, applied by src/motion.js; presentation only). A foot is planted while its toe
+   * joint is within `heightOn` m of its ground height (its lowest lately, rising at most `groundRise` m/s) and moving up or down slower than `vyMax` m/s; it lets go above
+   * `heightOff` (hysteresis), when the animated foot has drifted `maxSlip` m from the lock (the game moved the body
+   * further than the clip stepped), when the hip is further from the planted ankle than `reach` x the leg's length
+   * (then it waits for the next step), or when the body jumps `teleport` m in a frame. While planted the toe stays where
+   * it landed in world space (two-bone leg IK, the foot's own rotation kept); the lock blends in over `blendIn` s and
+   * out over `blendOut` s. Feet never go below the ground: the toe joint stays at or above the lowest any clip has put it
+   * on this figure. A lean tilts the body about the ground under it; a foot within `leanFeet` m of
+   * the ground keeps the clip's position instead (fully on the ground, less as it lifts), so neither foot floats or sinks. Off above detail level `maxLevel` (0 near).
+   */
+  plant: { on: true, maxLevel: 1, groundRise: 0.08, leanFeet: 0.15, reach: 0.995, heightOn: 0.03, heightOff: 0.055, vyMax: 0.9, maxSlip: 0.28, teleport: 1.5, blendIn: 0.04, blendOut: 0.1 },
+  /**
+   * Lean (presentation only): into turns, roll = atan(speed x turn rate / g) x `side` (capped at `maxSide` rad), and
+   * forward with acceleration, pitch = atan(accel / g) x `forward` (capped at `maxForward`, back to `maxBack` when
+   * braking); smoothed with time constant `smooth` s; pivots at the ground under the body. Speed comes from the action's
+   * `speed` param, else from how fast the game moves the body (capped at `maxSpeed`). Off above detail level `maxLevel`.
+   */
+  lean: { on: true, maxLevel: 2, side: 0.85, maxSide: 0.38, forward: 0.6, maxForward: 0.16, maxBack: 0.1, smooth: 0.12, maxSpeed: 11, g: 9.81 },
 };
 
 /** A new state for a motion table. */
