@@ -1,7 +1,6 @@
 /* Explorer charts (charts.ts). Series colours from the validated reference palette: three categorical slots at
-   most in a scatter (more can't be told apart), each stepped separately for dark mode. Classes only (CSP). */
-.xp { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s-other: rgba(127, 127, 127, 0.45); }
-@media (prefers-color-scheme: dark) { .xp { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s-other: rgba(160, 160, 160, 0.4); } }
+   most in a scatter (more can't be told apart), stepped for the dark theme the whole app uses. Classes only (CSP). */
+.xp { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s-other: rgba(160, 160, 160, 0.4); }
 .xch .xs-panel { max-height: 94dvh; }
 .xch-tabs { margin-top: 0; }
 .xch-controls { display: flex; gap: 8px; }
