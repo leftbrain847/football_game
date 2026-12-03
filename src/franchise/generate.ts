@@ -40,6 +40,8 @@ export interface PlayerContext {
   tilt?: number;
   /** Teams that could have drafted him. */
   teamIds: readonly TeamId[];
+  /** A draft prospect: his age comes from here (not his tier), he has no experience and hasn't been drafted yet. */
+  rookie?: { age: { mean: number; sd: number } };
 }
 
 /** One player's body, ratings, age, potential and personality (no name or number yet). */
@@ -56,8 +58,9 @@ export function generatePlayerCore(rand: Rand, ctx: PlayerContext, gen: GenConfi
     ratings[k] = Math.round(clamp(v, 0, gen.ratingCap));
   }
   const shift = careerAges({ devCurve: 'standard', position: ctx.position }).declineAge - DEV_CURVES.standard.declineAge;
-  const age = Math.round(clamp(tier.age.mean + gauss(rand) * tier.age.sd, cfg.ages.min + 1, 36 + shift));
-  const experience = clamp(age - cfg.ages.rookie + Math.round(gauss(rand) * 0.5), 0, age - cfg.ages.min);
+  const ageSpec = ctx.rookie?.age ?? tier.age;
+  const age = Math.round(clamp(ageSpec.mean + gauss(rand) * ageSpec.sd, cfg.ages.min + (ctx.rookie ? 0 : 1), 36 + shift));
+  const experience = ctx.rookie ? 0 : clamp(age - cfg.ages.rookie + Math.round(gauss(rand) * 0.5), 0, age - cfg.ages.min);
   const curveIds = Object.keys(gen.devCurves) as DevCurveId[];
   const devCurve = curveIds[weightedIndex(rand, curveIds.map((c) => gen.devCurves[c]))]!;
   const ov = overallOf(ctx.position, ratings);
@@ -76,7 +79,7 @@ export function generatePlayerCore(rand: Rand, ctx: PlayerContext, gen: GenConfi
   const handedness = rand() < gen.leftHanded ? 'L' : 'R';
   const origin = pick(rand, ORIGINS);
   let draft: Player['draft'] = null;
-  if (rand() >= tier.undrafted && ctx.teamIds.length) {
+  if (rand() >= tier.undrafted && ctx.teamIds.length && !ctx.rookie) {
     draft = { year: ctx.year - experience, round: weightedIndex(rand, tier.rounds) + 1, pick: 1 + Math.floor(rand() * ctx.teamIds.length), teamId: pick(rand, ctx.teamIds) };
   }
   return {

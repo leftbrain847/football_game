@@ -8,13 +8,14 @@
 import { RATING_KEYS } from '../../engine/src';
 import { validateLeague, type LeagueSpec } from '../teams';
 import { startClock } from './clock';
+import { draftErrors } from './draft/validate';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, PHASES, TRAITS, type FranchiseConfig } from './config';
 import { isPosition } from './positions';
 import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } from './roster';
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
 
-export const FRANCHISE_VERSION = 3;
+export const FRANCHISE_VERSION = 4;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -45,6 +46,11 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
   (s) => {
     const extra = isObj(s['extra']) ? s['extra'] : {};
     return { ...s, extra: { ...extra, career: isObj(extra['career']) ? extra['career'] : { games: [], players: {}, follow: [] } } };
+  },
+  // v4: a draft in progress can be saved and resumed (`extra.draft`, src/franchise/draft). Old saves have none.
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {};
+    return { ...s, extra: { ...extra, draft: isObj(extra['draft']) ? extra['draft'] : null } };
   },
 ];
 
@@ -123,6 +129,7 @@ export function validateFranchise(raw: unknown, cfg: FranchiseConfig = DEFAULT_F
     }
   }
   for (const k of Object.keys(rosters)) if (!teamIds.has(k)) err(`rosters.${k}`, `Roster for ${k}, which isn't in the league.`);
+  if (errors.length === 0) errors.push(...draftErrors(raw));
   if (errors.length === 0) {
     const s = raw as unknown as FranchiseState;
     for (const t of teamIds) errors.push(...rosterIssues(s, t, cfg.roster).filter((i) => i.level === 'error'));
