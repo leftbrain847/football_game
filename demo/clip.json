@@ -3,6 +3,8 @@
   "selector": "#app",
   "steps": [
     { "wait": 400 },
+    { "tap": ".intro-skip" },
+    { "wait": 300 },
     { "tap": ".menu-play" },
     { "wait": 300 },
     { "tap": ".pick-list .team-btn" },

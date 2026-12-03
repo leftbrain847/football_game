@@ -7,6 +7,7 @@ import { generateLeague } from '../teams';
 import { DEFAULT_TUTORIAL, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
 import { runGame } from './game/screen';
 import { EDITOR } from './teams/editor';
+import { el, render } from './ui';
 
 const storage = (): KeyValueStore | null => {
   try {
@@ -36,6 +37,28 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
 
 /** Open the app: the tutorial the first time, otherwise the title screen. */
 export function openApp(showMenu: () => void, play: () => void): void {
-  if (firstScreen(storage()) === 'tutorial') startTutorial(showMenu, play);
+  if (firstScreen(storage()) === 'tutorial') showIntro(showMenu, play);
   else showMenu();
+}
+
+/**
+ * The first screen a new player sees: a light card (no 3D yet, so it opens instantly on any device and in
+ * automated checks), with Start into the tutorial or Skip to the title screen.
+ */
+function showIntro(showMenu: () => void, play: () => void): void {
+  render(
+    el('main', { className: 'intro' }, [
+      el('h1', { text: 'Your first snap' }),
+      el('p', { text: 'Three quick plays: throw it, read it, run with it.' }),
+      el('button', { className: 'intro-start', text: 'Start', onClick: () => startTutorial(showMenu, play) }),
+      el('button', {
+        className: 'intro-skip',
+        text: 'Skip',
+        onClick: () => {
+          markTutorialDone(storage(), DEFAULT_TUTORIAL);
+          showMenu();
+        },
+      }),
+    ]),
+  );
 }
