@@ -2,12 +2,13 @@
  * The League section, off the franchise hub: the seasons (each with its standings, bracket, leaders, injuries and
  * notes), the playbook lore, how the staffs differ, the hall of fame and the commissioner's rules, plus Sim a season / 5 / 10. Everything on
  * screen comes from src/league/almanac.ts (the Rules tab: rules.ts over src/league/rulebook.ts); this file only lays it out. Text goes in as text; charts are SVG trees
- * (draw.ts) with classes for colour (league.css).
+ * (draw.ts) with classes for colour (league.css). Pages build from the design system (../kit.ts, styles.css).
  */
-import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, styleRows, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow } from '../../league';
+import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, styleRows, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
+import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs, teamBandEl } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { barChart, lineChart } from './draw';
@@ -52,33 +53,60 @@ let hallShown = LEAGUE_UI.hallPage;
 /** Points added per play, signed: "+0.12". */
 const pts = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
 const plural = (n: number, one: string, many = `${one}s`): string => `${num(n)} ${n === 1 ? one : many}`;
+/** "beat Toledo 21–17" → "Beat Toledo 21–17". */
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+const chev = (): HTMLElement => { const c = el('span', { className: 'fr-chev', text: '›' }); c.setAttribute('aria-hidden', 'true'); return c; };
 
 export function openLeague(o: LeagueScreenOptions): void {
   const source = (): AlmanacSource | null => {
     const s = o.state(), l = leagueOf(s);
     return l && l.history.length ? { franchise: s, history: l.history, hall: l.hall, adapt: l.adapt } : null;
   };
+  /** A team in the league as it is now (for its colours), if it's still there. */
+  const teamOf = (t: TeamTag | null | undefined) => (t ? o.state().league.teams.find((x) => x.id === t.id) : undefined);
 
   // The sim panel is one element kept across redraws, so progress shows wherever in the section you are.
   const simBox = el('section', { className: 'lg-sim' });
+  simBox.setAttribute('aria-live', 'polite');
   const drawSim = (): void => {
-    if (run?.running && last) {
-      const p = last, where = p.stage === 'season' ? `week ${p.week} of ${p.weeks}` : p.stage === 'playoffs' ? 'playoffs' : 'offseason';
+    if (run?.running) {
+      simBox.className = 'lg-sim live';
+      const live = el('span', { className: 'lg-live', text: 'Live' });
+      if (!last) {
+        simBox.replaceChildren(el('div', { className: 'lg-sim-top' }, [live, el('span', { className: 'lg-sim-run', text: 'Starting…' })]));
+        return;
+      }
+      const p = last;
+      const stage = p.stage === 'season' ? `Week ${p.week}` : p.stage === 'playoffs' ? 'Playoffs' : 'Offseason';
       const bar = el('progress', { className: 'lg-progress' });
       bar.max = 1; bar.value = p.share;
+      bar.setAttribute('aria-label', 'Sim progress');
+      // The season as a strip: one block per week, then the playoffs and the offseason.
+      const at = p.stage === 'season' ? p.week - 1 : p.stage === 'playoffs' ? p.weeks : p.weeks + 1;
+      const strip = el('div', { className: 'lg-weeks' }, Array.from({ length: p.weeks + 2 }, (_, i) =>
+        el('span', { className: `${i < at ? 'done' : i === at ? 'now' : ''}${i >= p.weeks ? ' post' : ''}` })));
+      strip.setAttribute('aria-hidden', 'true');
       simBox.replaceChildren(
-        el('p', { className: 'lg-sim-now', text: `${p.year} season · ${where}` }),
+        el('div', { className: 'lg-sim-top' }, [live, el('span', { className: 'lg-sim-run', text: p.seasons > 1 ? `Season ${p.season} of ${p.seasons}` : 'Simming the league' })]),
+        el('div', { className: 'lg-sim-board' }, [
+          el('b', { className: 'lg-sim-year', text: String(p.year) }),
+          el('span', { className: 'lg-sim-stage' }, [el('b', { text: stage }), ...(p.stage === 'season' ? [el('span', { text: ` of ${p.weeks}` })] : [])]),
+        ]),
+        strip,
         bar,
-        el('p', { className: 'muted', text: `${p.seasons > 1 ? `Season ${p.season} of ${p.seasons} · ` : ''}${timeLeftWords(p.secondsLeft)}` }),
-        el('div', { className: 'row' }, [el('button', { className: 'ghost', text: 'Stop', onClick: () => run?.stop() })]),
-        el('p', { className: 'muted lg-small', text: 'Each season is saved as it ends. Stopping drops the season in progress.' }),
+        el('div', { className: 'lg-sim-foot' }, [
+          el('span', { className: 'lg-sim-eta', text: timeLeftWords(p.secondsLeft) }),
+          el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => run?.stop() }),
+        ]),
+        el('p', { className: 'ui-note', text: 'Each season is saved as it ends. Stopping drops the season in progress.' }),
       );
       return;
     }
-    if (run?.running) { simBox.replaceChildren(el('p', { className: 'lg-sim-now', text: 'Starting…' })); return; }
+    simBox.className = 'lg-sim';
     simBox.replaceChildren(
-      el('div', { className: 'row' }, LEAGUE_UI.runs.map((n) => el('button', { text: n === 1 ? 'Sim a season' : `Sim ${n}`, onClick: () => start(n) }))),
-      el('p', { className: 'muted lg-small', text: simNote || 'Every game is played snap by snap. While the league sims, every team, yours too, is run by its staff: depth chart, draft, free agency and trades.' }),
+      el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: `Next up: the ${o.state().clock.year} season` })]),
+      el('div', { className: 'lg-sim-btns' }, LEAGUE_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
+      el('p', { className: `ui-note${simNote ? ' lg-sim-said' : ''}`, text: simNote || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
     );
   };
   const start = (n: number): void => {
@@ -95,51 +123,63 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   // `onTop`: the section's main page is showing (a finished season redraws it; sub-pages are left alone).
   let onTop = false;
-  const page = (back: () => void, backLabel: string, ...children: Node[]): void => {
+  const page = (back: () => void, backLabel: string, kicker: string, title: string, ...children: Node[]): void => {
     onTop = false;
-    render(el('main', { className: 'menu lg' }, [el('div', { className: 'row' }, [el('button', { text: `‹ ${backLabel}`, className: 'ghost', onClick: back })]), ...children]));
+    render(kitPage(appBar({ kicker, title, back: { label: backLabel, onClick: back } }), children, 'lg'));
+    window.scrollTo(0, 0);
   };
   const leave = (): void => { run?.stop(); o.onBack(); };
-  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'lg-sec' }, [el('h3', { text: title }), ...kids]);
-  const empty = (text: string): HTMLElement => el('p', { className: 'muted lg-empty', text });
+  /** A section in a card, its title as a label. */
+  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: title }), ...kids]);
+  /** A section whose content is its own card (tables, lists). */
+  const bare = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'lg-sec lg-bare' }, [el('h2', { text: title }), ...kids]);
+  const empty = (mark: string, title: string, body: string): HTMLElement => emptyState(mark, title, body);
+  const toHome = (t: Tab) => (): void => { tab = t; home(); };
 
-  /** A player's name: his page if he's still in the league, his hall page if he's in the hall, else just the name. */
-  const who = (id: PlayerId, name: string, back: () => void): HTMLElement => {
+  /** Where a player's name leads: his page if he's still in the league, his hall page if he's in the hall, else nowhere. */
+  const openWho = (id: PlayerId, back: () => void): (() => void) | null => {
     const s = o.state(), src = source();
-    if (s.players[id]) return el('button', { className: 'lg-link', text: name, onClick: () => o.openPlayer(id, back) });
+    if (s.players[id]) return () => o.openPlayer(id, back);
     const h = src ? hallRows(src).find((r) => r.entry.id === id) : undefined;
-    return h ? el('button', { className: 'lg-link', text: name, onClick: () => hallPage(h, back) }) : el('span', { text: name });
+    return h ? () => hallPage(h, back) : null;
   };
 
   function home(): void {
-    const s = o.state(), src = source(), l = leagueOf(s);
-    const tabs = el('div', { className: 'lg-tabs', }, TABS.map((x) => el('button', { className: `lg-tab${x.id === tab ? ' on' : ''}`, text: x.label, onClick: () => { tab = x.id; home(); } })));
-    tabs.setAttribute('role', 'tablist');
+    const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
+    const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
+    tabs.classList.add('lg-tabs');
     const body = tab === 'rules' ? rulesTab({
-      state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: home,
-      review: (kids, back) => page(back, 'Rules', ...kids),
-    }) : !src ? empty('No seasons yet. Sim a season and the league starts keeping its history: champions, records, the plays that win, the players who last.')
+      state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
+      review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
+    }) : !src ? empty('◎', 'No seasons yet', 'Sim a season and the league starts keeping its history: champions, records, the plays that win and the players who last.')
       : tab === 'seasons' ? seasons(src) : tab === 'plays' ? plays(src) : tab === 'styles' ? styles(src) : hall(src);
-    page(leave, o.backLabel,
-      el('h1', { text: 'League' }),
-      el('p', { className: 'muted', text: `${s.league.name} · ${l?.history.length ? `${plural(l.history.length, 'season')} played` : 'no seasons played yet'} · next season ${s.clock.year}` }),
+    onTop = false;
+    render(kitPage(appBar({ kicker: s.league.name, title: 'League', back: { label: `Back to ${o.backLabel}`, onClick: leave } }), [
+      el('div', { className: 'ui-stats lg-head-stats' }, [stat('Seasons played', num(n)), stat('Hall of famers', num(l?.hall.length ?? 0))]),
       simBox,
       tabs,
-      body,
-    );
+      el('div', { className: 'lg-body' }, [body]),
+    ], 'lg'));
     onTop = true;
     drawSim();
   }
 
   // --- seasons ------------------------------------------------------------------------------------------------------
-  const leaderLine = (l: LeaderTag): string => `${l.label}: ${l.name} (${l.team.abbr}) ${num(l.value)} ${l.unit}`;
+  const leaderLine = (l: LeaderTag): HTMLElement => el('span', { className: 'lg-season-lead' }, [
+    el('span', { className: 'lg-season-lead-k', text: l.label }),
+    el('span', { text: `${l.name} (${l.team.abbr}) ` }),
+    el('b', { text: `${num(l.value)} ${l.unit}` }),
+  ]);
 
   function seasons(src: AlmanacSource): HTMLElement {
-    return el('div', { className: 'lg-list' }, seasonRows(src).map((r) => el('button', { className: 'lg-row ghost', onClick: () => season(r.year) }, [
-      el('b', { text: `${r.year}${r.champion ? ` · ${r.champion.name}` : ''}` }),
-      ...(r.final ? [el('span', { text: `Champions: ${r.final}` })] : []),
-      ...(r.best ? [el('span', { text: `Best record: ${r.best.team.name}, ${r.best.record}` })] : []),
-      ...r.leaders.map((l) => el('span', { className: 'lg-lead', text: leaderLine(l) })),
+    return list(seasonRows(src).map((r) => el('button', { className: 'ui-row lg-season', onClick: () => season(r.year) }, [
+      el('span', { className: 'ui-row-main' }, [
+        el('span', { className: 'ui-row-title' }, [el('span', { className: 'lg-season-year', text: String(r.year) }), el('span', { text: r.champion ? r.champion.name : 'No champion' })]),
+        ...(r.final ? [el('span', { className: 'ui-row-sub', text: `Champions: ${r.final}` })] : []),
+        ...(r.best ? [el('span', { className: 'ui-row-sub', text: `Best record: ${r.best.team.name}, ${r.best.record}` })] : []),
+        ...(r.leaders.length ? [el('span', { className: 'lg-season-leads' }, r.leaders.map(leaderLine))] : []),
+      ]),
+      chev(),
     ])));
   }
 
@@ -148,40 +188,62 @@ export function openLeague(o: LeagueScreenOptions): void {
     if (!src || !p) { home(); return; }
     const back = (): void => season(year);
     const a = p.averages;
-    page(home, 'League',
-      el('h1', { text: `${year} season` }),
-      ...(p.champion ? [el('p', { className: 'lg-champ', text: `${p.champion.name} ${p.final}.` })] : []),
+    const champ = teamOf(p.champion);
+    const head = (h: string, n = false): HTMLElement => el('th', { className: n ? 'n' : '', text: h });
+    page(toHome('seasons'), 'Back to the league', 'League', `${year} season`,
+      p.champion ? el('header', { className: 'lg-champ' }, [
+        ...(champ ? [teamBandEl(champ, `lg-${year}`)] : []),
+        el('span', { className: 'lg-champ-mark', text: '★' }),
+        el('div', { className: 'lg-champ-txt' }, [el('span', { className: 'ui-kicker', text: `${year} champions` }), el('b', { text: p.champion.name }), el('span', { text: `${cap(p.final)} in the final` })]),
+      ]) : hero(`${year} season`),
       section('Story of the season', el('ul', { className: 'lg-notes' }, p.notes.map((n) => el('li', { text: n })))),
-      section('Standings', ...p.standings.map((g) => el('div', { className: 'lg-div' }, [
+      bare('Standings', ...p.standings.map((g) => el('div', { className: 'lg-div' }, [
         el('p', { className: 'lg-div-name', text: `${g.conference} · ${g.division}` }),
-        el('table', { className: 'lg-table' }, [
-          el('thead', {}, [el('tr', {}, ['Team', 'W–L', 'PF', 'PA', 'Run %'].map((x) => el('th', { text: x })))]),
+        el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table lg-table' }, [
+          el('thead', {}, [el('tr', {}, [head('Team'), head('W–L', true), head('PF', true), head('PA', true), head('Run %', true)])]),
           el('tbody', {}, g.rows.map((r) => el('tr', { className: r.champion ? 'champ' : r.playoffs ? 'po' : '' }, [
-            el('td', { text: `${r.team.name}${r.champion ? ' ★' : ''}` }), el('td', { className: 'n', text: r.record }), el('td', { className: 'n', text: String(r.pf) }),
+            el('td', { className: 'lg-team' }, [el('span', { text: r.team.name }), ...(r.champion ? [el('span', { className: 'lg-star', text: ' ★' })] : [])]),
+            el('td', { className: 'n lg-wl', text: r.record }), el('td', { className: 'n', text: String(r.pf) }),
             el('td', { className: 'n', text: String(r.pa) }), el('td', { className: 'n', text: String(r.runShare) }),
           ]))),
-        ]),
-      ])), el('p', { className: 'muted lg-small', text: '★ champion. Shaded: made the playoffs. Run %: share of plays called as runs.' })),
-      section('Playoffs', ...p.bracket.map((r) => el('div', { className: 'lg-round' }, [
+        ])]),
+      ])), el('p', { className: 'ui-note lg-legend' }, [el('span', { className: 'lg-key po' }), el('span', { text: 'Made the playoffs · ★ Champion · Run %: share of plays called as runs' })])),
+      bare('Playoffs', ...p.bracket.map((r) => el('div', { className: 'lg-round' }, [
         el('p', { className: 'lg-div-name', text: r.label }),
-        ...r.games.map((g) => {
+        el('div', { className: 'lg-games' }, r.games.map((g) => {
           const hw = g.winner === g.home.id;
-          return el('p', { className: 'lg-game' }, [
-            el('span', { className: hw ? 'w' : '', text: `${g.home.name} ${g.score[0]}` }), el('span', { className: 'muted', text: ' – ' }),
-            el('span', { className: hw ? '' : 'w', text: `${g.score[1]} ${g.away.name}` }), ...(g.ot ? [el('span', { className: 'muted', text: ' (OT)' })] : []),
+          const side = (t: TeamTag, sc: number, won: boolean): HTMLElement => el('div', { className: `lg-game-side${won ? ' w' : ''}` }, [
+            el('span', { className: 'lg-game-team', text: t.name }), ...(won && g.ot ? [el('span', { className: 'ui-badge lg-ot', text: 'OT' })] : []), el('b', { text: String(sc) }),
           ]);
-        }),
+          return el('div', { className: 'lg-game' }, [side(g.home, g.score[0], hw), side(g.away, g.score[1], !hw)]);
+        })),
       ]))),
-      section('Leaders', el('div', { className: 'lg-boards' }, p.boards.map((b) => el('div', { className: 'lg-board' }, [
+      bare('Leaders', el('div', { className: 'lg-boards' }, p.boards.map((b) => el('div', { className: 'lg-board' }, [
         el('p', { className: 'lg-div-name', text: b.label }),
-        el('ol', {}, b.rows.map((l) => el('li', {}, [who(l.id, l.name, back), el('span', { className: 'muted', text: ` ${l.pos}, ${l.team.abbr}` }), el('b', { text: ` ${num(l.value)}` })]))),
+        list(b.rows.map((l, i) => {
+          const go = openWho(l.id, back);
+          const kids = [
+            el('span', { className: 'lg-rank', text: String(i + 1) }),
+            el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text: l.name }), el('span', { className: 'ui-row-sub', text: `${l.pos}, ${l.team.abbr}` })]),
+            el('b', { className: 'lg-val', text: num(l.value) }),
+          ];
+          return go ? el('button', { className: 'ui-row lg-leader', onClick: go }, [...kids, chev()]) : el('div', { className: 'ui-row lg-leader' }, kids);
+        })),
       ])))),
       ...(p.injuries ? [section('Injuries',
-        el('p', { text: `${plural(p.injuries.league.n, 'injury', 'injuries')}: ${num(p.injuries.league.notable)} kept a player out a game or more, ${num(p.injuries.league.seasonEnding)} ended his season. ${plural(p.injuries.league.gamesLost, 'game')} missed in all.` }),
+        el('div', { className: 'lg-stats' }, [
+          stat('Injuries', num(p.injuries.league.n)), stat('Out a game+', num(p.injuries.league.notable)),
+          stat('Season over', num(p.injuries.league.seasonEnding)), stat('Games missed', num(p.injuries.league.gamesLost)),
+        ]),
+        el('p', { className: 'lg-sub-label', text: 'Hardest hit' }),
         el('ul', { className: 'lg-notes' }, p.injuries.hardest.map((x) => el('li', { text: `${x.team.name}: ${plural(x.injuries, 'injury', 'injuries')}, ${plural(x.gamesLost, 'game')} missed${x.seasonEnding ? `, ${x.seasonEnding} season-ending` : ''}` }))),
       )] : []),
-      section('The game that season',
-        el('p', { className: 'muted', text: `${a.points} points a team per game · ${a.ypc} yards a carry · ${a.compPct}% of passes caught · ${a.runShare}% runs · ${a.sacks} sacks and ${a.brokenTackles} broken tackles a team per game` })),
+      section('How the game was played',
+        el('div', { className: 'lg-stats' }, [
+          stat('Points a game', a.points), stat('Yards a carry', a.ypc), stat('Passes caught', `${a.compPct}%`),
+          stat('Runs called', `${a.runShare}%`), stat('Sacks a game', a.sacks), stat('Broken tackles', a.brokenTackles),
+        ]),
+        el('p', { className: 'ui-note', text: 'Points, sacks and broken tackles are per team per game.' })),
     );
   }
 
@@ -191,83 +253,103 @@ export function openLeague(o: LeagueScreenOptions): void {
     r.died !== null ? `gone since ${r.died}` : `${plural(r.teams, 'team')} run it now`,
     `most ever ${r.peakTeams}`,
   ].join(' · ');
+  const kindBadge = (k: LoreRow['kind']): HTMLElement => el('span', { className: `ui-badge lg-kind ${k}`, text: k === 'run' ? 'Run' : 'Pass' });
 
   function plays(src: AlmanacSource): HTMLElement {
-    if (!src.adapt) return empty('This league plays the standard book only: no team learns or invents.');
+    if (!src.adapt) return empty('▤', 'The standard book only', 'In this league no team learns or invents, so every play has the same story.');
     const poy = playsOfTheYear(src), cc = copycats(src), lore = loreRows(src);
     return el('div', {}, [
-      el('p', { className: 'muted lg-small', text: 'Every play has a history: who drew it up, how far it spread and when the last team dropped it. Points added per play: how much a snap of it raised the offense\'s expected points, on average. Above zero helps.' }),
-      section('Play of the year', el('ul', { className: 'lg-notes' }, poy.map((p) => el('li', {}, [
-        el('b', { text: `${p.year} ` }), el('span', { text: `${p.name}: ${pts(p.epa)} points a play over ${plural(p.snaps, 'snap')}, ${plural(p.teams, 'team')}` }),
+      el('p', { className: 'ui-note lg-intro', text: 'Every play has a history: who drew it up, how far it spread and when the last team dropped it. Points added per play is how much a snap raised the offense\'s expected points, on average. Above zero helps.' }),
+      section('Play of the year', el('ol', { className: 'cr-memory' }, poy.map((p) => el('li', {}, [
+        el('span', { className: 'cr-year', text: String(p.year) }),
+        el('span', {}, [el('b', { text: p.name }), el('span', { className: 'lg-dim', text: ` ${pts(p.epa)} points a play over ${plural(p.snaps, 'snap')}, ${plural(p.teams, 'team')}` })]),
       ])))),
       section('Copycats', el('p', { text: cc.meanYears === null ? 'No new play has caught on with a second team yet.'
         : `${plural(cc.spread, 'new play')} caught on with other teams. On average they took ${cc.meanYears.toFixed(1)} seasons to reach their widest spread.${cc.fastest ? ` Fastest: ${cc.fastest.name}${cc.fastest.by ? ` (${cc.fastest.by.abbr})` : ''}, ${plural(cc.fastest.teams, 'team')} in ${plural(cc.fastest.years, 'season')}.` : ''}` })),
-      section('The plays', el('div', { className: 'lg-list' }, lore.map((r) => el('button', { className: 'lg-row ghost', onClick: () => play(r) }, [
-        el('b', { text: `${r.name}` }), el('span', { className: 'lg-kind', text: `${r.kind === 'run' ? 'Run' : 'Pass'}${r.epa !== null ? ` · ${pts(r.epa)} points a play` : ''}` }),
-        el('span', { text: loreLine(r) }),
+      bare('The plays', list(lore.map((r) => el('button', { className: 'ui-row lg-play', onClick: () => play(r) }, [
+        el('span', { className: 'ui-row-main' }, [
+          el('span', { className: 'ui-row-title' }, [kindBadge(r.kind), el('span', { text: ` ${r.name}` })]),
+          el('span', { className: 'ui-row-sub', text: loreLine(r) }),
+        ]),
+        ...(r.epa !== null ? [el('b', { className: `lg-val ${r.epa >= 0 ? 'up' : 'down'}`, text: pts(r.epa) })] : []),
+        chev(),
       ])))),
     ]);
   }
 
   function play(r: LoreRow): void {
-    page(() => { tab = 'plays'; home(); }, 'League',
-      el('h1', { text: r.name }),
-      el('p', { className: 'muted', text: `${r.kind === 'run' ? 'Run' : 'Pass'} · ${loreLine(r)}` }),
-      el('p', { text: `${plural(r.snaps, 'snap')} on film${r.epa !== null ? `, ${pts(r.epa)} points added a play` : ''}.` }),
+    page(toHome('plays'), 'Back to the plays', 'Playbook', r.name,
+      hero(r.name, loreLine(r), r.kind === 'run' ? 'Run play' : 'Pass play'),
+      el('div', { className: 'ui-stats lg-head-stats' }, [
+        stat('Snaps', num(r.snaps)), stat('Per play', r.epa !== null ? pts(r.epa) : '–'), stat('Teams now', r.died !== null ? '0' : num(r.teams)),
+      ]),
       section('Teams running it', mount(barChart(r.trend.map((p) => ({ x: p.year, y: p.teams })), { label: `Teams running ${r.name} each season` }))),
       section('Points added per play', r.trend.some((p) => p.epa !== null)
         ? mount(lineChart(r.trend.filter((p) => p.epa !== null).map((p) => ({ x: p.year, y: p.epa! })), { label: `Points added per play by ${r.name} each season`, fmt: pts, zero: true }))
-        : empty('Too few snaps in any one season to say.')),
+        : el('p', { className: 'ui-note', text: 'Too few snaps in any one season to say.' })),
     );
   }
 
   // --- styles -------------------------------------------------------------------------------------------------------
   function styles(src: AlmanacSource): HTMLElement {
-    if (!src.adapt) return empty('This league plays the standard book only: every team calls the game the same way.');
+    if (!src.adapt) return empty('▤', 'One way to play', 'In this league every team calls the game the same way, from the standard book.');
     const d = diversity(src);
+    const after = (): HTMLElement => el('p', { className: 'ui-note', text: 'After the first season.' });
     return el('div', {}, [
-      section('Different plays in use', d.length ? mount(lineChart(d.map((x) => ({ x: x.year, y: x.distinct })), { label: 'Different plays in use across the league, by season', min: 0 })) : empty('After the first season.')),
-      section('How alike two teams\' books are', d.length ? mount(lineChart(d.map((x) => ({ x: x.year, y: x.overlap * 100 })), { label: 'How alike two teams\' playbooks are, by season', fmt: (v) => `${Math.round(v)}%`, min: 0, max: 100 })) : empty('After the first season.')),
-      el('p', { className: 'muted lg-small', text: 'Lower means teams play more differently from each other.' }),
-      section('The staffs', el('div', { className: 'lg-list' }, styleRows(src).map((r) => el('div', { className: 'lg-card' }, [
-        el('b', { text: r.team.name }),
-        el('div', { className: 'lg-chips' }, r.words.map((w) => el('span', { className: 'lg-chip', text: w }))),
-        el('span', { className: 'muted', text: [r.runShare !== null ? `${r.runShare}% runs last season` : '', `${plural(r.book, 'play')} in the book${r.invented || r.copied ? ` (${[r.invented ? `${r.invented} drawn up` : '', r.copied ? `${r.copied} copied` : ''].filter(Boolean).join(', ')})` : ''}`].filter(Boolean).join(' · ') }),
-        ...(r.signature ? [el('span', { className: 'muted', text: `Ran most: ${r.signature}` })] : []),
-      ])))),
+      section('Different plays in use', d.length ? mount(lineChart(d.map((x) => ({ x: x.year, y: x.distinct })), { label: 'Different plays in use across the league, by season', min: 0 })) : after()),
+      section('How alike two teams\' books are', d.length ? mount(lineChart(d.map((x) => ({ x: x.year, y: x.overlap * 100 })), { label: 'How alike two teams\' playbooks are, by season', fmt: (v) => `${Math.round(v)}%`, min: 0, max: 100 })) : after(),
+        el('p', { className: 'ui-note', text: 'Lower means teams play more differently from each other.' })),
+      bare('The staffs', list(styleRows(src).map((r) => el('div', { className: 'ui-row lg-staff' }, [el('span', { className: 'ui-row-main' }, [
+        el('span', { className: 'ui-row-title', text: r.team.name }),
+        el('span', { className: 'lg-chips' }, r.words.map((w) => el('span', { className: 'lg-chip', text: w }))),
+        el('span', { className: 'ui-row-sub', text: [r.runShare !== null ? `${r.runShare}% runs last season` : '', `${plural(r.book, 'play')} in the book${r.invented || r.copied ? ` (${[r.invented ? `${r.invented} drawn up` : '', r.copied ? `${r.copied} copied` : ''].filter(Boolean).join(', ')})` : ''}`].filter(Boolean).join(' · ') }),
+        ...(r.signature ? [el('span', { className: 'ui-row-sub', text: `Ran most: ${r.signature}` })] : []),
+      ])])))),
     ]);
   }
 
   // --- hall of fame -------------------------------------------------------------------------------------------------
   function hall(src: AlmanacSource): HTMLElement {
     const rows = hallRows(src);
-    if (!rows.length) return empty('Nobody yet. Players with long careers or big numbers go into the hall when they retire.');
-    const more = rows.length > hallShown ? [el('button', { className: 'ghost', text: `Show more (${num(rows.length - hallShown)} left)`, onClick: () => { hallShown += LEAGUE_UI.hallPage; home(); } })] : [];
-    return el('div', { className: 'lg-list' }, [...rows.slice(0, hallShown).map((r) => el('button', { className: 'lg-hall ghost', onClick: () => hallPage(r, () => { tab = 'hall'; home(); }) }, [
-      facePortrait(r.entry.id, 'thumb'),
-      el('span', { className: 'lg-hall-txt' }, [
-        el('b', { text: `${r.entry.pos} ${r.entry.name}` }),
-        el('span', { text: `${r.years} · ${r.teams.map((t) => t.abbr).join(', ')} · ${plural(r.entry.gp, 'game')}` }),
-        ...(statWords(r.entry.line)[0] ? [el('span', { text: statWords(r.entry.line)[0]! })] : []),
-      ]),
-    ])), ...more]);
+    if (!rows.length) return empty('★', 'Nobody yet', 'Players with long careers or big numbers go into the hall when they retire.');
+    const more = rows.length > hallShown ? [el('button', { className: 'ghost lg-more', text: `Show more (${num(rows.length - hallShown)} left)`, onClick: () => { hallShown += LEAGUE_UI.hallPage; home(); } })] : [];
+    return el('div', {}, [
+      el('p', { className: 'ui-note lg-intro', text: `${plural(rows.length, 'player')} in the hall of fame.` }),
+      list(rows.slice(0, hallShown).map((r) => {
+        const words = statWords(r.entry.line)[0];
+        return el('button', { className: 'ui-row lg-hall', onClick: () => hallPage(r, toHome('hall')) }, [
+          facePortrait(r.entry.id, 'thumb'),
+          el('span', { className: 'ui-row-main' }, [
+            el('span', { className: 'ui-row-title', text: `${r.entry.pos} ${r.entry.name}` }),
+            el('span', { className: 'ui-row-sub', text: `${r.years} · ${r.teams.map((t) => t.abbr).join(', ')} · ${plural(r.entry.gp, 'game')}` }),
+            ...(words ? [el('span', { className: 'ui-row-sub lg-dim', text: words })] : []),
+          ]),
+          chev(),
+        ]);
+      })),
+      ...more,
+    ]);
   }
 
   function hallPage(r: HallRow, back: () => void): void {
-    page(back, 'Back',
+    const lastTeam = teamOf(r.teams[r.teams.length - 1]);
+    const words = statWords(r.entry.line);
+    const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
+    page(back, 'Back', 'Hall of fame', r.entry.name,
       el('div', { className: 'cr-head' }, [
+        ...(lastTeam ? [teamBandEl(lastTeam, `lg-hall-${r.entry.id}`)] : []),
         facePortrait(r.entry.id, 'card'),
         el('div', { className: 'cr-id' }, [
+          el('span', { className: 'ui-kicker', text: `${r.entry.pos} · Hall of fame` }),
           el('h1', { text: r.entry.name }),
-          el('p', { className: 'muted', text: `${r.entry.pos} · Hall of fame` }),
-          el('p', { className: 'muted', text: `Played ${r.years} · ${plural(r.entry.gp, 'game')}` }),
-          el('p', { className: 'muted', text: r.teams.map((t) => t.name).join(', then ') }),
+          el('p', { text: `Played ${r.years} · ${plural(r.entry.gp, 'game')}` }),
+          el('p', { text: r.teams.map((t) => t.name).join(', then ') }),
         ]),
       ]),
-      section('Career', ...(statWords(r.entry.line).length ? statWords(r.entry.line).map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
-      ...(r.honours.length ? [section('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
+      sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
+      ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
       // What the league remembers of him, newest first (kept when he went into the hall).
-      ...(r.moments.length ? [section('Moments', el('ul', { className: 'lg-notes' }, r.moments.map((m) => el('li', {}, [el('b', { text: `${m.year} ` }), el('span', { text: m.text })]))))] : []),
+      ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),
     );
   }
 
