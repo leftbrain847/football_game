@@ -28,3 +28,4 @@ export * from './playbook';
 export * from './moves';
 export * from './human';
 export * from './progression';
+export * from './moveDisks';

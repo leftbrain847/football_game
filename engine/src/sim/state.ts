@@ -268,6 +268,8 @@ export interface LineState {
   engagements: Engagement[];
   /** Rusher id → absolute ms until which he can't be blocked again (he just shed a block). */
   freeUntil: Record<string, number>;
+  /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
+  fits?: Record<string, number>;
 }
 
 /** The defender the person controls (playing defense). */

@@ -113,6 +113,19 @@ export function carryFocus(i: FramingInput, cfg: CameraConfig): Vec | null {
   return { x: carrier.pos.x + lx, y: carrier.pos.y + ly };
 }
 
+/** The carry shot's threats: the nearest defenders ahead of the carrier (`carry.threats` within `carry.threatYds`), in the offense's frame. */
+export function carryThreats(view: Pick<RenderView, 'players'>, carrier: Pick<RenderView['players'][number], 'pos'>, cfg: CameraConfig): Vec[] {
+  const c = cfg.carry;
+  if (c.threats <= 0) return [];
+  return view.players
+    .filter((p) => p.side === 'defense' && p.action !== 'down' && p.pos.y >= carrier.pos.y - c.behindYds)
+    .map((p) => ({ pos: p.pos, d: Math.hypot(p.pos.x - carrier.pos.x, p.pos.y - carrier.pos.y) }))
+    .filter((p) => p.d <= c.threatYds)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, c.threats)
+    .map((p) => p.pos);
+}
+
 /** The rig's `behind` placement for a shot: closer and lower on a carry, `rig.behind`'s otherwise (`null` = leave the rig's). */
 function behindFor(carry: boolean, cfg: CameraConfig): { back: number; height: number } | null {
   if (carry) return { back: cfg.carry.backM, height: cfg.carry.heightM };
@@ -136,7 +149,8 @@ export function cameraInput(
     const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
     const at = toWorld(carrier.pos, 1, i.offense, i.size, i.yardM);
     const f = toWorld(focus, 0, i.offense, i.size, i.yardM);
-    return { focus: { x: f.x, z: f.z }, keep: [{ x: at.x, y: at.y, z: at.z }], zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
+    const keep = [{ x: at.x, y: at.y, z: at.z }, ...carryThreats(i.view, carrier, cfg).map((p) => toWorld(p, 1, i.offense, i.size, i.yardM))];
+    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
   }
   const play = framingPlay(i, cfg);
   if (i.defense && kind === 'routes' && i.view.phase === 'live') {

@@ -85,6 +85,36 @@ export interface RunConfig {
   readCostPerYd: number;
   /** Before he's through the line the back switches lanes when another is this much better (yards of room), in yards. */
   recutMarginYds: number;
+  /**
+   * Run fits: at the snap every box defender takes a gap (the spaces between the blockers on the line, plus one
+   * outside each end) and plays it until the ball declares: linemen attack through it, linebackers fill it once they
+   * read run (`lbReadMs`). The whole front slides with the ball's flow (`flow`: yards of slide per yard the ball has
+   * moved across, linemen and linebackers), never more than `maxFlowYds`; with `contain`, the widest man on the side
+   * the ball is leaving stays home for the cutback and the bootleg. A defender leaves his gap for the ball once the
+   * carrier is within `releaseYds` of it across the field or `declareYds` past the line. Off: the box goes straight
+   * for the ball from the snap.
+   */
+  fit: {
+    enabled: boolean;
+    /** The outside gaps sit this far outside the last blocker on each end, in yards. */
+    outsideGapYds: number;
+    flow: { DL: number; LB: number };
+    maxFlowYds: number;
+    contain: boolean;
+    releaseYds: number;
+    declareYds: number;
+    /** Linemen attack this far into the backfield through their gap; linebackers fill this far past the line, in yards. */
+    penetrateYds: number;
+    fillYds: number;
+  };
+  /**
+   * A defender still engaged in a run block can get a hand on a carrier who runs within reach of him: a tackle try at
+   * `factor` of the usual chance, times `max(minFactor, 1 + perPower · (defender − block))` (a defender winning his
+   * block gets off it to tackle). 0 = blocked defenders can't tackle at all.
+   */
+  engagedTackle: { factor: number; perPower: number; minFactor: number };
+  /** Traffic: a carrier within `radiusYds` of a block (its contact point) runs at `speedFactor` of his speed (bodies in the way). */
+  traffic: { radiusYds: number; speedFactor: number };
 }
 
 export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
@@ -185,9 +215,12 @@ export const DEFAULT_RUN: RunConfig = {
   power: { technique: 0.7, strength: 0.3 },
   push: { baseYdsPerS: 0.6, perPowerYdsPerS: 1.2, maxYdsPerS: 2.5, minYdsPerS: -1.5 },
   shed: { basePerS: 0.05, growthPerS2: 0.08, perPower: 1.5, minFactor: 0.1, freeMs: 700 },
-  penetration: { chance: 0.04, perPower: 1, minFactor: 0.2 },
+  penetration: { chance: 0.06, perPower: 1, minFactor: 0.2 },
   secondaryReadMs: 800,
   laneDepthYds: 2,
   readCostPerYd: 0.4,
   recutMarginYds: 1.5,
+  fit: { enabled: true, outsideGapYds: 1.6, flow: { DL: 0.35, LB: 0.75 }, maxFlowYds: 6, contain: true, releaseYds: 1.8, declareYds: 0.5, penetrateYds: 1, fillYds: 0.8 },
+  engagedTackle: { factor: 0.12, perPower: 1, minFactor: 0.2 },
+  traffic: { radiusYds: 1.3, speedFactor: 0.75 },
 };

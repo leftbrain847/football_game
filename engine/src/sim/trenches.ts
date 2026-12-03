@@ -155,7 +155,58 @@ function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resolv
     left,
     (_b, d) => Math.abs(playSide(d.pos.x) - play.hole.x) + depth(d),
   );
-  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {} };
+  const fits = R.fit.enabled ? fitsOf(state, front, blockers, config) : undefined;
+  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {}, ...(fits ? { fits } : {}) };
+}
+
+/**
+ * Run fits (`run.fit`): the gaps are the spaces between neighbouring blockers on the line, plus one outside each
+ * end. Linemen take the nearest free gap first, then linebackers; once every gap is taken the rest double the
+ * nearest one. Returns defender id → the gap's x.
+ */
+export function fitsOf(state: Pick<PlayState, 'losY'>, front: Stone[], blockers: Stone[], config: ResolvedConfig): Record<string, number> {
+  const F = config.run.fit;
+  const onLine = blockers.filter((b) => b.pos.y - state.losY > -config.run.secondLevelYds).map((b) => b.pos.x).sort((a, b) => a - b);
+  if (onLine.length === 0) return {};
+  const gaps: number[] = [onLine[0]! - F.outsideGapYds];
+  for (let i = 1; i < onLine.length; i++) gaps.push((onLine[i - 1]! + onLine[i]!) / 2);
+  gaps.push(onLine[onLine.length - 1]! + F.outsideGapYds);
+  const order = [...front].sort((a, b) => (a.role === 'DL' ? 0 : 1) - (b.role === 'DL' ? 0 : 1) || a.pos.y - b.pos.y || compareIds(a.id, b.id));
+  const taken = new Set<number>();
+  const out: Record<string, number> = {};
+  for (const d of order) {
+    let pick = -1;
+    for (let i = 0; i < gaps.length; i++) {
+      if (taken.has(i) && taken.size < gaps.length) continue;
+      if (pick < 0 || Math.abs(gaps[i]! - d.pos.x) < Math.abs(gaps[pick]! - d.pos.x)) pick = i;
+    }
+    taken.add(pick);
+    out[d.id] = gaps[pick]!;
+  }
+  return out;
+}
+
+/**
+ * Where a box defender plays his run fit, or `null` once the ball has declared (he pursues): his gap, slid with the
+ * ball's flow (the widest man on the side the ball leaves stays home with `contain`); linemen attack through it,
+ * linebackers fill it.
+ */
+export function fitPoint(r: Stone, ball: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
+  const F = config.run.fit;
+  const gap = state.line?.fits?.[r.id];
+  if (!F.enabled || gap === undefined) return null;
+  const moved = ball.pos.x - state.spotX;
+  let flow = r.role === 'DL' ? F.flow.DL : F.flow.LB;
+  if (F.contain && moved !== 0) {
+    const fits = state.line?.fits ?? {};
+    const side = Math.sign(gap - state.spotX);
+    const widest = Object.values(fits).every((x) => Math.sign(x - state.spotX) !== side || Math.abs(x - state.spotX) <= Math.abs(gap - state.spotX));
+    if (widest && side === -Math.sign(moved)) flow = 0;
+  }
+  const x = gap + Math.max(-F.maxFlowYds, Math.min(F.maxFlowYds, moved * flow));
+  const carried = state.yac?.kind === 'run';
+  if (carried && (ball.pos.y > state.losY + F.declareYds || Math.abs(ball.pos.x - x) <= F.releaseYds)) return null;
+  return { x, y: state.losY + (r.role === 'DL' ? -F.penetrateYds : F.fillYds) };
 }
 
 /** At the snap: who blocks whom. Designed runs block for the run (a draw pass-sets); anything else protects the passer. */
@@ -250,7 +301,9 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     }
     if (line.mode === 'run' && r.role === 'LB' && elapsed < config.run.lbReadMs) continue;
     const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
-    const point = ball.role === 'QB' ? ball.pos : pursuitPoint(r.pos, ball.pos, ball.vel, speed, config);
+    // On a run the box plays its fits until the ball declares (`run.fit`).
+    const fit = line.mode === 'run' ? fitPoint(r, ball, state, config) : null;
+    const point = fit ?? (ball.role === 'QB' ? ball.pos : pursuitPoint(r.pos, ball.pos, ball.vel, speed, config));
     out[id] = { type: 'seek', point, speed, arrive: false };
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;

@@ -215,12 +215,12 @@ export function jerseysOf(onField: Record<string, LineupPlayer>): Record<string,
 export const shortName = (p: Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>): string => `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}`;
 
 /** A line naming who made the play: the target, who picked it off, who made the stop. Empty if nobody is known. */
-export function creditLine(result: Pick<PlayResult, 'outcome' | 'targetId' | 'winnerId' | 'tacklerId'>, onField: Record<string, LineupPlayer>): string {
+export function creditLine(result: Pick<PlayResult, 'outcome' | 'targetId' | 'winnerId' | 'tacklerId'> & { kind?: PlayResult['kind'] }, onField: Record<string, LineupPlayer>): string {
   const name = (id: string | null): string | null => (id && onField[id] ? shortName(onField[id]!) : null);
   const parts: string[] = [];
   const target = name(result.targetId), winner = name(result.winnerId), tackler = name(result.tacklerId);
   if (result.outcome === 'interception' && winner) parts.push(`Picked by ${winner}`);
-  else if (target) parts.push(`${result.outcome === 'catch' ? 'Caught by' : 'Intended for'} ${target}`);
+  else if (target) parts.push(`${result.outcome === 'catch' ? 'Caught by' : result.kind === 'run' ? 'Carried by' : 'Intended for'} ${target}`);
   if (tackler) parts.push(`stopped by ${tackler}`);
   return parts.join(', ');
 }
