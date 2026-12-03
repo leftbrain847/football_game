@@ -3,8 +3,10 @@
  * make no two staffs alike), and what it believes from film. The callers here pick a play and a defensive call for one
  * snap from those beliefs. Pure and seeded.
  *
- * Beliefs come only from real snaps (the league's film, all of it public): `[snaps, yards, successes]` per program,
- * and yards allowed per defensive call against each program.
+ * Beliefs come only from real snaps (the league's film, all of it public), measured in EPA per play (expected points
+ * added, `epa.ts`): `[snaps, EPA]` per program, overall and in each situation (`<program>@<situation>`, early or late
+ * downs × distance); and EPA allowed per defensive call against each program (`<call>|<program>`) and in each
+ * situation (`<call>@<situation>`).
  */
 import {
   COVERAGE_TYPES,
@@ -20,6 +22,7 @@ import {
 } from '../../../engine/src';
 import type { TeamId } from '../../franchise/types';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
+import { situationOf } from './epa';
 
 export interface BookEntry {
   program: PlayProgram;
@@ -43,29 +46,30 @@ export interface Style {
   copycat: number;
 }
 
-/** `[snaps, yards, successes]`. */
-export type Belief = [number, number, number];
+/** `[snaps, EPA summed]`. */
+export type Belief = [number, number];
 
 export interface TeamStaff {
   teamId: TeamId;
   style: Style;
   book: BookEntry[];
-  /** What the film says each program is worth (programs anywhere in the league). */
+  /** What the film says each program is worth (programs anywhere in the league), overall and by situation. */
   beliefs: Record<string, Belief>;
-  /** Yards allowed by each defensive call (`<coverage>+<rushers>`) against each program: `[snaps, yards]`. */
-  defense: Record<string, [number, number]>;
+  /** EPA allowed by each defensive call (`<coverage>+<rushers>`) against each program and in each situation. */
+  defense: Record<string, Belief>;
 }
 
 export interface CallerConfig {
-  /** Snaps of prior (at the league average) a belief starts with: a play needs film to stand out. */
+  /** Snaps of prior (at 0 EPA, an average play) a belief starts with: a play needs film to stand out. */
   priorSnaps: number;
-  /** A program's score: success rate plus yards per snap over this. */
-  yardsScale: number;
+  /** Snaps of prior (at the play's overall EPA) its belief in one situation starts with. */
+  sitPriorSnaps: number;
   /** Most and least share of calls any one program gets in a situation (keeps books in use and tendencies readable). */
   maxShare: number;
   /** Run share shift from the style is clamped to the engine caller's run chance ± this. */
   runLeanCap: number;
-  /** How hard a defense leans away from calls that the opponent's plays have beaten (per yard). */
+  /** How hard a defense leans away from calls that the opponent's plays have beaten: a call this many EPA per snap worse than the best is dropped at trust 1. */
+  counterScale: number;
   counterTrust: number;
   /** Snaps of prior for a defensive matchup belief. */
   defensePriorSnaps: number;
@@ -73,7 +77,7 @@ export interface CallerConfig {
 }
 
 export const DEFAULT_CALLER_CONFIG: CallerConfig = {
-  priorSnaps: 60, yardsScale: 20, maxShare: 0.35, runLeanCap: 0.2, counterTrust: 1.2, defensePriorSnaps: 15,
+  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, counterScale: 0.4, counterTrust: 1.2, defensePriorSnaps: 15,
   mastery: { routeSd: 1.2, speedAt0: 0.9 },
 };
 
@@ -87,20 +91,23 @@ function unit(seed: number, salt: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** A belief's score, shrunk toward the league average by `priorSnaps`. */
-export function scoreOf(b: Belief | undefined, avg: { succ: number; ypp: number }, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number {
-  const n = (b?.[0] ?? 0) + cfg.priorSnaps;
-  const succ = ((b?.[2] ?? 0) + cfg.priorSnaps * avg.succ) / n, ypp = ((b?.[1] ?? 0) + cfg.priorSnaps * avg.ypp) / n;
-  return succ + ypp / cfg.yardsScale;
+/** Shrink `[snaps, EPA]` toward `prior` EPA per snap by `n` snaps. */
+const shrink = (b: Readonly<Belief> | undefined, prior: number, n: number): number => ((b?.[1] ?? 0) + n * prior) / ((b?.[0] ?? 0) + n);
+
+/** A program's EPA per play on film, shrunk toward an average play (0); in a situation, shrunk toward that. */
+export function scoreOf(staff: Pick<TeamStaff, 'beliefs'>, pid: string, sit: string | null = null, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number {
+  const all = shrink(staff.beliefs[pid], 0, cfg.priorSnaps);
+  return sit === null ? all : shrink(staff.beliefs[`${pid}@${sit}`], all, cfg.sitPriorSnaps);
 }
 
-/** Call weights for a pool of entries: exp(trust × score difference) × mastery, capped at `maxShare` each. */
-export function weightsFor(staff: TeamStaff, pool: readonly BookEntry[], avg: { succ: number; ypp: number }, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
+/** exp without Math.exp: (1 + x/64)^64 is close enough for a weight and is the same in every JavaScript engine. */
+const expish = (x: number): number => { let v = 1 + x / 64; v = v < 0 ? 0 : v; for (let i = 0; i < 6; i++) v *= v; return v; };
+
+/** Call weights for a pool of entries in a situation: exp(trust × EPA difference) × mastery, capped at `maxShare` each. */
+export function weightsFor(staff: TeamStaff, pool: readonly BookEntry[], sit: string | null, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
   if (!pool.length) return [];
-  const scores = pool.map((e) => scoreOf(staff.beliefs[e.program.id], avg, cfg));
+  const scores = pool.map((e) => scoreOf(staff, e.program.id, sit, cfg));
   const top = Math.max(...scores);
-  // exp without Math.exp: (1 + x/64)^64 is close enough for a weight and is the same in every JavaScript engine.
-  const expish = (x: number): number => { let v = 1 + x / 64; v = v < 0 ? 0 : v; for (let i = 0; i < 6; i++) v *= v; return v; };
   let w = scores.map((s, i) => expish(staff.style.trust * 10 * (s - top)) * (0.25 + 0.75 * pool[i]!.mastery));
   // Cap any one play's share, handing the excess to the rest in proportion.
   for (let round = 0; round < 4 && pool.length > 1; round++) {
@@ -118,19 +125,15 @@ function pickIndex(w: readonly number[], r: number): number {
   return w.length - 1;
 }
 
-/** League averages a belief is shrunk to: success share and yards per snap. */
-export interface LeagueNorm { succ: number; ypp: number }
-export const DEFAULT_NORM: LeagueNorm = { succ: 0.45, ypp: 5.5 };
-
 /** The staff's call for one snap: a program from its book and the layer that runs it. */
-export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, seed: number, norm: LeagueNorm = DEFAULT_NORM, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
+export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
   const band = yardageBand(sit.distance, base);
   const runs = staff.book.filter((e) => e.program.kind === 'run'), passes = staff.book.filter((e) => e.program.kind === 'pass');
   const lean = Math.max(-cfg.runLeanCap, Math.min(cfg.runLeanCap, staff.style.runLean));
   const runChance = runs.length && passes.length ? Math.max(0.05, Math.min(0.95, base.offenseCaller.runChance[band] + lean)) : runs.length ? 1 : 0;
   const pool = unit(seed, 1) < runChance ? runs : passes;
   const dw = base.offenseCaller.depthWeights[band];
-  const w = weightsFor(staff, pool, norm, cfg).map((x, i) => (pool[i]!.program.kind === 'pass' ? x * dw[pool[i]!.program.pass!.depth] : x));
+  const w = weightsFor(staff, pool, situationOf(sit, base), cfg).map((x, i) => (pool[i]!.program.kind === 'pass' ? x * dw[pool[i]!.program.pass!.depth] : x));
   const entry = pool[pickIndex(w, unit(seed, 2))]!;
   return { entry, layer: compileProgram(entry.program, entry.mastery, (seed ^ 0x2545f491) >>> 0, cfg.mastery) };
 }
@@ -153,24 +156,23 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
     options.push({ coverage, blitzers: 0, w: cw * (1 - c.blitzChance[band]) });
     if (c.blitzChance[band] > 0) options.push({ coverage, blitzers: c.blitzers, w: cw * c.blitzChance[band] });
   }
-  const mixTotal = Object.values(oppMix).reduce((a, b) => a + b, 0);
-  if (mixTotal > 0) {
-    // Expected yards allowed by each option against this opponent's mix (each matchup shrunk toward the option's overall mean).
-    const exp = options.map((o) => {
-      const key = callKey(o);
-      let all = [0, 0];
-      for (const [k, v] of Object.entries(staff.defense)) if (k.startsWith(`${key}|`)) all = [all[0]! + v[0], all[1]! + v[1]];
-      const mean = all[0]! ? all[1]! / all[0]! : DEFAULT_NORM.ypp;
-      let e = 0;
-      for (const [pid, f] of Object.entries(oppMix)) {
-        const m = staff.defense[`${key}|${pid}`] ?? [0, 0];
-        e += (f / mixTotal) * ((m[1] + cfg.defensePriorSnaps * mean) / (m[0] + cfg.defensePriorSnaps));
-      }
-      return e;
-    });
-    const best = Math.min(...exp);
-    options.forEach((o, i) => { const x = Math.max(0, 1 - cfg.counterTrust * (exp[i]! - best) / 4); o.w *= x * x; });
-  }
+  // Expected EPA allowed by each option: against this opponent's mix (each matchup shrunk toward the option's overall
+  // mean), plus how the option does in this situation compared with its overall mean.
+  const mixTotal = Object.values(oppMix).reduce((a, b) => a + b, 0), sk = situationOf(sit, base);
+  const exp = options.map((o) => {
+    const key = callKey(o);
+    const all: Belief = [0, 0];
+    for (const [k, v] of Object.entries(staff.defense)) if (k.startsWith(`${key}|`)) { all[0] += v[0]; all[1] += v[1]; }
+    const mean = shrink(all, 0, cfg.defensePriorSnaps);
+    let e = mean;
+    if (mixTotal > 0) {
+      e = 0;
+      for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], mean, cfg.defensePriorSnaps);
+    }
+    return e + shrink(staff.defense[`${key}@${sk}`], mean, cfg.defensePriorSnaps) - mean;
+  });
+  const best = Math.min(...exp);
+  options.forEach((o, i) => { const x = Math.max(0, 1 - (cfg.counterTrust * (exp[i]! - best)) / cfg.counterScale); o.w *= x * x; });
   const pick = options[pickIndex(options.map((o) => o.w), unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }

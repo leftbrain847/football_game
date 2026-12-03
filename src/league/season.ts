@@ -11,15 +11,16 @@ import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
-import type { LeagueNorm, TeamStaff } from './adapt/staff';
+import type { TeamStaff } from './adapt/staff';
+import type { EpModel } from './adapt/epa';
 
-/** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league norm. */
-export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; norm: LeagueNorm }
+/** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points model. */
+export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel }
 
 /** The two staffs of one game (home, away), each preparing for the other's mix. */
 export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
-  return [{ staff: c.staffs[home]!, opponentMix: c.mix[away] ?? {}, norm: c.norm }, { staff: c.staffs[away]!, opponentMix: c.mix[home] ?? {}, norm: c.norm }];
+  return [{ staff: c.staffs[home]!, opponentMix: c.mix[away] ?? {} }, { staff: c.staffs[away]!, opponentMix: c.mix[home] ?? {} }];
 }
 
 /** A played game, as the season keeps it. */
@@ -154,7 +155,7 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 }
 
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
-const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st ? { staffs: st } : {}; };
+const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId) => { const st = staffsOf(c, home, away); return st && c ? { staffs: st, ep: c.ep } : {}; };
 
 function playoffGame(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig, coaching?: Coaching): PlayoffGame {
   const ot = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
