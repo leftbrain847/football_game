@@ -35,7 +35,8 @@
   opacity: 0; transform: translateY(8px) scale(0.98); transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hud-banner.show { opacity: 1; transform: none; }
 .banner-head { font-size: 30px; font-weight: 800; letter-spacing: 0.01em; text-align: center; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7), 0 0 2px rgba(0, 0, 0, 0.9); overflow-wrap: anywhere; }
-.banner-detail { font-size: 15px; color: var(--g-ink); background: var(--g-glass); border-radius: 999px; padding: 2px 12px; }
+.banner-detail { font-size: 15px; line-height: 1.3; color: var(--g-ink); background: var(--g-glass); border-radius: 14px; padding: 3px 12px; max-width: 100%; text-align: center; text-wrap: balance; }
+.banner-detail:empty { display: none; }
 .hud-banner.good .banner-head { color: #e9ffe9; }
 .hud-banner.bad .banner-head { color: #ffe3df; }
 
@@ -106,9 +107,12 @@
 .final-actions button { padding: 0 18px; }
 
 /* The carry close-up: the carrier's face under his helmet, bottom left, like a broadcast's lower third. */
-.facecam { position: absolute; left: 10px; top: 128px; display: none; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; background: rgba(10, 14, 20, 0.72); color: #fff; font-size: 13px; pointer-events: none; }
+.facecam { position: absolute; left: 10px; top: 128px; display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: rgba(10, 14, 20, 0.72); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; }
 .facecam.on { display: flex; }
 .facecam .face { border-radius: 8px; }
+/* No empty box: the portrait shows only once it is drawn; until then (or with no portrait) the chip is just the name. */
+.facecam .face:not(.face-ready) { display: none; }
+.facecam:has(.face-ready) { padding: 4px 12px 4px 4px; }
 
 /* The first-run tutorial: no score bug (no game yet), a small Skip in the top corner under the bar. */
 .game.tutorial .scorebug { display: none; }

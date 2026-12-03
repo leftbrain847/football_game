@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, runPlay, type PlaySetup } from '../../engine/src';
 import {
-  BRIDGE, creditLine, emptyLineup, generateFranchise, jerseysOf, kickersOf, lineupOf, matchLineups, personnelFor, shortName, toEngineRatings,
+  BRIDGE, emptyLineup, generateFranchise, jerseysOf, kickersOf, lineupOf, matchLineups, personnelFor, shortName, toEngineRatings,
   slotFit, withPersonnel, type FranchiseState, type TeamLineup,
 } from '../../src/franchise';
 import { newGame, nextPlay, simTheirDrive } from '../../src/game';
@@ -88,10 +88,6 @@ describe('personnel per play', () => {
     const p = L0.slots.X[0]!;
     expect(shortName(p)).toBe(`#${p.jersey} ${p.firstName[0]}. ${p.lastName}`);
     expect(jerseysOf(who)[play.disks[0]!.id]).toBe(who[play.disks[0]!.id]!.jersey);
-    const [o, d] = [play.disks.find((x) => x.role === 'WR')!.id, play.disks.find((x) => x.role === 'LB')!.id];
-    expect(creditLine({ outcome: 'catch', targetId: o, winnerId: o, tacklerId: d }, who)).toBe(`Caught by ${shortName(who[o]!)}, stopped by ${shortName(who[d]!)}`);
-    expect(creditLine({ outcome: 'interception', targetId: o, winnerId: d, tacklerId: null }, who)).toBe(`Picked by ${shortName(who[d]!)}`);
-    expect(creditLine({ outcome: 'incomplete', targetId: null, winnerId: null, tacklerId: null }, who)).toBe('');
   });
 });
 

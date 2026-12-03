@@ -37,7 +37,7 @@ import {
   cycleDefender,
   DEFAULT_DEFENSE_CONTROLS,
   defenseDial,
-  yourStop,
+  describePlay,
   type DefenseControlsConfig,
   DEFAULT_DEFENSE_CALLS,
   DEFAULT_SOUND,
@@ -97,7 +97,7 @@ import {
   nextLesson,
   type TutorialConfig,
 } from '../../game';
-import { creditLine, jerseysOf, shortName, type GameBox } from '../../franchise';
+import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { el } from '../ui';
@@ -565,11 +565,8 @@ export function runGame(
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const stop = r.offense === 1 ? yourStop(curr.result, humanId) : null;
-    const names = curr.result ? creditLine(curr.result, np.onField) : '';
-    const base = stop === 'interception' ? 'You picked it off!' : stop === 'sack' ? 'Your sack' : stop === 'tackle' ? `${r.detail} · your tackle` : r.detail;
-    const credit = names && !stop ? `${base} · ${names}` : base;
-    hud.showBanner(`${who}${r.headline}`, credit, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    hud.showBanner(`${who}${words.headline}`, words.detail, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     actionBtn = null;
     if (r.offense === 1) {
       defPlays++;
@@ -794,7 +791,9 @@ export function runGame(
     const carrier = shotIn.behind && curr.yac ? np.onField[curr.yac.carrierId] : undefined;
     if ((carrier?.id ?? null) !== faceCamId) {
       faceCamId = carrier?.id ?? null;
-      faceCam.replaceChildren(...(carrier ? [facePortrait(carrier.id, 'thumb', { helmet: true }), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
+      const face = carrier ? facePortrait(carrier.id, 'thumb', { helmet: true }) : null;
+      // The portrait only when he has one (a franchise player); it shows once drawn (CSS), so the chip never holds an empty box.
+      faceCam.replaceChildren(...(carrier ? [...(face?.dataset['player'] ? [face] : []), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
       faceCam.classList.toggle('on', !!carrier);
     }
     const shot = rig.update(shotIn, dtS);

@@ -13,7 +13,7 @@
  * (src/franchise/chart); `lineupFor` picks the one a play's situation calls for, and its starters fill spots
  * the playbook's letters don't name before anyone else does.
  */
-import { createPlay, slotsOf, type DiskRole, type Kicker, type PlayResult, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig } from '../../engine/src';
+import { createPlay, slotsOf, type DiskRole, type Kicker, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig } from '../../engine/src';
 import { CHART_SLOT_IDS, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, packageFor, slotFit, teamChart, type ChartSlot, type PackageId, type PackageSituation } from './chart';
 import { POSITION_SPECS, type Position } from './positions';
 import { DEFAULT_RATING_MAP, overallOf, toEngineRatings, type RatingMapConfig } from './ratings';
@@ -213,14 +213,3 @@ export function jerseysOf(onField: Record<string, LineupPlayer>): Record<string,
 
 /** "#84 R. Wexler": how the HUD names a player. */
 export const shortName = (p: Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>): string => `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}`;
-
-/** A line naming who made the play: the target, who picked it off, who made the stop. Empty if nobody is known. */
-export function creditLine(result: Pick<PlayResult, 'outcome' | 'targetId' | 'winnerId' | 'tacklerId'>, onField: Record<string, LineupPlayer>): string {
-  const name = (id: string | null): string | null => (id && onField[id] ? shortName(onField[id]!) : null);
-  const parts: string[] = [];
-  const target = name(result.targetId), winner = name(result.winnerId), tackler = name(result.tacklerId);
-  if (result.outcome === 'interception' && winner) parts.push(`Picked by ${winner}`);
-  else if (target) parts.push(`${result.outcome === 'catch' ? 'Caught by' : 'Intended for'} ${target}`);
-  if (tackler) parts.push(`stopped by ${tackler}`);
-  return parts.join(', ');
-}
