@@ -56,18 +56,21 @@ export function retireChance(p: Player, year: number, unsignedFor: number, cfg: 
   return Math.min(1, R.base + R.perYearPastDecline * past + R.perPointBelow * below);
 }
 
-/** 2. Who retires: removed from rosters, depth charts and the league. Returns them (the history keeps the notable). */
-export function retirements(state: FranchiseState, unsigned: Readonly<Record<PlayerId, number>>, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { state: FranchiseState; retired: Player[] } {
+/**
+ * 2. Who retires: removed from rosters, depth charts and the league. Returns them (the history keeps the notable).
+ * `remembered`: retirees whose career moments (and follow) stay in the save (the hall of fame's).
+ */
+export function retirements(state: FranchiseState, unsigned: Readonly<Record<PlayerId, number>>, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, remembered: (p: Player) => boolean = () => false): { state: FranchiseState; retired: Player[] } {
   const year = state.clock.year, retired: Player[] = [];
   for (const id of Object.keys(state.players).sort()) {
     const p = state.players[id]!;
     if (hashUnit(state.seed, 'retire', year, id) < retireChance(p, year, unsigned[id] ?? 0, cfg, fcfg)) retired.push(p);
   }
-  return { state: removePlayers(state, new Set(retired.map((p) => p.id))), retired };
+  return { state: removePlayers(state, new Set(retired.map((p) => p.id)), new Set(retired.filter(remembered).map((p) => p.id))), retired };
 }
 
-/** Take players out of the league entirely. */
-export function removePlayers(state: FranchiseState, gone: ReadonlySet<PlayerId>): FranchiseState {
+/** Take players out of the league entirely. `remember`: of them, those whose career moments and follow stay. */
+export function removePlayers(state: FranchiseState, gone: ReadonlySet<PlayerId>, remember: ReadonlySet<PlayerId> = new Set()): FranchiseState {
   if (!gone.size) return state;
   const players = { ...state.players }, rosters: FranchiseState['rosters'] = {}, depthCharts: FranchiseState['depthCharts'] = {};
   for (const id of gone) delete players[id];
@@ -78,12 +81,13 @@ export function removePlayers(state: FranchiseState, gone: ReadonlySet<PlayerId>
     for (const k of Object.keys(slots) as (keyof typeof slots)[]) slots[k] = keep(slots[k]);
     depthCharts[t] = { ...d, slots };
   }
-  // Their career moments go with them (the history's hall keeps the notable), so a long league's save stays small.
+  // Their career moments go with them, so a long league's save stays small; the hall of fame's stay (his legacy page
+  // tells them, and a follow on him stays too).
   let out: FranchiseState = { ...state, players, rosters, depthCharts };
   if (state.extra?.['career']) {
-    const c = careerOf(state), cp = { ...c.players };
-    for (const id of gone) delete cp[id];
-    out = withCareer(out, { ...c, players: cp, follow: c.follow.filter((id) => !gone.has(id)) });
+    const c = careerOf(state), cp = { ...c.players }, lost = (id: PlayerId): boolean => gone.has(id) && !remember.has(id);
+    for (const id of gone) if (lost(id)) delete cp[id];
+    out = withCareer(out, { ...c, players: cp, follow: c.follow.filter((id) => !lost(id)) });
   }
   return out;
 }

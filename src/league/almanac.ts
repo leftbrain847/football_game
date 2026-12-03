@@ -4,6 +4,7 @@
  * src/client/league only lay these out.
  */
 import { teamsRan } from './film';
+import { memoryOf, type MemoryLine } from '../franchise/career/memory';
 import type { StatKey } from '../franchise/career/stats';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { teamName } from '../teams';
@@ -15,7 +16,8 @@ import type { InjuryTally } from './injury';
 
 /** The parts of a world the almanac reads (a saved league plus its franchise). */
 export interface AlmanacSource {
-  franchise: Pick<FranchiseState, 'league'>;
+  /** The league's teams; the whole franchise when there is one (a hall of famer's moments are read from its careers). */
+  franchise: Pick<FranchiseState, 'league'> & Partial<FranchiseState>;
   history: readonly SeasonSummary[];
   hall: readonly HallEntry[];
   adapt: { staffs: Record<TeamId, { style: Style; book: { program: { id: string; name: string }; origin: string }[] }>; lore: Record<string, PlayLore> } | null;
@@ -357,7 +359,13 @@ export const diversity = (src: Pick<AlmanacSource, 'history'>): DiversityPoint[]
 
 // --- the hall of fame -----------------------------------------------------------------------------------------------
 
-export interface HallRow { entry: HallEntry; years: string; teams: TeamTag[]; honours: string[] }
+/** His career moments in words, newest first; none without a whole franchise to read them from. */
+function hallMoments(f: AlmanacSource['franchise'], id: PlayerId): MemoryLine[] {
+  return f.players && f.extra && typeof f.seed === 'number' ? memoryOf(f as FranchiseState, id).reverse() : [];
+}
+
+/** A hall of famer's row: his entry, years, teams, honours, and his career moments in words, newest first (kept in the save when he retired). */
+export interface HallRow { entry: HallEntry; years: string; teams: TeamTag[]; honours: string[]; moments: MemoryLine[] }
 
 /** Seasons a player led the league in each stat: "Led the league in rushing 3 times (2031, 2032, 2035)". */
 export function honoursOf(history: readonly SeasonSummary[], id: PlayerId, cfg: AlmanacConfig = DEFAULT_ALMANAC_CONFIG): string[] {
@@ -372,5 +380,6 @@ export function honoursOf(history: readonly SeasonSummary[], id: PlayerId, cfg: 
 export function hallRows(src: AlmanacSource, cfg: AlmanacConfig = DEFAULT_ALMANAC_CONFIG): HallRow[] {
   return [...src.hall].sort((a, b) => b.last - a.last || b.gp - a.gp || (a.id < b.id ? -1 : 1)).map((e) => ({
     entry: e, years: e.first === e.last ? String(e.first) : `${e.first}–${e.last}`, teams: e.teams.map((t) => teamTag(src, t)), honours: honoursOf(src.history, e.id, cfg),
+    moments: hallMoments(src.franchise, e.id),
   }));
 }

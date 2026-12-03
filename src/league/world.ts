@@ -6,7 +6,7 @@
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
 import { fullName } from '../franchise/player';
-import type { FranchiseState, PlayerId } from '../franchise/types';
+import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
@@ -71,7 +71,9 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   f = healOffseason(f, cfg.game.injury);
   f = addMoments(f, healedMoments(hurt, f, cfg.game.injury));
   f = developAll(f, cfg, fcfg);
-  const r = retirements(f, w.unsigned, cfg, fcfg);
+  // The hall of fame's retirees keep their career moments (and a follow); everyone else's go.
+  const inHall = (p: Player): boolean => { const c = w.careers[p.id]; return !!c && isNotable(c, cfg); };
+  const r = retirements(f, w.unsigned, cfg, fcfg, inHall);
   f = r.state;
   const careers = { ...w.careers }, hall = [...w.hall];
   for (const p of r.retired) {

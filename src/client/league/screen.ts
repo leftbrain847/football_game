@@ -266,6 +266,8 @@ export function openLeague(o: LeagueScreenOptions): void {
       ]),
       section('Career', ...(statWords(r.entry.line).length ? statWords(r.entry.line).map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
       ...(r.honours.length ? [section('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
+      // What the league remembers of him, newest first (kept when he went into the hall).
+      ...(r.moments.length ? [section('Moments', el('ul', { className: 'lg-notes' }, r.moments.map((m) => el('li', {}, [el('b', { text: `${m.year} ` }), el('span', { text: m.text })]))))] : []),
     );
   }
 
