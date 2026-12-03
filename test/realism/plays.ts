@@ -127,8 +127,40 @@ export const TOLEDO: Concept = {
   reads: ['Z', 'H', 'X', 'Y', 'RB'],
 };
 
+/**
+ * A staff-invented mesh with the Y on a seam and the back on a flat-to-wheel (the 32-team adaptive league, #88): three
+ * verticals (the corner, the seam, the wheel) against two deep zones. Before the fix it gained 44 yards a snap against `zone`.
+ */
+export const WHEEL: Concept = {
+  id: 'wheel',
+  receivers: ['WR', 'WR', 'TE', 'WR', 'RB'],
+  routes: {
+    X: { waypoints: [{ dx: -2.6, dy: 8.2 }, { dx: -10, dy: 10 }], end: 'continue' },
+    Z: { waypoints: [{ dx: 0, dy: 10 }, { dx: 7, dy: 20 }], end: 'continue' },
+    H: DRAG,
+    Y: { waypoints: [{ dx: -1, dy: 10 }, { dx: -2, dy: 30 }], end: 'continue' },
+    RB: { waypoints: [{ dx: 4, dy: 1 }, { dx: 6, dy: 4 }, { dx: 7, dy: 28.5 }], end: 'continue' },
+  },
+  qbSlideId: 'drop',
+  reads: ['H', 'Y', 'Z', 'X', 'RB'],
+};
+
+/** The same league's other leader: a comeback, a post, a 12-yard out and a drag, the QB holding in the pocket. Before the fix, 22 yards a snap. */
+export const POST_OUT: Concept = {
+  id: 'postOut',
+  receivers: ['WR', 'WR', 'TE', 'WR', 'RB'],
+  routes: {
+    X: { waypoints: [{ dx: 0, dy: 14 }, { dx: 3, dy: 11, speed: 0.6 }], end: 'stop' },
+    Z: { waypoints: [{ dx: 0, dy: 10 }, { dx: -7, dy: 24 }], end: 'continue' },
+    H: { waypoints: [{ dx: 0, dy: 12 }, { dx: 9, dy: 12 }], end: 'continue' },
+    Y: DRAG,
+  },
+  qbSlideId: 'hold',
+  reads: ['H', 'Y', 'X', 'Z', 'RB'],
+};
+
 /** Every adaptive-league concept in the harness: the boots (#82's run) and the drop-back crossers that took over after it. */
-export const LEAGUE_CONCEPTS: Concept[] = [HERONS, TOLEDO, KODIAKS, FORESTERS, HORNET];
+export const LEAGUE_CONCEPTS: Concept[] = [HERONS, TOLEDO, KODIAKS, FORESTERS, HORNET, WHEEL, POST_OUT];
 
 const BASE_RECEIVERS: ReceiverRole[] = ['WR', 'WR', 'TE', 'WR', 'RB'];
 

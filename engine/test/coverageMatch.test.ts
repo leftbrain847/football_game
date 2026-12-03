@@ -3,6 +3,7 @@ import {
   breakMargin,
   containShedPerS,
   coverageDefense,
+  deepLanes,
   lineCommands,
   matchUnderneath,
   type Assignment,
@@ -93,9 +94,42 @@ describe('deep zones with pattern matching', () => {
     ];
     const p = pointOf(coverageDefense.commands(frozen(cfg, { d9: zone(27, 100, true) }, rs), cfg).commands['d9']);
     expect(p.x).toBeGreaterThan(29);
-    const old = fullConfig({ defense: { coverage: 'zone', match: { enabled: false } } });
+    const old = fullConfig({ defense: { coverage: 'zone', match: { enabled: false }, zone: { deepLane: false } } });
     const q = pointOf(coverageDefense.commands(frozen(old, { d9: zone(27, 100, true) }, rs), old).commands['d9']);
     expect(q.x).toBeLessThan(27);
+  });
+});
+
+describe('deep lanes (zone.deepLane)', () => {
+  it('a deep half bails over an outside vertical from the line, where the circle left him standing on his landmark', () => {
+    const cfg = fullConfig({ defense: { coverage: 'zone' } });
+    const go = [{ id: 'o2', pos: { x: 50, y: 83 }, vel: { x: 0, y: 10 } }]; // the outside receiver at full speed, 3 yards past the line
+    const p = pointOf(coverageDefense.commands(frozen(cfg, { d9: zone(37, 95, true) }, go), cfg).commands['d9']);
+    expect(p.y).toBeGreaterThan(95);
+    const old = fullConfig({ defense: { coverage: 'zone', zone: { deepLane: false } } });
+    expect(pointOf(coverageDefense.commands(frozen(old, { d9: zone(37, 95, true) }, go), old).commands['d9'])).toEqual({ x: 37, y: 95 });
+  });
+
+  it('splits two verticals in his lane across, over the deeper one; a slant is not a vertical', () => {
+    const cfg = fullConfig({ defense: { coverage: 'zone' } });
+    const two = [
+      { id: 'o2', pos: { x: 50, y: 88 }, vel: { x: 0, y: 10 } },
+      { id: 'o3', pos: { x: 31, y: 86 }, vel: { x: 0, y: 9 } },
+    ];
+    const p = pointOf(coverageDefense.commands(frozen(cfg, { d9: zone(37, 95, true) }, two), cfg).commands['d9']);
+    expect(p.x).toBeGreaterThan(36);
+    expect(p.x).toBeLessThan(45);
+    expect(p.y).toBeGreaterThan(100);
+    const slant = [{ id: 'o2', pos: { x: 45, y: 86 }, vel: { x: -7, y: 7 } }];
+    expect(pointOf(coverageDefense.commands(frozen(cfg, { d9: zone(37, 95, true) }, slant), cfg).commands['d9']).y).toBe(95);
+  });
+
+  it('the widest deep zone owns the field to his sideline; an inside one only his reach', () => {
+    const cfg = fullConfig({ defense: { coverage: 'zone' } });
+    const s = frozen(cfg, {}, []);
+    const lanes = deepLanes(s, { d9: zone(16, 95, true), d10: zone(37, 95, true) }, cfg);
+    expect(lanes.get('d9')).toEqual({ lo: 0, hi: 16 + cfg.defense.zone.deepRadiusYds });
+    expect(lanes.get('d10')).toEqual({ lo: 37 - cfg.defense.zone.deepRadiusYds, hi: cfg.sport.field.widthYds });
   });
 });
 

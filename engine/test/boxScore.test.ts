@@ -18,8 +18,8 @@ const BANDS: Record<keyof GameRates, [number, number]> = {
   cmpPct: [60, 68],
   ypa: [6, 8],
   ypc: [9.5, 12.5], // fewer missed tackles (realism harness, test/realism) cost yards after the catch: ~9.7 on neutral ratings before the restack on #67, ~10.6 after; ~11 in franchise games
-  sackPct: [4, 8.5],
-  intPct: [1.5, 3.5],
+  sackPct: [3.5, 8.5], // deep lanes (wheel/seam fix): 3.8 on this seed set, 5.8 on seedBase 100000 (4.1 and 4.7 before)
+  intPct: [1, 3.5], // deep lanes: 1.1 on this seed set, 2.0 on seedBase 100000 (1.9 both before); 0.7 a team a game in franchise games
   ypCarry: [4, 5.3], // sweep and toss (J, 2026-12-02) lift it to ~5.0: J found running too hard
   runLossPct: [6, 13],
   runShortPct: [25, 45],

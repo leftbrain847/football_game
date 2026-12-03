@@ -34,6 +34,21 @@ export interface ZoneGeometry {
   carryYds: number;
   /** Underneath defenders play this far inside the receiver (toward the ball), in yards. */
   leverageYds: number;
+  /**
+   * Deep lanes: a deep zone owns a strip of the field across (`deepRadiusYds` either side of his landmark, to the
+   * sideline on a side where he's the widest deep zone), at every depth, instead of a circle round his landmark. A man
+   * releasing vertical anywhere in the strip is a threat from the line: the deep defender stays over the top of the
+   * deepest one (not only the one he's watching), splits the outermost two across, and breaks on any ball coming down in
+   * his lane past the underneath zones. Off = the circle (the old rule: an outside receiver was outside the circle until
+   * he was nearly level with the safety, who stood on his landmark until then and was run past).
+   */
+  deepLane: boolean;
+  /**
+   * Deep lanes: a man counts as running vertical at the deep zone (to bail over) when his upfield speed is at least this
+   * many times his speed across (1.5: within about 34° of straight upfield). A slant or a crosser is left to the
+   * underneath zones; the deep man sits over him at his landmark's depth.
+   */
+  laneVerticalRatio: number;
 }
 
 /** Man-coverage technique. */
@@ -223,7 +238,10 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   coverage: 'zone',
   // deepSidelineMarginYds 16 (was 13): deep halves 13 yards in from the sideline left a 20-yard seam between the
   // safeties that the dig-and-seam concepts lived in (test/realism/plays.ts).
-  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 16, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 0.6, underneathCushionYds: 0, carryYds: 6, leverageYds: 1 },
+  // deepLane + deepBailS 1.2 (was 0.6): with a 2D circle round the landmark and a 0.6 s bail, a deep half stood on his
+  // landmark until an outside vertical was nearly level with him and was run past: the adaptive league's seam-corner-wheel
+  // mesh gained 27 yards a snap against `zone` (test/realism/plays.ts WHEEL, POST_OUT).
+  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 16, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 1.2, underneathCushionYds: 0, carryYds: 6, leverageYds: 1, deepLane: true, laneVerticalRatio: 1.5 },
   reactionDelayMs: 400,
   speedMultiplier: 1,
   anticipationWeight: 0,

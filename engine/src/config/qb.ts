@@ -178,8 +178,10 @@ export const DEFAULT_QB: QbPolicyConfig = {
   doubtPerFlightS: 0.15,
   // padYds 1.25 (was 1) with ballSpeed 22: see ballSpeed.
   window: { padYds: 1.25, padYdsPerS: 1 },
+  // minValue -0.1 (was -0.2): once deep lanes kept the safeties over the verticals, the QB dumped it off for nothing
+  // (66.9% completions, 1.9 sacks a game); holding out for a throw worth something brings back 66% and 2.2.
   // shotMinCatch 0.45: at 0.35 the QB took deep shots that came down about 1 in 3 with 1 in 10 picked (the boot's post).
-  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.2, shotValue: 0.5, shotMinCatch: 0.45, lateMaxAirYds: 10 } },
+  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.1, shotValue: 0.5, shotMinCatch: 0.45, lateMaxAirYds: 10 } },
   turnoverPenalty: 4,
   throwThreshold: -0.4,
   throwMargin: 0.05,
