@@ -139,11 +139,30 @@ declare module '3d_engine/motion.js' {
   export function loadMotionLibrary(gltf: unknown, table: unknown, o?: Record<string, unknown>): Promise<any>;
   /** The motion library from a glTF file the caller reads (no request code). */
   export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
-  export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number }): any;
+  export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number; plant?: boolean; lean?: boolean }): any;
 }
 declare module '3d_engine/kits/football/motions.js' {
   export const FOOTBALL_ACTIONS: Record<string, Record<string, unknown>>;
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
+}
+
+/** Paired contact (pure): which clips two colliding players play and where each stands (kits/football/contact.js). */
+declare module '3d_engine/kits/football/contact.js' {
+  export interface ContactRoot { x: number; z: number; heading: number }
+  export interface PairedContact {
+    pair: string; kind: string; side: string; angle: number; swapped: boolean; loop: boolean;
+    align: { x: number; z: number; yaw: number }; contactAt: number; duration: number; carry: string; speed: number;
+    a: ContactRoot & { action: string }; b: ContactRoot & { action: string; delay: number };
+    start: { a: ContactRoot; b: ContactRoot };
+  }
+  export const CONTACT: { front: number; behind: number; warp: number; [k: string]: unknown };
+  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; cfg?: Record<string, unknown> }): PairedContact;
+  export function placeAt(pc: PairedContact, t: number, from?: { a?: ContactRoot; b?: ContactRoot }): { a: ContactRoot; b: ContactRoot };
+  export function restAt(pc: PairedContact, who: 'a' | 'b', meta?: unknown, t?: number): ContactRoot & { action: 'down' | 'down_back' | null };
+  export function hitAngle(from: { x: number; z: number }, on: ContactRoot): number;
+  export function hitSide(angle: number, cfg?: Record<string, unknown>): 'front' | 'left' | 'right' | 'behind';
+  export function fallAction(angle: number): string;
+  export const CONTACT_PAIRS: Record<string, { a: string; b: string; align: { x: number; z: number; yaw: number }; contact: number; delay?: number; loop?: boolean }>;
 }
 
 declare module '3d_engine/kits/football/outfit.js' {

@@ -52,6 +52,12 @@ describe('motion picks', () => {
     expect(pickMotion(newPickState(), { ...base, role: 'QB', playType: 'pass', backward: true, speedMps: 3 }, C).pick.action).toBe('qb_drop');
   });
 
+  it('after the whistle a runner winding down stands instead of running in place', () => {
+    expect(pickMotion(newPickState(), { ...base, dead: true, speedMps: 0.3 }, C).pick.action).toBe('idle');
+    expect(pickMotion(newPickState(), { ...base, dead: true, speedMps: 3 }, C).pick.action).toBe('carry');
+    expect(pickMotion(newPickState(), { ...base, speedMps: 0.3 }, C).pick.action).toBe('carry');
+  });
+
   it('every action it can pick is in the kit', async () => {
     const { FOOTBALL_ACTIONS } = await import('3d_engine/kits/football/motions.js');
     const names = ['stance_qb_gun', 'stance3', 'stance2', 'down', 'idle', 'throw', 'catch', 'catch_over', 'catch_high', 'bull_rush', 'block_drive', 'block', 'pass_set', 'qb_drop', 'carry', 'backpedal', 'run',
