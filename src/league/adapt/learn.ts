@@ -196,6 +196,30 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
   }
 }
 
+/**
+ * What each defense prepares for next season: every play in the opponent's book. A play he ran is expected as often as he
+ * ran it; one he has just copied, as often as the league's users ran it; one he has just invented, as often as his average
+ * play. Plays he dropped aren't expected. Without this a defense keeps preparing for last year's offense and a copied
+ * exploit goes a whole season unanswered.
+ */
+export function scoutMixes(staffs: Record<TeamId, TeamStaff>, tape: Tape): AdaptState['mix'] {
+  const users: Record<string, number> = {};
+  for (const m of Object.values(tape.teams)) for (const [pid, l] of Object.entries(m)) if ((l as TapeLine)[0] > 0) users[pid] = (users[pid] ?? 0) + 1;
+  const mix: AdaptState['mix'] = {};
+  for (const [t, st] of Object.entries(staffs)) {
+    const own = tape.teams[t] ?? {}, ran = Object.values(own).map((l) => (l as TapeLine)[0]).filter((n) => n > 0);
+    const avg = ran.length ? ran.reduce((a, b) => a + b, 0) / ran.length : 0;
+    const m: Record<string, number> = {};
+    for (const e of st.book) {
+      const pid = e.program.id, mine = (own[pid] as TapeLine | undefined)?.[0] ?? 0, league = tape.plays[pid]?.[0] ?? 0;
+      const n = mine > 0 ? mine : users[pid] ? league / users[pid]! : avg;
+      if (n > 0) m[pid] = Math.round(n);
+    }
+    mix[t] = m;
+  }
+  return mix;
+}
+
 /** Practice: the EPA per snap of `program` over a fixed set of practice snaps against the team's own defense. */
 export function practiceScore(state: FranchiseState, teamId: TeamId, program: PlayProgram, mastery: number, seed: number, rules: DeepPartial<GameConfig>, game: GameSimConfig, ep: EpModel = {}, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): number {
   const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), rc = resolveConfig(base);
@@ -328,7 +352,6 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const live = new Set<string>();
   for (const st of Object.values(staffs)) for (const e of st.book) live.add(e.program.id);
   pruneDeadFilm(staffs, live);
-  const mix: AdaptState['mix'] = {};
-  for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
+  const mix = scoutMixes(staffs, tape);
   return { adapt: { staffs, lore, mix, ep, rulesKey }, report };
 }
