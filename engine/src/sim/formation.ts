@@ -2,6 +2,7 @@ import type { DiskRole } from '../config/disk';
 import type { DefensePackage } from '../config/formation';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
+import { depthScale } from './defenseRoles';
 import { compareIds, type Side } from './state';
 
 export interface FormationSpot {
@@ -182,6 +183,8 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   const width = config.sport.field.widthYds;
   const spots: FormationSpot[] = [];
   const add = (role: DiskRole, x: number, y: number) => spots.push({ id: `d${spots.length}`, side: 'defense', role, pos: { x, y } });
+  // Near the goal everyone off the line plays shallower (`defense.compress`).
+  const k = depthScale(losY, config);
 
   // Linemen across the offense's actual line (an unbalanced line pulls them to its long side).
   const line = lineXsOf(config, cx);
@@ -189,7 +192,7 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   const left = config.formation.unbalanced ? (line[0] ?? cx) - a.dlWidenYds : cx - dlHalf;
   const right = config.formation.unbalanced ? (line[line.length - 1] ?? cx) + a.dlWidenYds : cx + dlHalf;
   for (const x of spread(left, right, pkg.counts.DL)) add('DL', x, onLine(config, losY, 'DL', 'defense'));
-  for (const x of spread(cx - a.lbSpanYds / 2, cx + a.lbSpanYds / 2, pkg.counts.LB)) add('LB', x, losY + a.lbDepthYds);
+  for (const x of spread(cx - a.lbSpanYds / 2, cx + a.lbSpanYds / 2, pkg.counts.LB)) add('LB', x, losY + k * a.lbDepthYds);
 
   const over = coverOrder(offense, cx);
   const margin = config.formation.defenseSidelineMarginYds;
@@ -197,11 +200,11 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   for (let i = 0; i < pkg.counts.CB; i++) {
     const r = over[i];
     const inside = r !== undefined && over.slice(0, i).some((o) => (o.pos.x < cx) === (r.pos.x < cx));
-    if (r) add('CB', r.pos.x, losY + (inside ? a.slotCbDepthYds : a.cbDepthYds));
-    else add('CB', extra[i] ?? cx, losY + a.cbDepthYds);
+    if (r) add('CB', r.pos.x, losY + k * (inside ? a.slotCbDepthYds : a.cbDepthYds));
+    else add('CB', extra[i] ?? cx, losY + k * a.cbDepthYds);
   }
   const sx = pkg.counts.S === 2 ? [cx - a.safetySplitYds, cx + a.safetySplitYds] : spread(cx - a.safetySplitYds, cx + a.safetySplitYds, pkg.counts.S);
-  for (const x of sx) add('S', x, losY + a.safetyDepthYds);
+  for (const x of sx) add('S', x, losY + k * a.safetyDepthYds);
   return spots;
 }
 

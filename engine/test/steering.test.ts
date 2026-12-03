@@ -61,4 +61,28 @@ describe('steering physics', () => {
     expect(integrate(k0, { type: 'coast' }, params, cfg.sim, dt).vel).toEqual({ x: 3, y: 4 });
     expect(speedOf(integrate(k0, { type: 'stop' }, params, cfg.sim, dt).vel)).toBeCloseTo(5 - params.accel * dt);
   });
+
+  it('a plant and drive reverses along the line instead of curving round (sim.plant)', () => {
+    // Running upfield at full speed, told to come back the way he came.
+    const k0 = { pos: { x: 0, y: 0 }, vel: { x: 0, y: params.maxSpeed } };
+    const back = { type: 'seek' as const, point: { x: 0, y: -50 }, speed: 99, arrive: false };
+    const curve = run(k0, back, 20);
+    const plant = run(k0, { ...back, plant: true }, 20);
+    // Planting, he never drifts sideways (curving round, he does) and is heading back within the run.
+    for (const k of plant) expect(Math.abs(k.pos.x)).toBeLessThan(1e-9);
+    expect(Math.max(...curve.map((k) => Math.abs(k.pos.x)))).toBeGreaterThan(0.5);
+    const firstBack = (ks: Kinematics[]) => ks.findIndex((k) => k.vel.y < 0);
+    expect(firstBack(plant)).toBeGreaterThanOrEqual(0);
+    // He brakes no harder than brakeFactor × accel, and turns once down to freeTurnFraction of top speed.
+    const s1 = speedOf(plant[0]!.vel);
+    expect(params.maxSpeed - s1).toBeLessThanOrEqual(params.accel * cfg.sim.plant.brakeFactor * dt + 1e-9);
+    const turned = plant[firstBack(plant)]!;
+    expect(speedOf(turned.vel)).toBeLessThanOrEqual(params.maxSpeed * cfg.sim.plant.freeTurnFraction + 1e-9);
+  });
+
+  it('a plant only changes reversals: a seek within 90 degrees steers as before', () => {
+    const k0 = { pos: { x: 0, y: 0 }, vel: { x: 0, y: params.maxSpeed } };
+    const ahead = { type: 'seek' as const, point: { x: 20, y: 30 }, speed: 99, arrive: false };
+    expect(run(k0, { ...ahead, plant: true }, 10)).toEqual(run(k0, ahead, 10));
+  });
 });

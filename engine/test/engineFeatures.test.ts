@@ -40,12 +40,16 @@ describe('QB scrambles', () => {
   });
 
   it('a fast, elusive QB scrambles more than a statue (same seeds)', { timeout: 60_000 }, () => {
+    // Over several concepts: with matched underneath zones and planting defenders (#88), four verticals alone gets
+    // its ball out (no scrambles for anyone on these seeds), while smash, stick and drive still leave a QB holding it.
     const count = (ratings: Record<string, number>) => {
       let n = 0;
-      for (let seed = 1; seed <= 150; seed++) {
-        const cfg = fullConfig();
-        const r = runPlay({ config: cfg, setup: { ...SETUP, seed, yardsToGoal: 60, ratings: { o0: ratings } }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'fourVerticals' } }, { tick: 1, input: { type: 'snap' } }], log: true });
-        if (r.log.ticks.some((t) => t.events.some((e) => e.type === 'scramble'))) n++;
+      for (const playId of ['fourVerticals', 'smash', 'stick', 'drive']) {
+        for (let seed = 1; seed <= 150; seed++) {
+          const cfg = fullConfig();
+          const r = runPlay({ config: cfg, setup: { ...SETUP, seed, yardsToGoal: 60, ratings: { o0: ratings } }, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: true });
+          if (r.log.ticks.some((t) => t.events.some((e) => e.type === 'scramble'))) n++;
+        }
       }
       return n;
     };

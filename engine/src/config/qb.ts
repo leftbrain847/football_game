@@ -20,6 +20,12 @@ export interface ThrowAccuracy {
   cleanRangeYds: number;
   /** Extra error radius per yard thrown beyond the clean range. */
   errorPerYd: number;
+  /**
+   * Throwing on the move (a boot, a rollout, a scramble): the error radius grows by `perYdPerS` for every yd/s the
+   * passer is moving at release, and by `acrossBodyPerYdPerS` more when he throws back against the way he's running
+   * (scaled by how far back). Set in the pocket, he's at his best.
+   */
+  onTheMove: { perYdPerS: number; acrossBodyPerYdPerS: number };
 }
 
 export const QB_VALUE_MODELS = ['series', 'fieldPosition'] as const;
@@ -170,16 +176,27 @@ export const DEFAULT_QB: QbPolicyConfig = {
   riskAversion: 0.3,
   yacPerOpenYd: 1,
   doubtPerFlightS: 0.15,
-  window: { padYds: 1, padYdsPerS: 1 },
-  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.2, shotValue: 0.5, shotMinCatch: 0.35, lateMaxAirYds: 10 } },
+  // padYds 1.25 (was 1) with ballSpeed 22: see ballSpeed.
+  window: { padYds: 1.25, padYdsPerS: 1 },
+  // minValue -0.1 (was -0.2): once deep lanes kept the safeties over the verticals, the QB dumped it off for nothing
+  // (66.9% completions, 1.9 sacks a game); holding out for a throw worth something brings back 66% and 2.2.
+  // shotMinCatch 0.45: at 0.35 the QB took deep shots that came down about 1 in 3 with 1 in 10 picked (the boot's post).
+  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.1, shotValue: 0.5, shotMinCatch: 0.45, lateMaxAirYds: 10 } },
   turnoverPenalty: 4,
   throwThreshold: -0.4,
   throwMargin: 0.05,
   patience: 0.6,
   valueModel: 'series',
-  ballSpeed: 20,
+  // 22 (was 20), with window.padYds 1.25 (was 1) and line.shed.growthPerS2 0.03: once zones matched crossers and
+  // defenders could plant and drive, a 20 yd/s ball let them close on every window (realism batch: 5.4 YPA, 56%
+  // completion). A quicker ball with a QB a little pickier about his windows puts it back (200 games: 22.0 points,
+  // 64.6%, 7.0 YPA, 2.2 sacks; test/realism). A pickier QB (pad 1.75) also flattened what receiver ratings are worth
+  // (engine/test/boxScore 'ratings still matter').
+  ballSpeed: 22,
   epa: DEFAULT_EPA_TABLE,
-  accuracy: { baseErrorYds: 1.1, cleanRangeYds: 12, errorPerYd: 0.09 },
+  // On the move: about 1.3x the miss at a 5 yd/s rollout, 1.6x thrown back across his body (without it the boot was
+  // the book's best play by far: realism harness, test/realism).
+  accuracy: { baseErrorYds: 1.1, cleanRangeYds: 12, errorPerYd: 0.09, onTheMove: { perYdPerS: 0.06, acrossBodyPerYdPerS: 0.06 } },
   readsDefenderMotion: true,
   readsBreakMomentum: true,
   projectionIterations: 3,

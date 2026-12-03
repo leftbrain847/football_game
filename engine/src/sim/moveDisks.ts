@@ -24,7 +24,9 @@ export function moveDisks(state: PlayState, config: ResolvedConfig): PlayState {
     const mv = moveSteer(state, d, config);
     const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config);
     const mine = d.id === humanId ? human : null;
-    const cmd = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : (mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : (mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
+    const cmd = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
     const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1);

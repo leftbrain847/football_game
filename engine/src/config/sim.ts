@@ -20,6 +20,13 @@ export interface SimConfig {
   losGapYds: number;
   /** Speeds below this (yd/s) count as at rest: the disk may face any direction instantly. */
   restSpeedEpsilon: number;
+  /**
+   * A plant and drive (a seek with `plant`: defenders in coverage before the catch): reversing, he brakes along his
+   * line at `brakeFactor` × his acceleration, and once he's down to `freeTurnFraction` of his top speed he turns at
+   * once. A real plant from a sprint takes most of a second. (Without it a disk curves round at its turn rate:
+   * quicker, but swinging yards off his line, so a defender bailing with a vertical ends up wide of the dig.)
+   */
+  plant: { brakeFactor: number; freeTurnFraction: number };
 }
 
 export const DEFAULT_SIM: SimConfig = {
@@ -33,4 +40,5 @@ export const DEFAULT_SIM: SimConfig = {
   cutSpeedFloor: 0.35,
   losGapYds: 0.25,
   restSpeedEpsilon: 0.05,
+  plant: { brakeFactor: 1.5, freeTurnFraction: 0.3 },
 };

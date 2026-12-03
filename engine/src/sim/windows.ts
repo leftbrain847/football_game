@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from '../config/game';
-import { clamp, distance, type Vec } from '../math/vec';
+import { clamp, distance, length, type Vec } from '../math/vec';
 import { trajectory } from './advanceDisk';
 import { ballBreakFor } from './defenseRoles';
 import { diskParams } from './diskParams';
@@ -30,13 +30,26 @@ export function defenderReach(d: Stone, seconds: number, config: ResolvedConfig,
 export function breakMargin(d: Stone, p: Vec, seconds: number, config: ResolvedConfig, losY: number): number {
   const br = ballBreakFor(d, { losY }, config);
   const react = Math.min(seconds, br.reactMs / 1000);
-  const start = { x: d.pos.x + d.vel.x * react, y: d.pos.y + d.vel.y * react };
-  const gap = distance(start, p);
-  const t = seconds - react;
+  let start = { x: d.pos.x + d.vel.x * react, y: d.pos.y + d.vel.y * react };
+  let gap = distance(start, p);
+  let t = seconds - react;
   if (t <= 0 || gap === 0 || distance(d.pos, p) > br.rangeYds) return gap;
   const prm = diskParams(config, d);
   const top = prm.maxSpeed * config.defense.speedMultiplier;
-  const u = clamp((d.vel.x * (p.x - start.x) + d.vel.y * (p.y - start.y)) / gap, 0, top);
+  let u = clamp((d.vel.x * (p.x - start.x) + d.vel.y * (p.y - start.y)) / gap, 0, top);
+  // Running away from it, a defender who plants (`defense.plant`, `sim.plant`) brakes along his line, then drives from the free-turn speed.
+  const along = (d.vel.x * (p.x - start.x) + d.vel.y * (p.y - start.y)) / gap;
+  if (config.defense.plant && along < 0) {
+    const speed = length(d.vel);
+    const free = prm.maxSpeed * config.sim.plant.freeTurnFraction;
+    const tb = Math.min(t, Math.max(0, speed - free) / (prm.accel * config.sim.plant.brakeFactor));
+    const slid = speed === 0 ? 0 : ((speed + Math.max(free, speed - prm.accel * config.sim.plant.brakeFactor * tb)) / 2) * tb;
+    start = speed === 0 ? start : { x: start.x + (d.vel.x / speed) * slid, y: start.y + (d.vel.y / speed) * slid };
+    gap = distance(start, p);
+    t -= tb;
+    u = Math.min(speed, free, top);
+    if (t <= 0) return gap;
+  }
   const t1 = (top - u) / prm.accel;
   const run = t <= t1 ? u * t + 0.5 * prm.accel * t * t : u * t1 + 0.5 * prm.accel * t1 * t1 + top * (t - t1);
   return gap - run;
