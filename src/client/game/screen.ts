@@ -38,6 +38,7 @@ import {
   DEFAULT_DEFENSE_CONTROLS,
   defenseDial,
   yourStop,
+  controlsHelp,
   type DefenseControlsConfig,
   DEFAULT_DEFENSE_CALLS,
   DEFAULT_SOUND,
@@ -188,6 +189,24 @@ export function runGame(
     sound.unlock();
     hud.setMute(sound.toggleMute());
   });
+  // The Controls sheet ("?" in the top bar, or the ? key): the game holds still while it's open.
+  let helpAt: number | null = null;
+  function openHelp(): void {
+    if (helpAt !== null) return;
+    blur();
+    helpAt = performance.now();
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp);
+  }
+  function closeHelp(): void {
+    if (helpAt === null) return;
+    // Timers that run on the clock (the result's hold, their snap count) pick up where they stopped.
+    const held = performance.now() - helpAt;
+    if (whistledAt !== null) whistledAt += held;
+    if (theirSnapAt !== null) theirSnapAt += held;
+    helpAt = null;
+    hud.hideHelp();
+  }
+  hud.onHelpPress(() => (helpAt === null ? openHelp() : closeHelp()));
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
@@ -251,7 +270,9 @@ export function runGame(
   const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[]; burst: boolean }>();
   const MV = C.moves;
   let carries = 0;
-  let touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // A phone or tablet: touch words only, never keys (a key pressed there doesn't switch the hints to keys).
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  let touchFirst = coarse;
   // The tutorial: which lesson, whether the last try missed, and whether this carry has juked.
   const tut = opts.tutorial ?? null;
   let lessonIx = 0;
@@ -334,7 +355,7 @@ export function runGame(
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
     } else hud.controls(el('div', { className: 'hike-row' }, [change, hike]));
-    hint(curr.call.type === 'run' ? 'Hike, then steer the back with the dial' : 'Pull back anywhere to throw · tap a receiver to change his route');
+    hint(curr.call.type === 'run' ? 'Hike, then steer with the dial' : 'Pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -399,7 +420,7 @@ export function runGame(
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive));
-    hint('Call a defense · Sim drive to skip it');
+    hint('Pick a defense, or sim the drive');
   }
 
   /** Line up in your call; they call theirs and snap after a moment to read it. */
@@ -423,7 +444,7 @@ export function runGame(
     const change = el('button', { className: 'ghost small', text: 'Change', onClick: () => recall() });
     const skip = el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, skip]));
-    hint('Tap a defender to play him · they snap in a moment');
+    hint('Tap a defender to play him');
   }
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
@@ -530,10 +551,10 @@ export function runGame(
       if (l) hint(missed ? l.retry : say(l.hint));
     } else if (yours()) {
       hud.controls();
-      hint(curr.call.type === 'run' ? 'Steer with the dial · tap to pitch it' : 'Throw when a dot lights up');
+      hint(curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
     } else {
       defenseLiveControls();
-      hint('Dial to steer · tap the field to switch · press to make a play');
+      hint('Dial steers · tap the field to switch');
     }
   }
 
@@ -815,9 +836,9 @@ export function runGame(
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    update(now);
+    if (helpAt === null) update(now);
     const tickMs = cfg().sim.tickMs;
-    if (running() && !devPaused) {
+    if (running() && !devPaused && helpAt === null) {
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -897,7 +918,7 @@ export function runGame(
     const p = local(e);
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }], burst: false });
-    touchFirst = e.pointerType !== 'mouse';
+    touchFirst = coarse || e.pointerType !== 'mouse';
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
     if (defending()) {
       if (curr.phase === 'presnap') {
@@ -1015,6 +1036,14 @@ export function runGame(
 
   function keydown(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === '?') {
+      e.preventDefault();
+      return helpAt === null ? openHelp() : closeHelp();
+    }
+    if (helpAt !== null) {
+      if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
+      return;
+    }
     sound.unlock();
     const key = e.key.toLowerCase();
     const digit = digitOfCode(e.code);
@@ -1072,7 +1101,7 @@ export function runGame(
     const mk = moment === 'carry' ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
-      touchFirst = false;
+      touchFirst = coarse;
       if (!e.repeat) queueMove(mk);
       return;
     }
