@@ -192,7 +192,8 @@ export interface Observation {
 }
 
 /** Man on a receiver, or a zone around a landmark (`deep`: a deep zone, played over the top). */
-export type Assignment = { type: 'man'; targetId: string } | { type: 'zone'; landmark: Vec; deep?: boolean };
+/** A zone defender's `technique`: a trap corner squatting the flat (`defense.trap`). */
+export type Assignment = { type: 'man'; targetId: string } | { type: 'zone'; landmark: Vec; deep?: boolean; technique?: 'trap' };
 
 /** State a defense policy carries between ticks. */
 export interface DefenseMemory {

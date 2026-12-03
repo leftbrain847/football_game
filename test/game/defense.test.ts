@@ -28,7 +28,7 @@ describe('your defensive calls', () => {
   it('matches the personnel unless the call names a package', () => {
     const nickel = plays.find((p) => p.packageId === null)!;
     expect(yourDefenseCall(nickel, sit, base, 1).packageId).toBe('nickel');
-    const stuff = plays.find((p) => p.id === 'runStuff')!;
+    const stuff = plays.find((p) => p.id === 'runBlitz')!;
     expect(yourDefenseCall(stuff, sit, base, 1).packageId).toBe('base43');
   });
 

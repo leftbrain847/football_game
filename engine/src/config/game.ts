@@ -106,5 +106,8 @@ export function resolveConfig(config: GameConfig, ...layers: DeepPartial<Layered
   if (!level) throw new Error(`Unknown difficulty level "${config.difficulty.selectedId}"`);
   const { sport, difficulty, ...layered } = config;
   const merged = deepMerge<LayeredConfig>(layered, sport.overrides, level.overrides, ...layers);
-  return { ...merged, sport, difficulty } as ResolvedConfig;
+  // The defense's call plays its own rules on top (`defense.calls[coverage].rules`: the sink's zone depths …).
+  const rules = merged.defense.calls[merged.defense.coverage]?.rules;
+  const called = rules && Object.keys(rules).length > 0 ? deepMerge<LayeredConfig>(merged, rules as DeepPartial<LayeredConfig>) : merged;
+  return { ...called, sport, difficulty } as ResolvedConfig;
 }

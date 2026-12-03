@@ -73,13 +73,19 @@ export interface CallerConfig {
   /** How hard a defense leans away from calls that the opponent's plays have beaten: a call this many EPA per snap worse than the best is dropped at trust 1. */
   counterScale: number;
   counterTrust: number;
+  /**
+   * Each call's odds before the film are at least this share of the band's total (the coordinator's odds can be near 0
+   * for a counter call, e.g. the run blitz on 1st and 10): without it a defense can only lean away from what's beaten,
+   * never onto the call that stops it, while an offense piles onto what works.
+   */
+  counterFloor: number;
   /** Snaps of prior for a defensive matchup belief. */
   defensePriorSnaps: number;
   mastery: MasteryConfig;
 }
 
 export const DEFAULT_CALLER_CONFIG: CallerConfig = {
-  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, counterScale: 0.4, counterTrust: 1.2, defensePriorSnaps: 15,
+  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, counterScale: 0.4, counterTrust: 1.2, counterFloor: 0.08, defensePriorSnaps: 15,
   mastery: { routeSd: 1.2, speedAt0: 0.9 },
 };
 
@@ -152,8 +158,9 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   const wr = receiversOnField(shown);
   const packageId = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
   const options: { coverage: CoverageType; blitzers: number; w: number }[] = [];
+  const total = COVERAGE_TYPES.reduce((a, t) => a + Math.max(0, c.coverage[band][t] ?? 0), 0);
   for (const coverage of COVERAGE_TYPES) {
-    const cw = c.coverage[band][coverage] ?? 0;
+    const cw = Math.max(c.coverage[band][coverage] ?? 0, cfg.counterFloor * total);
     if (cw <= 0) continue;
     options.push({ coverage, blitzers: 0, w: cw * (1 - c.blitzChance[band]) });
     if (c.blitzChance[band] > 0) options.push({ coverage, blitzers: c.blitzers, w: cw * c.blitzChance[band] });

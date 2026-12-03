@@ -1,12 +1,12 @@
 import type { ResolvedConfig } from '../config/game';
 import { clamp, distance, length, type Vec } from '../math/vec';
 import { ballBreakFor, depthScale, isDeep, reactionDelayOf } from '../sim/defenseRoles';
-import { rushersOf } from '../sim/trenches';
+import { boxSafetyOf, rushersOf } from '../sim/trenches';
 import { pursuitPoint } from '../sim/pursuit';
 import { isReceiverRole } from '../config/disk';
 import { diskParams } from '../sim/diskParams';
 import { observedAt } from '../sim/observe';
-import type { CoverageType } from '../config/defense';
+import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
@@ -36,9 +36,9 @@ function spreadX(count: number, i: number, spotX: number, config: ResolvedConfig
 const widestCorner = (zone: Stone[], state: PlayState, left: boolean): Stone | undefined =>
   zone.filter((d) => d.role === 'CB' && (d.home.x < state.spotX) === left).sort((a, b) => Math.abs(b.home.x - state.spotX) - Math.abs(a.home.x - state.spotX) || compareIds(a.id, b.id))[0];
 
-/** The safety nearest the ball: Cover 3's middle third, Cover 1's free safety. */
+/** The deepest safety, then the one nearest the ball: Cover 3's middle third, Cover 1's free safety (a safety rolled into the box never is). */
 const middleSafety = (zone: Stone[], state: PlayState): Stone | undefined =>
-  zone.filter((d) => d.role === 'S').sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))[0];
+  zone.filter((d) => d.role === 'S').sort((a, b) => b.home.y - a.home.y || Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))[0];
 
 /** Cover 3's deep players: the widest corner on each side and the safety nearest the ball (the other safety rolls down). */
 function thirdsOf(zone: Stone[], state: PlayState): Set<string> {
@@ -94,9 +94,11 @@ export function assignCoverage(
   };
   const out: Record<string, Assignment> = {};
 
+  const t = techniquesOf(config, cov);
+  const shell = t.shell;
   // Cover 1: man everywhere but the free safety, who plays the deep middle.
-  const free = cov === 'cover1' ? middleSafety(defenders, state)?.id : undefined;
-  const eligible = defenders.filter((d) => cov === 'man' || (cov === 'cover1' && d.id !== free) || (cov === 'hybrid' && !isDeep(d, state.losY, config)));
+  const free = shell === 'cover1' ? middleSafety(defenders, state)?.id : undefined;
+  const eligible = defenders.filter((d) => shell === 'man' || (shell === 'cover1' && d.id !== free) || (shell === 'hybrid' && !isDeep(d, state.losY, config)));
   const cx = state.spotX;
   const byOutside = [...receivers].sort((a, b) => Math.abs(b.pos.x - cx) - Math.abs(a.pos.x - cx) || compareIds(a.id, b.id));
   const open = new Set(eligible.map((d) => d.id));
@@ -112,18 +114,21 @@ export function assignCoverage(
   }
 
   const shift = zoneShift(receivers, state, config);
+  const k = depthScale(state.losY, config);
   const zone = defenders.filter((d) => !out[d.id]);
   const deepSet =
-    cov === 'cover3' ? thirdsOf(zone, state)
-    : cov === 'quarters' ? quartersOf(zone, state)
-    : cov === 'cover1' ? new Set(free && zone.some((d) => d.id === free) ? [free] : [])
+    shell === 'cover3' ? thirdsOf(zone, state)
+    : shell === 'quarters' ? quartersOf(zone, state)
+    : shell === 'cover1' ? new Set(free && zone.some((d) => d.id === free) ? [free] : [])
     : new Set(zone.filter((d) => isDeep(d, state.losY, config)).map((d) => d.id));
   for (const deep of [true, false]) {
     const group = zone.filter((d) => deepSet.has(d.id) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
-    const depth = depthScale(state.losY, config) * (deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds);
+    const depth = k * (deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds);
     group.forEach((d, i) => {
       const x = clamp(spreadX(group.length, i, state.spotX, config, deep) + shift, 0, config.sport.field.widthYds);
-      out[d.id] = { type: 'zone', landmark: { x, y: state.losY + depth }, deep };
+      // The trap: the widest underneath man on each side squats the flat.
+      const trap = t.trap && !deep && group.length >= 2 && (i === 0 || i === group.length - 1);
+      out[d.id] = trap ? { type: 'zone', landmark: { x, y: state.losY + k * config.defense.trap.depthYds }, deep, technique: 'trap' } : { type: 'zone', landmark: { x, y: state.losY + depth }, deep };
     });
   }
   return out;
@@ -157,7 +162,7 @@ export function matchUnderneath(state: PlayState, seen: Observation, assignments
     .filter((d) => isActiveDefender(d))
     .flatMap((d) => {
       const a = assignments[d.id];
-      return a && a.type === 'zone' && !a.deep ? [{ id: d.id, landmark: slid(a.landmark, shift, config) }] : [];
+      return a && a.type === 'zone' && !a.deep ? [{ id: d.id, landmark: slid(a.landmark, shift, config), carry: carryOf(a, config) }] : [];
     });
   const pairs: { d: string; r: string; cost: number }[] = [];
   for (const u of under) {
@@ -165,7 +170,7 @@ export function matchUnderneath(state: PlayState, seen: Observation, assignments
       // Matched where he's going (`leadS` ahead on his line), so a crosser goes to the defender in front of him.
       const at = { x: r.pos.x + r.vel.x * m.leadS, y: r.pos.y + r.vel.y * m.leadS };
       const dy = at.y - u.landmark.y;
-      if (dy > z.carryYds || at.y < state.losY - m.backfieldYds) continue;
+      if (dy > u.carry || at.y < state.losY - m.backfieldYds) continue;
       const d = length({ x: at.x - u.landmark.x, y: dy > 0 ? dy * m.behindWeight : dy });
       // A drag well under him is left to run (someone rallies on it); the route coming in behind him is walled first.
       const under = dy < -m.shallowYds ? m.shallowPenaltyYds : 0;
@@ -182,6 +187,15 @@ export function matchUnderneath(state: PlayState, seen: Observation, assignments
     taken.add(p.r);
   }
   return out;
+}
+
+/** How far past his landmark an underneath zone carries a vertical (a trap corner hands him to the deep half sooner). */
+const carryOf = (a: Assignment, config: ResolvedConfig): number => (a.type === 'zone' && a.technique === 'trap' ? config.defense.trap.carryYds : config.defense.zone.carryYds);
+
+/** How late a trap corner (`defense.trap`) sees the throw and how far he breaks on it (`null` = anyone else: his role's). */
+function techniqueBreak(a: Assignment, config: ResolvedConfig): { reactMs: number; rangeYds: number } | null {
+  if (a.type !== 'zone' || a.technique !== 'trap') return null;
+  return { reactMs: config.defense.trap.reactMs, rangeYds: config.defense.trap.rangeYds };
 }
 
 /**
@@ -262,7 +276,7 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const b = config.defense.ballBreak;
   // A deep zone (whoever plays it) reads the throw like a deep defender.
-  const br = a.type === 'zone' && a.deep ? { reactMs: b.deepReactMs, rangeYds: b.deepRangeYds } : ballBreakFor(d, state, config);
+  const br = a.type === 'zone' && a.deep ? { reactMs: b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
   const ball = observedAt(state, br.reactMs).ball;
   // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
   const inLane = (to: Vec): boolean => !!lane && a.type === 'zone' && !!a.deep && to.x >= lane.lo && to.x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
@@ -285,7 +299,7 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const mine = match.receiverId === null ? undefined : seen.offense.find((o) => o.id === match.receiverId);
     if (!mine) return { type: 'seek', point: landmark, speed, arrive: true };
     const p = reckon(mine, seen, state, config);
-    const cap = landmark.y + z.carryYds;
+    const cap = landmark.y + carryOf(a, config);
     const floor = landmark.y - config.defense.match.floorYds;
     const want = p.y + z.underneathCushionYds + Math.max(0, mine.vel.y) * config.defense.match.sinkS;
     const y = clamp(want, floor, cap);
@@ -355,18 +369,25 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
   return best && best.gap > 0 ? best : null;
 }
 
-/** Play action: a linebacker who hasn't read pass yet (`plays.biteMs`, shortened by awareness) steps up toward the fake. */
-function bitten(d: Stone, state: PlayState, config: ResolvedConfig): boolean {
-  if (d.role !== 'LB' || state.call.type !== 'pass' || !state.call.fake || state.ball.status !== 'held' || state.yac) return false;
+/**
+ * Play action: a linebacker who hasn't read pass yet (`plays.biteMs`, shortened by awareness) steps up toward the fake.
+ * On a run blitz (`defense.runBlitz.biteMs`) the linebackers and the box safety have committed to the run on every pass.
+ */
+function bitten(d: Stone, state: PlayState, config: ResolvedConfig, boxId: string | undefined): boolean {
+  if (state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
+  const fake = d.role === 'LB' && state.call.fake ? config.plays.biteMs : 0;
+  const blitz = boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
+  const ms = Math.max(fake, blitz);
+  if (ms <= 0) return false;
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
-  return elapsed < config.plays.biteMs * (reactionDelayOf(d, config) / Math.max(1, config.defense.reactionDelayMs));
+  return elapsed < ms * (reactionDelayOf(d, config) / Math.max(1, config.defense.reactionDelayMs));
 }
 
-/** Where the fake says the run is going: its hole, at the line. */
-function biteSpot(state: PlayState, config: ResolvedConfig): Vec {
+/** Where the fake says the run is going: its hole, at the line (no fake: a run blitzer attacks the line where he stands). */
+function biteSpot(d: Stone, state: PlayState, config: ResolvedConfig): Vec {
   const fake = state.call.type === 'pass' ? state.call.fake : undefined;
   const play = fake ? config.run.plays.find((p) => p.id === fake.runId) : undefined;
-  return play && fake ? { x: state.spotX + play.hole.x * fake.dir, y: state.losY + config.sim.losGapYds } : { x: state.spotX, y: state.losY };
+  return play && fake ? { x: state.spotX + play.hole.x * fake.dir, y: state.losY + config.sim.losGapYds } : { x: d.home.x, y: state.losY + config.defense.runBlitz.biteDepthYds };
 }
 
 /**
@@ -379,13 +400,13 @@ export const coverageDefense: DefensePolicy = {
     const view = eligibleOf(state, observedAt(state, config.defense.reactionDelayMs));
     // Each defender reads the play on his own clock (awareness).
     const views = new Map<number, Observation>();
+    const live = state.phase === 'live';
     const viewOf = (d: Stone): Observation => {
       const delay = reactionDelayOf(d, config);
       let v = views.get(delay);
       if (!v) views.set(delay, (v = eligibleOf(state, observedAt(state, delay))));
       return v;
     };
-    const live = state.phase === 'live';
     // Pre-snap they align to the look (a disguise, if any); at the snap they play the real coverage.
     const shown = state.defense.look ?? config.defense.coverage;
     const assignments = live ? (state.defense.assignments ?? assignCoverage(state, view, config)) : assignCoverage(state, view, config, shown);
@@ -397,6 +418,8 @@ export const coverageDefense: DefensePolicy = {
     const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
     const shift = matched ? launchShiftOf(state, view, config) : 0;
     const lanes = live ? deepLanes(state, assignments, config) : null;
+    // A run blitz: the box safety (`defense.runBlitz`), who bites with the linebackers on a pass.
+    const boxId = live ? boxSafetyOf(state, config)?.id : undefined;
     for (const d of state.disks) {
       if (d.side !== 'defense') continue;
       const a = assignments[d.id];
@@ -404,8 +427,8 @@ export const coverageDefense: DefensePolicy = {
       if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
-      } else if (live && bitten(d, state, config)) {
-        commands[d.id] = { type: 'seek', point: biteSpot(state, config), speed, arrive: true };
+      } else if (live && bitten(d, state, config, boxId)) {
+        commands[d.id] = { type: 'seek', point: biteSpot(d, state, config), speed, arrive: true };
       } else if (live) {
         const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
         const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id));

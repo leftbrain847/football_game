@@ -56,7 +56,8 @@ export const DEFAULT_DEFENSE_CALLS: DefenseCallsConfig = {
     { id: 'twoMan', label: '2-Man', blurb: 'Man under, two deep', coverage: 'hybrid', blitzers: 0, packageId: null },
     { id: 'fireZone', label: 'Fire zone', blurb: 'A backer blitzes, three deep', coverage: 'cover3', blitzers: 1, packageId: null },
     { id: 'zeroBlitz', label: 'Zero blitz', blurb: 'Six rush, man, no help', coverage: 'man', blitzers: 2, packageId: null },
-    { id: 'runStuff', label: 'Run stuff', blurb: 'Base front, load the box', coverage: 'cover1', blitzers: 1, packageId: 'base43' },
+    { id: 'sink', label: 'Cover 2 sink', blurb: 'Wall the digs, give the drags', coverage: 'sink', blitzers: 0, packageId: null },
+    { id: 'runBlitz', label: 'Run blitz', blurb: 'Safety down, fire the gaps', coverage: 'runBlitz', blitzers: 0, packageId: 'base43' },
   ],
   marks: { zoneRadiusYds: 3.2, deepRadiusYds: 4.5, segments: 20, rushYds: 3, colors: { zone: '#7fd3ff', deep: '#a7b8ff', man: '#ff9f6b', rush: '#ff6b6b' } },
 };

@@ -62,4 +62,24 @@ describe('EPA by down and distance', () => {
     expect(count(spot(4, 1, 50))).toBeLessThan(plain);
     expect(count(spot(1, 15, 50))).toBeGreaterThan(count(spot(4, 1, 50)));
   });
+
+  it('the counter calls are on every staff\'s menu, and film that shows one stops a play makes it the call', () => {
+    const staff: TeamStaff = { teamId: 't', style: { runLean: 0, trust: 1, curiosity: 0, copycat: 0 }, book: [], beliefs: {}, defense: {} };
+    const calls = (st: TeamStaff, mix: Record<string, number>) => {
+      const n: Record<string, number> = {};
+      for (let i = 0; i < 600; i++) {
+        const c = callCounter(st, spot(1, 10, 60), DEFAULT_GAME_CONFIG, {}, mix, i * 7919 + 1).coverage;
+        n[c] = (n[c] ?? 0) + 1;
+      }
+      return n;
+    };
+    const plain = calls(staff, {});
+    for (const c of ['sink', 'trap', 'runBlitz']) expect(plain[c], c).toBeGreaterThan(0);
+    // The film: the sink holds the dig-and-drag to −0.4 a snap; everything else gives up +0.4.
+    const film: TeamStaff['defense'] = { 'sink+0|digDrag': [300, -120] };
+    for (const c of ['zone', 'cover3', 'man', 'hybrid', 'cover1', 'trap', 'runBlitz']) film[`${c}+0|digDrag`] = [300, 120];
+    const seen = calls({ ...staff, defense: film }, { digDrag: 1 });
+    expect(seen.sink ?? 0).toBeGreaterThan(300);
+    expect(seen.sink ?? 0).toBeGreaterThan(4 * (plain.sink ?? 0));
+  });
 });
