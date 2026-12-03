@@ -83,7 +83,7 @@ export const callContext = (clock: GameClock, config: ResolvedConfig): CallConte
 export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: PlayState, config: ResolvedConfig): ClockEvent {
   const r = play.result;
   if (!r) throw new Error('clockEventOfPlay needs a finished play');
-  const playSeconds = r.timeMs / 1000;
+  const ran = r.timeMs / 1000;
   const out = after.last?.outcome;
   let stop: ClockStop = null;
   if (out === 'touchdown' || out === 'safety') stop = 'score';
@@ -91,6 +91,8 @@ export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: 
   else if (r.kind === 'noContest' || r.kind === 'tipped') stop = 'incomplete';
   else if (r.reason === 'outOfBounds') stop = 'outOfBounds';
   else if (out === 'firstDown' && config.clock.firstDownStops) stop = 'firstDown';
+  // A pass that falls incomplete stops the clock when it lands; any other play runs to the whistle.
+  const playSeconds = stop === 'incomplete' ? ran : Math.max(ran, config.clock.minPlaySeconds);
   return { playSeconds, stop };
 }
 

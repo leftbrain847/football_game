@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EPA_TABLE, expectedPoints, onTargetChance, projectDisk, requiredValue, step, throwOptions } from '../src';
+import { DEFAULT_EPA_TABLE, expectedPoints, movingErrorFactor, onTargetChance, projectDisk, requiredValue, step, throwOptions } from '../src';
 import { config, disk, feed, gameConfig, idle, play } from './helpers';
+
+describe('throwing on the move', () => {
+  it('misses wider on the move, wider still back across his body; set, he is at his best', () => {
+    const cfg = config();
+    const qb = { pos: { x: 20, y: 20 } };
+    const aim = { x: 40, y: 35 };
+    const still = movingErrorFactor({ ...qb, vel: { x: 0, y: 0 } }, aim, cfg);
+    const toward = movingErrorFactor({ ...qb, vel: { x: 5, y: 0 } }, aim, cfg);
+    const across = movingErrorFactor({ ...qb, vel: { x: -5, y: 0 } }, aim, cfg);
+    expect(still).toBe(1);
+    expect(toward).toBeGreaterThan(1);
+    expect(across).toBeGreaterThan(toward);
+    expect(onTargetChance(30, 2, cfg, 1, across)).toBeLessThan(onTargetChance(30, 2, cfg, 1, 1));
+  });
+});
 
 describe('EPA lookup', () => {
   it('interpolates field position and is worth more closer to the goal', () => {

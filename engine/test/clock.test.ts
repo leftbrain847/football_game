@@ -59,6 +59,13 @@ describe('the game clock', () => {
     expect(inc).toMatchObject({ secondsLeft: 195, running: false, playClock: C.playClockAfterStopSeconds });
   });
 
+  it('a play the carrier ends takes at least minPlaySeconds (snap to whistle); an incompletion only its own time', () => {
+    expect(C.minPlaySeconds).toBeGreaterThan(2);
+    expect(eventOf({ timeMs: 2000 }).playSeconds).toBe(C.minPlaySeconds);
+    expect(eventOf({ timeMs: 9000 }).playSeconds).toBe(9);
+    expect(eventOf({ kind: 'noContest', outcome: 'incomplete', reason: 'arrival', yards: 0, timeMs: 2000 }).playSeconds).toBe(2);
+  });
+
   it('out of bounds stops it only late in a half; a first down only if `firstDownStops`', () => {
     expect(eventOf({ reason: 'outOfBounds' }).stop).toBe('outOfBounds');
     const ob = { playSeconds: 4, stop: 'outOfBounds' as const };

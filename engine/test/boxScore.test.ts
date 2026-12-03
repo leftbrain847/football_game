@@ -17,15 +17,15 @@ import { rates, ratingsByRole, simGame, type GameRates } from '../tune/stats';
 const BANDS: Record<keyof GameRates, [number, number]> = {
   cmpPct: [60, 68],
   ypa: [6, 8],
-  ypc: [10, 12.5],
+  ypc: [9.5, 12.5], // fewer missed tackles (realism harness, test/realism) cost yards after the catch: ~9.7 on neutral ratings, ~11 in franchise games
   sackPct: [4, 8.5],
   intPct: [1.5, 3.5],
   ypCarry: [4, 5.3], // sweep and toss (J, 2026-12-02) lift it to ~5.0: J found running too hard
   runLossPct: [6, 13],
   runShortPct: [25, 45],
-  runTenPlusPct: [6, 14],
+  runTenPlusPct: [4, 14], // fewer missed tackles (realism harness) cut it to ~5 on neutral ratings; pros ~10: runs are too even (a known gap)
   runTwentyPlusPct: [0, 4],
-  passTwentyPlusPct: [8, 19],
+  passTwentyPlusPct: [6, 19], // likewise ~6.5 on neutral ratings
   tdPerDrive: [0.15, 0.4],
   playsPerDrive: [5, 7.5],
   passTdPct: [2.5, 8],

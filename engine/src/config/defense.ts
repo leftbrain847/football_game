@@ -128,6 +128,13 @@ export interface DefensePolicyConfig {
   pursuit: { iterations: number; minSpeed: number };
   disguise: DisguiseRules;
   rush: RushRules;
+  /**
+   * The red zone: the end line takes the deep field away, so the defense plays shallower. With less than `roomYds`
+   * from the LOS to the end line, every alignment depth past the line (linebackers, corners, safeties) and every zone
+   * landmark is scaled by room / `roomYds`, never below `minScale`. (A defense that kept its midfield depths at the 5
+   * would stand its deep zones on the end line and leave the goal line empty.)
+   */
+  compress: { roomYds: number; minScale: number };
 }
 
 export const DEFAULT_DEFENSE: DefensePolicyConfig = {
@@ -157,4 +164,5 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20, arrive: true },
   disguise: { rate: 0, rotationSpeed: 1, rotationMs: 1000, tell: 0.4 },
   rush: { roles: ['DL'], blitzers: 0 },
+  compress: { roomYds: 30, minScale: 0.4 },
 };

@@ -20,6 +20,12 @@ export interface ThrowAccuracy {
   cleanRangeYds: number;
   /** Extra error radius per yard thrown beyond the clean range. */
   errorPerYd: number;
+  /**
+   * Throwing on the move (a boot, a rollout, a scramble): the error radius grows by `perYdPerS` for every yd/s the
+   * passer is moving at release, and by `acrossBodyPerYdPerS` more when he throws back against the way he's running
+   * (scaled by how far back). Set in the pocket, he's at his best.
+   */
+  onTheMove: { perYdPerS: number; acrossBodyPerYdPerS: number };
 }
 
 export const QB_VALUE_MODELS = ['series', 'fieldPosition'] as const;
@@ -162,7 +168,8 @@ export const DEFAULT_QB: QbPolicyConfig = {
   yacPerOpenYd: 1,
   doubtPerFlightS: 0.15,
   window: { padYds: 1, padYdsPerS: 1 },
-  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.2, shotValue: 0.5, shotMinCatch: 0.35, lateMaxAirYds: 10 } },
+  // shotMinCatch 0.45: at 0.35 the QB took deep shots that came down about 1 in 3 with 1 in 10 picked (the boot's post).
+  reads: { enabled: true, anticipationMs: 300, windowYds: 8, verticalOpenYds: 12, progression: { enabled: true, dwellMs: 500, maxWaitMs: 900, minCatch: 0.5, maxIntercept: 0.03, minValue: -0.2, shotValue: 0.5, shotMinCatch: 0.45, lateMaxAirYds: 10 } },
   turnoverPenalty: 4,
   throwThreshold: -0.4,
   throwMargin: 0.05,
@@ -170,7 +177,9 @@ export const DEFAULT_QB: QbPolicyConfig = {
   valueModel: 'series',
   ballSpeed: 20,
   epa: DEFAULT_EPA_TABLE,
-  accuracy: { baseErrorYds: 1.1, cleanRangeYds: 12, errorPerYd: 0.09 },
+  // On the move: about 1.3x the miss at a 5 yd/s rollout, 1.6x thrown back across his body (without it the boot was
+  // the book's best play by far: realism harness, test/realism).
+  accuracy: { baseErrorYds: 1.1, cleanRangeYds: 12, errorPerYd: 0.09, onTheMove: { perYdPerS: 0.06, acrossBodyPerYdPerS: 0.06 } },
   readsDefenderMotion: true,
   readsBreakMomentum: true,
   projectionIterations: 3,

@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import { clamp, distance, length, type Vec } from '../math/vec';
-import { ballBreakFor, isDeep, reactionDelayOf } from '../sim/defenseRoles';
+import { ballBreakFor, depthScale, isDeep, reactionDelayOf } from '../sim/defenseRoles';
 import { rushersOf } from '../sim/trenches';
 import { pursuitPoint } from '../sim/pursuit';
 import { isReceiverRole } from '../config/disk';
@@ -115,7 +115,7 @@ export function assignCoverage(
     : new Set(zone.filter((d) => isDeep(d, state.losY, config)).map((d) => d.id));
   for (const deep of [true, false]) {
     const group = zone.filter((d) => deepSet.has(d.id) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
-    const depth = deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds;
+    const depth = depthScale(state.losY, config) * (deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds);
     group.forEach((d, i) => {
       const x = clamp(spreadX(group.length, i, state.spotX, config, deep) + shift, 0, config.sport.field.widthYds);
       out[d.id] = { type: 'zone', landmark: { x, y: state.losY + depth }, deep };

@@ -68,16 +68,29 @@ export function msToBreak(r: Stone, state: PlayState, config: ResolvedConfig, ho
   return null;
 }
 
+/** How much wider his miss is for throwing on the move (`qb.accuracy.onTheMove`): 1 standing still. */
+export function movingErrorFactor(qb: Pick<Stone, 'pos' | 'vel'>, aim: Vec, config: ResolvedConfig): number {
+  const m = config.qb.accuracy.onTheMove;
+  const speed = det.hypot(qb.vel.x, qb.vel.y);
+  if (!m || speed < config.sim.restSpeedEpsilon) return 1;
+  const dx = aim.x - qb.pos.x;
+  const dy = aim.y - qb.pos.y;
+  const d = det.hypot(dx, dy);
+  const back = d > 0 ? Math.max(0, -(qb.vel.x * dx + qb.vel.y * dy) / (speed * d)) : 0;
+  return 1 + speed * (m.perYdPerS + m.acrossBodyPerYdPerS * back);
+}
+
 /**
  * Where an aimed ball actually lands: uniform in a disc that grows with
  * distance and the style's error, shrinks with accuracy, and grows when a
- * free rusher is in the passer's face (`pressure`).
+ * free rusher is in the passer's face (`pressure`) or he throws on the move.
  */
 export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false): { to: Vec; rng: number } {
   const radius =
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
-    (pressure ? config.qb.pressure.errorFactor : 1);
+    (pressure ? config.qb.pressure.errorFactor : 1) *
+    movingErrorFactor(qb, aim, config);
   const angle = nextFloat(rng);
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);

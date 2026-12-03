@@ -119,11 +119,14 @@ export interface YacConfig {
 export const DEFAULT_YAC: YacConfig = {
   enabled: true,
   policy: 'heuristic',
-  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.82, runSpeedFactor: 0.9 },
+  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.87, runSpeedFactor: 0.9 },
   block: { engageMarginYds: 0.4, durationMs: 400, cooldownMs: 1200, defenderSlow: 0.75, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
+  // Tackling (realism harness, test/realism): a defender in reach rolls every tick, and each miss is a `brokenTackle`.
+  // At 0.85 per tick (0.7 from behind, 0.3 through a block) full games charted about 19 broken tackles a team; pros
+  // about 5–7 missed tackles. Fewer misses cost yards after the catch, so the carrier keeps a little more speed (0.87).
   tackle: {
     marginYds: 0.5,
-    chancePerTick: 0.85,
+    chancePerTick: 0.95,
     perTackling: 0.15,
     perStrength: 0.05,
     perElusiveness: 0.2,
@@ -134,8 +137,8 @@ export const DEFAULT_YAC: YacConfig = {
     momentumS: 0.2,
     fallPerStrengthYds: 0.75,
     maxFallYds: 3,
-    fromBehindFactor: 0.7,
-    blockedFactor: 0.3,
+    fromBehindFactor: 0.85,
+    blockedFactor: 0.5,
     missStunMs: 350,
     stunSlow: 0.4,
   },
