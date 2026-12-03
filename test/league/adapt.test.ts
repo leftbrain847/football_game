@@ -7,26 +7,37 @@ import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
 import { newWorld, simYears, teamsRan, type LeagueWorld } from '../../src/league';
 import type { PlayLore } from '../../src/league/adapt/learn';
+import type { PlayProgram } from '../../src/league/adapt/program';
+import { FORESTERS } from '../realism/plays';
 import { SMALL, smallFranchise } from './fixtures';
 
 /** 8 teams, 6 games, 2-minute quarters: enough snaps for film to mean something. */
 const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 120 } } } };
 
 /**
- * An adaptive world where team 0 alone has the play-action boot (the league's best play in this setup, about +0.4 to
- * +0.6 EPA a snap against +0.2 for a typical one) and believes in it as its inventor would; nobody else has it.
+ * The exploit to plant: a staff-invented dig-and-drag concept the engine still struggles with (test/realism/plays.ts
+ * FORESTERS: a dig, a corner, a drag, a 12-yard in and the back's wheel, about +0.5 to +0.8 EPA a snap against the
+ * default calls where a typical play is about +0.1), as a playbook program.
  */
-function planted(from = 'base.paBoot'): { w: LeagueWorld; owner: string } {
+const PLANTED: PlayProgram = {
+  id: 'planted', name: 'Planted Fork', kind: 'pass',
+  formation: { receivers: [...FORESTERS.receivers], qbDepthYds: 5 },
+  pass: { routes: FORESTERS.routes, qbSlideId: FORESTERS.qbSlideId, fakeRunId: null, reads: FORESTERS.reads, depth: 'medium' },
+};
+
+/**
+ * An adaptive world where team 0 alone has the planted exploit (in place of its play-action boot) and believes in it
+ * as its inventor would; nobody else has it.
+ */
+function planted(): { w: LeagueWorld; owner: string } {
   let w = newWorld(smallFranchise(11), { adaptive: true });
-  const owner = w.franchise.league.teams[0]!.id, a = w.adapt!;
-  const base = a.staffs[owner]!.book.find((e) => e.program.id === from)!.program;
-  const program = { ...base, id: 'planted', name: 'Planted Boot' };
+  const owner = w.franchise.league.teams[0]!.id, a = w.adapt!, program = PLANTED;
   const staffs = Object.fromEntries(Object.entries(a.staffs).map(([t, s]) => [t, {
-    ...s, book: [...s.book.filter((e) => e.program.id !== from), ...(t === owner ? [{ program, mastery: 1, since: w.franchise.clock.year, origin: 'invented' as const }] : [])],
-    beliefs: t === owner ? { ...s.beliefs, planted: [60, 30] as [number, number] } : s.beliefs,
+    ...s, book: [...s.book.filter((e) => e.program.id !== 'base.paBoot'), ...(t === owner ? [{ program, mastery: 1, since: w.franchise.clock.year, origin: 'invented' as const }] : [])],
+    beliefs: t === owner ? { ...s.beliefs, planted: [60, 60] as [number, number] } : s.beliefs,
   }]));
   const lore: Record<string, PlayLore> = { ...a.lore, planted: { program, by: owner, born: w.franchise.clock.year, died: null, teams: 1, peakTeams: 1, snaps: 0 } };
-  delete lore[from];
+  delete lore['base.paBoot'];
   w = { ...w, adapt: { ...a, staffs, lore } };
   return { w, owner };
 }
