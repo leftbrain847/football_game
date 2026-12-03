@@ -12,7 +12,10 @@ import { SMALL, smallFranchise } from './fixtures';
 /** 8 teams, 6 games, 2-minute quarters: enough snaps for film to mean something. */
 const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 120 } } } };
 
-/** An adaptive world where team 0 alone has a souped-up play-action boot (the planted exploit) and nobody has the original. */
+/**
+ * An adaptive world where team 0 alone has the play-action boot (the league's best play in this setup, about +0.4 to
+ * +0.6 EPA a snap against +0.2 for a typical one) and believes in it as its inventor would; nobody else has it.
+ */
 function planted(): { w: LeagueWorld; owner: string } {
   let w = newWorld(smallFranchise(11), { adaptive: true });
   const owner = w.franchise.league.teams[0]!.id, a = w.adapt!;
@@ -20,6 +23,7 @@ function planted(): { w: LeagueWorld; owner: string } {
   const program = { ...base, id: 'planted', name: 'Planted Boot' };
   const staffs = Object.fromEntries(Object.entries(a.staffs).map(([t, s]) => [t, {
     ...s, book: [...s.book.filter((e) => e.program.id !== 'base.paBoot'), ...(t === owner ? [{ program, mastery: 1, since: w.franchise.clock.year, origin: 'invented' as const }] : [])],
+    beliefs: t === owner ? { ...s.beliefs, planted: [60, 30] as [number, number] } : s.beliefs,
   }]));
   const lore: Record<string, PlayLore> = { ...a.lore, planted: { program, by: owner, born: w.franchise.clock.year, died: null, teams: 1, peakTeams: 1, snaps: 0 } };
   delete lore['base.paBoot'];
