@@ -11,7 +11,9 @@ import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
+import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { startTutorial } from './tutorial';
+import { showDaily } from './daily';
 import { DEFAULT_TUTORIAL } from '../game';
 import { appBar, hero, page } from './kit';
 import { stadiumBackdrop } from './stadium';
@@ -67,6 +69,7 @@ export function showMenu(): void {
     el('nav', { className: 'menu-actions' }, [
       el('button', { className: 'menu-play', onClick: () => startGameFlow(showMenu) }, [el('b', { text: 'Play' }), el('span', { text: 'Quick game · any two teams' })]),
       el('div', { className: 'title-tiles' }, [
+        menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
         menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, 'Three quick plays', () => startTutorial(showMenu, () => startGameFlow(showMenu))),
         menuTile('Create a team', 'Name, colours, uniforms', () => edit()),
@@ -79,7 +82,10 @@ export function showMenu(): void {
         ? el('div', { className: 'title-team-row' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true))))
         : el('p', { className: 'muted', text: 'Teams you create and save show up here.' }),
     ]),
-    el('footer', { className: 'title-foot' }, [el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) })]),
+    el('footer', { className: 'title-foot' }, [
+      el('button', { text: DIFFICULTY_COPY.settings, className: 'title-licences', onClick: () => showSettings(showMenu) }),
+      el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) }),
+    ]),
   ]));
   window.scrollTo(0, 0);
 }

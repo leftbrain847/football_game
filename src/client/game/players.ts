@@ -5,14 +5,28 @@
  * `bodyPose` (src/game/pose.ts). Geometries are shared by every player; materials by every player of a team.
  */
 import * as THREE from 'three';
-import type { DiskRole } from '../../../engine/src';
-import type { Uniform } from '../../teams';
+import type { DiskRole, SimEvent } from '../../../engine/src';
+import type { TeamSpec, Uniform } from '../../teams';
 import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
   uniform: Uniform;
+  /** The team itself (its letters and palette dress the real gear's helmet decal). */
+  team?: { abbreviation: string; palette: TeamSpec['palette'] };
 }
+
+/** What a figure is told each frame: the pose input, plus what a motion-driven kit reads (who, the play, this tick's events, the camera). */
+export type FigureInput = Omit<PoseInput, 'phase'> & {
+  id?: string;
+  side?: 'offense' | 'defense';
+  playType?: 'run' | 'pass';
+  timeMs?: number;
+  tick?: number;
+  backward?: boolean;
+  events?: readonly SimEvent[];
+  eye?: { x: number; y: number; z: number };
+};
 
 export interface PlayerOptions {
   role: DiskRole;
@@ -26,7 +40,7 @@ export interface PlayerOptions {
 /** One player on the field: its root is placed by the game (feet at y = 0, facing +z); `animate` poses it. */
 export interface PlayerFigure {
   root: any;
-  animate(input: Omit<PoseInput, 'phase'>, movedM: number, dtS: number): void;
+  animate(input: FigureInput, movedM: number, dtS: number): void;
   dispose(): void;
 }
 

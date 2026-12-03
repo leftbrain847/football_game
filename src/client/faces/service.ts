@@ -25,11 +25,8 @@ interface Slot { canvas: HTMLCanvasElement; job: FaceJob; size: FaceSize; helmet
 const queue: Slot[] = [];
 let running = false, store: Promise<FaceStore> | null = null, studio: Promise<PortraitStudio> | null = null;
 
-/**
- * The studio loader. The Play build (offline, no network code allowed) has none: three's glTF loader carries a
- * network path, so the Play bundle check would refuse it; its face slots stay empty until that check allows it.
- */
-const loadStudio: (() => Promise<PortraitStudio>) | null = import.meta.env.VITE_TARGET === 'play' ? null : () => import('./studio').then((m) => m.makeStudio());
+/** The studio loader (its own chunk; the bundled body files, no request code, so the Play build has it too). */
+const loadStudio = (): Promise<PortraitStudio> => import('./studio').then((m) => m.makeStudio());
 
 async function draw(canvas: HTMLCanvasElement, blob: Blob): Promise<void> {
   const pic = await createImageBitmap(blob);
@@ -56,7 +53,6 @@ async function fill(s: Slot): Promise<void> {
   store ??= openFaceStore();
   const st = await store, hit = await st.get(s.key);
   if (hit) { await draw(s.canvas, hit); return; }
-  if (!loadStudio) return;
   studio ??= loadStudio();
   const out = (await studio).render(s.job.face, { size: FACE_UI.sizes[s.size], scale: s.scale, helmet: s.helmet, team: s.job.team, uniform: s.job.uniform ?? undefined, uniformKey: s.job.uniformKey, number: s.job.number, body: s.job.body });
   const blob = 'convertToBlob' in out ? await (out as OffscreenCanvas).convertToBlob({ type: 'image/webp', quality: 0.9 }) : await new Promise<Blob>((ok) => (out as HTMLCanvasElement).toBlob((b) => ok(b!), 'image/webp', 0.9));

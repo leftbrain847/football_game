@@ -415,3 +415,15 @@ button.team-btn {
     scroll-behavior: auto !important;
   }
 }
+
+/* The Daily Drive (src/client/daily.ts). */
+.daily h1 { margin: var(--sp-1) 0 var(--sp-2); }
+.daily-blurb { font-size: var(--fs-lg); font-weight: 600; margin: 0 0 var(--sp-1); }
+.daily-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); margin: var(--sp-5) 0; }
+.daily-stat { display: flex; flex-direction: column; align-items: center; padding: var(--sp-3) var(--sp-1); border-radius: var(--r-md); background: var(--c-surface-2); border: 1px solid var(--c-line); }
+.daily-stat-value { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--c-ink); }
+.daily-stat-label { font-size: var(--fs-xs); color: var(--c-ink-3); text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.daily-done { margin: 0 0 var(--sp-4); }
+.daily-squares { font-size: 22px; letter-spacing: 2px; line-height: 1.3; word-break: break-all; }
+.daily-final .daily-squares { margin: var(--sp-1) 0; }
+.daily-note { font-size: var(--fs-sm); color: var(--c-ink-2); }

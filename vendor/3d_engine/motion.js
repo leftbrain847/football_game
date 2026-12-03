@@ -2,6 +2,7 @@
 // don't have: facing, two-bone arm IK (reach for a ball, a handoff, the turf), and hip height for a body of another size.
 //
 //   const lib = await loadMotionLibrary(url, table)      // clips from a glTF (loops closed), by name
+//   const lib = await readMotionLibrary(path, table, { read })   // the same from bytes the game has (no request code)
 //   const m = createMotion(figure, lib)                  // figure: src/figures.js (or { root, skeleton })
 //   m.setAction('run', { speed: 6.2, heading })          // each frame, from the sim; or setAction(m, ...)
 //   m.update(dt)                                          // -> { events } (a throw's 'release', a one-shot's 'end')
@@ -9,7 +10,8 @@
 // Bone masks: 'upper' is the spine up (arms, neck, head), 'lower' the hips and legs. Clips drive bones by name, so
 // one library serves every figure on the rig.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { parseGltf } from './gltf.js';
+import { gltfUrl } from './asset_urls.js';
 import { createMotionState, requestAction, stepMotion, MOTION } from './motion_state.js';
 
 export { MOTION };
@@ -35,9 +37,23 @@ export function closeLoop(clip, period) {
   clip.duration = period; return clip;
 }
 
-/** Clips by name from a glTF (gltf: a loaded one, or a URL), with the table's loops closed. -> { clips, table, rest }. */
+/**
+ * Clips by name from a glTF (gltf: a loaded one, or a URL loaded with three's GLTFLoader), with the table's loops
+ * closed. -> { clips, table, restHipsY }. A game that must bundle no request code calls motionLibrary or
+ * readMotionLibrary instead (this one references src/asset_urls.js).
+ */
 export async function loadMotionLibrary(gltf, table, o = {}) {
-  if (typeof gltf === 'string') gltf = await new GLTFLoader().loadAsync(gltf);
+  return motionLibrary(typeof gltf === 'string' ? await gltfUrl(gltf) : gltf, table, o);
+}
+
+/** The motion library from a glTF file the caller reads: o: { read: async (path) => ArrayBuffer, parse (default parseGltf), restHipsY }. */
+export async function readMotionLibrary(path, table, o = {}) {
+  const base = path.replace(/[^/]*$/, '');
+  return motionLibrary(await (o.parse || parseGltf)(await o.read(path), { read: o.read, base }), table, o);
+}
+
+/** The motion library from an already-parsed glTF ({ scene, animations }): synchronous, no request code. */
+export function motionLibrary(gltf, table, o = {}) {
   const clips = {};
   for (const c of gltf.animations) {
     const info = table.clips[c.name]; if (!info) continue;

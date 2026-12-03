@@ -19,7 +19,9 @@ import {
   isReceiver,
   renderView,
   step,
+  type DeepPartial,
   type GameConfig,
+  type LayeredConfig,
   type PlayState,
   type PlayerInput,
   type RenderView,
@@ -99,6 +101,8 @@ import {
   type TutorialConfig,
 } from '../../game';
 import { jerseysOf, shortName, type GameBox } from '../../franchise';
+import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
+import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
@@ -134,6 +138,8 @@ export interface GameScreenConfig {
   defense: DefenseCallsConfig;
   /** Playing a defender: keys, the action button's labels, callouts (src/game/defense_controls.ts). */
   defenseControls: DefenseControlsConfig;
+  /** Swap in 3d_engine's real players (skinned bodies, uniforms, motion clips) once they load; off = the stand-ins. */
+  realPlayers: boolean;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -149,6 +155,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   moves: DEFAULT_MOVE_CONTROLS,
   defense: DEFAULT_DEFENSE_CALLS,
   defenseControls: DEFAULT_DEFENSE_CONTROLS,
+  realPlayers: true,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -166,7 +173,11 @@ const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?
 export function runGame(
   home: TeamSpec, away: TeamSpec, onExit: () => void,
   /** `onFinal`: each game that reaches the final whistle, with its box score (franchise reps and careers). */
-  opts: { seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox) => void; tutorial?: TutorialRun } = {},
+  opts: {
+    seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox) => void; tutorial?: TutorialRun;
+    /** Replace the final card (the Daily Drive's result). `again` replays the same seed; `menu` leaves. */
+    finalCard?: (game: GameState, again: () => void, menu: () => void) => HTMLElement;
+  } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
@@ -192,27 +203,66 @@ export function runGame(
   });
   // The Controls sheet ("?" in the top bar, or the ? key): the game holds still while it's open.
   let helpAt: number | null = null;
+  // The difficulty sheet holds the game the same way.
+  let sheetAt: number | null = null;
+  const paused = (): boolean => helpAt !== null || sheetAt !== null;
+  // Once nothing holds the game, timers that run on the clock (the result's hold, their snap count) pick up where
+  // they stopped: shifted by how long it was held, counted once when both were open.
+  function resumeTimers(): void {
+    if (paused()) return;
+    const held = performance.now() - heldSince;
+    if (whistledAt !== null) whistledAt += held;
+    if (theirSnapAt !== null) theirSnapAt += held;
+  }
+  let heldSince = 0;
+  function hold(): number {
+    if (!paused()) heldSince = performance.now();
+    return performance.now();
+  }
   function openHelp(): void {
     if (helpAt !== null) return;
     blur();
-    helpAt = performance.now();
+    helpAt = hold();
     hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp);
   }
   function closeHelp(): void {
     if (helpAt === null) return;
-    // Timers that run on the clock (the result's hold, their snap count) pick up where they stopped.
-    const held = performance.now() - helpAt;
-    if (whistledAt !== null) whistledAt += held;
-    if (theirSnapAt !== null) theirSnapAt += held;
     helpAt = null;
+    resumeTimers();
     hud.hideHelp();
   }
   hud.onHelpPress(() => (helpAt === null ? openHelp() : closeHelp()));
+  // The gear: difficulty in a sheet over the game; a change holds from the next snap.
+  function closeSheet(): void {
+    if (sheetAt === null) return;
+    sheetAt = null;
+    resumeTimers();
+    hud.hideSheet();
+  }
+  hud.onSettingsPress(() => {
+    if (sheetAt !== null) return closeSheet();
+    blur();
+    sheetAt = hold();
+    hud.showSheet(DIFFICULTY_COPY.heading, [
+      difficultyPanel(difficulty, (s) => {
+        difficulty = s;
+        saveDifficulty(diffStore, s);
+      }),
+      el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
+    ], closeSheet);
+  });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
   let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
+  // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
+  // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
+  if (!opts.kit && C.realPlayers)
+    void import('./engine_kit')
+      .then((m) => m.loadEngineKit())
+      .then((kit) => { if (!stopped) field.useKit(kit); })
+      .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
   let game: GameState = newGame(opts.seed ?? randomSeed(), base);
   let stage: Stage = { kind: 'call' };
@@ -223,6 +273,15 @@ export function runGame(
   // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
   const lineups: Lineups = opts.lineups ?? null;
   let np: NextPlay = nextPlay(game, base, null, lineups);
+  // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
+  // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
+  const diffStore = storage();
+  let difficulty = loadDifficulty(diffStore);
+  /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
+  const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
+    const p = base.plays.entries.find((x) => x.id === id);
+    return p ? [difficultyLayer(base, difficulty, axisOfPlay(p.type), side)] : [];
+  };
   let playId = '';
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
@@ -312,7 +371,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -359,12 +418,13 @@ export function runGame(
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
-  function newSnap(yourCall: DefenseCall | null = null): void {
+  /** Set up the next snap. `extra`: its difficulty layer, once the offense's play is known (none in the tutorial). */
+  function newSnap(yourCall: DefenseCall | null = null, extra: DeepPartial<LayeredConfig>[] = []): void {
     if (tut) {
       const lp = lessonPlay(tut.config, lessonIx);
       np = { offense: 0, setup: lp.setup, config: lp.config, onField: {} };
       juked = false;
-    } else np = nextPlay(game, base, yourCall, lineups);
+    } else np = nextPlay(game, base, yourCall, lineups, extra);
     coverage = [];
     humanId = null;
     actionBtn = null;
@@ -429,8 +489,9 @@ export function runGame(
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
     defCallId = id;
-    newSnap(yourDefenseCall(p, np.setup, base, playSeed(game)));
+    // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = forcedPlay ?? theirCall(game, base);
+    newSnap(yourDefenseCall(p, np.setup, base, playSeed(game)), difficultyFor(playId, 'defense'));
     applyNow({ type: 'callPlay', playId });
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
@@ -505,6 +566,8 @@ export function runGame(
 
   function call(id: string): void {
     if (stage.kind !== 'call') return;
+    // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
+    if (!tut) newSnap(null, difficultyFor(id, 'offense'));
     playId = id;
     applyNow({ type: 'callPlay', playId: id });
     stage = advance(stage, { type: 'called' });
@@ -668,6 +731,11 @@ export function runGame(
   }
 
   function showFinal(): void {
+    if (opts.finalCard) {
+      hud.hideBanner();
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base); credited = false; enter({ kind: 'call' }); }, () => quit()));
+      return;
+    }
     const [a, b] = game.series.score;
     const line = a > b ? 'You win' : a < b ? `The ${away.nickname} win` : 'Tie game';
     const side = (t: TeamSpec, key: string, won: boolean): HTMLElement => {
@@ -847,9 +915,9 @@ export function runGame(
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    if (helpAt === null) update(now);
+    if (!paused()) update(now);
     const tickMs = cfg().sim.tickMs;
-    if (running() && !devPaused && helpAt === null) {
+    if (running() && !devPaused && !paused()) {
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -1064,6 +1132,11 @@ export function runGame(
     }
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
+      return;
+    }
+    // The difficulty sheet takes the keys while it's open; Escape closes it.
+    if (sheetAt !== null) {
+      if (e.key === 'Escape') closeSheet();
       return;
     }
     sound.unlock();
