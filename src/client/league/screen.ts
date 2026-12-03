@@ -37,12 +37,15 @@ const TABS: readonly { id: Tab; label: string }[] = [
 export const LEAGUE_UI = {
   /** The sim buttons: seasons per run. */
   runs: [1, 5, 10],
+  /** Hall of famers listed at a time (Show more adds as many again). */
+  hallPage: 40,
 };
 
 let tab: Tab = 'seasons';
 let run: SimRun | null = null;
 let last: SimProgress | null = null;
 let simNote = '';
+let hallShown = LEAGUE_UI.hallPage;
 
 /** Points added per play, signed: "+0.12". */
 const pts = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
@@ -193,7 +196,7 @@ export function openLeague(o: LeagueScreenOptions): void {
         el('b', { text: `${p.year} ` }), el('span', { text: `${p.name}: ${pts(p.epa)} points a play over ${plural(p.snaps, 'snap')}, ${plural(p.teams, 'team')}` }),
       ])))),
       section('Copycats', el('p', { text: cc.meanYears === null ? 'No new play has caught on with a second team yet.'
-        : `${plural(cc.spread, 'new play')} caught on with other teams. One took ${cc.meanYears.toFixed(1)} seasons on average to reach its widest spread.${cc.fastest ? ` Fastest: ${cc.fastest.name}${cc.fastest.by ? ` (${cc.fastest.by.abbr})` : ''}, ${plural(cc.fastest.teams, 'team')} in ${plural(cc.fastest.years, 'season')}.` : ''}` })),
+        : `${plural(cc.spread, 'new play')} caught on with other teams. On average they took ${cc.meanYears.toFixed(1)} seasons to reach their widest spread.${cc.fastest ? ` Fastest: ${cc.fastest.name}${cc.fastest.by ? ` (${cc.fastest.by.abbr})` : ''}, ${plural(cc.fastest.teams, 'team')} in ${plural(cc.fastest.years, 'season')}.` : ''}` })),
       section('The plays', el('div', { className: 'lg-list' }, lore.map((r) => el('button', { className: 'lg-row ghost', onClick: () => play(r) }, [
         el('b', { text: `${r.name}` }), el('span', { className: 'lg-kind', text: `${r.kind === 'run' ? 'Run' : 'Pass'}${r.epa !== null ? ` · ${pts(r.epa)} points a play` : ''}` }),
         el('span', { text: loreLine(r) }),
@@ -234,14 +237,15 @@ export function openLeague(o: LeagueScreenOptions): void {
   function hall(src: AlmanacSource): HTMLElement {
     const rows = hallRows(src);
     if (!rows.length) return empty('Nobody yet. Players with long careers or big numbers go into the hall when they retire.');
-    return el('div', { className: 'lg-list' }, rows.map((r) => el('button', { className: 'lg-hall ghost', onClick: () => hallPage(r, () => { tab = 'hall'; home(); }) }, [
+    const more = rows.length > hallShown ? [el('button', { className: 'ghost', text: `Show more (${num(rows.length - hallShown)} left)`, onClick: () => { hallShown += LEAGUE_UI.hallPage; home(); } })] : [];
+    return el('div', { className: 'lg-list' }, [...rows.slice(0, hallShown).map((r) => el('button', { className: 'lg-hall ghost', onClick: () => hallPage(r, () => { tab = 'hall'; home(); }) }, [
       facePortrait(r.entry.id, 'thumb'),
       el('span', { className: 'lg-hall-txt' }, [
         el('b', { text: `${r.entry.pos} ${r.entry.name}` }),
         el('span', { text: `${r.years} · ${r.teams.map((t) => t.abbr).join(', ')} · ${plural(r.entry.gp, 'game')}` }),
         ...(statWords(r.entry.line)[0] ? [el('span', { text: statWords(r.entry.line)[0]! })] : []),
       ]),
-    ])));
+    ])), ...more]);
   }
 
   function hallPage(r: HallRow, back: () => void): void {

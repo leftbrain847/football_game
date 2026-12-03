@@ -6,8 +6,8 @@
 .lg-sim p { margin: 0; }
 .lg-sim-now { font-weight: 600; }
 .lg-progress { width: 100%; height: 10px; accent-color: var(--accent); }
-.lg-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
-.lg-tab { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; background: transparent; color: var(--fg); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); font-size: 15px; }
+.lg-tabs { display: flex; gap: 4px; margin: 14px 0 6px; max-width: 32rem; }
+.lg-tab { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 4px; border-radius: 999px; background: transparent; color: var(--fg); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); font-size: 15px; }
 .lg-tab.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .lg-sec { margin: 16px 0; }
 .lg-sec h3 { margin: 0 0 8px; }
@@ -50,3 +50,4 @@
 .lg-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .lg-dot { fill: var(--accent); }
 .lg-bar { fill: var(--accent); opacity: 0.85; }
+.lg-sec > p { font-size: 15px; margin: 4px 0; }

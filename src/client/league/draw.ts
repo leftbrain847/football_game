@@ -10,7 +10,7 @@ export const CHART = {
   w: 320,
   h: 120,
   /** Room for the axis labels: left, right, top, bottom. */
-  pad: { l: 34, r: 8, t: 10, b: 20 },
+  pad: { l: 38, r: 18, t: 10, b: 20 },
   /** Most year labels on the x axis (the first and last always show). */
   xLabels: 5,
 };
@@ -29,9 +29,11 @@ export function xTicks(xs: readonly number[], most: number = CHART.xLabels): num
 
 interface Frame { sx: (x: number) => number; sy: (y: number) => number; lo: number; hi: number }
 
-function frame(xs: readonly number[], lo: number, hi: number): Frame {
-  const { w, h: hh, pad } = CHART, x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const sx = (x: number): number => r1(x1 === x0 ? (pad.l + w - pad.r) / 2 : pad.l + ((x - x0) / (x1 - x0)) * (w - pad.l - pad.r));
+/** `band`: each x gets an equal slot and sits in its middle (bars), else the first and last x touch the edges (lines). */
+function frame(xs: readonly number[], lo: number, hi: number, band = false): Frame {
+  const { w, h: hh, pad } = CHART, x0 = Math.min(...xs), x1 = Math.max(...xs), span = w - pad.l - pad.r;
+  const slots = x1 - x0 + 1;
+  const sx = (x: number): number => r1(band ? pad.l + ((x - x0 + 0.5) / slots) * span : x1 === x0 ? pad.l + span / 2 : pad.l + ((x - x0) / (x1 - x0)) * span);
   const sy = (y: number): number => r1(hi === lo ? hh / 2 : hh - pad.b - ((y - lo) / (hi - lo)) * (hh - pad.t - pad.b));
   return { sx, sy, lo, hi };
 }
@@ -70,8 +72,9 @@ export function lineChart(points: readonly Point[], o: { label: string; fmt?: (v
 /** Bars per season (teams running a play, say), from 0. */
 export function barChart(points: readonly Point[], o: { label: string; max?: number }): SvgNode {
   const xs = points.map((p) => p.x), hi = Math.max(1, o.max ?? 0, ...points.map((p) => p.y));
-  const f = frame(xs.length ? xs : [0, 1], 0, hi);
-  const span = CHART.w - CHART.pad.l - CHART.pad.r, bw = r1(Math.max(2, Math.min(18, (span / Math.max(1, points.length)) * 0.7)));
+  const f = frame(xs.length ? xs : [0, 1], 0, hi, true);
+  const span = CHART.w - CHART.pad.l - CHART.pad.r, slots = xs.length ? Math.max(...xs) - Math.min(...xs) + 1 : 1;
+  const bw = r1(Math.max(2, Math.min(18, (span / slots) * 0.6)));
   return h('svg', { viewBox: `0 0 ${CHART.w} ${CHART.h}`, class: 'lg-chart', role: 'img', 'aria-label': o.label }, [
     ...axes(f, xs, (v) => String(Math.round(v)), o.label),
     ...points.map((p) => h('rect', { class: 'lg-bar', x: r1(f.sx(p.x) - bw / 2), y: f.sy(p.y), width: bw, height: r1(f.sy(0) - f.sy(p.y)) })),
