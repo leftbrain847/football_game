@@ -28,6 +28,7 @@ import {
   type PathDef,
   type PathEnd,
   type PlaySetup,
+  type PlayState,
   type ReceiverRole,
   type ReceiverSlot,
   type Waypoint,
@@ -205,7 +206,7 @@ const TOUCHDOWN_POINTS = 6.95;
  * `snaps` snaps of `playId` (a play in `layer`'s book, or the default book's) against `call`. Situations cycle through
  * downs 1–3, 10/7/4/2 to go, and the field between the 20 and the 80; lineups cycle through the league's teams.
  */
-export function runConcept(playId: string, layer: DeepPartial<LayeredConfig>, call: CallKind, snaps: number, seed = 1, overrides: DeepPartial<GameConfig> = {}): PlayTally {
+export function runConcept(playId: string, layer: DeepPartial<LayeredConfig>, call: CallKind, snaps: number, seed = 1, overrides: DeepPartial<GameConfig> = {}, onSnap?: (end: PlayState) => void, onTick?: (s: PlayState, i: number) => void): PlayTally {
   const base = deepMerge(DEFAULT_GAME_CONFIG, overrides);
   const withPlay = resolveConfig(base, layer);
   const state = leagueOf(1);
@@ -225,8 +226,9 @@ export function runConcept(playId: string, layer: DeepPartial<LayeredConfig>, ca
     const lineups = matchLineups(state, home, home === away ? teams[(i + 1) % teams.length]! : away)!;
     const pkg = pc.formation.defensePackageId;
     const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
-    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
+    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], ...(onTick ? { inputsAt: (st: PlayState) => (onTick(st, i), []) } : {}), log: false });
     const res = r.state.result!;
+    onSnap?.(r.state);
     t.n++;
     t.yds += res.yards;
     if (res.reason === 'sack') t.sacks++;

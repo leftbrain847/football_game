@@ -1,5 +1,6 @@
 import type { DiskRole } from '../config/disk';
 import type { DefensePackage } from '../config/formation';
+import { techniquesOf } from '../config/defense';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
 import { depthScale } from './defenseRoles';
@@ -194,6 +195,8 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   for (const x of spread(left, right, pkg.counts.DL)) add('DL', x, onLine(config, losY, 'DL', 'defense'));
   for (const x of spread(cx - a.lbSpanYds / 2, cx + a.lbSpanYds / 2, pkg.counts.LB)) add('LB', x, losY + k * a.lbDepthYds);
 
+  // A run blitz rolls a safety into the box (`defense.runBlitz`).
+  const t = techniquesOf(config, config.defense.coverage);
   const over = coverOrder(offense, cx);
   const margin = config.formation.defenseSidelineMarginYds;
   const extra = spread(margin, width - margin, Math.max(1, pkg.counts.CB));
@@ -204,7 +207,11 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
     else add('CB', extra[i] ?? cx, losY + k * a.cbDepthYds);
   }
   const sx = pkg.counts.S === 2 ? [cx - a.safetySplitYds, cx + a.safetySplitYds] : spread(cx - a.safetySplitYds, cx + a.safetySplitYds, pkg.counts.S);
-  for (const x of sx) add('S', x, losY + k * a.safetyDepthYds);
+  sx.forEach((x, i) => {
+    // Run blitz: the last safety (the right one) rolls down into the box.
+    if (t.runBlitz && sx.length >= 2 && i === sx.length - 1) add('S', cx + config.defense.runBlitz.boxOffsetYds, losY + k * config.defense.runBlitz.boxDepthYds);
+    else add('S', x, losY + k * a.safetyDepthYds);
+  });
   return spots;
 }
 

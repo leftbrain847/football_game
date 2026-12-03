@@ -1,12 +1,79 @@
 import type { DefenseRole, ReceiverRole } from './disk';
+import type { RunConfig } from './run';
 
 /**
- * `zone`: two deep (the safeties), the rest underneath. `cover3`: three deep (both outside corners and the middle
- * safety), the rest underneath. `man`, `hybrid` (man under, two deep): see `assignCoverage`. `cover1`: man, with the
- * safety nearest the ball free in the deep middle. `quarters`: four deep (both outside corners and both safeties).
+ * Shells: who plays deep, who plays man and who plays zone underneath (`assignCoverage`). `zone`: two deep (the
+ * safeties), the rest underneath. `cover3`: three deep (both outside corners and the middle safety), the rest
+ * underneath. `man`, `hybrid` (man under, two deep). `cover1`: man, with the deepest safety (nearest the ball) free in
+ * the deep middle. `quarters`: four deep (both outside corners and both safeties).
  */
-export const COVERAGE_TYPES = ['zone', 'cover3', 'man', 'hybrid', 'cover1', 'quarters'] as const;
+export const SHELLS = ['zone', 'cover3', 'man', 'hybrid', 'cover1', 'quarters'] as const;
+export type Shell = (typeof SHELLS)[number];
+
+/**
+ * Every call a defense can make: the six shells as they are, and the counter calls, each a shell played with a
+ * technique or a different set of zone rules (`DefensePolicyConfig.calls`): `sink` (Cover 2 sink: the underneath
+ * zones drop to the depth of the digs and wall them, letting the drags go), `trap` (Cover 2 trap: the corners squat
+ * the flats) and `runBlitz` (a safety rolled into the box, which fires its gaps at the snap; one more rusher on a
+ * pass, man behind it).
+ */
+export const COVERAGE_TYPES = [...SHELLS, 'sink', 'trap', 'runBlitz'] as const;
 export type CoverageType = (typeof COVERAGE_TYPES)[number];
+
+/** Settings a call changes for its own snaps (`resolveConfig` layers them on top of everything else). */
+export interface CallRules {
+  defense?: {
+    zone?: Partial<ZoneGeometry>;
+    match?: Partial<ZoneMatchRules>;
+    man?: Partial<Omit<ManTechnique, 'rolePenalty'>>;
+    ballBreak?: Partial<BallBreak>;
+  };
+  run?: {
+    lbReadMs?: number;
+    penetration?: Partial<RunConfig['penetration']>;
+    fit?: Partial<Omit<RunConfig['fit'], 'flow'>>;
+  };
+}
+
+/** A call: the shell it plays, the techniques on top of it (each one's rules are in `DefensePolicyConfig`) and its own rules. */
+export interface CallTechniques {
+  shell: Shell;
+  /** The widest underneath defenders squat the flats (`defense.trap`). */
+  trap: boolean;
+  /** A safety rolls into the box and the box fires its gaps at the snap; more rushers on a pass (`defense.runBlitz`). */
+  runBlitz: boolean;
+  /** Changes to the defense's settings on this call (none: `{}`). */
+  rules: CallRules;
+}
+
+/**
+ * The trap (`calls.trap`): the widest underneath defender on each side (the corner in Cover 2) squats the flat at
+ * `depthYds` instead of the underneath depth, carries no vertical further than `carryYds` past it (the deep half has
+ * him), and breaks on a throw `reactMs` after it within `rangeYds` (hitches, outs, the flat). Behind him and outside
+ * the deep half is the hole: the corner route and the fade.
+ */
+export interface TrapRules {
+  depthYds: number;
+  carryYds: number;
+  reactMs: number;
+  rangeYds: number;
+}
+
+/**
+ * The run blitz (`calls.runBlitz`): the safety who isn't free lines up `boxDepthYds` off the ball, `boxOffsetYds` to
+ * the right of it, and plays in the box (blocked by the line, a run fit). On a pass the linebackers and the box safety
+ * have committed to the run: they attack a spot `biteDepthYds` off the line for `biteMs` (shortened by awareness, like
+ * play action) before they get back to their man, so the quick game behind them is open; `extraRushers` more
+ * linebackers rush on top of the call's blitzers (default none). The call's `rules` do the rest: the linebackers read
+ * run at the snap and fill into the backfield, the line slants into gaps (more penetration).
+ */
+export interface RunBlitzRules {
+  boxDepthYds: number;
+  boxOffsetYds: number;
+  biteMs: number;
+  biteDepthYds: number;
+  extraRushers: number;
+}
 
 /** Zone landmarks, measured from the LOS and sidelines. */
 export interface ZoneGeometry {
@@ -231,7 +298,35 @@ export interface DefensePolicyConfig {
   contain: ContainRules;
   /** Defenders in coverage plant and drive on a reversal (`sim.plant`) until the ball is caught. Off = they curve round at their turn rate (the old rule). */
   plant: boolean;
+  /** What each call plays: its shell and techniques (`CallTechniques`). */
+  calls: Record<CoverageType, CallTechniques>;
+  trap: TrapRules;
+  runBlitz: RunBlitzRules;
 }
+
+const shell = (s: Shell, t: Partial<Omit<CallTechniques, 'shell'>> = {}): CallTechniques => ({ shell: s, trap: false, runBlitz: false, rules: {}, ...t });
+
+/**
+ * The calls: each shell as itself, and the counter calls on top of Cover 1 and Cover 2. Sink: the five underneath
+ * zones drop to 8 yards (`underneathDepthYds`, was 6), each plays a smaller area (`radiusYds` 6) and drops to his spot
+ * instead of carrying a crosser (`match.carryYds` 0), and walls the route behind him before anything under him
+ * (`shallowPenaltyYds` 10: a drag is left to run). Measured in `test/realism/matrix.tune.ts`: it takes the dig-and-drag
+ * drop-backs away (the adaptive league's leaders), and loses to the quick game underneath it (curl-flat, stick).
+ */
+export const DEFAULT_CALLS: Record<CoverageType, CallTechniques> = {
+  zone: shell('zone'),
+  cover3: shell('cover3'),
+  man: shell('man'),
+  hybrid: shell('hybrid'),
+  cover1: shell('cover1'),
+  quarters: shell('quarters'),
+  sink: shell('zone', { rules: { defense: { zone: { underneathDepthYds: 8, radiusYds: 6 }, match: { carryYds: 0, shallowPenaltyYds: 10 } } } }),
+  trap: shell('zone', { trap: true }),
+  runBlitz: shell('cover1', { runBlitz: true, rules: { run: { lbReadMs: 0, fit: { fillYds: -0.5 }, penetration: { chance: 0.15 } } } }),
+};
+
+/** The call's shell and techniques (an unknown call plays as zone). */
+export const techniquesOf = (config: { defense: Pick<DefensePolicyConfig, 'calls'> }, cov: CoverageType): CallTechniques => config.defense.calls[cov] ?? shell('zone');
 
 export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   policy: 'coverage',
@@ -269,4 +364,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   match: { enabled: true, floorYds: 0, sinkS: 0.5, behindWeight: 0.5, leadS: 0.6, shallowYds: 3, shallowPenaltyYds: 4, carryYds: 6, handoffYds: 3, launchShift: 0.5, maxLaunchShiftYds: 5, deepVerticalS: 1, backfieldYds: 1 },
   plant: true,
   contain: { enabled: true, pocketYds: 4, edgeShedPerS: 1.5, chaseShedPerS: 0.5, leadPasser: true },
+  calls: DEFAULT_CALLS,
+  trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },
+  runBlitz: { boxDepthYds: 4, boxOffsetYds: 3, biteMs: 700, biteDepthYds: 2, extraRushers: 0 },
 };

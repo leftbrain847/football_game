@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import type { RunPlayDef } from '../config/run';
+import { techniquesOf } from '../config/defense';
 import { nextFloat } from '../math/rng';
 import { angleOf, distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
@@ -53,10 +54,22 @@ export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: Res
   const lbs = state.disks
     .filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id))
     .sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))
-    .slice(0, Math.max(0, r.blitzers))
+    .slice(0, Math.max(0, r.blitzers + (techniquesOf(config, config.defense.coverage).runBlitz ? config.defense.runBlitz.extraRushers : 0)))
     .map((d) => d.id);
   return [...front, ...lbs];
 }
+
+/** The run blitz's box safety (`defense.runBlitz`): the shallowest safety, or none when the call isn't a run blitz. */
+export function boxSafetyOf(state: Pick<PlayState, 'disks'>, config: ResolvedConfig): Stone | undefined {
+  if (!techniquesOf(config, config.defense.coverage).runBlitz) return undefined;
+  return state.disks.filter((d) => d.side === 'defense' && d.role === 'S').sort((a, b) => a.home.y - b.home.y || compareIds(a.id, b.id))[0];
+}
+
+/** Box defenders on a run: the `run.front` roles, and the run blitz's box safety. */
+const runFront = (state: PlayState, config: ResolvedConfig): Stone[] => {
+  const box = boxSafetyOf(state, config);
+  return state.disks.filter((d) => d.side === 'defense' && (hasRole(config.run.front, d) || d.id === box?.id));
+};
 
 /** Greedy assignment: each blocker in `order` takes the unassigned defender with the lowest `cost`. */
 function assign(blockers: Stone[], defenders: Stone[], cost: (b: Stone, d: Stone) => number): Record<string, string | null> {
@@ -116,7 +129,7 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
  */
 function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): LineState | null {
   const R = config.run;
-  const front = state.disks.filter((d) => d.side === 'defense' && hasRole(R.front, d));
+  const front = runFront(state, config);
   const blockers = state.disks.filter((d) => d.side === 'offense' && hasRole(R.blockers, d));
   if (front.length === 0 || blockers.length === 0) return null;
   const playSide = (x: number) => (x - state.spotX) * dir;
@@ -327,7 +340,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    if (line.mode === 'run' && r.role === 'LB' && elapsed < config.run.lbReadMs) continue;
+    if (line.mode === 'run' && r.role !== 'DL' && elapsed < config.run.lbReadMs) continue;
     const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
     // On a run the box plays its fits until the ball declares (`run.fit`).
     const fit = line.mode === 'run' ? fitPoint(r, ball, state, config) : null;
