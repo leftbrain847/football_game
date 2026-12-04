@@ -7,3 +7,4 @@ export * from './season_log';
 export * from './digest';
 export * from './rewind';
 export * from './snapcodec';
+export * from './timeline';

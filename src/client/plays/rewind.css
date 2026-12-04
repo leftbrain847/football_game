@@ -1,0 +1,17 @@
+/* "Go back in time" (rewind_screen.ts): the timeline of seasons, the point in the season, the name, Start. Tokens only. */
+.rw-timeline .rw-season { gap: var(--sp-3); align-items: center; }
+.rw-season .ui-row-title { white-space: normal; font-weight: var(--fw-medium); }
+.rw-year { flex: 0 0 auto; min-width: 3.2em; font-weight: var(--fw-bold); font-size: var(--fs-lg); color: var(--c-accent); font-variant-numeric: tabular-nums; }
+.rw-pick { flex: 0 0 auto; min-width: 1.2em; color: var(--c-accent); font-weight: var(--fw-bold); text-align: right; }
+button.ui-row.rw-season.on { background: var(--c-accent-soft); box-shadow: inset 3px 0 0 var(--c-accent); }
+button.ui-row.rw-season.off { cursor: default; }
+.rw-season.off .rw-year, .rw-season.off .ui-row-title { color: var(--c-ink-3); }
+.rw-why { white-space: normal; color: var(--c-ink-3); }
+.rw-select, .rw-input { width: 100%; min-height: var(--tap); }
+.rw-go { display: flex; flex-direction: column; gap: var(--sp-3); }
+.rw-go-btns, .rw-done-btns { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.rw-go-btns .ds-btn, .rw-done-btns .ds-btn { min-height: var(--tap); }
+.rw-status:empty { display: none; }
+.rw-done { padding: var(--sp-4); border: 1px solid var(--c-accent-line); border-radius: var(--r-md); background: var(--c-surface-1); }
+.rw-done-title { font-weight: var(--fw-bold); margin: 0 0 var(--sp-1); }
+.rw-done[hidden], .rw-progress[hidden], .rw-stop[hidden] { display: none; }

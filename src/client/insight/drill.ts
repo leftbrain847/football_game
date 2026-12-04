@@ -112,6 +112,8 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
   return page('ins-season', [
     el('div', { className: 'ins-steps' }, [step(-1) ?? el('span'), step(1) ?? el('span')]),
     head(`Season${line?.rules && Object.keys(line.rules).length ? ' · house rules' : ''}`, String(r.season), line?.champion ? `${v.team(line.champion).name} won it${line.runnerUp ? `, over ${v.team(line.runnerUp).name}` : ''}.` : undefined),
+    // Going back: a new file from this season (the host's Go back in time screen, on this season).
+    nav.ctx.rewindTo ? el('p', { className: 'ins-foot' }, [link('⟲ Rewind to here', () => nav.ctx.rewindTo!(r.season), 'ins-rewind')]) : null,
     grid([
       kpi('Runs called', pct(s.runShare)), kpi('Points added a play', epa(s.epa)), kpi('Points a game', one(line?.pointsPerGame ?? null)), kpi('Ball carrier (median)', lb(s.carrierLb)),
     ], 'ins-kpis'),

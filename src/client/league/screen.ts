@@ -37,6 +37,8 @@ export interface LeagueScreenOptions {
   openPlayer: (id: PlayerId, back: () => void) => void;
   /** The play designer, coming back to `back`. */
   designer?: (back: () => void) => void;
+  /** Go back in time (src/client/plays/rewind_screen.ts), on `season` if given, coming back to `back`. */
+  rewind?: (season: number | null, back: () => void, busy: () => boolean) => void;
 }
 
 type Tab = 'story' | 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
@@ -178,6 +180,8 @@ export function openLeague(o: LeagueScreenOptions): void {
   const bare = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'lg-sec lg-bare' }, [el('h2', { text: title }), ...kids]);
   const empty = (mark: string, title: string, body: string): HTMLElement => emptyState(mark, title, body);
   const toHome = (t: Tab) => (): void => { tab = t; home(); };
+  /** The Go back in time screen (on `season`), coming back to `back`. */
+  const goBack = (season: number | null, back: () => void): void => { onTop = false; o.rewind?.(season, back, () => !!run?.running); };
 
   /** Where a player's name leads: his page if he's still in the league, his hall page if he's in the hall, else nowhere. */
   const openWho = (id: PlayerId, back: () => void): (() => void) | null => {
@@ -192,7 +196,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
     const body = tab === 'story' ? (src ? storyTab(src) : empty('◎', 'No seasons yet', 'Sim a few seasons and this tab tells what became of football: the eras, what each rule change did, the bodies that won. Every fact links to its evidence.'))
-      : tab === 'data' ? dataTab({ world: worldKey(s), state: o.state, store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
+      : tab === 'data' ? dataTab({ world: worldKey(s), state: o.state, store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); }, ...(o.rewind ? { rewind: () => goBack(null, returnTo(toHome('data'))) } : {}) })
       : tab === 'rules' ? rulesTab({
       state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
       review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
@@ -200,7 +204,9 @@ export function openLeague(o: LeagueScreenOptions): void {
       : !src ? empty('◎', 'No seasons yet', 'Sim a season and the league starts keeping its history: champions, records, the plays that win and the players who last.')
       : tab === 'seasons' ? seasons(src) : tab === 'plays' ? plays(src) : tab === 'styles' ? styles(src) : hall(src);
     onTop = false;
-    render(kitPage(appBar({ kicker: s.league.name, title: 'League', back: { label: `Back to ${o.backLabel}`, onClick: leave } }), [
+    render(kitPage(appBar({ kicker: s.league.name, title: 'League', back: { label: `Back to ${o.backLabel}`, onClick: leave }, actions: o.rewind ? [
+      el('button', { className: 'ghost fr-bar-btn lg-rewind', text: '⟲ Go back in time', onClick: () => goBack(null, returnTo(toHome(tab))) }),
+    ] : [] }), [
       el('div', { className: 'ui-stats lg-head-stats' }, [stat('Seasons played', num(n)), stat('Hall of famers', num(l?.hall.length ?? 0))]),
       simBox,
       tabs,
@@ -227,6 +233,8 @@ export function openLeague(o: LeagueScreenOptions): void {
         face: (id, size) => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
         // A player still in the league: his franchise page, coming back to the League section where he was opened.
         openPlayer: (id) => (o.state().players[id] ? () => { insightAt = nav.memo(); o.openPlayer(id, () => { tab = 'story'; home(); }); } : null),
+        // "Rewind to here" on a season's page: back lands on that page as it was.
+        ...(o.rewind ? { rewindTo: (season: number) => { insightAt = nav.memo(); goBack(season, () => { tab = 'story'; home(); }); } } : {}),
       }, at);
     }, (e: unknown) => host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))));
     return host;
@@ -265,6 +273,7 @@ export function openLeague(o: LeagueScreenOptions): void {
         el('span', { className: 'lg-champ-mark', text: '★' }),
         el('div', { className: 'lg-champ-txt' }, [el('span', { className: 'ui-kicker', text: `${year} champions` }), el('b', { text: p.champion.name }), el('span', { text: `${cap(p.final)} in the final` })]),
       ]) : hero(`${year} season`),
+      ...(o.rewind ? [el('button', { className: 'ghost lg-small-btn lg-rewind-here', text: '⟲ Rewind to here', onClick: () => goBack(year, returnTo(back)) })] : []),
       section('Story of the season', el('ul', { className: 'lg-notes' }, p.notes.map((n) => el('li', { text: n })))),
       bare('Standings', ...p.standings.map((g) => el('div', { className: 'lg-div' }, [
         el('p', { className: 'lg-div-name', text: `${g.conference} · ${g.division}` }),
