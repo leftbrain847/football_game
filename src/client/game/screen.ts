@@ -1065,6 +1065,8 @@ export function runGame(
       if (said) callout(said);
     }
     if (wasPre && curr.phase !== 'presnap') onSnapped();
+    // Tutorial: the lesson card steps aside while the ball is live, so it never covers the man you're reading.
+    if (tut) hud.root.classList.toggle('live', curr.phase === 'live');
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
