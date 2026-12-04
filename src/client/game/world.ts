@@ -10,6 +10,7 @@ import { toWorld, yawOf, type FieldSize } from '../../game/frame';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
+import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Root2 } from './players';
@@ -307,6 +308,13 @@ export class FieldPlay {
         v.set(q.x, q.y, q.z).project(camera);
         return { id: p.id, at: { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h } };
       });
+  }
+
+  /** A field point (the offense's frame, yards; `heightYds` up) on screen, CSS px, and whether it's behind the camera (edge pointers). */
+  screenPoint(camera: any, pos: Vec, heightYds: number, w: number, h: number): { at: Vec; behind: boolean } {
+    const q = this.w(pos, heightYds);
+    const v = new THREE.Vector3(q.x, q.y, q.z).project(camera);
+    return ndcToScreen(v, w, h);
   }
 
   /** A field spot (yards, the offense's frame as the view has it) on screen, CSS px (the ghost finger's glowing dot). */

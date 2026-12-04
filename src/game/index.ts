@@ -3,6 +3,7 @@ export * from './config';
 export * from './frame';
 export * from './field_spec';
 export * from './camera';
+export * from './pointers';
 export * from './controls';
 export * from './session';
 export * from './flow';

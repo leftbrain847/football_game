@@ -5,6 +5,7 @@
  */
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
+import type { EdgeMarker, RadarView } from '../../game/pointers';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
 import { h, mount } from '../teams/svg';
@@ -54,6 +55,8 @@ export class Hud {
   private onCamera: () => void = () => {};
   private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
+  private radarEl: HTMLElement | null = null;
+  private onRadarTap: ((p: { x: number; y: number }) => void) | null = null;
   private readonly popEl: HTMLElement;
   private popTimer = 0;
   private readonly noteEl: HTMLElement;
@@ -371,6 +374,62 @@ export class Hud {
     x.beginPath();
     x.arc(centre.x + k.x, centre.y + k.y, 18, 0, Math.PI * 2);
     x.fill();
+  }
+
+  /** Edge pointers: an arrow at the screen's edge for each receiver off the screen, gold while his catch dot is lit. */
+  drawPointers(markers: readonly EdgeMarker[], colors: { plain: string; lit: string; back: string }): void {
+    if (markers.length === 0) return;
+    const x = this.overlay.getContext('2d');
+    if (!x) return;
+    for (const m of markers) {
+      x.save();
+      x.translate(m.x, m.y);
+      x.rotate(m.angle);
+      x.fillStyle = colors.back;
+      x.beginPath();
+      x.arc(-3, 0, 12, 0, Math.PI * 2);
+      x.fill();
+      x.fillStyle = m.lit ? colors.lit : colors.plain;
+      x.beginPath();
+      x.moveTo(7, 0);
+      x.lineTo(-7, -7);
+      x.lineTo(-3, 0);
+      x.lineTo(-7, 7);
+      x.closePath();
+      x.fill();
+      x.restore();
+    }
+  }
+
+  /** The all-22 radar in its corner (null hides it): SVG built as data; `onTap` gets a tap in the radar's own px. */
+  radar(v: RadarView | null, onTap?: (p: { x: number; y: number }) => void): void {
+    if (!v) {
+      this.radarEl?.remove();
+      this.radarEl = null;
+      return;
+    }
+    if (!this.radarEl) {
+      this.radarEl = el('div', { className: 'radar' });
+      this.radarEl.setAttribute('aria-label', 'All-22 radar: tap a receiver to throw to him');
+      this.radarEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const svg = this.radarEl?.querySelector('svg');
+        if (!svg) return;
+        const r = svg.getBoundingClientRect();
+        const vb = svg.viewBox.baseVal;
+        this.onRadarTap?.({ x: ((e.clientX - r.left) / r.width) * vb.width, y: ((e.clientY - r.top) / r.height) * vb.height });
+      });
+      this.phone.appendChild(this.radarEl);
+    }
+    if (onTap) this.onRadarTap = onTap;
+    const kids = [
+      h('rect', { class: 'radar-field', x: 0, y: 0, width: v.w, height: v.h, rx: 3 }),
+      h('line', { class: 'radar-los', x1: 0, y1: v.losPx, x2: v.w, y2: v.losPx }),
+      ...v.spots.map((p) => h('circle', { class: 'radar-spot', cx: p.x, cy: p.y, r: 4.6 })),
+      ...v.dots.map((d) => h('circle', { class: `radar-dot ${d.side}${d.receiver ? ' receiver' : ''}${d.lit ? ' lit' : ''}${d.ball ? ' ball' : ''}`, cx: d.x, cy: d.y, r: d.ball ? 3.8 : 3.2 })),
+    ];
+    this.radarEl.replaceChildren(mount(h('svg', { class: 'radar-svg', viewBox: `0 0 ${v.w} ${v.h}`, width: v.w, height: v.h }, kids)));
   }
 
   /** The pull of a slingshot throw: a faint line from where the thumb landed to where it is. */

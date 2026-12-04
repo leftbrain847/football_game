@@ -50,7 +50,7 @@ function wideShot(playId: string, yardsToGoal: number) {
   return { at, w, view, routes, playerPx };
 }
 
-describe('the wide pass shot on a portrait phone', () => {
+describe('the pass shot (the 22 and their routes) on a portrait phone', () => {
   for (const [playId, ytg] of [['fourVerticals', 75], ['smash', 50], ['slants', 30]] as const) {
     it(`${playId} from ${100 - ytg}: the whole route tree in frame, the players stood up`, () => {
       const { at, w, view, routes, playerPx } = wideShot(playId, ytg);
@@ -62,8 +62,8 @@ describe('the wide pass shot on a portrait phone', () => {
         expect(q.y).toBeGreaterThan(110);
         expect(q.y).toBeLessThan(H - 110);
       }
-      // A 1.9 m player at the line reads at least 11.5 px tall (8.3-9.2 with the old, steeper camera).
-      expect(playerPx).toBeGreaterThanOrEqual(11.5);
+      // A 1.9 m player at the line reads at least 11 px tall (8.3-9.2 with the old, steeper camera; 11.5 before the frame took all 22 and a margin).
+      expect(playerPx).toBeGreaterThanOrEqual(11);
       // From your own half the far stands stay up under the score bug: the end line is in the top quarter of the screen.
       if (ytg >= 50) expect(at(w({ x: view.spotX, y: 120 })).y).toBeLessThan(H / 4);
     });

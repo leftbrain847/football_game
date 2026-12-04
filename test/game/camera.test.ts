@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView, type Team } from '../../engine/src';
-import { cameraInput, carryFocus, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { boxOf, cameraInput, carryFocus, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
 
 const cam = DEFAULT_SCREEN.camera;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
@@ -14,14 +14,21 @@ const idle = (s: PlayState, n: number) => feed(s, ...Array.from({ length: n }, (
 const input = (view: RenderView, offense: Team = 0, extra: Partial<FramingInput> = {}): FramingInput => ({ view, prev: null, offense, routePoints: [], ballTarget: null, size, yardM: 0.9144, tickMs: 50, ...extra });
 
 describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
-  it('a pass stays wide on the route tree until the throw, then follows the ball', () => {
+  it('a pass frames the 22 and their routes until the throw, then follows the ball to its target', () => {
     let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'fourVerticals' }]);
     expect(shotKind(renderView(s, cfg))).toBe('routes');
     const routes = [{ x: 5, y: s.losY + 30 }, { x: 48, y: s.losY + 30 }];
-    const wide = cameraInput(input(renderView(s, cfg), 0, { routePoints: routes }), cam, PORTRAIT);
-    expect(wide.zoom).toBe(FOOTBALL_CAMERA.pass);
-    // Every route end (and the QB and receivers) is a point the rig keeps in frame.
-    expect(wide.keep.length).toBeGreaterThanOrEqual(routes.length + 5);
+    const v0 = renderView(s, cfg);
+    const wide = cameraInput(input(v0, 0, { routePoints: routes }), cam, PORTRAIT);
+    // Only the kept points set the frame (zoom 1: the rig's own strip is narrower than them).
+    expect(wide.zoom).toBe(1);
+    // All 22, every route end, and the margin round them.
+    const has = (p: { x: number; y: number }, h = 1) => { const q = toWorld(p, h, 0, size, 0.9144); return wide.keep.some((k) => Math.abs(k.x - q.x) < 1e-6 && Math.abs(k.z - q.z) < 1e-6); };
+    expect(v0.players).toHaveLength(22);
+    for (const p of v0.players) expect(has(p.pos)).toBe(true);
+    for (const r of routes) expect(has(r, 0)).toBe(true);
+    const xs = [...v0.players.map((p) => p.pos.x), ...routes.map((r) => r.x)];
+    expect(has({ x: Math.min(...xs) - cam.frame.marginYds, y: Math.min(...v0.players.map((p) => p.pos.y)) - cam.frame.marginYds }, 0)).toBe(true);
     s = idle(feed(s, [{ type: 'snap' }]), 10);
     expect(shotKind(renderView(s, cfg))).toBe('routes');
     s = feed(s, [{ type: 'throw', receiverId: s.disks.find((d) => d.role === 'WR')!.id }]);
@@ -79,7 +86,9 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     // Before the handoff the QB has it: the rule's run shot, the rig's usual placement.
     const pre = cameraInput(input(prev), cam, PORTRAIT);
     expect(isCarry(prev)).toBe(false);
-    expect(pre.zoom).toBe(FOOTBALL_CAMERA.run);
+    // Before the handoff the QB has it: the box, from the rig's usual spot.
+    expect(pre.zoom).toBe(1);
+    expect(pre.quick).toBe(true);
     expect(pre.behind).toEqual({ back: cam.rig['behind']!['back'], height: cam.rig['behind']!['height'] });
     while (s.phase === 'live' && !s.yac) {
       prev = renderView(s, cfg);
@@ -94,6 +103,7 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.run!);
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.after_catch!);
     expect(tight.behind).toEqual({ back: cam.carry.backM, height: cam.carry.heightM });
+    expect(tight).toMatchObject({ quick: true, frameTight: cam.frame.frameTightM });
     expect(tight.behind!.back).toBeLessThan(pre.behind!.back);
     // Led along his run: the focus is ahead of him the way he's going, no further than the cap.
     const c = v.players.find((p) => p.id === v.ball.carrierId)!;
@@ -109,13 +119,15 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(dead.behind!.back).toBe(pre.behind!.back);
   });
 
-  it('a pass keeps J\'s rule until the throw, then the catch becomes a carry shot', () => {
+  it('a pass frames the play until the throw, then the catch becomes a carry shot', () => {
     let sawCarry = false;
     // The first caught slant among a few seeded throws.
     for (let seed = 1; seed <= 12 && !sawCarry; seed++) {
       let s = idle(feed(createPlay(cfg, { ...SETUP, seed }), [{ type: 'callPlay', playId: 'slants' }], [{ type: 'snap' }]), 12);
       expect(isCarry(renderView(s, cfg))).toBe(false);
-      expect(cameraInput(input(renderView(s, cfg)), cam, PORTRAIT).zoom).toBe(FOOTBALL_CAMERA.pass);
+      const before = cameraInput(input(renderView(s, cfg)), cam, PORTRAIT);
+      expect(before.zoom).toBe(1);
+      expect(before.keep.length).toBeGreaterThanOrEqual(22);
       const wr = s.disks.find((d) => d.role === 'WR')!.id;
       s = feed(s, [{ type: 'throw', receiverId: wr }]);
       while (s.phase === 'live' && !s.yac) s = step(s, [], cfg);
@@ -176,6 +188,45 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(far(def.keep)).toBeGreaterThan(far(off.keep));
     const at = toWorld(you, 0, 1, size, 0.9144);
     expect(def.keep.some((p) => Math.abs(p.x - at.x) < 1e-6 && Math.abs(p.z - at.z) < 1e-6)).toBe(true);
+  });
+});
+
+describe('J\'s framing: the players, never the field', () => {
+  /** The same play on a field `w` wide: every man (and route point) moved with the ball, which stays in the middle. */
+  const onWidth = (v: RenderView, w: number): RenderView => {
+    const dx = (w - 53.33) / 2;
+    const mv = <T extends { x: number }>(p: T): T => ({ ...p, x: p.x + dx });
+    return { ...v, spotX: v.spotX + dx, ball: { ...v.ball, pos: mv(v.ball.pos) }, players: v.players.map((p) => ({ ...p, pos: mv(p.pos) })) } as RenderView;
+  };
+  const shots = (v: RenderView, routes: { x: number; y: number }[]) => [40, 53.33, 80, 120].map((w) => cameraInput({ ...input(onWidth(v, w), 0, { routePoints: routes.map((r) => ({ ...r, x: r.x + (w - 53.33) / 2 })) }), size: { widthYds: w, totalYds: 120 } }, cam, PORTRAIT));
+
+  it('the frame doesn\'t grow with the field\'s width: the same play on a 40, 53, 80 or 120 yard field keeps the same points', () => {
+    const pass = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'fourVerticals' }]);
+    const run = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }]);
+    const live = idle(feed(pass, [{ type: 'snap' }]), 10);
+    for (const [v, routes] of [[renderView(pass, cfg), [{ x: 10, y: pass.losY + 25 }]], [renderView(run, cfg), []], [renderView(live, cfg), [{ x: 10, y: pass.losY + 25 }]]] as const) {
+      const all = shots(v, [...routes]);
+      for (const sh of all.slice(1)) {
+        expect(sh.zoom).toBe(all[0]!.zoom);
+        expect(sh.keep).toHaveLength(all[0]!.keep.length);
+        sh.keep.forEach((k, j) => { expect(k.x).toBeCloseTo(all[0]!.keep[j]!.x, 6); expect(k.z).toBeCloseTo(all[0]!.keep[j]!.z, 6); });
+        expect(sh.focus.x).toBeCloseTo(all[0]!.focus.x, 6);
+      }
+    }
+  });
+
+  it('a run is the box plus padYds either side, at once (before the snap and until the handoff)', () => {
+    const s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }]);
+    const v = renderView(s, cfg);
+    const shot = cameraInput(input(v), cam, PORTRAIT);
+    expect(shot).toMatchObject({ zoom: 1, quick: true, frameTight: cam.frame.frameTightM });
+    const box = boxOf(v, cam);
+    const xs = shot.keep.map((k) => toWorld({ x: 0, y: 0 }, 0, 0, size, 0.9144).x - k.x);
+    // World x runs the other way for team 0: the box's x span plus a yard each side, in metres.
+    const span = (Math.max(...xs) - Math.min(...xs)) / 0.9144;
+    expect(span).toBeCloseTo(Math.max(...box.map((p) => p.x)) - Math.min(...box.map((p) => p.x)) + 2 * cam.frame.padYds, 6);
+    // On defense their call is hidden: the formation, not the box.
+    expect(cameraInput(input(v, 1, { defense: { you: null } }), cam, PORTRAIT).quick).toBeUndefined();
   });
 });
 
