@@ -55,6 +55,8 @@ export interface DraftConfig {
   cut: CutConfig;
   /** Recent picks the draft room lists. */
   recentPicks: number;
+  /** Most prospects on the user's watchlist (watch.ts). */
+  watchMax: number;
 }
 
 export const DEFAULT_DRAFT_CONFIG: DraftConfig = {
@@ -71,4 +73,5 @@ export const DEFAULT_DRAFT_CONFIG: DraftConfig = {
   boardNoise: 0.08,
   cut: { potentialWeight: 0.4, practiceMaxExperience: 2 },
   recentPicks: 6,
+  watchMax: 60,
 };
