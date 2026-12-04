@@ -3,24 +3,23 @@
  * textContent, never parsed as HTML). The text comes from the build (see notices_text.ts and licences/notices.mjs).
  */
 import { NOTICES_TEXT, noticesBuilt, reflow } from './notices_text';
+import { appBar, page } from './kit';
 import { el, render } from './ui';
 import './licences.css';
 
 export const LICENCES_COPY = {
   title: 'Licences',
-  back: '‹ Menu',
+  back: 'Back to the menu',
   intro: 'This game uses open-source code. Each package, its version, its licence and copyright notice are below, listed when this build was made.',
   devOnly: 'The notices are added when the game is built (npm run build). This dev server has none.',
 };
 
 export function licencesView(text: string, onBack: () => void): HTMLElement {
   const built = noticesBuilt(text);
-  return el('main', { className: 'menu licences' }, [
-    el('div', { className: 'row' }, [el('button', { text: LICENCES_COPY.back, className: 'ghost', onClick: onBack })]),
-    el('h1', { text: LICENCES_COPY.title }),
+  return page(appBar({ kicker: 'About', title: LICENCES_COPY.title, back: { label: LICENCES_COPY.back, onClick: onBack } }), [
     el('p', { className: 'muted', text: built ? LICENCES_COPY.intro : LICENCES_COPY.devOnly }),
     ...(built ? [el('pre', { className: 'licences-text', text: reflow(text) })] : []),
-  ]);
+  ], 'licences');
 }
 
 export function showLicences(onBack: () => void): void {

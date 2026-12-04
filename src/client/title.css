@@ -1,8 +1,9 @@
-/* The title screen (menu.ts showMenu): a night game under the lights, drawn in CSS only (no images, no fonts from
-   elsewhere; classes only: the CSP forbids inline styles). Phone first: everything in one portrait column. */
-.menu.title { --t-ink: #f4f6f8; --t-dim: #aab6c4; --t-gold: #ffd21f; --t-glass: rgba(9, 13, 19, 0.62); --t-line: rgba(255, 255, 255, 0.16);
-  position: relative; isolation: isolate; min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px;
-  padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom)); color: var(--t-ink); color-scheme: dark; }
+/* The title screen (menu.ts showMenu) and the first-run intro (tutorial.ts): a night game under the lights, drawn in
+   CSS only (stadium.ts; no images, no fonts from elsewhere; classes only: the CSP forbids inline styles). Phone first:
+   one portrait column, the actions low where a thumb reaches. Colours come from the design tokens (styles.css). */
+.menu.title, .intro {
+  position: relative; isolation: isolate; min-height: 100dvh; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--sp-4);
+  padding-top: max(var(--sp-6), var(--safe-t)); padding-bottom: max(var(--sp-5), var(--safe-b)); color: var(--c-ink); }
 
 /* Backdrop: sky, light towers, the bowl's stands, a field in perspective, a shade so text reads. */
 .title-backdrop { position: fixed; inset: 0; z-index: -1; isolation: isolate; overflow: hidden; pointer-events: none;
@@ -27,30 +28,58 @@
     repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0 4px, transparent 4px 90px),
     repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0 45px, rgba(255, 255, 255, 0.03) 45px 90px),
     linear-gradient(180deg, #2f7a3e 0%, #286b35 100%); }
-.title-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 10, 0) 40%, rgba(5, 7, 10, 0.5) 66%, rgba(5, 7, 10, 0.94) 100%); }
+/* Darker than the field so the menu reads; the top stays open for the lights and the name. */
+.title-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 10, 0) 30%, rgba(5, 7, 10, 0.62) 52%, rgba(5, 7, 10, 0.95) 78%, #05070a 100%); }
 
 /* The name */
-.title-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 6px; }
-.title-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--t-gold); }
-.title-name { margin: 0; font-size: clamp(40px, 13vw, 60px); line-height: 0.95; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); overflow-wrap: anywhere; }
-.title-tag { margin: 4px 0 0; font-size: 15px; color: var(--t-dim); }
+.title-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin-bottom: auto; padding-top: 18dvh; }
+.title-kicker { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: 0.24em; text-transform: uppercase; color: var(--c-accent); }
+.title-name { margin: 0; font-size: var(--fs-display); line-height: 0.92; font-weight: 900; font-style: italic; letter-spacing: -0.03em; text-transform: uppercase;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.7); overflow-wrap: anywhere; }
+.title-tag { margin: var(--sp-2) 0 0; font-size: var(--fs-md); color: var(--c-ink-2); }
 
-/* The buttons (the same three) */
-.title .menu-actions { gap: 10px; }
-.title .menu-actions button { min-height: 54px; border-radius: 999px; font-weight: 700; letter-spacing: 0.02em; }
-.title .menu-play { background: var(--t-ink); color: #0b0f14; font-size: 19px; text-transform: uppercase; letter-spacing: 0.08em; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
-.title .menu-play:active { background: #d9dee5; }
-.title button.ghost { background: var(--t-glass); color: var(--t-ink); border: 1px solid var(--t-line); backdrop-filter: blur(6px); }
-.title button:focus-visible { outline-color: var(--t-gold); }
+/* Play: the one big gold button. Then four tiles. */
+.title .menu-actions { gap: var(--sp-3); }
+.title button.menu-play { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 72px; padding: 0 var(--sp-6);
+  border-radius: var(--r-lg); background: linear-gradient(135deg, var(--c-accent-2), var(--c-accent) 55%, #f0b400); color: var(--c-accent-ink);
+  box-shadow: 0 12px 34px rgba(255, 190, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.5) inset; position: relative; text-align: left; }
+.title button.menu-play::after { content: '›'; position: absolute; right: var(--sp-5); top: 50%; transform: translateY(-52%); font-size: 34px; font-weight: var(--fw-bold); }
+.menu-play b { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1; }
+.menu-play span { margin-top: 4px; font-size: var(--fs-sm); font-weight: var(--fw-medium); opacity: 0.78; }
+.title-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+/* The Daily Drive leads the tiles, full width: the one to come back for every day. */
+.title-tiles > :first-child { grid-column: 1 / -1; }
+.title button.title-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; min-height: 76px; padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-glass); color: var(--c-ink); text-align: left; font-weight: var(--fw-regular);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.title-tile b { font-size: var(--fs-md); font-weight: var(--fw-heavy); line-height: 1.2; }
+.title-tile span { font-size: var(--fs-xs); color: var(--c-ink-2); line-height: 1.3; }
+@media (hover: hover) { .title button.title-tile:not(:disabled):hover { background: rgba(30, 40, 52, 0.82); border-color: rgba(255, 255, 255, 0.28); filter: none; } }
 
-/* My teams */
-.title-teams { background: var(--t-glass); border: 1px solid var(--t-line); border-radius: 16px; padding: 4px 12px 12px; backdrop-filter: blur(6px); }
-.title-teams h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--t-dim); margin: 10px 0 8px; }
-.title-teams .muted { color: var(--t-dim); margin: 0; }
-.title .team-btn { color: var(--t-ink); border-color: var(--t-line); background: rgba(255, 255, 255, 0.04); }
-.title .team-btn-abbr { color: var(--t-dim); }
+/* My teams: one row that scrolls sideways. */
+.title-teams h2 { margin: var(--sp-2) 0 var(--sp-2); }
+.title-teams .muted { margin: 0; color: var(--c-ink-3); }
+.title-team-row { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4) var(--sp-1); scroll-snap-type: x proximity; }
+.title-team-row::-webkit-scrollbar { display: none; }
+.title-team-row .team-btn { flex: 0 0 190px; scroll-snap-align: start; background: var(--c-glass); border-color: var(--c-line-2); }
 
 /* Licences: a small, quiet link under everything else (opens licences.ts). */
 .title-foot { display: flex; justify-content: center; }
-.title .title-licences { min-height: 44px; padding: 0 12px; background: none; color: var(--t-dim); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.title button.title-licences { min-height: var(--tap); padding: 0 var(--sp-3); background: none; color: var(--c-ink-3); font-size: var(--fs-sm); font-weight: var(--fw-medium); text-decoration: underline; text-underline-offset: 3px; }
+
+/* The first-run intro: the same night, one question. */
+.intro .title-head { padding-top: 22dvh; }
+.intro-copy { margin: 0; font-size: var(--fs-lg); color: var(--c-ink-2); max-width: 32ch; }
+.intro-steps { margin: var(--sp-2) 0 var(--sp-2); padding: 0; list-style: none; display: grid; gap: var(--sp-2); counter-reset: step; }
+.intro-steps li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--c-glass); border: 1px solid var(--c-line);
+  font-weight: var(--fw-medium); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); counter-increment: step; }
+.intro-steps li::before { content: counter(step); flex: 0 0 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-pill);
+  background: var(--c-accent); color: var(--c-accent-ink); font-weight: var(--fw-heavy); font-size: var(--fs-sm); }
+.intro .intro-start { min-height: 60px; border-radius: var(--r-lg); font-size: var(--fs-lg); font-weight: var(--fw-heavy); }
+.intro .intro-skip { min-height: var(--tap-lg); border-radius: var(--r-lg); background: transparent; border: 0; color: var(--c-ink-2); font-weight: var(--fw-medium); }
+
+/* Wide screens: keep the column readable, centred. */
+@media (min-width: 720px) {
+  .menu.title, .intro { max-width: 34rem; }
+  .title-head { padding-top: 12dvh; }
+}

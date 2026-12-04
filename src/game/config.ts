@@ -66,6 +66,10 @@ export type RigOverrides = Record<string, Record<string, number>>;
 export interface FlowConfig {
   /** Each team gets this many possessions; the game ends after the last. */
   drivesPerTeam: number;
+  /** The other team's possessions, if not `drivesPerTeam` (0: the game ends when your drive does, as in the Daily Drive). */
+  theirDrives?: number;
+  /** The game ends after this many snaps of your current drive (the Daily Drive's budget); none = no limit. */
+  snapLimit?: number;
   /** The result stays on screen this long before the play picker comes back, in ms. */
   resultHoldMs: number;
   /** The other team's plays run this many times faster than real time (1: you play defense in real time; Sim drive skips). */

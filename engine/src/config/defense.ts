@@ -332,6 +332,8 @@ export interface DefensePolicyConfig {
   pursuitLead: number;
   /** Solving the intercept angle: refinement passes, and the speed floor (yd/s) that keeps a standing defender's estimate finite. */
   pursuit: { iterations: number; minSpeed: number };
+  /** Drills: once the ball is carried, a defender further than this from the carrier (yards) holds his depth and mirrors him across the field (his lane); null = everyone chases. */
+  pursuitRangeYds: number | null;
   disguise: DisguiseRules;
   rush: RushRules;
   /**
@@ -419,6 +421,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   },
   pursuitLead: 1,
   pursuit: { iterations: 3, minSpeed: 1 },
+  pursuitRangeYds: null,
   ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20, arrive: true },
   disguise: { rate: 0, rotationSpeed: 1, rotationMs: 1000, tell: 0.4 },
   rush: { roles: ['DL'], blitzers: 0 },

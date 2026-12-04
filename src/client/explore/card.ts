@@ -73,7 +73,7 @@ const repsKnown = (p: Player): ReturnType<typeof repsOf> => repsOf(exploreHooks(
  */
 function moveTo(p: Player, done: () => void): HTMLElement {
   const move = exploreHooks().moveTo;
-  if (!move) return el('p', { className: 'muted', text: 'Moving players arrives with the depth chart.' });
+  if (!move) return el('p', { className: 'muted', text: 'Open a franchise to move players.' });
   const outs = POSITIONS.filter((x) => x !== p.position).map((pos) => moveOutlook(p, pos, repsKnown(p))!)
     .sort((a, b) => b.learned - a.learned || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position));
   const best = outs[0];

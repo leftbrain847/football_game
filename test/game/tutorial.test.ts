@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, step, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
+import { createPlay, step, threatOf, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { DEFAULT_TUTORIAL as T, firstScreen, lessonPassed, lessonPlay, markTutorialDone, nextLesson, tutorialDone, type KeyValueStore } from '../../src/game';
 
 /** Snap the lesson's play, throw to `to` after `waitTicks`, send `carry` inputs once he has it, run to the whistle. */
@@ -44,16 +44,34 @@ describe('tutorial lessons', () => {
     expect(s.disks.filter((d) => d.side === 'offense' && d.role !== 'QB')).toHaveLength(2);
   });
 
-  it('lesson 3 passes on a move that beats him or on reaching the end zone, not on a short catch alone', () => {
+  it('lesson 3 is an 80-yard Oklahoma drill: a defender every 20 yards, any move beats him, standing still does not', () => {
     const L = T.lessons[2]!;
-    const run = playLesson(2, 'o1', [{ type: 'move', move: 'juke', dir: 1 }]);
-    expect(['catch', 'touchdown']).toContain(run.state.result?.outcome);
-    expect(run.juked).toBe(true);
-    expect(lessonPassed(L, run.state, true)).toBe(true);
-    const fake = (yards: number, outcome = 'catch') => ({ result: { ...run.state.result!, outcome, yards }, events: [] });
-    expect(lessonPassed(L, fake(L.passYds! - 1), false)).toBe(false);
-    expect(lessonPassed(L, fake(L.passYds!), false)).toBe(true);
-    expect(lessonPassed(L, fake(30, 'incomplete'), true)).toBe(false);
+    const { config: cfg, setup } = lessonPlay(T, 2);
+    const run = (move: 'juke' | 'truck' | 'spin' | null) => {
+      let s = createPlay(cfg, setup);
+      const los = s.losY;
+      const depths = s.disks.filter((d) => d.side === 'defense').map((d) => d.pos.y - los);
+      s = step(s, [{ type: 'callPlay', playId: L.playId }, { type: 'snap' }], cfg);
+      const beatAt: number[] = [];
+      for (let k = 0; k < 3000 && s.phase !== 'resolved'; k++) {
+        const t = threatOf(s, cfg);
+        const n = s.events.length;
+        s = step(s, move && t && t.contactMs < 300 ? [{ type: 'move', move, dir: 1 }] : [], cfg);
+        for (const e of s.events.slice(n)) if (e.type === 'move' && e.outcome === 'beat') beatAt.push(s.disks.find((d) => d.id === s.yac?.carrierId)!.pos.y - los);
+      }
+      return { s, depths, beatAt };
+    };
+    const still = run(null);
+    expect(still.depths.slice().sort((a, b) => a - b)).toEqual([15, 35, 55, 75]);
+    expect(lessonPassed(L, still.s, false)).toBe(false);
+    for (const move of ['juke', 'truck', 'spin'] as const) {
+      const r = run(move);
+      expect(r.beatAt).toHaveLength(4);
+      // One man at a time: each is met about 20 yards after the last.
+      r.beatAt.slice(1).forEach((y, i) => expect(y - r.beatAt[i]!).toBeGreaterThan(15));
+      expect(r.s.result?.outcome).toBe('touchdown');
+      expect(lessonPassed(L, r.s, false)).toBe(true);
+    }
   });
 
   it('is deterministic: same lesson, same inputs, same play', () => {

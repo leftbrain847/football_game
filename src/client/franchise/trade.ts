@@ -54,7 +54,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
       op.value = id; op.selected = id === release[0];
       return op;
     }));
-    room.replaceChildren(el('span', { text: `You'd have ${stays.length + 1} players; the most is ${DEFAULT_ROSTER_CONFIG.activeMax}. On accept you release:` }), cut);
+    room.replaceChildren(el('span', { text: `That makes ${stays.length + 1} players (the most is ${DEFAULT_ROSTER_CONFIG.activeMax}). Pick one to release:` }), cut);
   };
   const judge = (): void => {
     const v = evaluateTrade(ctx, sides());
