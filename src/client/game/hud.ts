@@ -249,27 +249,18 @@ export class Hud {
       return;
     }
     if (!this.ghostEl) {
-      const NS = 'http://www.w3.org/2000/svg';
-      const mk = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
-        const n = document.createElementNS(NS, tag);
-        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-        return n;
-      };
-      const root = mk('svg', { class: 'ghost-finger', 'aria-hidden': 'true' });
-      const at = mk('g', {});
-      const line = mk('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: -100, pathLength: 1 });
-      const dot = mk('circle', { class: 'ghost-target', cx: 0, cy: -100, r: 16 });
-      // The band: a unit line the CSS stretches down the pull with the finger.
-      const pull = mk('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 1 });
-      const finger = mk('g', { class: 'ghost-hand' });
-      for (const n of [mk('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 }), mk('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 })]) finger.appendChild(n);
-      // The finger moves in its own frame: down the pull (local +y), then lets go (game.css).
-      const track = mk('g', { class: 'ghost-track' });
-      track.appendChild(finger);
-      for (const n of [line, dot, pull, track]) at.appendChild(n);
-      root.appendChild(at);
+      // The finger moves in its own frame: down the pull (local +y), then lets go (game.css). The band is a unit line
+      // the CSS stretches down the pull with the finger.
+      const root = mount(h('svg', { class: 'ghost-finger', 'aria-hidden': 'true' }, [
+        h('g', { class: 'ghost-at' }, [
+          h('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: -100, pathLength: 1 }),
+          h('circle', { class: 'ghost-target', cx: 0, cy: -100, r: 16 }),
+          h('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 1 }),
+          h('g', { class: 'ghost-track' }, [h('g', { class: 'ghost-hand' }, [h('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 }), h('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 })])]),
+        ]),
+      ])) as SVGSVGElement;
       this.phone.insertBefore(root, this.pad);
-      this.ghostEl = { root, at, line, dot };
+      this.ghostEl = { root, at: root.querySelector('.ghost-at') as SVGGElement, line: root.querySelector('.ghost-aim') as SVGLineElement, dot: root.querySelector('.ghost-target') as SVGCircleElement };
     }
     const dx = to.x - from.x, dy = to.y - from.y;
     const dist = Math.max(0, Math.hypot(dx, dy) - insetPx);
