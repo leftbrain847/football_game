@@ -26,7 +26,8 @@ export type Route =
   | { k: 'play'; id: string }
   | { k: 'rule'; season: number }
   | { k: 'snap'; season: number; row: number }
-  | { k: 'compare'; a: [number, number]; b: [number, number] };
+  | { k: 'compare'; a: [number, number]; b: [number, number] }
+  | { k: 'whatif' };
 
 export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'scoring';
 
@@ -42,6 +43,8 @@ export interface InsightCtx {
   openPlayer?: (playerId: string) => (() => void) | null;
   /** "Rewind to here" on a season's page: the host's Go back in time screen on that season. Absent: not offered. */
   rewindTo?: (season: number) => void;
+  /** A rewound file: the file it came from and the season it branched on (src/client/insight/whatif.ts). Absent: not rewound. */
+  whatIf?: { from: number; load: () => Promise<InsightSource | null> };
 }
 
 /** The section's state while it's on screen. */
@@ -114,6 +117,7 @@ export function routeName(r: Route, src: InsightSource): string {
     case 'rule': return `Rules ${r.season}`;
     case 'snap': return 'Snap';
     case 'compare': return 'Compare';
+    case 'whatif': return 'What if';
   }
 }
 

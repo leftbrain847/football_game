@@ -40,6 +40,7 @@ import { leagueOf } from '../../league/saved';
 import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
+import { playOfWeekSection } from './play_of_week';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
@@ -256,6 +257,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       el('div', { className: 'ui-grid fr-hub' }, [
         tile('Play a game', 'Pick an opponent. Your depth chart takes the field.', play, true),
       ]),
+      seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore) : null,
       section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [
         tile('Depth chart', 'Who starts where, in every package', () => depth()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, () => roster()),

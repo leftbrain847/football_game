@@ -6,10 +6,11 @@ export interface Policy {
   signatures: Record<string, { all: string[]; none?: string[] }>;
   virtual: { prefix: string; package: string; licenceEndsAt?: string }[];
   firstParty: FirstParty[];
+  assets?: { name: string; files: string; licence: string; licenceFile: string; source?: string }[];
 }
 export interface LicenceFile { file: string; text: string }
 export interface ShippedPackage { dir: string; name: string; version: string; declared: string; licences: LicenceFile[]; notices: LicenceFile[] }
-export interface Notices { text: string; packages: { name: string; version: string; licence: string }[]; firstParty: string[]; problems: string[] }
+export interface Notices { text: string; packages: { name: string; version: string; licence: string }[]; firstParty: string[]; assets: string[]; problems: string[] }
 export interface Options { root?: string; policy?: Policy; title?: string; target?: string }
 export const ROOT: string;
 export const POLICY: Policy;

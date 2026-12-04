@@ -127,3 +127,18 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .dr .xg-row.watched .w-name::after { content: '★'; flex: 0 0 auto; margin-left: 4px; color: var(--c-accent); }
 .dr .x-chip.watch.on { background: var(--c-accent-soft); color: var(--c-accent); border-color: var(--c-accent-line); }
 .dr-mine li.mine { font-weight: var(--fw-bold); }
+
+/* Play of the week (hub): who, the teams, the points added; the situation; the snap's film */
+.fr-potw { display: flex; flex-direction: column; gap: var(--sp-3); }
+.fr-potw-head { display: flex; align-items: center; gap: var(--sp-3); }
+.fr-potw-head .face-thumb { width: 52px; height: 52px; flex: 0 0 52px; border-radius: var(--r-sm); }
+.fr-potw-noface { width: 52px; height: 52px; flex: 0 0 52px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--c-surface-3); color: var(--c-ink-3); }
+.fr-potw-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.fr-potw-name { font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-potw-teams { font-size: var(--fs-sm); color: var(--c-ink-2); }
+.fr-potw-epa { font-size: var(--fs-xl); font-weight: var(--fw-heavy); color: var(--c-ink); }
+.fr-potw-sit { margin: 0; font-size: var(--fs-sm); color: var(--c-ink-2); line-height: 1.45; }
+.fr-potw-film .lg-film { margin: 0; }
+/* The film's own caption assumes first and ten; the card's situation line is the snap's own. */
+.fr-potw-film .lg-film-cap { display: none; }
+.fr-potw-film .lg-film-svg { max-height: 280px; margin: 0 auto; }

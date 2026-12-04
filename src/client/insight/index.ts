@@ -11,9 +11,11 @@ import { peopleTab, playPage, playerPage } from './people';
 import { mountSection, type InsightCtx, type Nav, type NavMemo, type Route } from './shell';
 import { story } from './story';
 import { trends } from './trends';
+import { whatIfPage } from './whatif';
 
 export type { InsightCtx, Nav, NavMemo, Route } from './shell';
 export { leagueSource, storeSource } from './store_source';
+export { originalSource } from './original';
 
 const TOP: { k: 'story' | 'trends' | 'people' | 'explore'; label: string }[] = [
   { k: 'story', label: 'Story' },
@@ -44,6 +46,7 @@ function draw(nav: Nav, r: Route): HTMLElement {
     case 'compare': return comparePage(nav, r);
     case 'player': return playerPage(nav, r);
     case 'play': return playPage(nav, r);
+    case 'whatif': return whatIfPage(nav);
   }
 }
 
