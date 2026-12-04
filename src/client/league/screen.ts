@@ -15,10 +15,13 @@ import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
-import { recordSeason } from '../plays/seasons';
+import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
+import { mountLeague, storeSource } from '../insight';
+import type { InsightSource } from '../../league/insight';
+import { canWake, holdWake, setWakeWanted, wakeWanted, type WakeHold } from '../wake_lock';
 import './league.css';
 
 export interface LeagueScreenOptions {
@@ -35,8 +38,9 @@ export interface LeagueScreenOptions {
   designer?: (back: () => void) => void;
 }
 
-type Tab = 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
+type Tab = 'story' | 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
 const TABS: readonly { id: Tab; label: string }[] = [
+  { id: 'story', label: 'Story' },
   { id: 'seasons', label: 'Seasons' },
   { id: 'plays', label: 'Plays' },
   { id: 'styles', label: 'Styles' },
@@ -52,7 +56,9 @@ export const LEAGUE_UI = {
   hallPage: 40,
 };
 
-let tab: Tab = 'seasons';
+let tab: Tab = 'story';
+/** The insight source for the league on screen, kept while its history is the same length. */
+let insight: { key: string; src: Promise<InsightSource> } | null = null;
 let run: SimRun | null = null;
 let last: SimProgress | null = null;
 let simNote = '';
@@ -106,7 +112,7 @@ export function openLeague(o: LeagueScreenOptions): void {
           el('span', { className: 'lg-sim-eta', text: timeLeftWords(p.secondsLeft) }),
           el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => run?.stop() }),
         ]),
-        el('p', { className: 'ui-note', text: 'Each season is saved as it ends. Stopping drops the season in progress.' }),
+        el('p', { className: 'ui-note', text: 'Saved after every week. Stopping drops only the week in progress.' }),
       );
       return;
     }
@@ -115,22 +121,39 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: `Next up: the ${o.state().clock.year} season` })]),
       el('div', { className: 'lg-sim-btns' }, LEAGUE_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
       el('p', { className: `ui-note${simNote ? ' lg-sim-said' : ''}`, text: simNote || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
+      ...(canWake() ? [wakeToggle()] : []),
     );
   };
+  /** Keep the screen on while simming (the sim only runs while the page shows; it's saved every week either way). */
+  const wakeToggle = (): HTMLElement => {
+    const on = wakeWanted();
+    const b = el('button', { className: `ghost lg-small-btn${on ? ' on' : ''}`, text: on ? 'Screen stays on while simming ✓' : 'Keep the screen on while simming', onClick: () => { setWakeWanted(!on); drawSim(); } });
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  };
+  let wake: WakeHold | null = null;
   const start = (n: number): void => {
     if (run?.running) return;
     last = null;
     const world = worldKey(o.state());
-    run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
-      // Every season's plays go to the play log on this device (the Data tab).
-      log: async (season) => { await recordSeason(await playsStore(), world, season); },
-    });
-    drawSim();
-    void run.done.then((r) => {
-      simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept.` : 'Nothing was kept.'}` : `Done: ${plural(r.seasons, 'season')} played.`;
+    void (async () => {
+      let sink;
+      try { sink = playsSink(await playsStore(), world); } catch { sink = undefined; }
+      run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
+        // Every season's plays go to the play log on this device (the Data tab).
+        ...(sink ? { sink } : {}),
+        // The year in progress is saved after every week: closing the tab loses at most the week being played.
+        onWeek: o.onChange,
+      });
       drawSim();
-      if (onTop) home();
-    });
+      if (wakeWanted()) { wake?.release(); wake = holdWake(); }
+      void run.done.then((r) => {
+        wake?.release(); wake = null;
+        simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept. ` : ''}Finished weeks are kept: Sim picks up where it stopped.` : `Done: ${plural(r.seasons, 'season')} played.`;
+        drawSim();
+        if (onTop) home();
+      });
+    })();
   };
 
   // `onTop`: the section's main page is showing (a finished season redraws it; sub-pages are left alone).
@@ -160,7 +183,8 @@ export function openLeague(o: LeagueScreenOptions): void {
     const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
-    const body = tab === 'data' ? dataTab({ world: worldKey(s), store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
+    const body = tab === 'story' ? (src ? storyTab(src) : empty('◎', 'No seasons yet', 'Sim a few seasons and this tab tells what became of football: the eras, what each rule change did, the bodies that won. Every fact links to its evidence.'))
+      : tab === 'data' ? dataTab({ world: worldKey(s), state: o.state, store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
       : tab === 'rules' ? rulesTab({
       state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
       review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
@@ -176,6 +200,19 @@ export function openLeague(o: LeagueScreenOptions): void {
     ], 'lg'));
     onTop = true;
     drawSim();
+  }
+
+  // --- story (the insight section, src/client/insight) -------------------------------------------------------------
+  /** The insight section over this league's plays on this device (rollups first; indexes and film on demand). */
+  function storyTab(src: AlmanacSource): HTMLElement {
+    const host = el('div', { className: 'lg-insight' }, [el('p', { className: 'ui-note', text: 'Reading the league…' })]);
+    const s = o.state(), world = worldKey(s), key = `${world}/${src.history.length}`;
+    if (insight?.key !== key) insight = { key, src: playsStore().then((store) => storeSource(store, world, src, { label: s.league.name })) };
+    void insight.src.then((source) => {
+      if (!source.seasons().length) { host.replaceChildren(empty('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here, and the story builds from them.')); return; }
+      mountLeague(host, { source });
+    }, (e: unknown) => host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))));
+    return host;
   }
 
   // --- seasons ------------------------------------------------------------------------------------------------------

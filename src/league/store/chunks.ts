@@ -8,9 +8,15 @@
  * - `snapshot`: the league world as the season began, plus the sim settings. Kept forever (about 250 KB gzipped).
  * - `index`, `rollup`: narrow per-season tables and season rollups built from `rows` (built elsewhere). Kept forever.
  * - `keep`: flagged plays kept forever even when their season's rows go (a family's first snap, records).
+ * - `lines`: player season lines (`player_season`, src/league/warehouse/lines.ts). Kept forever.
+ * - `weeks`: player game lines (`player_week`). Evicted with the season's rows (a re-sim makes both again).
+ * - `dict`: the league's warehouse state (digest.ts `LeagueDigestState`), one chunk at season 0. Kept forever.
+ * - `part`: a season in progress, one chunk per finished week (season = year × 1000 + week): the week's play log,
+ *   so a run stopped mid-season (a closed tab, the phone locking) resumes with every row. Deleted once the season ends.
+ * A chunk's value is JSON, or bytes as they are (`ChunkMeta.bin`).
  */
 
-export const CHUNK_KINDS = ['rows', 'snapshot', 'index', 'rollup', 'keep'] as const;
+export const CHUNK_KINDS = ['rows', 'snapshot', 'index', 'rollup', 'keep', 'lines', 'weeks', 'dict', 'part'] as const;
 export type ChunkKind = (typeof CHUNK_KINDS)[number];
 
 export const STORE_CONFIG = {
@@ -26,7 +32,7 @@ export const STORE_CONFIG = {
   /** Never below this, even when the quota looks small (bytes): the snapshots and indexes must fit. */
   minBudget: 50 * 1024 * 1024,
   /** Kinds that may be evicted, oldest season first. */
-  evictable: ['rows'] as readonly ChunkKind[],
+  evictable: ['rows', 'weeks'] as readonly ChunkKind[],
 };
 export type StoreConfig = typeof STORE_CONFIG;
 
@@ -43,7 +49,13 @@ export interface ChunkMeta extends ChunkKey {
   gzip: boolean;
   /** Order of writing (a counter the store keeps): breaks ties between seasons of different worlds. */
   written: number;
+  /** The value was bytes (a `Uint8Array`), stored as they are rather than as JSON. */
+  bin?: boolean;
 }
+
+/** A `part` chunk's season number: the year and the week it holds. */
+export const partSeason = (year: number, week: number): number => year * 1000 + week;
+export const partOf = (season: number): { year: number; week: number } => ({ year: Math.floor(season / 1000), week: season % 1000 });
 
 /** The key as one string (the IndexedDB key). Seasons are padded so they sort as numbers. */
 export const chunkId = (k: ChunkKey): string => `${k.world}/${k.kind}/${String(k.season).padStart(6, '0')}`;
@@ -54,8 +66,47 @@ export function parseChunkId(id: string): ChunkKey | null {
   return { world: m[1]!, kind: m[2] as ChunkKind, season: Number(m[3]) };
 }
 
+/**
+ * Where a file's seasons live in the store, and where its earlier seasons are: a file started from a point in another
+ * file's history (rewind.ts) has its own key, and reads the seasons before that point from the file it came from.
+ * Kept in the franchise as `extra.plays`.
+ */
+export interface PlaysLineage {
+  world: string;
+  /** The file this one was started from, and the first season that is this file's own. */
+  parent?: { world: string; from: number; lineage?: PlaysLineage };
+}
+
 /** A franchise's league as the store names it: its seed (a new franchise is a new league, a reload is the same one). */
-export const worldKey = (f: { seed: number }): string => `league-${f.seed >>> 0}`;
+export const worldKey = (f: { seed: number; extra?: Record<string, unknown> }): string => lineageOf(f).world;
+
+/** The franchise's lineage: `extra.plays`, or its own league with no parent. */
+export function lineageOf(f: { seed: number; extra?: Record<string, unknown> }): PlaysLineage {
+  const l = f.extra?.['plays'];
+  if (typeof l === 'object' && l !== null && typeof (l as PlaysLineage).world === 'string') return l as PlaysLineage;
+  return { world: `league-${f.seed >>> 0}` };
+}
+
+/** Which stored world holds a season for this lineage (its own from `parent.from` on, the parent's before). */
+export function worldForSeason(l: PlaysLineage, season: number): string {
+  let cur: PlaysLineage | undefined = l;
+  while (cur?.parent && season < cur.parent.from) cur = cur.parent.lineage ?? { world: cur.parent.world };
+  return cur?.world ?? l.world;
+}
+
+/** Every world a lineage reads, with the seasons it reads there: [world, from, before) (before: Infinity for its own). */
+export function lineageWorlds(l: PlaysLineage): { world: string; from: number; before: number }[] {
+  const out: { world: string; from: number; before: number }[] = [];
+  let cur: PlaysLineage | undefined = l, before = Infinity;
+  while (cur) {
+    const from = cur.parent ? cur.parent.from : -Infinity;
+    out.push({ world: cur.world, from, before });
+    if (!cur.parent) break;
+    before = cur.parent.from;
+    cur = cur.parent.lineage ?? { world: cur.parent.world };
+  }
+  return out;
+}
 
 /** The budget in force: the setting, no more than `quotaShare` of the quota the browser reports, no less than `minBudget`. */
 export function budgetFor(setting: number, quota: number | null, cfg: StoreConfig = STORE_CONFIG): number {
@@ -87,7 +138,7 @@ export interface SeasonStatus { season: number; rows: boolean; snapshot: boolean
 export function seasonsOf(chunks: readonly ChunkMeta[], world: string): SeasonStatus[] {
   const by = new Map<number, SeasonStatus>();
   for (const c of chunks) {
-    if (c.world !== world) continue;
+    if (c.world !== world || c.kind === 'part' || c.kind === 'dict') continue;
     const s = by.get(c.season) ?? { season: c.season, rows: false, snapshot: false, bytes: 0 };
     if (c.kind === 'rows') s.rows = true;
     if (c.kind === 'snapshot') s.snapshot = true;

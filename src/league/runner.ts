@@ -10,7 +10,8 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { GameResult } from './match';
 import { mergeWarehouses, type Warehouse } from './playlog';
-import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
+import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
+import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { afterSeason, coachingOf, type LeagueWorld } from './world';
 
 export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
@@ -34,8 +35,11 @@ export interface YearJob {
    * The year's play logs as games come in (`startYear(..., { log: true })` only), each with its place in the season
    * (`order`), so the merged log is the same whichever order the games finished in. Null: no log is kept.
    */
-  logs?: { order: number; log: Warehouse }[] | null;
+  logs?: YearLogPart[] | null;
 }
+
+/** Some of the year's games: their play log, their place in the season, and their player rows (one per player per game). */
+export interface YearLogPart { order: number; log: Warehouse; rows?: PlayerWeek[] }
 
 export interface YearOptions {
   /** Keep every game's play log (./playlog.ts); `yearLog` merges them. The world comes out the same either way. */
@@ -43,7 +47,7 @@ export interface YearOptions {
 }
 
 /** Where a game sits in the season's log: regular-season week and schedule slot, then the playoffs in order. */
-const LOG_ORDER = { week: 1000, playoffs: 1_000_000 };
+export const LOG_ORDER = { week: 1000, playoffs: 1_000_000 };
 
 /** A year ready to play. */
 export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, o: YearOptions = {}): YearJob {
@@ -53,6 +57,25 @@ export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_
   return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null, ...(o.log ? { logs: [] } : {}) });
 }
 
+/**
+ * A year picked up after its last finished regular-season week: `season` as it stood then (`YearJob.season` with no
+ * game of the next week in), on the world the year began from. The same year as if it had been played straight
+ * through (the film the staffs see comes from the season alone). `logs`: those weeks' play logs (`weekLogs`), when
+ * the year keeps them.
+ */
+export function resumeYear(w: LeagueWorld, cfg: LeagueSimConfig, season: LeagueSeason, o: YearOptions & { logs?: YearLogPart[] } = {}): YearJob {
+  const j = startYear(w, cfg, o);
+  if (season.year !== j.season.year) throw new Error(`a ${season.year} checkpoint can't resume the ${j.season.year} season`);
+  if (season.week === 0) return j;
+  return afterWeek({ ...j, season, context: withFilm(j.context, season), ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) });
+}
+
+/** A finished week's games' logs and player rows, merged in season order (week: 1-based, as `LeagueSeason.week` counts). */
+export function weekLog(j: YearJob, week: number): YearLogPart | null {
+  const parts = (j.logs ?? []).filter((x) => Math.floor(x.order / LOG_ORDER.week) === week && x.order < LOG_ORDER.playoffs).sort((a, b) => a.order - b.order);
+  return parts.length ? { order: week * LOG_ORDER.week, log: mergeWarehouses(parts.map((x) => x.log)), rows: parts.flatMap((x) => x.rows ?? []) } : null;
+}
+
 /** A result's log kept aside (the season never holds it), at its place in the season. */
 function keepLog(j: YearJob, r: GameResult, order: number): { j: YearJob; r: GameResult } {
   if (!r.log) return { j, r };
@@ -60,8 +83,25 @@ function keepLog(j: YearJob, r: GameResult, order: number): { j: YearJob; r: Gam
   if (!j.logs) return { j, r: rest };
   // Hosts that don't label jobs with their season still get it on the game row.
   const games = log.games.map((g) => (g.season === undefined ? { ...g, season: j.season.year } : g));
-  return { j: { ...j, logs: [...j.logs, { order, log: { ...log, games } }] }, r: rest };
+  // The job's week (playoffs: PLAYOFF_WEEK + round) is on the game row; from the log order if a host left it off.
+  const week = games[0]?.week ?? (order >= LOG_ORDER.playoffs ? PLAYOFF_WEEK : Math.floor(order / LOG_ORDER.week));
+  const rows = playerWeeksOf({ season: j.season.year, week, home: r.home, away: r.away, box: r.box }, log, infoOf(j.start.franchise));
+  return { j: { ...j, logs: [...j.logs, { order, log: { ...log, games }, rows }] }, r: rest };
 }
+
+/** Who each player is as the year began (the player rows keep it: retired players leave the franchise). */
+const infos = new WeakMap<object, Record<string, PlayerInfo>>();
+function infoOf(f: LeagueWorld['franchise']): Record<string, PlayerInfo> {
+  let m = infos.get(f.players);
+  if (!m) { m = Object.fromEntries(Object.values(f.players).map((p) => [p.id, { name: `${p.firstName} ${p.lastName}`, pos: p.position, born: p.birthYear }])); infos.set(f.players, m); }
+  return m;
+}
+
+/** The year's player rows so far (one per player per game), in season order. */
+export const yearWeeks = (j: YearJob): PlayerWeek[] => [...(j.logs ?? [])].sort((a, b) => a.order - b.order).flatMap((x) => x.rows ?? []);
+
+/** Who each player is, as the year began. */
+export const yearInfo = (j: YearJob): Record<string, PlayerInfo> => infoOf(j.start.franchise);
 
 /** The year's play log so far, games in season order (null when the year keeps none). */
 export function yearLog(j: YearJob): Warehouse | null {

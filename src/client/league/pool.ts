@@ -5,7 +5,7 @@
  * caller then carries on on the main thread (sim.ts).
  */
 import { makeSimWorker } from './sim_worker_url';
-import type { GameContext, GameJob, GameResult, LeagueWorld, SimReply, SimRequest, YearJob } from '../../league';
+import type { GameContext, GameJob, GameResult, LeagueWorld, SeasonDigest, SimReply, SimRequest, YearJob } from '../../league';
 
 export const POOL = {
   /** Workers: one per core but one (the page keeps a core), at least `min`, at most `max`. */
@@ -25,6 +25,8 @@ export interface SimPool {
   play(key: number, jobs: readonly GameJob[], onEach?: (done: number) => void): Promise<GameResult[]>;
   /** The offseason after the year's last game, in a worker. */
   offseason(j: YearJob): Promise<LeagueWorld>;
+  /** A finished season's digest for the plays store (merge, pack, index, rollup, player lines), in a worker. */
+  digest(m: Omit<Extract<SimRequest, { type: 'digest' }>, 'type' | 'id'>): Promise<SeasonDigest>;
   /** Stop every worker now (in-flight work is dropped). */
   close(): void;
 }
@@ -96,6 +98,11 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
       const r = await ask({ type: 'offseason', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg });
       if (r.type !== 'offseason') throw new Error('a sim worker answered out of turn');
       return r.world;
+    },
+    async digest(m) {
+      const r = await ask({ ...m, type: 'digest', id: nextId++ });
+      if (r.type !== 'digest') throw new Error('a sim worker answered out of turn');
+      return r.digest;
     },
     close() { fail(new Error('stopped')); for (const w of workers) w.terminate(); },
   };
