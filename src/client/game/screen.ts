@@ -1611,6 +1611,7 @@ export function runGame(
       return curr.tick;
     };
     hooks['send'] = (input: PlayerInput) => pending.push(input);
+    hooks['stick'] = () => ({ stick, pending: pending.slice() });
   }
   (window as unknown as { __game?: unknown }).__game = hooks;
 
