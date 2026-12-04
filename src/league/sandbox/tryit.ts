@@ -111,8 +111,10 @@ export function tryRule(rule: CustomRule, settings: SandboxSettings, seed: numbe
     fired++;
     if (examples.length < cfg.examples || !first) {
       const out = applyPlay(series, r.state, c, all);
-      const y = r.state.result.yards;
-      const words = `${ordinal(down)} & ${distance}, ${ytg} to the goal: ${playWords(playId)}, ${y >= 0 ? `${Math.round(y)} yds` : `${Math.round(-y)} yd loss`} → ${SERIES_WORDS[out.last?.outcome ?? ''] ?? out.last?.outcome ?? '—'}`;
+      const y = r.state.result.yards, ruled = out.last?.yards ?? y;
+      // What the snap did, then what the rule made of it ("2 yd loss, by the rule 0 yds"), then the series.
+      const yds = (v: number): string => (v >= 0 ? `${Math.round(v)} yds` : `${Math.round(-v)} yd loss`);
+      const words = `${ordinal(down)} & ${distance}, ${ytg} to the goal: ${playWords(playId)}, ${yds(y)}${Math.round(ruled) !== Math.round(y) ? `, by the rule ${yds(ruled)}` : ''} → ${SERIES_WORDS[out.last?.outcome ?? ''] ?? out.last?.outcome ?? '—'}`;
       if (examples.length < cfg.examples) examples.push(words);
       first ??= { setup, playId, words };
     }
