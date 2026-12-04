@@ -103,6 +103,7 @@ import {
 import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
+import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
@@ -243,12 +244,17 @@ export function runGame(
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
-    hud.showSheet(DIFFICULTY_COPY.heading, [
+    hud.showSheet(DIFFICULTY_COPY.settings, [
       difficultyPanel(difficulty, (s) => {
         difficulty = s;
         saveDifficulty(diffStore, s);
       }),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
+      // Game speed applies at once (the next frame), unlike difficulty.
+      speedPanel(gameSpeed, (s) => {
+        gameSpeed = s;
+        saveSpeed(diffStore, s);
+      }),
     ], closeSheet);
   });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
@@ -277,6 +283,8 @@ export function runGame(
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
   const diffStore = storage();
   let difficulty = loadDifficulty(diffStore);
+  // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
+  let gameSpeed = loadSpeed(diffStore);
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
     const p = base.plays.entries.find((x) => x.id === id);
@@ -854,7 +862,7 @@ export function runGame(
   }
 
   const running = () => stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || stage.kind === 'theirs';
-  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1);
+  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed;
 
   function draw(dtS: number, alpha: number): void {
     const { w, h } = viewport();
@@ -937,7 +945,8 @@ export function runGame(
       }
       if (n === 8) acc = 0;
     }
-    draw(dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
+    draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 
