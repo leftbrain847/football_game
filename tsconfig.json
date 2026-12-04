@@ -25,6 +25,7 @@
   },
   "include": [
     "demo",
+    "dev",
     "engine",
     "sims",
     "src",

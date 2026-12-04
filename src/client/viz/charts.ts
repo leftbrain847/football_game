@@ -15,7 +15,8 @@ export const VIZ = {
   /** Gap between stacked bands and between bars (px). */
   gap: 1.5,
   /** Era ribbon: height and the narrowest segment that gets a label (px). */
-  ribbon: { h: 44, labelMin: 64 },
+  /** `charPx`: a label character's width (12 px text), to cut labels to their segment. */
+  ribbon: { h: 44, labelMin: 64, charPx: 6.9 },
   /** Bars: row height, label column share. */
   bars: { row: 30, labelShare: 0.42 },
 };
@@ -184,6 +185,13 @@ export function lineChart(o: LineInput, w: number, hh = 180): Chart {
   };
 }
 
+/** Text cut to fit `px` at `charPx` a character (with an ellipsis), or '' when not even a few characters fit. */
+export function fit(text: string, px: number, charPx: number): string {
+  const n = Math.floor(px / charPx);
+  if (text.length <= n) return text;
+  return n < 4 ? '' : `${text.slice(0, n - 1).trimEnd()}…`;
+}
+
 export interface RibbonSeg { from: number; to: number; slot: number; label: string; sub?: string }
 
 /** The eras as one ribbon across the seasons: a segment per era in its family's colour, labelled where it fits. */
@@ -196,8 +204,8 @@ export function eraRibbon(segs: readonly RibbonSeg[], seasons: readonly number[]
     return h('g', { class: `vz-era ${g.slot ? `s${g.slot}` : 'open'}`, 'data-i': k }, [
       h('rect', { class: 'vz-era-bar', x: x0, y: pad.t, width: wd, height: VIZ.ribbon.h, rx: 4 }),
       ...(wd >= VIZ.ribbon.labelMin ? [
-        t('text', { class: 'vz-era-label', x: r1(x0 + 8), y: pad.t + 18 }, g.label),
-        ...(g.sub ? [t('text', { class: 'vz-era-sub', x: r1(x0 + 8), y: pad.t + 34 }, g.sub)] : []),
+        t('text', { class: 'vz-era-label', x: r1(x0 + 8), y: pad.t + 18 }, fit(g.label, wd - 14, VIZ.ribbon.charPx)),
+        ...(g.sub ? [t('text', { class: 'vz-era-sub', x: r1(x0 + 8), y: pad.t + 34 }, fit(g.sub, wd - 14, VIZ.ribbon.charPx * 0.85))] : []),
       ] : []),
       t('title', {}, `${g.label}${g.sub ? `, ${g.sub}` : ''}`),
     ]);

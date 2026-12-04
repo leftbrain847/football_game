@@ -1,0 +1,51 @@
+/**
+ * The League insight section: what became of football, summed from seasons to decades, with every fact one tap from
+ * its evidence. `mountLeague` opens it at the front page (Story; Trends and Explore beside it), `mountExplore` at
+ * Explore. The host passes an `InsightSource` (src/league/insight/source.ts): the league on this device through the
+ * plays store (`storeSource`), a fixture, any sim league.
+ */
+import { el } from '../ui';
+import { callPage, comparePage, decadePage, eraPage, familyPageView, rulePageView, seasonPage, snapPage, teamPageView } from './drill';
+import { explore } from './explore';
+import { mountSection, type InsightCtx, type Nav, type Route } from './shell';
+import { story } from './story';
+import { trends } from './trends';
+
+export type { InsightCtx, Nav, Route } from './shell';
+export { storeSource } from './store_source';
+
+const TOP: { k: 'story' | 'trends' | 'explore'; label: string }[] = [
+  { k: 'story', label: 'Story' },
+  { k: 'trends', label: 'Trends' },
+  { k: 'explore', label: 'Explore' },
+];
+
+function draw(nav: Nav, r: Route): HTMLElement {
+  switch (r.k) {
+    case 'story': case 'trends': case 'explore': {
+      const top = el('div', { className: 'ins-top' }, TOP.map((t) => {
+        const b = el('button', { className: `ins-top-tab${t.k === r.k ? ' on' : ''}`, text: t.label, onClick: () => { if (t.k !== r.k) nav.swap({ k: t.k }); } });
+        b.setAttribute('aria-pressed', String(t.k === r.k));
+        return b;
+      }));
+      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : explore(nav);
+      return el('div', {}, [top, body]);
+    }
+    case 'era': return eraPage(nav, r);
+    case 'decade': return decadePage(nav, r);
+    case 'season': return seasonPage(nav, r);
+    case 'family': return familyPageView(nav, r);
+    case 'call': return callPage(nav, r);
+    case 'team': return teamPageView(nav, r);
+    case 'rule': return rulePageView(nav, r);
+    case 'snap': return snapPage(nav, r);
+    case 'compare': return comparePage(nav, r);
+  }
+}
+
+/** The section at its front page, in `root`. */
+export const mountLeague = (root: HTMLElement, ctx: InsightCtx): Nav => mountSection(root, ctx, { k: 'story' }, draw);
+/** The section at Explore, in `root`. */
+export const mountExplore = (root: HTMLElement, ctx: InsightCtx): Nav => mountSection(root, ctx, { k: 'explore' }, draw);
+/** The section at any page (a deep link). */
+export const mountAt = (root: HTMLElement, ctx: InsightCtx, at: Route): Nav => mountSection(root, ctx, at, draw);

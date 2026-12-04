@@ -7,6 +7,8 @@
  */
 import { DEFAULT_INFLUENCE_CONFIG, epaPerPlay, findId, medianCarrierLb, query, ruleDiff, shareIn, successRate, whatChanged, yardsPerPlay, familyLifecycles, type Cube, type Dictionary, type Fact, type FamilyLifecycle, type Pointer, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { simVocabulary, type SeasonLine, type Vocabulary } from './source';
+import { RULEBOOK, ruleValue, ruleWords } from '../rulebook';
+import type { DeepPartial, GameConfig } from '../../../engine/src';
 
 /** The default words: this game's own (a real dataset passes its vocabulary). */
 const SIM = simVocabulary(null);
@@ -112,14 +114,35 @@ export function leagueLines(rollups: readonly SeasonRollup[], lines: readonly Se
 
 // --- rule changes -----------------------------------------------------------------------------------------------
 
-export interface RuleChange { season: number; changes: { path: string; before: string; after: string }[] }
+export interface RuleChange {
+  season: number;
+  /** Every engine setting that changed (paths as stored). */
+  changes: { path: string; before: string; after: string }[];
+  /** The same in the commissioner's words: one line per rule (its rulebook label and choices); a setting no rule covers by its path. */
+  edits: { label: string; before: string; after: string }[];
+}
+
+/** What changed between two rule sets, rule by rule in the rulebook's words. */
+export function ruleEdits(before: DeepPartial<GameConfig>, after: DeepPartial<GameConfig>): RuleChange['edits'] {
+  const out: RuleChange['edits'] = [], covered = new Set<string>();
+  for (const r of RULEBOOK) {
+    for (const p of r.paths) covered.add(p.join('.'));
+    const a = ruleValue(before, r), b = ruleValue(after, r);
+    if (a !== b) out.push({ label: r.label, before: ruleWords(r, a), after: ruleWords(r, b) });
+  }
+  for (const [path, x, y] of ruleDiff(before, after)) if (!covered.has(path)) out.push({ label: rulePathWords(path), before: ruleValueWords(x), after: ruleValueWords(y) });
+  return out;
+}
+
+/** A rule change in one line: "Downs: 4 → 3 · Truck power: Standard → 1.5×". */
+export const ruleChangeWords = (c: RuleChange, arrow = true): string => c.edits.map((e) => (arrow ? `${e.label}: ${e.before} → ${e.after}` : `${e.label} ${e.after}`)).join(' · ');
 
 /** Seasons whose rules differ from the season before (the first season counts if it isn't standard). */
 export function ruleChanges(lines: readonly Pick<SeasonLine, 'season' | 'rules'>[]): RuleChange[] {
   const hs = [...lines].sort((a, b) => a.season - b.season), out: RuleChange[] = [];
   hs.forEach((h, i) => {
     const d = ruleDiff(i ? hs[i - 1]!.rules : {}, h.rules);
-    if (d.length) out.push({ season: h.season, changes: d.map(([path, before, after]) => ({ path, before, after })) });
+    if (d.length) out.push({ season: h.season, changes: d.map(([path, before, after]) => ({ path, before, after })), edits: ruleEdits((i ? hs[i - 1]!.rules : {}) as DeepPartial<GameConfig>, h.rules as DeepPartial<GameConfig>) });
   });
   return out;
 }
@@ -158,11 +181,15 @@ export interface Era {
   champions: { team: string; titles: number }[];
 }
 
-/** The league's eras: maximal stretches one family led (≥ `minEra` seasons), the rest open stretches between them. */
-export function erasOf(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], cfg: InsightConfig = INSIGHT_CONFIG, slots: Map<string, number> = colourSlots(rollups, 'family'), vocab: Vocabulary = SIM): Era[] {
+/**
+ * The league's eras: maximal stretches one family led (≥ `minEra` seasons), the rest open stretches between them.
+ * `cube` 'call': the same for defenses (which call led). `family` then holds the call's key.
+ */
+export function erasOf(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], cfg: InsightConfig = INSIGHT_CONFIG, slots?: Map<string, number>, vocab: Vocabulary = SIM, cube: 'family' | 'call' = 'family'): Era[] {
   const rs = sorted(rollups);
   if (!rs.length) return [];
-  const leaders = rs.map((r) => leaderOf(r, 'family'));
+  slots ??= colourSlots(rollups, cube);
+  const leaders = rs.map((r) => leaderOf(r, cube));
   const runs: { from: number; to: number; family: string | null }[] = [];
   leaders.forEach((f, i) => {
     const cur = runs[runs.length - 1];
@@ -189,9 +216,9 @@ export function erasOf(rollups: readonly SeasonRollup[], lines: readonly SeasonL
     const m = (v: number | null): number | null => (v === null ? null : r3(v));
     return {
       from, to, kind: sp.family ? 'reign' : 'open', family: sp.family,
-      label: sp.family ? vocab.family(sp.family) : 'Open years',
-      share: sp.family ? m(mean(sub.map((r) => shareIn(r, 'family', sp.family!)))) : null,
-      leaders: lead, slot: sp.family ? slots.get(sp.family) ?? 0 : 0,
+      label: sp.family ? (cube === 'family' ? vocab.family : vocab.call)(sp.family) : 'Open years',
+      share: sp.family ? m(mean(sub.map((r) => shareIn(r, cube, sp.family!)))) : null,
+      leaders: lead, slot: sp.family ? slots!.get(sp.family) ?? 0 : 0,
       rules: changes.filter((c) => c.season >= from && c.season <= to),
       runShare: m(mean(sub.map(runShare))), epa: all[0] ? r3(all[1] / 100 / all[0]) : null,
       points: pts.length ? r1(mean(pts)!) : null, carrierLb: lbs.length ? r1(mean(lbs)!) : null,
@@ -483,3 +510,22 @@ export function seasonInsight(rollups: readonly SeasonRollup[], season: number, 
 
 /** The share threshold the influences judge a takeover by (for captions). */
 export const TAKEOVER_SHARE = DEFAULT_INFLUENCE_CONFIG.verdict.minShare;
+
+// --- facts in words ---------------------------------------------------------------------------------------------
+
+/** What a fact is about, for its link: a family's page, a rule change, or the season. */
+export type FactTarget = { kind: 'family'; key: string } | { kind: 'rule'; season: number } | { kind: 'season'; season: number };
+
+export const factTarget = (f: Fact): FactTarget =>
+  f.influence === 'family' ? { kind: 'family', key: f.subject } : f.influence === 'rules' ? { kind: 'rule', season: f.season } : { kind: 'season', season: f.season };
+
+/**
+ * A fact's sentence with its keys in the source's words (the warehouse writes raw keys: `nickel|poach|0`, rule paths).
+ * Only names are swapped; every number stays the evidence's.
+ */
+export function factWords(f: Fact, vocab: Vocabulary = SIM): string {
+  const word = f.influence === 'family' ? vocab.family(f.subject) : f.influence === 'call' ? vocab.call(f.subject) : f.influence === 'rules' ? rulePathWords(f.subject).toLowerCase() : null;
+  let s = word ? f.text.split(f.subject).join(word) : f.text;
+  if (f.influence === 'rules') s = s.replace(/ from (\S+) to (\S+?)\.$/, (_m, a: string, b: string) => ` from ${ruleValueWords(a)} to ${ruleValueWords(b)}.`);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
