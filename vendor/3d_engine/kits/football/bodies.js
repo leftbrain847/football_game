@@ -45,3 +45,80 @@ export function bodySpec(type, values = {}) {
   const t = BODY_TYPES[type] || BODY_TYPES.big;
   return { kind: 'character', values: { ...t.values, ...values } };
 }
+
+// ---- A player's own body from his measures: height (in) and weight (lb), with his position as a hint.
+//
+//   const b = bodyOf({ heightIn: 78, weightLb: 330, position: 'T' })
+//     -> { type: 'lineman', spec, scale, bmi }
+//   makeFigure(assets, { spec: b.spec, ... }); outer.scale.setScalar(b.scale)     // the whole figure, gear and helmet
+//   motion.setAction('run', { speed: v / b.scale })                               // strides scale with him: feet plant
+//   pairedContact(kind, a, b, { scale: { a: sa, b: sb } })                         // reach and offsets by the two bodies
+//
+// The position picks the body type (its proportions: a lineman's trunk, a back's legs); his measures move it from the
+// type's typical player. Height is the figure's overall scale (heightIn / the type's typical height); weight for that
+// height (BMI, 703 lb / in^2) against the type's typical BMI moves the build controls (weight, shoulders, neck, arms,
+// thighs, waist, trunk and limb girth), and past `softFrom` the extra also goes to the belly. A player at his type's
+// typical measures gets exactly bodySpec(type) at scale 1, and so do missing measures. Every value is clamped
+// (`limits`, `scale`) so the sandbox's extremes (4'0"-8'0", 120-1,100 lb) stay a human figure, and snapped to `step` so
+// close bodies share baked geometry and gear (a field of 22 bakes a handful). Pure: the same measures, the same body.
+export const BODY_MEASURES = {
+  /** Each body type's typical player (the one its values were drawn for): height in inches, weight in pounds. */
+  typical: {
+    lineman: { heightIn: 77, weightLb: 310 }, big: { heightIn: 75, weightLb: 245 }, back: { heightIn: 71, weightLb: 215 },
+    skill: { heightIn: 73, weightLb: 195 }, qb: { heightIn: 75, weightLb: 220 }, kicker: { heightIn: 72, weightLb: 190 },
+    official: { heightIn: 70, weightLb: 210 },
+  },
+  /** Overall scale limits: 4'0" on a 6'5" type is 0.62, 8'0" on a 5'11" type 1.35; past these the figure stops growing. */
+  scale: [0.6, 1.4],
+  /** Each BMI point over the type's typical BMI moves these controls by this much (under it, the other way). */
+  perBmi: {
+    weight: 0.075, muscle: 0.012, shoulders: 0.05, neck_girth: 0.06, upperarm_girth: 0.05, thighs: 0.055, waist: 0.07,
+    belly: 0.02, b_torso_girth: 0.007, b_leg_girth: 0.006, b_arm_girth: 0.006,
+  },
+  /** Past this BMI (or the type's own, if higher) the extra also goes into a softer middle. */
+  softFrom: 38,
+  perBmiSoft: { belly: 0.09, waist: 0.04 },
+  /** Clamps after the shift: morph controls, the ones with their own range, and bone girth factors (1 as built). A
+   *  type already past a limit keeps its own value. */
+  limits: { morph: [-1.4, 2], own: { belly: [-0.6, 2.2], waist: [-1, 2], muscle: [-0.5, 1.4] }, bone: [0.88, 1.3] },
+  /** Morph values snap to `step`, bone factors to `boneStep`, so close bodies share a bake. */
+  step: 0.05,
+  boneStep: 0.01,
+  /** Measures outside these are read as these (nonsense in, a sane body out). */
+  heightInRange: [36, 108],
+  weightLbRange: [60, 1200],
+};
+
+const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const snapTo = (v, s) => +(Math.round(v / s) * s).toFixed(3);
+
+/** Body-mass index from inches and pounds. */
+export const bmiOf = (heightIn, weightLb) => (703 * weightLb) / (heightIn * heightIn);
+
+/** The overall figure scale for a height on a body type (clamped to BODY_MEASURES.scale; 1 with no height). */
+export function bodyScale(type, heightIn, M = BODY_MEASURES) {
+  const t = M.typical[type] || M.typical.big;
+  if (!(heightIn > 0)) return 1;
+  return clampTo(clampTo(heightIn, ...M.heightInRange) / t.heightIn, ...M.scale);
+}
+
+/**
+ * A player's body: o = { heightIn, weightLb, position (a POSITION_BODY key), type (a BODY_TYPES key; over the
+ * position's) }. Missing measures read as the type's typical ones. -> { type, spec (a character spec), scale, bmi }.
+ */
+export function bodyOf(o = {}, M = BODY_MEASURES) {
+  const type = (o.type && BODY_TYPES[o.type] && o.type) || POSITION_BODY[o.position] || 'big';
+  const t = M.typical[type] || M.typical.big;
+  const h = o.heightIn > 0 ? clampTo(o.heightIn, ...M.heightInRange) : t.heightIn;
+  const w = o.weightLb > 0 ? clampTo(o.weightLb, ...M.weightLbRange) : t.weightLb;
+  const bmi = bmiOf(h, w), b0 = bmiOf(t.heightIn, t.weightLb), d = bmi - b0, soft = Math.max(0, bmi - Math.max(M.softFrom, b0));
+  const values = { ...BODY_TYPES[type].values };
+  if (Math.abs(d) > 1e-9) {
+    for (const [k, per] of Object.entries(M.perBmi)) {
+      const bone = k.startsWith('b_'), v0 = values[k] ?? (bone ? 1 : 0), [lo, hi] = bone ? M.limits.bone : (M.limits.own[k] || M.limits.morph);
+      const v = clampTo(v0 + per * d + (M.perBmiSoft[k] ?? 0) * soft, Math.min(lo, v0), Math.max(hi, v0));
+      values[k] = snapTo(v, bone ? M.boneStep : M.step);
+    }
+  }
+  return { type, spec: { kind: 'character', values }, scale: bodyScale(type, h, M), bmi };
+}
