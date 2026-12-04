@@ -19,6 +19,7 @@ import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
+import { canWake, holdWake, setWakeWanted, wakeWanted, type WakeHold } from '../wake_lock';
 import './league.css';
 
 export interface LeagueScreenOptions {
@@ -115,8 +116,17 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: `Next up: the ${o.state().clock.year} season` })]),
       el('div', { className: 'lg-sim-btns' }, LEAGUE_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
       el('p', { className: `ui-note${simNote ? ' lg-sim-said' : ''}`, text: simNote || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
+      ...(canWake() ? [wakeToggle()] : []),
     );
   };
+  /** Keep the screen on while simming (the sim only runs while the page shows; it's saved every week either way). */
+  const wakeToggle = (): HTMLElement => {
+    const on = wakeWanted();
+    const b = el('button', { className: `ghost lg-small-btn${on ? ' on' : ''}`, text: on ? 'Screen stays on while simming ✓' : 'Keep the screen on while simming', onClick: () => { setWakeWanted(!on); drawSim(); } });
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  };
+  let wake: WakeHold | null = null;
   const start = (n: number): void => {
     if (run?.running) return;
     last = null;
@@ -131,7 +141,9 @@ export function openLeague(o: LeagueScreenOptions): void {
         onWeek: o.onChange,
       });
       drawSim();
+      if (wakeWanted()) { wake?.release(); wake = holdWake(); }
       void run.done.then((r) => {
+        wake?.release(); wake = null;
         simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept. ` : ''}Finished weeks are kept: Sim picks up where it stopped.` : `Done: ${plural(r.seasons, 'season')} played.`;
         drawSim();
         if (onTop) home();
