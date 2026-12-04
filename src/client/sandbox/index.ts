@@ -150,7 +150,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       return distEditor({
         title: L.label, help: L.help, value: shape[pos]?.[m] ?? std, standard: std, limits: lim, step,
         fmt: (v) => measureText(m, v),
-        note: (d) => (m !== 'heightIn' && m !== 'weightLb' && d.max > 99 ? 'Past 99: the engine counts it (up to 3.5× a 100’s edge).' : m === 'heightIn' ? 'Height changes no physics in the engine today: weight and ratings do.' : null),
+        note: (d) => (m !== 'heightIn' && m !== 'weightLb' && d.max > 99 ? 'Past 99: the engine counts it (up to 3.5× a 100’s edge).' : m === 'heightIn' ? heightNote() : null),
         onChange: (d) => edit((s) => { (s.players ??= {})[pos] = { ...(s.players![pos] ?? {}), [m]: d }; }),
       });
     });
@@ -162,12 +162,12 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const previewBtn = button('Preview next draft class', () => {
       const st = ctx.state!();
       const withShape = { ...st, extra: { ...st.extra, sandbox: tidySandbox(draft) } };
-      const { state, ids } = addScoutingClass(withShape, st.clock.year + 1);
+      const { state, ids, testing } = addScoutingClass(withShape, st.clock.year + 1);
       const at = ids.map((id) => state.players[id]!).filter((p) => p.position === pos).slice(0, 8);
       preview.replaceChildren(el('table', { className: 'ds-table sb-preview-table' }, [
-        el('thead', {}, [el('tr', {}, ['Player', 'Ht', 'Wt', 'Spd', 'Str', 'Ovr'].map((h) => el('th', { text: h })))]),
+        el('thead', {}, [el('tr', {}, ['Player', 'Ht', 'Wt', '40', 'Spd', 'Str', 'Ovr'].map((h) => el('th', { text: h })))]),
         el('tbody', {}, at.map((p) => el('tr', {}, [
-          el('td', { text: `${p.firstName} ${p.lastName}` }), el('td', { className: 'num', text: measureText('heightIn', p.heightIn) }), el('td', { className: 'num', text: String(p.weightLb) }),
+          el('td', { text: `${p.firstName} ${p.lastName}` }), el('td', { className: 'num', text: measureText('heightIn', p.heightIn) }), el('td', { className: 'num', text: String(p.weightLb) }), el('td', { className: 'num', text: testing[p.id]?.forty.toFixed(2) ?? '–' }),
           el('td', { className: 'num', text: String(p.ratings.speed) }), el('td', { className: 'num', text: String(p.ratings.strength) }), el('td', { className: 'num', text: String(overallOf(p.position, p.ratings)) }),
         ]))),
       ]));
@@ -178,6 +178,12 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       section({ title: 'Sample players', sub: `What ${pos}s in next year’s class would look like (seeded: the same class every time).` }, [previewBtn, preview]),
       el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })]),
     ]);
+  }
+
+  /** Whether height does anything in play yet (the Physics › Height dials), in words. */
+  function heightNote(): string {
+    const on = PHYSICS.filter((p) => p.group === 'Height' && (draft.physics?.[p.id] ?? 0) > 0).map((p) => p.label.replace('Height: ', ''));
+    return on.length ? `Height counts in play: ${on.join(', ')} (Physics › Height).` : 'Height counts in play only when you turn it on under Physics › Height (catch reach, jump balls, batted passes, tackle leverage, stride).';
   }
 
   // ---------- House rules ----------

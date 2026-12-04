@@ -91,6 +91,21 @@ describe('player shapes', () => {
     // Other positions are as they were.
     for (const id of plain.ids) if (plain.state.players[id]!.position !== 'RB') expect(bent.state.players[id]).toEqual(plain.state.players[id]);
   });
+  it('testing numbers are measured again from the reshaped body and ratings', () => {
+    const f = smallFranchise();
+    const plain = addScoutingClass(f, f.clock.year + 1);
+    const shape = { WR: { weightLb: { median: 320, p25: 300, p75: 340, min: 250, max: 400 }, athletic: { median: 30, p25: 25, p75: 35, min: 10, max: 50 } } };
+    const bent = addScoutingClass(withSandbox(f, { players: shape }), f.clock.year + 1);
+    const wrs = plain.ids.filter((id) => plain.state.players[id]!.position === 'WR');
+    expect(wrs.length).toBeGreaterThan(3);
+    for (const id of wrs) {
+      expect(bent.testing[id]!.weightLb).toBe(bent.state.players[id]!.weightLb);
+      expect(bent.testing[id]!.heightIn).toBe(bent.state.players[id]!.heightIn);
+      expect(bent.testing[id]!.forty).toBeGreaterThan(plain.testing[id]!.forty);
+    }
+    // Untouched positions keep their numbers exactly.
+    for (const id of plain.ids) if (plain.state.players[id]!.position !== 'WR') expect(bent.testing[id]).toEqual(plain.testing[id]);
+  });
   it('ratings past 100 reach the engine through the rating map and the overdrive', () => {
     const f = smallFranchise();
     const p = Object.values(f.players).find((x) => x.position === 'WR')!;

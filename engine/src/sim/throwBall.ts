@@ -8,6 +8,7 @@ import { holder, isReceiver, type PlayState, type Stone } from './state';
 import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
 import * as det from '../math/det';
+import { battedBy } from './height';
 
 export interface Aim {
   target: Vec;
@@ -126,12 +127,15 @@ export function launch(
   if (!qb) return state;
   const { to, rng } = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
   const arriveMs = state.timeMs + totalMs;
-  return {
+  const thrown: PlayState = {
     ...state,
     rng,
     ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs },
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style }],
   };
+  // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
+  const bat = battedBy(thrown, qb, to, config);
+  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
 }
 
 /** A person's throw to `receiverId`, led to where his route takes him (`aimAt`). Ignored unless the QB holds the ball and it's a receiver. */

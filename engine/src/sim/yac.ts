@@ -11,6 +11,7 @@ import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { massUnits, momentumUnits } from './body';
+import { leverage } from './height';
 import * as det from '../math/det';
 
 /** Float slack when testing the sideline, in yards. */
@@ -62,7 +63,7 @@ export function engagedTackleFactor(d: Stone, e: Engagement, disks: Stone[], con
 /** Size in the tackle (`body.tackle`): the tackler's mass helps; the carrier's mass and his momentum fight it. */
 export function bodyTackle(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const b = config.body.tackle;
-  return b.tacklerMass * massUnits(tackler, config) - b.carrierMass * massUnits(carrier, config) - b.carrierMomentum * momentumUnits(carrier, config);
+  return b.tacklerMass * massUnits(tackler, config) - b.carrierMass * massUnits(carrier, config) - b.carrierMomentum * momentumUnits(carrier, config) + leverage(tackler, carrier, config);
 }
 
 /** Chance a tackle attempt holds: the base, plus the tackler's tackling and strength, minus the carrier's elusiveness and strength. */

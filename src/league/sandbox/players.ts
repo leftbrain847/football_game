@@ -7,7 +7,9 @@
  */
 import { RATING_KEYS, type RatingKey, type Ratings } from '../../../engine/src';
 import { POSITIONS, POSITION_SPECS, RATING_FLOOR, baselineOf, overallOf, type Position } from '../../franchise';
-import { DEFAULT_SCOUTING_CONFIG } from '../../franchise/scouting';
+import { DEFAULT_SCOUTING_CONFIG, measurablesOf, seeded } from '../../franchise/scouting';
+import type { Prospect } from '../../franchise/scouting/types';
+import { deriveSeed } from '../../franchise/seeds';
 import type { FranchiseState, Player } from '../../franchise/types';
 import { Q75, sameDist, valueAt, widened, type Dist } from './dist';
 import { SANDBOX_LIMITS } from './config';
@@ -130,6 +132,21 @@ export function reshapePlayer(p: Player, shape: PlayerShape): Player {
   const before = overallOf(p.position, p.ratings), after = overallOf(p.position, ratings);
   const potential = Math.max(after, Math.round(p.potential + (after - before)));
   return { ...p, heightIn, weightLb, ratings, potential };
+}
+
+/**
+ * A prospect moved into the shape: his body and true ratings exactly as `reshapePlayer` moves a player, and his testing
+ * numbers (40, shuttle, jumps, bench) measured again from them, seeded per prospect, so the card of a 1,000 lb back
+ * says 1,000 lb and his 40 follows his new speed. Unchanged when his position has nothing set.
+ */
+export function reshapeProspect(p: Prospect, shape: PlayerShape): Prospect {
+  const ms = shape[p.position];
+  if (!ms || !Object.keys(ms).length) return p;
+  const t = p.truth;
+  const before = { position: p.position, heightIn: t.measurables.heightIn, weightLb: t.measurables.weightLb, ratings: t.ratings, potential: t.potential } as Player;
+  const after = reshapePlayer(before, shape);
+  const measurables = measurablesOf(seeded(deriveSeed(p.year, 'sandbox-testing', p.id)), after.ratings, after.heightIn, after.weightLb);
+  return { ...p, truth: { ...t, ratings: after.ratings, potential: after.potential, measurables } };
 }
 
 /** Every player whose id is in `ids` (or all) moved into the shape. */

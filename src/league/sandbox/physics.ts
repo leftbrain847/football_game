@@ -4,17 +4,18 @@
  * before. What the engine doesn't model (gravity, ball spin, air drag, the bounce of a loose ball) isn't offered: the
  * engine is a top-down game with straight-line ball flight. Wind is new (`qb.wind`, seeded gusts). Pure.
  */
-import { DEFAULT_GAME_CONFIG, DISK_ROLES, type DeepPartial, type GameConfig } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, DISK_ROLES, HEIGHT_FULL, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { widened } from './dist';
 import { SANDBOX_LIMITS } from './config';
 
 export type PhysicsId =
   | 'topSpeed' | 'traction' | 'catchRadius' | 'throwSpeed' | 'throwScatter' | 'tackleForce' | 'massEffect' | 'momentum'
-  | 'fumbles' | 'looseBall' | 'lateralSpeed' | 'fieldLength' | 'fieldWidth' | 'endZone' | 'windSpeed' | 'windToward' | 'windGusts';
+  | 'fumbles' | 'looseBall' | 'lateralSpeed' | 'fieldLength' | 'fieldWidth' | 'endZone' | 'windSpeed' | 'windToward' | 'windGusts'
+  | 'heightReach' | 'heightHighPoint' | 'heightBat' | 'heightLeverage' | 'heightStride';
 
 export interface PhysicsSpec {
   id: PhysicsId;
-  group: 'Players' | 'Ball' | 'Contact' | 'Field' | 'Wind';
+  group: 'Players' | 'Ball' | 'Contact' | 'Height' | 'Field' | 'Wind';
   label: string;
   help: string;
   unit: string;
@@ -37,6 +38,12 @@ const roles = (f: (r: (typeof DISK_ROLES)[number]) => object): DeepPartial<GameC
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 const p1 = (v: number): number => Math.min(1, Math.max(0, v));
 const F = G.sport.field, SER = G.sport.series;
+/** A height strength: 0 (today: height changes nothing) to 1× (`HEIGHT_FULL`), widened 3×. */
+const heightDial = (id: PhysicsId, key: 'catchPerInch' | 'highPointPerInch' | 'leveragePerInch' | 'stridePerInch', full: number, label: string, help: string): PhysicsSpec => ({
+  id, group: 'Height', label, help, unit: '×', standard: 0, planned: [0, 1], floor: 0, step: 0.05,
+  at: { path: ['body', 'height', key], value: (x) => x / full },
+  write: (v) => ({ body: { height: { [key]: r6(full * v) } } }) as DeepPartial<GameConfig>,
+});
 
 export const PHYSICS: readonly PhysicsSpec[] = [
   { id: 'topSpeed', at: { path: ['disks','roles','QB','maxSpeed'], value: (x) => x / G.disks.roles.QB.maxSpeed }, group: 'Players', label: 'Top speed', unit: '×', standard: 1, planned: [0.5, 2], floor: 0.05, step: 0.05, help: 'Every player’s top speed.', write: (v) => roles((r) => ({ maxSpeed: r6(G.disks.roles[r].maxSpeed * v) })) },
@@ -50,6 +57,13 @@ export const PHYSICS: readonly PhysicsSpec[] = [
   { id: 'momentum', at: { path: ['yac','tackle','fallForwardYds'], value: (x) => x / G.yac.tackle.fallForwardYds }, group: 'Contact', label: 'Momentum transfer', unit: '×', standard: 1, planned: [0, 3], floor: 0, step: 0.05, help: 'Yards a carrier carries through the hit as he goes down.', write: (v) => ({ yac: { tackle: { fallForwardYds: r6(G.yac.tackle.fallForwardYds * v), momentumS: r6(G.yac.tackle.momentumS * v), maxFallYds: r6(G.yac.tackle.maxFallYds * Math.max(1, v)) } } }) },
   { id: 'fumbles', at: { path: ['yac','fumbles','chancePerTackle'], value: (x) => x / G.yac.fumbles.chancePerTackle }, group: 'Contact', label: 'Fumbles on contact', unit: '×', standard: 1, planned: [0, 5], floor: 0, step: 0.1, help: 'How often a tackle knocks the ball loose.', write: (v) => ({ yac: { fumbles: { chancePerTackle: r6(p1(G.yac.fumbles.chancePerTackle * v)) } } }) },
   { id: 'looseBall', at: { path: ['yac','fumbles','offenseRecoveryChance'], value: (x) => x }, group: 'Contact', label: 'Loose ball to the offense', unit: '', standard: G.yac.fumbles.offenseRecoveryChance, planned: [0, 1], floor: 0, ceiling: 1, step: 0.05, help: 'Chance the offense falls on its own fumble (the engine has no bounce: this is the bounce).', write: (v) => ({ yac: { fumbles: { offenseRecoveryChance: p1(v) } } }) },
+  heightDial('heightReach', 'catchPerInch', HEIGHT_FULL.catchPerInch, 'Height: catch reach', 'Taller players reach further for a ball, shorter ones less (per inch from the position’s usual height). 0: height changes nothing, as today.'),
+  heightDial('heightHighPoint', 'highPointPerInch', HEIGHT_FULL.highPointPerInch, 'Height: jump balls', 'In a contested catch, the taller man wins the high point more often.'),
+  { id: 'heightBat', group: 'Height', label: 'Height: batted passes', help: 'A defender at the line who is taller than the passer, in the throw’s lane, can bat it down.', unit: '×', standard: 0, planned: [0, 1], floor: 0, step: 0.05,
+    at: { path: ['body', 'height', 'bat', 'perInch'], value: (x) => x / HEIGHT_FULL.batPerInch },
+    write: (v) => ({ body: { height: { bat: { perInch: r6(HEIGHT_FULL.batPerInch * v) } } } }) },
+  heightDial('heightLeverage', 'leveragePerInch', HEIGHT_FULL.leveragePerInch, 'Height: tackle leverage', 'A taller carrier carries his weight higher and goes down easier; low men win.'),
+  heightDial('heightStride', 'stridePerInch', HEIGHT_FULL.stridePerInch, 'Height: stride', 'Longer legs, a little more top speed (and shorter, less).'),
   { id: 'fieldLength', at: { path: ['sport','field','lengthYds'], value: (x) => x }, group: 'Field', label: 'Field length', unit: 'yds', standard: F.lengthYds, planned: [60, 160], floor: 30, step: 5, help: 'Goal line to goal line. Drive starts, kickoffs and touchbacks move with it.', write: (v) => {
     const k = v / F.lengthYds, spot = (y: number): number => Math.max(5, Math.min(v - 5, Math.round(y * k)));
     return { sport: { field: { lengthYds: v }, series: { startYardsToGoal: spot(SER.startYardsToGoal), kickoffYardsToGoal: spot(SER.kickoffYardsToGoal), touchbackYardsToGoal: spot(SER.touchbackYardsToGoal) } }, specialTeams: { kickoff: { touchbackYardsToGoal: spot(G.specialTeams.kickoff.touchbackYardsToGoal) } } };

@@ -27,7 +27,8 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
-import { reshapePlayers, shapeBodyLimits } from './sandbox/players';
+import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
+import type { Measurables } from '../franchise/scouting/types';
 import type { SandboxSettings } from './sandbox';
 
 const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
@@ -113,25 +114,30 @@ export function playerFromProspect(p: Prospect, id: PlayerId, schoolName: string
   };
 }
 
-/** 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). */
-export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { state: FranchiseState; ids: PlayerId[] } {
+/**
+ * 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). With the sandbox's player
+ * shapes, each prospect is moved into them first (`reshapeProspect`: body, ratings and testing numbers). `testing` has
+ * each new player's testing numbers.
+ */
+export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { state: FranchiseState; ids: PlayerId[]; testing: Record<PlayerId, Measurables> } {
   const schools = generateSchools(state.seed);
   const school = new Map(schools.map((s) => [s.id, s.name] as const));
   // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
   const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
   const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
-  const prospects = generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn);
-  const players = { ...state.players }, ids: PlayerId[] = [];
+  // The sandbox's player shapes: the new class moved into the league's distributions.
+  const shape = trimShape(sandboxOf(state).players ?? {});
+  const shaped = Object.keys(shape).length > 0;
+  const prospects = generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn).map((p) => (shaped ? reshapeProspect(p, shape) : p));
+  const players = { ...state.players }, ids: PlayerId[] = [], testing: Record<PlayerId, Measurables> = {};
   let next = state.nextPlayerNo;
   for (const p of prospects) {
     const id = playerIdOf(next++);
     players[id] = playerFromProspect(p, id, school.get(p.schoolId) ?? '');
+    testing[id] = p.truth.measurables;
     ids.push(id);
   }
-  const added: FranchiseState = { ...state, players, nextPlayerNo: next };
-  // The sandbox's player shapes: the new class moved into the league's distributions.
-  const shape = sandboxOf(state).players;
-  return { state: shape ? reshapePlayers(added, shape, ids) : added, ids };
+  return { state: { ...state, players, nextPlayerNo: next }, ids, testing };
 }
 
 /** Teams' body preferences (adaptive staffs): value multiplier on top of 1 per `<position>:<weight bin>`. */
