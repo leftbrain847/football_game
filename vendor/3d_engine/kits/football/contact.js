@@ -1,0 +1,161 @@
+// Contact: which paired clips two players play when they collide, and where each stands so the hit lands. Pure (no
+// three.js, no clock): the same calls give the same answer, so a game's presentation layer or a test can call it.
+//
+//   const pc = pairedContact('tackle', tackler, carrier, { speed: 6.5 })    // tackler / carrier: { x, z, heading }
+//   setAction(tacklerMotion, pc.a.action); setAction(carrierMotion, pc.b.action)   // at pc.b.delay for b
+//   each frame t (s since the pair began): const at = placeAt(pc, t, { a: whereSimPutA, b: whereSimPutB })
+//       (a body whose clip records its own travel, the broken tackle's stumble, moves by it when meta is given)
+//       -> { a: { x, z, heading }, b: { x, z, heading } }: set each figure's root there (src/motion.js createMotion with
+//          { facing: false }, or the pair's actions, which never turn: turn: false)
+//   when it ends and he gets up: restAt(pc, 'a', meta) -> { x, z, heading, action: 'down' | 'down_back' }
+//
+// Kinds: 'tackle' (the variant by where the tackler comes from: head-on, his left, his right, from behind; o.dive for a
+// shoestring dive at his feet), 'truck' (the carrier runs the defender over: a is the defender), 'broken' (a broken
+// tackle: the carrier stumbles and runs on, a goes down), 'block' (two linemen locked up; o.winner: 'a' | 'b' shoves).
+// fallAction(angle) is the hit-reactive fall on its own, for a hit with no paired clip (a sack from the blind side).
+//
+// Angles: radians in the carrier's body frame (b's), from his facing toward his left: 0 the hit comes from straight
+// ahead, +pi/2 from his left, -pi/2 from his right, +-pi from behind. A body's heading turns its +z toward world +x
+// (three's rotation.y), as in src/motion_state.js. Clips and pairs: motion/contact.js.
+import { CONTACT_PAIRS } from './motion/contact.js';
+
+export const CONTACT = {
+  /** Where the tackler comes from, by |angle| (radians): under `front` head-on, over `behind` from behind, else from the side. */
+  front: (50 * Math.PI) / 180,
+  behind: (125 * Math.PI) / 180,
+  /** The pair a tackle plays for each side it comes from (CONTACT_PAIRS names; o.dive picks `dive`). */
+  tackles: { front: 'tackle_front', left: 'tackle_side_l', right: 'tackle_side_r', behind: 'tackle_behind', dive: 'tackle_dive' },
+  /** The other kinds' pairs. */
+  pairs: { truck: 'truck', broken: 'broken', block: 'block', shove: 'block_shove' },
+  /** The carrier's fall away from a hit, by the side it comes from (hit-reactive): an action in FOOTBALL_ACTIONS. */
+  falls: { front: 'fall_back', left: 'fall_right', right: 'fall_left', behind: 'fall_forward' },
+  /** The action that plays each pair clip once (clips not listed play under their own name). */
+  actions: { fall: 'fall_back' },
+  /** Seconds the game takes to slide each player from where the sim put him to his place in the pair (eased). */
+  warp: 0.12,
+  /** How much of that slide each makes: 0 the carrier (b) stays and a moves to him, 1 a stays, 0.5 both meet halfway. */
+  anchor: 0,
+  /** Momentum: after contact the pair skids on along b's heading, slowing with this time constant (s). */
+  skid: 0.22,
+  /** Which bodies the skid carries, by pair: 'both', 'b' (the carrier runs on; a stays down), 'none'. */
+  carry: { tackle_front: 'both', tackle_side_l: 'both', tackle_side_r: 'both', tackle_behind: 'both', tackle_dive: 'both', truck: 'b', broken: 'b', block: 'none', block_shove: 'none' },
+  /** A carried body whose clip records its own travel (motions.json clips[clip].travel: the stumble) moves by that
+   *  instead of the skid, so its feet plant; past the clip's end it keeps the clip's last speed for this long (s). */
+  travelCoast: 0.3,
+  /** Clip lengths (s) when no motions meta is given (motions.json's own win): the time each pair's longer half takes. */
+  fallbackDuration: 1.1,
+};
+
+const wrap = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+const ease = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+
+/** The angle (radians, see the header) of a hit from `from` ({ x, z }) on a body at `on` ({ x, z, heading }). */
+export function hitAngle(from, on) {
+  const dx = from.x - on.x, dz = from.z - on.z, c = Math.cos(on.heading ?? 0), s = Math.sin(on.heading ?? 0);
+  return Math.atan2(c * dx - s * dz, s * dx + c * dz);
+}
+
+/** The side a hit comes from: 'front' | 'left' | 'right' | 'behind'. */
+export function hitSide(angle, cfg = CONTACT) {
+  const a = wrap(angle);
+  if (Math.abs(a) < cfg.front) return 'front';
+  if (Math.abs(a) > cfg.behind) return 'behind';
+  return a > 0 ? 'left' : 'right';
+}
+
+/** The hit-reactive fall on its own: away from the hit (hit from the left, he goes down to his right). */
+export const fallAction = (angle, cfg = CONTACT) => cfg.falls[hitSide(angle, cfg)];
+
+/** The action that plays a pair clip. */
+export const pairAction = (clip, cfg = CONTACT) => cfg.actions[clip] ?? clip;
+
+/** b's root and heading -> where a's root goes in the pair: { x, z, heading }. */
+export function alignedRoot(align, b) {
+  const c = Math.cos(b.heading ?? 0), s = Math.sin(b.heading ?? 0);
+  return { x: b.x + c * align.x + s * align.z, z: b.z - s * align.x + c * align.z, heading: wrap((b.heading ?? 0) + align.yaw) };
+}
+
+/**
+ * The pair two players play. kind: 'tackle' | 'truck' | 'broken' | 'block'. a: the tackler (the trucked defender, the
+ * diving or missing tackler, a blocker), b: the carrier (the other blocker); each { x, z, heading }. o: { angle (the hit's
+ * angle on b; default from the positions), speed (m/s: b's speed into the hit, for the skid), dive (a shoestring tackle),
+ * winner ('a' | 'b': a block's shove), meta (motions.json, for the clip lengths), cfg }.
+ * -> { pair, kind, side, angle, a: { action, x, z, heading }, b: { action, x, z, heading, delay }, align, contactAt,
+ *      duration, carry, speed, start: { a, b } } where a and b are each player's place in the pair (b where he is).
+ */
+export function pairedContact(kind, a, b, o = {}) {
+  const cfg = o.cfg || CONTACT;
+  let A = a, B = b, swap = false;
+  if (kind === 'block' && o.winner === 'b') { A = b; B = a; swap = true; }
+  const angle = o.angle ?? hitAngle(A, B), side = hitSide(angle, cfg);
+  const pair = kind === 'tackle' ? (o.dive ? cfg.tackles.dive : cfg.tackles[side])
+    : kind === 'block' ? (o.winner ? cfg.pairs.shove : cfg.pairs.block) : cfg.pairs[kind];
+  const p = CONTACT_PAIRS[pair]; if (!p) throw new Error(`no contact pair for "${kind}" (${pair})`);
+  const len = (clip) => { const c = o.meta?.clips?.[clip]; return c ? c.frames / c.fps : cfg.fallbackDuration; };
+  const placedA = alignedRoot(p.align, B);
+  const out = {
+    pair, kind, side, angle, swapped: swap, align: p.align, contactAt: p.contact, loop: !!p.loop,
+    duration: Math.max(len(p.a), len(p.b) + (p.delay ?? 0)), carry: cfg.carry[pair] ?? 'none', speed: o.speed ?? 0,
+    a: { action: pairAction(p.a, cfg), ...placedA }, b: { action: pairAction(p.b, cfg), x: B.x, z: B.z, heading: B.heading ?? 0, delay: p.delay ?? 0 },
+    start: { a: { x: A.x, z: A.z, heading: A.heading ?? placedA.heading }, b: { x: B.x, z: B.z, heading: B.heading ?? 0 } },
+    cfg,
+  };
+  // a carried body's clip with its own travel: { fps, path: [[x, z]...] } (body space), from motions.json
+  out.travel = {};
+  for (const who of ['a', 'b']) {
+    const c = o.meta?.clips?.[who === 'a' ? p.a : p.b];
+    if (c?.travel && (out.carry === 'both' || out.carry === who)) out.travel[who] = { fps: c.fps, path: c.travel };
+  }
+  // where the two meet: the anchor splits the slide between them (0: b stays put)
+  const k = cfg.anchor;
+  if (k > 0) {
+    const dx = (A.x - placedA.x) * k, dz = (A.z - placedA.z) * k;
+    out.a.x += dx; out.a.z += dz; out.b.x += dx; out.b.z += dz;
+  }
+  return out;
+}
+
+/** How far (m) the pair's skid has carried it along b's heading at time t: full speed to contact, then slowing. */
+export function skidAt(pc, t) {
+  const v = pc.speed, tc = pc.contactAt, tau = pc.cfg.skid;
+  if (!v || t <= 0) return 0;
+  if (t <= tc) return v * t;
+  return v * tc + v * tau * (1 - Math.exp(-(t - tc) / tau));
+}
+
+/**
+ * Where each root goes at time t (s since the pair began): the warp eases each from where the sim had him (`from`:
+ * { a, b }, default the pair's start) into his place over cfg.warp, and the skid carries the bodies it carries along b's
+ * heading. -> { a: { x, z, heading }, b: { x, z, heading } }.
+ */
+export function placeAt(pc, t, from = pc.start) {
+  const w = ease(t / Math.max(1e-6, pc.cfg.warp)), d = skidAt(pc, t), hx = Math.sin(pc.start.b.heading), hz = Math.cos(pc.start.b.heading);
+  const at = (who) => {
+    const to = pc[who], f = from[who] || to, carried = pc.carry === 'both' || pc.carry === who, tr = pc.travel?.[who];
+    let mx = carried ? hx * d : 0, mz = carried ? hz * d : 0;
+    if (tr) { const [x, z] = travelAt(tr, t - (who === 'b' ? pc.b.delay : 0), pc.cfg), c = Math.cos(to.heading), s = Math.sin(to.heading); mx = c * x + s * z; mz = -s * x + c * z; }
+    return { x: f.x + (to.x - f.x) * w + mx, z: f.z + (to.z - f.z) * w + mz, heading: wrap(f.heading + wrap(to.heading - f.heading) * w) };
+  };
+  return { a: at('a'), b: at('b') };
+}
+
+/** Where a clip's own travel has taken the root at time t (body space [x, z], m): interpolated, coasting on past the end. */
+export function travelAt(tr, t, cfg = CONTACT) {
+  const n = tr.path.length, u = Math.max(0, t) * tr.fps;
+  if (u <= n - 1) { const k = Math.min(n - 2, Math.floor(u)), f = u - k, a = tr.path[k], b = tr.path[k + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+  const last = tr.path[n - 1], back = tr.path[Math.max(0, n - 1 - Math.round(0.2 * tr.fps))], span = (n - 1 - Math.max(0, n - 1 - Math.round(0.2 * tr.fps))) / tr.fps;
+  const over = Math.min(u / tr.fps - (n - 1) / tr.fps, cfg.travelCoast);
+  return [last[0] + ((last[0] - back[0]) / span) * over, last[1] + ((last[1] - back[1]) / span) * over];
+}
+
+/**
+ * Where a body ends up, for what follows the pair (lying there, then getting up): the root moved under his hips and the
+ * lying action ('down' face down, 'down_back' on the back; null when he's still on his feet). who: 'a' | 'b'; meta:
+ * motions.json (its clips' `end`); t: when (default the end, skid included).
+ */
+export function restAt(pc, who, meta, t = pc.duration) {
+  const root = placeAt(pc, t)[who], p = CONTACT_PAIRS[pc.pair], clip = who === 'a' ? p.a : p.b, end = meta?.clips?.[clip]?.end;
+  if (!end) return { ...root, action: null };
+  const [x, z] = end.hips, c = Math.cos(root.heading), s = Math.sin(root.heading);
+  return { x: root.x + c * x + s * z, z: root.z - s * x + c * z, heading: root.heading, action: end.lying === 'back' ? 'down_back' : end.lying ? 'down' : null };
+}

@@ -1,6 +1,6 @@
 // Authored motion: poses written as anatomical joint angles (degrees) and body-space targets (metres), keyframed or
-// generated, turned into bone rotations on the rig and baked to clips. No capture data: every clip a kit ships is
-// written as data or code (kits/football/motion/ is the football set) and baked here.
+// generated, turned into bone rotations on the rig and baked to clips; captured clips (frames already on the rig, see
+// frameClips) bake alongside them. kits/football/motion/ is the football set.
 //
 //   const keys = [{ t: 0, hips: [0, 0.95, 0], legL: [20, 0, 0] }, { t: 0.5, ... }]     // keys carry forward
 //   const ch = sampleKeys(keys, 0.25)                                                    // pure: channels at a time
@@ -21,6 +21,7 @@
 //                              in over the FK ankle (1: flat on the turf whatever the shin does)
 //   handL/R [x, y, z] | null   the wrist's target (IK through the arm); poleL/R [x, y, z]: the elbow's direction from the shoulder
 //   ground 0..1                rest the lowest body part on the turf (lying, diving): the hips move by that much of the gap
+//   floor 0 | 1                (and whenever ground > 0) nothing under the turf: after IK the body is lifted out (AUTHOR.floor)
 import * as THREE from 'three';
 import { MOTION_RIG, twoBoneIK } from './motion.js';
 
@@ -47,6 +48,12 @@ export const AUTHOR = {
     arm: [[-70, 185], [-25, 185], [-100, 110]], elbow: [[-2, 150], [-80, 90]], wrist: [[-70, 80], [-30, 35]], grip: [[0, 1]],
     leg: [[-40, 135], [-35, 70], [-45, 50]], knee: [[-2, 155]], ankle: [[-55, 35], [-25, 25]], toe: [[-15, 60]],
   },
+  /** How far (m) a grounded body (ground > 0) may sink its surface under the turf before the whole body is lifted out. */
+  floor: 0.02,
+  /** How far (m) a grabbing hand's joint (the wrist) stays off the surface of the body it grabs: the hand's own thickness. */
+  grip: 0.05,
+  /** Foot contact (footContacts): a toe within `height` m of its lowest, moving over the ground slower than `slip` m/s (a travelling loop) or up and down slower than `vy` m/s, for `minFrames` frames or more. */
+  contact: { height: 0.03, slip: 0.8, vy: 0.3, minFrames: 2 },
   /** Body radius at each joint (m): grounding rests the body's surface, not its joints, on the turf. */
   radius: { Hips: 0.13, LowerBack: 0.13, Spine: 0.13, Spine1: 0.12, Neck: 0.07, Neck1: 0.07, Head: 0.13, LeftShoulder: 0.08, RightShoulder: 0.08,
     LeftArm: 0.07, RightArm: 0.07, LeftForeArm: 0.05, RightForeArm: 0.05, LeftHand: 0.035, RightHand: 0.035, LeftUpLeg: 0.1, RightUpLeg: 0.1,
@@ -182,10 +189,10 @@ export function createPoser(skeleton, o = {}) {
   if (rigRoot) { rigRoot.updateMatrixWorld(true); rigRoot.matrixWorld.decompose(top.position, top.quaternion, top.scale); }
   for (const b of src) (b.parent && bones[b.parent.name] ? bones[b.parent.name] : top).add(bones[b.name]);
   top.updateMatrixWorld(true);
-  const rest = {}, restLocal = {}, N = {}, C = {}, restPos = {};
+  const rest = {}, restLocal = {}, restLocalPos = {}, N = {}, C = {}, restPos = {};
   const wq = (b) => b.getWorldQuaternion(new THREE.Quaternion()), wp = (b) => b.getWorldPosition(new THREE.Vector3());
   const childOf = (b) => b.children.find((k) => k.isBone);
-  for (const b of order) { rest[b.name] = wq(b); restLocal[b.name] = b.quaternion.clone(); restPos[b.name] = wp(b); }
+  for (const b of order) { rest[b.name] = wq(b); restLocal[b.name] = b.quaternion.clone(); restLocalPos[b.name] = b.position.clone(); restPos[b.name] = wp(b); }
   const neutral = { ...AUTHOR.neutral, ...o.neutral };
   for (const [n, d] of Object.entries(neutral)) if (n.startsWith('Left')) { const r = `Right${n.slice(4)}`; if (!neutral[r]) neutral[r] = [-d[0], d[1], d[2]]; }
   for (const b of order) {
@@ -253,37 +260,171 @@ export function createPoser(skeleton, o = {}) {
     for (const b of order) { const r = AUTHOR.radius[b.name]; if (r == null || skip(b.name)) continue; low = Math.min(low, wp(b).y - r); const kid = childOf(b); if (kid && AUTHOR.radius[kid.name] != null && !skip(kid.name)) low = Math.min(low, wp(b).lerp(wp(kid), 0.5).y - (r + AUTHOR.radius[kid.name]) / 2); }
     if (Number.isFinite(low)) { const p = wp(bones.Hips); p.y -= low * k; bones.Hips.position.copy(p.applyMatrix4(topMInv)); top.updateMatrixWorld(true); }
   }
+  // a body on or going to the turf never passes through it: after IK, anything under the turf lifts the whole body
+  function floor() {
+    let low = Infinity;
+    for (const b of order) { const r = AUTHOR.radius[b.name]; if (r != null) low = Math.min(low, wp(b).y - r); }
+    if (low < -AUTHOR.floor) { const p = wp(bones.Hips); p.y -= low + AUTHOR.floor; bones.Hips.position.copy(p.applyMatrix4(topMInv)); top.updateMatrixWorld(true); }
+  }
   const poser = {
     bones, order, top, restPos, neutralWorld: N,
     /** The anatomical frame each bone carries in the current pose (world rotation x neutral^-1): +x is a knee's or elbow's hinge. */
     frame(name) { return wq(bones[name]).multiply(N[name].clone().invert()); },
     /** Channels -> { hips: [x, y, z] (local to the rig), q: { bone: [x, y, z, w] } } (the rig is left in the pose). */
     pose(ch) {
+      if (ch._frame) return poser.apply(ch._frame);
       fk(ch);
       if (ch.ground) ground(ch.ground, ch);
       legIK('Left', ch); legIK('Right', ch); armIK('Left', ch); armIK('Right', ch);
+      if (ch.ground || ch.floor) floor(ch);
       const q = {}; for (const b of order) q[b.name] = b.quaternion.toArray();
       return { hips: bones.Hips.position.toArray(), q };
     },
+    /** Put the rig in a pose given as bone rotations (local, [x, y, z, w]) and the Hips position (a captured frame). */
+    apply(f) {
+      for (const b of order) if (f.q[b.name]) b.quaternion.fromArray(f.q[b.name]);
+      bones.Hips.position.fromArray(f.hips); top.updateMatrixWorld(true);
+      const q = {}; for (const b of order) q[b.name] = b.quaternion.toArray();
+      return { hips: bones.Hips.position.toArray(), q };
+    },
+    /** Put the rig back in its rest pose (the skeleton it was made from). */
+    rest() { for (const b of order) { b.quaternion.copy(restLocal[b.name]); b.position.copy(restLocalPos[b.name]); } top.updateMatrixWorld(true); return poser; },
     /** World (body-space) positions of every joint in the current pose. */
     joints() { top.updateMatrixWorld(true); const out = {}; for (const b of order) out[b.name] = wp(b).toArray(); return out; },
     /** The neutral pose's joints (channels all zero). */
     neutralJoints() { fk({}); return poser.joints(); },
   };
-  void topInv; void restLocal; void topM;
+  void topInv; void topM;
   return poser;
+}
+
+// ---------------------------------------------------------------- captured clips
+
+/**
+ * Clip definitions (for bakeClips) from staged frames: meta { fps, bones, clips: { name: { frames, loop, duration,
+ * speed, hips, rot, ... } } } and the binary they point into (hips: float32 x, y, z per frame; rot: int16 quaternions,
+ * frames x bones x 4). A frame's pose goes to the rig as it is (poser.apply); between frames rotations slerp. A loop's
+ * frames span its duration (frame n is frame 0 again); a one-shot's are 1 / fps apart.
+ */
+export function frameClips(meta, bin) {
+  const buf = bin instanceof ArrayBuffer ? bin : bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
+  const J = meta.bones.length, defs = [];
+  for (const [name, c] of Object.entries(meta.clips)) {
+    const n = c.frames, hips = new Float32Array(buf, c.hips, n * 3), raw = new Int16Array(buf, c.rot, n * J * 4);
+    const rot = new Float32Array(raw.length); for (let i = 0; i < raw.length; i++) rot[i] = raw[i] / 32767;
+    const at = (t) => {
+      let x = c.loop ? ((t / c.duration) * n) % n : Math.min(n - 1, Math.max(0, t * meta.fps));
+      if (Math.abs(x - Math.round(x)) < 1e-6) x = Math.round(x) % (c.loop ? n : Infinity);
+      const a = Math.floor(x), b = c.loop ? (a + 1) % n : Math.min(n - 1, a + 1), k = x - a, q = {}, out = [0, 0, 0, 0];
+      meta.bones.forEach((bn, j) => {
+        THREE.Quaternion.slerpFlat(out, 0, rot, (a * J + j) * 4, rot, (b * J + j) * 4, k);
+        const l = Math.hypot(...out); q[bn] = out.map((v) => v / l);
+      });
+      const h = [0, 1, 2].map((i) => hips[a * 3 + i] + (hips[b * 3 + i] - hips[a * 3 + i]) * k);
+      return { _frame: { hips: h, q } };
+    };
+    const { frames, hips: _h, rot: _r, duration, loop, speed, ...info } = c; void frames; void _h; void _r;
+    defs.push({ name, loop: !!loop, frames: loop ? n : n - 1, duration: loop ? duration : (n - 1) / meta.fps, speed: speed ?? 0, info: { ...info, captured: true }, sample: at });
+  }
+  return defs;
+}
+
+// ---------------------------------------------------------------- foot contacts
+
+/**
+ * When each foot is planted in a clip definition, measured on the poser: the toe joint (what the capture pipeline locks
+ * and src/motion_layers.js plants) within `height` m of its lowest in the clip and, in a loop that travels, moving over
+ * the ground slower than `slip` m/s (the clip stays put while the ground runs back under it at the clip's speed, along
+ * whichever way its low toes move: forward, back or sideways); in a one-shot or a loop in place, moving up or down slower
+ * than `vy` m/s. o: { height, slip, vy, minFrames, frames (default the def's own, or duration x AUTHOR.fps) }.
+ * -> { left: [[on, off], ...], right: [...] }: fractions of the clip's duration in time order; a loop's window across
+ * its seam has on > off, a foot down all through a loop is [[0, 1]]. Runs shorter than `minFrames` frames are dropped.
+ */
+export function footContacts(def, poser, o = {}) {
+  const cfg = { ...AUTHOR.contact, ...o }, loop = !!def.loop;
+  const n = o.frames ?? def.frames ?? Math.max(2, Math.round(def.duration * AUTHOR.fps)), count = loop ? n : n + 1, dtf = def.duration / n;
+  const toes = { left: [], right: [] };
+  for (let k = 0; k < count; k++) {
+    poser.pose(def.sample(loop ? k * dtf : Math.min(def.duration, k * dtf)));
+    const j = poser.joints(); toes.left.push(j.LeftToeBase); toes.right.push(j.RightToeBase);
+  }
+  const out = {}, r3 = (x) => Math.round(x * 1000) / 1000, m = count;
+  const lowOf = (P) => Math.min(...P.map((p) => p[1]));
+  const velOf = (P, k) => {
+    const a = loop ? (k - 1 + m) % m : Math.max(0, k - 1), b = loop ? (k + 1) % m : Math.min(m - 1, k + 1), span = loop ? 2 : b - a;
+    return span ? [0, 1, 2].map((c) => (P[b][c] - P[a][c]) / (dtf * span)) : [0, 0, 0];
+  };
+  // the way the ground runs under a travelling loop (forward, back or sideways): the mean heading of the low toe
+  // frames that move at about the clip's speed (mostly the planted ones), then each frame is held to that velocity
+  const v = loop ? def.speed ?? 0 : 0, mean = [0, 0];
+  for (const P of Object.values(toes)) {
+    const low = lowOf(P);
+    P.forEach((p, k) => { const u = velOf(P, k), s = Math.hypot(u[0], u[2]); if (p[1] - low < cfg.height && Math.abs(s - v) < cfg.slip && s > 0) { mean[0] += u[0] / s; mean[1] += u[2] / s; } });
+  }
+  const len = Math.hypot(...mean) || 1, g = [(mean[0] / len) * v, (mean[1] / len) * v];
+  for (const [side, P] of Object.entries(toes)) {
+    const low = lowOf(P), vel = (k) => velOf(P, k);
+    const on = P.map((p, k) => {
+      if (p[1] - low >= cfg.height) return false;
+      const u = vel(k);
+      return v > 0 ? Math.hypot(u[0] - g[0], u[2] - g[1]) < cfg.slip : Math.abs(u[1]) < cfg.vy;
+    });
+    const runs = [];
+    if (loop && on.every(Boolean)) runs.push([0, m]);
+    else {
+      const start = loop ? on.findIndex((x) => !x) : 0;
+      for (let i = 0; i < m;) {
+        if (!on[(start + i) % m]) { i++; continue; }
+        let j = i; while (j < m && on[(start + j) % m]) j++;
+        runs.push([start + i, start + j]); i = j;
+      }
+    }
+    out[side] = runs.filter(([a, b]) => b - a >= cfg.minFrames)
+      .map(([a, b]) => (loop ? (b - a >= m ? [0, 1] : [r3((a % m) / m), r3((b % m) / m)]) : [r3(a / (m - 1)), r3(Math.min(1, (b - 1) / (m - 1)))]))
+      .sort((x, y) => x[0] - y[0]);
+  }
+  return out;
+}
+
+/** A loop definition started k frames (of its n) later: the same cycle, phase 0 moved (frames stay on the bake's grid). */
+export function shiftLoop(def, k) {
+  const n = def.frames ?? Math.max(2, Math.round(def.duration * AUTHOR.fps)), off = (((k % n) + n) % n) * (def.duration / n);
+  if (!def.loop || !off) return def;
+  return { ...def, frames: n, sample: (t) => def.sample((t + off) % def.duration), info: { ...(def.info || {}), shift: ((k % n) + n) % n } };
+}
+
+/** The middle of a foot's first window (fraction of the cycle; a window across the seam wraps), or null. */
+export function stanceMiddle(windows) {
+  const w = windows?.[0]; if (!w) return null;
+  const [a, b] = w; return (b >= a ? (a + b) / 2 : (a + b + 1) / 2) % 1;
+}
+
+/**
+ * Loops shifted so they step in phase with a reference loop: each of o.clips starts the whole frames later that put
+ * its left foot's mid-stance (footContacts) where the reference's (o.to) is, so a blend between them never mixes a
+ * planted foot with a swinging one. -> the defs, those shifted (shiftLoop; info.shift says by how many frames).
+ */
+export function alignLoops(defs, poser, o = {}) {
+  const ref = defs.find((d) => d.name === o.to); if (!ref || !o.clips?.length) return defs;
+  const at = stanceMiddle(footContacts(ref, poser).left); if (at == null) return defs;
+  return defs.map((d) => {
+    if (!d.loop || !o.clips.includes(d.name)) return d;
+    const mid = stanceMiddle(footContacts(d, poser).left); if (mid == null) return d;
+    const n = d.frames ?? Math.max(2, Math.round(d.duration * AUTHOR.fps));
+    return shiftLoop(d, Math.round((((mid - at) % 1) + 1) % 1 * n));
+  });
 }
 
 // ---------------------------------------------------------------- bake
 
 /**
  * Bake clip definitions on a poser. def: { name, duration, loop, speed (m/s of ground the cycle covers; 0 in place),
- * sample(t) -> channels }. -> { clips: { name: AnimationClip }, meta: { clips: { name: { frames, fps, speed, loop } } } }.
+ * sample(t) -> channels, frames (optional: how many; default duration x fps) }. -> { clips: { name: AnimationClip }, meta: { clips: { name: { frames, fps, speed, loop } } } }.
  */
 export function bakeClips(defs, poser, o = {}) {
   const fps0 = o.fps ?? AUTHOR.fps, clips = {}, meta = { clips: {} };
   for (const d of defs) {
-    const frames = Math.max(2, Math.round(d.duration * fps0)), fps = d.loop ? frames / d.duration : fps0, n = d.loop ? frames : frames + 1;
+    const frames = d.frames ?? Math.max(2, Math.round(d.duration * fps0)), fps = d.loop ? frames / d.duration : fps0, n = d.loop ? frames : frames + 1;
     const times = new Float32Array(n), hips = new Float32Array(n * 3), rot = {};
     for (const b of poser.order) rot[b.name] = new Float32Array(n * 4);
     let prev = {};
@@ -351,6 +492,8 @@ export function motionGltf(clips, poser, o = {}) {
     if (type === 'SCALAR') { acc.min = [Math.min(...typed)]; acc.max = [Math.max(...typed)]; }
     g.accessors.push(acc); seen.set(key, g.accessors.length - 1); return g.accessors.length - 1;
   };
+  // the rig's nodes hold its rest pose, whatever clip the poser baked last (a library's restHipsY is measured on it)
+  poser.rest?.();
   const idx = {}; g.nodes.push({ name: 'rig', children: [] });
   const r6 = (v) => Math.round(v * 1e6) / 1e6;
   for (const b of poser.order) { idx[b.name] = g.nodes.length; g.nodes.push({ name: b.name, translation: b.position.toArray().map(r6), rotation: b.quaternion.toArray().map(r6) }); }
@@ -377,4 +520,103 @@ export function motionGltf(clips, poser, o = {}) {
   g.buffers.push({ byteLength: size, uri: o.uri ?? 'motions.bin' });
   void restQ;
   return { json: g, bin };
+}
+
+// ---------------------------------------------------------------- mirrored and paired clips
+
+const SIDE_SWAP = (n) => (/[LR]$/.test(n) ? n.slice(0, -1) + (n.endsWith('L') ? 'R' : 'L') : n);
+const TRUNK = new Set(['pelvis', 'back', 'spine', 'chest', 'neck', 'head']);
+const POSITION = /^(hips|foot[LR]|hand[LR]|pole[LR])$/;
+/**
+ * Channels mirrored left for right (pure): side channels swap (armL <-> armR), positions flip x, the trunk's turn and
+ * tilt change sign, a planted sole's yaw too. Side channels are written per side already (the right arm mirrors the
+ * left), so their values carry over as they are.
+ */
+export function mirrorChannels(ch) {
+  const out = {};
+  for (const [k, v] of Object.entries(ch)) {
+    const [base, w] = k.split('.'), n = SIDE_SWAP(base), key = w ? `${n}.${w}` : n;
+    if (w || v == null || typeof v === 'number' || !Array.isArray(v)) { out[key] = v; continue; }
+    if (POSITION.test(base)) out[key] = [-v[0], v[1], v[2]];
+    else if (TRUNK.has(base)) out[key] = [v[0], -(v[1] ?? 0), -(v[2] ?? 0)];
+    else if (/^sole[LR]$/.test(base)) out[key] = [v[0], -(v[1] ?? 0), v[2] ?? 1];
+    else out[key] = v;
+  }
+  return out;
+}
+
+/** A keyed clip (keys: [{ t, ...channels }]) mirrored left for right, under a new name. */
+export function mirrorKeyed(k, name) {
+  return { ...k, name, base: k.base && mirrorChannels(k.base), keys: k.keys.map((key) => ({ ...mirrorChannels(key), t: key.t })) };
+}
+
+/** Any clip definition mirrored left for right as it samples, under a new name (a solved pair clip's other side). */
+export function mirrorClip(def, name) {
+  return { ...def, name, sample: (t) => mirrorChannels(def.sample(t)) };
+}
+
+/** Weight of a contact window at time t: 0 before `from`, eased up to 1 by `to`, held to `until`, eased out over `out`. */
+export function windowWeight(t, { from = 0, to = from, until = Infinity, out = 0.1 }) {
+  const ease = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+  if (t < from) return 0;
+  if (t < to) return ease((t - from) / Math.max(1e-6, to - from));
+  if (t <= until) return 1;
+  return 1 - ease((t - until) / Math.max(1e-6, out));
+}
+
+/** A point given in a partner's body space, in this body's: align is this body's root in the partner's ({ x, z, yaw }). */
+export function toOwnSpace([x, y, z], align) {
+  const dx = x - align.x, dz = z - align.z, c = Math.cos(align.yaw), s = Math.sin(align.yaw);
+  // a body's yaw turns its +z toward +x: own = R(-yaw) (p - root)
+  return [c * dx - s * dz, y, s * dx + c * dz];
+}
+
+/**
+ * Where a grabbing hand goes on a posed body (world): the contact's spot (`at`, in the bone's anatomical frame), pushed
+ * out of the body to its surface (the bone's capsule: AUTHOR.radius, tapering to its child's) plus AUTHOR.grip, so the
+ * hand closes on the body instead of inside it. c: { on, at, surface (false: the spot as given) }.
+ */
+export function grabPoint(poser, c) {
+  const b = poser.bones[c.on], o = b.getWorldPosition(new THREE.Vector3());
+  const p = o.clone().add(new THREE.Vector3(...(c.at || [0, 0, 0])).applyQuaternion(poser.frame(c.on)));
+  const r = AUTHOR.radius[c.on]; if (r == null || c.surface === false) return p;
+  const kid = b.children.find((k) => k.isBone && AUTHOR.radius[k.name] != null);
+  const d = kid ? kid.getWorldPosition(new THREE.Vector3()).sub(o) : new THREE.Vector3(), L2 = d.lengthSq();
+  const s = L2 > 1e-9 ? Math.min(1, Math.max(0, p.clone().sub(o).dot(d) / L2)) : 0;
+  const axis = o.clone().addScaledVector(d, s), out = p.clone().sub(axis), len = out.length();
+  const want = r + ((kid ? AUTHOR.radius[kid.name] : r) - r) * s + AUTHOR.grip;
+  return len < want && len > 1e-6 ? axis.addScaledVector(out, want / len) : p;
+}
+
+/**
+ * One body of a paired clip: its own definition (keyed or captured), with contacts solved against its partner's clip at
+ * bake time, so hands land on the partner's body and stay there as both move. pair: { partner: def, align: { x, z, yaw }
+ * (this body's root in the partner's body space; both roots hold still while the pair plays), contacts: [{ hand: 'L' |
+ * 'R' | 'hips', on: partner bone, at: [x, y, z] (m, in that bone's anatomical frame: body space in the neutral pose),
+ * pole, from, to, until, out (s: the window) }], delay (s: the partner's clip starts this much later) }. poser: one of its own (posing the partner moves it). The result
+ * samples to channels like any keyed clip.
+ */
+export function pairedClip(def, pair, poser) {
+  const contacts = pair.contacts || [];
+  const partnerAt = (t, c) => {
+    poser.pose(pair.partner.sample(Math.min(Math.max(0, t - (pair.delay ?? 0)), pair.partner.duration)));
+    if (!poser.bones[c.on]) throw new Error(`pairedClip ${def.name}: no partner bone "${c.on}"`);
+    return toOwnSpace(grabPoint(poser, c).toArray(), pair.align);
+  };
+  return {
+    ...def, info: { ...def.info, pair: pair.partner.name },
+    sample(t) {
+      const ch = { ...def.sample(t) };
+      for (const c of contacts) {
+        const w = windowWeight(t, c); if (w <= 0) continue;
+        const p = partnerAt(t, c);
+        if (c.hand === 'hips') { const h = ch.hips || [0, 0.975, 0]; ch.hips = h.map((v, k) => v + (p[k] - v) * w); continue; }
+        const n = `hand${c.hand}`, have = ch[n], hw = ch[`${n}.w`] ?? (have ? 1 : 0);
+        ch[n] = have ? have.map((v, k) => v + (p[k] - v) * w) : p;
+        ch[`${n}.w`] = Math.max(hw, w);
+        if (c.pole) ch[`pole${c.hand}`] = c.pole;
+      }
+      return ch;
+    },
+  };
 }

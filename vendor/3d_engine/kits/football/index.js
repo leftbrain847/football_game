@@ -14,6 +14,7 @@ export * from './bodies.js';
 export * from './outfit.js';
 export * from './helmet.js';
 export * from './motions.js';
+export * from './contact.js';
 
 const here = new URL('./assets/players/', import.meta.url).href;
 export const footballKit = {

@@ -12,12 +12,15 @@
  *     schema: { building: { 'roof.color': { default: 'hull' } } },                         // field patches per spec kind
  *     presets: { url },   // a folder of spec JSON files with an index.json: { building: [names], town: [names] }
  *     fields: { styles: { lined: { label, layout(spec, P, G) } } },                         // field_plan.js marking styles
+ *     furniture: { recipes: { sofa: { kind, mount, footprint, height, colors, build(k, shape, color) } },  // furniture.js
+ *                  textures: { art: { paint(T, size, arg) } } },                           // furniture_materials.js pictures
  *   }
  *
  *   useKit(kit)        register a whole kit (later kits add to and override earlier ones, name by name)
  *   clearContent()     empty every registry: a clean core with no kinds, verbs, colours or presets
  *   registerVehicleKinds / registerInteriorKinds / defineFurnitureVerbs / registerColorTokens / registerPalettes /
- *   patchSchema / registerPresets / registerFieldStyles   one slice at a time
+ *   patchSchema / registerPresets / registerFieldStyles / registerFurnitureRecipes / registerFurnitureTextures
+ *                      one slice at a time
  *
  * The engine starts with the default kit (defaults.js) applied here, once, so code written before kits keeps working.
  * For a clean core import core.js instead of index.js, or call clearContent() before registering your own kit.
@@ -39,6 +42,8 @@ export const CONTENT = {
   schema: {}, // spec kind -> { field path -> patch ({ default, options, label, help, ... }) }
   presets: [], // preset folder URLs (each has index.json listing <name>.json files per spec kind); the studio reads them
   fieldStyles: {}, // marking style name -> { label?, layout(spec, P, G) }; field_plan.js draws a field's lines with one
+  furniture: {}, // recipe id -> { kind?, mount?, footprint: [w, d], height, colors?, ..., build(k, shape, color) }
+  furnitureTextures: {}, // picture name -> { paint(T, size, arg) -> canvas, repeat? }; furniture_materials.js
   kits: [], // names of the kits applied, in order
 };
 
@@ -130,6 +135,32 @@ export function registerFieldStyles(styles = {}) {
   changed();
 }
 
+const MOUNTS = ['floor', 'surface', 'wall', 'ceiling', 'cover', 'opening'];
+/**
+ * Furniture recipes for furniture.js: { id: { footprint: [w, d], height, build(k, shape, color), kind?, mount?,
+ * colors?, mountHeight?, surfaceHeight?, seatHeight?, opening?, light? } }. build models the piece with the toolkit k
+ * (furniture_parts.js) in a centred frame; mount is one of floor, surface, wall, ceiling, cover, opening.
+ */
+export function registerFurnitureRecipes(recipes = {}) {
+  for (const [id, r] of Object.entries(recipes)) {
+    if (!r || typeof r.build !== 'function') throw new Error(`furniture ${id}: needs a build(k, shape, color) function`);
+    if (!Array.isArray(r.footprint) || r.footprint.length !== 2 || !(r.footprint[0] > 0 && r.footprint[1] > 0)) throw new Error(`furniture ${id}: footprint must be [w, d] in metres`);
+    if (!(r.height > 0)) throw new Error(`furniture ${id}: needs a height in metres`);
+    if (r.mount && !MOUNTS.includes(r.mount)) throw new Error(`furniture ${id}: mount ${r.mount} is not one of ${MOUNTS.join(', ')}`);
+    CONTENT.furniture[id] = r;
+  }
+  changed();
+}
+
+/** Picture textures for furniture materials: { name: { paint(T, size, arg) -> canvas, repeat? } }. */
+export function registerFurnitureTextures(textures = {}) {
+  for (const [name, t] of Object.entries(textures)) {
+    if (!t || typeof t.paint !== 'function') throw new Error(`furniture texture ${name}: needs a paint(T, size, arg) function`);
+    CONTENT.furnitureTextures[name] = t;
+  }
+  changed();
+}
+
 /** Register every slice a kit has. */
 export function useKit(kit) {
   if (!kit || typeof kit !== 'object') throw new Error('useKit needs a kit object');
@@ -141,6 +172,8 @@ export function useKit(kit) {
   if (kit.schema) patchSchema(kit.schema);
   if (kit.presets) registerPresets(kit.presets);
   if (kit.fields?.styles) registerFieldStyles(kit.fields.styles);
+  if (kit.furniture?.textures) registerFurnitureTextures(kit.furniture.textures);
+  if (kit.furniture?.recipes) registerFurnitureRecipes(kit.furniture.recipes);
   CONTENT.kits.push(kit.name || 'unnamed');
   changed();
   return CONTENT;
@@ -148,7 +181,7 @@ export function useKit(kit) {
 
 /** Empty every registry (the default kit included). The objects stay the same, so VEHICLES.kinds etc. stay live. */
 export function clearContent() {
-  for (const o of [CONTENT.vehicles, CONTENT.interiors, CONTENT.interiorTris, CONTENT.colors, CONTENT.palettes, CONTENT.schema, CONTENT.fieldStyles]) for (const k of Object.keys(o)) delete o[k];
+  for (const o of [CONTENT.vehicles, CONTENT.interiors, CONTENT.interiorTris, CONTENT.colors, CONTENT.palettes, CONTENT.schema, CONTENT.fieldStyles, CONTENT.furniture, CONTENT.furnitureTextures]) for (const k of Object.keys(o)) delete o[k];
   for (const a of [CONTENT.interiorKinds, CONTENT.spotVerbs, CONTENT.interiorRules, CONTENT.presets, CONTENT.kits]) a.length = 0;
   CONTENT.furnitureVerbs.clear(); CONTENT.interiorFallback.kind = null;
   changed();
