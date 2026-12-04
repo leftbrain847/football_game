@@ -26,6 +26,7 @@ import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
+import { openNflData } from '../nfldata';
 import { openDesigner } from '../designer/designer';
 import { leagueOf } from '../../league/saved';
 import { bookDesigns } from '../../league/designs';
@@ -194,6 +195,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
         tile('League', seasonsWord(leagueOf(state)?.history.length ?? 0), league),
+        tile('NFL Data', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: home })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
       ]),
       followed(),

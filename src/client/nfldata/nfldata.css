@@ -1,0 +1,33 @@
+/* NFL Data in the game: the package's views (vendor/nfl_data/styles.css, scoped under .nfl-data) in the game's
+   design tokens. The package reads --nfl-* from any ancestor; the game is dark, so the host forces data-theme='dark'. */
+.nd-area {
+  --nfl-bg: var(--c-bg);
+  --nfl-surface: var(--c-surface-1);
+  --nfl-fg: var(--c-ink);
+  --nfl-muted: var(--c-ink-2);
+  --nfl-line: var(--c-line-2);
+  --nfl-accent: var(--c-accent);
+  --nfl-accent-ink: var(--c-accent-ink);
+  --nfl-buy: var(--c-good);
+  --nfl-sell: var(--c-bad);
+  --nfl-pat: var(--c-warn);
+  --nfl-scrim: var(--c-scrim);
+  --nfl-radius: var(--r-md);
+  --nfl-font: var(--font-sans);
+  --nfl-font-num: var(--font-mono);
+  --nfl-pad: var(--sp-4);
+  min-width: 0;
+}
+.nd-seasons { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.nd-season {
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--c-line-2);
+  border-radius: var(--r-pill);
+  background: var(--c-surface-1);
+  color: var(--c-ink-2);
+  font: var(--fw-bold) var(--fs-sm) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.nd-season.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); }
+.nd-host { min-width: 0; }

@@ -8,8 +8,9 @@ import { unpackWarehouse, type PackedWarehouse } from '../playlog';
 import { worldOf } from '../saved';
 import { buildModel, type BuildOptions, type ModelOutput } from '../../../vendor/nfl_data/index.ts';
 
-type SourceStatus = BuildOptions['sources'][number];
 import { contractOf } from './adapter';
+
+type SourceStatus = BuildOptions['sources'][number];
 
 export interface NflDataJob { franchise: FranchiseState; season: number; rows: PackedWarehouse }
 export type NflDataReply = { ok: true; out: ModelOutput; season: number } | { ok: false; error: string };
