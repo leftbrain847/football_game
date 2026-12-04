@@ -24,6 +24,8 @@ export interface DataTabOptions {
   /** A sim is running (a re-sim waits). */
   busy: () => boolean;
   redraw: () => void;
+  /** The Go back in time screen (rewind_screen.ts); when given, this section links to it instead of its own form. */
+  rewind?: () => void;
 }
 
 const MB = 1024 * 1024;
@@ -40,6 +42,13 @@ async function remake(store: PlaysStore, state: FranchiseState, season: number, 
 /** "Start a new file from here": pick a season (and a week), name the file. */
 function rewindSection(store: PlaysStore, o: DataTabOptions, choices: RewindChoice[]): HTMLElement {
   const head = el('h3', { text: 'Start a new file from here' }), box = el('section', { className: 'lg-sec ui-card' }, [head]);
+  if (o.rewind) {
+    box.replaceChildren(head,
+      el('p', { className: 'ui-note', text: `${choices.length ? 'Pick any season on a timeline, then a week.' : 'Sim a season first: a new file can start from any season that has a snapshot.'} Your file stays as it is. A new file starts at that date and plays on from there.` }),
+      el('button', { className: 'ghost lg-small-btn', text: '⟲ Go back in time', onClick: o.rewind }),
+    );
+    return box;
+  }
   if (!choices.length) {
     box.replaceChildren(head, el('p', { className: 'ui-note', text: 'Sim a season first: a new file can start from any season that has a snapshot.' }));
     return box;

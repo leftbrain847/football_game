@@ -112,6 +112,8 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
   return page('ins-season', [
     el('div', { className: 'ins-steps' }, [step(-1) ?? el('span'), step(1) ?? el('span')]),
     head(`Season${line?.rules && Object.keys(line.rules).length ? ' · house rules' : ''}`, String(r.season), line?.champion ? `${v.team(line.champion).name} won it${line.runnerUp ? `, over ${v.team(line.runnerUp).name}` : ''}.` : undefined),
+    // Going back: a new file from this season (the host's Go back in time screen, on this season).
+    nav.ctx.rewindTo ? el('p', { className: 'ins-foot' }, [link('⟲ Rewind to here', () => nav.ctx.rewindTo!(r.season), 'ins-rewind')]) : null,
     grid([
       kpi('Runs called', pct(s.runShare)), kpi('Points added a play', epa(s.epa)), kpi('Points a game', one(line?.pointsPerGame ?? null)), kpi('Ball carrier (median)', lb(s.carrierLb)),
     ], 'ins-kpis'),
@@ -238,9 +240,9 @@ export function teamPageView(nav: Nav, r: Extract<Route, { k: 'team' }>): HTMLEl
   const src = nav.src, rs = src.rollups(), lines = src.seasonLines(), v = src.vocabulary;
   const t = teamPage(rs, lines, r.team, v);
   if (!t.seasons.length) return missing('That team has no seasons here.');
-  const ss = t.seasons, wins = ss.reduce((a, x) => a + (x.record ? Number(x.record.split('-')[0]) : 0), 0), losses = ss.reduce((a, x) => a + (x.record ? Number(x.record.split('-')[1]) : 0), 0);
+  const ss = t.seasons, all = t.allTime;
   return page('ins-team', [
-    head(`Team · ${ss.length} seasons`, t.name, `${wins}–${losses} all time${t.titles.length ? `; champions in ${t.titles.join(', ')}` : '; no titles yet'}.`),
+    head(`Team · ${ss.length} seasons`, t.name, `${all.w}–${all.l}${all.t ? `–${all.t}` : ''} all time${t.titles.length ? `; champions in ${t.titles.join(', ')}` : '; no titles yet'}.`),
     section('Offense and defense', [
       chartBox((w) => lineChart({ seasons: ss.map((x) => x.season), series: [{ label: 'Offense', slot: 1, values: ss.map((x) => x.offEpa) }, { label: 'Defense allowed', slot: 2, values: ss.map((x) => x.defEpa) }], fmt: epa, label: 'Points added a play, offense and defense', zero: true, markers: t.titles.map((y) => ({ x: y, label: `${y}: champions`, kind: 'pick' as const })) }, w, 200), { onPick: (i) => nav.go({ k: 'season', season: ss[i]!.season }) }),
       legend([{ label: 'Offense: points added a play', slot: 1 }, { label: 'Defense: points allowed a play', slot: 2 }]),

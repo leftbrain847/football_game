@@ -4,3 +4,4 @@ export * from './chart';
 export * from './rules';
 export * from './view';
 export * from './reps';
+export * from './order';

@@ -8,7 +8,7 @@ import { readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
 import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
-import { bodySpec, POSITION_BODY } from '3d_engine/kits/football/bodies.js';
+import { bodyOf } from '3d_engine/kits/football/bodies.js';
 import { CONTACT, pairedContact, placeAt, restAt } from '3d_engine/kits/football/contact.js';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
@@ -25,7 +25,18 @@ export const ENGINE_KIT_UI = {
   getUp: { down: { action: 'get_up', clip: 'getup' }, down_back: { action: 'get_up_back', clip: 'getup_back' } } as Record<string, { action: string; clip: string }>,
   /** The bone the ball sits in when a contact takes the carrier off his feet (the carry tucks it left). */
   ballBone: 'LeftHand',
+  /** The game's positions in 3d_engine's POSITION_BODY names where they differ (the rest pass as they are). */
+  positionAlias: { OT: 'T', OG: 'G' } as Record<string, string>,
 };
+
+/**
+ * A figure's body (3d_engine's `bodyOf`): with measures, his own position's build moved by his height (overall scale)
+ * and weight (build); without, his role's neutral build at scale 1, exactly as before.
+ */
+export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body'>): { spec: unknown; scale: number; type: string } {
+  const b = opts.body, pos = b?.position ? (ENGINE_KIT_UI.positionAlias[b.position] ?? b.position) : opts.role;
+  return bodyOf(b ? { heightIn: b.heightIn, weightLb: b.weightLb, position: pos } : { position: pos });
+}
 
 /** A stand-in skin tone (#hex) as the kit's nearest tone. */
 export function toneOf(hex: string): 'light' | 'medium' | 'dark' {
@@ -51,17 +62,22 @@ export async function loadEngineKit(): Promise<PlayerKit> {
 
   function player(t: unknown, opts: PlayerOptions): PlayerFigure {
     const team = t as EngineTeam;
+    const body = figureBody(opts);
     const fig = makeFigure(assets, {
-      spec: bodySpec(POSITION_BODY[opts.role] ?? 'big'),
+      spec: body.spec,
       skin: toneOf(opts.skin),
       outfit: footballOutfit(team.uniform, { number: opts.number }),
       team: team.cache,
       device: 'phone',
       level: ENGINE_KIT_UI.level,
     });
-    const root = new THREE.Group();
+    // His size: the whole figure (gear and helmet with it) scales about his feet; the game places `root` on the turf.
+    const size = new THREE.Group();
+    size.scale.setScalar(body.scale);
     fig.root.position.y = fig.ground;
-    root.add(fig.root);
+    size.add(fig.root);
+    const root = new THREE.Group();
+    root.add(size);
     const motion = createMotion(fig, lib, { facing: false });
     let st: PickState = newPickState();
     const eye = new THREE.Vector3();
@@ -76,15 +92,17 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         }, cfg);
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
+        // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
         const f = input.force;
-        if (f) motion.setAction(f.action, { speed: input.speedMps, rate: f.rate ?? 1 });
-        else motion.setAction(r.pick.action, { speed: r.pick.speed, rate: r.pick.rate });
+        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
+        else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate });
         motion.update(dtS);
         if (input.eye) fig.update(eye.set(input.eye.x, input.eye.y, input.eye.z));
       },
       hand() {
         return hand ? hand.getWorldPosition(handAt) : null;
       },
+      scale: body.scale,
       dispose() {
         motion.dispose();
         fig.dispose();
@@ -100,8 +118,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     },
     player,
     disposeTeam() {},
-    contact(c: Contact, a: Root2, b: Root2): ContactPair | null {
-      const pc = pairedContact(c.kind, a, b, { angle: c.angle, speed: c.speedMps, dive: c.dive, meta, cfg: { ...CONTACT, front: c.frontRad } });
+    contact(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }): ContactPair | null {
+      const pc = pairedContact(c.kind, a, b, { angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, cfg: { ...CONTACT, front: c.frontRad } });
       return {
         duration: pc.duration,
         loop: pc.loop,

@@ -4,7 +4,7 @@
  * one back at speed, one tackler closing head on, the flick sent when the screen's cue lights (plus 0–2 ticks of a
  * person's lag), over seeded snaps. Measured before the fix (role-relative mass, base 0.35): neutral back vs neutral
  * safety 19%, a 235 lb back vs a 195 lb corner 35%, a 190 lb back vs a 245 lb linebacker 2% (150 snaps each).
- * After (real weights against each other, retuned truck): 57%, 83%, 17%.
+ * After (real weights against each other, retuned truck): 57%, 84%, 17%.
  */
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type Body, type DiskRole, type PlayState, type Ratings, type Stone } from '../../engine/src';

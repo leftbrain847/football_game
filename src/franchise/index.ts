@@ -18,6 +18,7 @@ export * from './bridge';
 export * from './save';
 export * from './faces';
 export * from './chart';
+export * from './chart/columns';
 export * from './pins';
 export * from './trade';
 export * from './career';

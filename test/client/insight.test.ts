@@ -6,7 +6,7 @@ import { fit, fitWhole, shortForms, eraRibbon, barList } from '../../src/client/
 import { handleScan, newScanState } from '../../src/client/insight/scan_handler';
 import { queryOf, type ExploreState } from '../../src/client/insight/explore';
 import { bodyStream } from '../../src/client/insight/trends';
-import { delta, valueWords } from '../../src/client/insight/words';
+import { delta, possessive, valueWords } from '../../src/client/insight/words';
 import { storeSource } from '../../src/client/insight/store_source';
 import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
 import { coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, packWarehouse, playGame, staffsOf } from '../../src/league';
@@ -35,6 +35,8 @@ describe('insight words', () => {
   });
 
   it('changes and column values', () => {
+    expect(possessive('Louisville Gannets')).toBe("Louisville Gannets'");
+    expect(possessive('Honolulu Tempest')).toBe("Honolulu Tempest's");
     expect(delta(0.39, 0.36, 'share')).toBe('−3.0 pts');
     expect(delta(209, 210, 'lb')).toBe('+1 lb');
     expect(delta(null, 1, 'epa')).toBeNull();

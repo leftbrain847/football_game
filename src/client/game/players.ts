@@ -9,6 +9,7 @@ import type { DiskRole, SimEvent } from '../../../engine/src';
 import type { TeamSpec, Uniform } from '../../teams';
 import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
 import type { Contact } from '../../game/motion_pick';
+import type { FigureBody } from '../../franchise/bridge';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
@@ -64,6 +65,8 @@ export interface PlayerOptions {
   skin: string;
   /** Build: 0 lean - 1 big (linemen). */
   bulk: number;
+  /** His own body (franchise rosters: the engine's body for this snap, and his position). None: his role's neutral build. */
+  body?: FigureBody;
 }
 
 /** One player on the field: its root is placed by the game (feet at y = 0, facing +z); `animate` poses it. */
@@ -72,6 +75,8 @@ export interface PlayerFigure {
   animate(input: FigureInput, movedM: number, dtS: number): void;
   /** Where his ball hand is (world metres), when the kit knows its bones. */
   hand?(): { x: number; y: number; z: number } | null;
+  /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
+  scale?: number;
   dispose(): void;
 }
 
@@ -82,8 +87,8 @@ export interface PlayerKit {
   player(team: unknown, opts: PlayerOptions): PlayerFigure;
   /** Free a team's resources. */
   disposeTeam(team: unknown): void;
-  /** The paired clips for a collision (kits with contact animation): a and b where each is shown now. */
-  contact?(c: Contact, a: Root2, b: Root2): ContactPair | null;
+  /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
+  contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }): ContactPair | null;
 }
 
 /** Body measurements of the stand-in, metres. */

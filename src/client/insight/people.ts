@@ -14,7 +14,7 @@ import { chartBox } from '../viz/box';
 import { lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
 import { grid, head, kpi, legend, link, section, swatch, table, later, type Nav, type Route } from './shell';
-import { int, pct, span } from './words';
+import { int, pct, possessive, span } from './words';
 
 const page = (cls: string, kids: (Node | null)[]): HTMLElement => el('div', { className: `ins-page ${cls}` }, kids.filter((k): k is Node => !!k));
 const missing = (what: string): HTMLElement => page('ins-missing', [head('Not here', what)]);
@@ -159,8 +159,9 @@ export function playerPage(nav: Nav, r: Extract<Route, { k: 'player' }>): HTMLEl
         ]),
         g ? grid(cols.map((k, i) => kpi(STAT_WORDS[k].long, int(c.totals[i]!), { sub: i === 0 && c.best ? `career · best ${int(c.best.values[0]!)} in ${c.best.season}` : 'career' })), 'ins-kpis') : null,
         arc,
-        section('Season by season', [table([{ label: 'Season' }, { label: 'Team' }, { label: 'G', num: true }, ...cols.map((k) => ({ label: STAT_WORDS[k].short, num: true })), { label: 'Rank', num: true }],
-          [...c.seasons].reverse().map((s) => ({ cells: [`${s.season}${s.champion ? ' ★' : ''}`, v.team(s.team).abbr, String(s.games), ...s.values.map(statCell), s.rank === null ? '–' : `#${s.rank}`], go: () => nav.go({ k: 'season', season: s.season }) })))], { note: 'Regular season. ★ his team won the title.' }),
+        // The team sits under the year and games and rank show only where there's room, so a phone needs no sideways scroll.
+        section('Season by season', [table([{ label: 'Season' }, { label: 'G', num: true, wide: true }, ...cols.map((k) => ({ label: STAT_WORDS[k].short, num: true })), { label: 'Rank', num: true, wide: true }],
+          [...c.seasons].reverse().map((s) => ({ cells: [el('span', { className: 'ins-yr' }, [el('span', { text: `${s.season}${s.champion ? ' ★' : ''}` }), el('span', { className: 'ins-pos', text: v.team(s.team).abbr })]), String(s.games), ...s.values.map(statCell), s.rank === null ? '–' : `#${s.rank}`], go: () => nav.go({ k: 'season', season: s.season }) })))], { note: 'Regular season. ★ his team won the title. The rank is on the chart above.' }),
         nav.ctx.openPlayer?.(r.id) ? el('p', { className: 'ins-foot' }, [link('His page in the franchise ›', () => nav.ctx.openPlayer!(r.id)?.())]) : null,
       ].filter((x): x is HTMLElement => !!x));
     }, 'Reading his seasons…', 'No player lines for him on this device.'),
@@ -177,7 +178,7 @@ export function playPage(nav: Nav, r: Extract<Route, { k: 'play' }>): HTMLElemen
   const running = rs.map((x) => (x.programTeams[p.key] ? x.programTeams[p.key]!.length : 0));
   const parent = p.parent ? stories.get(p.parent) : undefined;
   const lede = [
-    p.user ? 'Drawn up in the play designer.' : p.by ? `Drawn up by ${teamName(nav, p.by)}'s staff in ${p.born}.` : 'In the standard book from the start.',
+    p.user ? 'Drawn up in the play designer.' : p.by ? `Drawn up by ${possessive(teamName(nav, p.by))} staff in ${p.born}.` : 'In the standard book from the start.',
     parent ? `It grew from ${parent.name}.` : null,
     p.died !== null ? `Dropped from the last book in ${p.died}.` : null,
   ].filter(Boolean).join(' ');
@@ -243,7 +244,8 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
   const styleKpis = st ? grid([
     kpi('Curiosity', pct(st.curiosity), { sub: 'ideas tried each offseason' }),
     kpi('Copycat', pct(st.copycat), { sub: 'readiness to copy' }),
-    kpi('Trust in film', pct(st.trust), { sub: 'leans on what works' }),
+    // Trust runs 0.5 (calls spread evenly) to 2 (only the best), not a share: shown as the multiplier it is.
+    kpi('Trust in film', `×${st.trust.toFixed(2)}`, { sub: 'leans on what works (×0.5 to ×2)' }),
     kpi('Run lean', `${st.runLean >= 0 ? '+' : '−'}${Math.abs(st.runLean * 100).toFixed(0)} pts`, { sub: 'on the run share' }),
     ...(st.scheme ? [kpi('Scheme', schemeWords(st.scheme), { sub: st.schemeMix.slice(0, 3).map((m) => `${schemeWords(m.call)} ×${m.weight.toFixed(1)}`).join(' · ') || undefined })] : []),
   ], 'ins-kpis') : null;
