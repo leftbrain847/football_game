@@ -53,11 +53,13 @@ describe('camera choice (Tight, Wide, Auto)', () => {
     for (const v of [presnap, run]) expect(withCameraMode(cameraInput(input(v), cam, PORTRAIT), 'auto', input(v), cam)).toEqual(cameraInput(input(v), cam, PORTRAIT));
   });
 
-  it('Tight shows less field than Auto, and Auto no more than Wide, before the snap and on a run', () => {
+  const passPresnap = renderView(feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'slants' }]), cfg);
+
+  it('Tight shows less field than Auto, and Auto no more than Wide; on a run Auto is already tight (the box, then the carrier)', () => {
     expect(isCarry(run)).toBe(true);
-    for (const v of [presnap, run]) {
+    for (const v of [passPresnap, presnap, run]) {
       const [tight, wide, auto] = CAMERA_MODES.map((m) => span(v, m));
-      expect(tight).toBeLessThan(auto!);
+      if (v === passPresnap) expect(tight).toBeLessThan(auto!);
       expect(auto).toBeLessThanOrEqual(wide! + 1e-9);
     }
   });
@@ -76,9 +78,10 @@ describe('camera choice (Tight, Wide, Auto)', () => {
     expect(mid).toBeGreaterThan(-0.55);
     expect(mid).toBeLessThan(0.1);
     expect(Math.min(...ys)).toBeGreaterThan(-0.75);
-    // Auto shows the same box far smaller.
+    // Auto on a run call frames the same box (J: a run zooms straight to tight), from the rig's usual spot.
     const auto = project(settle(presnap, 'auto'), pts).map((p) => p.x);
-    expect((Math.max(...auto) - Math.min(...auto)) / 2).toBeLessThan(width / 2);
+    expect((Math.max(...auto) - Math.min(...auto)) / 2).toBeGreaterThanOrEqual(0.7);
+    expect((Math.max(...auto) - Math.min(...auto)) / 2).toBeLessThanOrEqual(1);
   });
 
   it('Tight on a carry keeps him and his nearest defenders, low and close but clear of the players; Wide keeps everyone', () => {

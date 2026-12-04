@@ -1,7 +1,9 @@
 /** The game screen's pure side: settings, the view flip, camera rules, RedZone's controls, the game and its flow. */
 export * from './config';
 export * from './frame';
+export * from './field_spec';
 export * from './camera';
+export * from './pointers';
 export * from './controls';
 export * from './session';
 export * from './flow';

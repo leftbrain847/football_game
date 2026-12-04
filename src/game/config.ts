@@ -75,6 +75,16 @@ export interface CameraConfig {
     };
     wide: { zoom: number };
   };
+  /**
+   * J's framing (2026-12-04; Auto, under the modes): frame the players, never the field. Before the snap and on a pass
+   * until the throw the shot is the 22 and the called routes (and the pads above) plus `marginYds` round them, from the
+   * rig's usual spot: nothing in it reads the field's width or how far a ball can be thrown. A run (your call, before the
+   * snap, and until the handoff) is the box (`modes.tight`'s box) plus `padYds` either side; once someone carries the
+   * ball, he and his nearest defenders plus `padYds`. Both tight shots narrow the rig's strip to `frameTightM` and get
+   * there fast: the rig eases in `quickEaseS` (instead of its own) for `quickMs` after the shot turns tight. The carry
+   * shot looks `carryAheadM` past him (on your ball), so the tight frame keeps him clear of the dial.
+   */
+  frame: { marginYds: number; padYds: number; frameTightM: number; carryAheadM: number; quickEaseS: number; quickMs: number };
 }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
@@ -119,6 +129,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
       tight: { zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, padYds: 1, frameTightM: 5, minClearM: 6, presnap: { backM: 9, heightM: 9, aheadM: 6 }, carry: { backM: 11, heightM: 7, aheadM: 2, threats: 3 } },
       wide: { zoom: 0 },
     },
+    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };
