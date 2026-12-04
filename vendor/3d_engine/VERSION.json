@@ -1,8 +1,8 @@
 {
   "engine": "3d_engine",
   "version": "0.25.0",
-  "commit": "08d49fe214a92de680e6c4d6c59309a9ae8c8daf",
-  "branch": "claude/focused-lovelace-4ieqg3-moveanim",
+  "commit": "81f7ef8a2d7c5bdd62a729e1c0cac7118cbb1eab",
+  "branch": "main",
   "dirty": false,
   "kits": [
     "1924",
@@ -13,7 +13,7 @@
     "modern"
   ],
   "files": {
-    "README.md": "405e83d3fcad17019db3e33ccb75f21c4f840d7a1001baf8fde776589763b659",
+    "README.md": "a6547face94527c73147f90c8aab06c024501a7018b6cd26921cc80a00f96970",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "broadcast.js": "e5f0705e4dc9b0e44a4a404dd16d50bff03a649cdcb326021ca017a010881293",
     "budget.js": "b9ceda8b6c0760e7419ead10961be9d0adb73f95b82e24ed77d63387fee124f4",
