@@ -68,7 +68,8 @@ export function playConfig(play: PlayProgram | string, base: GameConfig = league
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 
-function frameOf(s: PlayState, config: ResolvedConfig): Frame {
+/** One tick as a frame (the film's unit; a logged snap's replay uses it too). */
+export function frameOf(s: PlayState, config: ResolvedConfig): Frame {
   const v = renderView(s, config);
   return {
     t: v.timeMs,

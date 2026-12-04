@@ -1,9 +1,8 @@
 /**
- * Compare mode and player seasons, over any two sources (a real NFL season against a sim season, two sim seasons,
- * two eras of one league). Only what every source has in common is compared side by side: the run/pass mix, points
- * added and yards a play, success rate, points a game, the down-and-distance mix and how each fares, the ball
- * carriers' weight. Each side's own concepts and calls are listed in its own words (a real dataset's groups need not
- * be this game's concept families). Player seasons read the contract's nflverse-named rows. Pure.
+ * Compare two spans of play side by side: two eras of one league, or the same seasons of two leagues (yours and one
+ * played under other rules). The numbers: the run/pass mix, points added and yards a play, success rate, points a
+ * game, the down-and-distance mix and how each side fared in it, the ball carriers' weight; and each side's top
+ * concepts and calls. Player seasons: boards from the nflverse-named player-season rows. Pure.
  */
 import { epaPerPlay, medianCarrierLb, successRate, yardsPerPlay, type Line, type SeasonRollup } from '../warehouse';
 import { runShare } from './model';
@@ -31,7 +30,7 @@ export function pooled(rs: readonly SeasonRollup[]): SeasonRollup | null {
 
 export interface CompareRow { id: string; label: string; a: number | null; b: number | null; unit: 'share' | 'epa' | 'yards' | 'points' | 'lb' }
 export interface SituationRow { key: string; label: string; aShare: number; bShare: number; aEpa: number | null; bEpa: number | null }
-export interface CompareSide { label: string; origin: string; seasons: string; top: { label: string; share: number; epa: number }[]; calls: { label: string; share: number; epa: number }[] }
+export interface CompareSide { label: string; seasons: string; top: { label: string; share: number; epa: number }[]; calls: { label: string; share: number; epa: number }[] }
 export interface Comparison { a: CompareSide; b: CompareSide; rows: CompareRow[]; situations: SituationRow[] }
 
 const DOWN_WORDS = ['', '1st', '2nd', '3rd', '4th'];
@@ -48,7 +47,7 @@ export function compare(a: Side, b: Side, top = 6): Comparison | null {
   const side = (s: Side, r: SeasonRollup): CompareSide => {
     const list = (cube: 'family' | 'call', words: (k: string) => string) => Object.entries(r.cubes[cube]).sort((x, y) => y[1][0] - x[1][0] || (x[0] < y[0] ? -1 : 1)).slice(0, top)
       .map(([k, l]) => ({ label: words(k), share: r3(r.total[0] ? l[0] / r.total[0] : 0), epa: r3(epaPerPlay(l)) }));
-    return { label: s.source.label, origin: s.source.origin, seasons: s.from === s.to ? String(s.from) : `${s.from}–${s.to}`, top: list('family', s.source.vocabulary.family), calls: list('call', s.source.vocabulary.call) };
+    return { label: s.source.label, seasons: s.from === s.to ? String(s.from) : `${s.from}–${s.to}`, top: list('family', s.source.vocabulary.family), calls: list('call', s.source.vocabulary.call) };
   };
   // Situations by down and distance (field zone pooled), the share of snaps in each and how each side fared there.
   const sit = (r: SeasonRollup): Map<string, Line> => {

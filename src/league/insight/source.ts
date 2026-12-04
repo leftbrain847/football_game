@@ -1,15 +1,16 @@
 /**
- * Where the insight screens read from, whatever the league is: a simulated league (this game's) or a real one (an
- * NFL dataset mapped through the shared data contract). Views only read this interface, so the same trend, team,
- * player-season and compare views render either:
- *  - `rollups`: each season counted into small cubes (family, call, offense, defense, body, situation, run/pass),
- *    keys being whatever the source's plays are grouped by; `vocabulary` turns every key into words. First paint.
+ * Where the insight screens read from: a simulated league (this game's leagues only; no real-world data). Views read
+ * only this interface, never storage or the world's own types, so any league (the one on this device, a fixture, a
+ * league imported from a file) renders in the same views:
+ *  - `rollups`: each season counted into small cubes (family, call, offense, defense, body, situation, run/pass);
+ *    `vocabulary` turns every key into words. First paint.
  *  - `index(season)`: a season's narrow per-play index, on demand (open questions, drill-downs).
  *  - `seasonLines`: per season, the standings side (champion, records, points a game, the rules in force).
- *  - `playerSeasons(season)`: the contract's player-season rows (nflverse names), when the source has them.
- *  - sim-only extras (`rows` for a snap's replay and film, `almanac` for the hall and the playbook lore) are optional;
- *    a view that needs one checks for it.
- * Pure: hosts back it (the plays store, a fixture file, an NFL dataset).
+ *  - `playerSeasons(season)`: player-season rows, named as nflverse names them so the game's exports read in common
+ *    tools, when the host has them.
+ *  - `rows` (a snap's replay and film) and `almanac` (the hall, the playbook lore) are optional; a view that needs one
+ *    checks for it.
+ * Pure: hosts back it (the plays store, a fixture file).
  */
 import type { AlmanacSource } from '../almanac';
 import type { SeasonSummary } from '../history';
@@ -17,11 +18,9 @@ import type { Warehouse } from '../playlog';
 import { buildSeasonIndex, emptyDictionary, rollupOf, type Dictionary, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { bodyLabel, callLabel, familyKind, familyLabel, programLabel, teamWords } from './labels';
 
-/** Where a dataset's plays came from (the contract's `source` column). */
-export type DataOrigin = 'sim' | 'real';
 export type PlayKindWord = 'run' | 'pass' | 'kick' | 'other';
 
-/** The words for a source's keys: a sim league names its concept families its way, a real dataset its own way. */
+/** The words for a source's keys (families, calls, programs, teams, bodies). */
 export interface Vocabulary {
   family(key: string): string;
   familyKind(key: string): PlayKindWord;
@@ -40,17 +39,16 @@ export interface SeasonLine {
   pointsPerGame: number | null;
   /** Per team: wins, losses, ties, points for, points against. */
   records: Record<string, { w: number; l: number; t: number; pf: number; pa: number }>;
-  /** The rules in force as overrides on the standard game ({} = standard; a real league: {} unless mapped). */
+  /** The rules in force as overrides on the standard game ({} = standard). */
   rules: Record<string, unknown>;
 }
 
 /**
- * A player's season, named as nflverse's player-season stats name them (the shared contract's `player_season`).
- * Provisional until the contract lands: the fields here are the ones the views read; a source may leave any
- * counting stat out (read as 0).
+ * A player's season in the game's league, its columns named as nflverse's player-season stats name them (so the
+ * game's exports read in the same tools). The fields here are the ones the views read; any counting stat may be left
+ * out (read as 0).
  */
 export interface PlayerSeasonRow {
-  source: DataOrigin;
   season: number;
   player_id: string;
   player_name: string;
@@ -79,10 +77,9 @@ export interface PlayerSeasonRow {
 }
 
 export interface InsightSource {
-  /** Stable id (a league's world key, a dataset's id) and a name for screens ("Your league", "NFL 1999–2024"). */
+  /** Stable id (a league's world key) and a name for screens ("Your league"). */
   id: string;
   label: string;
-  origin: DataOrigin;
   vocabulary: Vocabulary;
   /** Seasons that have play-by-play (a rollup), ascending. */
   seasons(): number[];
@@ -96,13 +93,11 @@ export interface InsightSource {
   seasonLines(): readonly SeasonLine[];
   /** A season's player rows (null: this source has none for it). */
   playerSeasons?(season: number): Promise<PlayerSeasonRow[] | null>;
-  /** Sim only: a season's full play rows (a snap's replay and film). */
+  /** A season's full play rows (a snap's replay and film; absent when the host keeps none). */
   rows?(season: number): Promise<Warehouse | null>;
-  /** Sim only: the league's history as the almanac reads it (hall, lore, leaders). */
+  /** The league's history as the almanac reads it (hall, lore, leaders). */
   almanac?(): AlmanacSource | null;
 }
-
-// --- a simulated league ---------------------------------------------------------------------------------------------
 
 /** This game's words for its own keys (team names from the league as it is now). */
 export const simVocabulary = (almanac: Pick<AlmanacSource, 'franchise' | 'adapt'> | null): Vocabulary => ({
@@ -123,7 +118,7 @@ export function seasonLinesOf(history: readonly SeasonSummary[]): SeasonLine[] {
   }));
 }
 
-/** A sim league's player seasons from its season leaders and careers are not kept per season yet: none (P backs this). */
+/** Player seasons aren't kept per season in the world yet: a host passes them in (the plays store's persistence). */
 interface SimOptions { id?: string; label?: string; playerSeasons?: (season: number) => Promise<PlayerSeasonRow[] | null> }
 
 /** An in-memory sim source from each season's play log (built once; indexes and rollups held). */
@@ -138,7 +133,7 @@ export function memorySource(o: { almanac: AlmanacSource | null; logs: readonly 
   const seasons = [...bySeason.keys()].sort((a, b) => a - b);
   const rollups = seasons.map((s) => bySeason.get(s)!.roll), lines = seasonLinesOf(o.almanac?.history ?? []);
   return {
-    id: o.id ?? 'sim', label: o.label ?? 'Your league', origin: 'sim', vocabulary: simVocabulary(o.almanac),
+    id: o.id ?? 'league', label: o.label ?? 'Your league', vocabulary: simVocabulary(o.almanac),
     seasons: () => seasons,
     rollups: () => rollups,
     dictionary: () => dict,
@@ -150,14 +145,10 @@ export function memorySource(o: { almanac: AlmanacSource | null; logs: readonly 
   };
 }
 
-/**
- * A source from already-built parts: a host that stores rollups and indexes (the plays store), a fixture file, or a
- * real dataset mapped through the contract (origin 'real', its own vocabulary, no rows or almanac).
- */
+/** A source from already-built parts: a host that stores rollups and indexes (the plays store), a fixture file. */
 export function partsSource(o: {
   id: string;
   label: string;
-  origin: DataOrigin;
   vocabulary: Vocabulary;
   rollups: readonly SeasonRollup[];
   dictionary: Dictionary;
@@ -170,7 +161,7 @@ export function partsSource(o: {
   const rollups = [...o.rollups].sort((a, b) => a.season - b.season), seasons = rollups.map((r) => r.season);
   const lines = [...o.seasonLines].sort((a, b) => a.season - b.season);
   return {
-    id: o.id, label: o.label, origin: o.origin, vocabulary: o.vocabulary,
+    id: o.id, label: o.label, vocabulary: o.vocabulary,
     seasons: () => seasons,
     rollups: () => rollups,
     dictionary: () => o.dictionary,
@@ -181,9 +172,3 @@ export function partsSource(o: {
     ...(o.almanac !== undefined ? { almanac: () => o.almanac ?? null } : {}),
   };
 }
-
-/** Words for keys nobody defined (a real dataset's raw keys before its vocabulary is written). */
-export const plainVocabulary: Vocabulary = {
-  family: (k) => k, familyKind: (k) => (k.startsWith('run') ? 'run' : k.startsWith('pass') ? 'pass' : 'other'),
-  call: (k) => k, program: (k) => k, team: (id) => ({ name: id, abbr: id }), body: (lb) => bodyLabel(lb),
-};

@@ -3,3 +3,4 @@ export * from './source';
 export * from './labels';
 export * from './model';
 export * from './compare';
+export * from './snap';

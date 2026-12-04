@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, playGame, staffsOf } from '../../src/league';
 import {
-  colourSlots, compare, decadesOf, erasOf, familyDetail, familyPage, fantasyPoints, headlineFacts, leagueLines, memorySource, partsSource, plainVocabulary,
+  colourSlots, compare, decadesOf, erasOf, familyDetail, familyPage, fantasyPoints, headlineFacts, leagueLines, memorySource, partsSource,
   playerBoards, ruleChanges, rulePage, seasonInsight, shareStream, simVocabulary, teamDetail, teamPage, thenAndNow, situationWords,
   type InsightSource, type PlayerSeasonRow, type SeasonLine,
 } from '../../src/league/insight';
@@ -23,7 +23,7 @@ function league(): { source: InsightSource; idx: SeasonIndex[]; lines: SeasonLin
     lines.push({ season: y, champion: y % 3 ? 'T1' : 'T2', runnerUp: 'T3', pointsPerGame: 20 + (y >= 2045 ? 4 : 0), records: { T1: { w: 9, l: 3, t: 0, pf: 300, pa: 200 } }, rules: y >= 2045 ? { sport: { series: { downsPerSeries: 3 } } } : {} });
   }
   const rollups = idx.map((x, i) => rollupOf(x, dict, { rules: lines[i]!.rules as never }));
-  const source = partsSource({ id: 'synth', label: 'Synth league', origin: 'sim', vocabulary: simVocabulary(null), rollups, dictionary: dict, seasonLines: lines, index: async (s) => idx.find((x) => x.season === s) ?? null });
+  const source = partsSource({ id: 'synth', label: 'Synth league', vocabulary: simVocabulary(null), rollups, dictionary: dict, seasonLines: lines, index: async (s) => idx.find((x) => x.season === s) ?? null });
   return { source, idx, lines };
 }
 
@@ -104,44 +104,44 @@ describe('insight: what a league became', () => {
   });
 });
 
-describe('insight: any source (a real dataset through the contract reads the same)', () => {
-  const sim = league().source;
-  /** A "real" league: its own keys and words, no rows or almanac. */
-  const real = (() => {
+describe('insight: two leagues or two eras side by side; player boards', () => {
+  const ours = league().source;
+  /** Another league (other words for its teams), its own seasons. */
+  const other = (() => {
     const dict = emptyDictionary(), idx: SeasonIndex[] = [];
-    for (let y = 2020; y < 2024; y++) {
-      idx.push(synthSeason(y, dict, { rows: 3000, teams: 32, families: { 'run|middle': 4, 'run|end': 2, 'pass|short': 6, 'pass|deep': 2 }, calls: { 'cov|2|0': 2, 'cov|3|1': 3 }, carrierLb: 215 }));
-    }
-    const vocab = { ...plainVocabulary, family: (k: string) => k.replace('|', ' ').replace(/^./, (c) => c.toUpperCase()) };
-    return partsSource({ id: 'nfl', label: 'NFL', origin: 'real', vocabulary: vocab, rollups: idx.map((x) => rollupOf(x, dict)), dictionary: dict, seasonLines: idx.map((x) => ({ season: x.season, champion: 'T5', runnerUp: 'T6', pointsPerGame: 22.5, records: {}, rules: {} })) });
+    for (let y = 2040; y < 2044; y++) idx.push(synthSeason(y, dict, { rows: 3000, teams: 8, families: { 'run:power': 6, 'run:sweep': 2, 'pass:go/deep/long': 3 }, calls: { 'base|cover3|0': 2, 'base|man|2': 3 }, carrierLb: 240 }));
+    const vocab = { ...simVocabulary(null), team: (id: string) => ({ name: `Other ${id}`, abbr: id }) };
+    return partsSource({ id: 'other', label: 'Three-down league', vocabulary: vocab, rollups: idx.map((x) => rollupOf(x, dict)), dictionary: dict, seasonLines: idx.map((x) => ({ season: x.season, champion: 'T5', runnerUp: 'T6', pointsPerGame: 22.5, records: {}, rules: {} })) });
   })();
 
-  it('views take the source\'s words and its season lines: no sim types needed', () => {
-    const rs = real.rollups(), lines = real.seasonLines();
-    const st = shareStream(rs, 'family', colourSlots(rs, 'family'), real.vocabulary);
-    expect(st.series.map((s) => s.label)).toContain('Pass short');
-    expect(decadesOf(rs, lines, undefined, 3, real.vocabulary)[0]!.families[0]!.label).toBe('Pass short');
-    expect(teamPage(rs, lines, 'T0', real.vocabulary).name).toBe('T0');
-    expect(real.rows).toBeUndefined();
-    expect(real.almanac).toBeUndefined();
+  it('views take the source\'s words and season lines; optional parts stay optional', () => {
+    const rs = other.rollups(), lines = other.seasonLines();
+    expect(decadesOf(rs, lines, undefined, 3, other.vocabulary)[0]!.families[0]!.label).toBe('Power run');
+    expect(teamPage(rs, lines, 'T0', other.vocabulary).name).toBe('Other T0');
+    expect(other.rows).toBeUndefined();
+    expect(other.almanac).toBeUndefined();
   });
 
-  it('compares a real season against a sim span on what both have', () => {
-    const c = compare({ source: real, from: 2023, to: 2023 }, { source: sim, from: 2040, to: 2050 })!;
-    expect(c.a.origin).toBe('real');
+  it('compares two leagues over the same seasons, and two eras of one league', () => {
+    const c = compare({ source: other, from: 2040, to: 2043 }, { source: ours, from: 2040, to: 2043 })!;
+    expect(c.a.label).toBe('Three-down league');
+    expect(c.a.top[0]!.label).toBe('Power run');
     expect(c.b.top[0]!.label).toBe('Slant · short · quick');
     expect(c.rows.map((r) => r.id)).toEqual(['runShare', 'epa', 'yards', 'success', 'points', 'carrier']);
     expect(c.rows.find((r) => r.id === 'points')!.a).toBe(22.5);
+    expect(c.rows.find((r) => r.id === 'runShare')!.a!).toBeGreaterThan(c.rows.find((r) => r.id === 'runShare')!.b!);
     expect(c.situations.length).toBeGreaterThan(4);
+    const eras = compare({ source: ours, from: 2030, to: 2039 }, { source: ours, from: 2050, to: 2059 })!;
+    expect(eras.rows.find((r) => r.id === 'carrier')!.b!).toBeGreaterThan(eras.rows.find((r) => r.id === 'carrier')!.a!);
     expect(situationWords('3|1|2')).toBe('3rd and medium');
-    expect(compare({ source: real, from: 1990, to: 1991 }, { source: sim, from: 2040, to: 2040 })).toBeNull();
+    expect(compare({ source: other, from: 1990, to: 1991 }, { source: ours, from: 2040, to: 2040 })).toBeNull();
   });
 
-  it('player boards rank the contract\'s rows; fantasy points from counting stats', () => {
+  it('player boards rank the player-season rows; fantasy points from counting stats', () => {
     const rows: PlayerSeasonRow[] = [
-      { source: 'real', season: 2023, player_id: 'a', player_name: 'A', position: 'QB', recent_team: 'T1', games: 17, passing_yards: 4500, passing_tds: 35, interceptions: 10 },
-      { source: 'sim', season: 2045, player_id: 'b', player_name: 'B', position: 'RB', recent_team: 'T2', games: 12, rushing_yards: 1300, rushing_tds: 12, receptions: 40, receiving_yards: 300, weight: 245 },
-      { source: 'sim', season: 2045, player_id: 'c', player_name: 'C', position: 'WR', recent_team: 'T2', games: 16, receptions: 100, receiving_yards: 1400, receiving_tds: 9 },
+      { season: 2045, player_id: 'a', player_name: 'A', position: 'QB', recent_team: 'T1', games: 17, passing_yards: 4500, passing_tds: 35, interceptions: 10 },
+      { season: 2045, player_id: 'b', player_name: 'B', position: 'RB', recent_team: 'T2', games: 12, rushing_yards: 1300, rushing_tds: 12, receptions: 40, receiving_yards: 300, weight: 245 },
+      { season: 2045, player_id: 'c', player_name: 'C', position: 'WR', recent_team: 'T2', games: 16, receptions: 100, receiving_yards: 1400, receiving_tds: 9 },
     ];
     const b = playerBoards(rows);
     expect(b.find((x) => x.stat.id === 'passing_yards')!.rows.map((r) => r.player_id)).toEqual(['a']);
@@ -157,7 +157,7 @@ describe('insight: a real simmed league through memorySource', () => {
     const log = mergeWarehouses(nextWeekGames(s).map((g) => playGame(w.franchise, g.home, g.away, gameSeed(w.franchise, s.year, g.id), { config: SMALL.game, staffs: staffsOf(coachingOf(w), g.home, g.away, s.tape), ep: coachingOf(w)!.ep, log: { season: s.year, week: 0 } }).log!));
     const src = memorySource({ almanac: null, logs: [log] });
     expect(src.seasons()).toEqual([s.year]);
-    expect(src.origin).toBe('sim');
+
     const r = src.rollups()[0]!;
     expect(r.total[0]).toBeGreaterThan(50);
     expect(erasOf(src.rollups(), src.seasonLines())).toHaveLength(1);
