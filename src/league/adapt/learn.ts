@@ -31,6 +31,7 @@ import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } fr
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { baseBook, compileProgram, type PlayProgram } from './program';
+import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { DEFAULT_CALLER_CONFIG, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
 export interface AdaptConfig {
@@ -86,6 +87,8 @@ export interface AdaptConfig {
   /** Staff leanings drawn per team (uniform ranges). */
   style: { runLeanSd: number; trust: [number, number]; curiosity: [number, number]; copycat: [number, number] };
   caller: CallerConfig;
+  /** How defensive schemes grow each offseason (`scheme.ts`). */
+  scheme: SchemeConfig;
   mutate: MutateConfig;
   epa: EpaConfig;
   prefs: PrefsConfig;
@@ -106,6 +109,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   book: { max: 20, minRuns: 5, minPasses: 6 },
   style: { runLeanSd: 0.06, trust: [0.5, 2], curiosity: [0.2, 1], copycat: [0.2, 0.9] },
   caller: DEFAULT_CALLER_CONFIG,
+  scheme: DEFAULT_SCHEME_CONFIG,
   mutate: DEFAULT_MUTATE_CONFIG,
   epa: DEFAULT_EPA_CONFIG,
   prefs: DEFAULT_PREFS_CONFIG,

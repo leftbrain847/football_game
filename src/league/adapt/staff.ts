@@ -49,6 +49,11 @@ export interface Style {
    * Absent or unknown: the engine coordinator's odds as they are.
    */
   scheme?: string;
+  /**
+   * The scheme as it has grown (`scheme.ts`): the multiplier on each call's odds. Absent: the named scheme's. When
+   * present, `scheme` is the named scheme it's nearest to.
+   */
+  schemeMix?: Partial<Record<CoverageType, number>>;
 }
 
 /** `[snaps, EPA summed]`. */
@@ -132,7 +137,7 @@ export function scoreOf(staff: Pick<TeamStaff, 'beliefs'>, pid: string, sit: str
 }
 
 /** exp without Math.exp: (1 + x/64)^64 is close enough for a weight and is the same in every JavaScript engine. */
-const expish = (x: number): number => { let v = 1 + x / 64; v = v < 0 ? 0 : v; for (let i = 0; i < 6; i++) v *= v; return v; };
+export const expish = (x: number): number => { let v = 1 + x / 64; v = v < 0 ? 0 : v; for (let i = 0; i < 6; i++) v *= v; return v; };
 
 /** Call weights for a pool of entries in a situation: exp(trust × EPA difference) × mastery, capped at `maxShare` each. */
 export function weightsFor(staff: TeamStaff, pool: readonly BookEntry[], sit: string | null, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
@@ -207,7 +212,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   const options: { coverage: CoverageType; blitzers: number; w: number }[] = [];
   const total = COVERAGE_TYPES.reduce((a, t) => a + Math.max(0, c.coverage[band][t] ?? 0), 0);
   // The scheme (the staff's prior), then the floor: every call is on the menu.
-  const scheme = (staff.style.scheme !== undefined ? cfg.schemes[staff.style.scheme] : undefined) ?? {};
+  const scheme = staff.style.schemeMix ?? (staff.style.scheme !== undefined ? cfg.schemes[staff.style.scheme] : undefined) ?? {};
   for (const coverage of COVERAGE_TYPES) {
     const cw = Math.max((c.coverage[band][coverage] ?? 0) * (scheme[coverage] ?? 1), cfg.counterFloor * total);
     if (cw <= 0) continue;

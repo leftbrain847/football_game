@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { COVERAGE_TYPES, DEFAULT_GAME_CONFIG, type CoverageType } from '../../engine/src';
 import { emptyTape, type Tape, type TapeLine } from '../../src/league/match';
 import { DEFAULT_ADAPT_CONFIG, studyFilm } from '../../src/league/adapt/learn';
-import { callCounter, type TeamStaff } from '../../src/league/adapt/staff';
+import { DEFAULT_CALLER_CONFIG, callCounter, type TeamStaff } from '../../src/league/adapt/staff';
+import { DEFAULT_SCHEME_CONFIG, evolveSchemes, schemeOf } from '../../src/league/adapt/scheme';
 
 /**
  * Which call a staff makes: its scheme is the prior, the film moves it. Two concepts on film: `deep` (an outside go
@@ -62,3 +63,58 @@ describe('defensive calls: the scheme is the prior, the film moves it', () => {
     expect(share(st, { deep: 9, under: 1 }, DEEP_ANSWERS)).toBeGreaterThan(share(st, { deep: 1, under: 9 }, DEEP_ANSWERS) + 0.3);
   });
 });
+
+describe('schemes grow: film of the offenses faced, and copying better defenses', () => {
+  const games = (t: string, o: string, n: number) => Array.from({ length: n }, (_, i) => (i % 2 ? { home: t, away: o } : { home: o, away: t }));
+  const weight = (st: TeamStaff, of: CoverageType[]): number => of.reduce((a, c) => a + (schemeOf(st.style)[c] ?? 1), 0) / of.length;
+  /** `seasons` offseasons of film in which the opponent `o` ran `concept` against `t`. */
+  function grow(st: TeamStaff, concept: 'deep' | 'under', seasons: number, year: number): TeamStaff {
+    for (let y = year; y < year + seasons; y++) {
+      st = studyFilm(1, y, st, season(concept === 'deep' ? { deep: 600, under: 100 } : { deep: 100, under: 600 }), DEFAULT_ADAPT_CONFIG.keep);
+      const other = staffOf('cover3');
+      st = evolveSchemes({ t: st, o: { ...other, teamId: 'o' } }, { games: games('t', 'o', 16), allowed: { t: 20, o: 20 }, mix: { o: { [concept]: 60 } } }, 7, y + 1).t!;
+    }
+    return st;
+  }
+
+  it('a man staff that keeps facing deep concepts grows into a deep scheme, and back when the offenses move to digs and drags', () => {
+    const start = staffOf('man');
+    expect(weight(start, UNDER_ANSWERS)).toBeGreaterThan(weight(start, DEEP_ANSWERS));
+    const deep = grow(start, 'deep', 5, 2030);
+    expect(weight(deep, DEEP_ANSWERS), JSON.stringify(deep.style.schemeMix)).toBeGreaterThan(1.5 * weight(deep, UNDER_ANSWERS));
+    expect(['quarters', 'cover3', 'tampa2']).toContain(deep.style.scheme);
+    // Its calls follow on opening day (no mix known yet): the deep answers are called more than the man scheme's were.
+    expect(share(deep, {}, DEEP_ANSWERS)).toBeGreaterThan(share(start, {}, DEEP_ANSWERS) + 0.15);
+    const back = grow(deep, 'under', 5, 2035);
+    expect(weight(back, UNDER_ANSWERS), JSON.stringify(back.style.schemeMix)).toBeGreaterThan(1.5 * weight(back, DEEP_ANSWERS));
+    expect(['man', 'pressure']).toContain(back.style.scheme);
+  });
+
+  it('one season moves a scheme only part of the way (it is a prior, not the week\'s film)', () => {
+    const one = grow(staffOf('man'), 'deep', 1, 2030);
+    expect(weight(one, DEEP_ANSWERS)).toBeLessThan(weight(grow(staffOf('man'), 'deep', 4, 2030), DEEP_ANSWERS));
+  });
+
+  it('a staff whose defense allowed more than the median copies a best defense\'s scheme', () => {
+    const t = { ...staffOf('pressure'), style: { ...staffOf('pressure').style, copycat: 1 } };
+    const peer = { ...staffOf('quarters'), teamId: 'p' };
+    const out = evolveSchemes({ t, p: peer, q: { ...staffOf('quarters'), teamId: 'q' } }, { games: [], allowed: { t: 35, p: 14, q: 15 }, mix: {} }, 7, 2031, { ...DEFAULT_SCHEME_CONFIG, jitterSd: 0 });
+    expect(schemeOf(out.t!.style).quarters!).toBeGreaterThan(schemeOf(normalizedStyle('pressure')).quarters! * 1.3);
+    // The good defenses (no film, nothing to copy) keep their scheme.
+    expect(out.p!.style.scheme).toBe('quarters');
+  });
+
+  it('is deterministic, and staffs that saw the same film still differ (taste)', () => {
+    const a = grow(staffOf('cover3'), 'deep', 3, 2030), b = grow(staffOf('cover3'), 'deep', 3, 2030);
+    expect(a.style.schemeMix).toEqual(b.style.schemeMix);
+    const film = studyFilm(1, 2030, staffOf('cover3'), season({ deep: 300, under: 300 }), DEFAULT_ADAPT_CONFIG.keep);
+    const out = evolveSchemes({ x: { ...film, teamId: 'x' }, y: { ...film, teamId: 'y' } }, { games: [], allowed: {}, mix: {} }, 7, 2031);
+    expect(out.x!.style.schemeMix).not.toEqual(out.y!.style.schemeMix);
+  });
+});
+
+/** A named scheme's multipliers as a grown scheme stores them (mean 1). */
+function normalizedStyle(scheme: string): TeamStaff['style'] {
+  const m = DEFAULT_CALLER_CONFIG.schemes[scheme]!, mean = COVERAGE_TYPES.reduce((a, c) => a + (m[c] ?? 1), 0) / COVERAGE_TYPES.length;
+  return { ...staffOf(scheme).style, schemeMix: Object.fromEntries(COVERAGE_TYPES.map((c) => [c, (m[c] ?? 1) / mean])) };
+}

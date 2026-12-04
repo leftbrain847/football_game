@@ -71,6 +71,17 @@ const INVENTED: { id: string; routes: Partial<Record<ReceiverSlot, Route>>; read
     fake: null,
     qbSlideId: 'bootWeak',
   },
+  {
+    // hartford_redtails.2030.2 ("Prairie Pinch"): the dig under a corner, a drag, a curl and the back's wheel up the
+    // seam, the QB sliding left off an iso fake. The most-called concept of #97's 12-season league for 8 straight
+    // seasons: the dig is caught at 9 yards under deep zones that bailed over its stem and runs 10–12 yards after the
+    // catch. The poach's safety sits in its window.
+    id: 'pinch',
+    routes: { X: DIG, Z: CORNER, H: DRAG, Y: { waypoints: [{ dx: 0, dy: 10 }, { dx: -1, dy: 8, speed: 0.4 }], end: 'stop' }, RB: GO_WIDE },
+    reads: ['Z', 'H', 'X', 'Y', 'RB'],
+    fake: 'iso',
+    qbSlideId: 'slideLeft',
+  },
   // The deep concepts that took the 32-team league from 26 to 65 points a team (#94's run): the X releases to the
   // sideline and goes vertical, thrown at about 1.3 s, against a deep half 16 yards inside him or a deep third who split
   // him with a seam.
@@ -183,6 +194,11 @@ describe('the play × call matrix: every concept has a counter, every call a wea
       expect(deep - avg, p.id).toBeLessThanOrEqual(0);
       expect(Math.min(at(p.id, 'zone'), at(p.id, 'trap')) - avg, p.id).toBeGreaterThan(0.4);
     }
+  });
+
+  it("the dig under the slide (#97's longest-lived leader) has its answer in the poach: clearly under the average, and under the sink", () => {
+    expect(at('pinch', 'poach') - avg).toBeLessThan(-0.15);
+    expect(at('pinch', 'poach')).toBeLessThan(at('pinch', 'sink'));
   });
 
   it('runs gain against the calls that sit back for the pass and lose against the run blitz', () => {

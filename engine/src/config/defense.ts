@@ -15,10 +15,11 @@ export type Shell = (typeof SHELLS)[number];
  * technique or a different set of zone rules (`DefensePolicyConfig.calls`): `sink` (Cover 2 sink: the underneath
  * zones drop to the depth of the digs and wall them, letting the drags go), `trap` (Cover 2 trap: the corners squat
  * the flats), `runBlitz` (a safety rolled into the box, which fires its gaps at the snap; one more rusher on a
- * pass, man behind it) and `tampa` (Tampa 2: the Mike runs the deep middle, the halves widen, the four under wall the
- * digs).
+ * pass, man behind it), `tampa` (Tampa 2: the Mike runs the deep middle, the halves widen, the four under wall the
+ * digs) and `poach` (quarters with the safeties robbing an in-breaker under them when nothing runs vertical on their
+ * side).
  */
-export const COVERAGE_TYPES = [...SHELLS, 'sink', 'trap', 'runBlitz', 'tampa'] as const;
+export const COVERAGE_TYPES = [...SHELLS, 'sink', 'trap', 'runBlitz', 'tampa', 'poach'] as const;
 export type CoverageType = (typeof COVERAGE_TYPES)[number];
 
 /** Settings a call changes for its own snaps (`resolveConfig` layers them on top of everything else). */
@@ -45,6 +46,8 @@ export interface CallTechniques {
   runBlitz: boolean;
   /** The middle linebacker runs the deep middle between the deep halves (`defense.tampa`). */
   tampa: boolean;
+  /** The inside deep zones (quarters' safeties) rob an in-breaker under them when nothing runs vertical on their side (`defense.poach`). */
+  poach: boolean;
   /** Changes to the defense's settings on this call (none: `{}`). */
   rules: CallRules;
 }
@@ -86,6 +89,30 @@ export interface RunBlitzRules {
  */
 export interface TampaRules {
   depthYds: number;
+}
+
+/**
+ * The poach (`calls.poach`): on a four-deep shell, each inside deep zone (a quarters safety) owns the verticals on his
+ * side of the ball (between the ball and the widest deep zone, who carries #1). While none is running at him, he robs
+ * the nearest man breaking across under him: one running at least `acrossRatio` times as fast across as upfield,
+ * between `minDepthYds` and `maxDepthYds` past the line, on his side of the ball and heading toward the middle (the dig
+ * and the deep in). He drives at where the man will be `leadS` ahead, `cushionYds` on top of him, so the throw is
+ * contested and the catch is tackled where it's made (a dig caught in quarters ran 10–12 yards after the catch, under
+ * deep zones that had bailed over a stem that broke off). His landmark is `depthYds` past the line. The hole is behind
+ * him: a hitch pulls him down into the window and the slot's corner route runs past him (des_moines_polestars.2028.1,
+ * +0.8 EPA a snap over the matrix average in `test/realism/matrix.tune.ts`), and there are only three underneath zones.
+ */
+export interface PoachRules {
+  depthYds: number;
+  minDepthYds: number;
+  maxDepthYds: number;
+  acrossRatio: number;
+  leadS: number;
+  cushionYds: number;
+  /** Before anyone breaks, he sits this many yards inside the widest man on his side at the window's depth, `cushionYds` on top of him. */
+  windowYds: number;
+  /** He reads the passer: he sees a throw this many ms after it (a deep zone's is `ballBreak.deepReactMs`). */
+  reactMs: number;
 }
 
 /** Zone landmarks, measured from the LOS and sidelines. */
@@ -325,9 +352,10 @@ export interface DefensePolicyConfig {
   trap: TrapRules;
   runBlitz: RunBlitzRules;
   tampa: TampaRules;
+  poach: PoachRules;
 }
 
-const shell = (s: Shell, t: Partial<Omit<CallTechniques, 'shell'>> = {}): CallTechniques => ({ shell: s, trap: false, runBlitz: false, tampa: false, rules: {}, ...t });
+const shell = (s: Shell, t: Partial<Omit<CallTechniques, 'shell'>> = {}): CallTechniques => ({ shell: s, trap: false, runBlitz: false, tampa: false, poach: false, rules: {}, ...t });
 
 /**
  * Tampa: Cover 2 with the Mike in the deep middle (`tampa`), the halves at 12 yards from the sideline instead of 16
@@ -352,6 +380,10 @@ export const DEFAULT_CALLS: Record<CoverageType, CallTechniques> = {
   trap: shell('zone', { trap: true }),
   runBlitz: shell('cover1', { runBlitz: true, rules: { run: { lbReadMs: 0, fit: { fillYds: -0.5 }, penetration: { chance: 0.15 } } } }),
   tampa: shell('zone', { tampa: true, rules: { defense: { zone: { underneathDepthYds: 8, radiusYds: 6, deepSidelineMarginYds: 12 }, match: { carryYds: 0, shallowPenaltyYds: 10 } } } }),
+  // Poach: quarters whose safeties rob the dig (`PoachRules`). Measured with franchise lineups: the dig under the slide
+  // (hartford_redtails.2030.2, #97's leader) goes from +0.13 against quarters and −0.13 against its best answer (sink)
+  // to −0.50 against the poach.
+  poach: shell('quarters', { poach: true }),
 };
 
 /** The call's shell and techniques (an unknown call plays as zone). */
@@ -398,4 +430,5 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },
   runBlitz: { boxDepthYds: 4, boxOffsetYds: 3, biteMs: 700, biteDepthYds: 2, extraRushers: 0 },
   tampa: { depthYds: 14 },
+  poach: { depthYds: 12, minDepthYds: 5, maxDepthYds: 15, acrossRatio: 1, leadS: 0.4, cushionYds: 0.5, windowYds: 5, reactMs: 150 },
 };
