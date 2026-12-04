@@ -141,6 +141,16 @@ export function buildNotices(ids, { root = ROOT, policy = POLICY, title = 'this 
     .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
     .map((p) => { const c = checkPackage(p, policy); problems.push(...c.problems); return { ...p, licence: c.licence }; });
   const owned = policy.firstParty.filter((f) => first.has(f));
+  // Bundled assets that aren't npm packages (fonts): the same gate, against their licence file in the repo.
+  // An asset counts when its files are in this repo (a fixture root without them bundles none).
+  const assets = (policy.assets ?? []).filter((a) => existsSync(join(root, a.files))).map((a) => {
+    const file = join(root, a.licenceFile);
+    const text = existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').trim() : '';
+    const c = checkPackage({ name: a.name, version: 'font', declared: a.licence, licences: text ? [{ file: a.licenceFile, text }] : [], notices: [] }, policy);
+    problems.push(...c.problems);
+    if (!/^\s*(copyright|\(c\)|©)\s+\S/im.test(text)) problems.push(`${a.name}: its licence file (${a.licenceFile}) has no copyright line`);
+    return { ...a, text };
+  });
 
   const bar = '='.repeat(40);   // short enough not to wrap on a 360 px screen
   const out = [
@@ -150,6 +160,7 @@ export function buildNotices(ids, { root = ROOT, policy = POLICY, title = 'this 
     '',
     packages.length ? `This build contains code from ${packages.length} third-party package${packages.length === 1 ? '' : 's'}, each used under the licence below:` : 'This build contains no third-party packages.',
     ...packages.map((p) => `  - ${p.name} ${p.version}: ${p.licence}`),
+    ...(assets.length ? ['', `It also bundles ${assets.length === 1 ? 'this font' : 'these fonts'}:`, ...assets.map((a) => `  - ${a.name}: ${a.licence}`)] : []),
     '',
   ];
   for (const p of packages) {
@@ -157,11 +168,12 @@ export function buildNotices(ids, { root = ROOT, policy = POLICY, title = 'this 
     for (const l of p.licences) out.push(...(p.licences.length > 1 ? [`[${l.file}]`] : []), l.text, '');
     for (const n of p.notices) out.push(`[${n.file}]`, n.text, '');
   }
+  for (const a of assets) out.push(bar, `${a.name} (font)`, `Licence: ${a.licence}`, bar, '', a.text, '');
   if (owned.length) {
     out.push(bar, 'First-party code (not third-party)', bar, '');
     for (const f of owned) { const m = metadataOf(f, root); out.push(`${f.name}${m ? ` (${m})` : ''}`, `  ${f.note}`, ''); }
   }
-  return { text: `${out.join('\n').trimEnd()}\n`, packages: packages.map(({ name, version, licence }) => ({ name, version, licence })), firstParty: owned.map((f) => f.name), problems };
+  return { text: `${out.join('\n').trimEnd()}\n`, packages: packages.map(({ name, version, licence }) => ({ name, version, licence })), firstParty: owned.map((f) => f.name), assets: assets.map((a) => a.name), problems };
 }
 
 /**
