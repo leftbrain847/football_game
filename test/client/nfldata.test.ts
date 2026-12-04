@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateFranchise, type FranchiseState } from '../../src/franchise';
 import { worldKey } from '../../src/league/store/chunks';
 import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
-import { recordSeason } from '../../src/client/plays/seasons';
+import { playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { buildNflData, seasonsWithRows } from '../../src/client/nfldata';
 import type { PackedWarehouse } from '../../src/league/playlog';
@@ -19,7 +19,7 @@ describe('NFL Data in the game, from a simmed season in the plays store', () => 
     const st = await openPlaysStore({ backend: memoryChunks(), storage: null, manager: null });
     const f0 = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
     let f: FranchiseState = { ...f0, userTeamId: f0.league.teams[0]!.id };
-    const r = simSeasons(f, 1, () => {}, async (x) => { f = x; }, { config: TINY, workers: 0, log: (s) => recordSeason(st, worldKey(f0), s).then(() => undefined) });
+    const r = simSeasons(f, 1, () => {}, async (x) => { f = x; }, { config: TINY, workers: 0, sink: playsSink(st, worldKey(f0)) });
     await r.done;
 
     const seasons = await seasonsWithRows(st, f);
