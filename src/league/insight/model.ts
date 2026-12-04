@@ -6,9 +6,10 @@
  * number is counted from the record; words come only from those numbers. Pure.
  */
 import { DEFAULT_INFLUENCE_CONFIG, epaPerPlay, findId, medianCarrierLb, query, ruleDiff, shareIn, successRate, whatChanged, yardsPerPlay, familyLifecycles, type Cube, type Dictionary, type Fact, type FamilyLifecycle, type Pointer, type SeasonIndex, type SeasonRollup } from '../warehouse';
-import type { SeasonSummary } from '../history';
-import type { AlmanacSource } from '../almanac';
-import { callLabel, familyKind, familyLabel, teamWords } from './labels';
+import { simVocabulary, type SeasonLine, type Vocabulary } from './source';
+
+/** The default words: this game's own (a real dataset passes its vocabulary). */
+const SIM = simVocabulary(null);
 
 export const INSIGHT_CONFIG = {
   /** Series drawn by colour in a stream (the rest fold into Other): the palette's slots. */
@@ -70,8 +71,8 @@ export interface Stream {
 }
 
 /** Share of snaps per season for a cube's top keys (+ Other). */
-export function shareStream(rollups: readonly SeasonRollup[], cube: 'family' | 'call', slots: Map<string, number> = colourSlots(rollups, cube)): Stream {
-  const rs = sorted(rollups), label = cube === 'family' ? familyLabel : callLabel;
+export function shareStream(rollups: readonly SeasonRollup[], cube: 'family' | 'call', slots: Map<string, number> = colourSlots(rollups, cube), vocab: Vocabulary = SIM): Stream {
+  const rs = sorted(rollups), label = cube === 'family' ? vocab.family : vocab.call;
   const series = [...slots.entries()].sort((a, b) => a[1] - b[1]).map(([key, slot]) => ({ key, label: label(key), slot, values: rs.map((r) => r3(shareIn(r, cube, key))) }));
   const other = rs.map((_, i) => r3(Math.max(0, 1 - series.reduce((a, s) => a + s.values[i]!, 0))));
   return { seasons: rs.map((r) => r.season), series, other };
@@ -86,16 +87,16 @@ export interface LeagueLines {
   yards: (number | null)[];
   success: (number | null)[];
   carrierLb: (number | null)[];
-  /** Points per team per game (from the history: every season, logged or not). */
+  /** Points per team per game (from the season lines: every season, play-by-play or not). */
   points: (number | null)[];
   /** Different families run at all. */
   families: (number | null)[];
 }
 
 /** A line per season for the league's shape: from the rollups where there are any, points from the history. */
-export function leagueLines(rollups: readonly SeasonRollup[], history: readonly SeasonSummary[]): LeagueLines {
-  const rs = new Map(rollups.map((r) => [r.season, r])), years = [...new Set([...history.map((h) => h.year), ...rs.keys()])].sort((a, b) => a - b);
-  const pts = new Map(history.map((h) => [h.year, h.averages.points]));
+export function leagueLines(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[]): LeagueLines {
+  const rs = new Map(rollups.map((r) => [r.season, r])), years = [...new Set([...lines.map((h) => h.season), ...rs.keys()])].sort((a, b) => a - b);
+  const pts = new Map(lines.filter((h) => h.pointsPerGame !== null).map((h) => [h.season, h.pointsPerGame!]));
   const of = <T>(f: (r: SeasonRollup) => T): (T | null)[] => years.map((y) => { const r = rs.get(y); return r ? f(r) : null; });
   return {
     seasons: years,
@@ -114,11 +115,11 @@ export function leagueLines(rollups: readonly SeasonRollup[], history: readonly 
 export interface RuleChange { season: number; changes: { path: string; before: string; after: string }[] }
 
 /** Seasons whose rules differ from the season before (the first season counts if it isn't standard). */
-export function ruleChanges(history: readonly Pick<SeasonSummary, 'year' | 'rules'>[]): RuleChange[] {
-  const hs = [...history].sort((a, b) => a.year - b.year), out: RuleChange[] = [];
+export function ruleChanges(lines: readonly Pick<SeasonLine, 'season' | 'rules'>[]): RuleChange[] {
+  const hs = [...lines].sort((a, b) => a.season - b.season), out: RuleChange[] = [];
   hs.forEach((h, i) => {
     const d = ruleDiff(i ? hs[i - 1]!.rules : {}, h.rules);
-    if (d.length) out.push({ season: h.year, changes: d.map(([path, before, after]) => ({ path, before, after })) });
+    if (d.length) out.push({ season: h.season, changes: d.map(([path, before, after]) => ({ path, before, after })) });
   });
   return out;
 }
@@ -158,7 +159,7 @@ export interface Era {
 }
 
 /** The league's eras: maximal stretches one family led (≥ `minEra` seasons), the rest open stretches between them. */
-export function erasOf(rollups: readonly SeasonRollup[], history: readonly SeasonSummary[], cfg: InsightConfig = INSIGHT_CONFIG, slots: Map<string, number> = colourSlots(rollups, 'family')): Era[] {
+export function erasOf(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], cfg: InsightConfig = INSIGHT_CONFIG, slots: Map<string, number> = colourSlots(rollups, 'family'), vocab: Vocabulary = SIM): Era[] {
   const rs = sorted(rollups);
   if (!rs.length) return [];
   const leaders = rs.map((r) => leaderOf(r, 'family'));
@@ -176,19 +177,19 @@ export function erasOf(rollups: readonly SeasonRollup[], history: readonly Seaso
     else if (prev && prev.family === null) prev.to = run.to;
     else spans.push({ from: run.from, to: run.to, family: null });
   }
-  const changes = ruleChanges(history), hist = new Map(history.map((h) => [h.year, h]));
+  const changes = ruleChanges(lines), hist = new Map(lines.map((h) => [h.season, h]));
   return spans.map((sp) => {
     const sub = rs.slice(sp.from, sp.to + 1), from = sub[0]!.season, to = sub[sub.length - 1]!.season;
     const titles = new Map<string, number>();
     for (const r of sub) { const c = hist.get(r.season)?.champion; if (c) titles.set(c, (titles.get(c) ?? 0) + 1); }
     const lead = [...new Set(leaders.slice(sp.from, sp.to + 1).filter((x): x is string => !!x))];
-    const pts = sub.map((r) => hist.get(r.season)?.averages.points).filter((x): x is number => x !== undefined);
+    const pts = sub.map((r) => hist.get(r.season)?.pointsPerGame).filter((x): x is number => typeof x === 'number');
     const lbs = sub.map((r) => medianCarrierLb(r)).filter((x): x is number => x !== null);
     const all: [number, number] = [sub.reduce((x, r) => x + r.total[0], 0), sub.reduce((x, r) => x + r.total[1], 0)];
     const m = (v: number | null): number | null => (v === null ? null : r3(v));
     return {
       from, to, kind: sp.family ? 'reign' : 'open', family: sp.family,
-      label: sp.family ? familyLabel(sp.family) : 'Open years',
+      label: sp.family ? vocab.family(sp.family) : 'Open years',
       share: sp.family ? m(mean(sub.map((r) => shareIn(r, 'family', sp.family!)))) : null,
       leaders: lead, slot: sp.family ? slots.get(sp.family) ?? 0 : 0,
       rules: changes.filter((c) => c.season >= from && c.season <= to),
@@ -221,10 +222,10 @@ export interface Decade {
 }
 
 /** The league summed by decade (seasons `decade` at a time, from the first): computed from rollups, nothing stored. */
-export function decadesOf(rollups: readonly SeasonRollup[], history: readonly SeasonSummary[], cfg: InsightConfig = INSIGHT_CONFIG, top = 5): Decade[] {
-  const rs = sorted(rollups), years = [...new Set([...history.map((h) => h.year), ...rs.map((r) => r.season)])].sort((a, b) => a - b);
+export function decadesOf(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], cfg: InsightConfig = INSIGHT_CONFIG, top = 5, vocab: Vocabulary = SIM): Decade[] {
+  const rs = sorted(rollups), years = [...new Set([...lines.map((h) => h.season), ...rs.map((r) => r.season)])].sort((a, b) => a - b);
   if (!years.length) return [];
-  const first = years[0]!, hist = new Map(history.map((h) => [h.year, h])), changes = ruleChanges(history);
+  const first = years[0]!, hist = new Map(lines.map((h) => [h.season, h])), changes = ruleChanges(lines);
   const facts = whatChanged(rs, { from: -Infinity, to: Infinity });
   const out: Decade[] = [];
   for (let from = first; from <= years[years.length - 1]!; from += cfg.decade) {
@@ -239,13 +240,13 @@ export function decadesOf(rollups: readonly SeasonRollup[], history: readonly Se
       .map(([key, l]) => ({ key, label: label(key), share: snaps ? r3(l[0] / snaps) : 0, epa: l[0] ? r3(l[1] / 100 / l[0]) : 0 }));
     const titles = new Map<string, number>();
     const pts: number[] = [];
-    for (let y = from; y <= to; y++) { const h = hist.get(y); if (!h) continue; pts.push(h.averages.points); if (h.champion) titles.set(h.champion, (titles.get(h.champion) ?? 0) + 1); }
+    for (let y = from; y <= to; y++) { const h = hist.get(y); if (!h) continue; if (h.pointsPerGame !== null) pts.push(h.pointsPerGame); if (h.champion) titles.set(h.champion, (titles.get(h.champion) ?? 0) + 1); }
     const lbs = sub.map((r) => medianCarrierLb(r)).filter((x): x is number => x !== null);
     const run = sub.reduce((a, r) => a + (r.cubes.type['run']?.[0] ?? 0), 0), pass = sub.reduce((a, r) => a + (r.cubes.type['pass']?.[0] ?? 0), 0);
-    if (!pts.length && !sub.length) continue;
+    if (!pts.length && !sub.length && ![...hist.keys()].some((y) => y >= from && y <= to)) continue;
     out.push({
       from, to: Math.min(to, years[years.length - 1]!), seasons: sub.length, snaps,
-      families: topOf('family', familyLabel), calls: topOf('call', callLabel),
+      families: topOf('family', vocab.family), calls: topOf('call', vocab.call),
       runShare: run + pass ? r3(run / (run + pass)) : null, epa: snaps ? r3(epa / 100 / snaps) : null,
       points: pts.length ? r1(mean(pts)!) : null, carrierLb: lbs.length ? r1(mean(lbs)!) : null,
       champions: [...titles.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([team, t]) => ({ team, titles: t })),
@@ -266,11 +267,11 @@ export interface Ends {
 }
 
 /** The league at its start against the league now: a few numbers each end averages over `endsSeasons` seasons. */
-export function thenAndNow(rollups: readonly SeasonRollup[], history: readonly SeasonSummary[], cfg: InsightConfig = INSIGHT_CONFIG): Ends | null {
+export function thenAndNow(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], cfg: InsightConfig = INSIGHT_CONFIG, vocab: Vocabulary = SIM): Ends | null {
   const rs = sorted(rollups);
   if (rs.length < 2) return null;
   const k = Math.max(1, Math.min(cfg.endsSeasons, Math.floor(rs.length / 2)));
-  const a = rs.slice(0, k), b = rs.slice(-k), hist = new Map(history.map((h) => [h.year, h]));
+  const a = rs.slice(0, k), b = rs.slice(-k), hist = new Map(lines.map((h) => [h.season, h]));
   const avg = (sub: SeasonRollup[], f: (r: SeasonRollup) => number | null | undefined): number | null => { const v = sub.map(f).filter((x): x is number => typeof x === 'number'); return v.length ? mean(v) : null; };
   const lead = (sub: SeasonRollup[], cube: 'family' | 'call'): string | null => {
     const m = new Map<string, number>();
@@ -282,10 +283,10 @@ export function thenAndNow(rollups: readonly SeasonRollup[], history: readonly S
   return {
     then: { from: a[0]!.season, to: a[a.length - 1]!.season }, now: { from: b[0]!.season, to: b[b.length - 1]!.season },
     rows: [
-      { id: 'family', label: 'Most-run concept', then: null, now: null, unit: 'text', thenText: fa ? familyLabel(fa) : '–', nowText: fb ? familyLabel(fb) : '–' },
-      { id: 'call', label: 'Most-called defense', then: null, now: null, unit: 'text', thenText: ca ? callLabel(ca) : '–', nowText: cb ? callLabel(cb) : '–' },
+      { id: 'family', label: 'Most-run concept', then: null, now: null, unit: 'text', thenText: fa ? vocab.family(fa) : '–', nowText: fb ? vocab.family(fb) : '–' },
+      { id: 'call', label: 'Most-called defense', then: null, now: null, unit: 'text', thenText: ca ? vocab.call(ca) : '–', nowText: cb ? vocab.call(cb) : '–' },
       { id: 'runShare', label: 'Runs called', then: rd(avg(a, runShare), r3), now: rd(avg(b, runShare), r3), unit: 'share' },
-      { id: 'points', label: 'Points a game', then: rd(avg(a, (r) => hist.get(r.season)?.averages.points), r1), now: rd(avg(b, (r) => hist.get(r.season)?.averages.points), r1), unit: 'points' },
+      { id: 'points', label: 'Points a game', then: rd(avg(a, (r) => hist.get(r.season)?.pointsPerGame), r1), now: rd(avg(b, (r) => hist.get(r.season)?.pointsPerGame), r1), unit: 'points' },
       { id: 'epa', label: 'Points added a play', then: rd(avg(a, (r) => epaPerPlay(r.total)), r3), now: rd(avg(b, (r) => epaPerPlay(r.total)), r3), unit: 'epa' },
       { id: 'carrier', label: 'Ball carrier (median)', then: rd(avg(a, (r) => medianCarrierLb(r)), r1), now: rd(avg(b, (r) => medianCarrierLb(r)), r1), unit: 'lb' },
       { id: 'families', label: 'Concepts in use', then: rd(avg(a, (r) => Object.keys(r.cubes.family).length), Math.round), now: rd(avg(b, (r) => Object.keys(r.cubes.family).length), Math.round), unit: 'count' },
@@ -320,17 +321,17 @@ export interface FamilyPage {
   facts: Fact[];
 }
 
-export function familyPage(rollups: readonly SeasonRollup[], family: string): FamilyPage {
+export function familyPage(rollups: readonly SeasonRollup[], family: string, vocab: Vocabulary = SIM): FamilyPage {
   const rs = sorted(rollups), life = familyLifecycles(rs).find((l) => l.family === family) ?? null;
   let snaps = 0, epa = 0, lSnaps = 0, lEpa = 0;
   for (const r of rs) { const l = r.cubes.family[family]; if (!l) continue; snaps += l[0]; epa += l[1]; lSnaps += r.total[0]; lEpa += r.total[1]; }
   return {
-    family, label: familyLabel(family), kind: familyKind(family), life,
+    family, label: vocab.family(family), kind: vocab.familyKind(family), life,
     seasons: rs.map((r) => r.season), share: rs.map((r) => r3(shareIn(r, 'family', family))),
     epa: rs.map((r) => { const l = r.cubes.family[family]; return l && l[0] ? r3(epaPerPlay(l)) : null; }),
     snaps, epaAll: snaps ? r3(epa / 100 / snaps) : null, leagueEpa: lSnaps ? r3(lEpa / 100 / lSnaps) : null,
     led: rs.filter((r) => leaderOf(r, 'family') === family).map((r) => r.season),
-    facts: whatChanged(rs, { from: -Infinity, to: Infinity }).filter((f) => f.subject === family || f.subject === familyLabel(family)),
+    facts: whatChanged(rs, { from: -Infinity, to: Infinity }).filter((f) => f.subject === family),
   };
 }
 
@@ -347,7 +348,7 @@ export interface FamilyDetail {
 }
 
 /** The parts of a family's page that need its snaps: over the given seasons' indexes. */
-export function familyDetail(indexes: readonly SeasonIndex[], dict: Dictionary, family: string, cfg: InsightConfig = INSIGHT_CONFIG): FamilyDetail | null {
+export function familyDetail(indexes: readonly SeasonIndex[], dict: Dictionary, family: string, cfg: InsightConfig = INSIGHT_CONFIG, vocab: Vocabulary = SIM): FamilyDetail | null {
   const id = findId(dict, 'families', family);
   if (id < 0) return null;
   const f = [{ col: 'family' as const, in: [id] }];
@@ -358,7 +359,7 @@ export function familyDetail(indexes: readonly SeasonIndex[], dict: Dictionary, 
   const byTeam = query(indexes, { filters: f, groupBy: ['off'], measures: ['snaps', 'epaPerPlay'] }).rows
     .map((r) => ({ team: dict.teams[r.key[0]!]!, snaps: r.values[0]!, epa: r3(r.values[1]!) })).sort((a, b) => b.snaps - a.snaps || (a.team < b.team ? -1 : 1));
   const calls = query(indexes, { filters: f, groupBy: ['call'], measures: ['snaps', 'epaPerPlay'] }).rows
-    .map((r) => ({ call: dict.calls[r.key[0]!]!, label: callLabel(dict.calls[r.key[0]!]!), snaps: r.values[0]!, epa: r3(r.values[1]!) }))
+    .map((r) => ({ call: dict.calls[r.key[0]!]!, label: vocab.call(dict.calls[r.key[0]!]!), snaps: r.values[0]!, epa: r3(r.values[1]!) }))
     .filter((c) => c.snaps >= cfg.counterMinSnaps);
   const programs = query(indexes, { filters: f, groupBy: ['program'], measures: ['snaps', 'epaPerPlay'] }).rows
     .map((r) => ({ program: dict.programs[r.key[0]!]!, snaps: r.values[0]!, epa: r3(r.values[1]!) })).sort((a, b) => b.snaps - a.snaps || (a.program < b.program ? -1 : 1));
@@ -371,19 +372,19 @@ export function familyDetail(indexes: readonly SeasonIndex[], dict: Dictionary, 
 export interface TeamSeason { season: number; record: string | null; champion: boolean; pf: number | null; pa: number | null; offEpa: number | null; defEpa: number | null; offSnaps: number }
 export interface TeamPage { team: string; name: string; abbr: string; seasons: TeamSeason[]; titles: number[] }
 
-export function teamPage(rollups: readonly SeasonRollup[], src: AlmanacSource | null, team: string): TeamPage {
-  const rs = new Map(rollups.map((r) => [r.season, r])), hist = src?.history ?? [];
-  const years = [...new Set([...hist.map((h) => h.year), ...rs.keys()])].sort((a, b) => a - b);
-  const w = teamWords(src, team);
+export function teamPage(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], team: string, vocab: Vocabulary = SIM): TeamPage {
+  const rs = new Map(rollups.map((r) => [r.season, r])), hist = lines;
+  const years = [...new Set([...hist.map((h) => h.season), ...rs.keys()])].sort((a, b) => a - b);
+  const w = vocab.team(team);
   return {
     team, name: w.name, abbr: w.abbr,
-    titles: hist.filter((h) => h.champion === team).map((h) => h.year),
+    titles: hist.filter((h) => h.champion === team).map((h) => h.season),
     seasons: years.map((y) => {
-      const h = hist.find((x) => x.year === y), rec = h?.records[team], r = rs.get(y);
+      const h = hist.find((x) => x.season === y), rec = h?.records[team], r = rs.get(y);
       const o = r?.cubes.off[team], d = r?.cubes.def[team];
       return {
-        season: y, record: rec ? `${rec[0]}–${rec[1]}${rec[2] ? `–${rec[2]}` : ''}` : null, champion: h?.champion === team,
-        pf: rec ? rec[3] : null, pa: rec ? rec[4] : null,
+        season: y, record: rec ? `${rec.w}–${rec.l}${rec.t ? `–${rec.t}` : ''}` : null, champion: h?.champion === team,
+        pf: rec ? rec.pf : null, pa: rec ? rec.pa : null,
         offEpa: o && o[0] ? r3(epaPerPlay(o)) : null, defEpa: d && d[0] ? r3(epaPerPlay(d)) : null, offSnaps: o?.[0] ?? 0,
       };
     }),
@@ -393,7 +394,7 @@ export function teamPage(rollups: readonly SeasonRollup[], src: AlmanacSource | 
 export interface TeamDetail { identity: { season: number; family: string; label: string; share: number; runShare: number }[] }
 
 /** A team's identity each season: its most-run family and run share (from its snaps). */
-export function teamDetail(indexes: readonly SeasonIndex[], dict: Dictionary, team: string): TeamDetail | null {
+export function teamDetail(indexes: readonly SeasonIndex[], dict: Dictionary, team: string, vocab: Vocabulary = SIM): TeamDetail | null {
   const id = findId(dict, 'teams', team);
   if (id < 0) return null;
   const f = [{ col: 'off' as const, in: [id] }];
@@ -406,7 +407,7 @@ export function teamDetail(indexes: readonly SeasonIndex[], dict: Dictionary, te
       const top = [...rows].sort((a, b) => b.values[0]! - a.values[0]! || a.key[1]! - b.key[1]!)[0]!;
       const run = typ.find((r) => r.key[0] === s && r.key[1] === 1)?.values[0] ?? 0, pass = typ.find((r) => r.key[0] === s && r.key[1] === 2)?.values[0] ?? 0;
       const family = dict.families[top.key[1]!]!;
-      return { season: s, family, label: familyLabel(family), share: tot ? r3(top.values[0]! / tot) : 0, runShare: run + pass ? r3(run / (run + pass)) : 0 };
+      return { season: s, family, label: vocab.family(family), share: tot ? r3(top.values[0]! / tot) : 0, runShare: run + pass ? r3(run / (run + pass)) : 0 };
     }),
   };
 }
@@ -423,10 +424,10 @@ export interface RulePage {
 }
 
 /** Before and after a rule change: `ruleWindow` seasons each side (the change season counts as after). */
-export function rulePage(rollups: readonly SeasonRollup[], history: readonly SeasonSummary[], season: number, cfg: InsightConfig = INSIGHT_CONFIG): RulePage | null {
-  const change = ruleChanges(history).find((c) => c.season === season);
+export function rulePage(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], season: number, cfg: InsightConfig = INSIGHT_CONFIG, vocab: Vocabulary = SIM): RulePage | null {
+  const change = ruleChanges(lines).find((c) => c.season === season);
   if (!change) return null;
-  const rs = sorted(rollups), hist = new Map(history.map((h) => [h.year, h]));
+  const rs = sorted(rollups), hist = new Map(lines.map((h) => [h.season, h]));
   const b = rs.filter((r) => r.season < season && r.season >= season - cfg.ruleWindow), a = rs.filter((r) => r.season >= season && r.season < season + cfg.ruleWindow);
   const avg = (sub: SeasonRollup[], f: (r: SeasonRollup) => number | null | undefined): number | null => { const v = sub.map(f).filter((x): x is number => typeof x === 'number'); return v.length ? r3(mean(v)!) : null; };
   const pool = (sub: SeasonRollup[]): Map<string, number> => {
@@ -435,13 +436,13 @@ export function rulePage(rollups: readonly SeasonRollup[], history: readonly Sea
     return m;
   };
   const pb = pool(b), pa = pool(a), keys = [...new Set([...pb.keys(), ...pa.keys()])];
-  const movers = keys.map((k) => ({ key: k, label: familyLabel(k), before: r3(pb.get(k) ?? 0), after: r3(pa.get(k) ?? 0) }))
+  const movers = keys.map((k) => ({ key: k, label: vocab.family(k), before: r3(pb.get(k) ?? 0), after: r3(pa.get(k) ?? 0) }))
     .sort((x, y) => Math.abs(y.after - y.before) - Math.abs(x.after - x.before) || (x.key < y.key ? -1 : 1)).slice(0, 6);
   return {
     change,
     before: { from: b[0]?.season ?? season, to: b[b.length - 1]?.season ?? season - 1 }, after: { from: a[0]?.season ?? season, to: a[a.length - 1]?.season ?? season },
     rows: [
-      { id: 'points', label: 'Points a game', before: avg(b, (r) => hist.get(r.season)?.averages.points), after: avg(a, (r) => hist.get(r.season)?.averages.points), unit: 'points' },
+      { id: 'points', label: 'Points a game', before: avg(b, (r) => hist.get(r.season)?.pointsPerGame), after: avg(a, (r) => hist.get(r.season)?.pointsPerGame), unit: 'points' },
       { id: 'runShare', label: 'Runs called', before: avg(b, runShare), after: avg(a, runShare), unit: 'share' },
       { id: 'epa', label: 'Points added a play', before: avg(b, (r) => epaPerPlay(r.total)), after: avg(a, (r) => epaPerPlay(r.total)), unit: 'epa' },
       { id: 'yards', label: 'Yards a play', before: avg(b, (r) => yardsPerPlay(r.total)), after: avg(a, (r) => yardsPerPlay(r.total)), unit: 'yards' },
@@ -466,17 +467,17 @@ export interface SeasonInsight {
   firsts: { family: string; label: string; at: Pointer }[];
 }
 
-export function seasonInsight(rollups: readonly SeasonRollup[], season: number, slots: Map<string, number> = colourSlots(rollups, 'family'), top = 8): SeasonInsight | null {
+export function seasonInsight(rollups: readonly SeasonRollup[], season: number, slots: Map<string, number> = colourSlots(rollups, 'family'), top = 8, vocab: Vocabulary = SIM): SeasonInsight | null {
   const rs = sorted(rollups), r = rs.find((x) => x.season === season);
   if (!r) return null;
   const seen = new Set(rs.filter((x) => x.season < season).flatMap((x) => Object.keys(x.cubes.family)));
   const list = (cube: 'family' | 'call', label: (k: string) => string) => Object.entries(r.cubes[cube]).sort((a, b) => b[1][0] - a[1][0] || (a[0] < b[0] ? -1 : 1)).slice(0, top)
     .map(([key, l]) => ({ key, label: label(key), share: r3(r.total[0] ? l[0] / r.total[0] : 0), epa: r3(epaPerPlay(l)) }));
   return {
-    season, families: list('family', familyLabel).map((x) => ({ ...x, slot: slots.get(x.key) ?? 0 })), calls: list('call', callLabel),
+    season, families: list('family', vocab.family).map((x) => ({ ...x, slot: slots.get(x.key) ?? 0 })), calls: list('call', vocab.call),
     runShare: r3(runShare(r)), epa: r3(epaPerPlay(r.total)), carrierLb: medianCarrierLb(r),
     facts: whatChanged(rs, { from: season, to: season }), records: r.records,
-    firsts: Object.entries(r.familyFirst).filter(([f]) => !seen.has(f)).map(([family, at]) => ({ family, label: familyLabel(family), at })).sort((a, b) => a.at.row - b.at.row),
+    firsts: Object.entries(r.familyFirst).filter(([f]) => !seen.has(f)).map(([family, at]) => ({ family, label: vocab.family(family), at })).sort((a, b) => a.at.row - b.at.row),
   };
 }
 
