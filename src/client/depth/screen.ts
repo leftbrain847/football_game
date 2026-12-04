@@ -12,6 +12,7 @@ import type { Side } from '../../franchise';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
+import { keepScroll } from '../nav/keep';
 import { back, drawField, forward, push, refHistory, type SlotView } from './layout';
 import './depth.css';
 
@@ -298,7 +299,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
   function draw(): void {
     // Redraws keep both scroll positions, so a tweak never throws you back to the top.
     const bodyY = document.querySelector('.dc-body')?.scrollTop ?? 0, sheetY = fresh ? 0 : document.querySelector('.dc-sheet')?.scrollTop ?? 0;
-    const body = el('div', { className: 'dc-body' }, [strip(), field(), lineup()]), sh = selected ? sheet(selected) : null;
+    const body = keepScroll(el('div', { className: 'dc-body' }, [strip(), field(), lineup()]), 'dc-body'), sh = selected ? sheet(selected) : null;
     render(el('main', { className: 'dc' }, kids([topBar(), tabs(), body, sh])));
     body.scrollTop = bodyY;
     if (sh) sh.scrollTop = sheetY;

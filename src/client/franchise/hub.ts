@@ -21,6 +21,7 @@ import { appBar, emptyState, hero, list, page, row, stat, teamBandEl, tile, toas
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
+import { captureView, restoreView, returnTo } from '../nav/keep';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
@@ -78,7 +79,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let chartFrom: FranchiseState | null = null;
 
   const explorer = (openPlayerId?: string, back: () => void = home): void => { markRoute('explore'); openExplorer({
-    onClose: back, tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
+    onClose: returnTo(back), tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
     views: {
       load: () => savedViewsOf(state),
       save: (v) => { change(storeSavedView(state, v), true); return savedViewsOf(state); },
@@ -86,7 +87,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       put: (list) => { change(setSavedViews(state, list), true); return savedViewsOf(state); },
     },
   }); };
-  const player = (id: PlayerId, back: () => void, backLabel: string): void => {
+  const player = (id: PlayerId, backTo: () => void, backLabel: string): void => {
+    // Back lands where he was opened from, as it was left (scroll, sorts, tabs: src/client/nav/keep.ts).
+    const back = returnTo(backTo);
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
   };
@@ -107,12 +110,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
     moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined); },
-    tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; explorer(p.id); } }),
+    tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } }),
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
   const league = (): void => { markRoute('league'); openLeague({
-    state: () => state, backLabel: team.abbreviation, onBack: home,
+    state: () => state, backLabel: team.abbreviation, onBack: returnTo(home),
     onChange: async (next) => { change(next, false); await persist(); },
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
@@ -124,7 +127,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('explore');
     const l = leagueOf(state);
     const host = el('div', { className: 'fr-insight' }, [skeleton(4, 'Reading the league')]);
-    sub('Explore', pageHeader({ kicker: teamName(team), title: 'Explore the league', sub: 'Every play the league has run on this device: slice it, compare it, follow it back to the snap.' }), host);
+    sub('Explore', home, pageHeader({ kicker: teamName(team), title: 'Explore the league', sub: 'Every play the league has run on this device: slice it, compare it, follow it back to the snap.' }), host);
     if (!l || !l.history.length) {
       host.replaceChildren(emptyState('◎', 'No seasons yet', 'Sim a season in League and its plays land here to explore.'));
       return;
@@ -141,32 +144,34 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The play designer: designs and the books they go in are saved with the franchise.
   const designer = (back: () => void = home): void => { markRoute('design'); openDesigner({
     state: () => state, save: (next) => change(next, false), backLabel: back === home ? 'Back to the hub' : 'Back to the league',
-    onBack: () => { if (dirty) void persist().then(back); else back(); },
+    onBack: ((ret) => () => { if (dirty) void persist().then(ret); else ret(); })(returnTo(back)),
   }); };
 
   // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
   const sandbox = (back: () => void = home): void => { openSandbox({
-    state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: back, backLabel: 'Back to the hub',
+    state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
   }); };
 
-  /** A page under the hub: app bar with the team as kicker, back to the hub. */
-  function sub(title: string, ...children: (Node | null)[]): void {
-    render(page(appBar({ kicker: teamName(team), title, back: { label: 'Back to the hub', onClick: home } }), children, 'fr'));
+  /** A page under the hub: app bar with the team as kicker, back to the hub as it was left (`back`: made on leaving it). */
+  function sub(title: string, back: () => void, ...children: (Node | null)[]): void {
+    render(page(appBar({ kicker: teamName(team), title, back: { label: 'Back to the hub', onClick: back } }), children, 'fr'));
     window.scrollTo(0, 0);
   }
 
-  function roster(): void {
+  function roster(back: () => void = returnTo(home)): void {
     const r = state.rosters[team.id]!;
+    // Following from a row redraws in place: same scroll, same way back.
+    const redraw = (): void => { const at = captureView(); roster(back); restoreView(at); };
     const rows = r.active.map((id) => state.players[id]!)
       .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
       .map((p) => el('tr', {}, [
         el('td', { className: 'fr-who' }, [face(p.id), el('span', { className: 'fr-who-name', text: fullName(p) })]),
         el('td', { className: 'fr-pos', text: p.position }), el('td', { className: 'n', text: String(p.jersey) }),
         el('td', { className: 'n', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'n fr-ovr', text: String(overall(p)) }),
-        el('td', { className: 'fr-star-cell' }, [star(p.id, roster)]),
+        el('td', { className: 'fr-star-cell' }, [star(p.id, redraw)]),
       ]));
     const head = (h: string, n = false): HTMLElement => el('th', { className: n ? 'n' : '', text: h });
-    sub('Roster',
+    sub('Roster', back,
       hero('Roster', `${r.active.length} players, by position, best first. Tap ☆ to follow a player.`),
       el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table fr-roster' }, [
         el('thead', {}, [el('tr', {}, [head('Player'), head('Pos'), head('#', true), head('Age', true), head('Ovr', true), el('th', { className: 'fr-star-cell' })])]),
@@ -177,7 +182,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   function play(): void {
     const others = state.league.teams.filter((t) => t.id !== team.id);
-    sub('Play a game',
+    sub('Play a game', returnTo(home),
       hero('Pick the opponent', 'Both teams play their saved depth charts. The result goes into your franchise.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
         lineups: matchLineups(state, team.id, t.id),
@@ -234,12 +239,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       ]),
       section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [
         tile('Depth chart', 'Who starts where, in every package', () => depth()),
-        tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
+        tile('Roster', `${state.rosters[team.id]!.active.length} players`, () => roster()),
       ])]),
-      section({ title: 'The league', sub: seasons ? `${seasonsWord(seasons)} of history to read back` : 'Sim seasons and watch what the league becomes' }, [el('div', { className: 'ui-grid fr-hub' }, [
+      section({ title: 'The league', sub: seasons ? `${seasons} season${seasons === 1 ? '' : 's'} of history to read back` : 'Sim seasons and watch what the league becomes' }, [el('div', { className: 'ui-grid fr-hub' }, [
         tile('League', seasonsWord(seasons), league),
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
-        tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: home })),
+        tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: returnTo(home) })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
         tile('Sandbox', 'Bend bodies, rules, physics and coaches, from next season', () => sandbox()),
       ])]),
