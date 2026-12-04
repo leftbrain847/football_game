@@ -3,7 +3,7 @@ import { generateFranchise } from '../../src/franchise';
 import {
   budgetFor, chunkId, exportName, newWorld, packWarehouse, parseChunkId, pendingJobs, planEviction, playsCsv, readSeasonExport,
   regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
-  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
+  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
 } from '../../src/league';
 import { SMALL } from './fixtures';
 
@@ -40,16 +40,35 @@ describe('the plays store: chunks and budget', () => {
     expect(planEviction(chunks, 8 * MB, 2 * MB, [chunkId(meta('rows', 2025, 0))]).evict.map((c) => c.season)).toEqual([2026, 2027]);
   });
 
+  it('snapshots thin with age (every season for the newest 50, every 5th to 250, every 25th past that), and go only after the rows', () => {
+    const first = 2027, latest = first + 599;
+    const kept = Array.from({ length: 600 }, (_, i) => first + i).filter((s) => snapshotKept(s, first, latest));
+    expect(kept.filter((s) => latest - s < 50).length).toBe(50);
+    expect(kept.filter((s) => latest - s >= 50 && latest - s < 250).every((s) => (s - first) % 5 === 0)).toBe(true);
+    expect(kept.filter((s) => latest - s >= 250).every((s) => (s - first) % 25 === 0)).toBe(true);
+    expect(kept).toContain(first);
+    expect(kept.length).toBe(50 + 40 + 14);
+    const chunks = [...Array.from({ length: 300 }, (_, i) => meta('snapshot', first + i, 0.5)), meta('rows', latest, 2)];
+    const thin = thinnedSnapshots(chunks);
+    expect(thin.length).toBe(300 - chunks.filter((c) => c.kind === 'snapshot' && snapshotKept(c.season, first, first + 299)).length);
+    // Rows go first, then thinned snapshots oldest first; a kept snapshot never goes.
+    const p = planEviction(chunks, chunks.reduce((n, c) => n + c.bytes, 0) - 3 * MB);
+    expect(p.evict[0]!.kind).toBe('rows');
+    expect(p.evict.slice(1).every((c) => c.kind === 'snapshot' && !snapshotKept(c.season, first, first + 299))).toBe(true);
+    expect(p.evict[1]!.season).toBe(thin[0]!.season);
+  });
+
   it('under budget, nothing goes', () => {
     expect(planEviction([meta('rows', 1, 1)], 10 * MB, 1 * MB).evict).toEqual([]);
   });
 
-  it('600 seasons of snapshots fit the default budget with room for full rows (measured sizes, kept honest here)', () => {
-    // Measured on a default 32-team adaptive season (285 games, 36,721 plays): rows 1.51 MB gzipped (41 B a play),
-    // snapshots 268 KB (first season) and 315 KB (second) gzipped. Margin for snapshots that keep growing.
-    const snapshot = 400 * 1024, rows = 1.6 * MB;
-    const left = STORE_CONFIG.defaultBudget - 600 * snapshot;
-    expect(left).toBeGreaterThan(0);
+  it('600 seasons of snapshots: every season leaves almost no room for rows in the default budget, every 5th leaves plenty (measured sizes, kept honest here)', () => {
+    // Measured on a default 32-team adaptive season (285 games, 36,721 plays): rows 1.51 MB gzipped (41 B a play).
+    // Slim (v2) snapshots, 15 seasons of a 32-team adaptive league: 268 KB, 339 KB, 610 KB, then a plateau of
+    // 700–745 KB gzipped (the adaptive playbooks are most of it). 800 KB leaves a margin for slow growth.
+    const snapshot = 800 * 1024, rows = 1.6 * MB;
+    expect(Math.floor((STORE_CONFIG.defaultBudget - 600 * snapshot) / rows)).toBeLessThan(25);
+    const left = STORE_CONFIG.defaultBudget - (600 / 5) * snapshot;
     expect(Math.floor(left / rows)).toBeGreaterThan(100);
   });
 
@@ -89,12 +108,13 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(rows));
   }, 120_000);
 
-  it('a later season (the world has history) regenerates from its slim snapshot too', () => {
+  it('a later season (the world has history) regenerates from its snapshot too (history cut to the full-film seasons, no hall)', () => {
     const w1 = logged.world!;
     let j = startYear(w1, TINY, { log: true });
     while (pendingJobs(j).length) j = stepYear(j);
     const snap = JSON.parse(JSON.stringify(snapshotOf(w1, TINY)));
-    expect(snap.world.history).toEqual([]);
+    expect(snap.world.history.length).toBe(Math.min(w1.history.length, TINY.history.tapeSeasons));
+    expect(snap.world.hall).toEqual([]);
     expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(packWarehouse(yearLog(j)!)));
   }, 120_000);
 

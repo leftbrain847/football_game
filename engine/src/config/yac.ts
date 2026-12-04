@@ -95,6 +95,13 @@ export interface YacConfig {
     catchBonus: number;
     /** How far a teammate may be ahead of the carrier and still take a lateral (it's thrown level with the carrier), in yards. */
     forwardToleranceYds: number;
+    /**
+     * Chance per tick that a carrier the engine runs tosses a lateral (house rules about laterals need some to fire in
+     * a simmed game). 0, the standard: never, and no roll is made.
+     */
+    aiChancePerTick: number;
+    /** The farthest teammate (level or behind) that carrier will toss to, in yards. */
+    aiMaxYds: number;
   };
   /** A tackle may knock the ball loose (lost fumbles end drives). */
   fumbles: {
@@ -147,7 +154,7 @@ export const DEFAULT_YAC: YacConfig = {
     stunSlow: 0.4,
   },
   fumbles: { enabled: true, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
-  lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5 },
+  lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5, aiChancePerTick: 0, aiMaxYds: 12 },
   maxMs: 15000,
   stallMs: 0,
   sidelineEndsPlay: true,

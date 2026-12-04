@@ -5,7 +5,7 @@
  * row's seed and situation give the setup; a live play's input rows give its inputs (a simmed play's are its call at
  * tick 0 and the snap at tick 1). Same engine version (`DimGame.engineVersion`), same final state, bit for bit.
  */
-import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, extraPoint, fieldGoal, kickoff, punt, resolveConfig, runPlay, type Body, type Kicker, type KickResult, type SeriesState, type Team, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type SimEvent } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, extraPoint, fieldGoal, kickoff, punt, resolveConfig, runPlay, type Body, type Kicker, type KickResult, type SeriesState, type Team, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import { compileProgram } from './adapt/program';
 import { DEFAULT_FAMILIARITY, familiarityLayerOf } from './adapt/staff';
 import { callOfKey, COL, inputOf, isKickRow, PLAY_KINDS, PLAY_LOG, SLOTS, type Warehouse } from './playlog';
@@ -16,8 +16,13 @@ export interface ReplayedPlay {
   events: SimEvent[];
 }
 
-/** Play row `i` of `wh` again. Throws if the game was recorded under another engine version (it would not match). */
-export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean } = {}): ReplayedPlay {
+/**
+ * Play row `i` of `wh` again. Throws if the game was recorded under another engine version (it would not match).
+ * `each` (with the resolved config) and `observe` see every state of the replay (before each step, then the final one):
+ * the snap film and tracking measures (src/league/nfldata/tracking.ts) read positions from them. They only watch: the
+ * replay is the same with or without them.
+ */
+export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean; each?: (s: PlayState, config: ResolvedConfig) => void; observe?: (s: PlayState) => void } = {}): ReplayedPlay {
   const r = wh.plays[i];
   if (!r) throw new Error(`no play ${i}`);
   if (isKickRow(r)) throw new Error(`play ${i} is a kick (${PLAY_KINDS[r[COL.kind]!]}): recomputeKick plays it again`);
@@ -51,7 +56,9 @@ export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boo
     ? wh.inputs.filter((x) => x[0] === i).map((x) => inputOf(wh, x))
     : [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }];
   const events: SimEvent[] = [];
-  const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
+  const watch = (s: PlayState): void => { o.each?.(s, config); o.observe?.(s); };
+  const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); watch(s); return []; }, log: false });
+  watch(res.state);
   return { state: res.state, events: [...events, ...res.state.events] };
 }
 

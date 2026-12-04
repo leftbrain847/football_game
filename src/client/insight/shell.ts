@@ -1,0 +1,213 @@
+/**
+ * The insight section's frame: where you are (a stack of routes, shown as breadcrumbs), how a page is drawn into the
+ * host's root, and the small building blocks every insight page shares (sections, KPI tiles, fact rows, links).
+ * DOM only; every number comes from src/league/insight (pure, tested). Text goes in as text.
+ */
+import type { Fact } from '../../league/warehouse';
+import { colourSlots, factTarget, factWords, type InsightSource } from '../../league/insight';
+import { el } from '../ui';
+import './insight.css';
+
+/** Every page of the section. */
+export type Route =
+  | { k: 'story' }
+  | { k: 'trends'; view?: TrendView }
+  | { k: 'explore' }
+  | { k: 'era'; cube: 'family' | 'call'; from: number; to: number }
+  | { k: 'decade'; from: number }
+  | { k: 'season'; season: number }
+  | { k: 'family'; key: string }
+  | { k: 'call'; key: string }
+  | { k: 'team'; team: string; season?: number }
+  | { k: 'people'; season?: number; group?: string }
+  | { k: 'player'; id: string }
+  | { k: 'play'; id: string }
+  | { k: 'rule'; season: number }
+  | { k: 'snap'; season: number; row: number }
+  | { k: 'compare'; a: [number, number]; b: [number, number] };
+
+export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'scoring';
+
+/** What the host gives the section. */
+export interface InsightCtx {
+  source: InsightSource;
+  /** Leave the section (the hub, the old League tabs). Absent: no way out shown. */
+  onBack?: () => void;
+  backLabel?: string;
+  /** A player's face (the host's portrait service), or null when it has none for him. Absent: no faces. */
+  face?: (playerId: string, size: 'row' | 'thumb' | 'card') => HTMLElement | null;
+  /** A player's page in the host (the franchise's player card) when he's still there: what opens it, or null. */
+  openPlayer?: (playerId: string) => (() => void) | null;
+}
+
+/** The section's state while it's on screen. */
+export interface Nav {
+  ctx: InsightCtx;
+  src: InsightSource;
+  /** Colour slots for families and calls across all seasons (colour follows the key everywhere). */
+  famSlots: Map<string, number>;
+  callSlots: Map<string, number>;
+  go(r: Route): void;
+  /** Back one page (or to the section's start). */
+  back(): void;
+  /** Replace the top page (tabs inside the section's top level). */
+  swap(r: Route): void;
+}
+
+export type Draw = (nav: Nav, r: Route) => HTMLElement;
+
+/** Mount the section into `root`, starting at `start`. Returns the nav (tests, the host's back button). */
+export function mountSection(root: HTMLElement, ctx: InsightCtx, start: Route, draw: Draw): Nav {
+  const stack: Route[] = [start];
+  const rs = ctx.source.rollups();
+  const nav: Nav = {
+    ctx, src: ctx.source,
+    famSlots: colourSlots(rs, 'family'), callSlots: colourSlots(rs, 'call'),
+    go: (r) => { stack.push(r); show(true); },
+    back: () => { if (stack.length > 1) { stack.pop(); show(true); } else ctx.onBack?.(); },
+    swap: (r) => { stack[stack.length - 1] = r; show(false); },
+  };
+  const show = (scroll: boolean): void => {
+    const r = stack[stack.length - 1]!;
+    const crumbs = stack.length > 1 || ctx.onBack ? breadcrumbs(stack, ctx, (i) => { stack.length = i + 1; show(true); }) : null;
+    const pageEl = draw(nav, r);
+    root.replaceChildren(el('div', { className: 'ins' }, [...(crumbs ? [crumbs] : []), pageEl]));
+    if (scroll && typeof window !== 'undefined' && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+  };
+  show(false);
+  return nav;
+}
+
+/** A route's short name for breadcrumbs. */
+export function routeName(r: Route, src: InsightSource): string {
+  switch (r.k) {
+    case 'story': return 'Story';
+    case 'trends': return 'Trends';
+    case 'explore': return 'Explore';
+    case 'era': return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`;
+    case 'decade': return `${r.from}s`;
+    case 'season': return String(r.season);
+    case 'family': return src.vocabulary.family(r.key);
+    case 'call': return src.vocabulary.call(r.key);
+    case 'team': return src.vocabulary.team(r.team).abbr;
+    case 'people': return 'People';
+    case 'player': return 'Player';
+    case 'play': return 'Play';
+    case 'rule': return `Rules ${r.season}`;
+    case 'snap': return 'Snap';
+    case 'compare': return 'Compare';
+  }
+}
+
+function breadcrumbs(stack: readonly Route[], ctx: InsightCtx, to: (i: number) => void): HTMLElement {
+  const nav = el('nav', { className: 'ins-crumbs' });
+  nav.setAttribute('aria-label', 'Where you are');
+  if (ctx.onBack) {
+    const b = el('button', { className: 'ins-crumb ins-out', text: `‹ ${ctx.backLabel ?? 'Back'}`, onClick: () => ctx.onBack!() });
+    nav.appendChild(b);
+  }
+  stack.forEach((r, i) => {
+    if (i || ctx.onBack) nav.appendChild(sep());
+    const last = i === stack.length - 1;
+    const b = el('button', { className: `ins-crumb${last ? ' on' : ''}`, text: routeName(r, ctx.source), onClick: () => { if (!last) to(i); } });
+    if (last) b.setAttribute('aria-current', 'page');
+    nav.appendChild(b);
+  });
+  return nav;
+}
+const sep = (): HTMLElement => { const s = el('span', { className: 'ins-sep', text: '/' }); s.setAttribute('aria-hidden', 'true'); return s; };
+
+// --- building blocks -------------------------------------------------------------------------------------------
+
+/** A page's head: a kicker, the title, an optional line. */
+export function head(kicker: string, title: string, sub?: string): HTMLElement {
+  return el('header', { className: 'ins-head' }, [
+    el('span', { className: 'ins-kicker', text: kicker }),
+    el('h1', { className: 'ins-title', text: title }),
+    ...(sub ? [el('p', { className: 'ins-lede', text: sub })] : []),
+  ]);
+}
+
+/** A titled section; `note` sits under the title (what it shows, how it's counted). */
+export function section(title: string, kids: (Node | null)[], o: { note?: string; className?: string; action?: Node } = {}): HTMLElement {
+  return el('section', { className: `ins-sec ${o.className ?? ''}` }, [
+    el('div', { className: 'ins-sec-head' }, [el('h2', { text: title }), ...(o.action ? [o.action] : [])]),
+    ...(o.note ? [el('p', { className: 'ins-note', text: o.note })] : []),
+    ...kids.filter((k): k is Node => !!k),
+  ]);
+}
+
+/** A number tile: label, value, and an optional change and small chart. */
+export function kpi(label: string, value: string, o: { change?: string | null; sub?: string; chart?: Node; onClick?: () => void; tone?: 'up' | 'down' | 'plain' } = {}): HTMLElement {
+  const kids: Node[] = [
+    el('span', { className: 'ins-kpi-label', text: label }),
+    el('b', { className: 'ins-kpi-value', text: value }),
+    ...(o.change ? [el('span', { className: `ins-kpi-change ${o.tone ?? 'plain'}`, text: o.change })] : []),
+    ...(o.sub ? [el('span', { className: 'ins-kpi-sub', text: o.sub })] : []),
+    ...(o.chart ? [o.chart] : []),
+  ];
+  return o.onClick ? el('button', { className: 'ins-kpi link', onClick: o.onClick }, kids) : el('div', { className: 'ins-kpi' }, kids);
+}
+
+export const grid = (kids: Node[], cls = ''): HTMLElement => el('div', { className: `ins-grid ${cls}` }, kids);
+
+/** A link-styled button. */
+export const link = (text: string, onClick: () => void, cls = ''): HTMLButtonElement => el('button', { className: `ins-link ${cls}`, text, onClick });
+
+/** A colour swatch for a slot (or Other). */
+export function swatch(slot: number | 'o'): HTMLElement {
+  const s = el('span', { className: `ins-swatch ${slot === 'o' || !slot ? 'so' : `s${slot}`}` });
+  s.setAttribute('aria-hidden', 'true');
+  return s;
+}
+
+/** A fact with its season, in this league's words, leading to its evidence (and its snap, when there is one). */
+export function factRow(nav: Nav, f: Fact): HTMLElement {
+  const t = factTarget(f);
+  const open = (): void => nav.go(t.kind === 'family' ? { k: 'family', key: t.key } : t.kind === 'rule' ? { k: 'rule', season: t.season } : { k: 'season', season: t.season });
+  const kind = f.kind === 'tookOver' ? 'Took over' : f.kind === 'faded' ? 'Faded' : f.kind === 'firstAppeared' ? 'New' : f.kind === 'ruleChanged' ? 'Rule' : 'Shift';
+  const ptr = f.pointer && nav.src.rows ? f.pointer : null;
+  return el('article', { className: `ins-fact ${f.kind}` }, [
+    el('button', { className: 'ins-fact-season', text: String(f.season), onClick: () => nav.go({ k: 'season', season: f.season }) }),
+    el('div', { className: 'ins-fact-body' }, [
+      el('span', { className: 'ins-fact-kind', text: kind }),
+      el('p', { text: factWords(f, nav.src.vocabulary) }),
+      el('div', { className: 'ins-fact-links' }, [
+        link('Evidence ›', open),
+        ...(ptr ? [link('The snap ›', () => nav.go({ k: 'snap', season: ptr.season, row: ptr.row }))] : []),
+      ]),
+    ]),
+  ]);
+}
+
+/** A table: header and rows of text; a row with `go` is a button for its drill-down. */
+export function table(cols: { label: string; num?: boolean }[], rows: { cells: (string | Node)[]; go?: () => void }[], caption?: string): HTMLElement {
+  const t = el('table', { className: 'ins-table' });
+  if (caption) t.appendChild(el('caption', { text: caption }));
+  t.appendChild(el('thead', {}, [el('tr', {}, cols.map((c) => el('th', { className: c.num ? 'num' : '', text: c.label })))]));
+  t.appendChild(el('tbody', {}, rows.map((r) => {
+    const tr = el('tr', { className: r.go ? 'go' : '' }, r.cells.map((c, i) => el('td', { className: cols[i]?.num ? 'num' : '' }, [typeof c === 'string' ? document.createTextNode(c) : c])));
+    if (r.go) {
+      tr.tabIndex = 0;
+      tr.addEventListener('click', r.go);
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') r.go!(); });
+    }
+    return tr;
+  })));
+  return el('div', { className: 'ins-table-wrap' }, [t]);
+}
+
+/** A legend: swatch + name per series; tapping one opens it. */
+export function legend(items: { label: string; slot: number | 'o'; go?: () => void }[]): HTMLElement {
+  return el('div', { className: 'ins-legend' }, items.map((it) => {
+    const kids = [swatch(it.slot), el('span', { text: it.label })];
+    return it.go ? el('button', { className: 'ins-legend-item', onClick: it.go }, kids) : el('span', { className: 'ins-legend-item' }, kids);
+  }));
+}
+
+/** Something the page waits on (an index, a film): a quiet placeholder, replaced when ready. */
+export function later(make: () => Promise<Node | null>, waiting = 'Reading the plays…', none = 'Not available for this league.'): HTMLElement {
+  const box = el('div', { className: 'ins-later' }, [el('p', { className: 'ins-note', text: waiting })]);
+  void make().then((n) => box.replaceChildren(n ?? el('p', { className: 'ins-note', text: none })), (e: unknown) => box.replaceChildren(el('p', { className: 'ins-note', text: `Couldn't read it: ${e instanceof Error ? e.message : String(e)}` })));
+  return box;
+}

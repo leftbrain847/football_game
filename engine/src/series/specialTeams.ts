@@ -2,6 +2,9 @@ import type { ResolvedConfig } from '../config/game';
 import type { Ratings } from '../config/ratings';
 import * as det from '../math/det';
 import { drawer } from '../math/rng';
+import { FLIGHT_STANDARD } from '../config/flight';
+import { DEFAULT_WIND_KICK } from '../config/qb';
+import { flightTimeFactor, windShare } from '../sim/flight';
 import type { ConversionOption } from '../config/sport';
 import type { PlaySetup } from '../sim/createPlay';
 import { ratingDelta } from '../sim/ratings';
@@ -51,6 +54,24 @@ const other = (t: Team): Team => (t === 0 ? 1 : 0);
 
 const NO_CLOCK: CallContext = { secondsLeft: null };
 
+/**
+ * A kick of `distanceYds` in the sandbox's air: how long it plays (gravity and drag as for a pass, `sim/flight.ts`,
+ * minus the wind's carry along it) and how much wider its spread is (crosswind). Exactly the kick itself with no wind
+ * and no flight physics.
+ */
+export function kickAir(distanceYds: number, config: ResolvedConfig): { distanceYds: number; spread: number } {
+  const f = config.qb.flight, w = config.qb.wind;
+  let d = distanceYds;
+  const g = f?.gravityYdsPerS2 ?? FLIGHT_STANDARD.gravity;
+  if (g !== FLIGHT_STANDARD.gravity) d *= Math.max(FLIGHT_STANDARD.minGravity, g) / FLIGHT_STANDARD.gravity;
+  // Drag alone (the time factor at the standard gravity).
+  if (f) d *= flightTimeFactor(distanceYds, { ...f, gravityYdsPerS2: FLIGHT_STANDARD.gravity });
+  if (!w || !(w.speedYdsPerS > 0)) return { distanceYds: d, spread: 1 };
+  const K = w.kick ?? DEFAULT_WIND_KICK, a = (w.towardDeg * Math.PI) / 180, share = windShare(f);
+  const along = w.speedYdsPerS * det.cos(a) * share, across = Math.abs(w.speedYdsPerS * det.sin(a)) * share;
+  return { distanceYds: d - K.carryPerYdS * along, spread: 1 + K.missPerYdS * across };
+}
+
 /** Kick distance of a field goal tried from `yardsToGoal`: the end zone and the snap back included, in yards. */
 export const fieldGoalDistance = (yardsToGoal: number, config: ResolvedConfig): number =>
   yardsToGoal + config.sport.field.endZoneYds + config.specialTeams.fieldGoal.snapYds;
@@ -60,7 +81,17 @@ export function kickChance(distanceYds: number, config: ResolvedConfig, kicker: 
   const f = config.specialTeams.fieldGoal;
   const mid = f.midYds + f.perPowerYds * ratingDelta(kicker, 'kickPower', config.ratings);
   const scale = Math.max(0.5, f.scaleYds * (1 - f.perAccuracy * ratingDelta(kicker, 'kickAccuracy', config.ratings)));
-  return 1 / (1 + det.exp((distanceYds - mid) / scale));
+  // Physics (`qb.flight`, `qb.wind`): the kick plays as long as it is in this air and gravity, less what the wind carries it; a crosswind widens the spread.
+  const air = kickAir(distanceYds, config);
+  return 1 / (1 + det.exp((air.distanceYds - mid) / (scale * air.spread)));
+}
+
+/** A punt's gross in the sandbox's air: a kick that plays as `still` yards in the standard air goes this far here. */
+function puntInAir(still: number, config: ResolvedConfig): number {
+  // kickAir maps real yards to standard-air yards; invert it by bisection (it only grows with distance).
+  let lo = 0, hi = Math.max(1, still) * 64;
+  for (let i = 0; i < 48; i++) { const mid = (lo + hi) / 2; if (kickAir(mid, config).distanceYds < still) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
 }
 
 /** The offense's points minus the defense's. */
@@ -72,7 +103,8 @@ const margin = (series: SeriesState, team: Team): number => series.score[team] -
  * field goal when it's likely enough (and enough to matter late), else a
  * punt, unless it's too close to punt (then go for it).
  */
-export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx: CallContext = NO_CLOCK, kicker: Kicker = {}): FourthDownCall {
+/** `risk`: a staff's appetite for going for it (the sandbox's coaches): the go chart's distances times this (1, the standard). */
+export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx: CallContext = NO_CLOCK, kicker: Kicker = {}, risk = 1): FourthDownCall {
   const d = series.drive;
   const F = config.specialTeams.fourthDown;
   if (d.down < config.sport.series.downsPerSeries) return 'go';
@@ -84,7 +116,7 @@ export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx:
     return fgEnough ? 'fieldGoal' : 'go';
   }
   const zone = F.goChart.find((z) => d.yardsToGoal <= z.upToYardsToGoal);
-  if (zone && d.distance <= zone.maxDistance) return 'go';
+  if (zone && d.distance <= zone.maxDistance * risk) return 'go';
   const fgOk = kickChance(fieldGoalDistance(d.yardsToGoal, config), config, kicker) >= F.fieldGoalMinChance;
   if (fgOk && !(late && -lead > F.fieldGoalOnlyWithin)) return 'fieldGoal';
   return d.yardsToGoal >= F.puntMinYardsToGoal ? 'punt' : 'go';
@@ -119,7 +151,9 @@ export function punt(series: SeriesState, config: ResolvedConfig, seed: number, 
     const kick = { ...base, good: false, blocked: true };
     return { series: changeOfPossession(series, len - d.yardsToGoal, config, kick), kick };
   }
-  const gross = Math.max(0, P.grossYds + P.perPowerYds * ratingDelta(punter, 'kickPower', config.ratings) + P.spreadYds * (2 * rand() - 1));
+  const still = Math.max(0, P.grossYds + P.perPowerYds * ratingDelta(punter, 'kickPower', config.ratings) + P.spreadYds * (2 * rand() - 1));
+  // Physics: as far as this kick goes in this air and gravity, plus the wind's carry (`kickAir` turned around).
+  const gross = config.qb.flight || config.qb.wind ? Math.max(0, puntInAir(still, config)) : still;
   const landing = d.yardsToGoal - gross;
   if (landing <= 0) {
     const kick = { ...base, distanceYds: d.yardsToGoal, touchback: true };

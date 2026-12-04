@@ -8,6 +8,8 @@ import { holder, isReceiver, type PlayState, type Stone } from './state';
 import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
 import * as det from '../math/det';
+import { battedBy } from './height';
+import { flightTimeFactor, rangeYds, spiralScatter, windShare } from './flight';
 
 export interface Aim {
   target: Vec;
@@ -25,7 +27,8 @@ export const touchOf = (qb: Stone, config: ResolvedConfig): number => ratingFact
 
 /** Ticks from now until the ball would reach `p` (release delay included). */
 function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle): number {
-  const flightS = distance(qb.pos, p) / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor);
+  const d = distance(qb.pos, p);
+  const flightS = (d / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor)) * flightTimeFactor(d, config.qb.flight);
   return ticksOf(config.qb.releaseMs, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
 }
 
@@ -90,12 +93,27 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
     (pressure ? config.qb.pressure.errorFactor : 1) *
-    movingErrorFactor(qb, aim, config);
+    movingErrorFactor(qb, aim, config) *
+    spiralScatter(config.qb.flight);
   const angle = nextFloat(rng);
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);
   const theta = angle.value * 2 * Math.PI;
-  return { to: { x: aim.x + r * det.cos(theta), y: aim.y + r * det.sin(theta) }, rng: reach.state };
+  const to = { x: aim.x + r * det.cos(theta), y: aim.y + r * det.sin(theta) };
+  const wind = config.qb.wind;
+  return wind && wind.speedYdsPerS > 0 ? windBlown(qb, to, reach.state, config, wind) : { to, rng: reach.state };
+}
+
+/** Where the wind carries a ball meant for `to` (a gust roll only when gusts are on). Kept on the field's scale. */
+function windBlown(qb: Stone, to: Vec, rng: number, config: ResolvedConfig, wind: NonNullable<ResolvedConfig['qb']['wind']>): { to: Vec; rng: number } {
+  const d = distance(qb.pos, to);
+  const flightS = (d / Math.max(1e-3, config.qb.ballSpeed)) * flightTimeFactor(d, config.qb.flight);
+  let gust = 1, next = rng;
+  if (wind.gustShare > 0) { const g = nextFloat(rng); gust = 1 + wind.gustShare * (2 * g.value - 1); next = g.state; }
+  const push = Math.min(config.sport.field.lengthYds, wind.speedYdsPerS * wind.pushShare * flightS * gust * windShare(config.qb.flight));
+  const a = (wind.towardDeg * Math.PI) / 180;
+  // 0° is downfield (+y), 90° is to the offense's right (+x).
+  return { to: { x: to.x + push * det.sin(a), y: to.y + push * det.cos(a) }, rng: next };
 }
 
 /** The QB lets it go toward `aim` on `targetId` (after any release delay). No-op unless the QB holds the ball. */
@@ -111,14 +129,21 @@ export function launch(
 ): PlayState {
   const qb = holder(state);
   if (!qb) return state;
-  const { to, rng } = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
+  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
+  const { rng } = aimed;
+  // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line.
+  const range = rangeYds(armOf(qb, config), config.qb.flight), far = distance(qb.pos, aimed.to);
+  const to = far > range ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
   const arriveMs = state.timeMs + totalMs;
-  return {
+  const thrown: PlayState = {
     ...state,
     rng,
     ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs },
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style }],
   };
+  // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
+  const bat = battedBy(thrown, qb, to, config);
+  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
 }
 
 /** A person's throw to `receiverId`, led to where his route takes him (`aimAt`). Ignored unless the QB holds the ball and it's a receiver. */

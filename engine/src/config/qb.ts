@@ -1,3 +1,4 @@
+import type { FlightConfig } from './flight';
 import { DEFAULT_EPA_TABLE, type EpaTable } from './epa';
 
 /** Weights of the per-receiver openness score. */
@@ -47,9 +48,38 @@ export interface ThrowStyleConfig {
   overUnderneath: number;
 }
 
+/**
+ * Wind on a thrown ball (the sandbox's physics; absent, the standard: no wind and no extra roll). The ball is pushed
+ * `pushShare` of the wind's speed for its time in the air, toward `towardDeg` (0 = downfield with the offense, 90 = to
+ * its right, 180 = into its face), and gusts make each throw's push vary by up to ±`gustShare` (seeded).
+ */
+export interface WindConfig {
+  speedYdsPerS: number;
+  towardDeg: number;
+  gustShare: number;
+  pushShare: number;
+  /** On kicks (punts, field goals, extra points): absent, `DEFAULT_WIND_KICK`. */
+  kick?: WindKickConfig;
+}
+
+/**
+ * Wind on a kick, from the kicking team's end (0° = with it): a tailwind carries the ball `carryPerYdS` yards further
+ * per yd/s along the kick (a headwind takes them off), and a crosswind widens a field goal's miss spread by
+ * `missPerYdS` of itself per yd/s across.
+ */
+export interface WindKickConfig {
+  carryPerYdS: number;
+  missPerYdS: number;
+}
+
+export const DEFAULT_WIND_KICK: WindKickConfig = { carryPerYdS: 1.2, missPerYdS: 0.04 };
+
 export interface QbPolicyConfig {
   /** Registered QbPolicy name. */
   policy: string;
+  wind?: WindConfig;
+  /** Ball-flight physics (`config/flight.ts`): absent, the calibrated flight. */
+  flight?: FlightConfig;
   /** How often the QB re-scores receivers, in ms. */
   decisionCadenceMs: number;
   weights: OpennessWeights;

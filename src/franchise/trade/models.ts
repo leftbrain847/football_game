@@ -13,6 +13,7 @@ import { DEFAULT_FIT_CONFIG, fitAt } from '../fit';
 import type { FranchiseState, Player, TeamId } from '../types';
 import type { TradeConfig } from './config';
 import { hashNormal, hashUnit } from './noise';
+import { contractFactor } from '../contracts/contracts';
 
 export interface FitModel {
   /**
@@ -91,8 +92,8 @@ export const DEFAULT_PICK_VALUE_MODEL: PickValueModel = {
   slotValue: (n, cfg) => cfg.picks.firstPick * exp((Math.max(1, n) - 1) * log(cfg.picks.decayPerPick)) + cfg.picks.floor,
 };
 
-/** Contracts don't exist yet: no effect. */
-export const DEFAULT_CONTRACT_MODEL: ContractModel = { factor: () => ({ factor: 1 }) };
+/** His deal against his market value this season (contracts/): a bargain is worth more, an overpay less. */
+export const DEFAULT_CONTRACT_MODEL: ContractModel = { factor: (state, _team, player) => contractFactor(state, player) };
 
 export const DEFAULT_TRADE_MODELS: TradeModels = {
   fit: DEFAULT_FIT_MODEL,

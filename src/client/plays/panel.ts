@@ -3,15 +3,23 @@
  * every play on the device and which can be made again from their snapshot, and each season out to a file (the
  * plays file, or a CSV of every play) or back in. DOM only; numbers and decisions come from src/league/store/.
  */
-import { bytesWords, packWarehouse, pendingJobs, seasonsOf, startYear, stepYear, STORE_CONFIG, yearLog, type SeasonSnapshot, type SeasonStatus } from '../../league';
+import { bytesWords, seasonsOf, STORE_CONFIG, type SeasonStatus } from '../../league';
+import type { FranchiseState } from '../../franchise';
+import { lineageOf } from '../../league/store/chunks';
+import { openSaves } from '../franchise/store';
 import { toast } from '../kit';
 import { el } from '../ui';
+import { remakeSeason, rewindChoices, startNewFile, type RewindChoice } from './rewind';
 import { downloadCsv, downloadSeason, exportSeason, importSeason } from './seasons';
 import { askToPersist, type PlaysStore, type StoreUsage } from './store';
 
 export interface DataTabOptions {
   /** The league's key in the store (`worldKey`). */
   world: string;
+  /** The file as it is now (making a season again, starting a new file from it). */
+  state: () => FranchiseState;
+  /** A new file was saved in `slot` (the host may offer to open it). */
+  onNewFile?: (slot: string) => void;
   store: () => Promise<PlaysStore>;
   /** A sim is running (a re-sim waits). */
   busy: () => boolean;
@@ -19,32 +27,75 @@ export interface DataTabOptions {
 }
 
 const MB = 1024 * 1024;
-const nextTask = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 /** Seasons being made again (year → share done), kept across redraws. */
 const remaking = new Map<number, number>();
+/** A new file being started (one at a time). */
+let starting = false;
 
-/** Re-sim a season from its snapshot in steps (the page stays responsive), and store its rows again. */
-async function remake(store: PlaysStore, world: string, season: number, onStep: () => void): Promise<void> {
-  const snap = await store.get<SeasonSnapshot>({ world, kind: 'snapshot', season });
-  if (!snap) throw new Error('No snapshot for that season.');
-  let j = startYear(snap.world, snap.config, { log: true });
-  const total = Math.max(1, pendingJobs(j).length * j.season.schedule.weeks);
-  let done = 0;
-  while (pendingJobs(j).length) {
-    j = stepYear(j);
-    remaking.set(season, Math.min(0.99, ++done / total));
-    onStep();
-    await nextTask();
+/** Re-sim a season (from its snapshot, or chained from the nearest earlier one) and store its rows again. */
+async function remake(store: PlaysStore, state: FranchiseState, season: number, onStep: () => void): Promise<void> {
+  await remakeSeason(store, state, season, { onProgress: (share) => { remaking.set(season, Math.min(0.99, share)); onStep(); } });
+}
+
+/** "Start a new file from here": pick a season (and a week), name the file. */
+function rewindSection(store: PlaysStore, o: DataTabOptions, choices: RewindChoice[]): HTMLElement {
+  const head = el('h3', { text: 'Start a new file from here' }), box = el('section', { className: 'lg-sec ui-card' }, [head]);
+  if (!choices.length) {
+    box.replaceChildren(head, el('p', { className: 'ui-note', text: 'Sim a season first: a new file can start from any season that has a snapshot.' }));
+    return box;
   }
-  await store.put({ world, kind: 'rows', season }, packWarehouse(yearLog(j)!));
+  const season = el('select', { className: 'lg-file' }) as HTMLSelectElement;
+  season.setAttribute('aria-label', 'Season');
+  for (const c of choices) { const op = el('option', { text: String(c.season) }) as HTMLOptionElement; op.value = String(c.season); season.appendChild(op); }
+  const week = el('select', { className: 'lg-file' }) as HTMLSelectElement;
+  week.setAttribute('aria-label', 'Week');
+  const weeks = (): void => {
+    const c = choices.find((x) => String(x.season) === season.value) ?? choices[0]!;
+    week.replaceChildren(...Array.from({ length: c.weeks + 1 }, (_, i) => { const op = el('option', { text: i ? `After week ${i}` : 'Season start' }) as HTMLOptionElement; op.value = String(i); return op; }));
+  };
+  season.addEventListener('change', weeks);
+  weeks();
+  const name = el('input', { className: 'lg-file' }) as HTMLInputElement;
+  name.type = 'text'; name.maxLength = 40;
+  name.setAttribute('aria-label', 'Name of the new file');
+  name.placeholder = 'Name of the new file';
+  const status = el('p', { className: 'ui-note', text: '' });
+  const stop = el('button', { className: 'ghost lg-small-btn', text: 'Stop' });
+  stop.hidden = true;
+  const start = el('button', { className: 'ghost lg-small-btn', text: 'Start a new file' });
+  const go = (): void => {
+    if (o.busy() || starting || remaking.size) return void toast('Wait for the sim to finish.', 'bad');
+    const s = Number(season.value), w = Number(week.value), label = name.value.trim() || `From ${s}${w ? ` week ${w}` : ''}`;
+    starting = true;
+    const ctl = new AbortController();
+    stop.hidden = false; start.disabled = true;
+    stop.onclick = () => ctl.abort();
+    status.textContent = w ? `Playing ${s} to week ${w}…` : `Starting from ${s}…`;
+    void (async () => {
+      const r = await startNewFile(store, await openSaves(), o.state(), {
+        season: s, week: w, name: label, savedAt: new Date().toISOString(), signal: ctl.signal,
+        onProgress: (p) => { status.textContent = `${p.stage === 'seasons' ? 'Simming on from the nearest snapshot' : p.stage === 'weeks' ? `Playing ${s} to week ${w}` : 'Saving'}… ${Math.round(p.share * 100)}%`; },
+      });
+      status.textContent = '';
+      toast(`"${label}" saved in its own slot. This file is unchanged.`);
+      o.onNewFile?.(r.slot);
+    })().catch((e: Error) => { status.textContent = ''; toast(ctl.signal.aborted ? 'Stopped: nothing was saved.' : e.message, ctl.signal.aborted ? 'plain' : 'bad'); })
+      .finally(() => { starting = false; stop.hidden = true; start.disabled = false; });
+  };
+  start.addEventListener('click', go);
+  box.replaceChildren(head,
+    el('p', { className: 'ui-note', text: 'A copy of the league as it was then, saved in a new slot: history, careers, the hall, follows and designs as they stood. Any season works: one without a snapshot is simmed on from the nearest earlier one. This file stays as it is.' }),
+    season, week, name, start, stop, status,
+  );
+  return box;
 }
 
 export function dataTab(o: DataTabOptions): HTMLElement {
   const root = el('div', { className: 'lg-data' }, [el('p', { className: 'ui-note', text: 'Reading the play log…' })]);
   void (async () => {
     const store = await o.store();
-    const [use, chunks] = await Promise.all([store.usage(), store.list()]);
-    root.replaceChildren(...view(store, use, seasonsOf(chunks, o.world)));
+    const [use, chunks, choices] = await Promise.all([store.usage(), store.list(), rewindChoices(store, o.state()).catch(() => [])]);
+    root.replaceChildren(...view(store, use, seasonsOf(chunks, o.world)), rewindSection(store, o, choices));
   })().catch((e: Error) => root.replaceChildren(el('p', { className: 'ui-error', text: `The play log can't be read here: ${e.message}` })));
 
   function view(store: PlaysStore, u: StoreUsage, seasons: SeasonStatus[]): Node[] {
@@ -81,7 +132,7 @@ export function dataTab(o: DataTabOptions): HTMLElement {
       const again = (): void => {
         if (o.busy() || remaking.size) return void toast('Wait for the sim to finish.', 'bad');
         remaking.set(s.season, 0); o.redraw();
-        void remake(store, o.world, s.season, () => { if (root.isConnected) o.redraw(); })
+        void remake(store, o.state(), s.season, () => { if (root.isConnected) o.redraw(); })
           .then(() => toast(`Season ${s.season}: every play is back.`), (e: Error) => toast(e.message, 'bad'))
           .finally(() => { remaking.delete(s.season); o.redraw(); });
       };
@@ -89,7 +140,7 @@ export function dataTab(o: DataTabOptions): HTMLElement {
         el('span', { className: 'cr-year', text: String(s.season) }),
         el('span', { className: 'lg-data-what', text: what }),
         el('span', { className: 'lg-data-btns' }, [
-          ...(!s.rows && s.snapshot && share === undefined ? [el('button', { className: 'ghost lg-small-btn', text: 'Make again', onClick: again })] : []),
+          ...(!s.rows && share === undefined ? [el('button', { className: 'ghost lg-small-btn', text: 'Make again', onClick: again })] : []),
           el('button', { className: 'ghost lg-small-btn', text: 'File', onClick: () => void out(false) }),
           ...(s.rows ? [el('button', { className: 'ghost lg-small-btn', text: 'CSV', onClick: () => void out(true) })] : []),
         ]),

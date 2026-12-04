@@ -6,7 +6,9 @@
  * the rules it was played under. Pure.
  */
 import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig } from '../../engine/src';
+import { customRuleWords, type CustomRule } from '../../engine/src';
 import type { SeasonSummary } from './history';
+import { PHYSICS, physicsOfRules, physicsWords } from './sandbox/physics';
 
 export type RuleValue = number | string;
 export interface RuleChoice { value: RuleValue; label: string }
@@ -143,10 +145,29 @@ export interface RuleChange { rule: RuleSpec; from: RuleValue; to: RuleValue; te
 
 /** What differs between two rulebooks, rule by rule, in words: "Downs: 4 → 3". */
 export function ruleChanges(before: DeepPartial<GameConfig>, after: DeepPartial<GameConfig>): RuleChange[] {
-  return RULEBOOK.flatMap((r) => {
+  const book = RULEBOOK.flatMap((r) => {
     const from = ruleValue(before, r), to = ruleValue(after, r);
     return from === to ? [] : [{ rule: r, from, to, text: `${r.label}: ${ruleWords(r, from)} → ${ruleWords(r, to)}` }];
   });
+  return [...book, ...sandboxChanges(before, after)];
+}
+
+/** The sandbox's changes (src/league/sandbox): physics dials and house rules, in words. */
+function sandboxChanges(before: DeepPartial<GameConfig>, after: DeepPartial<GameConfig>): RuleChange[] {
+  const out: RuleChange[] = [];
+  const pb = physicsOfRules(before), pa = physicsOfRules(after);
+  for (const p of PHYSICS) {
+    const from = pb[p.id] ?? p.standard, to = pa[p.id] ?? p.standard;
+    if (from === to) continue;
+    const rule: RuleSpec = { id: `physics.${p.id}`, group: 'Physics', label: p.label, help: p.help, kind: 'set', paths: [p.at.path], choices: [] };
+    out.push({ rule, from, to, text: `${p.label}: ${physicsWords(p, from)} → ${physicsWords(p, to)}` });
+  }
+  const list = (r: DeepPartial<GameConfig>): string[] => ((get(r, ['customRules', 'list']) as CustomRule[] | undefined) ?? []).filter((x) => !x.off).map(customRuleWords);
+  const hb = list(before), ha = list(after);
+  const rule = (id: string): RuleSpec => ({ id, group: 'House rules', label: 'House rule', help: '', kind: 'set', paths: [['customRules', 'list']], choices: [] });
+  for (const w of ha) if (!hb.includes(w)) out.push({ rule: rule('house.added'), from: '', to: w, text: `House rule added: ${w}` });
+  for (const w of hb) if (!ha.includes(w)) out.push({ rule: rule('house.dropped'), from: w, to: '', text: `House rule dropped: ${w}` });
+  return out;
 }
 
 export interface RulesLogEntry { year: number; changes: RuleChange[] }

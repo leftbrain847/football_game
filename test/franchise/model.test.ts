@@ -161,7 +161,7 @@ describe('franchise state', () => {
     const { version: _v, extra: _e, ...draft } = fresh();
     const m = migrateFranchise(json(draft)) as FranchiseState;
     expect(m.version).toBe(FRANCHISE_VERSION);
-    expect(m.extra).toEqual({ explore: { views: [] }, career: { games: [], players: {}, follow: [] }, draft: null, league: null });
+    expect(m.extra).toEqual({ explore: { views: [] }, career: { games: [], players: {}, follow: [] }, draft: null, league: null, cap: { dead: {} } });
     expect(validateFranchise(m).ok).toBe(true);
     expect(() => migrateFranchise({ ...fresh(), version: FRANCHISE_VERSION + 1 })).toThrow();
     expect(migrateFranchise({ kind: 'league' })).toEqual({ kind: 'league' });

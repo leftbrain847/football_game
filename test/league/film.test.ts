@@ -63,7 +63,7 @@ describe('old seasons keep a slim film', () => {
     const f: FranchiseState = franchiseOf(full, null);
     const v5 = JSON.parse(JSON.stringify({ ...f, version: 5 }));
     const m = migrateFranchise(v5) as FranchiseState;
-    expect(m.version).toBe(6);
+    expect(m.version).toBe(7); // the current version: 6 slimmed the film, 7 added contracts
     const l = leagueOf(m)!;
     expect(l.history).toEqual(trimFilm(full.history, DEFAULT_TAPE_SEASONS));
     expect(l.history.map((h) => h.year)).toEqual(full.history.map((h) => h.year));
@@ -73,7 +73,7 @@ describe('old seasons keep a slim film', () => {
     if (r.ok) expect(leagueOf(r.state)!.history).toEqual(l.history);
     // A save without a league migrates untouched.
     const plain = { ...JSON.parse(JSON.stringify(start().franchise)), version: 5, extra: { league: null } };
-    expect(migrateFranchise(plain)).toEqual({ ...plain, version: 6 });
+    expect(migrateFranchise(plain)).toEqual({ ...plain, version: 7, extra: { ...plain.extra, cap: { dead: {} } } });
   });
 
   it('the default keeps three seasons', () => {

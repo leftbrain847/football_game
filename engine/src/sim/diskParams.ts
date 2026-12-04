@@ -3,13 +3,15 @@ import type { ResolvedConfig } from '../config/game';
 import type { Ratings } from '../config/ratings';
 import type { Stone } from './state';
 import { hasRatings, ratingDelta, ratingFactor } from './ratings';
+import { heightMovesParams, withHeight } from './height';
+import type { Body } from '../config/body';
 
 /** Params for unrated players, per resolved config and player (a resolved config is never mutated). */
 const memo = new WeakMap<ResolvedConfig, Map<string, Map<string, Readonly<DiskParams>>>>();
 /** Params for rated players, per ratings object (ratings objects are carried unchanged from tick to tick). */
 const ratedMemo = new WeakMap<ResolvedConfig, WeakMap<object, Map<string, Map<string, Readonly<DiskParams>>>>>();
 
-type Who = Pick<Stone, 'id' | 'role'> & { side?: Stone['side']; ratings?: Partial<Ratings> };
+type Who = Pick<Stone, 'id' | 'role'> & { side?: Stone['side']; ratings?: Partial<Ratings>; body?: Body };
 
 function compute(config: ResolvedConfig, stone: Who): DiskParams {
   const base = { ...config.disks.roles[stone.role], ...config.disks.overrides[stone.id] };
@@ -27,8 +29,23 @@ function compute(config: ResolvedConfig, stone: Who): DiskParams {
   };
 }
 
-/** Role defaults, then the per-instance override, then the player's ratings. Shared and frozen: never mutate the result. */
+/** Role defaults, then the per-instance override, then the player's ratings, then his height (`body.height`, off by default). Shared and frozen: never mutate the result. */
 export function diskParams(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
+  if (stone.body && heightMovesParams(config)) return tall(config, stone, rated(config, stone));
+  return rated(config, stone);
+}
+
+/** Height's params per body object (carried unchanged tick to tick), keyed by the params they came from. */
+const heightMemo = new WeakMap<Body, { base: Readonly<DiskParams>; config: ResolvedConfig; out: Readonly<DiskParams> }>();
+function tall(config: ResolvedConfig, stone: Who, base: Readonly<DiskParams>): Readonly<DiskParams> {
+  const hit = heightMemo.get(stone.body!);
+  if (hit && hit.base === base && hit.config === config) return hit.out;
+  const out = withHeight(base, stone, config);
+  heightMemo.set(stone.body!, { base, config, out });
+  return out;
+}
+
+function rated(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
   const ratings = stone.ratings;
   // The last answer for this ratings object (a player's ratings object is his for the play): one lookup, no key building.
   const last = ratings ? lastFor.get(ratings) : undefined;

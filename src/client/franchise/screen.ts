@@ -10,6 +10,8 @@ import { el, render } from '../ui';
 import { openDraftRoom } from './draft';
 import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
+import { markRoute, setShellFranchise } from '../shell/shell';
+import { pageHeader, skeleton } from '../ds/components';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -24,15 +26,22 @@ function show(back: () => void, backLabel: string, title: string, ...children: (
   window.scrollTo(0, 0);
 }
 
+/** A loading page while a franchise is built or read (both can take a few seconds on a phone): painted before the work starts. */
+function loading(title: string, sub: string): Promise<void> {
+  render(page(null, [pageHeader({ kicker: 'Franchise', title, sub }), skeleton(5, title)], 'fr fr-loading'));
+  return new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+}
+
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
+  // No franchise open: the shell's League, Team, Explore and Design tabs come here.
+  setShellFranchise(null);
+  markRoute('team');
   const b = await saves(), list = await listSlots(b);
   const where = b.kind === 'memory' ? 'This browser can’t keep saves. Export your franchise to keep it.' : b.kind === 'localstorage' ? 'Saved in this browser, which has room for a slot or two.' : 'Saved on this device.';
-  const err = el('p', { className: 'ui-error', text: '' });
-  err.setAttribute('role', 'alert');
   const slots = list.map((e) => {
     const sub = [e.meta.teamName && e.meta.teamName !== e.meta.name ? e.meta.teamName : '', `${e.meta.year} ${phaseWord(e.meta.phase)}`].filter(Boolean).join(' · ');
-    const load = el('button', { className: 'fr-slot-load', onClick: () => void (async () => { const r = await loadFranchise(b, e.slot); if (r.ok) showHome(r.state, e.slot, onExit, r.notes); else err.textContent = r.error; })() }, [
+    const load = el('button', { className: 'fr-slot-load', onClick: () => void (async () => { await loading(`Opening ${e.meta.name}`, 'Reading the save: rosters, history and the league.'); const r = await loadFranchise(b, e.slot); if (r.ok) showHome(r.state, e.slot, onExit, r.notes); else { await showFranchises(onExit); toast(r.error, 'bad', 5000); } })() }, [
       el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text: e.meta.name }), el('span', { className: 'ui-row-sub', text: sub })]),
       el('span', { className: 'fr-slot-go', text: 'Continue ›' }),
     ]);
@@ -47,7 +56,6 @@ export async function showFranchises(onExit: () => void): Promise<void> {
   show(onExit, 'Back to the menu', 'Your franchises',
     hero('Franchise', 'Run one team for as many seasons as you like. Draft, trade, set the depth chart, play the games.'),
     list.length ? el('div', { className: 'fr-slots' }, slots) : emptyState('+', 'No franchises yet', 'Start one and it’s saved here, ready to pick up any time.'),
-    err,
     el('p', { className: 'ui-note fr-where', text: where }),
     el('div', { className: 'ui-actionbar' }, [
       el('button', { text: 'Import', className: 'ghost', onClick: () => showImport(onExit) }),
@@ -75,9 +83,10 @@ function showStart(onExit: () => void): void {
 function showNew(onExit: () => void, mode: StartMode): void {
   const seed = randomSeed(), league = generateLeague(deriveSeed(seed, 'league'));
   const pickTeam = (t: TeamSpec) => () => {
-    const state = startFranchise(seed, mode, { leagueSpec: league, userTeamId: t.id });
     // Saved at once, so depth chart edits, views and trades have a slot to land in.
     void (async () => {
+      await loading(`Building ${teamName(t)}`, 'A new league: every roster, coach and schedule, made fresh.');
+      const state = startFranchise(seed, mode, { leagueSpec: league, userTeamId: t.id });
       const b = await saves(), free = freeSlot(await listSlots(b));
       let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
       if (free) try { slot = await saveFranchise(b, free, state, teamName(t), nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }

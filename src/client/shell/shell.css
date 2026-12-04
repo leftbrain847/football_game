@@ -1,0 +1,75 @@
+/* The app shell (shell.ts): a bottom bar on a phone, a side rail from 900 px. */
+.shell-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  height: calc(var(--nav-h) + var(--safe-b));
+  padding: 0 max(var(--sp-2), var(--safe-r)) var(--safe-b) max(var(--sp-2), var(--safe-l));
+  background: rgba(9, 11, 15, 0.86);
+  border-top: 1px solid var(--c-line);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.shell-brand { display: none; }
+button.shell-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--c-ink-3);
+  font-size: 10.5px;
+  font-weight: var(--fw-semi);
+  letter-spacing: 0.01em;
+}
+button.shell-tab:active { transform: none; }
+.shell-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 28px; border-radius: var(--r-pill); transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out); }
+.shell-icon svg { width: 22px; height: 22px; display: block; }
+button.shell-tab.on { color: var(--c-ink); }
+button.shell-tab.on .shell-icon { background: var(--c-accent-soft); color: var(--c-accent); }
+@media (hover: hover) { button.shell-tab:not(.on):hover { color: var(--c-ink-2); filter: none; } }
+
+/* Pages leave room for the bar. */
+body.shell #app > main:not(.xp, .dc, .te, .game, .intro) { padding-bottom: calc(var(--nav-h) + var(--sp-8) + var(--safe-b)); }
+body.shell .ui-actionbar { bottom: calc(var(--nav-h) + var(--safe-b)); margin-bottom: calc(-1 * var(--sp-8)); padding-bottom: var(--sp-4); }
+body.shell .ui-toast { bottom: calc(var(--nav-h) + var(--sp-4) + var(--safe-b)); }
+
+/* Screens that own the whole screen hide the bar (and give back its room). */
+body:has(#app > :is(.game, .intro, .xp, .dc, .te)) .shell-nav,
+body:has(.tut, .game) .shell-nav { display: none; }
+
+/* A side rail on wide screens. */
+@media (min-width: 900px) {
+  .shell-nav {
+    top: 0;
+    right: auto;
+    width: var(--rail-w);
+    height: auto;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--sp-2);
+    padding: max(var(--sp-5), var(--safe-t)) 0 var(--sp-5) var(--safe-l);
+    border-top: 0;
+    border-right: 1px solid var(--c-line);
+  }
+  .shell-brand { display: flex; justify-content: center; margin: 0 0 var(--sp-4); }
+  .shell-mark { display: flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 var(--sp-2); border-radius: var(--r-md); background: var(--c-surface-2); border: 1px solid var(--c-line-2); color: var(--c-accent); font-size: var(--fs-xs); font-weight: var(--fw-black); letter-spacing: 0.04em; }
+  button.shell-tab { flex: 0 0 auto; height: 64px; font-size: 11px; }
+  body.shell #app > main:not(.xp, .dc, .te, .game, .intro) { padding-bottom: calc(var(--sp-10) + var(--safe-b)); }
+  body.shell #app { padding-left: var(--rail-w); }
+  body.shell .ui-actionbar { bottom: 0; margin-bottom: calc(-1 * var(--sp-8) - var(--safe-b)); padding-bottom: calc(var(--sp-4) + var(--safe-b)); }
+  body.shell .ui-toast { bottom: calc(var(--sp-6) + var(--safe-b)); margin-left: calc(var(--rail-w) / 2); }
+  body:has(#app > :is(.game, .intro, .xp, .dc, .te)) #app { padding-left: 0; }
+}

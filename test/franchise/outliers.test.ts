@@ -7,13 +7,15 @@ const NONE: OutlierConfig = { ...DEFAULT_OUTLIER_CONFIG, archetypes: {} };
 const PLAIN = generateFranchise(SEED, { outliers: NONE });
 const all = Object.values(A.players);
 const outliers = all.filter((p) => rollOutlier(SEED, p) !== null);
+const noDeal = (p: Player): Omit<Player, 'contract'> => { const { contract: _c, ...rest } = p; return rest; };
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 describe('rare outlier bodies', () => {
   it('are deterministic for a seed', () => {
     expect(generateFranchise(SEED)).toEqual(A);
+    // Contracts are priced against the whole league's market, so they're left out of the body comparison.
     const p = outliers[0]!, plain = PLAIN.players[p.id]!;
-    expect(applyOutlier(SEED, plain, rollOutlier(SEED, p)!)).toEqual(p);
+    expect(noDeal(applyOutlier(SEED, plain, rollOutlier(SEED, p)!))).toEqual(noDeal(p));
   });
 
   it('a league gets a rare handful (about 1 in 150)', () => {
@@ -50,7 +52,7 @@ describe('rare outlier bodies', () => {
 
   it('leaves ordinary players and distributions unchanged', () => {
     const ordinary = all.filter((p) => rollOutlier(SEED, p) === null);
-    for (const p of ordinary) expect(p).toEqual(PLAIN.players[p.id]);
+    for (const p of ordinary) expect(noDeal(p)).toEqual(noDeal(PLAIN.players[p.id]!));
     const plain = Object.values(PLAIN.players);
     for (const k of ['heightIn', 'weightLb'] as const) expect(Math.abs(mean(all.map((p) => p[k])) - mean(plain.map((p) => p[k])))).toBeLessThan(1);
     const speed = (ps: Player[]): number => mean(ps.map((p) => p.ratings.speed));

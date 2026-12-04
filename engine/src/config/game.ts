@@ -24,6 +24,7 @@ import { DEFAULT_SPECIAL_TEAMS, type SpecialTeamsConfig } from './specialTeams';
 import { DEFAULT_CLOCK, type ClockConfig } from './clock';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
+import { DEFAULT_CUSTOM_RULES, type CustomRulesConfig } from './customRules';
 
 /** The domains that sport and difficulty layers may override. */
 export interface LayeredConfig {
@@ -53,6 +54,8 @@ export interface LayeredConfig {
   defender: DefenderControlConfig;
   specialTeams: SpecialTeamsConfig;
   clock: ClockConfig;
+  /** House rules: WHEN … THEN … from a fixed catalogue (`config/customRules.ts`); empty by default. */
+  customRules: CustomRulesConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -87,6 +90,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   defender: DEFAULT_DEFENDER,
   specialTeams: DEFAULT_SPECIAL_TEAMS,
   clock: DEFAULT_CLOCK,
+  customRules: DEFAULT_CUSTOM_RULES,
   difficulty: DEFAULT_DIFFICULTY,
 };
 

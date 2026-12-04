@@ -143,19 +143,21 @@ export async function openPlaysStore(o: StoreOptions = {}): Promise<PlaysStore> 
   return {
     backend: b.kind,
     put: (key, value) => serial(async () => {
-      const raw = text.enc.encode(JSON.stringify(value)), data = zip ? await gzip(raw) : raw, id = chunkId(key);
+      const bin = value instanceof Uint8Array;
+      const raw = bin ? value : text.enc.encode(JSON.stringify(value)), data = zip ? await gzip(raw) : raw, id = chunkId(key);
       const metas = await b.metas(), old = metas.find((m) => chunkId(m) === id);
       // The chunk it replaces doesn't count against the budget; the new bytes do.
       const evicted = await trim(data.length - (old?.bytes ?? 0), [id]);
       const written = metas.reduce((n, m) => Math.max(n, m.written), 0) + 1;
-      await b.write({ ...key, bytes: data.length, raw: raw.length, gzip: zip, written }, data);
+      await b.write({ ...key, bytes: data.length, raw: raw.length, gzip: zip, written, ...(bin ? { bin: true } : {}) }, data);
       return evicted;
     }),
     async get<T>(key: ChunkKey): Promise<T | null> {
       const id = chunkId(key), meta = (await b.metas()).find((m) => chunkId(m) === id);
       const data = meta ? await b.read(id) : null;
       if (!meta || !data) return null;
-      return JSON.parse(text.dec.decode(meta.gzip ? await gunzip(data) : data)) as T;
+      const raw = meta.gzip ? await gunzip(data) : data;
+      return (meta.bin ? raw : JSON.parse(text.dec.decode(raw))) as T;
     },
     list: async (world) => (await b.metas()).filter((m) => world === undefined || m.world === world),
     delete: (key) => serial(() => b.remove([chunkId(key)])),

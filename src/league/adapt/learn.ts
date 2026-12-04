@@ -17,6 +17,8 @@ import {
   type DeepPartial,
   type GameConfig,
   type PlaySetup,
+  type PlayState,
+  type SimEvent,
 } from '../../../engine/src';
 import { lineupFor, matchLineups, withPersonnel } from '../../franchise';
 import { overall } from '../../franchise/player';
@@ -63,7 +65,10 @@ export interface AdaptConfig {
     minProof: number;
     /** It must beat the staff's own median play of its kind by this much (EPA per snap). */
     margin: number;
-    /** Most plays a staff copies in one offseason. */
+    /**
+     * Most plays a staff copies in one offseason. A copycat past 1 (only the sandbox sets one) copies up to that many
+     * times this, and needs that much less film to believe a play.
+     */
     max: number;
     /** A deep pass needs top receivers at least this close (speed points) to the league's median to fit. */
     speedFit: number;
@@ -71,6 +76,11 @@ export interface AdaptConfig {
   invent: {
     /** Ideas a staff with curiosity 1 tries in an offseason. */
     maxIdeas: number;
+    /**
+     * The most ideas one staff practices in an offseason, whatever its curiosity (the sandbox can set curiosity far past
+     * 1): each costs practice snaps, so this keeps a season's sim time bounded. Never reached at today's curiosity.
+     */
+    maxTried: number;
     /** Extra ideas (multiplier) in the offseason after a rule change. */
     ruleChangeBoost: number;
     /** Practice snaps per idea (and for the yardstick play it's paired with). */
@@ -105,7 +115,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   filmSd: 0.1,
   mastery: { practice: 0.15, perShare: 1.5, copied: 0.35, invented: 0.5 },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2, speedFit: 4 },
-  invent: { maxIdeas: 4, ruleChangeBoost: 2, snaps: 32, keepMargin: 0.1 },
+  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, keepMargin: 0.1 },
   book: { max: 20, minRuns: 5, minPasses: 6 },
   style: { runLeanSd: 0.06, trust: [0.5, 2], curiosity: [0.2, 1], copycat: [0.2, 0.9] },
   caller: DEFAULT_CALLER_CONFIG,
@@ -142,6 +152,9 @@ export interface AdaptState {
   /** Rules the staffs last studied (a change resets what they know). */
   rulesKey: string;
 }
+
+/** A staff's mutation size (the sandbox's coaches): more edits per idea and bigger bends (at least one edit). */
+const scaledMutate = (m: MutateConfig, k: number): MutateConfig => ({ ...m, maxEdits: Math.max(1, Math.round(m.maxEdits * k)), bendYds: m.bendYds * k });
 
 const between = (seed: number, [lo, hi]: [number, number], ...labels: (string | number)[]): number => lo + (hi - lo) * hashUnit(seed, ...labels);
 
@@ -247,8 +260,10 @@ export function practiceScore(state: FranchiseState, teamId: TeamId, program: Pl
     const pc = resolveConfig(base, layer, defenseLayer(callDefense(setup, base, s * 7)));
     const pkg = pc.formation.defensePackageId;
     const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
-    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: program.id } }, { tick: 1, input: { type: 'snap' } }], log: false });
-    const after = applyPlay(series, r.state, pc), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
+    // House rules read the whole play's events (kept only when there are any).
+    const seen: SimEvent[] | undefined = pc.customRules.list.length ? [] : undefined;
+    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: program.id } }, { tick: 1, input: { type: 'snap' } }], ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
+    const after = applyPlay(series, r.state, pc, seen ? [...seen, ...r.state.events] : undefined), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     const nd = after.drive;
     total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);
   }
@@ -301,12 +316,13 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     const median = (kind: 'run' | 'pass'): number => { const s = book.filter((e) => e.program.kind === kind).map((e) => score(e.program.id)).sort((x, y) => x - y); return s[Math.floor(s.length / 2)] ?? 0; };
     // Copy: proven plays from the film this staff doesn't have, that its roster fits.
     const have = new Set(book.map((e) => e.program.id));
-    const candidates = Object.entries(tape.plays).filter(([pid, l]) => !have.has(pid) && lore[pid] && l[0] >= proof)
+    const eager = Math.max(1, st.style.copycat), needs = eager > 1 ? proof / eager : proof;
+    const candidates = Object.entries(tape.plays).filter(([pid, l]) => !have.has(pid) && lore[pid] && l[0] >= needs)
       .map(([pid]) => pid).filter((pid) => score(pid) > median(lore[pid]!.program.kind) + cfg.copy.margin && fits(state, t, lore[pid]!.program, speedMedian, cfg))
       .sort((x, y) => score(y) - score(x) || (x < y ? -1 : 1));
     let copied = 0;
     for (const pid of candidates) {
-      if (copied >= cfg.copy.max) break;
+      if (copied >= (eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max)) break;
       if (hashUnit(seed, 'copy', year, t, pid) >= st.style.copycat) continue;
       const from = Object.entries(tape.teams).filter(([, m]) => m[pid]).sort((x, y) => (y[1][pid]![0] - x[1][pid]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
       const parent = lore[pid]!.parent;
@@ -315,7 +331,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     }
     report.copied += copied;
     // Invent: ideas from its own book, each tried in practice against a yardstick of the same kind.
-    const ideas = Math.round(cfg.invent.maxIdeas * st.style.curiosity * (changed ? cfg.invent.ruleChangeBoost : 1));
+    const ideas = Math.min(cfg.invent.maxTried ?? Infinity, Math.round(cfg.invent.maxIdeas * st.style.curiosity * (changed ? cfg.invent.ruleChangeBoost : 1)));
     const rand = seeded(deriveSeed(seed, 'ideas', year, t));
     const fieldBase = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const yard: Partial<Record<'run' | 'pass', number>> = {};
@@ -324,7 +340,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       // The idea keeps its first parent's id until it's renamed: that's its lineage. A user's design stays the user's:
       // what a staff grows from it is the staff's own.
       // An idea off the field (a route past the sideline margin that can't be pulled back) isn't a play: none this time.
-      const made = ideaFrom(parents, rand, cfg.mutate, fieldBase);
+      const made = ideaFrom(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation), fieldBase);
       if (!made) continue;
       const { origin: _user, ...raw } = made;
       const parent = raw.id, id = `${t}.${year}.${i}`;

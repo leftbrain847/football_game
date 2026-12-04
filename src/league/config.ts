@@ -10,6 +10,7 @@ import type { RatingKey } from '../../engine/src';
 import type { Position } from '../franchise/positions';
 import type { ChartSlot } from '../franchise/chart';
 import type { TraitId } from '../franchise/config';
+import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../franchise/contracts/config';
 
 export interface GameSimConfig {
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
@@ -157,6 +158,8 @@ export interface HistoryConfig {
   notableTotals: Partial<Record<'py' | 'ry' | 'cy' | 'tk' | 'sk' | 'ik', number>>;
   /** Seasons that keep their full film (film.ts); older ones keep each play's line and how many teams ran it. */
   tapeSeasons: number;
+  /** Seasons whose transactions and weekly depth charts the world keeps (transactions.ts). */
+  ledgerSeasons?: number;
 }
 
 export interface LeagueSimConfig {
@@ -170,6 +173,8 @@ export interface LeagueSimConfig {
   trades: AiTradeConfig;
   playoffs: PlayoffConfig;
   history: HistoryConfig;
+  /** Contracts and the salary cap (franchise/contracts); absent: no cap (free agency signs by worth alone). */
+  contracts?: ContractConfig;
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
@@ -188,5 +193,6 @@ export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
   freeAgency: { rounds: 3, upgradeBy: 4, practiceFill: 10 },
   trades: { attemptsPerTeam: 1, starters: { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 } },
   playoffs: { perConference: 7, byes: 1, overtimePeriods: 10 },
-  history: { leadersPerStat: 3, matchupShare: 0.01, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 }, tapeSeasons: DEFAULT_TAPE_SEASONS },
+  history: { leadersPerStat: 3, matchupShare: 0.01, notableGames: 120, notableTotals: { py: 25000, ry: 6000, cy: 6000, tk: 600, sk: 60, ik: 30 }, tapeSeasons: DEFAULT_TAPE_SEASONS, ledgerSeasons: 3 },
+  contracts: DEFAULT_CONTRACT_CONFIG,
 };

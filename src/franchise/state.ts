@@ -9,14 +9,15 @@ import { RATING_KEYS } from '../../engine/src';
 import { validateLeague, type LeagueSpec } from '../teams';
 import { startClock } from './clock';
 import { draftErrors } from './draft/validate';
-import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, PHASES, TRAITS, type FranchiseConfig } from './config';
+import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, PHASES, SANDBOX_PLAYER_BOUNDS, TRAITS, type FranchiseConfig } from './config';
 import { isPosition } from './positions';
 import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } from './roster';
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
+import { withContracts } from './contracts/contracts';
 import { DEFAULT_TAPE_SEASONS, trimFilm, type FilmOf } from '../league/film';
 
-export const FRANCHISE_VERSION = 6;
+export const FRANCHISE_VERSION = 7;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -67,6 +68,15 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
     const history = trimFilm((league['history'] as unknown[]).filter(isFilm), DEFAULT_TAPE_SEASONS);
     return { ...s, extra: { ...extra, league: { ...league, history } } };
   },
+  // v7: contracts and the salary cap (src/franchise/contracts): every rostered player without a deal gets one from
+  // his value now (some partway through); the cap book (`extra.cap`) starts empty. A save too broken to price keeps
+  // no contracts (the validator reports what's wrong).
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {};
+    const out: Json = { ...s, extra: { ...extra, cap: isObj(extra['cap']) ? extra['cap'] : { dead: {} } } };
+    if (!isObj(s['players']) || !isObj(s['rosters']) || !isObj(s['clock']) || !isObj(s['league'])) return out;
+    try { return withContracts(out as unknown as FranchiseState) as unknown as Json; } catch { return out; }
+  },
 ];
 
 /** A saved season summary with film to slim (anything else in a history is left to the validator). */
@@ -85,8 +95,15 @@ export function migrateFranchise(raw: unknown): unknown {
   return s;
 }
 
+/** The ranges a player's ratings and body may take: the standard, or a sandboxed league's widest (`SANDBOX_PLAYER_BOUNDS`). */
+export interface PlayerBounds { rating: readonly [number, number]; heightIn: readonly [number, number]; weightLb: readonly [number, number] }
+
+export function playerBounds(sandboxed: boolean, cfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): PlayerBounds {
+  return sandboxed ? SANDBOX_PLAYER_BOUNDS : { rating: [0, 100], heightIn: [cfg.heightIn.min, cfg.heightIn.max], weightLb: [cfg.weightLb.min, cfg.weightLb.max] };
+}
+
 /** Problems with one player's fields (shape and ranges). */
-export function playerErrors(p: unknown, path: string, cfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): Issue[] {
+export function playerErrors(p: unknown, path: string, cfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, b: PlayerBounds = playerBounds(false, cfg)): Issue[] {
   const out: Issue[] = [], err = (f: string, message: string): void => { out.push({ level: 'error', path: `${path}.${f}`, message }); };
   if (!isObj(p)) return [{ level: 'error', path, message: 'Not a player.' }];
   if (typeof p['id'] !== 'string' || !p['id']) err('id', 'Missing id.');
@@ -95,13 +112,13 @@ export function playerErrors(p: unknown, path: string, cfg: FranchiseConfig = DE
   if (!isInt(p['jersey'], 0, 99)) err('jersey', 'Jersey must be 0–99.');
   if (!isInt(p['birthYear'], 1800, 2400)) err('birthYear', 'Bad birth year.');
   if (!isInt(p['experience'], 0, cfg.ages.max)) err('experience', 'Bad experience.');
-  if (!isInt(p['heightIn'], cfg.heightIn.min, cfg.heightIn.max)) err('heightIn', 'Height out of range.');
-  if (!isInt(p['weightLb'], cfg.weightLb.min, cfg.weightLb.max)) err('weightLb', 'Weight out of range.');
+  if (!isInt(p['heightIn'], b.heightIn[0], b.heightIn[1])) err('heightIn', 'Height out of range.');
+  if (!isInt(p['weightLb'], b.weightLb[0], b.weightLb[1])) err('weightLb', 'Weight out of range.');
   if (p['handedness'] !== 'R' && p['handedness'] !== 'L') err('handedness', 'Handedness is R or L.');
   const r = p['ratings'];
   if (!isObj(r)) err('ratings', 'Missing ratings.');
-  else for (const k of RATING_KEYS) if (!isInt(r[k], 0, 100)) err(`ratings.${k}`, `${k} must be a whole number 0–100.`);
-  if (!isInt(p['potential'], 0, 100)) err('potential', 'Potential must be 0–100.');
+  else for (const k of RATING_KEYS) if (!isInt(r[k], b.rating[0], b.rating[1])) err(`ratings.${k}`, `${k} must be a whole number ${b.rating[0]}–${b.rating[1]}.`);
+  if (!isInt(p['potential'], b.rating[0], b.rating[1])) err('potential', `Potential must be ${b.rating[0]}–${b.rating[1]}.`);
   if (typeof p['devCurve'] !== 'string' || !(p['devCurve'] in DEV_CURVES)) err('devCurve', 'Unknown development curve.');
   const pers = p['personality'];
   if (!isObj(pers)) err('personality', 'Missing personality.');
@@ -130,8 +147,10 @@ export function validateFranchise(raw: unknown, cfg: FranchiseConfig = DEFAULT_F
   const teamIds = new Set((league['teams'] as Json[]).map((t) => t['id'] as string));
   const players = raw['players'], rosters = raw['rosters'], charts = raw['depthCharts'];
   if (!isObj(players) || !isObj(rosters) || !isObj(charts)) { err('players', 'Missing players, rosters or depth charts.'); return { ok: false, errors }; }
+  // A league whose sandbox was ever used (`extra.sandbox`, kept as `{}` once it's all set back) may hold players past the standard ranges.
+  const bounds = playerBounds(isObj(raw['extra']) && isObj((raw['extra'] as Json)['sandbox']), cfg);
   for (const [id, p] of Object.entries(players)) {
-    errors.push(...playerErrors(p, `players.${id}`, cfg));
+    errors.push(...playerErrors(p, `players.${id}`, cfg, bounds));
     if (isObj(p) && p['id'] !== id) err(`players.${id}.id`, `Player stored under ${id} has id ${String(p['id'])}.`);
   }
   const user = raw['userTeamId'];
