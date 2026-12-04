@@ -172,8 +172,10 @@ export function emptyLineup(teamId: TeamId): TeamLineup {
  * `src/league/sandbox`) lets ratings past 100 (the engine's `ratings.overdrive` makes those count).
  */
 export function ratingMapOf(state: FranchiseState | null): RatingMapConfig {
-  const max = (state?.extra?.sandbox as { ratingMax?: number } | undefined)?.ratingMax;
-  return typeof max === 'number' && max > DEFAULT_RATING_MAP.max ? { ...DEFAULT_RATING_MAP, max } : DEFAULT_RATING_MAP;
+  const sb = state?.extra?.sandbox as { ratingMax?: number; ratingMin?: number } | undefined;
+  const max = sb?.ratingMax, min = sb?.ratingMin;
+  const hi = typeof max === 'number' && max > DEFAULT_RATING_MAP.max, lo = typeof min === 'number' && min < 0;
+  return hi || lo ? { ...DEFAULT_RATING_MAP, ...(hi ? { max: max! } : {}), ...(lo ? { min: min! } : {}) } : DEFAULT_RATING_MAP;
 }
 
 /** Lineups for a game between two teams: a team with a roster in the franchise gets it, any other plays neutral; null when neither has one. */

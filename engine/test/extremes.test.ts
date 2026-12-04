@@ -20,9 +20,9 @@ import {
 } from '../src';
 
 /** The widest the sandbox allows (`src/league/sandbox/config.ts` holds the same numbers; a test there keeps them in step). */
-const WIDEST = { weightLb: [20, 1100], heightIn: [12, 138], rating: [0, 225], overdrive: 3.5, maxUnits: 30 } as const;
+const WIDEST = { weightLb: [20, 1100], heightIn: [12, 138], rating: [-50, 250], overdrive: 4, underdrive: 2, maxUnits: 30 } as const;
 
-const cfg: ResolvedConfig = resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, { ratings: { overdrive: WIDEST.overdrive }, body: { maxUnits: WIDEST.maxUnits } }));
+const cfg: ResolvedConfig = resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, { ratings: { overdrive: WIDEST.overdrive, underdrive: WIDEST.underdrive }, body: { maxUnits: WIDEST.maxUnits } }));
 const PLAYS = ['slants', 'fourVerticals', 'mesh', 'paBoot', 'insideZone', 'power', 'sweep', 'draw'];
 
 /** A small seeded generator for the mixes (no Math.random). */
@@ -70,7 +70,15 @@ describe('extreme bodies and ratings keep the engine bounded', () => {
     for (const r of [0, 25, 50, 75, 100]) expect(ratingDelta({ ratings: { speed: r } }, 'speed', cfg.ratings)).toBe(ratingDelta({ ratings: { speed: r } }, 'speed', std));
     expect(ratingDelta({ ratings: { speed: 200 } }, 'speed', std)).toBe(1);
     expect(ratingDelta({ ratings: { speed: 200 } }, 'speed', cfg.ratings)).toBe(3);
-    expect(ratingDelta({ ratings: { speed: 300 } }, 'speed', cfg.ratings)).toBe(3.5);
-    expect(ratingDelta({ ratings: { speed: -50 } }, 'speed', cfg.ratings)).toBe(-1);
+    expect(ratingDelta({ ratings: { speed: 300 } }, 'speed', cfg.ratings)).toBe(4);
+    expect(ratingDelta({ ratings: { speed: -50 } }, 'speed', std)).toBe(-1);
+    expect(ratingDelta({ ratings: { speed: -50 } }, 'speed', cfg.ratings)).toBe(-2);
+  });
+  it('underdrive: below 0 counts, every multiplier stays positive, and without it nothing changes', async () => {
+    const { ratingFactor, MIN_FACTOR } = await import('../src/sim/ratings');
+    const std = DEFAULT_GAME_CONFIG.ratings;
+    for (const r of [0, 30, 50, 100]) for (const e of [0.1, 0.3, 0.5]) expect(ratingFactor({ ratings: { speed: r } }, 'speed', e, cfg.ratings)).toBe(ratingFactor({ ratings: { speed: r } }, 'speed', e, std));
+    expect(ratingFactor({ ratings: { speed: -25 } }, 'speed', 0.2, cfg.ratings)).toBeLessThan(ratingFactor({ ratings: { speed: 0 } }, 'speed', 0.2, cfg.ratings));
+    expect(ratingFactor({ ratings: { speed: -50 } }, 'speed', 0.5, cfg.ratings)).toBe(MIN_FACTOR);
   });
 });

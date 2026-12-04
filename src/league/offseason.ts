@@ -48,10 +48,10 @@ export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = ro
 export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
   const players: FranchiseState['players'] = {}, year = state.clock.year;
   // The sandbox's player shapes (src/league/sandbox) widen what a body or a rating may grow to.
-  const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax;
+  const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax, ratingMin = sandboxOf(state).ratingMin;
   const lim = shape ? shapeBodyLimits(shape) : null;
   const f = lim ? { ...fcfg, weightLb: { min: Math.min(fcfg.weightLb.min, lim.weightLb[0]), max: Math.max(fcfg.weightLb.max, lim.weightLb[1]) } } : fcfg;
-  for (const [id, p] of Object.entries(state.players)) players[id] = ratingMax ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax) : developPlayer(p, year, state.seed, cfg.aging, f);
+  for (const [id, p] of Object.entries(state.players)) players[id] = ratingMax || ratingMin !== undefined ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax ?? DEFAULT_GEN.ratingCap, ratingMin ?? 0) : developPlayer(p, year, state.seed, cfg.aging, f);
   return { ...state, players };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyPlay, deepMerge, DEFAULT_GAME_CONFIG, resolveConfig, runPlay, startSeries, type DeepPartial, type GameConfig, type SimEvent } from '../../engine/src';
-import { POSITIONS } from '../../src/franchise';
+import { POSITIONS, SANDBOX_PLAYER_BOUNDS } from '../../src/franchise';
 import { addScoutingClass } from '../../src/league/offseason';
 import { playGame } from '../../src/league/match';
 import { newWorld } from '../../src/league/world';
@@ -25,14 +25,14 @@ describe('distributions', () => {
 });
 
 describe('tripled extremes (J: "triple your extremes proportionally")', () => {
-  it('widens every planned range 3× around today’s median, held above zero where zero means nothing', () => {
+  it('widens every planned range 3× around today’s median, held above zero where zero means nothing (ratings: as far below as the engine plays)', () => {
     expect(limitsOf('RB', 'weightLb')).toEqual([20, 1072]);
     expect(limitsOf('QB', 'heightIn')).toEqual([12, 138]);
     for (const pos of POSITIONS) for (const m of MEASURES) {
       const [lo, hi] = limitsOf(pos, m), med = standardDist(pos, m).median;
       expect(lo).toBeLessThan(med);
       expect(hi).toBeGreaterThan(med);
-      if (m === 'weightLb' || m === 'heightIn') expect(lo).toBeGreaterThan(0); else expect(lo).toBeGreaterThanOrEqual(0);
+      if (m === 'weightLb' || m === 'heightIn') expect(lo).toBeGreaterThan(0); else expect(lo).toBeGreaterThanOrEqual(SANDBOX_LIMITS.players.rating.floor);
     }
     expect(coachLimits('invent')).toEqual([0, 13.8]);
     expect(coachLimits('copycat')[1]).toBeGreaterThan(1);
@@ -43,6 +43,17 @@ describe('tripled extremes (J: "triple your extremes proportionally")', () => {
     const E = SANDBOX_LIMITS.engine;
     // Ratings past the map's top are clamped there; that top counts in full under the overdrive.
     expect(50 + E.overdrive * 50).toBeGreaterThanOrEqual(E.ratingMapMax);
+    expect(50 - E.underdrive * 50).toBeLessThanOrEqual(E.ratingMapMin);
+    // The franchise's save checks allow the widest the sandbox can make.
+    expect(SANDBOX_PLAYER_BOUNDS.rating[0]).toBeLessThanOrEqual(SANDBOX_LIMITS.players.rating.floor);
+    expect(SANDBOX_PLAYER_BOUNDS.rating[1]).toBeGreaterThanOrEqual(SANDBOX_LIMITS.players.rating.ceiling);
+    for (const pos of POSITIONS) {
+      expect(limitsOf(pos, 'heightIn')[0]).toBeGreaterThanOrEqual(SANDBOX_PLAYER_BOUNDS.heightIn[0]);
+      expect(limitsOf(pos, 'heightIn')[1]).toBeLessThanOrEqual(SANDBOX_PLAYER_BOUNDS.heightIn[1]);
+      expect(limitsOf(pos, 'weightLb')[0]).toBeGreaterThanOrEqual(SANDBOX_PLAYER_BOUNDS.weightLb[0]);
+      expect(limitsOf(pos, 'weightLb')[1]).toBeLessThanOrEqual(SANDBOX_PLAYER_BOUNDS.weightLb[1]);
+      for (const m of MEASURES) if (m !== 'heightIn' && m !== 'weightLb') expect(limitsOf(pos, m)[0]).toBeGreaterThanOrEqual(SANDBOX_PLAYER_BOUNDS.rating[0]);
+    }
     expect(E.maxUnits * DEFAULT_GAME_CONFIG.body.lbPerUnit).toBeGreaterThanOrEqual(maxW - Math.min(...Object.values(DEFAULT_GAME_CONFIG.body.neutral).map((n) => n.weightLb)));
     expect(maxR).toBeGreaterThan(100);
   });
@@ -50,7 +61,8 @@ describe('tripled extremes (J: "triple your extremes proportionally")', () => {
     const src = await import('node:fs').then((fs) => fs.readFileSync('engine/test/extremes.test.ts', 'utf8'));
     expect(src).toContain(`overdrive: ${SANDBOX_LIMITS.engine.overdrive}`);
     expect(src).toContain(`maxUnits: ${SANDBOX_LIMITS.engine.maxUnits}`);
-    expect(src).toContain(`rating: [0, ${SANDBOX_LIMITS.engine.ratingMapMax}]`);
+    expect(src).toContain(`rating: [${SANDBOX_LIMITS.engine.ratingMapMin}, ${SANDBOX_LIMITS.engine.ratingMapMax}]`);
+    expect(src).toContain(`underdrive: ${SANDBOX_LIMITS.engine.underdrive}`);
   });
 });
 
@@ -118,9 +130,9 @@ describe('player shapes', () => {
 });
 
 describe('coach shapes', () => {
-  it('each staff draws a stable value; a chance is capped at 1', () => {
-    const d: Dist = { median: 1.5, p25: 1.2, p75: 1.8, min: 0, max: 1.9 };
-    expect(coachValue(1, 't1', 'copycat', d)).toBeLessThanOrEqual(1);
+  it('each staff draws a stable value; copycat may pass 1', () => {
+    const d: Dist = { median: 3, p25: 2.5, p75: 3.5, min: 2, max: 4 };
+    expect(coachValue(1, 't1', 'copycat', d)).toBeGreaterThan(1);
     const wild: Dist = { median: 6, p25: 4, p75: 9, min: 0, max: 13.8 };
     const a = coachValue(7, 't3', 'invent', wild);
     expect(coachValue(7, 't3', 'invent', wild)).toBe(a);

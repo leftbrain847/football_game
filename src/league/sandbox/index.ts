@@ -15,7 +15,7 @@ import type { LeagueWorld } from '../world';
 import { SANDBOX_LIMITS } from './config';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
 import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
-import { reshapePlayers, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, trimShape, type PlayerShape } from './players';
+import { reshapePlayers, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
 
 export * from './config';
 export * from './dist';
@@ -32,6 +32,8 @@ export interface SandboxSettings {
   aiLaterals?: number;
   /** The highest rating the shapes allow (the rating map in `franchise/bridge.ts` reads it): set by `tidySandbox`. */
   ratingMax?: number;
+  /** The lowest, when below 0 (the engine's `ratings.underdrive` makes those count): set by `tidySandbox`. */
+  ratingMin?: number;
 }
 
 /** The most an AI carrier laterals per tick (0.5: often). */
@@ -51,16 +53,22 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   if (lat > 0) out.aiLaterals = lat;
   const rmax = shapeRatingMax(out.players);
   if (rmax > 99) out.ratingMax = Math.min(SANDBOX_LIMITS.engine.ratingMapMax, rmax);
+  const rmin = shapeRatingMin(out.players);
+  if (rmin < 0) out.ratingMin = Math.max(SANDBOX_LIMITS.engine.ratingMapMin, rmin);
   return out;
 }
 
 export const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
 
-/** The franchise with these settings saved (taken out entirely when nothing is bent). */
+/**
+ * The franchise with these settings saved. Nothing bent in a league that never used the sandbox: none saved. Once a
+ * league has used it, an empty `{}` stays when everything is set back: its players may still be past the standard
+ * ranges, and the save's checks read the marker (`playerBounds`).
+ */
 export function withSandbox(state: FranchiseState, s: SandboxSettings): FranchiseState {
   const t = tidySandbox(s);
-  const { sandbox: _old, ...rest } = state.extra ?? {};
-  return { ...state, extra: Object.keys(t).length ? { ...rest, sandbox: t } : rest };
+  const { sandbox: old, ...rest } = state.extra ?? {};
+  return { ...state, extra: Object.keys(t).length || old !== undefined ? { ...rest, sandbox: t } : rest };
 }
 
 /** The engine settings the sandbox writes (`{}` when nothing engine-side is bent). */
@@ -74,7 +82,7 @@ export function sandboxEngine(s: SandboxSettings): DeepPartial<GameConfig> {
     const b = shapeBodyLimits(t.players), std = DEFAULT_GAME_CONFIG.body;
     const units = Math.max(...Object.values(std.neutral).flatMap((n) => [Math.abs(b.weightLb[0] - n.weightLb), Math.abs(b.weightLb[1] - n.weightLb)])) / std.lbPerUnit;
     if (units > std.maxUnits) extra.body = { maxUnits: Math.min(SANDBOX_LIMITS.engine.maxUnits, Math.ceil(units)) };
-    if (t.ratingMax) extra.ratings = { overdrive: SANDBOX_LIMITS.engine.overdrive };
+    if (t.ratingMax || t.ratingMin !== undefined) extra.ratings = { ...(t.ratingMax ? { overdrive: SANDBOX_LIMITS.engine.overdrive } : {}), ...(t.ratingMin !== undefined ? { underdrive: SANDBOX_LIMITS.engine.underdrive } : {}) };
   }
   if (Object.keys(extra).length) out = deepMerge(out, extra);
   return out as DeepPartial<GameConfig>;

@@ -64,7 +64,7 @@ export function limitsOf(pos: Position, m: Measure): [number, number] {
   const med = standardDist(pos, m).median;
   if (m === 'heightIn') return widened(med, L.heightIn.planned[0], L.heightIn.planned[1], SANDBOX_LIMITS.factor, L.heightIn.floor).map(r1) as [number, number];
   if (m === 'weightLb') return widened(med, L.weightLb.planned[0], L.weightLb.planned[1], SANDBOX_LIMITS.factor, L.weightLb.floor).map(r1) as [number, number];
-  return widened(med, L.rating.planned[0], L.rating.planned[1], SANDBOX_LIMITS.factor, L.rating.floor).map(r1) as [number, number];
+  return widened(med, L.rating.planned[0], L.rating.planned[1], SANDBOX_LIMITS.factor, L.rating.floor, L.rating.ceiling).map(r1) as [number, number];
 }
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
@@ -95,6 +95,13 @@ export function trimShape(shape: PlayerShape): PlayerShape {
 }
 
 export const shapeIsEmpty = (shape: PlayerShape | undefined): boolean => !shape || Object.keys(trimShape(shape)).length === 0;
+
+/** The lowest rating any shape allows (the engine's underdrive and the rating map read it). */
+export function shapeRatingMin(shape: PlayerShape | undefined): number {
+  let min = 0;
+  for (const pos of POSITIONS) for (const g of RATING_GROUP_IDS) { const d = shape?.[pos]?.[g]; if (d) min = Math.min(min, d.min); }
+  return min;
+}
 
 /** The highest rating any shape allows (the engine's overdrive and the rating map read it). */
 export function shapeRatingMax(shape: PlayerShape | undefined): number {
