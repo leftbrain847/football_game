@@ -9,6 +9,7 @@ import {
 import { partOf, partSeason, type ChunkMeta } from '../../league/store/chunks';
 import type { PlayerWeek } from '../../league/warehouse';
 import type { SimSink } from '../league/sim';
+import { getSnapshot, putSnapshot } from './snapshots';
 import type { PlaysStore } from './store';
 
 /** The one `dict` chunk of a league sits at this season (there's one per league, grown each season). */
@@ -30,7 +31,7 @@ export function playsSink(store: PlaysStore, world: string): SimSink {
       const s = (await store.list(world)).filter((c) => c.kind === 'snapshot').map((c) => c.season);
       return s.length ? Math.max(...s) : null;
     },
-    async snapshot(s) { await store.put({ world, kind: 'snapshot', season: s.season }, s); },
+    async snapshot(s) { await putSnapshot(store, world, s); },
     async week(year, p) { await store.put({ world, kind: 'part', season: partSeason(year, p.week) }, { week: p.week, log: packWarehouse(p.log), rows: p.rows } satisfies StoredPart); },
     async parts(year) {
       const ids = (await store.list(world)).filter((c) => c.kind === 'part' && partOf(c.season).year === year);
@@ -51,17 +52,10 @@ export function playsSink(store: PlaysStore, world: string): SimSink {
   };
 }
 
-/** A finished season into the store: the snapshot first (kept forever), then the rows (evictable). */
-export async function recordSeason(store: PlaysStore, world: string, s: { snapshot: SeasonSnapshot; rows: PackedWarehouse }): Promise<ChunkMeta[]> {
-  const season = s.snapshot.season;
-  const a = await store.put({ world, kind: 'snapshot', season }, s.snapshot);
-  const b = await store.put({ world, kind: 'rows', season }, s.rows);
-  return [...a, ...b];
-}
 
 /** One season as an export file (rows if the device still has them). Null when the store has neither part. */
 export async function exportSeason(store: PlaysStore, world: string, season: number): Promise<SeasonExport | null> {
-  const [rows, snapshot] = await Promise.all([store.get<PackedWarehouse>({ world, kind: 'rows', season }), store.get<SeasonSnapshot>({ world, kind: 'snapshot', season })]);
+  const [rows, snapshot] = await Promise.all([store.get<PackedWarehouse>({ world, kind: 'rows', season }), getSnapshot(store, { world }, season)]);
   return rows || snapshot ? seasonExport(world, season, rows, snapshot) : null;
 }
 

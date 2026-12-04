@@ -3,7 +3,7 @@ import { generateFranchise } from '../../src/franchise';
 import {
   budgetFor, chunkId, exportName, newWorld, packWarehouse, parseChunkId, pendingJobs, planEviction, playsCsv, readSeasonExport,
   regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
-  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
+  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
 } from '../../src/league';
 import { SMALL } from './fixtures';
 
@@ -38,6 +38,24 @@ describe('the plays store: chunks and budget', () => {
     expect(all.over).toBe(1 * MB);
     // The season being written is protected.
     expect(planEviction(chunks, 8 * MB, 2 * MB, [chunkId(meta('rows', 2025, 0))]).evict.map((c) => c.season)).toEqual([2026, 2027]);
+  });
+
+  it('snapshots thin with age (every season for the newest 50, every 5th to 250, every 25th past that), and go only after the rows', () => {
+    const first = 2027, latest = first + 599;
+    const kept = Array.from({ length: 600 }, (_, i) => first + i).filter((s) => snapshotKept(s, first, latest));
+    expect(kept.filter((s) => latest - s < 50).length).toBe(50);
+    expect(kept.filter((s) => latest - s >= 50 && latest - s < 250).every((s) => (s - first) % 5 === 0)).toBe(true);
+    expect(kept.filter((s) => latest - s >= 250).every((s) => (s - first) % 25 === 0)).toBe(true);
+    expect(kept).toContain(first);
+    expect(kept.length).toBe(50 + 40 + 14);
+    const chunks = [...Array.from({ length: 300 }, (_, i) => meta('snapshot', first + i, 0.5)), meta('rows', latest, 2)];
+    const thin = thinnedSnapshots(chunks);
+    expect(thin.length).toBe(300 - chunks.filter((c) => c.kind === 'snapshot' && snapshotKept(c.season, first, first + 299)).length);
+    // Rows go first, then thinned snapshots oldest first; a kept snapshot never goes.
+    const p = planEviction(chunks, chunks.reduce((n, c) => n + c.bytes, 0) - 3 * MB);
+    expect(p.evict[0]!.kind).toBe('rows');
+    expect(p.evict.slice(1).every((c) => c.kind === 'snapshot' && !snapshotKept(c.season, first, first + 299))).toBe(true);
+    expect(p.evict[1]!.season).toBe(thin[0]!.season);
   });
 
   it('under budget, nothing goes', () => {

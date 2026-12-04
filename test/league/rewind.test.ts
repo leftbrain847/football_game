@@ -3,7 +3,7 @@ import { generateFranchise } from '../../src/franchise';
 import {
   checkpointIn, digestSeason, digestStateOf, yearInfo, yearWeeks, finishYear, franchiseOf, newDigestState, newFileFrom, newWorld, pendingJobs, replayPlay, resumeYear, simYear, snapshotOf,
   startYear, stateCheck, stepYear, unpackWarehouse, usableCheckpoint, weekLog, worldAtSeason, worldOf, yearLog, yearWorld, withCheckpoint, checkOf, checkpointOf, branchKey, lineageOf,
-  COL, KICK_FLAGS, PLAY_KINDS, type LeagueWorld, type SeasonSnapshot, type YearJob, type LeagueSave,
+  COL, KICK_FLAGS, PLAY_KINDS, encodeSnapshot, decodeSnapshot, needsOf, booksOf, type CodecMemory, type SnapshotParts, type SeasonBooks, type LeagueWorld, type SeasonSnapshot, type YearJob, type LeagueSave,
 } from '../../src/league';
 import {
   unpackSeasonIndex, unpackLines, playerSeasonsOf, lineOfStats, unmappedStats, withFantasy, fantasyPoints, FANTASY_SCORING, emptyDictionary, unpackRollup, packRollup,
@@ -32,6 +32,31 @@ describe('rewind: any season start comes back exactly', () => {
   const worlds: LeagueWorld[] = [start()], snaps: SeasonSnapshot[] = [];
   for (let i = 0; i < 5; i++) { snaps.push(stored(snapshotOf(worlds[i]!, TINY, 'T1'))); worlds.push(simYear(worlds[i]!, TINY)); }
   const later = stored(saveOf(worlds[5]!));
+
+  it('stored snapshots (format 3) decode exactly, share their parts across seasons, and every season\'s playbooks come back from its books chunk', () => {
+    let memory: CodecMemory | null = null;
+    const parts: Omit<SnapshotParts, 'books'> = { programs: {}, blobs: {}, people: {} }, books: Record<number, SeasonBooks> = {};
+    const sizes: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      // Through JSON both ways, as the store keeps chunks.
+      const enc = encodeSnapshot(snaps[i]!, memory), body = enc.body, e = stored({ ...enc, body: null });
+      parts.programs[e.season] = e.programs; parts.blobs[e.season] = e.blobs; parts.people[e.season] = e.people; books[e.season] = e.books;
+      expect(needsOf(body).season).toBe(snaps[i]!.season);
+      expect(JSON.stringify(decodeSnapshot(body, { ...parts, books: e.books })), `season ${i}`).toBe(JSON.stringify(snaps[i]));
+      sizes.push(body.length + JSON.stringify([e.blobs, e.people, e.programs]).length);
+      memory = e.memory;
+    }
+    // A later season stores far less than its snapshot as JSON (players' fixed details, shared film and programs reused).
+    expect(sizes[4]!).toBeLessThan(JSON.stringify(snaps[4]).length * 0.5);
+    // Season N's books, from its chunk alone (its snapshot body could be gone), equal the world's books at N.
+    for (let i = 0; i < 5; i++) {
+      const want = Object.fromEntries(Object.entries(worlds[i]!.adapt!.staffs).map(([t, st]) => [t, st.book]));
+      expect(JSON.stringify(booksOf(stored(books[worlds[i]!.franchise.clock.year]!), parts.programs))).toBe(JSON.stringify(want));
+    }
+    // A snapshot stored twice for the same season (a restarted year) is whole again on its own.
+    const again = encodeSnapshot(snaps[4]!, memory);
+    expect(JSON.stringify(decodeSnapshot(again.body, { ...parts, books: again.books, blobs: { ...parts.blobs, [again.season]: again.blobs }, people: { ...parts.people, [again.season]: again.people }, programs: { ...parts.programs, [again.season]: again.programs } }))).toBe(JSON.stringify(snaps[4]));
+  });
 
   it('the world at each season start, rebuilt from its snapshot and a later save, is the world as it was', { timeout: 60_000 }, () => {
     for (let i = 0; i < 5; i++) expect(JSON.stringify(worldAtSeason(snaps[i]!, later)), `season ${i}`).toBe(JSON.stringify(worlds[i]));

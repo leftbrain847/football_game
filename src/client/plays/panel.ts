@@ -59,21 +59,33 @@ function rewindSection(store: PlaysStore, o: DataTabOptions, choices: RewindChoi
   name.type = 'text'; name.maxLength = 40;
   name.setAttribute('aria-label', 'Name of the new file');
   name.placeholder = 'Name of the new file';
+  const status = el('p', { className: 'ui-note', text: '' });
+  const stop = el('button', { className: 'ghost lg-small-btn', text: 'Stop' });
+  stop.hidden = true;
+  const start = el('button', { className: 'ghost lg-small-btn', text: 'Start a new file' });
   const go = (): void => {
     if (o.busy() || starting || remaking.size) return void toast('Wait for the sim to finish.', 'bad');
     const s = Number(season.value), w = Number(week.value), label = name.value.trim() || `From ${s}${w ? ` week ${w}` : ''}`;
     starting = true;
-    toast(w ? `Playing ${s} to week ${w}…` : `Starting from ${s}…`);
+    const ctl = new AbortController();
+    stop.hidden = false; start.disabled = true;
+    stop.onclick = () => ctl.abort();
+    status.textContent = w ? `Playing ${s} to week ${w}…` : `Starting from ${s}…`;
     void (async () => {
-      const r = await startNewFile(store, await openSaves(), o.state(), { season: s, week: w, name: label, savedAt: new Date().toISOString() });
+      const r = await startNewFile(store, await openSaves(), o.state(), {
+        season: s, week: w, name: label, savedAt: new Date().toISOString(), signal: ctl.signal,
+        onProgress: (p) => { status.textContent = `${p.stage === 'seasons' ? 'Simming on from the nearest snapshot' : p.stage === 'weeks' ? `Playing ${s} to week ${w}` : 'Saving'}… ${Math.round(p.share * 100)}%`; },
+      });
+      status.textContent = '';
       toast(`"${label}" saved in its own slot. This file is unchanged.`);
       o.onNewFile?.(r.slot);
-    })().catch((e: Error) => toast(e.message, 'bad')).finally(() => { starting = false; });
+    })().catch((e: Error) => { status.textContent = ''; toast(ctl.signal.aborted ? 'Stopped: nothing was saved.' : e.message, ctl.signal.aborted ? 'plain' : 'bad'); })
+      .finally(() => { starting = false; stop.hidden = true; start.disabled = false; });
   };
+  start.addEventListener('click', go);
   box.replaceChildren(head,
-    el('p', { className: 'ui-note', text: 'A copy of the league as it was then, saved in a new slot: history, careers, the hall, follows and designs as they stood. This file stays as it is.' }),
-    season, week, name,
-    el('button', { className: 'ghost lg-small-btn', text: 'Start a new file', onClick: go }),
+    el('p', { className: 'ui-note', text: 'A copy of the league as it was then, saved in a new slot: history, careers, the hall, follows and designs as they stood. Any season works: one without a snapshot is simmed on from the nearest earlier one. This file stays as it is.' }),
+    season, week, name, start, stop, status,
   );
   return box;
 }
@@ -82,7 +94,7 @@ export function dataTab(o: DataTabOptions): HTMLElement {
   const root = el('div', { className: 'lg-data' }, [el('p', { className: 'ui-note', text: 'Reading the play log…' })]);
   void (async () => {
     const store = await o.store();
-    const [use, chunks, choices] = await Promise.all([store.usage(), store.list(), rewindChoices(store, lineageOf(o.state())).catch(() => [])]);
+    const [use, chunks, choices] = await Promise.all([store.usage(), store.list(), rewindChoices(store, o.state()).catch(() => [])]);
     root.replaceChildren(...view(store, use, seasonsOf(chunks, o.world)), rewindSection(store, o, choices));
   })().catch((e: Error) => root.replaceChildren(el('p', { className: 'ui-error', text: `The play log can't be read here: ${e.message}` })));
 
