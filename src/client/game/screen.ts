@@ -434,6 +434,16 @@ export function runGame(
   const stickMoves = (moves: StickMove[]) => {
     if (curr.yac && yours() && !defending()) for (const m of moves) queueMove(m);
   };
+  // Touches are timed by their own event times (a slow frame hands them over late), and the waiting moves (the power
+  // flick's double window, a slide or burst hold) by the same clock: now, less how late the last touch was handled.
+  let stickLag = 0;
+  const feedStick = (p: { x: number; y: number } | null, stamp: number, handled: number) => {
+    const at = Math.max(stick.samples[stick.samples.length - 1]?.at ?? 0, Math.min(handled, stamp || handled));
+    stickLag = handled - at;
+    const r = stickStep(stick, p ? stickAt(p, at) : null, at, MV.stick);
+    stick = r.state;
+    stickMoves(r.moves);
+  };
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
   let lateralTaps: { count: number; at: number } | null = null;
@@ -1038,8 +1048,20 @@ export function runGame(
   }
 
   /** A carrier move picked by gesture or key: queued for the next tick if one can start now. */
+  // Play-testing (dev only): every move asked for, and what became of it (read through `__game.moveTrace`).
+  const moveTrace: { at: number; pick: string; yours: boolean; busy: boolean; input: string | null; tick: number; simMs: number; cooldownUntilMs: number | null }[] = [];
+  let laterMove: Parameters<typeof queueMove>[0] | null = null;
   function queueMove(pick: { move: Parameters<typeof moveInput>[2]['move']; dir?: -1 | 1 }): void {
-    if (!yours() || pending.some((i) => i.type === 'move')) return;
+    if (import.meta.env.DEV) {
+      const input = yours() ? moveInput(curr, cfg(), pick, MV.gestures) : null;
+      moveTrace.push({ at: performance.now(), pick: pick.move, yours: yours(), busy: pending.some((i) => i.type === 'move'), input: input?.type === 'move' ? input.move : null, tick: curr.tick, simMs: curr.timeMs, cooldownUntilMs: curr.moves?.cooldownUntilMs ?? null });
+    }
+    if (!yours()) return;
+    // One move a tick: a second asked for in the same tick (a burst's hold, then a flick) waits for the next.
+    if (pending.some((i) => i.type === 'move')) {
+      laterMove = pick;
+      return;
+    }
     // The press, for the coaching note (a truck asked for after he already had you never reaches the engine).
     if (curr.yac && curr.phase === 'live') {
       const move = pick.move === 'power' ? powerMove(curr, cfg(), MV.gestures) : pick.move;
@@ -1050,9 +1072,15 @@ export function runGame(
   }
 
   function update(now: number): void {
+    if (!curr.yac) laterMove = null;
+    if (laterMove && !pending.some((i) => i.type === 'move')) {
+      const pick = laterMove;
+      laterMove = null;
+      queueMove(pick);
+    }
     // The stick's moves that come from waiting: the power flick's double window, a slide or burst hold.
     {
-      const r = stickTick(stick, now, MV.stick);
+      const r = stickTick(stick, now - stickLag, MV.stick);
       stick = r.state;
       stickMoves(r.moves);
     }
@@ -1168,8 +1196,10 @@ export function runGame(
 
   let last = performance.now();
   let raf = 0;
+  let frames = 0;
   function frame(now: number): void {
     if (stopped) return;
+    frames++;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     if (!paused()) update(now);
@@ -1292,7 +1322,7 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
         sendSteer();
-        stick = stickStep(stick, stickAt(p, now), now, MV.stick).state;
+        feedStick(p, e.timeStamp, now);
         return;
       }
     }
@@ -1302,9 +1332,7 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
         sendSteer();
-        const r = stickStep(stick, stickAt(p, now), now, MV.stick);
-        stick = r.state;
-        stickMoves(r.moves);
+        feedStick(p, e.timeStamp, now);
       } else if (e.pointerType === 'mouse') {
         mouseSteer = fieldAt(p);
       }
@@ -1344,9 +1372,10 @@ export function runGame(
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();
       if (!defending()) {
-        const r = stickStep(stick, stickAt(p, now), now, MV.stick);
-        stick = r.state;
-        stickMoves(r.moves);
+        // Every sample the browser merged into this event (it sends one move a frame): a quick flick on a slow frame
+        // still shows its way out and back. Event times share performance.now()'s clock.
+        const merged = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+        for (const ce of merged.length > 0 ? merged : [e]) feedStick(local(ce), ce.timeStamp, now);
       }
     } else if (mouseSteer && e.pointerType === 'mouse') mouseSteer = fieldAt(p);
   }
@@ -1360,9 +1389,7 @@ export function runGame(
       thumb = null;
       sendSteer();
       if (!defending()) {
-        const r = stickStep(stick, null, now, MV.stick);
-        stick = r.state;
-        stickMoves(r.moves);
+        feedStick(null, e.timeStamp, now);
       }
       return;
     }
@@ -1547,6 +1574,7 @@ export function runGame(
     steerTouch = null;
     thumb = null;
     stick = newStick();
+    stickLag = 0;
     mouseSteer = null;
     touches.clear();
     sendSteer();
@@ -1612,6 +1640,8 @@ export function runGame(
     };
     hooks['send'] = (input: PlayerInput) => pending.push(input);
     hooks['stick'] = () => ({ stick, pending: pending.slice() });
+    hooks['moveTrace'] = () => moveTrace.slice();
+    hooks['frames'] = () => frames;
   }
   (window as unknown as { __game?: unknown }).__game = hooks;
 

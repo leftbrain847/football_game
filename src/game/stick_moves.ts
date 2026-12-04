@@ -148,15 +148,20 @@ export function stickTick(s: StickState, now: number, c: StickConfig = DEFAULT_S
   if (s.up) return { state: s, moves: [] };
   const last = s.samples[s.samples.length - 1] ?? null;
   if (s.slide !== null && now - s.slide >= c.slideHoldMs) return fired(s, last, { move: 'slide' });
-  // A snap that didn't spring back in time is steering (or a slide, above): it's done.
-  if (s.snap && now - s.snap.startAt > c.returnMs) s = { ...s, snap: null };
+  // (A snap that didn't spring back in time is dropped by the next sample, by its own time: a slow frame that hands
+  // over the way back late must not lose the flick.)
   const st = s.still;
   if (st && !st.fired && !s.bursted && len(st) >= c.burstR && now - st.at >= c.holdMs) return { state: { ...s, still: { ...st, fired: true }, bursted: true }, moves: [{ move: 'burst' }] };
   return { state: s, moves: [] };
 }
 
-/** A new thumb sample, or `null` with the time when it lifts (the stick springs back to the centre). */
+/**
+ * A new thumb sample, or `null` with the time it lifted (the stick springs back to the centre). Everything is timed by
+ * the samples' own times (the touch's event times), never by when they were handled: a page that hands over a
+ * frame's touches late (a slow frame) still sees a quick flick as quick. `now` is only the lift's time.
+ */
 export function stickStep(s0: StickState, sample: StickSample | null, now: number, c: StickConfig = DEFAULT_STICK): { state: StickState; moves: StickMove[] } {
+  if (sample) now = sample.at;
   // Whatever waiting has already earned, first (a power move whose double window closed, a slide, a burst).
   const t = stickTick(s0, now, c);
   const out: StickMove[] = [...t.moves];
@@ -171,7 +176,13 @@ export function stickStep(s0: StickState, sample: StickSample | null, now: numbe
     return done({ state: base, moves: [] });
   }
 
-  const samples = [...s.samples.filter((p) => sample.at - p.at <= Math.max(c.spinMs, c.returnMs, c.snapMs) + 100), sample];
+  // Keep the window, plus the newest sample from before it: a thumb that holds still sends no samples, so where it
+  // was a moment ago is the last one it sent.
+  const keep = Math.max(c.spinMs, c.returnMs, c.snapMs) + 100;
+  const older = s.samples.filter((p) => sample.at - p.at > keep);
+  const samples = [...older.slice(-1), ...s.samples.filter((p) => sample.at - p.at <= keep), sample];
+  let before: StickSample | null = null;
+  for (const p of samples) if (p !== sample && sample.at - p.at > c.snapMs) before = p;
   const r = len(sample);
   const moved = !s.still || dist(sample, s.still) > c.holdJitterR;
   s = { ...s, samples, up: false, bursted: s.bursted && r >= c.rimR, still: moved ? { x: sample.x, y: sample.y, at: sample.at, fired: false } : s.still };
@@ -183,20 +194,22 @@ export function stickStep(s0: StickState, sample: StickSample | null, now: numbe
   const back = r >= c.rimR && Math.abs(Math.atan2(sample.x, sample.y)) <= c.slideConeRad;
   if (s.slide !== null && !back) s = { ...s, slide: null };
 
+  // A snap that didn't spring back in time was steering: drop it, and this sample may start a new one.
+  if (s.snap && sample.at - s.snap.startAt > c.returnMs) s = { ...s, snap: null };
   if (s.snap) {
     const snap = dist(sample, s.snap.from) > dist(s.snap.peak, s.snap.from) ? { ...s.snap, peak: sample } : s.snap;
     // Snapped straight back (from anywhere but already back): a slide once it has held there long enough.
     const slide = s.slide ?? (back && snap.from.y <= c.slideFromY ? sample.at : null);
     s = { ...s, snap, slide };
     if (dist(sample, snap.from) <= c.returnR && sample.at - snap.startAt <= c.returnMs) return done(flick(s, snap, sample, c));
-    if (sample.at - snap.startAt > c.returnMs) s = { ...s, snap: null };
     return done({ state: s, moves: [] });
   }
 
   // A new snap: out to the rim, far from where the thumb was a moment ago.
   if (r < c.rimR) return done({ state: s, moves: [] });
   let from: StickSample | null = null;
-  for (const p of samples) if (sample.at - p.at <= c.snapMs && p !== sample && dist(p, sample) >= c.snapMinR && (!from || dist(p, sample) > dist(from, sample))) from = p;
+  const held = before ? [{ ...before, at: sample.at - c.snapMs }] : [];
+  for (const p of [...held, ...samples]) if (sample.at - p.at <= c.snapMs && p !== sample && dist(p, sample) >= c.snapMinR && (!from || dist(p, sample) > dist(from, sample))) from = p;
   if (!from) return done({ state: s, moves: [] });
   // The second forward flick: hurdle, at once.
   if (s.power !== null && wayOf(sample, c) === 'up') return done(fired(s, sample, { move: 'hurdle' }));
