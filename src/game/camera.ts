@@ -9,6 +9,7 @@
  * reads (world metres, through the view flip), so the camera always sits behind the team with the ball: screen up
  * is downfield and screen right the offense's right, and the slingshot and the dial map straight onto the field.
  */
+import { BROADCAST, createBroadcast } from '3d_engine/broadcast.js';
 import { FOOTBALL_CAMERA, playFraming, type PlayForFraming } from '3d_engine/kits/football/camera.js';
 import type { RenderView, Team, Vec } from '../../engine/src';
 import type { CameraConfig, RigOverrides } from './config';
@@ -48,6 +49,17 @@ export interface FramingInput {
   tickMs: number;
   /** You're on defense: the defender you play (kept in the wide shot), or `null` for none. Absent on offense. */
   defense?: { you: Vec | null };
+  /** More points the wide and box shots keep (the offense's frame, yards): the tutorial keeps its lesson's players. */
+  keep?: readonly Vec[];
+  /** The part of the screen left free for the play (the tutorial: under its card, over the dial). Given, the wide and
+   *  box shots centre on the ball across and fit their points into it (`fitBand`); absent, the rig's own framing. */
+  band?: ScreenBand;
+}
+
+/** A band of the screen, as fractions of its height (0 = the top edge). */
+export interface ScreenBand {
+  top: number;
+  bottom: number;
 }
 
 /** The play as 3d_engine's football framing rule reads it: world metres, x and z. */
@@ -148,6 +160,8 @@ export interface CameraShot {
   behind: { back: number; height: number } | null;
   frameTight?: number;
   quick?: boolean;
+  /** The rig's `frame.margin` for this shot (absent: the rig's own). */
+  margin?: number;
 }
 
 /** Each point and a point `pad` yards either side of it across the field (the offense's frame, yards). */
@@ -193,21 +207,93 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     // Your run, from the call until the handoff: the box, `padYds` either side, at once.
     const box = boxOf(i.view, cfg);
     if (box.length) {
-      const keep = widen(box, F.padYds).map((p) => world(p));
+      const keep = [...widen(box, F.padYds), ...(i.keep ?? [])].map((p) => world(p));
       const mid = world(boxMiddle(box), 0);
-      return { focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: behindFor(false, cfg), frameTight: F.frameTightM, quick: true };
+      return banded({ focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: behindFor(false, cfg), frameTight: F.frameTightM, quick: true }, i, cfg);
     }
   }
   if (kind === 'formation' || kind === 'routes') {
     // The 22 and their routes (none on defense: that would give the call away) and the pads, `marginYds` round them.
     const pts = [...i.view.players.map((p) => p.pos), ...(i.defense ? [] : i.routePoints)];
-    const keep = [...i.view.players.map((p) => world(p.pos)), ...(play.route_ends ?? []), ...boxCorners(pts, F.marginYds).map((p) => world(p, 0))];
+    const keep = [...i.view.players.map((p) => world(p.pos)), ...(i.keep ?? []).map((p) => world(p)), ...(play.route_ends ?? []), ...boxCorners(pts, F.marginYds).map((p) => world(p, 0))];
     const xs = keep.map((p) => p.x), zs = keep.map((p) => p.z);
     const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
-    return { focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: behindFor(false, cfg) };
+    return banded({ focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: behindFor(false, cfg) }, i, cfg);
   }
   const f = playFraming(play, { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
   return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
+}
+
+/** `fitBand` when the input names a band (on offense), else the shot as it is. */
+const banded = (shot: CameraShot, i: FramingInput, cfg: CameraConfig): CameraShot => (i.band && !i.defense ? fitBand(shot, i, cfg, i.band) : shot);
+
+type P3 = { x: number; y: number; z: number };
+const sub3 = (a: P3, b: P3): P3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const dot3 = (a: P3, b: P3) => a.x * b.x + a.y * b.y + a.z * b.z;
+const norm3 = (a: P3): P3 => {
+  const l = Math.hypot(a.x, a.y, a.z) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
+};
+
+/** Where each point lands on the screen's height (0 = top, 1 = bottom) from a camera at `pos` looking at `look` with vertical `fov` (degrees). */
+export function screenHeights(shot: { pos: P3; look: P3; fov: number }, pts: readonly { x: number; y?: number; z: number }[]): number[] {
+  const f = norm3(sub3(shot.look, shot.pos));
+  const r = norm3({ x: -f.z, y: 0, z: f.x });
+  const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const t = Math.tan((shot.fov * Math.PI) / 360);
+  const out: number[] = [];
+  for (const p of pts) {
+    const d = sub3({ x: p.x, y: p.y ?? 1, z: p.z }, shot.pos);
+    const z = dot3(d, f);
+    if (z > 0.5) out.push(0.5 - (dot3(d, u) / z / t) * 0.5);
+  }
+  return out;
+}
+
+/**
+ * A wide or box shot fitted into the free part of the screen (portrait, the rig's camera behind the play): centred
+ * across on the ball (every kept point mirrored about it, so the QB is in the middle however lopsided the lineup), and
+ * the rig's look-ahead and margin chosen so the kept points sit in the middle of `band`, at most `cfg.band.fill` of its
+ * height. The rig's resting shot is pure maths (3d_engine's broadcast.js), so the fit runs it fresh for each guess.
+ */
+export function fitBand(shot: CameraShot, i: FramingInput, cfg: CameraConfig, band: ScreenBand): CameraShot {
+  const variant = cfg.variant === 'auto' ? (shot.aspect < 1 ? 'behind' : 'sideline') : cfg.variant;
+  if (variant !== 'behind' || !shot.keep.length) return shot;
+  const B = cfg.band;
+  const spot = toWorld({ x: i.view.spotX, y: i.view.losY }, 0, i.offense, i.size, i.yardM);
+  const keep = [...shot.keep, ...shot.keep.map((p) => ({ ...p, x: 2 * spot.x - p.x }))];
+  const focus = { x: spot.x, z: shot.focus.z };
+  const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
+  const at = (ahead: number, margin: number) => {
+    const rig = createBroadcast({
+      variant: 'behind',
+      cfg: { ...base, behind: { ...base['behind'], ahead, ...(shot.behind ? { back: shot.behind.back, height: shot.behind.height } : {}) }, frame: { ...base['frame'], ...(shot.frameTight !== undefined ? { tight: shot.frameTight } : {}), margin } },
+    });
+    const ys = screenHeights(rig.update({ focus, keep, zoom: shot.zoom, dir: shot.dir, aspect: shot.aspect }), keep);
+    return { top: Math.min(...ys), bottom: Math.max(...ys) };
+  };
+  const mid = (band.top + band.bottom) / 2;
+  const room = Math.max(0.05, band.bottom - band.top) * B.fill;
+  const minMargin = base['frame']?.['margin'] ?? 1;
+  // Look further ahead and the points slide down the screen: search for the look that puts their middle on the band's.
+  const centre = (margin: number) => {
+    let lo = B.minAheadM, hi = B.maxAheadM;
+    for (let j = 0; j < 24; j++) {
+      const a = (lo + hi) / 2, s = at(a, margin);
+      if ((s.top + s.bottom) / 2 < mid) lo = a;
+      else hi = a;
+    }
+    return (lo + hi) / 2;
+  };
+  let margin = minMargin;
+  let ahead = centre(margin);
+  for (let k = 0; k < B.rounds; k++) {
+    // Then widen (or narrow, never under the rig's own) so they fill `fill` of the band, and centre again.
+    const s = at(ahead, margin);
+    margin = Math.max(minMargin, (margin * (s.bottom - s.top)) / room);
+    ahead = centre(margin);
+  }
+  return { ...shot, focus, keep, ahead, margin };
 }
 
 const boxMiddle = (pts: readonly Vec[]): Vec => {

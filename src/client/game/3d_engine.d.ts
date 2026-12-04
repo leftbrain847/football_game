@@ -67,6 +67,11 @@ declare module '3d_engine/index.js' {
   export function makeComposer(renderer: WebGLRenderer, scene: Scene, camera: Camera, w: number, h: number, o?: { ao?: boolean }, look?: Json): EffectComposer;
 }
 
+/** The broadcast rig on its own (no three.js): what the pure camera rule (src/game/camera.ts) runs to fit a shot. */
+declare module '3d_engine/broadcast.js' {
+  export { BROADCAST, createBroadcast } from '3d_engine/index.js';
+}
+
 declare module '3d_engine/kits/football/field.js' {
   export const gridiron: Record<string, unknown>;
 }
