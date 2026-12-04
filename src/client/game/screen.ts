@@ -144,6 +144,7 @@ import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { el } from '../ui';
 import { Sound } from './audio';
+import { BUILD_WORDS } from '../build_stamp';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
 import { Hud } from './hud';
 import { STAND_IN_KIT, type PlayerKit } from './players';
@@ -316,6 +317,7 @@ export function runGame(
         saveDifficulty(diffStore, s);
       }),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
+      el('p', { className: 'build-stamp', text: BUILD_WORDS }),
       // Game speed applies at once (the next frame), unlike difficulty.
       speedPanel(gameSpeed, (s) => {
         gameSpeed = s;
