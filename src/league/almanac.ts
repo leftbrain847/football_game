@@ -249,6 +249,10 @@ export interface LoreRow {
   /** Points added per play over its whole life (null: too few snaps on film). */
   epa: number | null;
   trend: TrendPoint[];
+  /** The user drew it up (the play designer). */
+  user: boolean;
+  /** The play it grew from (`PlayLore.parent`), by name, if the lore still has it. */
+  from: string | null;
 }
 
 /** Teams that ran a play in a season (from the season's film). */
@@ -271,6 +275,7 @@ export function loreRows(src: AlmanacSource, cfg: AlmanacConfig = DEFAULT_ALMANA
     return {
       id, name: l.program.name, kind: l.program.kind, by: l.by ? teamTag(src, l.by) : null, born: l.born, died: l.died, teams: l.teams, peakTeams: l.peakTeams,
       snaps, epa: snaps >= cfg.trendSnaps ? pts / 100 / snaps : null, trend,
+      user: !!l.user, from: l.parent ? (src.adapt!.lore[l.parent]?.program.name ?? null) : null,
     };
   }).sort((a, b) => b.peakTeams - a.peakTeams || b.snaps - a.snaps || (a.id < b.id ? -1 : 1)).slice(0, cfg.loreShown);
 }

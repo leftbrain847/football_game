@@ -52,8 +52,8 @@ export const KICK_FLAGS = { good: 1, blocked: 2, touchback: 4, returnTd: 8 } as 
 export const kickFlags = (k: { good: boolean; blocked: boolean; touchback: boolean; returnTd: boolean }): number =>
   (k.good ? KICK_FLAGS.good : 0) | (k.blocked ? KICK_FLAGS.blocked : 0) | (k.touchback ? KICK_FLAGS.touchback : 0) | (k.returnTd ? KICK_FLAGS.returnTd : 0);
 
-/** Where an offensive program came from (BookEntry.origin); `engine` = the engine's own playbook (standard league). */
-export const PROGRAM_ORIGINS = ['engine', 'base', 'invented', 'copied'] as const;
+/** Where an offensive program came from (BookEntry.origin); `engine` = the engine's own playbook (standard league); `user` = the play designer. */
+export const PROGRAM_ORIGINS = ['engine', 'base', 'invented', 'copied', 'user'] as const;
 
 /** The engine slots, in the order of the 22 player columns. */
 export const SLOTS = ['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10'] as const;

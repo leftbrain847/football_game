@@ -5,7 +5,7 @@
  */
 import { RECEIVER_SLOTS, type ReceiverRole, type ReceiverSlot } from '../../../engine/src';
 import type { Rand } from '../../teams';
-import { ROUTE_LIBRARY, RUN_LIBRARY, type PlayProgram, type RouteGene } from './program';
+import { ROUTE_LIBRARY, RUN_LIBRARY, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
 
 export interface MutateConfig {
   /** Chance an idea is a cross of two plays of the same kind (else a mutation of one). */
@@ -45,6 +45,7 @@ export function mutateOnce(p: PlayProgram, rand: Rand, cfg: MutateConfig = DEFAU
     return q;
   }
   const g = q.pass!;
+  if (g.perPlayer) return mutateDesigned(q, roll, rand, cfg);
   const slots = RECEIVER_SLOTS.filter((s) => g.routes[s]);
   if (roll < 0.35 && slots.length) {
     // Bend a route: move one waypoint.
@@ -58,6 +59,25 @@ export function mutateOnce(p: PlayProgram, rand: Rand, cfg: MutateConfig = DEFAU
   else if (roll < 0.8) { const r = [...g.reads]; const i = Math.floor(rand() * r.length), j = Math.floor(rand() * r.length); [r[i], r[j]] = [r[j]!, r[i]!]; g.reads = r; }
   else if (roll < 0.9) q.formation = { ...q.formation, receivers: swapRole(q.formation.receivers, rand, cfg, false) };
   else q.formation = { ...q.formation, qbDepthYds: pick(rand, cfg.qbDepths) };
+  g.depth = depthOf(g.routes);
+  return q;
+}
+
+/**
+ * A designed play (routes by player, `PassGene.perPlayer`): the same edits, made to one man's route, his formation
+ * kept as drawn (a role swap would leave a spot drawn for another position). The slot routes follow.
+ */
+function mutateDesigned(q: PlayProgram, roll: number, rand: Rand, cfg: MutateConfig): PlayProgram {
+  const g = q.pass!, pp = g.perPlayer!;
+  const men = pp.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
+  if (roll < 0.35 && men.length) {
+    const r = pp[pick(rand, men)]!, w = r.waypoints[Math.floor(rand() * r.waypoints.length)];
+    if (w) { w.dx = r1(w.dx + (rand() * 2 - 1) * cfg.bendYds); w.dy = r1(Math.max(-2, w.dy + (rand() * 2 - 1) * cfg.bendYds)); }
+  } else if (roll < 0.65) pp[Math.floor(rand() * pp.length)] = libRoute(rand);
+  else if (roll < 0.75) g.qbSlideId = pick(rand, cfg.qbSlides);
+  else if (roll < 0.85) g.fakeRunId = g.fakeRunId ? null : pick(rand, RUN_LIBRARY.filter((r) => !r.directSnap)).id;
+  else { const r = [...g.reads]; const i = Math.floor(rand() * r.length), j = Math.floor(rand() * r.length); [r[i], r[j]] = [r[j]!, r[i]!]; g.reads = r; }
+  g.routes = slotRoutesOf(q.formation, pp);
   g.depth = depthOf(g.routes);
   return q;
 }
@@ -85,6 +105,8 @@ export function cross(a: PlayProgram, b: PlayProgram, rand: Rand): PlayProgram {
   if (rand() < 0.5) q.formation = clone(b).formation;
   if (q.kind === 'run' && b.run) { if (rand() < 0.5) q.run!.runId = b.run.runId; return q; }
   if (q.pass && b.pass) {
+    // A cross is by slot: a designed play's own per-player routes give way to its slot routes.
+    delete q.pass.perPlayer;
     for (const s of RECEIVER_SLOTS) if (rand() < 0.5) { const r = b.pass.routes[s]; if (r) q.pass.routes[s] = JSON.parse(JSON.stringify(r)) as RouteGene; else delete q.pass.routes[s]; }
     if (rand() < 0.5) q.pass.qbSlideId = b.pass.qbSlideId;
     if (rand() < 0.5) q.pass.fakeRunId = b.pass.fakeRunId;

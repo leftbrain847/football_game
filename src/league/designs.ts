@@ -1,0 +1,149 @@
+/**
+ * The user's designed plays in the franchise, and giving them to teams. Designs live in `extra.designs`
+ * (`{ v: 1, next, plays }`; no save version bump: an absent or broken key reads as none). Giving a play puts its program
+ * in a team's book (origin `user`, the staff runs it like any play, and a play the user gave stays in that book until
+ * the user takes it back) and in the league's lore marked as the user's, so every staff sees it on film, can copy it
+ * (a copy keeps the program and its id) and grow new plays from it (`BookEntry.parent` names it). Pure.
+ */
+import type { FranchiseState, TeamId } from '../franchise/types';
+import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
+import { legalityOf, programOf, type PlayDesign } from './adapt/design';
+import type { PlayProgram } from './adapt/program';
+import type { BookEntry } from './adapt/staff';
+import { leagueFor, leagueOf, withLeague } from './saved';
+
+export const DESIGNS_VERSION = 1;
+
+export interface DesignBook {
+  v: typeof DESIGNS_VERSION;
+  /** The next design number (`user.<next>`): ids are never reused. */
+  next: number;
+  plays: PlayDesign[];
+  /** Each design's revision given to the league (a design edited after it was given gets a new program id). */
+  revs?: Record<string, number>;
+}
+
+export interface DesignBookConfig {
+  /** Most designs kept. */
+  max: number;
+  /** How cleanly a staff runs a play the user just gave it (0–1). */
+  mastery: number;
+}
+
+export const DEFAULT_DESIGN_BOOK: DesignBookConfig = { max: 60, mastery: 0.5 };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const looksLikeDesign = (d: unknown): d is PlayDesign =>
+  isObj(d) && typeof d['id'] === 'string' && typeof d['name'] === 'string' && (d['kind'] === 'pass' || d['kind'] === 'run') && Array.isArray(d['men']) && isObj(d['qb']) && isObj(d['pass']) && isObj(d['run']);
+
+/** The franchise's designs (empty when it has none, or the key is from a format this build doesn't know). */
+export function designsOf(state: FranchiseState): DesignBook {
+  const raw = state.extra?.['designs'];
+  if (!isObj(raw) || raw['v'] !== DESIGNS_VERSION || !Array.isArray(raw['plays'])) return { v: DESIGNS_VERSION, next: 1, plays: [] };
+  const plays = (raw['plays'] as unknown[]).filter(looksLikeDesign);
+  const next = typeof raw['next'] === 'number' && raw['next'] >= 1 ? Math.floor(raw['next']) : plays.length + 1;
+  return { v: DESIGNS_VERSION, next, plays, ...(isObj(raw['revs']) ? { revs: raw['revs'] as Record<string, number> } : {}) };
+}
+
+const withDesigns = (state: FranchiseState, book: DesignBook): FranchiseState => ({ ...state, extra: { ...state.extra, designs: book } });
+
+/** A fresh id for a new design (`user.<n>`), and the franchise with the counter moved on. */
+export function newDesignId(state: FranchiseState): { id: string; state: FranchiseState } {
+  const b = designsOf(state);
+  return { id: `user.${b.next}`, state: withDesigns(state, { ...b, next: b.next + 1 }) };
+}
+
+/** Save (add or replace by id) a design. Past `max` designs a new one is refused (same state back). */
+export function saveDesign(state: FranchiseState, d: PlayDesign, cfg: DesignBookConfig = DEFAULT_DESIGN_BOOK): FranchiseState {
+  const b = designsOf(state);
+  const at = b.plays.findIndex((p) => p.id === d.id);
+  if (at < 0 && b.plays.length >= cfg.max) return state;
+  const plays = at < 0 ? [...b.plays, d] : b.plays.map((p, i) => (i === at ? d : p));
+  const n = Number(d.id.slice('user.'.length));
+  return withDesigns(state, { ...b, plays, next: Number.isFinite(n) ? Math.max(b.next, n + 1) : b.next });
+}
+
+/** Delete a design (teams that have it keep running it: it's in their books). */
+export function deleteDesign(state: FranchiseState, id: string): FranchiseState {
+  const b = designsOf(state);
+  return withDesigns(state, { ...b, plays: b.plays.filter((p) => p.id !== id) });
+}
+
+export const designOf = (state: FranchiseState, id: string): PlayDesign | null => designsOf(state).plays.find((p) => p.id === id) ?? null;
+
+/** The program a design goes into the league as: `user.<n>`, or `user.<n>-<rev>` once it has been edited after it was given. */
+export function leagueProgramOf(state: FranchiseState, d: PlayDesign): PlayProgram {
+  const rev = designsOf(state).revs?.[d.id] ?? 0;
+  const p = programOf(d);
+  return rev ? { ...p, id: `${d.id}-${rev}` } : p;
+}
+
+/** The teams whose books hold any version of this design. */
+export function teamsWith(state: FranchiseState, id: string): TeamId[] {
+  const a = leagueFor(state).adapt;
+  if (!a) return [];
+  const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
+  return Object.values(a.staffs).filter((s) => s.book.some((e) => mine(e.program.id))).map((s) => s.teamId).sort();
+}
+
+export type GiveResult = { ok: true; state: FranchiseState; teams: TeamId[] } | { ok: false; reasons: string[] };
+
+/**
+ * Put a design in these teams' books (replacing an earlier version of it there). Only a legal design goes in. A
+ * design whose drawing changed since it was last given goes in under a new id, so film of the old version stays the
+ * old version's (and copies other teams made of it keep running what they copied).
+ */
+export function giveDesign(state: FranchiseState, id: string, teams: readonly TeamId[], cfg: DesignBookConfig = DEFAULT_DESIGN_BOOK, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): GiveResult {
+  const d = designOf(state, id);
+  if (!d) return { ok: false, reasons: ['That play is gone.'] };
+  const reasons = legalityOf(d);
+  if (reasons.length) return { ok: false, reasons };
+  let league = leagueFor(state, acfg);
+  if (!league.adapt) return { ok: false, reasons: ['The league plays the standard book (the adaptive league is off), so it has no playbooks to add to.'] };
+  let s = state;
+  let program = leagueProgramOf(s, d);
+  const known = league.adapt.lore[program.id];
+  if (known && JSON.stringify(known.program) !== JSON.stringify(program)) {
+    // Edited since it was given: a new revision.
+    const b = designsOf(s), rev = (b.revs?.[id] ?? 0) + 1;
+    s = withDesigns(s, { ...b, revs: { ...(b.revs ?? {}), [id]: rev } });
+    program = leagueProgramOf(s, d);
+  }
+  const valid = teams.filter((t) => league.adapt!.staffs[t]);
+  const year = s.clock.year;
+  const staffs = { ...league.adapt.staffs };
+  for (const t of valid) {
+    const st = staffs[t]!;
+    const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
+    const entry: BookEntry = { program, mastery: cfg.mastery, since: year, origin: 'user' };
+    staffs[t] = { ...st, book: [...st.book.filter((e) => !(e.origin === 'user' && mine(e.program.id))), entry] };
+  }
+  const lore = { ...league.adapt.lore };
+  const prior = lore[program.id];
+  const holding = Object.values(staffs).filter((st) => st.book.some((e) => e.program.id === program.id)).length;
+  lore[program.id] = prior
+    ? { ...prior, teams: holding, peakTeams: Math.max(prior.peakTeams, holding), died: null }
+    : { program, by: s.userTeamId ?? valid[0] ?? null, user: true, born: year, died: null, teams: holding, peakTeams: holding, snaps: 0 };
+  league = { ...league, adapt: { ...league.adapt, staffs, lore } };
+  return { ok: true, state: withLeague(s, league), teams: valid };
+}
+
+/** Take a design (every version of it the user gave) back out of these teams' books. Copies other staffs made stay theirs. */
+export function takeBack(state: FranchiseState, id: string, teams: readonly TeamId[]): FranchiseState {
+  const league = leagueFor(state);
+  if (!league.adapt) return state;
+  const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
+  const staffs = { ...league.adapt.staffs };
+  for (const t of teams) {
+    const st = staffs[t];
+    if (st) staffs[t] = { ...st, book: st.book.filter((e) => !(e.origin === 'user' && mine(e.program.id))) };
+  }
+  return withLeague(state, { ...league, adapt: { ...league.adapt, staffs } });
+}
+
+/** A team's designed plays as its book holds them (program and mastery): what the game screen's play picker adds. */
+export function bookDesigns(state: FranchiseState, teamId: TeamId): { program: PlayProgram; mastery: number }[] {
+  const st = leagueOf(state)?.adapt?.staffs[teamId];
+  return st ? st.book.filter((e) => e.origin === 'user').map((e) => ({ program: e.program, mastery: e.mastery })) : [];
+}

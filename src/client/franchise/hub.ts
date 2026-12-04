@@ -26,7 +26,9 @@ import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
+import { openDesigner } from '../designer/designer';
 import { leagueOf } from '../../league/saved';
+import { bookDesigns } from '../../league/designs';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
@@ -105,6 +107,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     state: () => state, backLabel: team.abbreviation, onBack: home,
     onChange: async (next) => { change(next, false); await persist(); },
     openPlayer: (id, back) => player(id, back, 'League'),
+    designer: (back) => designer(back),
+  });
+
+  // The play designer: designs and the books they go in are saved with the franchise.
+  const designer = (back: () => void = home): void => openDesigner({
+    state: () => state, save: (next) => change(next, false), backLabel: back === home ? 'Back to the hub' : 'Back to the league',
+    onBack: () => { if (dirty) void persist().then(back); else back(); },
   });
 
   /** A page under the hub: app bar with the team as kicker, back to the hub. */
@@ -139,6 +148,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       hero('Pick the opponent', 'Both teams play their saved depth charts. The result goes into your franchise.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
         lineups: matchLineups(state, team.id, t.id),
+        // Plays you designed and gave your team: cards in your play picker.
+        designs: bookDesigns(state, team.id),
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
         onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
       })))),
@@ -183,6 +194,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
         tile('League', seasonsWord(leagueOf(state)?.history.length ?? 0), league),
+        tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
       ]),
       followed(),
     ], 'fr'));

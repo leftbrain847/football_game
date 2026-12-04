@@ -30,9 +30,15 @@ export interface BookEntry {
   mastery: number;
   /** Season it joined the book. */
   since: number;
-  origin: 'base' | 'invented' | 'copied';
+  /** `user`: drawn up in the play designer and given to this team by the user. */
+  origin: 'base' | 'invented' | 'copied' | 'user';
   /** Copied from this team. */
   from?: TeamId;
+  /**
+   * Lineage: the program this one grew from. An invented play names the play it was mutated or crossed from; a copy
+   * carries its source's parent (the program is the same). Absent: an original (the standard book, a user's design).
+   */
+  parent?: string;
 }
 
 export interface Style {

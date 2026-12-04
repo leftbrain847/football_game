@@ -20,6 +20,7 @@ import {
   tryOptions,
   isReceiver,
   renderView,
+  type PlayDef,
   step,
   type DeepPartial,
   type GameConfig,
@@ -113,7 +114,8 @@ import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import { drawLogo } from '../teams/draw';
-import { mount } from '../teams/svg';
+import { mount, type SvgNode } from '../teams/svg';
+import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
@@ -185,6 +187,8 @@ export function runGame(
     seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox, log: Warehouse | null) => void; tutorial?: TutorialRun;
     /** Replace the final card (the Daily Drive's result). `again` replays the same seed; `menu` leaves. */
     finalCard?: (game: GameState, again: () => void, menu: () => void) => HTMLElement;
+    /** Your team's designed plays (the play designer), each with how cleanly your staff runs it: extra cards in your play picker. */
+    designs?: readonly { program: PlayProgram; mastery: number }[];
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -299,10 +303,23 @@ export function runGame(
   let gameSpeed = loadSpeed(diffStore);
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const p = base.plays.entries.find((x) => x.id === id);
-    return p ? [difficultyLayer(base, difficulty, axisOfPlay(p.type), side)] : [];
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind;
+    return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   let playId = '';
+  // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
+  const designs = opts.designs ?? [];
+  function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
+  const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
+    const d = designOf(id);
+    return d ? [compileProgram(d.program, d.mastery, playSeed(game) ^ 0x2545f491)] : [];
+  };
+  /** The picker's cards for your designs, each drawn in its own formation. */
+  const designCards = (): { play: PlayDef; diagram: SvgNode }[] => designs.flatMap((d) => {
+    const dc = resolveConfig(cfg(), compileProgram(d.program, 1, 0));
+    const play = dc.plays.entries.find((x) => x.id === d.program.id);
+    return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc) }] : [];
+  });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
   let watching = false;
   let curr: PlayState = createPlay(np.config, np.setup);
@@ -414,7 +431,7 @@ export function runGame(
 
   function showPicker(): void {
     const fresh = createPlay(cfg(), np.setup);
-    const cards = cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) }));
+    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) })), ...(tut ? [] : designCards())];
     hud.controls(
       hud.picker(
         `Call a play${passerLine()}`,
@@ -653,7 +670,7 @@ export function runGame(
   function call(id: string): void {
     if (stage.kind !== 'call') return;
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
-    if (!tut) newSnap(null, difficultyFor(id, 'offense'));
+    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')]);
     playId = id;
     applyNow({ type: 'callPlay', playId: id });
     stage = advance(stage, { type: 'called' });
@@ -1252,7 +1269,7 @@ export function runGame(
     }
     const digit = digitOfCode(e.code);
     if (stage.kind === 'call') {
-      const list = cfg().plays.entries.filter((p) => p.type === tab);
+      const list = [...cfg().plays.entries.filter((p) => p.type === tab), ...designs.filter((d) => d.program.kind === tab).map((d) => d.program)];
       if (digit !== null && list[digit - 1]) call(list[digit - 1]!.id);
       else if (key === 'tab') {
         e.preventDefault();

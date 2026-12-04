@@ -1,0 +1,350 @@
+/**
+ * The play designer (phone first): your plays, and the editor. Drag a player to line him up; tap him to give him a
+ * route from the library, draw his own, put him in the QB's reads or (on a run) hand him the ball. The QB's drop or
+ * boot, a play-action fake, the run scheme and its direction are chips. Legality shows live: if it's legal it ships.
+ * Test it runs the play headless against a spread of defenses; Add to playbook puts it in your team's book or any
+ * team's (src/league/designs.ts), where staffs copy and grow it like any play.
+ *
+ * DOM only: the model, the rules and the tests are src/league/adapt/design.ts and tryout.ts; the field is draw.ts's
+ * SVG data. Pointer events, no inline styles (CSP 'self'), names go in as text.
+ */
+import type { FranchiseState } from '../../franchise';
+import {
+  DESIGN_LIMITS,
+  QB_ACTIONS,
+  designOf,
+  designsOf,
+  deleteDesign,
+  giveDesign,
+  legalityOf,
+  leagueProgramOf,
+  manLabel,
+  moveMan,
+  newDesign,
+  newDesignId,
+  qbActionLabel,
+  saveDesign,
+  snapQb,
+  snapSpot,
+  takeBack,
+  teamsWith,
+  thinPath,
+  tryProgram,
+  leagueOf,
+  type PlayDesign,
+  type Pt,
+  type Tryout,
+} from '../../league';
+import { ROUTE_LIBRARY, RUN_LIBRARY } from '../../league/adapt/program';
+import { teamName } from '../../teams';
+import { appBar, chip, emptyState, hero, list, page, row, sheet, tabs, toast } from '../kit';
+import { mount } from '../teams/svg';
+import { el, render } from '../ui';
+import { drawField } from './draw';
+import './designer.css';
+
+export interface DesignerOptions {
+  state: () => FranchiseState;
+  /** The franchise with a design saved or given (the caller keeps it and saves it). */
+  save: (next: FranchiseState) => void | Promise<void>;
+  onBack: () => void;
+  backLabel: string;
+  /** Open straight into a new play. */
+  startNew?: 'pass' | 'run';
+}
+
+export const DESIGNER_UI = {
+  /** QB depths offered as chips (yards behind the ball). */
+  qbDepths: [{ label: 'Under center', yds: 1 }, { label: 'Pistol', yds: 3.5 }, { label: 'Shotgun', yds: 5 }, { label: 'Deep', yds: 7 }],
+  /** A finger moving less than this (yards) is a tap. */
+  tapYds: 1,
+};
+
+const OUTCOME_WORDS: Record<string, string> = { catch: 'Catch', incomplete: 'Incomplete', interception: 'Interception', touchdown: 'Touchdown', sack: 'Sack', run: 'Run', fumble: 'Fumble' };
+
+export function openDesigner(o: DesignerOptions): void {
+  const persist = (next: FranchiseState): void => { void o.save(next); };
+
+  function create(kind: 'pass' | 'run'): void {
+    const n = newDesignId(o.state());
+    const d = newDesign(n.id, kind, kind === 'pass' ? 'My pass' : 'My run');
+    persist(saveDesign(n.state, d));
+    edit(d);
+  }
+
+  function home(): void {
+    const s = o.state(), b = designsOf(s);
+    const rows = b.plays.map((d) => {
+      const n = teamsWith(s, d.id).length, bad = legalityOf(d).length;
+      return row({ title: `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, sub: `${bad ? `Not legal yet (${bad} to fix)` : 'Legal'} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => edit(d) });
+    });
+    render(page(appBar({ kicker: 'Play designer', title: 'Your plays', back: { label: o.backLabel, onClick: o.onBack } }), [
+      hero('Draw it, test it, ship it', 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.'),
+      el('div', { className: 'dz-new' }, [
+        el('button', { text: 'New pass play', onClick: () => create('pass') }),
+        el('button', { className: 'ghost', text: 'New run play', onClick: () => create('run') }),
+      ]),
+      rows.length ? list(rows) : emptyState('✎', 'No plays yet', 'Start one: the engine\'s own formation, everyone blocking, ready for your routes.'),
+    ], 'dz'));
+    window.scrollTo(0, 0);
+  }
+
+  function edit(start: PlayDesign): void {
+    let d = start;
+    let sel: number | null = null, qbSel = false;
+    let drawing: 'route' | 'path' | null = null;
+    let tried: Tryout | null = null;
+    const keep = (): void => persist(saveDesign(o.state(), d));
+    const set = (next: PlayDesign, redraw = true): void => { d = next; tried = null; if (redraw) draw(); };
+
+    // The field, kept across redraws of the panels so a drag never loses its element.
+    const fieldBox = el('div', { className: 'dz-field-box' });
+    const hint = el('p', { className: 'ui-note dz-hint' });
+    const panel = el('div', { className: 'dz-panel' });
+    const legal = el('div', { className: 'dz-legal' });
+    legal.setAttribute('aria-live', 'polite');
+    const result = el('div', { className: 'dz-result' });
+    result.setAttribute('aria-live', 'polite');
+
+    let svg: SVGSVGElement | null = null;
+    const drawFieldOnly = (): void => {
+      svg = mount(drawField(d, { selected: sel, qbSelected: qbSel })) as SVGSVGElement;
+      fieldBox.replaceChildren(svg);
+    };
+    const toField = (e: PointerEvent): Pt => {
+      const m = svg?.getScreenCTM();
+      if (!svg || !m) return { x: 0, y: 0 };
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+      return { x: p.x, y: -p.y };
+    };
+
+    // --- pointer: drag a man or the QB, or draw a route / the run's path --------------------------------------------
+    // One gesture at a time, on the box (it outlives the SVG, which is redrawn as a man moves).
+    type Gesture = { kind: 'drag'; idx: number | null; qb: boolean; start: Pt; moved: boolean } | { kind: 'stroke'; trail: Pt[] };
+    let g: Gesture | null = null;
+    fieldBox.addEventListener('pointerdown', (e) => {
+      if (!svg || g) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const manEl = target?.closest('[data-man]'), qbEl = target?.closest('[data-qb]');
+      const at = toField(e);
+      const idx = manEl ? Number(manEl.getAttribute('data-man')) : null;
+      fieldBox.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      // Drawing: a stroke replaces the route (or path); a tap adds a point. Touching another man picks him instead.
+      if (drawing && !(drawing === 'route' && idx !== null && idx !== sel)) { g = { kind: 'stroke', trail: [at] }; return; }
+      if (idx === null && !qbEl) { g = null; sel = null; qbSel = false; drawing = null; draw(); return; }
+      g = { kind: 'drag', idx, qb: idx === null, start: at, moved: false };
+    });
+    fieldBox.addEventListener('pointermove', (e) => {
+      if (!g) return;
+      const p = toField(e);
+      if (g.kind === 'stroke') { g.trail.push(p); preview(g.trail); return; }
+      if (!g.moved && Math.hypot(p.x - g.start.x, p.y - g.start.y) < DESIGNER_UI.tapYds) return;
+      g.moved = true;
+      d = g.qb ? { ...d, qb: snapQb(p) } : moveMan(d, g.idx!, snapSpot(p));
+      tried = null;
+      drawFieldOnly();
+      drawLegal();
+    });
+    const end = (): void => {
+      const done = g;
+      g = null;
+      if (!done) return;
+      if (done.kind === 'stroke') { finishStroke(done.trail); return; }
+      if (done.qb) { qbSel = true; sel = null; } else { sel = done.idx; qbSel = false; }
+      if (done.moved) keep();
+      draw();
+    };
+    fieldBox.addEventListener('pointerup', end);
+    fieldBox.addEventListener('pointercancel', end);
+
+    const preview = (trail: Pt[]): void => {
+      if (!svg) return;
+      const old = svg.querySelector('.dz-stroke');
+      old?.remove();
+      const line = mount({ tag: 'polyline', attrs: { class: 'dz-stroke', points: trail.map((p) => `${p.x},${-p.y}`).join(' ') }, children: [] });
+      svg.appendChild(line);
+    };
+
+    function finishStroke(trail: Pt[]): void {
+      const first = trail[0]!, last = trail[trail.length - 1]!;
+      const tap = Math.hypot(last.x - first.x, last.y - first.y) < DESIGNER_UI.tapYds && trail.length < 6;
+      if (drawing === 'route' && sel !== null) {
+        const m = d.men[sel]!;
+        const had = m.route?.kind === 'drawn' ? m.route.points : [];
+        const points = tap ? [...had, { x: Math.round(first.x * 2) / 2, y: Math.round(first.y * 2) / 2 }].slice(0, DESIGN_LIMITS.maxPoints) : thinPath(trail, m.at);
+        const end = m.route?.kind === 'drawn' ? m.route.end : 'continue';
+        set({ ...d, men: d.men.map((x, j) => (j === sel ? { ...x, route: { kind: 'drawn', end, points } } : x)) });
+      } else if (drawing === 'path') {
+        const c = d.men[d.run.carrier];
+        const had = d.run.path ?? [];
+        const path = tap ? [...had, { x: Math.round(first.x * 2) / 2, y: Math.round(first.y * 2) / 2 }].slice(0, DESIGN_LIMITS.maxPoints) : thinPath(trail, c?.at ?? first);
+        set({ ...d, run: { ...d.run, path } });
+      } else draw();
+      keep();
+    }
+
+    // --- panels -----------------------------------------------------------------------------------------------------
+    const chips = (kids: HTMLElement[], label?: string): HTMLElement => el('div', { className: 'dz-group' }, [
+      ...(label ? [el('span', { className: 'dz-label', text: label })] : []),
+      el('div', { className: 'dz-chips' }, kids),
+    ]);
+    const pick = (f: (x: PlayDesign) => PlayDesign) => (): void => { set(f(d)); keep(); };
+
+    function manPanel(i: number): HTMLElement[] {
+      const m = d.men[i]!;
+      const setMan = (f: (x: PlayDesign['men'][number]) => PlayDesign['men'][number]) => pick((x) => ({ ...x, men: x.men.map((y, j) => (j === i ? f(y) : y)) }));
+      const kids: HTMLElement[] = [
+        el('h3', { className: 'dz-who', text: `${manLabel(d, i)} · ${m.at.y === 0 ? 'on the line' : `${-m.at.y} yards off the line`}` }),
+        chips((['WR', 'TE', 'RB'] as const).map((r) => chip(r, m.role === r, setMan((y) => ({ ...y, role: r })))), 'Position'),
+      ];
+      if (d.kind === 'pass') {
+        const r = m.route;
+        kids.push(chips([
+          chip('Block', !r, setMan((y) => ({ ...y, route: null }))),
+          ...ROUTE_LIBRARY.map((lib) => chip(lib.label, r?.kind === 'library' && r.id === lib.id, setMan((y) => ({ ...y, route: { kind: 'library', id: lib.id } })))),
+          chip(drawing === 'route' ? 'Drawing… done' : 'Draw ✎', drawing === 'route', () => { drawing = drawing === 'route' ? null : 'route'; draw(); }),
+        ], 'Route'));
+        if (r?.kind === 'drawn') {
+          kids.push(chips([
+            chip('Keep running', r.end === 'continue', setMan((y) => ({ ...y, route: { ...r, end: 'continue' } }))),
+            chip('Settle', r.end === 'stop', setMan((y) => ({ ...y, route: { ...r, end: 'stop' } }))),
+            chip('Undo a point', false, setMan((y) => ({ ...y, route: { ...r, points: r.points.slice(0, -1) } }))),
+          ], 'At the end'));
+        }
+        const at = d.pass.reads.indexOf(i);
+        kids.push(chips([
+          chip(at >= 0 ? `Read ${at + 1} · tap to drop` : 'Add to the reads', at >= 0, pick((x) => ({ ...x, pass: { ...x.pass, reads: at >= 0 ? x.pass.reads.filter((j) => j !== i) : [...x.pass.reads, i] } }))),
+        ], 'QB\'s progression'));
+      } else {
+        kids.push(chips([chip(d.run.carrier === i ? 'Carries the ball' : 'Give him the ball', d.run.carrier === i, pick((x) => ({ ...x, run: { ...x.run, carrier: i, path: null } })))], 'Ball carrier'));
+      }
+      return kids;
+    }
+
+    function playPanel(): HTMLElement[] {
+      const kids: HTMLElement[] = [];
+      if (d.kind === 'pass') {
+        kids.push(chips(QB_ACTIONS.map((a) => chip(qbActionLabel(a), d.pass.action === a, pick((x) => ({ ...x, pass: { ...x.pass, action: a } })))), 'QB'));
+        kids.push(chips([chip('No fake', d.pass.fake === null, pick((x) => ({ ...x, pass: { ...x.pass, fake: null } }))),
+          ...RUN_LIBRARY.filter((r) => !r.directSnap).map((r) => chip(r.label, d.pass.fake === r.id, pick((x) => ({ ...x, pass: { ...x.pass, fake: r.id } }))))], 'Play action'));
+      } else {
+        kids.push(chips(RUN_LIBRARY.map((r) => chip(r.label, d.run.scheme === r.id, pick((x) => ({ ...x, run: { ...x.run, scheme: r.id } })))), 'Scheme'));
+        kids.push(chips([
+          chip('Left', d.run.dir === -1, pick((x) => ({ ...x, run: { ...x.run, dir: -1, path: x.run.path?.map((p) => ({ x: -p.x, y: p.y })) ?? null } }))),
+          chip('Right', d.run.dir === 1, pick((x) => ({ ...x, run: { ...x.run, dir: 1, path: x.run.path?.map((p) => ({ x: -p.x, y: p.y })) ?? null } }))),
+        ], 'Direction'));
+        kids.push(chips([
+          chip('Scheme\'s path', !d.run.path, pick((x) => ({ ...x, run: { ...x.run, path: null } }))),
+          chip(drawing === 'path' ? 'Drawing… done' : 'Draw the path ✎', drawing === 'path', () => { drawing = drawing === 'path' ? null : 'path'; sel = null; draw(); }),
+        ], 'Carrier\'s path'));
+      }
+      kids.push(chips(DESIGNER_UI.qbDepths.map((q) => chip(q.label, d.qb.x === 0 && d.qb.y === -q.yds, pick((x) => ({ ...x, qb: { x: 0, y: -q.yds } })))), 'QB depth'));
+      kids.push(chips([
+        chip('Balanced', d.unbalanced === 0, pick((x) => ({ ...x, unbalanced: 0 }))),
+        chip('Unbalanced left', d.unbalanced === -1, pick((x) => ({ ...x, unbalanced: -1 }))),
+        chip('Unbalanced right', d.unbalanced === 1, pick((x) => ({ ...x, unbalanced: 1 }))),
+      ], 'Line'));
+      return kids;
+    }
+
+    function drawLegal(): void {
+      const reasons = legalityOf(d);
+      legal.className = `dz-legal ${reasons.length ? 'bad' : 'good'}`;
+      legal.replaceChildren(reasons.length
+        ? el('ul', {}, reasons.map((r) => el('li', { text: r })))
+        : el('p', { text: '✓ Legal: it ships.' }));
+      for (const b of [testBtn, giveBtn]) b.disabled = reasons.length > 0;
+    }
+
+    function drawResult(): void {
+      if (!tried) { result.replaceChildren(); return; }
+      result.replaceChildren(
+        el('p', { className: 'dz-line', text: tried.line }),
+        el('ol', { className: 'dz-snaps' }, tried.snaps.map((s) => el('li', {}, [
+          el('span', { className: 'dz-snap-d', text: s.defense }),
+          el('span', { text: OUTCOME_WORDS[s.outcome] ?? s.outcome }),
+          el('b', { text: `${s.yards >= 0 ? '+' : ''}${s.yards}` }),
+        ]))),
+        el('p', { className: 'ui-note', text: 'One snap against each defense, neutral players, 1st and 10 at their 35, the ball moved across the hashes. What happened, not a grade.' }),
+      );
+    }
+
+    const testBtn = el('button', { text: 'Test it', onClick: () => {
+      keep();
+      const s = o.state(), rules = leagueOf(s)?.rules ?? {};
+      tried = tryProgram(leagueProgramOf(s, d), rules);
+      drawResult();
+    } });
+    const giveBtn = el('button', { className: 'ghost', text: 'Add to playbook', onClick: () => { keep(); giveSheet(); } });
+
+    function giveSheet(): void {
+      const s = o.state(), mine = s.userTeamId, holding = new Set(teamsWith(s, d.id));
+      const picked = new Set<string>(holding.size ? holding : mine ? [mine] : []);
+      const sh = sheet('Add to playbook');
+      const body = (): void => {
+        const teams = [...s.league.teams].sort((a, b) => (a.id === mine ? -1 : b.id === mine ? 1 : teamName(a).localeCompare(teamName(b))));
+        sh.body.replaceChildren(
+          el('p', { className: 'ui-note', text: 'Pick the teams whose staffs get it. Yours is first. They\'ll run it in simmed games; everyone sees it on film and can copy it. It stays yours.' }),
+          // The button first: thirty-odd team chips run off a phone screen.
+          el('div', { className: 'dz-actions' }, [
+            el('button', { text: picked.size ? `Put it in ${picked.size} playbook${picked.size === 1 ? '' : 's'}` : holding.size ? 'Take it out of every playbook' : 'Pick a team', onClick: () => {
+              const add = [...picked], drop = [...holding].filter((t) => !picked.has(t));
+              if (!add.length && !drop.length) return;
+              let next = drop.length ? takeBack(o.state(), d.id, drop) : o.state();
+              if (add.length) {
+                const r = giveDesign(next, d.id, add);
+                if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go in yet.', 'bad'); return; }
+                next = r.state;
+              }
+              persist(next);
+              sh.close();
+              toast(add.length ? `In ${add.length} playbook${add.length === 1 ? '' : 's'}` : 'Taken out of every playbook');
+              draw();
+            } }),
+          ]),
+          el('div', { className: 'dz-chips dz-teams' }, teams.map((t) => chip(`${t.id === mine ? '★ ' : ''}${teamName(t)}`, picked.has(t.id), () => { if (picked.has(t.id)) picked.delete(t.id); else picked.add(t.id); body(); }))),
+        );
+      };
+      body();
+    }
+
+    function draw(): void {
+      const s = o.state(), n = teamsWith(s, d.id).length;
+      const name = el('input', { className: 'dz-name' });
+      name.type = 'text';
+      name.maxLength = DESIGN_LIMITS.maxName;
+      name.value = d.name;
+      name.placeholder = 'Name the play';
+      name.setAttribute('aria-label', 'Play name');
+      name.addEventListener('change', () => { d = { ...d, name: name.value.slice(0, DESIGN_LIMITS.maxName) }; keep(); draw(); });
+      const kind = tabs([{ id: 'pass', label: 'Pass' }, { id: 'run', label: 'Run' }] as const, d.kind, (k) => { set({ ...d, kind: k }); keep(); });
+      drawFieldOnly();
+      hint.textContent = drawing === 'route' && sel !== null ? `Draw ${manLabel(d, sel)}'s route with your finger, or tap to add points. Tap Drawing… done when you're done.`
+        : drawing === 'path' ? 'Draw the ball carrier\'s path, or tap to add points. A handoff starts at the mesh with the QB.'
+          : sel !== null ? `${manLabel(d, sel)}: drag to move him, or pick below.` : qbSel ? 'The QB: drag him, or pick a depth below.' : 'Drag anyone to line him up. Tap a player for his route.';
+      panel.replaceChildren(...(sel !== null ? manPanel(sel) : []), ...playPanel());
+      drawLegal();
+      drawResult();
+      render(page(appBar({ kicker: 'Play designer', title: d.name || 'New play', back: { label: 'Back to your plays', onClick: () => { keep(); home(); } } }), [
+        el('div', { className: 'dz-top' }, [name, kind]),
+        fieldBox,
+        hint,
+        legal,
+        el('div', { className: 'dz-actions' }, [testBtn, giveBtn]),
+        el('p', { className: 'ui-note', text: n ? `In ${n} playbook${n === 1 ? '' : 's'}.` : 'In no playbook yet.' }),
+        result,
+        panel,
+        el('div', { className: 'dz-actions dz-foot' }, [el('button', { className: 'ghost dz-delete', text: 'Delete this play', onClick: () => { persist(deleteDesign(o.state(), d.id)); home(); } })]),
+      ], 'dz'));
+    }
+    draw();
+    window.scrollTo(0, 0);
+  }
+
+  if (o.startNew) create(o.startNew);
+  else home();
+}
+
+/** Open one saved design straight in the editor (for links from elsewhere). */
+export function designExists(state: FranchiseState, id: string): boolean { return !!designOf(state, id); }

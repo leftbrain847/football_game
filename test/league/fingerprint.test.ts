@@ -163,7 +163,8 @@ function inputsHash(): string {
 function leagueHash(years: number): string {
   const cfg: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 90 } } } };
   const w = simYears(newWorld(smallFranchise(5), { adaptive: true }), years, cfg);
-  return createHash().update(JSON.stringify(w)).digest();
+  // Lineage (`parent`, the play designer's bookkeeping) is left out: the hash is of the football, which it doesn't change.
+  return createHash().update(JSON.stringify(w, (k, v: unknown) => (k === 'parent' ? undefined : v))).digest();
 }
 
 /**

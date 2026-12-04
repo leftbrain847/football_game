@@ -146,6 +146,8 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-rule-status { font-size: var(--fs-xs); color: var(--c-ink-3); }
 .lg-rule-status.new { color: var(--c-info); font-weight: var(--fw-bold); }
 .lg-rule-status.pending { color: var(--c-accent); font-weight: var(--fw-bold); }
+.lg-design { margin: 0 0 var(--sp-3); }
+.lg-design > button { width: 100%; }
 
 /* Data tab (src/client/plays/panel.ts): the play log on this device. */
 .lg-data-used { font-size: var(--fs-lg); font-weight: var(--fw-heavy); margin: 0 0 var(--sp-2); }
