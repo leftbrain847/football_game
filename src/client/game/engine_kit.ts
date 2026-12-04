@@ -94,7 +94,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
         const f = input.force;
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
-        else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate });
+        else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         motion.update(dtS);
         if (input.eye) fig.update(eye.set(input.eye.x, input.eye.y, input.eye.z));
       },

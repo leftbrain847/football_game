@@ -6,7 +6,7 @@
  * carrier's move is retimed so the clip lasts as long as the move does in the sim. Between one-shots, the player's
  * state picks a loop (a stance, the run blend, a pass set, a block, lying down).
  */
-import type { DiskRole, MoveKind, PlayerAction, SimEvent, Vec } from '../../engine/src';
+import { DEFAULT_MOVES, type DiskRole, type MoveKind, type PlayerAction, type SimEvent, type Vec } from '../../engine/src';
 
 export interface MotionPickConfig {
   /** Seconds each one-shot clip lasts at rate 1 (from the kit's motions.json; tests use their own). */
@@ -196,8 +196,19 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
 // Contact: which collisions play 3d_engine's paired clips (kits/football/contact.js `pairedContact`), between whom, from
 // which angle, and what each body does once his half is over. Pure: the client places the pair (`placeAt`) and plays it.
 
-/** A collision as 3d_engine's `pairedContact` takes it: a is the tackler (the trucked or missing defender, a blocker), b the carrier (the rusher). */
-export type ContactKind = 'tackle' | 'truck' | 'broken' | 'block';
+/**
+ * A collision as 3d_engine's `pairedContact` takes it: a is the tackler (the trucked or missing defender, a blocker), b
+ * the carrier (the rusher). The carrier's moves add three a plays on his own, where he is (no pair to stand in): 'miss'
+ * (juked or spun: he lunges at the line the carrier left and goes down), 'shoved' (stiff-armed: he stumbles off the arm,
+ * shoved aside) and 'ripped' (a stiff-arm that failed: he rips through the arm, on his sim spot).
+ */
+export type ContactKind = 'tackle' | 'truck' | 'broken' | 'block' | 'miss' | 'shoved' | 'ripped';
+
+/**
+ * When a move's contact starts. `passed`: also once the two open up past their closest (the sim's shove landed); the
+ * juke's cut opens them up long before the beaten man is beside the carrier, so his lunge waits for `m` or `waitS`.
+ */
+export interface Meet { m: number; waitS: number; passed: boolean }
 
 export interface Contact {
   kind: ContactKind;
@@ -217,6 +228,16 @@ export interface Contact {
    * on and the sim keeps him: a truck, a broken tackle), 'none' (a block: both stay where the sim has them, squared up).
    */
   holds: 'both' | 'a' | 'none';
+  /**
+   * A carrier's move goes in before the two meet (its window is the 0.3 s or so before contact): the pair waits until the
+   * bodies as shown come within `m` metres, or (`passed`) have passed their closest, or `waitS` has passed. Absent: it
+   * starts at once.
+   */
+  meet?: Meet;
+  /** How long the sim keeps a beaten man out of the play from the move (ms): he stays down that long before he gets up. */
+  downMs?: number;
+  /** Sim ms of the event that made it. */
+  atMs?: number;
 }
 
 export interface ContactPickConfig {
@@ -232,10 +253,12 @@ export interface ContactPickConfig {
   diveWindowMs: number;
   /** A tackle from behind on a carrier outrunning the tackler by this much (m/s) is a shoestring dive too; null: never. */
   chaseDiveMps: number | null;
-  /** A carrier move that beats a defender within this reach (yd) plays his missed tackle (the broken pair). */
-  missReachYds: number;
-  /** The carrier moves whose beaten defender plays the missed tackle (the truck has its own pair). */
+  /** The carrier moves whose beaten defender plays the missed tackle (the truck and the stiff-arm have their own). */
   missMoves: readonly MoveKind[];
+  /** When each move's contact starts: the shown bodies this close (m; the truck's pair stands 0.92 m apart, an arm's length for the stiff-arm), or at most this long after the move. */
+  meet: Partial<Record<ContactKind, Meet>>;
+  /** How long the sim keeps each beaten man out (engine `moves.moves[kind].beatMs`). */
+  beatMs: Partial<Record<MoveKind, number>>;
   /** A whistle with no tackle (forward progress stopped, the clock on his carry ran out): the nearest defender within this (yd) takes him down. */
   whistleReachYds: number;
 }
@@ -247,8 +270,9 @@ export const DEFAULT_CONTACT_PICK: ContactPickConfig = {
   behindRad: (125 * Math.PI) / 180,
   diveWindowMs: 700,
   chaseDiveMps: 1.5,
-  missReachYds: 1.6,
-  missMoves: ['juke', 'spin', 'stiffArm'],
+  missMoves: ['juke', 'spin', 'hurdle'],
+  meet: { truck: { m: 1.05, waitS: 0.6, passed: true }, shoved: { m: 1.15, waitS: 0.6, passed: true }, ripped: { m: 1.1, waitS: 0.6, passed: true }, miss: { m: 1.7, waitS: 0.7, passed: false } },
+  beatMs: Object.fromEntries(Object.entries(DEFAULT_MOVES.moves).map(([k, m]) => [k, m.beatMs])),
   whistleReachYds: 1.8,
 };
 
@@ -305,7 +329,7 @@ export function contactsOf(
   const mem: ContactMemory = {};
   for (const [id, t] of Object.entries(memory)) if (view.timeMs - t <= c.diveWindowMs) mem[id] = t;
   const out: Contact[] = [];
-  const add = (kind: ContactKind, aId: string, bId: string | null, o: { sack?: boolean; dive?: boolean; holds: Contact['holds'] }) => {
+  const add = (kind: ContactKind, aId: string, bId: string | null, o: { sack?: boolean; dive?: boolean; holds: Contact['holds']; meet?: Contact['meet']; downMs?: number }) => {
     const a = by.get(aId), b = bId ? by.get(bId) : undefined;
     if (!a || !b || a.id === b.id) return;
     const angle = hitAngleOf(a.pos, b);
@@ -314,7 +338,7 @@ export function contactsOf(
     let dive = !!o.dive;
     // A tackler chasing a faster carrier from behind leaves his feet for the shoestring.
     if (kind === 'tackle' && !sack && c.chaseDiveMps !== null && sideOf(angle, frontRad, c.behindRad) === 'behind' && speedOf(b, c.yardM) - speedOf(a, c.yardM) >= c.chaseDiveMps) dive = true;
-    const contact: Contact = { kind, aId, bId: b.id, angle, frontRad, dive, sack, speedMps: speedOf(b, c.yardM), holds: o.holds };
+    const contact: Contact = { kind, aId, bId: b.id, angle, frontRad, dive, sack, speedMps: speedOf(b, c.yardM), holds: o.holds, atMs: view.timeMs, ...(o.meet ? { meet: o.meet } : {}), ...(o.downMs ? { downMs: o.downMs } : {}) };
     for (let i = out.length - 1; i >= 0; i--) {
       const k = out[i]!;
       if (k.aId === aId || k.bId === aId || k.aId === b.id || k.bId === b.id) {
@@ -339,12 +363,12 @@ export function contactsOf(
         add('broken', e.defenderId, view.ball.carrierId, { holds: 'a' });
         break;
       case 'move': {
-        if (!e.defenderId || e.outcome !== 'beat') break;
-        if (e.move === 'truck') add('truck', e.defenderId, e.carrierId, { holds: 'a' });
-        else if (c.missMoves.includes(e.move)) {
-          const a = by.get(e.defenderId), b = by.get(e.carrierId);
-          if (a && b && Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y) <= c.missReachYds) add('broken', e.defenderId, e.carrierId, { holds: 'a' });
-        }
+        // The move goes in as the man closes; its contact waits for the two to meet (`meet`).
+        if (!e.defenderId) break;
+        const kind: ContactKind | null =
+          e.outcome === 'beat' ? (e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null)
+          : e.outcome === 'held' && e.move === 'stiffArm' ? 'ripped' : null;
+        if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}) });
         break;
       }
       case 'tackle':
@@ -382,8 +406,10 @@ export const blockHolds = (a: ContactBody | undefined, b: ContactBody | undefine
 export interface ContactTimingConfig {
   /** A body the sim still plays (a trucked or missed defender) lies this long before he gets up, s. */
   lieS: number;
-  /** He gets up this much faster than the captured get-up (the sim wants him back in the play). */
+  /** He gets up this much faster than the captured get-up (the sim wants him back in the play)… */
   getUpRate: number;
+  /** …and in no more than this, s (the captured get-up from his back is a slow 4.4 s). */
+  getUpMaxS: number;
   /** Back to where the sim has him: at least this long, s… */
   releaseMinS: number;
   /** …and no faster than this, m/s (a long way back is a run, not a slide). */
@@ -396,18 +422,38 @@ export interface ContactTimingConfig {
   clearM: number;
   /** …eased in over this long (s), so nobody stands inside the pile. */
   clearEaseS: number;
+  /** A beaten man the sim keeps out (`Contact.downMs`) lies at least this long, and until he's back in the play. */
+  minLieS: number;
+  /**
+   * A man run over or stiff-armed is knocked off the carrier's line, since the carrier runs on with the sim: back along
+   * the carrier's heading (`backPerMps` × his speed, m) and `sideM` to the side he was on, eased out over `s`. The
+   * carrier passes beside him, never through him.
+   */
+  knock: Partial<Record<ContactKind, { backPerMps: number; sideM: number; s: number }>>;
 }
 
-export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = { lieS: 0.5, getUpRate: 2.2, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35 };
+export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
+  lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25,
+  knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
+};
+
+/** The knock at `t` s into a contact: the eased share (0–1) of its full offset. */
+export const knockShare = (t: number, s: number): number => {
+  const k = Math.min(1, Math.max(0, t / Math.max(1e-6, s)));
+  return 1 - (1 - k) * (1 - k);
+};
+
+/** How fast a get-up `getUpS` long plays: `getUpRate`, faster if that would take more than `getUpMaxS`. */
+export const getUpRateOf = (getUpS: number, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): number => Math.max(c.getUpRate, getUpS / c.getUpMaxS);
 
 export type ContactStage = 'pair' | 'down' | 'getup' | 'release' | 'done';
 
 /**
  * Where a held body is in his contact `t` s after it began: his half of the pair (`duration`); then, if the whistle has
  * gone, his clip's last frame for good; if the sim still plays him, down (the last frame) for `lieS`, up (`getUpS` at
- * `getUpRate`), and back to the sim over `releaseS` (`releaseSeconds`). `k`: how far through the stage (0–1).
+ * `getUpRateOf`), and back to the sim over `releaseS` (`releaseSeconds`). `k`: how far through the stage (0–1).
  */
-export function contactStage(t: number, s: { duration: number; lying: boolean; live: boolean; getUpS: number; releaseS: number }, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): { stage: ContactStage; k: number } {
+export function contactStage(t: number, s: { duration: number; lying: boolean; live: boolean; getUpS: number; releaseS: number; lieS?: number }, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): { stage: ContactStage; k: number } {
   const k = (x: number, len: number) => (len > 0 ? Math.min(1, Math.max(0, x / len)) : 1);
   if (t < s.duration) return { stage: 'pair', k: k(t, s.duration) };
   let u = t - s.duration;
@@ -415,9 +461,10 @@ export function contactStage(t: number, s: { duration: number; lying: boolean; l
   // twists the body through a pose neither clip has.
   if (!s.live) return { stage: 'pair', k: 1 };
   if (s.lying) {
-    if (u < c.lieS) return { stage: 'down', k: k(u, c.lieS) };
-    u -= c.lieS;
-    const up = s.getUpS / c.getUpRate;
+    const lie = s.lieS ?? c.lieS;
+    if (u < lie) return { stage: 'down', k: k(u, lie) };
+    u -= lie;
+    const up = s.getUpS / getUpRateOf(s.getUpS, c);
     if (u < up) return { stage: 'getup', k: k(u, up) };
     u -= up;
   }

@@ -182,7 +182,8 @@ export function runMove(move: MoveKind, o: RunOptions = {}, cfg: ResolvedConfig 
         // As engine_kit asks: the action every frame, at the speed shown, then the state machine steps.
         const ms = motion.get(p.id) ?? createMotionState(TABLE);
         motion.set(p.id, ms);
-        requestAction(ms, action, { speed, rate });
+        const fresh = !h?.force && r2.pick.restart ? { restart: true, ...(r2.pick.from ? { from: r2.pick.from } : {}) } : {};
+        requestAction(ms, action, { speed, rate, ...fresh });
         const plan = stepMotion(ms, dtS);
         const full = plan.samples.filter((x) => x.mask !== 'upper').sort((x, y) => y.weight - x.weight)[0];
         const up = plan.samples.filter((x) => x.mask === 'upper').sort((x, y) => y.weight - x.weight)[0];

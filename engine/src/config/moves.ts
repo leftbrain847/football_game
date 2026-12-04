@@ -296,8 +296,9 @@ export const DEFAULT_MOVES: MovesConfig = {
       perClosingYdsPerS: -0.01,
       minChance: 0.03,
       maxChance: 0.9,
-      // Beaten: knocked back and down; he's on the ground this long.
-      beatMs: 1500,
+      // Beaten: knocked onto his back; he's out this long (as shown: knocked back about 1.3 s, a moment down, about 1 s
+      // to get up from his back).
+      beatMs: 2400,
       shoveYds: 0.8,
       failTackleFactor: 1.4,
       exposedMs: 400,
