@@ -3,6 +3,7 @@
  * saved ones, browse the made-up league).
  */
 import config from '../../app.config.json';
+import { BUILD_WORDS } from './build_stamp';
 import { generateLeague, teamName, type TeamSpec } from '../teams';
 import { drawLogo } from './teams/draw';
 import { EDITOR, openEditor } from './teams/editor';
@@ -90,6 +91,7 @@ export function showMenu(): void {
       el('button', { text: 'Sandbox', className: 'title-licences', onClick: () => openSandbox({ onBack: showMenu, backLabel: 'Back to the menu' }) }),
       el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) }),
     ]),
+    el('p', { className: 'build-stamp', text: BUILD_WORDS }),
   ]));
   window.scrollTo(0, 0);
 }

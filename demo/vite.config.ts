@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import config from '../app.config.json';
 import { ENGINE_3D, THREE_URL_FREE } from '../vite.config';
+import { buildStamp } from '../tools/build_stamp.mjs';
 import { thirdPartyNotices } from '../licences/notices.mjs';
 
 // The sprint demo: the whole app in one page that runs with no server (a Claude artifact, or the public sprint
@@ -22,7 +23,8 @@ export default defineConfig({
   },
   // The player body and motion binaries are assets (as in vite.config.ts), inlined into the page like everything else.
   assetsInclude: ['**/*.bin'],
-  define: config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {},
+  // Which commit this page was built from (src/client/build_stamp.ts shows it).
+  define: { __BUILD_STAMP__: JSON.stringify(buildStamp()), ...(config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {}) },
   build: {
     outDir: '../dist/demo',
     emptyOutDir: true,
