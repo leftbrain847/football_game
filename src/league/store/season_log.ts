@@ -1,0 +1,133 @@
+/**
+ * A season's plays as the store keeps them, pure: the snapshot a season can be re-simmed from, the re-sim itself
+ * (`regenerateSeason`: the same rows, byte for byte, as when it was first played), the export file (a season's rows
+ * and snapshot in one JSON file) and a CSV of `fact_play` with every key decoded.
+ *
+ * Why this is enough to throw rows away: a season is a pure function of the world it began with and the sim
+ * settings (src/league/runner.ts). Keep those (`SeasonSnapshot`, a few hundred KB gzipped) and the rows (a few MB)
+ * can be made again at any time. A replay or re-sim is exact only under the engine that played it: the snapshot
+ * carries `PLAY_LOG.engineVersion` and a re-sim under another engine is refused.
+ */
+import { SERIES_OUTCOMES } from '../../../engine/src';
+import type { LeagueSimConfig } from '../config';
+import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
+import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
+import { gameFranchise } from '../season';
+import type { LeagueWorld } from '../world';
+
+/** Everything a season needs to be played again exactly. */
+export interface SeasonSnapshot {
+  kind: 'season-snapshot';
+  v: 1;
+  /** The league year this world is about to play. */
+  season: number;
+  engineVersion: string;
+  world: LeagueWorld;
+  config: LeagueSimConfig;
+}
+
+/**
+ * The world as a season begins (before `startYear`), with the settings it will be played under: only what the
+ * season's games read (the franchise as a game sees it, the rules and the staffs). The history, careers and hall
+ * grow every season and no game reads them, so they stay out: a snapshot's size doesn't grow with the league's age.
+ */
+export const snapshotOf = (world: LeagueWorld, config: LeagueSimConfig): SeasonSnapshot => ({
+  kind: 'season-snapshot', v: 1, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion,
+  world: { ...world, franchise: gameFranchise(world.franchise), history: [], careers: {}, hall: [], unsigned: {} }, config,
+});
+
+/**
+ * Play a season again from its snapshot, logging every game, and return its rows packed (what the store kept when it
+ * was first played). Only the games: the offseason isn't needed for the rows. Refused under another engine.
+ */
+export function regenerateSeason(snap: SeasonSnapshot, o: { allowOtherEngine?: boolean } = {}): PackedWarehouse {
+  if (snap.engineVersion !== PLAY_LOG.engineVersion && !o.allowOtherEngine) throw new Error(`season ${snap.season} was played under engine ${snap.engineVersion}; this is ${PLAY_LOG.engineVersion}`);
+  let j = startYear(snap.world, snap.config, { log: true });
+  while (pendingJobs(j).length) j = stepYear(j);
+  return packWarehouse(yearLog(j)!);
+}
+
+// --- export / import --------------------------------------------------------------------------------------------
+
+/** One season in a file: its rows (if the device still had them) and its snapshot. */
+export interface SeasonExport {
+  kind: 'football-game-plays';
+  v: 1;
+  world: string;
+  season: number;
+  engineVersion: string;
+  rows: PackedWarehouse | null;
+  snapshot: SeasonSnapshot | null;
+}
+
+export const EXPORT_FORMAT = { kind: 'football-game-plays', v: 1, extension: '.plays.json', mime: 'application/json' } as const;
+
+export const seasonExport = (world: string, season: number, rows: PackedWarehouse | null, snapshot: SeasonSnapshot | null): SeasonExport =>
+  ({ kind: EXPORT_FORMAT.kind, v: EXPORT_FORMAT.v, world, season, engineVersion: snapshot?.engineVersion ?? rows?.dims.games[0]?.engineVersion ?? PLAY_LOG.engineVersion, rows, snapshot });
+
+export const exportName = (e: Pick<SeasonExport, 'world' | 'season'>): string => `${e.world}-season-${e.season}${EXPORT_FORMAT.extension}`;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Every key in a play row points at a dimension row that exists. */
+function wellKeyed(wh: Warehouse, r: readonly number[]): boolean {
+  const ok = (col: keyof typeof COL, n: number, none = false): boolean => { const k = r[COL[col]]!; return Number.isInteger(k) && (k < n && k >= 0 || (none && k === -1)); };
+  // A kick row has no program, family, context, call or units (-1).
+  const kick = r[COL.kind]! >= KICK_KIND;
+  return r.length === Object.keys(COL).length && ok('game', wh.games.length) && ok('program', wh.programs.length, kick) && ok('family', wh.families.length, kick)
+    && ok('ctx', wh.contexts.length, kick) && ok('call', wh.calls.length, kick) && ok('layer', wh.layers.length, true) && ok('unitO', wh.units.length, kick) && ok('unitD', wh.units.length, kick);
+}
+
+/** Read an export file's parsed JSON: the season, or why it isn't one. Rows are checked by unpacking them. */
+export function readSeasonExport(v: unknown): { ok: true; value: SeasonExport } | { ok: false; error: string } {
+  if (!isObj(v) || v['kind'] !== EXPORT_FORMAT.kind) return { ok: false, error: 'Not a plays file.' };
+  if (v['v'] !== EXPORT_FORMAT.v) return { ok: false, error: `Plays file version ${String(v['v'])} isn't one this game reads.` };
+  if (typeof v['world'] !== 'string' || !/^[\w.-]{1,64}$/.test(v['world'])) return { ok: false, error: 'The file names no league.' };
+  if (typeof v['season'] !== 'number' || !Number.isInteger(v['season']) || v['season'] < 0) return { ok: false, error: 'The file names no season.' };
+  const rows = v['rows'], snap = v['snapshot'];
+  if (rows === null && snap === null) return { ok: false, error: 'The file has no plays and no snapshot.' };
+  if (rows !== null) {
+    if (!isObj(rows) || !isObj(rows['rows']) || typeof rows['plays'] !== 'string') return { ok: false, error: 'The plays in the file are damaged.' };
+    try {
+      const wh = unpackWarehouse(rows as unknown as PackedWarehouse);
+      if (wh.plays.length !== (rows['rows'] as { plays: number }).plays) throw new Error('count');
+      if (!wh.plays.every((r) => r.every(Number.isFinite) && wellKeyed(wh, r))) throw new Error('keys');
+    } catch { return { ok: false, error: 'The plays in the file are damaged.' }; }
+  }
+  if (snap !== null && (!isObj(snap) || snap['kind'] !== 'season-snapshot' || snap['season'] !== v['season'] || !isObj(snap['world']) || !isObj(snap['config']))) return { ok: false, error: 'The snapshot in the file is damaged.' };
+  return { ok: true, value: v as unknown as SeasonExport };
+}
+
+// --- CSV --------------------------------------------------------------------------------------------------------
+
+/** The CSV's columns: one row per play, every key decoded to what it names. */
+export const CSV_COLUMNS = [
+  'season', 'week', 'home', 'away', 'n', 'kind', 'quarter', 'clock_s', 'offense', 'defense', 'score_off', 'score_def',
+  'down', 'distance', 'yards_to_goal', 'program', 'origin', 'family', 'mastery', 'familiarity', 'call', 'outcome',
+  'yards', 'epa', 'carrier', 'ticks', 'live_inputs', 'seed',
+] as const;
+
+const cell = (v: string | number): string => {
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** `fact_play` as CSV text (a header, then one line per play). */
+export function playsCsv(wh: Warehouse): string {
+  const lines = [CSV_COLUMNS.join(',')];
+  for (const r of wh.plays) {
+    const c = (id: keyof typeof COL): number => r[COL[id]]!;
+    const g = wh.games[c('game')]!, off = c('offense') === 0 ? g.home : g.away, def = c('offense') === 0 ? g.away : g.home;
+    const prog = wh.programs[c('program')], ctx = wh.contexts[c('ctx')] ?? [-1, -1];
+    const kind: string = (PLAY_KINDS as readonly string[])[c('kind')] ?? String(c('kind'));
+    const outcome = kind === 'twoPoint' ? (c('outcome') === 2 ? 'good' : 'no good') : (SERIES_OUTCOMES[c('outcome')] ?? String(c('outcome')));
+    const carrier = c('carrier') >= 0 ? (SLOTS[c('carrier')] ?? '') : '';
+    lines.push([
+      g.season ?? '', g.week ?? '', g.home, g.away, c('n'), kind, c('quarter'), c('clock') / 10, off, def, c('scoreOff'), c('scoreDef'),
+      c('down'), c('distance'), c('yardsToGoal'), prog ? (prog.kind === 'engine' ? prog.id : prog.program.id) : '',
+      PROGRAM_ORIGINS[c('origin')] ?? '', wh.families[c('family')] ?? '', ctx[0], ctx[1], wh.calls[c('call')] ?? '', outcome,
+      c('yards') / 100, c('epa') / 100, carrier, c('ticks'), c('inputs'), c('seed'),
+    ].map(cell).join(','));
+  }
+  return lines.join('\n') + '\n';
+}

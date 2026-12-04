@@ -147,6 +147,12 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-rule-status.new { color: var(--c-info); font-weight: var(--fw-bold); }
 .lg-rule-status.pending { color: var(--c-accent); font-weight: var(--fw-bold); }
 
+/* Data tab (src/client/plays/panel.ts): the play log on this device. */
+.lg-data-used { font-size: var(--fs-lg); font-weight: var(--fw-heavy); margin: 0 0 var(--sp-2); }
+.ui-row.lg-data-row { gap: var(--sp-3); flex-wrap: wrap; }
+.lg-data-what { flex: 1 1 10rem; min-width: 0; color: var(--c-ink-2); font-size: var(--fs-sm); }
+.lg-data-btns { display: flex; gap: var(--sp-2); flex: 0 0 auto; }
+.lg-file { max-width: 100%; }
 /* A play's page: the diagram (the play picker's look) and the film of one snap as disks (playview.ts). */
 .lg-diagram .play-diagram { width: 100%; height: auto; display: block; color: rgba(255, 255, 255, 0.85); background: linear-gradient(180deg, #2b6b3a, #1f5a30); border-radius: 8px; }
 .lg-film-svg { width: 100%; height: auto; max-height: 70vh; display: block; border-radius: 8px; }

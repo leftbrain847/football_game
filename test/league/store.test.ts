@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { generateFranchise } from '../../src/franchise';
+import {
+  budgetFor, chunkId, exportName, newWorld, packWarehouse, parseChunkId, pendingJobs, planEviction, playsCsv, readSeasonExport,
+  regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
+  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
+} from '../../src/league';
+import { SMALL } from './fixtures';
+
+const MB = 1024 * 1024;
+const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const start = (): LeagueWorld => newWorld(generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true });
+
+const meta = (kind: ChunkMeta['kind'], season: number, mb: number, written = season): ChunkMeta => ({ world: 'league-1', kind, season, bytes: mb * MB, raw: mb * 3 * MB, gzip: true, written });
+
+describe('the plays store: chunks and budget', () => {
+  it('chunk ids round-trip and sort by season', () => {
+    const k = { world: 'league-42', kind: 'rows' as const, season: 2031 };
+    expect(parseChunkId(chunkId(k))).toEqual(k);
+    expect(parseChunkId('league-1/nope/000001')).toBeNull();
+    expect([chunkId({ ...k, season: 10000 }), chunkId({ ...k, season: 999 })].sort()[0]).toContain('000999');
+  });
+
+  it('the budget is the setting, capped by a share of the quota, never below the floor', () => {
+    expect(budgetFor(500 * MB, null)).toBe(500 * MB);
+    expect(budgetFor(500 * MB, 400 * MB)).toBe(200 * MB);
+    expect(budgetFor(500 * MB, 10 * MB)).toBe(STORE_CONFIG.minBudget);
+  });
+
+  it('evicts the oldest seasons\' rows first and never a snapshot, index, rollup or kept play', () => {
+    const chunks = [meta('rows', 2027, 2), meta('rows', 2025, 2), meta('rows', 2026, 2), meta('snapshot', 2025, 1), meta('index', 2025, 1), meta('rollup', 2025, 1), meta('keep', 2025, 1)];
+    const p = planEviction(chunks, 8 * MB, 2 * MB);
+    expect(p.evict.map((c) => c.season)).toEqual([2025, 2026]);
+    expect(p.over).toBe(0);
+    // Nothing evictable left: the store says how far over it is instead of touching what must stay.
+    const all = planEviction(chunks, 3 * MB);
+    expect(all.evict.every((c) => c.kind === 'rows')).toBe(true);
+    expect(all.over).toBe(1 * MB);
+    // The season being written is protected.
+    expect(planEviction(chunks, 8 * MB, 2 * MB, [chunkId(meta('rows', 2025, 0))]).evict.map((c) => c.season)).toEqual([2026, 2027]);
+  });
+
+  it('under budget, nothing goes', () => {
+    expect(planEviction([meta('rows', 1, 1)], 10 * MB, 1 * MB).evict).toEqual([]);
+  });
+
+  it('600 seasons of snapshots fit the default budget with room for full rows (measured sizes, kept honest here)', () => {
+    // Measured on a default 32-team adaptive season (285 games, 36,721 plays): rows 1.51 MB gzipped (41 B a play),
+    // snapshots 268 KB (first season) and 315 KB (second) gzipped. Margin for snapshots that keep growing.
+    const snapshot = 400 * 1024, rows = 1.6 * MB;
+    const left = STORE_CONFIG.defaultBudget - 600 * snapshot;
+    expect(left).toBeGreaterThan(0);
+    expect(Math.floor(left / rows)).toBeGreaterThan(100);
+  });
+
+  it('seasons list which have full rows and which are regenerable', () => {
+    const s = seasonsOf([meta('snapshot', 1, 1), meta('rows', 2, 2), meta('snapshot', 2, 1), { ...meta('rows', 3, 1), world: 'other' }], 'league-1');
+    expect(s).toEqual([{ season: 1, rows: false, snapshot: true, bytes: MB }, { season: 2, rows: true, snapshot: true, bytes: 3 * MB }]);
+  });
+});
+
+describe('the plays store: a season logged, regenerated, exported', () => {
+  const w0 = start();
+  let logged: YearJob = startYear(w0, TINY, { log: true });
+  while (logged.stage !== 'done') logged = pendingJobs(logged).length ? stepYear(logged) : finishYear(logged);
+  const rows = packWarehouse(yearLog(logged)!);
+
+  it('logging the year changes nothing about the world', () => {
+    expect(JSON.stringify(logged.world)).toBe(JSON.stringify(simYear(w0, TINY)));
+    expect(yearLog(startYear(w0, TINY))).toBeNull();
+  }, 120_000);
+
+  it('every game is in the log once, labelled with its season, in season order', () => {
+    const wh = yearLog(logged)!;
+    expect(wh.games.length).toBe(logged.season.games.length + logged.season.playoffs.length);
+    expect(wh.games.every((g) => g.season === logged.season.year)).toBe(true);
+    expect(wh.plays.length).toBeGreaterThan(100);
+  });
+
+  it('the log is the same whatever order the week\'s games finish in', () => {
+    let j = startYear(w0, TINY, { log: true });
+    for (let jobs = pendingJobs(j); jobs.length; jobs = pendingJobs(j)) j = withResults(j, jobs.map((x) => structuredClone(playJob(j.context, x))).reverse() as GameResult[]);
+    expect(JSON.stringify(packWarehouse(yearLog(j)!))).toBe(JSON.stringify(rows));
+  }, 120_000);
+
+  it('a season regenerates from its snapshot byte for byte, after the snapshot went through JSON (as stored)', () => {
+    const snap = JSON.parse(JSON.stringify(snapshotOf(w0, TINY)));
+    expect(snap.season).toBe(w0.franchise.clock.year);
+    expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(rows));
+  }, 120_000);
+
+  it('a later season (the world has history) regenerates from its slim snapshot too', () => {
+    const w1 = logged.world!;
+    let j = startYear(w1, TINY, { log: true });
+    while (pendingJobs(j).length) j = stepYear(j);
+    const snap = JSON.parse(JSON.stringify(snapshotOf(w1, TINY)));
+    expect(snap.world.history).toEqual([]);
+    expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(packWarehouse(yearLog(j)!)));
+  }, 120_000);
+
+  it('a snapshot from another engine is refused', () => {
+    expect(() => regenerateSeason({ ...snapshotOf(w0, TINY), engineVersion: 'old' })).toThrow(/engine/);
+  });
+
+  it('an export file round-trips and a damaged one is refused', () => {
+    const y = w0.franchise.clock.year, e = seasonExport('league-21', y, rows, snapshotOf(w0, TINY));
+    expect(e.engineVersion).toBe(PLAY_LOG.engineVersion);
+    expect(exportName(e)).toBe(`league-21-season-${y}.plays.json`);
+    const back = readSeasonExport(JSON.parse(JSON.stringify(e)));
+    expect(back.ok).toBe(true);
+    expect(readSeasonExport({ ...e, kind: 'x' }).ok).toBe(false);
+    expect(readSeasonExport({ ...e, rows: { ...rows, plays: 'AAAA' } }).ok).toBe(false);
+    expect(readSeasonExport({ ...e, rows: null, snapshot: null }).ok).toBe(false);
+    expect(readSeasonExport({ ...e, world: '../x' }).ok).toBe(false);
+  });
+
+  it('the CSV has a decoded line per play', () => {
+    const wh = unpackWarehouse(rows), csv = playsCsv(wh).trimEnd().split('\n');
+    expect(csv[0]).toBe(CSV_COLUMNS.join(','));
+    expect(csv.length).toBe(wh.plays.length + 1);
+    const first = csv[1]!.split(',');
+    expect(first.length).toBe(CSV_COLUMNS.length);
+    expect(first[CSV_COLUMNS.indexOf('season')]).toBe(String(logged.season.year));
+    expect(['scrimmage', 'twoPoint']).toContain(first[CSV_COLUMNS.indexOf('kind')]);
+  });
+});
