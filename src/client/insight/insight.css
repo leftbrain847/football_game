@@ -211,3 +211,13 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-node-more { margin: 0 0 4px 10px; font-size: var(--fs-xs); }
 @media (max-width: 520px) { .ins-tree-kids { margin-left: 6px; padding-left: 8px; } }
 .ins-steps.flat { margin-bottom: var(--sp-2); }
+
+/* Surprise me (story head): the button, then one line of the fact it picked */
+.ins-surprise { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 var(--sp-4); }
+.ins-surprise-line { margin: 0; flex: 1 1 16rem; min-height: 1.4em; color: var(--c-ink-2); font-size: var(--fs-sm); line-height: 1.45; }
+.ins-surprise-line.on { color: var(--c-ink); }
+
+/* What if (a rewound file against the original) */
+.ins-whatif-cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.ins-whatif-cta .ins-note { margin: 0; flex: 1 1 14rem; }
+.ins-split { color: var(--c-ink); font-weight: var(--fw-bold); text-decoration: underline; text-decoration-color: var(--c-accent); text-underline-offset: 3px; }

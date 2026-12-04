@@ -6,6 +6,8 @@
  */
 import { decadesOf, erasOf, headlineFacts, leagueLines, PEOPLE_CONFIG, ruleChangeWords, ruleChanges, rulePage, shareStream, subEra, thenAndNow, type Era, type RuleChange } from '../../league/insight';
 import { erasPeopleSection } from './people';
+import { surpriseBox } from './surprise';
+import { whatIfLink } from './whatif';
 import { chartBox } from '../viz/box';
 import { eraRibbon, lineChart, sparkline, streamChart, type Marker } from '../viz/charts';
 import { el } from '../ui';
@@ -34,7 +36,7 @@ export function story(nav: Nav): HTMLElement {
   const src = nav.src, rs = src.rollups(), lines = src.seasonLines(), v = src.vocabulary;
   const seasons = rs.map((r) => r.season);
   if (rs.length < 2) {
-    return el('div', { className: 'ins-page' }, [head(src.label, 'What became of football', 'Sim two seasons or more and this page tells what changed: the plays that took over, the defenses that answered, the bodies that won, and what each rule change did.')]);
+    return el('div', { className: 'ins-page' }, [head(src.label, 'What became of football', 'Sim two seasons or more and this page tells what changed: the plays that took over, the defenses that answered, the bodies that won, and what each rule change did.'), whatIfLink(nav)].filter((x): x is HTMLElement => !!x));
   }
   const first = seasons[0]!, last = seasons[seasons.length - 1]!;
   const rc = ruleChanges(lines), marks = ruleMarkers(rc);
@@ -90,6 +92,8 @@ export function story(nav: Nav): HTMLElement {
 
   return el('div', { className: 'ins-page ins-story' }, [
     head(`${src.label} · ${first}–${last}`, 'What became of football', ends ? lede(ends.rows, rs.length, first, last) : undefined),
+    surpriseBox(nav),
+    whatIfLink(nav),
     section('Eras', [
       el('p', { className: 'ins-eyebrow', text: 'Offense: the concept run most' }), ribbon(offEras, 'family', 'Offensive eras'),
       eraLegend(offEras, 'family'),

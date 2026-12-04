@@ -26,7 +26,8 @@ export type Route =
   | { k: 'play'; id: string }
   | { k: 'rule'; season: number }
   | { k: 'snap'; season: number; row: number }
-  | { k: 'compare'; a: [number, number]; b: [number, number] };
+  | { k: 'compare'; a: [number, number]; b: [number, number] }
+  | { k: 'whatif' };
 
 export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'scoring';
 
@@ -40,6 +41,8 @@ export interface InsightCtx {
   face?: (playerId: string, size: 'row' | 'thumb' | 'card') => HTMLElement | null;
   /** A player's page in the host (the franchise's player card) when he's still there: what opens it, or null. */
   openPlayer?: (playerId: string) => (() => void) | null;
+  /** A rewound file: the file it came from and the season it branched on (src/client/insight/whatif.ts). Absent: not rewound. */
+  whatIf?: { from: number; load: () => Promise<InsightSource | null> };
 }
 
 /** The section's state while it's on screen. */
@@ -112,6 +115,7 @@ export function routeName(r: Route, src: InsightSource): string {
     case 'rule': return `Rules ${r.season}`;
     case 'snap': return 'Snap';
     case 'compare': return 'Compare';
+    case 'whatif': return 'What if';
   }
 }
 

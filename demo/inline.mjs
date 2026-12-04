@@ -27,6 +27,9 @@ const found = NETWORK.filter((n) => script.includes(n));
 if (found.length) throw new Error(`inline: the demo script has network code (${found.join(', ')}); the demo must run with no server`);
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const page = [
+  // First, within the first 1024 bytes: without it a page opened from a file (or served with no charset) is read as
+  // Latin-1, and any non-ASCII text in the script or style (a regex's character range, a "·") breaks or garbles.
+  '<meta charset="utf-8">',
   `<title>${escape(name)}</title>`,
   // Without it phones lay the page out at desktop width (980 px) and shrink it.
   '<meta name="viewport" content="width=device-width, initial-scale=1">',

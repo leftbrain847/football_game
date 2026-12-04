@@ -1,6 +1,7 @@
 {
   "$comment": "Third-party licence policy, read by licences/notices.mjs at build time. Every bundled npm package must declare one of `allow` in package.json and ship a licence file whose text matches it (`signatures`), or the build fails. Change the allowlist only with J's say-so: the game ships commercially.",
-  "allow": ["MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "0BSD", "CC0-1.0", "Unlicense"],
+  "allow": ["MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "0BSD", "CC0-1.0", "Unlicense", "OFL-1.1"],
+  "$allowComment": "OFL-1.1 (fonts) added with J's say-so, 2026-12-04: it allows bundling and selling the font with the game, not selling the font by itself.",
   "output": "THIRD_PARTY_NOTICES.txt",
   "placeholder": "@@THIRD_PARTY_NOTICES@@",
   "licenceFile": "^(licen[cs]e|copying|unlicense)([-._].*)?$",
@@ -47,8 +48,15 @@
     },
     "Unlicense": {
       "all": ["this is free and unencumbered software released into the public domain"]
+    },
+    "OFL-1.1": {
+      "all": ["sil open font license version 1 1", "permission is hereby granted free of charge to any person obtaining a copy of the font software", "the font software is provided as is"]
     }
   },
+  "$assetsComment": "Bundled files that aren't npm packages (fonts): each is checked like a package (an allowed licence whose text matches, a copyright line) and its licence text goes into the notices.",
+  "assets": [
+    { "name": "Inter", "files": "src/client/fonts/", "licence": "OFL-1.1", "licenceFile": "src/client/fonts/Inter-OFL.txt", "source": "github.com/rsms/inter" }
+  ],
   "virtual": [
     { "prefix": "\u0000vite/", "package": "vite", "licenceEndsAt": "# Licenses of bundled dependencies" }
   ],

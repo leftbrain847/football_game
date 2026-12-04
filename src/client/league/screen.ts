@@ -18,9 +18,10 @@ import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
 import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
-import { worldKey } from '../../league/store/chunks';
+import { lineageOf, worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
-import { leagueSource, mountLeague, type NavMemo } from '../insight';
+import { leagueSource, mountLeague, originalSource, type NavMemo } from '../insight';
+import { branchOf } from '../../league/insight';
 import type { InsightSource } from '../../league/insight';
 import { canWake, holdWake, setWakeWanted, wakeWanted, type WakeHold } from '../wake_lock';
 import './league.css';
@@ -214,7 +215,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   /** The insight section over this league's plays on this device (rollups first; indexes and film on demand). */
   function storyTab(src: AlmanacSource): HTMLElement {
     const host = el('div', { className: 'lg-insight' }, [el('p', { className: 'ui-note', text: 'Reading the league…' })]);
-    const s = o.state(), world = worldKey(s), key = `${world}/${src.history.length}`;
+    const s = o.state(), world = worldKey(s), key = `${world}/${src.history.length}`, branch = branchOf(lineageOf(s));
     if (insight?.key !== key) insight = { key, src: playsStore().then((store) => leagueSource(store, s, src, { label: s.league.name })) };
     void insight.src.then((source) => {
       if (!source.seasons().length) { host.replaceChildren(empty('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here, and the story builds from them.')); return; }
@@ -227,6 +228,8 @@ export function openLeague(o: LeagueScreenOptions): void {
         face: (id, size) => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
         // A player still in the league: his franchise page, coming back to the League section where he was opened.
         openPlayer: (id) => (o.state().players[id] ? () => { insightAt = nav.memo(); o.openPlayer(id, () => { tab = 'story'; home(); }); } : null),
+        // A rewound file: "Compare with the original" (its seasons along the plays store's lineage).
+        ...(branch ? { whatIf: { from: branch.from, load: () => playsStore().then((store) => originalSource(store, branch.parent, branch.from)) } } : {}),
       }, at);
     }, (e: unknown) => host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))));
     return host;
