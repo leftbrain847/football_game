@@ -185,21 +185,28 @@ export const DEFAULT_MOVES: MovesConfig = {
       fumbleFactor: 2,
     },
     truck: {
+      // Lowering the shoulder into a man square in front: won by weight (`body.moves.truck`, the two men's real
+      // weights), speed and strength. A neutral back at speed beats a neutral safety about half the time when it's
+      // timed; a 235 lb back runs over a corner most of the time, a 190 lb back into a linebacker rarely gets through.
       ...NEUTRAL,
       durationMs: 350,
       cooldownMs: 900,
       cost: 0.3,
-      speedKeep: 0.65,
+      // A truck that lands keeps most of his speed: he runs through the man, not around him.
+      speedKeep: 0.85,
       speedScale: 0.9,
-      window: { fromMs: 0, toMs: 200, slackMs: 200 },
-      base: 0.35,
-      carrier: { strength: 0.35, speed: 0.05 },
-      tackler: { strength: 0.25, tackling: 0.15 },
-      headOn: 0.15,
-      perClosingYdsPerS: -0.015,
+      // Flick as he closes: up to 0.3 s before contact is perfect (a person's flick lands a tick or two late).
+      window: { fromMs: 0, toMs: 300, slackMs: 250 },
+      base: 0.45,
+      carrier: { strength: 0.3 },
+      tackler: { strength: 0.2, tackling: 0.1 },
+      headOn: 0.1,
+      perClosingYdsPerS: -0.01,
       minChance: 0.03,
-      maxChance: 0.8,
-      beatMs: 1100,
+      maxChance: 0.9,
+      // Beaten: knocked back and down; he's on the ground this long.
+      beatMs: 1500,
+      shoveYds: 0.8,
       failTackleFactor: 1.4,
       exposedMs: 400,
       fumbleFactor: 1.5,

@@ -42,6 +42,10 @@ export interface MoveControlsConfig {
   hint: { touch: string; keys: string };
   /** The tackler cue: a ring at his feet once a move would land (timing share at least `minShare`), brighter as it's better timed. */
   cue: { minShare: number; color: string; opacity: number };
+  /** The word that pops on screen when your move meets its man: by move, if it beat him and if he held you up. */
+  callouts: Partial<Record<MoveKind, { beat: string; held: string }>>;
+  /** How long the word stays up, in ms. */
+  calloutMs: number;
 }
 
 export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
@@ -58,9 +62,29 @@ export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
   },
   gestures: { flickMinPx: 36, flickMaxMs: 320, longFlickPx: 130, sidewaysRatio: 1.2, circleTurnRad: 4.4, circleMinPx: 120, circleMaxMs: 900, holdMs: 320, truckHeadOn: 0.8 },
   hintCarries: 2,
-  hint: { touch: 'Flick ◀ ▶ juke · ▲ stiff-arm · circle to spin', keys: 'Arrows steer · Q E juke · ? for all controls' },
+  hint: { touch: 'Flick ◀ ▶ juke · ▲ truck · circle to spin', keys: 'Arrows steer · Q E juke · ? for all controls' },
   cue: { minShare: 0.5, color: '#ffb347', opacity: 0.75 },
+  callouts: {
+    truck: { beat: 'TRUCK!', held: 'Stuffed' },
+    stiffArm: { beat: 'Stiff-arm!', held: 'Stuffed' },
+    juke: { beat: 'Juked him!', held: 'He stayed home' },
+    spin: { beat: 'Spun free!', held: 'Wrapped up' },
+    hurdle: { beat: 'Over the top!', held: 'Caught in the air' },
+  },
+  calloutMs: 900,
 };
+
+/** The word for this tick's move by your carrier (`carrierId`): beat or held; nothing for a whiff or a move with no man. */
+export function moveCallout(events: readonly PlayState['events'][number][], carrierId: string | null, c: MoveControlsConfig = DEFAULT_MOVE_CONTROLS): { text: string; tone: 'good' | 'bad' } | null {
+  for (const e of events) {
+    if (e.type !== 'move' || e.carrierId !== carrierId) continue;
+    const words = c.callouts[e.move];
+    if (!words) continue;
+    if (e.outcome === 'beat') return { text: words.beat, tone: 'good' };
+    if (e.outcome === 'held') return { text: words.held, tone: 'bad' };
+  }
+  return null;
+}
 
 /** What a finished touch (not on the dial) means while carrying: a move, a tap (the lateral), or nothing. */
 export type Gesture = { kind: 'move'; move: MoveKind | 'power'; dir?: -1 | 1 } | { kind: 'tap' } | null;
