@@ -15,7 +15,7 @@ import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
-import { recordSeason } from '../plays/seasons';
+import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
@@ -106,7 +106,7 @@ export function openLeague(o: LeagueScreenOptions): void {
           el('span', { className: 'lg-sim-eta', text: timeLeftWords(p.secondsLeft) }),
           el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => run?.stop() }),
         ]),
-        el('p', { className: 'ui-note', text: 'Each season is saved as it ends. Stopping drops the season in progress.' }),
+        el('p', { className: 'ui-note', text: 'Saved after every week. Stopping drops only the week in progress.' }),
       );
       return;
     }
@@ -121,16 +121,22 @@ export function openLeague(o: LeagueScreenOptions): void {
     if (run?.running) return;
     last = null;
     const world = worldKey(o.state());
-    run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
-      // Every season's plays go to the play log on this device (the Data tab).
-      log: async (season) => { await recordSeason(await playsStore(), world, season); },
-    });
-    drawSim();
-    void run.done.then((r) => {
-      simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept.` : 'Nothing was kept.'}` : `Done: ${plural(r.seasons, 'season')} played.`;
+    void (async () => {
+      let sink;
+      try { sink = playsSink(await playsStore(), world); } catch { sink = undefined; }
+      run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
+        // Every season's plays go to the play log on this device (the Data tab).
+        ...(sink ? { sink } : {}),
+        // The year in progress is saved after every week: closing the tab loses at most the week being played.
+        onWeek: o.onChange,
+      });
       drawSim();
-      if (onTop) home();
-    });
+      void run.done.then((r) => {
+        simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept. ` : ''}Finished weeks are kept: Sim picks up where it stopped.` : `Done: ${plural(r.seasons, 'season')} played.`;
+        drawSim();
+        if (onTop) home();
+      });
+    })();
   };
 
   // `onTop`: the section's main page is showing (a finished season redraws it; sub-pages are left alone).

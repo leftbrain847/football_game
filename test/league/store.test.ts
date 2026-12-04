@@ -89,12 +89,13 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(rows));
   }, 120_000);
 
-  it('a later season (the world has history) regenerates from its slim snapshot too', () => {
+  it('a later season (the world has history) regenerates from its snapshot too (history cut to the full-film seasons, no hall)', () => {
     const w1 = logged.world!;
     let j = startYear(w1, TINY, { log: true });
     while (pendingJobs(j).length) j = stepYear(j);
     const snap = JSON.parse(JSON.stringify(snapshotOf(w1, TINY)));
-    expect(snap.world.history).toEqual([]);
+    expect(snap.world.history.length).toBe(Math.min(w1.history.length, TINY.history.tapeSeasons));
+    expect(snap.world.hall).toEqual([]);
     expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(packWarehouse(yearLog(j)!)));
   }, 120_000);
 

@@ -3,7 +3,7 @@ import { generateFranchise, type FranchiseState } from '../../src/franchise';
 import { handleSim, newSimWorker, regenerateSeason, type PackedWarehouse, type SeasonSnapshot, type SimReply } from '../../src/league';
 import { STORE_CONFIG, worldKey } from '../../src/league/store/chunks';
 import { BUDGET_KEY, canGzip, memoryChunks, openPlaysStore } from '../../src/client/plays/store';
-import { exportSeason, importSeason, recordSeason } from '../../src/client/plays/seasons';
+import { exportSeason, importSeason, playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { openPool, type WorkerLike } from '../../src/client/league/pool';
 import { SMALL } from '../league/fixtures';
@@ -78,7 +78,7 @@ describe('league sims fill the play log', () => {
           return w;
         });
       } : undefined;
-      const r = simSeasons(f, 2, () => {}, async (x) => { saved.push(x); }, { config: TINY, workers, ...(pool ? { pool } : {}), log: (s) => recordSeason(st, world, s).then(() => undefined) });
+      const r = simSeasons(f, 2, () => {}, async (x) => { saved.push(x); }, { config: TINY, workers, ...(pool ? { pool } : {}), sink: playsSink(st, world) });
       expect((await r.done).seasons).toBe(2);
       return { st, world, saved };
     };
@@ -87,6 +87,10 @@ describe('league sims fill the play log', () => {
     const ca = await a.st.list(a.world);
     expect(ca.map((c) => `${c.kind}${c.season}`).sort()).toEqual((await b.st.list(b.world)).map((c) => `${c.kind}${c.season}`).sort());
     expect(ca.filter((c) => c.kind === 'rows').length).toBe(2);
+    // Each season's digest is stored, the league's dict once, and no week parts are left behind.
+    for (const k of ['index', 'rollup', 'keep', 'lines', 'weeks', 'snapshot'] as const) expect(ca.filter((c) => c.kind === k).length).toBe(2);
+    expect(ca.filter((c) => c.kind === 'dict').length).toBe(1);
+    expect(ca.filter((c) => c.kind === 'part').length).toBe(0);
     const year = ca.find((c) => c.kind === 'rows')!.season;
     const rows = await a.st.get<PackedWarehouse>({ world: a.world, kind: 'rows', season: year });
     expect(JSON.stringify(await b.st.get({ world: b.world, kind: 'rows', season: year }))).toBe(JSON.stringify(rows));
@@ -100,5 +104,24 @@ describe('league sims fill the play log', () => {
     expect(JSON.stringify(await other.get({ world: a.world, kind: 'rows', season: year }))).toBe(JSON.stringify(rows));
     expect((await importSeason(other, '{"kind":"nope"}')).ok).toBe(false);
     expect((await importSeason(other, 'not json')).ok).toBe(false);
+  }, 300_000);
+
+  it('a sim stopped after week 2 resumes from the saved week and ends the same as one never stopped', async () => {
+    const f = mine(), world = worldKey(f);
+    const whole = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+    let done: FranchiseState | null = null;
+    await simSeasons(f, 1, () => {}, async (x) => { done = x; }, { config: TINY, workers: 0, sink: playsSink(whole, world) }).done;
+
+    const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+    let saved: FranchiseState | null = null, weeks = 0;
+    const run = simSeasons(f, 1, () => {}, async () => {}, { config: TINY, workers: 0, sink: playsSink(st, world), onWeek: async (x) => { saved = x; if (++weeks === 2) run.stop(); } });
+    expect((await run.done).seasons).toBe(0);
+    expect((await st.list(world)).filter((c) => c.kind === 'part').length).toBe(2);
+    let back: FranchiseState | null = null;
+    await simSeasons(saved!, 1, () => {}, async (x) => { back = x; }, { config: TINY, workers: 2, pool: () => null, sink: playsSink(st, world) }).done;
+    expect(JSON.stringify(back)).toBe(JSON.stringify(done));
+    const year = (await whole.list(world)).find((c) => c.kind === 'rows')!.season;
+    for (const kind of ['rows', 'lines', 'rollup'] as const) expect(JSON.stringify(await st.get({ world, kind, season: year }))).toBe(JSON.stringify(await whole.get({ world, kind, season: year })));
+    expect((await st.list(world)).filter((c) => c.kind === 'part').length).toBe(0);
   }, 300_000);
 });
