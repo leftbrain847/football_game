@@ -5,13 +5,13 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost } from './human';
-import { passerOf, type PlayState } from './state';
+import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
 export function ballPosition(state: PlayState, timeMs = state.timeMs): { x: number; y: number } | null {
   const ball = state.ball;
   if (ball.status === 'dead') return ball.pos;
-  if (ball.status === 'held') return state.disks.find((d) => d.id === ball.carrierId)?.pos ?? null;
+  if (ball.status === 'held') return diskOf(state.disks, ball.carrierId)?.pos ?? null;
   const t = Math.min(1, Math.max(0, (timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   return { x: ball.from.x + (ball.to.x - ball.from.x) * t, y: ball.from.y + (ball.to.y - ball.from.y) * t };
 }
@@ -33,7 +33,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     return endPlay({ ...state, rng }, 'receiverWins', 'lateralDropped', config, { yards, yacYards: yards - lat.catchYards, targetId: lat.targetId, odds: lat.odds, ballPos: ball.to });
   }
   // How far the intended receiver was from getting a hand on it (0 = in reach).
-  const target = state.disks.find((d) => d.id === ball.targetId);
+  const target = diskOf(state.disks, ball.targetId);
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
   if (caught && winnerId && config.yac.enabled) return startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
   return endPlay({ ...state, rng }, kind, 'arrival', config, {

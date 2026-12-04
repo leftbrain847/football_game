@@ -7,6 +7,7 @@ import { diskParams } from './diskParams';
 import { ratingDelta } from './ratings';
 import { massUnits, momentumUnits } from './body';
 import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, Stone } from './state';
+import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown } from './yac';
@@ -44,7 +45,7 @@ export function headingOf(d: Stone): Vec {
 }
 
 /** The man with the ball after the catch or handoff, if any. */
-export const carrierOf = (state: PlayState): Stone | null => (state.yac ? (state.disks.find((d) => d.id === state.yac?.carrierId) ?? null) : null);
+export const carrierOf = (state: PlayState): Stone | null => (state.yac ? (diskOf(state.disks, state.yac.carrierId) ?? null) : null);
 
 /** Stamina at `nowMs` (it comes back over time, up to the max). */
 export function staminaAt(m: CarrierMoves | undefined, carrierId: string, nowMs: number, config: ResolvedConfig): number {
@@ -137,7 +138,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   let exposed = prior.exposed;
   if (spec.window) {
     const threat = threatOf(state, config);
-    const tackler = threat && state.disks.find((d) => d.id === threat.defenderId);
+    const tackler = threat && diskOf(state.disks, threat.defenderId);
     timing = threat ? timingShare(threat.contactMs, spec.window) : 0;
     if (!threat || !tackler || timing <= 0) outcome = 'whiff';
     else {

@@ -4,7 +4,7 @@ import { nextFloat, seedRng } from '../math/rng';
 import { ballX, losYFromYardsToGoal, spotBetweenHashes } from './field';
 import type { Ratings } from '../config/ratings';
 import type { Body } from '../config/body';
-import { generateFormation } from './formation';
+import { generateFormation, type FormationSpot } from './formation';
 import { snapshot } from './observe';
 import type { PlayState, Situation, Stone } from './state';
 
@@ -22,32 +22,35 @@ export interface PlaySetup extends Situation {
 
 /** A player at rest on its spot, with nothing selected. */
 function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>, setup: PlaySetup): Stone {
-  return {
-    id: spot.id,
-    side: spot.side,
-    role: spot.role,
-    ratings: setup.ratings?.[spot.id] ?? {},
-    ...(setup.bodies?.[spot.id] ? { body: setup.bodies[spot.id] } : {}),
-    routeTree: setup.routeTrees?.[spot.id] ?? null,
-    pos: { ...spot.pos },
-    vel: { x: 0, y: 0 },
-    facing: spot.side === 'offense' ? Math.PI / 2 : -Math.PI / 2,
-    home: { ...spot.pos },
-    routeId: null,
-    motionId: null,
-    path: null,
-    crossedLos: false,
-    block: null,
-    stunUntilMs: null,
-    shedUntilMs: null,
-  };
+  const ratings = setup.ratings?.[spot.id] ?? {};
+  const body = setup.bodies?.[spot.id];
+  const routeTree = setup.routeTrees?.[spot.id] ?? null;
+  const facing = spot.side === 'offense' ? Math.PI / 2 : -Math.PI / 2;
+  // Two plain literals (with and without a body), fields in the same order: one fixed shape each, no spread.
+  return body
+    ? { id: spot.id, side: spot.side, role: spot.role, ratings, body, routeTree, pos: { x: spot.pos.x, y: spot.pos.y }, vel: { x: 0, y: 0 }, facing, home: { x: spot.pos.x, y: spot.pos.y }, routeId: null, motionId: null, path: null, crossedLos: false, block: null, stunUntilMs: null, shedUntilMs: null }
+    : { id: spot.id, side: spot.side, role: spot.role, ratings, routeTree, pos: { x: spot.pos.x, y: spot.pos.y }, vel: { x: 0, y: 0 }, facing, home: { x: spot.pos.x, y: spot.pos.y }, routeId: null, motionId: null, path: null, crossedLos: false, block: null, stunUntilMs: null, shedUntilMs: null };
 }
+
+/**
+ * The formation for this config and spot, worked out once (a resolved config is never mutated, and a league snap
+ * creates its play twice: once to put the personnel on the spots, once to run it). Spots are only read (`makeStone` copies them).
+ */
+function formationOf(config: ResolvedConfig, losY: number, spotX: number): readonly FormationSpot[] {
+  let byConfig = formations.get(config);
+  if (!byConfig) formations.set(config, (byConfig = new Map()));
+  const key = `${losY}|${spotX}`;
+  let spots = byConfig.get(key);
+  if (!spots) byConfig.set(key, (spots = generateFormation(config, losY, spotX)));
+  return spots;
+}
+const formations = new WeakMap<ResolvedConfig, Map<string, readonly FormationSpot[]>>();
 
 /** A fresh pre-snap state with players at their formation spots, at rest. */
 export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState {
   const losY = losYFromYardsToGoal(config.sport, setup.yardsToGoal);
   const spotX = spotBetweenHashes(config.sport, setup.spotX ?? ballX(config.sport));
-  const disks = generateFormation(config, losY, spotX).map((spot) => makeStone(spot, setup));
+  const disks = formationOf(config, losY, spotX).map((spot) => makeStone(spot, setup));
   const qb = disks.find((d) => d.role === 'QB');
   if (!qb) throw new Error('Formation has no QB');
   const state: PlayState = {

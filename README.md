@@ -23,6 +23,20 @@ npm run tune     # AI v AI box score over many plays (slow; not part of npm test
 | `npm run build:play` | the offline Play bundle, checked for network code |
 | `npm run build` (any build) | also runs the licence gate and writes `THIRD_PARTY_NOTICES.txt` (see Licences) |
 | `npm run build:demo` | the sprint demo: the whole app (three.js and 3d_engine bundled) in one page, `dist/demo/page.html` |
+| `npm run sims:build` | bundles the long-run sim scripts (`sims/`) into `dist/sims/` for Node |
+
+### Long league runs
+
+Does the adaptive league keep answering its best idea over a century? `sims/league.ts` plays one league single-threaded (about 165 s a season for 32 teams), writing a record and a checkpoint after every season; `sims/report.ts` judges the records (src/league/longrun: concept families, dominance streaks, innovation per decade).
+
+```sh
+npm run sims:build
+node dist/sims/league.js --seed 2027 --seasons 30 --mode adaptive --out runs/adaptive-2027   # or --mode control
+node dist/sims/league.js --seasons 100 --resume runs/adaptive-2027 --out runs/adaptive-2027  # extend or resume
+node dist/sims/report.js runs/adaptive-2027 runs/control-2027 --out report.md
+```
+
+`--preset small` plays the 8-team test league; `--budget-minutes N` stops cleanly before a time limit. The records keep every program's shape, so the report can be recomputed with new family cut points or thresholds without re-simulating.
 
 Deploys happen in CI on every push to `main`, followed by a smoke test that rolls the deploy back if the app isn't behind the login wall.
 
