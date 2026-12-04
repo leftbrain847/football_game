@@ -268,5 +268,24 @@ export function jerseysOf(onField: Record<string, LineupPlayer>): Record<string,
   return out;
 }
 
+/** A figure's body on the field: the engine's body for the spot, and the player's own position (his build). */
+export interface FigureBody extends Body {
+  position?: Position;
+}
+
+/**
+ * Spot id → the body each figure is drawn with: exactly the bodies the engine plays the snap with (`setup.bodies`), so
+ * what you see is what the sim weighs, with each player's own position (a tight end moved to back still looks like a
+ * tight end). Spots without a body (no roster) are left out: their figures stay their role's neutral build.
+ */
+export function figureBodiesOf(setup: Pick<PlaySetup, 'bodies'>, onField: Record<string, Pick<LineupPlayer, 'position'>>): Record<string, FigureBody> {
+  const out: Record<string, FigureBody> = {};
+  for (const [spot, b] of Object.entries(setup.bodies ?? {})) {
+    const pos = onField[spot]?.position;
+    out[spot] = pos ? { heightIn: b.heightIn, weightLb: b.weightLb, position: pos } : { heightIn: b.heightIn, weightLb: b.weightLb };
+  }
+  return out;
+}
+
 /** "#84 R. Wexler": how the HUD names a player. */
 export const shortName = (p: Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>): string => `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}`;

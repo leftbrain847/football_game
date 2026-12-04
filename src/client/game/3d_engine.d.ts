@@ -156,7 +156,7 @@ declare module '3d_engine/kits/football/contact.js' {
     start: { a: ContactRoot; b: ContactRoot };
   }
   export const CONTACT: { front: number; behind: number; warp: number; [k: string]: unknown };
-  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; cfg?: Record<string, unknown> }): PairedContact;
+  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; scale?: { a: number; b: number }; cfg?: Record<string, unknown> }): PairedContact;
   export function placeAt(pc: PairedContact, t: number, from?: { a?: ContactRoot; b?: ContactRoot }): { a: ContactRoot; b: ContactRoot };
   export function restAt(pc: PairedContact, who: 'a' | 'b', meta?: unknown, t?: number): ContactRoot & { action: 'down' | 'down_back' | null };
   export function hitAngle(from: { x: number; z: number }, on: ContactRoot): number;
@@ -172,6 +172,11 @@ declare module '3d_engine/kits/football/outfit.js' {
 declare module '3d_engine/kits/football/bodies.js' {
   export function bodySpec(type: string, values?: Record<string, number>): unknown;
   export const POSITION_BODY: Record<string, string>;
+  export const BODY_TYPES: Record<string, { label: string; values: Record<string, number> }>;
+  export const BODY_MEASURES: { typical: Record<string, { heightIn: number; weightLb: number }>; scale: [number, number] } & Record<string, unknown>;
+  export function bmiOf(heightIn: number, weightLb: number): number;
+  export function bodyScale(type: string, heightIn: number): number;
+  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
 }
 declare module '*?url' { const url: string; export default url; }
 declare module '*?raw' { const text: string; export default text; }

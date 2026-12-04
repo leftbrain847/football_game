@@ -106,7 +106,7 @@ import {
   nextLesson,
   type TutorialConfig,
 } from '../../game';
-import { jerseysOf, shortName, type GameBox } from '../../franchise';
+import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -543,7 +543,7 @@ export function runGame(
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, C.tints);
-    field.setPlay(currV, np.offense, jerseysOf(np.onField));
+    field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
   }
 
   function enter(s: Stage): void {

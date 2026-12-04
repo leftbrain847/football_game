@@ -1,7 +1,7 @@
 {
   "engine": "3d_engine",
-  "version": "0.23.0",
-  "commit": "d40c5811dc897b03f8530920354227e869f69cc2",
+  "version": "0.24.0",
+  "commit": "f06f6914f151100ff29568e3b8f47399e47b929e",
   "branch": "main",
   "dirty": false,
   "kits": [
@@ -13,7 +13,7 @@
     "modern"
   ],
   "files": {
-    "README.md": "82acd9a5e84b0873e2a5ad2fbf55c0d032210043a46e30dcebdf4b08dfa6753e",
+    "README.md": "f69b25bbd48b1f25e0c563786c33e4b1be60fa7f71da323c3136ea210fb62558",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "broadcast.js": "e5f0705e4dc9b0e44a4a404dd16d50bff03a649cdcb326021ca017a010881293",
     "budget.js": "b9ceda8b6c0760e7419ead10961be9d0adb73f95b82e24ed77d63387fee124f4",
@@ -68,9 +68,9 @@
     "kits/football/assets/players/skin_light.webp": "c307269bed96ba89d4888060946a9dea02506adf3737f18ad1ea7f633169fdb4",
     "kits/football/assets/players/skin_medium.webp": "e82d26d0be3d9ce2071a366a1f7369ba3ca9d1e13f08efaec04b4ac119992ce1",
     "kits/football/assets/players/skin_normal.webp": "920d70fc2306f5b158b911ad67ff6c64d207c35d7e93cd00b95cd96660567f46",
-    "kits/football/bodies.js": "b3f89165200a7f3c870ff47d2773a2277931331b90608ab7d1255f9c1865c912",
+    "kits/football/bodies.js": "522e11115b4ccf102f11ce8eb3c9af7b041992d319016c020e105dba69990e8a",
     "kits/football/camera.js": "861c4375563638c34e60a7920bbd5c8ba136006736e46496e7bea80e325ea7ec",
-    "kits/football/contact.js": "cc8df0d7c26619f0a2e94a9c07664e13cc8b6de6e22beb7b8b954f00d4bd5c9d",
+    "kits/football/contact.js": "5da080a91bd57436f191be2f36f4b6c0df5db454746ddb7e23bb28d60ecd584a",
     "kits/football/field.js": "5b35c5e8331a20e87d8e831c314cb57939a7ece000cacb7756bdc9ee7152ddf9",
     "kits/football/helmet.js": "a54fdce15957c0b8c6cd1f35b407292eed3fcf0f2bc4c033b70a2e8ba8c50b02",
     "kits/football/index.js": "f81b073bd19aaef1c120eda634fa8efa8f347230c900832a6b48240393961dbc",
