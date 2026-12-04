@@ -27,7 +27,8 @@ export const roomOf = (base: GameConfig = DEFAULT_GAME_CONFIG, marginYds: number
 /** A receiver's route as the engine resolves it: his spot, whether dx is mirrored, his route. */
 interface Leg { x: number; spotX: number; route: RouteGene }
 
-const r1 = (v: number): number => Math.round(v * 10) / 10;
+// `|| 0`: never -0 (a save, JSON, reads it back as 0, and a resumed league must play the same).
+const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
 
 /**
  * Each route of a pass program, once per ball spot (left hash, middle, right hash), with the receiver who runs it:

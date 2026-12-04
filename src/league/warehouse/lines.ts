@@ -28,6 +28,9 @@ export const STAT_FIELDS = [
   { col: 'def_tackles', from: 'tk' }, { col: 'def_sacks', from: 'sk' }, { col: 'def_interceptions', from: 'ik' },
   // The sim's own (no nflverse column).
   { col: 'broken_tackles', from: 'bt' }, { col: 'moves_won', from: 'mv' },
+  { col: 'jukes', from: 'jk' }, { col: 'jukes_won', from: 'jkw' }, { col: 'spins', from: 'sn' }, { col: 'spins_won', from: 'snw' },
+  { col: 'stiff_arms', from: 'sa' }, { col: 'stiff_arms_won', from: 'saw' }, { col: 'trucks', from: 'tr' }, { col: 'trucks_won', from: 'trw' },
+  { col: 'hurdles', from: 'hd' }, { col: 'hurdles_won', from: 'hdw' }, { col: 'def_beaten_by_move', from: 'mb' }, { col: 'def_moves_stopped', from: 'ms' },
 ] as const satisfies readonly { col: string; from: StatKey }[];
 
 /**

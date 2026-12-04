@@ -17,10 +17,18 @@ import type { PlayerId } from '../types';
  * Stat keys in storage order (a stored line is an array in this order, so never reorder; add new keys at the end).
  * pa/pc/py/pt/pi passing attempts, completions, yards, touchdowns, interceptions thrown; ra/ry/rt rushing; rc/cy/ct
  * receiving; tk tackles; sk sacks; ik interceptions made; bt broken tackles; mv moves that beat a defender.
+ * Moves by kind on the carrier (a person's or the AI's, aimed at a man): jk/jkw jukes tried/won, sn/snw spins,
+ * sa/saw stiff-arms, tr/trw trucks, hd/hdw hurdles (won = he beat his man: a broken tackle by that move). On the
+ * defender: mb beaten by a move (a forced miss), ms moves he stopped (held the carrier).
  */
-export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv'] as const;
+export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv', 'jk', 'jkw', 'sn', 'snw', 'sa', 'saw', 'tr', 'trw', 'hd', 'hdw', 'mb', 'ms'] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type StatLine = Partial<Record<StatKey, number>>;
+
+/** Each move kind's box keys on the carrier: [tried, won]. */
+export const MOVE_STAT_KEYS: Readonly<Record<string, readonly [StatKey, StatKey]>> = {
+  juke: ['jk', 'jkw'], spin: ['sn', 'snw'], stiffArm: ['sa', 'saw'], truck: ['tr', 'trw'], hurdle: ['hd', 'hdw'],
+};
 
 /** A touchdown, as the memory needs it: who, how, how far, and the tackles he broke on the way. */
 export interface ScoreMoment {
@@ -68,7 +76,15 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
       case 'interception': add(e.defenderId, 'ik'); add(qb, 'pi'); carrier = e.defenderId; turnover = true; break;
       // Each defender counts once a carry (he may whiff, recover and whiff again).
       case 'brokenTackle': if (carrier && !beaten.has(`${carrier}|${e.defenderId}`)) { beaten.add(`${carrier}|${e.defenderId}`); add(carrier, 'bt'); broke.set(carrier, (broke.get(carrier) ?? 0) + 1); } break;
-      case 'move': if (e.outcome === 'beat') add(e.carrierId, 'mv'); break;
+      case 'move': {
+        if (e.outcome === 'beat') add(e.carrierId, 'mv');
+        const k = MOVE_STAT_KEYS[e.move];
+        if (!e.defenderId || !k) break;
+        add(e.carrierId, k[0]);
+        if (e.outcome === 'beat') { add(e.carrierId, k[1]); add(e.defenderId, 'mb'); }
+        else if (e.outcome === 'held') add(e.defenderId, 'ms');
+        break;
+      }
       default: break;
     }
   }

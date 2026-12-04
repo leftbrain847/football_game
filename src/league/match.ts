@@ -99,6 +99,22 @@ export interface Tape {
   defSits: Record<string, TapeLine>;
   /** Next-score samples by EP situation (`epKey`): `[snaps, points]`, what the league fits expected points on. */
   ep: EpModel;
+  /**
+   * Ball-carrier moves aimed at a tackler (engine `move` events with a man to beat): `[attempts, wins]` by
+   * `<move>|<carrier position>:<weight bin>|<tackler position>`. Absent on tapes from before the AI chooser.
+   */
+  moves?: Record<string, MoveLine>;
+}
+
+/** Attempts and wins (a move that beat its man). */
+export type MoveLine = [number, number];
+
+/** A tape's move key, and back. */
+export const moveKey = (move: string, carrier: string, weightBin: number, tackler: string): string => `${move}|${carrier}:${weightBin}|${tackler}`;
+export function moveKeyOf(k: string): { move: string; carrier: string; weightBin: number; tackler: string } {
+  const [move = '', c = '', tackler = ''] = k.split('|');
+  const [carrier = '', bin = '0'] = c.split(':');
+  return { move, carrier, weightBin: Number(bin), tackler };
 }
 
 const TAPE_LINES = ['plays', 'defense', 'carriers', 'matchups', 'sits', 'defSits'] as const;
@@ -114,10 +130,27 @@ export const tapeEpa = (epa: number): number => Math.round(epa * 100) || 0; // n
 /** EPA per snap from a tape line. */
 export const epaPerSnap = (l: Readonly<TapeLine> | undefined): number => (l && l[0] ? (l[5] ?? 0) / 100 / l[0] : 0);
 
+/** A snap's carrier moves on the tape (`Tape.moves`): every move aimed at a man, by the two men's positions and the carrier's weight. */
+export function tapeMoves(tape: Tape, events: readonly SimEvent[], onField: Readonly<Record<string, LineupPlayer>>, weightBinLb: number): void {
+  for (const e of events) {
+    if (e.type !== 'move' || !e.defenderId) continue;
+    const c = onField[e.carrierId], t = onField[e.defenderId];
+    if (!c || !t) continue;
+    const k = moveKey(e.move, c.position, c.body ? Math.floor(c.body.weightLb / weightBinLb) * weightBinLb : 0, t.position);
+    const m = (tape.moves ??= {}), o = m[k] ?? [0, 0];
+    m[k] = [o[0] + 1, o[1] + (e.outcome === 'beat' ? 1 : 0)];
+  }
+}
+
 export function mergeTape(a: Tape, b: Tape): Tape {
   const out: Tape = { ...emptyTape(), plays: { ...a.plays }, defense: { ...a.defense }, carriers: { ...a.carriers }, teams: { ...a.teams }, matchups: { ...a.matchups }, sits: { ...a.sits }, defSits: { ...a.defSits }, ep: { ...a.ep } };
   for (const k of TAPE_LINES) for (const [key, l] of Object.entries(b[k] ?? {})) addTapeLine(out[k], key, l);
   for (const [key, v] of Object.entries(b.ep ?? {})) { const o = out.ep[key] ?? [0, 0]; out.ep[key] = [o[0] + v[0], o[1] + v[1]]; }
+  if (a.moves || b.moves) {
+    const m: Record<string, MoveLine> = { ...(a.moves ?? {}) };
+    for (const [key, v] of Object.entries(b.moves ?? {})) { const o = m[key] ?? [0, 0]; m[key] = [o[0] + v[0], o[1] + v[1]]; }
+    out.moves = m;
+  }
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
     const into = { ...(out.teams[t] ?? {}) };
     for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
@@ -262,7 +295,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
       ...trackCols(r.tracker ? r.tracker.row(endOf(r.events)) : NO_TRACK),
     } as Record<PlayColumn, number>;
-    logW.play(row);
+    logW.carrierMoves(logW.play(row), r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
   };
   /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
   const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
@@ -369,6 +402,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
+      tapeMoves(tape, events, onField, cfgSim.weightBinLb);
       if (logW) {
         logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, ...(tracker ? { tracker } : {}) });
       }

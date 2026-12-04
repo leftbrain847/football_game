@@ -26,6 +26,7 @@ export * from './run';
 export * from './pursuit';
 export * from './playbook';
 export * from './moves';
+export * from './aiMoves';
 export * from './human';
 export * from './progression';
 export * from './moveDisks';

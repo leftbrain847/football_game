@@ -64,6 +64,7 @@ export class LiveLog {
       carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: play.tick, inputs: taken.length, check: stateCheck(play),
       target: ((t) => (t?.type === 'throw' ? SLOTS.indexOf(t.receiverId as (typeof SLOTS)[number]) : -1))(events.find((e) => e.type === 'throw')),
     });
+    w.carrierMoves(k, events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
     for (const t of taken) w.input(k, t.tick, t.input);
     return k;
   }
