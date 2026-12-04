@@ -64,8 +64,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
-  if (s.phase !== 'resolved') s = moveDisks(s, config);
-  s = { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
+  s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
 
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);

@@ -37,11 +37,28 @@ export function advanceDisk(
   let cmd = command ?? STOP;
   if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim));
   const dt = config.sim.tickMs / 1000;
-  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt), params.radiusYds, config);
+  // His heading as last worked out (the angle of the same velocity, so the same number), else integrate works it out.
+  const seen = headings.get(disk.id);
+  const heading = seen !== undefined && seen.x === disk.vel.x && seen.y === disk.vel.y ? seen.angle : undefined;
+  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading), params.radiusYds, config);
   const { pos, vel, crossedLos } = applyLos(moved, disk, params.radiusYds, phase, losY, config);
-  const facing = length(vel) > config.sim.restSpeedEpsilon ? angleOf(vel) : disk.facing;
+  let facing = disk.facing;
+  if (length(vel) > config.sim.restSpeedEpsilon) {
+    facing = angleOf(vel);
+    if (seen) {
+      seen.x = vel.x;
+      seen.y = vel.y;
+      seen.angle = facing;
+    } else headings.set(disk.id, { x: vel.x, y: vel.y, angle: facing });
+  }
   return { ...disk, pos, vel, path, crossedLos, facing };
 }
+
+/**
+ * Per player id, the last velocity whose angle was worked out and that angle (`angleOf` is a pure function of the two
+ * numbers, so a match on both is the same answer): next tick's turn starts from it. A cache, never state.
+ */
+const headings = new Map<string, { x: number; y: number; angle: number }>();
 
 /** Where an offense disk will be after `ticks` more live ticks, starting at `timeMs`. */
 export function projectDisk(disk: Stone, config: ResolvedConfig, losY: number, timeMs: number, ticks: number): Stone {
