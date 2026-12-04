@@ -10,6 +10,7 @@ import { CAMERA_CHOICE, cameraPanel, loadCameraMode, saveCameraMode } from './ca
 import { appBar, page } from './kit';
 import { card, pageHeader, section } from './ds/components';
 import { el, render } from './ui';
+import { BUILD_WORDS } from './build_stamp';
 import './difficulty.css';
 
 export const DIFFICULTY_STORE = { key: 'football-game.difficulty.v1' };
@@ -114,6 +115,7 @@ export function showSettings(onBack: () => void): void {
       section({ title: TRIES.heading }, [card([triesPanel(loadTries(store), (t) => saveTries(store, t))], { className: 'settings-card' })]),
       section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
       section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => saveCameraMode(store, m))], { className: 'settings-card' })]),
+      el('p', { className: 'build-stamp', text: BUILD_WORDS }),
     ], 'settings'),
   );
   window.scrollTo(0, 0);

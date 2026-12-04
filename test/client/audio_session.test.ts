@@ -15,3 +15,14 @@ describe('audio session follows mute', () => {
     expect(applySession(undefined, true)).toBe(false);
   });
 });
+
+import { audioWanted } from '../../src/client/game/audio';
+
+describe('sound stops when you leave the app', () => {
+  it('plays only while the page shows and sound is on', () => {
+    expect(audioWanted(false, false)).toBe(true);
+    expect(audioWanted(true, false)).toBe(false);
+    expect(audioWanted(false, true)).toBe(false);
+    expect(audioWanted(true, true)).toBe(false);
+  });
+});

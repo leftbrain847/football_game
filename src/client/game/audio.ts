@@ -14,6 +14,9 @@ const MUTE_KEY = 'football-game.muted';
  */
 export const AUDIO_SESSION = { on: 'playback', muted: 'ambient' } as const;
 
+/** Sound plays only while the page shows and you haven't muted it (a hidden page, the app left: silent). */
+export const audioWanted = (hidden: boolean, muted: boolean): boolean => !hidden && !muted;
+
 /** Ask for the session that fits; no-op where the browser has none. */
 export function applySession(nav: unknown, muted: boolean): boolean {
   const s = (nav as { audioSession?: { type: string } } | undefined)?.audioSession;
@@ -37,8 +40,28 @@ export class Sound {
   private noiseBuf: AudioBuffer | null = null;
   private muted: boolean;
 
+  private readonly onVisibility = (): void => this.follow();
+
   constructor(private readonly cfg: SoundConfig) {
     this.muted = read(MUTE_KEY) === '1';
+    // Leaving the app (home screen, another tab, the lock button) hides the page: stop the sound until it shows again.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibility);
+      window.addEventListener('pagehide', this.onVisibility);
+      window.addEventListener('pageshow', this.onVisibility);
+    }
+  }
+
+  private hidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  }
+
+  /** Run or stop the context (and hold or hand back the phone's audio) to match whether sound is wanted now. */
+  private follow(): void {
+    if (!this.ctx) return;
+    const on = audioWanted(this.hidden(), this.muted);
+    applySession(navigator, !on);
+    (on ? this.ctx.resume() : this.ctx.suspend()).catch(() => {});
   }
 
   /** Call from a user gesture: browsers only start audio after one. */
@@ -56,7 +79,7 @@ export class Sound {
       this.startCrowd(this.ctx, this.master);
     }
     // No gesture yet (the tutorial opens on load): resume waits, and a close before then is fine.
-    if (this.ctx.state === 'suspended' && !this.muted) this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'suspended' && audioWanted(this.hidden(), this.muted)) this.ctx.resume().catch(() => {});
   }
 
   get isMuted(): boolean {
@@ -67,13 +90,18 @@ export class Sound {
     this.muted = !this.muted;
     write(MUTE_KEY, this.muted ? '1' : '0');
     if (this.master) this.master.gain.value = this.muted ? 0 : this.cfg.volume;
-    applySession(navigator, this.muted);
     // Muted: stop the context too, so the phone lets other audio play again.
-    if (this.ctx) (this.muted ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+    if (this.ctx) this.follow();
+    else applySession(navigator, this.muted);
     return this.muted;
   }
 
   dispose(): void {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      window.removeEventListener('pagehide', this.onVisibility);
+      window.removeEventListener('pageshow', this.onVisibility);
+    }
     this.ctx?.close().catch(() => {});
     this.ctx = null;
     this.master = null;
