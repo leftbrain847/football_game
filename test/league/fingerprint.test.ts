@@ -22,7 +22,8 @@ const EXPECTED = {
   plays: 'ec75aa2387ab310d2b7bc41ec15196d0',
   inputs: '0231df220edd68a15e103302d6bf0bc4',
   games: '3d5b54deeb19ebaac91bf89b191694ee',
-  long: '1965d5382ab10625936b89a15c6c426f',
+  // long: invented plays' routes held to the field rule (adapt/field.ts) and the sandbox's practice cap; engine untouched.
+  long: 'cebc022baa12424ca4a2073a828ea485',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

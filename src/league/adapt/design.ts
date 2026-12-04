@@ -21,6 +21,7 @@ import {
   type ReceiverRole,
   type ReceiverSlot,
 } from '../../../engine/src';
+import { roomOf } from './field';
 import { depthOf } from './mutate';
 import { ROUTE_LIBRARY, RUN_LIBRARY, designSlots, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
 
@@ -76,8 +77,8 @@ export const DESIGN_LIMITS: DesignLimits = { minGapYds: 1.5, offLineYds: 1, qbMi
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
-/** How far from the ball a receiver may line up (yards): the engine's sideline margin with the ball in the middle. */
-export const roomOf = (base: GameConfig = DEFAULT_GAME_CONFIG): number => base.sport.field.widthYds / 2 - base.formation.sidelineMarginYds;
+/** How far from the ball a receiver may line up (yards): the engine's sideline margin with the ball in the middle (field.ts, the rule invented plays' routes are held to too). */
+export { roomOf };
 /** How far from the ball the QB may line up: in bounds from the far hash (the engine doesn't move him in). */
 export const qbRoomOf = (base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS): number => base.sport.field.widthYds / 2 - base.sport.field.hashFromCenterYds - lim.sidelineYds;
 

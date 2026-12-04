@@ -333,12 +333,16 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     // Invent: ideas from its own book, each tried in practice against a yardstick of the same kind.
     const ideas = Math.min(cfg.invent.maxTried ?? Infinity, Math.round(cfg.invent.maxIdeas * st.style.curiosity * (changed ? cfg.invent.ruleChangeBoost : 1)));
     const rand = seeded(deriveSeed(seed, 'ideas', year, t));
+    const fieldBase = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const yard: Partial<Record<'run' | 'pass', number>> = {};
     for (let i = 0; i < ideas; i++) {
       const parents = [...book].sort((x, y) => score(y.program.id) - score(x.program.id)).slice(0, Math.max(4, Math.ceil(book.length / 2))).map((e) => e.program);
       // The idea keeps its first parent's id until it's renamed: that's its lineage. A user's design stays the user's:
       // what a staff grows from it is the staff's own.
-      const { origin: _user, ...raw } = ideaFrom(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation));
+      // An idea off the field (a route past the sideline margin that can't be pulled back) isn't a play: none this time.
+      const made = ideaFrom(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation), fieldBase);
+      if (!made) continue;
+      const { origin: _user, ...raw } = made;
       const parent = raw.id, id = `${t}.${year}.${i}`;
       const idea: PlayProgram = { ...raw, id, name: '' };
       const pseed = deriveSeed(seed, 'practice', year, t, i);
