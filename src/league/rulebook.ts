@@ -66,6 +66,11 @@ export const RULEBOOK: readonly RuleSpec[] = [
     choices: [20, 33, 45].map((v) => ({ value: v, label: `${v} yds` })),
   },
   {
+    id: 'tries', group: 'Kicking', label: 'Try after a touchdown', kind: 'set', paths: [['specialTeams', 'tries', 'mode']],
+    help: 'Kick or two: the extra-point kick, or a snap from the 2 for two. XFL: no kick; go for 1 from the 2, 2 from the 5 or 3 from the 10.',
+    choices: [{ value: 'kick', label: 'Kick or two' }, { value: 'xfl', label: 'XFL: 1, 2 or 3' }],
+  },
+  {
     id: 'truck', group: 'Contact', label: 'Truck power', kind: 'scale', paths: [['body', 'tackle', 'carrierMass'], ['body', 'tackle', 'carrierMomentum']],
     help: "How much a ball carrier's weight, and his speed into the hit, carry him through a tackle. Higher: big backs who run downhill break more tackles.",
     choices: SCALE,
