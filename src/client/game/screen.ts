@@ -20,7 +20,6 @@ import {
   tryOptions,
   isReceiver,
   renderView,
-  resolveConfig,
   type PlayDef,
   step,
   type DeepPartial,
