@@ -15,12 +15,13 @@ import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
-import { recordSeason } from '../plays/seasons';
+import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
 import { mountLeague, storeSource } from '../insight';
 import type { InsightSource } from '../../league/insight';
+import { canWake, holdWake, setWakeWanted, wakeWanted, type WakeHold } from '../wake_lock';
 import './league.css';
 
 export interface LeagueScreenOptions {
@@ -111,7 +112,7 @@ export function openLeague(o: LeagueScreenOptions): void {
           el('span', { className: 'lg-sim-eta', text: timeLeftWords(p.secondsLeft) }),
           el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => run?.stop() }),
         ]),
-        el('p', { className: 'ui-note', text: 'Each season is saved as it ends. Stopping drops the season in progress.' }),
+        el('p', { className: 'ui-note', text: 'Saved after every week. Stopping drops only the week in progress.' }),
       );
       return;
     }
@@ -120,22 +121,39 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: `Next up: the ${o.state().clock.year} season` })]),
       el('div', { className: 'lg-sim-btns' }, LEAGUE_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
       el('p', { className: `ui-note${simNote ? ' lg-sim-said' : ''}`, text: simNote || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
+      ...(canWake() ? [wakeToggle()] : []),
     );
   };
+  /** Keep the screen on while simming (the sim only runs while the page shows; it's saved every week either way). */
+  const wakeToggle = (): HTMLElement => {
+    const on = wakeWanted();
+    const b = el('button', { className: `ghost lg-small-btn${on ? ' on' : ''}`, text: on ? 'Screen stays on while simming ✓' : 'Keep the screen on while simming', onClick: () => { setWakeWanted(!on); drawSim(); } });
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  };
+  let wake: WakeHold | null = null;
   const start = (n: number): void => {
     if (run?.running) return;
     last = null;
     const world = worldKey(o.state());
-    run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
-      // Every season's plays go to the play log on this device (the Data tab).
-      log: async (season) => { await recordSeason(await playsStore(), world, season); },
-    });
-    drawSim();
-    void run.done.then((r) => {
-      simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept.` : 'Nothing was kept.'}` : `Done: ${plural(r.seasons, 'season')} played.`;
+    void (async () => {
+      let sink;
+      try { sink = playsSink(await playsStore(), world); } catch { sink = undefined; }
+      run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
+        // Every season's plays go to the play log on this device (the Data tab).
+        ...(sink ? { sink } : {}),
+        // The year in progress is saved after every week: closing the tab loses at most the week being played.
+        onWeek: o.onChange,
+      });
       drawSim();
-      if (onTop) home();
-    });
+      if (wakeWanted()) { wake?.release(); wake = holdWake(); }
+      void run.done.then((r) => {
+        wake?.release(); wake = null;
+        simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept. ` : ''}Finished weeks are kept: Sim picks up where it stopped.` : `Done: ${plural(r.seasons, 'season')} played.`;
+        drawSim();
+        if (onTop) home();
+      });
+    })();
   };
 
   // `onTop`: the section's main page is showing (a finished season redraws it; sub-pages are left alone).
@@ -166,7 +184,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
     const body = tab === 'story' ? (src ? storyTab(src) : empty('◎', 'No seasons yet', 'Sim a few seasons and this tab tells what became of football: the eras, what each rule change did, the bodies that won. Every fact links to its evidence.'))
-      : tab === 'data' ? dataTab({ world: worldKey(s), store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
+      : tab === 'data' ? dataTab({ world: worldKey(s), state: o.state, store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
       : tab === 'rules' ? rulesTab({
       state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
       review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),

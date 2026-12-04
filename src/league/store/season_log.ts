@@ -12,36 +12,69 @@ import { SERIES_OUTCOMES } from '../../../engine/src';
 import type { LeagueSimConfig } from '../config';
 import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
-import { gameFranchise } from '../season';
 import type { LeagueWorld } from '../world';
+import type { TeamId } from '../../franchise/types';
 
-/** Everything a season needs to be played again exactly. */
+/**
+ * Everything a season needs to be played again exactly, and to start a new file from: the league world as the season
+ * began (the whole franchise, careers, staffs, rules), minus what only grows with the league's age and can be cut from
+ * any later save to the same point (`rewind.ts`): the hall (entries by their last season) and the history older than
+ * the seasons that keep their full film (`history.tapeSeasons`, film.ts; those few stay in the snapshot, full).
+ * v1 (the first plays store) kept only what the season's games read: it regenerates rows but can't start a file.
+ */
 export interface SeasonSnapshot {
   kind: 'season-snapshot';
-  v: 1;
+  v: 1 | 2;
   /** The league year this world is about to play. */
   season: number;
   engineVersion: string;
+  /** v2: the world as the season began (`history`: only its newest, full-film seasons; `hall`: empty). */
   world: LeagueWorld;
   config: LeagueSimConfig;
+  /** v2: the user's team in the file it was taken from. */
+  userTeamId?: TeamId | null;
+}
+
+/** When a season's snapshot is taken. */
+export interface SnapshotPolicy {
+  /** A snapshot every this many seasons (1: every season, so any season or week can start a new file at once). */
+  snapshotEvery: number;
 }
 
 /**
- * The world as a season begins (before `startYear`), with the settings it will be played under: only what the
- * season's games read (the franchise as a game sees it, the rules and the staffs). The history, careers and hall
- * grow every season and no game reads them, so they stay out: a snapshot's size doesn't grow with the league's age.
+ * Every season by default (J: rewind to any point). A v2 snapshot is a few hundred KB gzipped; with a larger
+ * `snapshotEvery`, a season between snapshots is reached by re-simming whole years from the one before (exact,
+ * but minutes per year).
  */
-export const snapshotOf = (world: LeagueWorld, config: LeagueSimConfig): SeasonSnapshot => ({
-  kind: 'season-snapshot', v: 1, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion,
-  world: { ...world, franchise: gameFranchise(world.franchise), history: [], careers: {}, hall: [], unsigned: {} }, config,
-});
+export const DEFAULT_SNAPSHOT_POLICY: SnapshotPolicy = { snapshotEvery: 1 };
+
+/**
+ * Take this season's snapshot? Every `snapshotEvery` seasons, and always the first season of a sim run: between runs
+ * the player may have changed the league (rules, trades, depth, pins), which a re-sim from an older snapshot can't know.
+ */
+export const wantsSnapshot = (season: number, firstOfRun: boolean, lastSnapshot: number | null, p: SnapshotPolicy = DEFAULT_SNAPSHOT_POLICY): boolean =>
+  firstOfRun || lastSnapshot === null || season - lastSnapshot >= Math.max(1, p.snapshotEvery);
+
+/** The world as a season begins (before `startYear`), with the settings it will be played under. */
+export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeamId: TeamId | null = null): SeasonSnapshot {
+  const keep = Math.max(0, config.history.tapeSeasons);
+  return {
+    kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
+    world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] }, config,
+  };
+}
+
+/** A snapshot is replayed only under the engine that played it (`PLAY_LOG.engineVersion`). */
+export function checkEngine(snap: Pick<SeasonSnapshot, 'engineVersion' | 'season'>, o: { allowOtherEngine?: boolean } = {}): void {
+  if (snap.engineVersion !== PLAY_LOG.engineVersion && !o.allowOtherEngine) throw new Error(`season ${snap.season} was played under engine ${snap.engineVersion}; this is ${PLAY_LOG.engineVersion}`);
+}
 
 /**
  * Play a season again from its snapshot, logging every game, and return its rows packed (what the store kept when it
  * was first played). Only the games: the offseason isn't needed for the rows. Refused under another engine.
  */
 export function regenerateSeason(snap: SeasonSnapshot, o: { allowOtherEngine?: boolean } = {}): PackedWarehouse {
-  if (snap.engineVersion !== PLAY_LOG.engineVersion && !o.allowOtherEngine) throw new Error(`season ${snap.season} was played under engine ${snap.engineVersion}; this is ${PLAY_LOG.engineVersion}`);
+  checkEngine(snap, o);
   let j = startYear(snap.world, snap.config, { log: true });
   while (pendingJobs(j).length) j = stepYear(j);
   return packWarehouse(yearLog(j)!);
@@ -94,7 +127,7 @@ export function readSeasonExport(v: unknown): { ok: true; value: SeasonExport } 
       if (!wh.plays.every((r) => r.every(Number.isFinite) && wellKeyed(wh, r))) throw new Error('keys');
     } catch { return { ok: false, error: 'The plays in the file are damaged.' }; }
   }
-  if (snap !== null && (!isObj(snap) || snap['kind'] !== 'season-snapshot' || snap['season'] !== v['season'] || !isObj(snap['world']) || !isObj(snap['config']))) return { ok: false, error: 'The snapshot in the file is damaged.' };
+  if (snap !== null && (!isObj(snap) || snap['kind'] !== 'season-snapshot' || (snap['v'] !== 1 && snap['v'] !== 2) || snap['season'] !== v['season'] || !isObj(snap['world']) || !isObj(snap['config']))) return { ok: false, error: 'The snapshot in the file is damaged.' };
   return { ok: true, value: v as unknown as SeasonExport };
 }
 

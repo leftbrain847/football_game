@@ -8,3 +8,4 @@ export * from './season_index';
 export * from './rollup';
 export * from './influences';
 export * from './query';
+export * from './lines';

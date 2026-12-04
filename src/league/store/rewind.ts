@@ -1,0 +1,152 @@
+/**
+ * Going back: any point in a league's history as a new file, the original untouched (J, 2026-12-04: "rewind to any
+ * point in history and save a new file from there"). Pure.
+ *
+ * - A season's start: its snapshot (season_log.ts, v2) is the world as that season began, but for what only grows
+ *   with age (the hall, and history older than the full-film seasons). Those are cut from any later save of the same
+ *   league: a history entry is never changed once written (only slimmed, the same way, as it ages: film.ts), and a hall
+ *   entry is written in the offseason after its player's last season. So the world comes back exactly (tested against
+ *   a league simply simmed to that point).
+ * - A week inside a season: that season's start, then its games re-played to the end of the week (deterministic). The
+ *   year in progress goes into the new file as a checkpoint (`YearCheckpoint`, `extra.leagueYear`), the same one a
+ *   run stopped mid-season leaves: simming the file picks the year up from there.
+ *
+ * A new file gets its own place in the plays store (`extra.plays`, chunks.ts `PlaysLineage`): its seasons from the
+ * rewind point on are its own; the ones before are read from the file it came from.
+ */
+import type { FranchiseState, TeamId } from '../../franchise/types';
+import type { LeagueSimConfig } from '../config';
+import type { Warehouse } from '../playlog';
+import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type YearJob, type YearLogPart } from '../runner';
+import type { PlayerWeek } from '../warehouse/lines';
+import { franchiseOf, worldOf, type LeagueSave } from '../saved';
+import type { LeagueSeason } from '../season';
+import type { LeagueWorld } from '../world';
+import { lineageOf, type PlaysLineage } from './chunks';
+import { checkEngine, type SeasonSnapshot } from './season_log';
+
+// --- the year in progress -------------------------------------------------------------------------------------------
+
+/** A finished week of a year in progress, as the store's `part` chunk keeps it (plain data: the log unpacked). */
+export interface WeekPart { week: number; log: Warehouse; rows: PlayerWeek[] }
+
+/** Parts back into a year's logs (`resumeYear`'s `logs`). */
+export const partsToLogs = (parts: readonly WeekPart[]): YearLogPart[] => [...parts].sort((a, b) => a.week - b.week).map((p) => ({ order: p.week * LOG_ORDER.week, log: p.log, rows: p.rows }));
+
+/** Where a franchise keeps its year in progress. */
+export const CHECKPOINT_KEY = 'leagueYear';
+
+/**
+ * A league year stopped after a finished week: the regular season as it stood (`runner.ts` `resumeYear` picks it up),
+ * and a check of the world the year began from (a file changed since then starts the year over instead).
+ */
+export interface YearCheckpoint {
+  kind: 'year-checkpoint';
+  v: 1;
+  year: number;
+  /** Regular-season weeks finished. */
+  week: number;
+  season: LeagueSeason;
+  check: number;
+}
+
+/** A 32-bit check of a value (FNV-1a over its JSON): the same world, the same check. */
+export function checkOf(v: unknown): number {
+  const s = JSON.stringify(v);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
+}
+
+/** A checkpoint of the year, if it stands between weeks (none in the middle of a week or of the playoffs). */
+export function checkpointOf(j: YearJob, check: number): YearCheckpoint | null {
+  const between = j.week.length === 0 && (j.stage === 'season' || (j.stage === 'playoffs' && j.playoffs?.played === 0));
+  if (!between || j.season.week === 0) return null;
+  return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The franchise's year in progress, or null. */
+export function checkpointIn(state: FranchiseState): YearCheckpoint | null {
+  const c = state.extra?.[CHECKPOINT_KEY];
+  return isObj(c) && c['kind'] === 'year-checkpoint' && c['v'] === 1 && isObj(c['season']) && typeof c['week'] === 'number' ? (c as unknown as YearCheckpoint) : null;
+}
+
+/** The franchise with this year in progress (null: none). */
+export function withCheckpoint(state: FranchiseState, cp: YearCheckpoint | null): FranchiseState {
+  const extra = { ...state.extra };
+  if (cp) extra[CHECKPOINT_KEY] = cp;
+  else delete extra[CHECKPOINT_KEY];
+  return { ...state, extra };
+}
+
+/** The world a year starts from, as the sim builds it: the franchise without its year in progress. */
+export const yearWorld = (state: FranchiseState): LeagueWorld => worldOf(withCheckpoint(state, null));
+
+/** The checkpoint, if it still fits the file (the same year, from the same world); else null. */
+export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yearWorld(state)): YearCheckpoint | null {
+  const cp = checkpointIn(state);
+  return cp && cp.year === world.franchise.clock.year && cp.check === checkOf(world) ? cp : null;
+}
+
+// --- going back -------------------------------------------------------------------------------------------------
+
+/**
+ * The world as season `snap.season` began, whole: the snapshot, plus the older history and the hall from a later save
+ * of the same league (`later`; null: the snapshot's league had no earlier seasons kept anywhere).
+ */
+export function worldAtSeason(snap: SeasonSnapshot, later: Pick<LeagueSave, 'history' | 'hall'> | null): LeagueWorld {
+  if (snap.v !== 2) throw new Error(`the ${snap.season} snapshot is from before files could start from it (v${snap.v})`);
+  const tail = snap.world.history, firstTail = tail[0]?.year ?? snap.season;
+  const older = (later?.history ?? []).filter((h) => h.year < firstTail);
+  const hall = (later?.hall ?? []).filter((h) => h.last < snap.season);
+  return { ...snap.world, history: [...older, ...tail], hall };
+}
+
+export interface NewFile {
+  /** The new file's franchise (save it in a new slot). */
+  state: FranchiseState;
+  /** Its own place in the plays store, and where its earlier seasons are. */
+  lineage: PlaysLineage;
+  /** The season and week it starts at (week 0: the season's start). */
+  season: number;
+  week: number;
+  /** Logs and player rows of the weeks re-played (week 1…), for the new file's `part` chunks. */
+  parts: WeekPart[];
+}
+
+/** A new world key for a file started from `parent` at `season` (`n`: how many files came from it before). */
+export const branchKey = (parent: PlaysLineage, season: number, n: number): string => `${parent.world}~${season}${n ? `.${n}` : ''}`;
+
+/**
+ * A new file from a season's start (`week` 0) or the end of one of its regular-season weeks. `from`: the file being
+ * rewound (its later history and hall, its lineage). `step` plays the re-played weeks (default: here, game by game;
+ * the client passes its worker pool). The original file is not touched.
+ */
+export async function newFileFrom(
+  snap: SeasonSnapshot, from: FranchiseState, o: { week?: number; key: string; userTeamId?: TeamId | null; config?: LeagueSimConfig; play?: (j: YearJob) => Promise<YearJob> },
+): Promise<NewFile> {
+  checkEngine(snap);
+  const later = (from.extra?.['league'] as LeagueSave | undefined) ?? null;
+  const world = worldAtSeason(snap, later);
+  const parent = lineageOf(from);
+  const lineage: PlaysLineage = { world: o.key, parent: { world: parent.world, from: snap.season, ...(parent.parent ? { lineage: parent } : {}) } };
+  const user = o.userTeamId !== undefined ? o.userTeamId : (snap.userTeamId ?? from.userTeamId ?? null);
+  let state = franchiseOf(world, user);
+  state = { ...state, extra: { ...state.extra, plays: lineage } };
+  state = withCheckpoint(state, null);
+  const week = Math.max(0, Math.floor(o.week ?? 0));
+  if (!week) return { state, lineage, season: snap.season, week: 0, parts: [] };
+  // Re-play the weeks from the world the new file's sim will start from (so its checkpoint fits it).
+  const w = yearWorld(state);
+  let j = startYear(w, o.config ?? snap.config, { log: true });
+  // One week at a time: `play` hands back the year with the week's games in.
+  const play = o.play ?? (async (x: YearJob) => { let y = x; const at = y.season.week; while (y.stage === 'season' && y.season.week === at && pendingJobs(y).length) y = stepYear(y); return y; });
+  while (j.stage === 'season' && j.season.week < week) j = await play(j);
+  const cp = checkpointOf(j, checkOf(w));
+  if (!cp) return { state, lineage, season: snap.season, week: 0, parts: [] };
+  const parts: WeekPart[] = [];
+  for (let k = 1; k <= cp.week; k++) { const p = weekLog(j, k); if (p) parts.push({ week: k, log: p.log, rows: p.rows ?? [] }); }
+  return { state: withCheckpoint(state, cp), lineage, season: snap.season, week: cp.week, parts };
+}
