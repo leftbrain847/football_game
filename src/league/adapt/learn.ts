@@ -119,6 +119,10 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
 export interface PlayLore {
   program: PlayProgram;
   by: TeamId | null;
+  /** The program it grew from (`BookEntry.parent`); absent for an original. */
+  parent?: string;
+  /** Drawn up by the user (the original stays the user's, whoever runs it). */
+  user?: true;
   born: number;
   died: number | null;
   /** Teams with it in their book now, and the most ever. */
@@ -305,7 +309,8 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       if (copied >= cfg.copy.max) break;
       if (hashUnit(seed, 'copy', year, t, pid) >= st.style.copycat) continue;
       const from = Object.entries(tape.teams).filter(([, m]) => m[pid]).sort((x, y) => (y[1][pid]![0] - x[1][pid]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
-      book.push({ program: lore[pid]!.program, mastery: cfg.mastery.copied, since: year, origin: 'copied', ...(from ? { from } : {}) });
+      const parent = lore[pid]!.parent;
+      book.push({ program: lore[pid]!.program, mastery: cfg.mastery.copied, since: year, origin: 'copied', ...(from ? { from } : {}), ...(parent ? { parent } : {}) });
       copied++;
     }
     report.copied += copied;
@@ -315,8 +320,10 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     const yard: Partial<Record<'run' | 'pass', number>> = {};
     for (let i = 0; i < ideas; i++) {
       const parents = [...book].sort((x, y) => score(y.program.id) - score(x.program.id)).slice(0, Math.max(4, Math.ceil(book.length / 2))).map((e) => e.program);
-      const raw = ideaFrom(parents, rand, cfg.mutate);
-      const id = `${t}.${year}.${i}`;
+      // The idea keeps its first parent's id until it's renamed: that's its lineage. A user's design stays the user's:
+      // what a staff grows from it is the staff's own.
+      const { origin: _user, ...raw } = ideaFrom(parents, rand, cfg.mutate);
+      const parent = raw.id, id = `${t}.${year}.${i}`;
       const idea: PlayProgram = { ...raw, id, name: '' };
       const pseed = deriveSeed(seed, 'practice', year, t, i);
       const kind = idea.kind;
@@ -329,17 +336,17 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       if (mine < yard[kind]! + cfg.invent.keepMargin) continue;
       idea.name = playName(rand, names);
       names.add(idea.name);
-      book.push({ program: idea, mastery: cfg.mastery.invented, since: year, origin: 'invented' });
-      lore[id] = { program: idea, by: t, born: year, died: null, teams: 0, peakTeams: 0, snaps: 0 };
+      book.push({ program: idea, mastery: cfg.mastery.invented, since: year, origin: 'invented', parent });
+      lore[id] = { program: idea, by: t, parent, born: year, died: null, teams: 0, peakTeams: 0, snaps: 0 };
       report.invented++;
       report.born.push(id);
       // A new play is believed in as much as its practice showed: a little film of its own.
       st = { ...st, beliefs: { ...st.beliefs, [id]: [cfg.invent.snaps, mine * cfg.invent.snaps] } };
     }
-    // Trim the book: the worst go first, keeping enough runs and passes.
+    // Trim the book: the worst go first, keeping enough runs and passes. A play the user gave the team stays until the user takes it back.
     while (book.length > cfg.book.max) {
       const runs = book.filter((e) => e.program.kind === 'run').length, passes = book.length - runs;
-      const droppable = book.filter((e) => (e.program.kind === 'run' ? runs > cfg.book.minRuns : passes > cfg.book.minPasses) && e.since < year);
+      const droppable = book.filter((e) => (e.program.kind === 'run' ? runs > cfg.book.minRuns : passes > cfg.book.minPasses) && e.since < year && e.origin !== 'user');
       if (!droppable.length) break;
       const worst = droppable.sort((x, y) => score(x.program.id) - score(y.program.id) || (x.program.id < y.program.id ? -1 : 1))[0]!;
       book = book.filter((e) => e !== worst);

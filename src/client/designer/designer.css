@@ -1,0 +1,64 @@
+/* The play designer (designer.ts, draw.ts). Phone first: the field fills the width, panels stack under it. */
+.dz-new { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
+.dz-new > button { flex: 1 1 0; }
+
+.dz-top { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.dz-name { width: 100%; min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink); font: inherit; font-size: var(--fs-md); font-weight: 600; }
+
+.dz-field-box { touch-action: none; user-select: none; -webkit-user-select: none; border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--c-line); }
+.dz-field { display: block; width: 100%; height: auto; touch-action: none; }
+.dz-turf { fill: var(--c-field); }
+.dz-yard { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.15; }
+.dz-los { stroke: rgba(120, 190, 255, 0.85); stroke-width: 0.3; }
+.dz-ol { fill: #c9d1da; stroke: #11161c; stroke-width: 0.15; }
+
+.dz-man, .dz-qb { cursor: grab; }
+.dz-hit { fill: transparent; }
+.dz-body { stroke: #0b0f14; stroke-width: 0.2; }
+.dz-body.wr { fill: #ffd34e; }
+.dz-body.te { fill: #ff9a3d; }
+.dz-body.rb { fill: #6fe0a6; }
+.dz-body.qb { fill: #ffffff; }
+.dz-mark { font-size: 1.6px; font-weight: 800; text-anchor: middle; fill: #0b0f14; pointer-events: none; }
+.dz-man.on .dz-body, .dz-qb.on .dz-body { stroke: #ffffff; stroke-width: 0.45; }
+.dz-man.covered .dz-body { opacity: 0.55; }
+.dz-man.carrier .dz-body { stroke: #6fe0a6; stroke-width: 0.5; }
+.dz-read circle { fill: #3b82f6; stroke: #0b0f14; stroke-width: 0.12; }
+.dz-read text { font-size: 1.2px; font-weight: 800; text-anchor: middle; fill: #ffffff; pointer-events: none; }
+
+.dz-route { fill: none; stroke: rgba(255, 255, 255, 0.8); stroke-width: 0.35; stroke-linejoin: round; stroke-linecap: round; }
+.dz-route.on { stroke: #ffd34e; stroke-width: 0.5; }
+.dz-route.bad { stroke: var(--c-bad); stroke-dasharray: 0.8 0.6; }
+.dz-path { fill: none; stroke: #6fe0a6; stroke-width: 0.5; stroke-linejoin: round; }
+.dz-path.scheme { stroke-dasharray: 1 0.7; }
+.dz-tip { fill: rgba(255, 255, 255, 0.9); }
+.dz-tip.run { fill: #6fe0a6; }
+.dz-stroke { fill: none; stroke: #ffd34e; stroke-width: 0.4; stroke-dasharray: 0.6 0.4; pointer-events: none; }
+
+.dz-hint { margin: var(--sp-2) 0; }
+.dz-legal { margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
+.dz-legal.good { background: rgba(61, 220, 132, 0.12); color: var(--c-good); font-weight: 700; }
+.dz-legal.bad { background: rgba(255, 90, 78, 0.12); color: var(--c-ink); }
+.dz-legal p, .dz-legal ul { margin: 0; }
+.dz-legal ul { padding-left: 1.1em; }
+.dz-legal li + li { margin-top: 4px; }
+
+.dz-actions { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.dz-actions > button { flex: 1 1 0; }
+.dz-foot { margin-top: var(--sp-5); }
+.dz-delete { color: var(--c-bad); }
+
+.dz-result:empty { display: none; }
+.dz-result { margin: 0 0 var(--sp-3); }
+.dz-line { margin: 0 0 var(--sp-2); font-weight: 700; }
+.dz-snaps { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: 2px; font-size: var(--fs-sm); }
+.dz-snaps li { display: grid; grid-template-columns: 1fr auto 3em; gap: var(--sp-2); padding: 6px var(--sp-2); border-radius: var(--r-sm); background: var(--c-surface-1); }
+.dz-snaps b { text-align: right; }
+.dz-snap-d { color: var(--c-ink-2); }
+
+.dz-panel { display: flex; flex-direction: column; gap: var(--sp-3); }
+.dz-who { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
+.dz-group { display: flex; flex-direction: column; gap: 6px; }
+.dz-label { color: var(--c-ink-2); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.dz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dz-teams { margin: var(--sp-3) 0; }

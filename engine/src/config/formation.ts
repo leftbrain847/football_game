@@ -93,6 +93,13 @@ export interface FormationConfig {
    * `null` = the default.
    */
   backSpots: { x: number; y: number }[] | null;
+  /**
+   * Every receiver's spot in order (x from the ball toward the offense's right, y yards behind the line; `y` 0 = on
+   * the line, where the engine sets him just off the ball like any end), overriding the parametric spots above
+   * (`backSpots` included) for each entry that is not `null`: a designed formation (the play designer). `null` = the
+   * default.
+   */
+  receiverSpots: ({ x: number; y: number } | null)[] | null;
 }
 
 export const DEFENSE_PACKAGES: DefensePackage[] = [
@@ -129,4 +136,5 @@ export const DEFAULT_FORMATION: FormationConfig = {
   unbalanced: 0,
   qbSpot: null,
   backSpots: null,
+  receiverSpots: null,
 };

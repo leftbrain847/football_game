@@ -42,8 +42,8 @@ export const PLAY_LOG = {
 export const PLAY_KINDS = ['scrimmage', 'twoPoint'] as const;
 export type PlayKind = (typeof PLAY_KINDS)[number];
 
-/** Where an offensive program came from (BookEntry.origin); `engine` = the engine's own playbook (standard league). */
-export const PROGRAM_ORIGINS = ['engine', 'base', 'invented', 'copied'] as const;
+/** Where an offensive program came from (BookEntry.origin); `engine` = the engine's own playbook (standard league); `user` = the play designer. */
+export const PROGRAM_ORIGINS = ['engine', 'base', 'invented', 'copied', 'user'] as const;
 
 /** The engine slots, in the order of the 22 player columns. */
 export const SLOTS = ['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10'] as const;

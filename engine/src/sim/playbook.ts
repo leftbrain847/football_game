@@ -51,7 +51,7 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
   const inputs: PlayerInput[] = [{ type: 'setRun', runId: null }];
   for (const d of state.disks.filter(isReceiver)) {
     const slot = slots[d.id];
-    inputs.push({ type: 'setRoute', diskId: d.id, routeId: (slot && def.routes[slot]) ?? null });
+    inputs.push({ type: 'setRoute', diskId: d.id, routeId: def.routesById && d.id in def.routesById ? (def.routesById[d.id] ?? null) : ((slot && def.routes[slot]) ?? null) });
   }
   const boot = (toStrong: boolean) => ((toStrong ? strong : -strong) === 1 ? 'bootRight' : 'bootLeft');
   const slide = def.qbSlideId === 'bootWeak' ? boot(false) : def.qbSlideId === 'bootStrong' ? boot(true) : def.qbSlideId;
