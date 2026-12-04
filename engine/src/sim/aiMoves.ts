@@ -13,7 +13,7 @@ import type { ResolvedConfig } from '../config/game';
 import { AI_MOVE_KINDS, type AiMoveKind } from '../config/moves';
 import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
-import { weightEdgeUnits } from './body';
+import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
 import { canMove, carrierOf, headingOf, moveChance, startMove, threatOf, type Threat } from './moves';
 import { ratingDelta } from './ratings';
@@ -28,12 +28,13 @@ export function moveLeans(carrier: Stone, tackler: Stone, threat: Pick<Threat, '
   const A = config.moves.ai;
   const r = config.ratings;
   const edge = weightEdgeUnits(carrier, tackler, config);
+  const own = massUnits(carrier, config);
   const inch = inchesOver(carrier, config);
   const square = Math.max(0, threat.headOn);
   const out = {} as Record<AiMoveKind, number>;
   for (const k of AI_MOVE_KINDS) {
     const L = A.lean[k];
-    let w = L.prior + L.perChance * moveChance(config.moves.moves[k], carrier, tackler, threat, config, k) + L.perWeightUnit * edge + L.perInch * inch + L.perSquare * square;
+    let w = L.prior + L.perChance * moveChance(config.moves.moves[k], carrier, tackler, threat, config, k) + L.perWeightUnit * edge + L.perOwnUnit * own + L.perInch * inch + L.perSquare * square;
     for (const [key, x] of Object.entries(L.ratings) as [keyof typeof L.ratings, number][]) w += x * ratingDelta(carrier, key, r);
     out[k] = w;
   }
@@ -117,8 +118,11 @@ export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState 
     }
   }
   const plan = mem.plan;
-  if (!plan || plan.defenderId !== threat.defenderId || threat.contactMs > plan.fireAtMs) return s;
+  // He goes on the tick nearest his aim; aimed past contact, on the last tick before the man reaches him (late: the
+  // window says how late).
+  const tick = config.sim.tickMs;
+  if (!plan || plan.defenderId !== threat.defenderId || (threat.contactMs > plan.fireAtMs + tick / 2 && threat.contactMs >= tick)) return s;
   // Send it now if he can (a move still cooling down: he waits, and gives up once the man is on him).
   if (canMove(s, config, plan.move)) return { ...startMove(s, plan.move, plan.dir, config), aiMove: { ...mem, plan: null } };
-  return threat.contactMs <= 0 ? { ...s, aiMove: { ...mem, plan: null } } : s;
+  return threat.contactMs < tick ? { ...s, aiMove: { ...mem, plan: null } } : s;
 }

@@ -92,6 +92,8 @@ export interface AiMoveLean {
   perChance: number;
   /** Times the two men's real weights, carrier minus tackler, in `body.lbPerUnit` units (clamped to `body.maxUnits`). */
   perWeightUnit: number;
+  /** Times his own build: his weight against his role's usual (`body.neutral`), in `body.lbPerUnit` units (clamped). */
+  perOwnUnit: number;
   /** Times the carrier's height against his role's usual, per inch (clamped to `body.height.maxInches`). */
   perInch: number;
   /** Times the carrier's rating deltas (−1 at 0, +1 at 100). */
@@ -158,13 +160,13 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   enabled: true,
   seeMs: 900,
   minClosingYdsPerS: 2,
-  attempt: { base: 0.15, ratings: { elusiveness: 0.08, agility: 0.04, strength: 0.04 }, min: 0.03, max: 0.4 },
+  attempt: { base: 0.1, ratings: { elusiveness: 0.06, agility: 0.03, strength: 0.03 }, min: 0.02, max: 0.3 },
   lean: {
-    juke: { prior: 0, perChance: 3, perWeightUnit: -0.8, perInch: -0.05, ratings: { agility: 0.8, elusiveness: 0.8 }, perSquare: -0.8 },
-    spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },
-    stiffArm: { prior: -0.3, perChance: 3, perWeightUnit: 0.6, perInch: 0.08, ratings: { strength: 0.7 }, perSquare: 0.3 },
-    truck: { prior: -0.1, perChance: 3, perWeightUnit: 1.2, perInch: 0, ratings: { strength: 0.9 }, perSquare: 1 },
-    hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perInch: 0.05, ratings: { agility: 0.6 }, perSquare: 0.5 },
+    juke: { prior: 0, perChance: 3, perWeightUnit: -0.8, perOwnUnit: -2.5, perInch: -0.05, ratings: { agility: 0.8, elusiveness: 0.8 }, perSquare: -0.8 },
+    spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perOwnUnit: -1.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },
+    stiffArm: { prior: -0.3, perChance: 3, perWeightUnit: 0.6, perOwnUnit: 1.5, perInch: 0.08, ratings: { strength: 0.7 }, perSquare: 0.3 },
+    truck: { prior: -0.1, perChance: 3, perWeightUnit: 1.2, perOwnUnit: 2.5, perInch: 0, ratings: { strength: 0.9 }, perSquare: 1 },
+    hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perOwnUnit: -1, perInch: 0.05, ratings: { agility: 0.6 }, perSquare: 0.5 },
   },
   timing: { biasMs: 0, sdMs: 220, perAwareness: 0.5, minSdMs: 40 },
 };
