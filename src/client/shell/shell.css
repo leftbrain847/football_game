@@ -42,7 +42,7 @@ button.shell-tab.on .shell-icon { background: var(--c-accent-soft); color: var(-
 @media (hover: hover) { button.shell-tab:not(.on):hover { color: var(--c-ink-2); filter: none; } }
 
 /* Pages leave room for the bar. */
-body.shell #app > main { padding-bottom: calc(var(--nav-h) + var(--sp-8) + var(--safe-b)); }
+body.shell #app > main:not(.xp, .dc, .te, .game, .intro) { padding-bottom: calc(var(--nav-h) + var(--sp-8) + var(--safe-b)); }
 body.shell .ui-actionbar { bottom: calc(var(--nav-h) + var(--safe-b)); margin-bottom: calc(-1 * var(--sp-8)); padding-bottom: var(--sp-4); }
 body.shell .ui-toast { bottom: calc(var(--nav-h) + var(--sp-4) + var(--safe-b)); }
 
@@ -67,7 +67,7 @@ body:has(.tut, .game) .shell-nav { display: none; }
   .shell-brand { display: flex; justify-content: center; margin: 0 0 var(--sp-4); }
   .shell-mark { display: flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 var(--sp-2); border-radius: var(--r-md); background: var(--c-surface-2); border: 1px solid var(--c-line-2); color: var(--c-accent); font-size: var(--fs-xs); font-weight: var(--fw-black); letter-spacing: 0.04em; }
   button.shell-tab { flex: 0 0 auto; height: 64px; font-size: 11px; }
-  body.shell #app > main { padding-bottom: calc(var(--sp-10) + var(--safe-b)); }
+  body.shell #app > main:not(.xp, .dc, .te, .game, .intro) { padding-bottom: calc(var(--sp-10) + var(--safe-b)); }
   body.shell #app { padding-left: var(--rail-w); }
   body.shell .ui-actionbar { bottom: 0; margin-bottom: calc(-1 * var(--sp-8) - var(--safe-b)); padding-bottom: calc(var(--sp-4) + var(--safe-b)); }
   body.shell .ui-toast { bottom: calc(var(--sp-6) + var(--safe-b)); margin-left: calc(var(--rail-w) / 2); }

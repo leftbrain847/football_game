@@ -84,6 +84,42 @@ describe('the shell', () => {
   });
 });
 
+describe('contrast (WCAG 2.x)', () => {
+  const tokens = read('src/client/ds/tokens.css');
+  const hex = (name: string): string => {
+    const m = tokens.match(new RegExp(`^\\s*--${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`, 'm'));
+    if (!m) throw new Error(`no hex token --${name}`);
+    return m[1]!;
+  };
+  const lum = (h: string): number => {
+    const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  };
+  const ratio = (a: string, b: string): number => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+  it('every text ink and status colour reads at 4.5:1 or better on the page and every card surface', () => {
+    const grounds = ['c-bg', 'c-surface-1', 'c-surface-2', 'c-surface-3'];
+    const low: string[] = [];
+    for (const ink of ['c-ink', 'c-ink-2', 'c-ink-3', 'c-accent', 'c-good', 'c-bad', 'c-warn', 'c-info']) {
+      for (const g of grounds) { const r = ratio(hex(ink), hex(g)); if (r < 4.5) low.push(`${ink} on ${g}: ${r.toFixed(2)}`); }
+    }
+    expect(low).toEqual([]);
+    expect(ratio(hex('c-accent-ink'), hex('c-accent'))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(hex('c-select-ink'), hex('c-select'))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('the focus ring stands out from every surface (3:1, non-text)', () => {
+    for (const g of ['c-bg', 'c-surface-1', 'c-surface-2', 'c-surface-3', 'c-surface-4']) expect(ratio(hex('c-focus'), hex(g))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('reduced motion', () => {
+  it('turns every animation and transition off for those who ask', () => {
+    const css = read('src/client/styles.css');
+    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(block).toMatch(/animation-duration:\s*0\.01ms !important/);
+    expect(block).toMatch(/transition-duration:\s*0\.01ms !important/);
+  });
+});
+
 describe('the typeface', () => {
   it('ships its font files and licence beside the app (no other origin)', () => {
     const css = read('src/client/ds/fonts.css');

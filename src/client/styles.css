@@ -84,6 +84,7 @@ button {
 button:active { transform: scale(0.97); }
 button:disabled { opacity: 0.4; cursor: default; transform: none; }
 button:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+:where(a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
 button.ghost { background: var(--c-surface-2); color: var(--c-ink); border-color: var(--c-line-2); }
 @media (hover: hover) {
   button:not(:disabled):hover { filter: brightness(1.06); }
@@ -199,6 +200,9 @@ button.ui-tab.on { background: var(--c-surface-3); color: var(--c-ink); box-shad
 .ui-chips::-webkit-scrollbar { display: none; }
 button.ui-chip { flex: 0 0 auto; min-height: 36px; min-width: 0; padding: 0 var(--sp-4); border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink); font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; }
 button.ui-chip.on { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; }
+/* Compact chips and tabs look 36 px tall but take a full 44 px tap (an invisible band above and below). */
+button.ui-chip, button.ui-tab { position: relative; }
+button.ui-chip::after, button.ui-tab::after { content: ''; position: absolute; inset: -4px 0; }
 
 /* Badges and stats. */
 .ui-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--c-surface-3); color: var(--c-ink); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
@@ -315,7 +319,7 @@ button.team-btn {
 .pick-vs-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .pick-vs-txt b { font-size: var(--fs-lg); font-weight: var(--fw-heavy); overflow-wrap: anywhere; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .pick-vs-txt .ui-kicker { color: var(--c-ink); opacity: 0.8; }
-.pick-vs-at { flex: 0 0 auto; font-size: var(--fs-2xl); font-weight: 900; font-style: italic; color: var(--c-accent); text-transform: uppercase; }
+.pick-vs-at { flex: 0 0 auto; font-size: var(--fs-2xl); font-weight: var(--fw-black); color: var(--c-accent); text-transform: uppercase; }
 
 /* ---------- Player faces (src/client/faces): the canvas holds device pixels; CSS sets its size. Empty until drawn. ---------- */
 .face { display: block; border-radius: var(--r-sm); background: radial-gradient(circle at 50% 35%, var(--c-surface-3), var(--c-surface-2)); }

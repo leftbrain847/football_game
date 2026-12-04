@@ -32,7 +32,7 @@
 .title-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 10, 0) 30%, rgba(5, 7, 10, 0.62) 52%, rgba(5, 7, 10, 0.95) 78%, #05070a 100%); }
 
 /* The name */
-.title-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin-bottom: auto; padding-top: 18dvh; }
+.title-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin-bottom: auto; padding-top: 11dvh; }
 .title-kicker { font-size: var(--fs-2xs); font-weight: var(--fw-semi); letter-spacing: 0.28em; text-transform: uppercase; color: var(--c-accent); }
 /* The wordmark: Inter's display cut at its heaviest, upright and tight, lit from above. */
 .title-name { margin: 0; font-size: var(--fs-display); line-height: 0.9; font-weight: var(--fw-black); letter-spacing: -0.055em; text-transform: uppercase;

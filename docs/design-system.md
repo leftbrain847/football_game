@@ -58,3 +58,11 @@ Full-screen tools hide the nav (`.game`, `.intro`, `.xp`, `.dc`, `.te` as the ro
 - New colours come from tokens; a new chart colour is a new validated palette, not a hex in a screen.
 - Phone first (390 px), then check 1280 px with the side rail.
 - Fonts: Inter only, self-hosted. It is under the SIL OFL 1.1 (an asset, not an npm dependency); its licence is shown on the Licences screen. Removing it is one line: drop the `fonts.css` import in `styles.css` (the system fallbacks take over).
+
+## Accessibility
+
+- **Contrast:** text inks (`--c-ink`, `-2`, `-3`), the accent and the status colours read at 4.5:1 or better on the page and on surfaces 1–3; ink on the accent and on the selected fill too; the focus ring is 3:1 on every surface. `test/client/ds.test.ts` computes these from `tokens.css`, so a token change that breaks one fails the build. `--c-ink-4` is for disabled and decorative text only.
+- **Focus:** every button, input, link and `[tabindex]` element shows a 2 px gold ring on keyboard focus (`:focus-visible`).
+- **Targets:** 44 px (`--tap`) for anything you tap. Compact chips and tabs draw at 36 px and take a 44 px tap through an invisible band (`::after`).
+- **Motion:** `prefers-reduced-motion: reduce` turns animations and transitions off (held by a test).
+- **States:** `emptyState(...)` (kit) for nothing yet, `skeleton(...)` for loading (the franchise list shows one while a franchise is built or read), toasts (`role="status"`) for errors after an action.
