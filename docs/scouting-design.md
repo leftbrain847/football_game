@@ -46,6 +46,7 @@ Reputation is learned, not shown: every year the **scouting report card** compar
 - **Your big board**: drag to reorder, tiers, notes; it auto-picks for you if your clock runs out.
 - **Live draft**: a clock, picks scrolling in, trade offers arriving.
 - **Grades**: each class graded by value over slot, with a range from the uncertainty of the knowledge it was graded on. Undrafted prospects go to **undrafted free agency**.
+- **Your team beside the prospects** (J, 2026-12-04): in the draft room you see your own roster, ideally in the same table as the prospects (your players as rows next to the available ones, same columns, marked as yours), so each prospect is judged against who he'd replace. Not built yet: the roster and draft screens are being redesigned in `leftbrain847/nfl_roster_grader` and will be ported here whole; build this as part of that port, not on today's draft room (`src/client/franchise/draft.ts`).
 - **Payoff**: a drafted player's true ratings reveal over his career (the range narrows each season), and each scout's report card updates.
 
 ## 6. Seams for other work
