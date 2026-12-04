@@ -5,6 +5,7 @@
 import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
 import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
+import { loadSoundMode, saveSoundMode, SOUND_MODE, soundModePanel } from './sound_mode';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
 import { appBar, page } from './kit';
 import { card, pageHeader, section } from './ds/components';
@@ -112,6 +113,7 @@ export function showSettings(onBack: () => void): void {
       ]),
       section({ title: TRIES.heading }, [card([triesPanel(loadTries(store), (t) => saveTries(store, t))], { className: 'settings-card' })]),
       section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
+      section({ title: SOUND_MODE.heading }, [card([soundModePanel(loadSoundMode(store), (m) => saveSoundMode(store, m))], { className: 'settings-card' })]),
     ], 'settings'),
   );
   window.scrollTo(0, 0);

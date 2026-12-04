@@ -3,6 +3,7 @@
  * noise and a pentatonic melody, plus a crowd bed (looped noise, low-passed, with a slow murmur) that swells on big
  * plays. Generated in code; nothing is fetched. Silent until a gesture unlocks audio; the mute choice is remembered.
  */
+import { applySoundMode, loadSoundMode } from '../sound_mode';
 import { noteHz, swellEnvelope, type Cue, type NoiseSpec, type SoundConfig, type ToneSpec } from '../../game/sound';
 
 const MUTE_KEY = 'football-game.muted';
@@ -26,6 +27,8 @@ export class Sound {
   unlock(): void {
     if (!this.cfg.enabled) return;
     if (!this.ctx) {
+      // Before the context starts: iPhone picks the session (silent switch or not) from this.
+      applySoundMode(navigator as Parameters<typeof applySoundMode>[0], loadSoundMode(storage()));
       const Ctor = (window as { AudioContext?: typeof AudioContext }).AudioContext;
       if (!Ctor) return;
       this.ctx = new Ctor();
@@ -158,6 +161,14 @@ function whiteNoise(ctx: AudioContext): AudioBuffer {
     data[i] = ((x >>> 0) / 0xffffffff) * 2 - 1;
   }
   return buf;
+}
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 function read(key: string): string | null {
