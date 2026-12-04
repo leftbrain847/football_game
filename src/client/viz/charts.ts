@@ -18,7 +18,7 @@ export const VIZ = {
   /** `charPx`: a label character's width (12 px text), to cut labels to their segment. */
   ribbon: { h: 44, labelMin: 64, charPx: 6.9 },
   /** Bars: row height, label column share. */
-  bars: { row: 30, labelShare: 0.42 },
+  bars: { row: 30, labelShare: 0.42, charPx: 6.4 },
 };
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
@@ -211,7 +211,11 @@ export function eraRibbon(segs: readonly RibbonSeg[], seasons: readonly number[]
     ]);
   });
   const ticks = seasonTicks(seasons, w).map((y) => t('text', { class: 'vz-tick', x: r1(x(y) + (w - pad.l - pad.r) / span / 2), y: hh - 6, 'text-anchor': 'middle' }, String(y)));
-  const mk = ms.flatMap((m) => [h('line', { class: `vz-marker ${m.kind ?? 'rule'}`, x1: x(m.x), x2: x(m.x), y1: pad.t - 2, y2: pad.t + VIZ.ribbon.h + 2 }, [t('title', {}, m.label)])]);
+  // Markers as short ticks above and below the ribbon, so they never cross a label.
+  const mk = ms.flatMap((m) => [
+    h('line', { class: `vz-marker ${m.kind ?? 'rule'}`, x1: x(m.x), x2: x(m.x), y1: pad.t - 3, y2: pad.t + 6 }, [t('title', {}, m.label)]),
+    h('line', { class: `vz-marker ${m.kind ?? 'rule'}`, x1: x(m.x), x2: x(m.x), y1: pad.t + VIZ.ribbon.h - 6, y2: pad.t + VIZ.ribbon.h + 3 }),
+  ]);
   return { node: h('svg', { class: 'vz vz-ribbon', viewBox: `0 0 ${w} ${hh}`, width: w, height: hh, role: 'img', 'aria-label': label }, [...kids, ...mk, ...ticks]), w, h: hh, label };
 }
 
@@ -229,7 +233,7 @@ export function barList(items: readonly BarItem[], w: number, o: { fmt: (v: numb
     const cls = it.slot ? `s${it.slot}` : o.signed ? (it.value >= 0 ? 'up' : 'down') : 'plain';
     return h('g', { class: 'vz-bar-row', 'data-i': k }, [
       h('rect', { class: 'vz-hit', x: 0, y, width: w, height: row }),
-      t('text', { class: 'vz-bar-label', x: 0, y: y + row / 2 + 4 }, it.label),
+      t('text', { class: 'vz-bar-label', x: 0, y: y + row / 2 + 4 }, fit(it.label, lw - 4, VIZ.bars.charPx)),
       h('rect', { class: `vz-bar ${cls}`, x: a, y: y + 8, width: Math.max(2, r1(b - a)), height: row - 16, rx: 3 }),
       t('text', { class: 'vz-bar-value', x: w, y: y + row / 2 + 4, 'text-anchor': 'end' }, o.fmt(it.value)),
       t('title', {}, `${it.label}: ${o.fmt(it.value)}${it.note ? ` (${it.note})` : ''}`),

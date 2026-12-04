@@ -43,6 +43,12 @@ export function story(nav: Nav): HTMLElement {
   const ll = leagueLines(rs, lines);
   const stream = shareStream(rs, 'family', nav.famSlots, v);
 
+  /** The leaders of an era ribbon, once each, as a legend (narrow segments carry no label). */
+  const eraLegend = (eras: Era[], cube: 'family' | 'call'): HTMLElement | null => {
+    const seen = new Map<string, Era>();
+    for (const e of eras) if (e.family && !seen.has(e.family)) seen.set(e.family, e);
+    return seen.size > 1 ? legend([...seen.values()].map((e) => ({ label: e.label, slot: e.slot || ('o' as const), go: () => nav.go(cube === 'family' ? { k: 'family', key: e.family! } : { k: 'call', key: e.family! }) }))) : null;
+  };
   const ribbon = (eras: Era[], cube: 'family' | 'call', title: string): HTMLElement => chartBox(
     (w) => eraRibbon(eras.map((e) => ({ from: e.from, to: e.to, slot: e.slot, label: e.label, sub: `${span(e.from, e.to)}${e.share !== null ? ` · ${pct(e.share)}` : ''}` })), seasons, w, title, marks),
     { onMark: (i) => { const e = eras[i]; if (e) nav.go({ k: 'era', cube, from: e.from, to: e.to }); }, className: 'ins-ribbon' },
@@ -85,7 +91,9 @@ export function story(nav: Nav): HTMLElement {
     head(`${src.label} · ${first}–${last}`, 'What became of football', ends ? lede(ends.rows, rs.length, first, last) : undefined),
     section('Eras', [
       el('p', { className: 'ins-eyebrow', text: 'Offense: the concept run most' }), ribbon(offEras, 'family', 'Offensive eras'),
+      eraLegend(offEras, 'family'),
       el('p', { className: 'ins-eyebrow', text: 'Defense: the call made most' }), ribbon(defEras, 'call', 'Defensive eras'),
+      eraLegend(defEras, 'call'),
       rc.length ? el('div', { className: 'ins-rules' }, rc.map((c) => link(`${c.season} · ${ruleChangeWords(c, false)}`, () => nav.go({ k: 'rule', season: c.season }), 'ins-rule-chip'))) : null,
     ].filter((x): x is HTMLElement => !!x), { note: 'An era is three seasons or more with one leader. Tap one to open it; the lines are rule changes.' }),
     endsCard,

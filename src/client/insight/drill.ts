@@ -117,7 +117,7 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
     s.facts.length ? section('What changed this season', s.facts.map((f) => factRow(nav, f))) : null,
     rec.longest || rec.biggestEpa || s.firsts.length ? section('Records and firsts', [
       ...(rec.longest ? [snapLine(nav, rec.longest.season, rec.longest.row, `Longest play: ${rec.longest.yards} yards`, v.team(rec.longest.team).name)] : []),
-      ...(rec.biggestEpa ? [snapLine(nav, rec.biggestEpa.season, rec.biggestEpa.row, `Biggest play: ${epa(rec.biggestEpa.epa)} points added`, v.team(rec.biggestEpa.team).name)] : []),
+      ...(rec.biggestEpa ? [snapLine(nav, rec.biggestEpa.season, rec.biggestEpa.row, `Biggest play: ${epa(rec.biggestEpa.epa / 100)} points added`, v.team(rec.biggestEpa.team).name)] : []),
       ...s.firsts.map((f) => snapLine(nav, f.at.season, f.at.row, `First ${f.label}`, `${v.team(f.at.team).name}, week ${f.at.week}`)),
     ]) : null,
     standings.length ? section('Standings', [table(
@@ -290,7 +290,7 @@ export function comparePage(nav: Nav, r: Extract<Route, { k: 'compare' }>): HTML
   const c = compare({ source: src, from: r.a[0], to: r.a[1] }, { source: src, from: r.b[0], to: r.b[1] });
   const pickers = el('div', { className: 'ins-compare-pick' }, [spanPicker('A', r.a, seasons, (a) => nav.swap({ ...r, a })), spanPicker('B', r.b, seasons, (b) => nav.swap({ ...r, b }))]);
   if (!c) return page('ins-compare', [head('Compare', 'Two spans side by side'), pickers, el('p', { className: 'ins-note', text: 'One side has no seasons with plays.' })]);
-  const tops = (s: typeof c.a, cube: 'family' | 'call'): HTMLElement => chartBox((w) => barList((cube === 'family' ? s.top : s.calls).map((x, i) => ({ key: String(i), label: x.label, value: x.share, note: `${epa(x.epa)} a play` })), w, { fmt: (x) => pct(x, 1), label: `${s.seasons}: top ${cube === 'family' ? 'concepts' : 'calls'}` }), { caption: `${s.seasons}` });
+  const tops = (s: typeof c.a, cube: 'family' | 'call'): HTMLElement => chartBox((w) => barList((cube === 'family' ? s.top : s.calls).map((x) => ({ key: x.key, label: x.label, value: x.share, slot: (cube === 'family' ? nav.famSlots : nav.callSlots).get(x.key) ?? 0, note: `${epa(x.epa)} a play` })), w, { fmt: (x) => pct(x, 1), label: `${s.seasons}: top ${cube === 'family' ? 'concepts' : 'calls'}` }), { caption: `${s.seasons}` });
   return page('ins-compare', [
     head('Compare', `${c.a.seasons} against ${c.b.seasons}`),
     pickers,
@@ -298,8 +298,8 @@ export function comparePage(nav: Nav, r: Extract<Route, { k: 'compare' }>): HTML
       c.rows.map((x) => ({ cells: [x.label, unitWords(x.a, x.unit), unitWords(x.b, x.unit), delta(x.a, x.b, x.unit) ?? '–'] })))]),
     section('Top concepts', [grid([tops(c.a, 'family'), tops(c.b, 'family')], 'ins-two')]),
     section('Top calls', [grid([tops(c.a, 'call'), tops(c.b, 'call')], 'ins-two')]),
-    section('Down and distance', [table([{ label: '' }, { label: `${c.a.seasons} share`, num: true }, { label: `${c.b.seasons} share`, num: true }, { label: 'Pts / play', num: true }],
-      c.situations.map((x) => ({ cells: [situationWords(x.key), pct(x.aShare, 1), pct(x.bShare, 1), `${epa(x.aEpa)} → ${epa(x.bEpa)}`] })))], { note: 'Field zones pooled.' }),
+    section('Down and distance', [table([{ label: '' }, { label: 'A share', num: true }, { label: 'B share', num: true }, { label: 'Pts / play A → B', num: true }],
+      c.situations.map((x) => ({ cells: [situationWords(x.key), pct(x.aShare, 1), pct(x.bShare, 1), `${epa(x.aEpa)} → ${epa(x.bEpa)}`] })))], { note: `Share of snaps in each situation and what offenses added there. A is ${c.a.seasons}, B ${c.b.seasons}; field zones pooled.` }),
   ]);
 }
 

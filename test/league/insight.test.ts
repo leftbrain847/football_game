@@ -133,7 +133,7 @@ describe('insight: two leagues or two eras side by side; player boards', () => {
     expect(c.situations.length).toBeGreaterThan(4);
     const eras = compare({ source: ours, from: 2030, to: 2039 }, { source: ours, from: 2050, to: 2059 })!;
     expect(eras.rows.find((r) => r.id === 'carrier')!.b!).toBeGreaterThan(eras.rows.find((r) => r.id === 'carrier')!.a!);
-    expect(situationWords('3|1|2')).toBe('3rd and medium');
+    expect(situationWords('3|1|2')).toBe('3rd & 4–6');
     expect(compare({ source: other, from: 1990, to: 1991 }, { source: ours, from: 2040, to: 2040 })).toBeNull();
   });
 

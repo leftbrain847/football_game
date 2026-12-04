@@ -30,13 +30,13 @@ export function pooled(rs: readonly SeasonRollup[]): SeasonRollup | null {
 
 export interface CompareRow { id: string; label: string; a: number | null; b: number | null; unit: 'share' | 'epa' | 'yards' | 'points' | 'lb' }
 export interface SituationRow { key: string; label: string; aShare: number; bShare: number; aEpa: number | null; bEpa: number | null }
-export interface CompareSide { label: string; seasons: string; top: { label: string; share: number; epa: number }[]; calls: { label: string; share: number; epa: number }[] }
+export interface CompareSide { label: string; seasons: string; top: { key: string; label: string; share: number; epa: number }[]; calls: { key: string; label: string; share: number; epa: number }[] }
 export interface Comparison { a: CompareSide; b: CompareSide; rows: CompareRow[]; situations: SituationRow[] }
 
 const DOWN_WORDS = ['', '1st', '2nd', '3rd', '4th'];
-const DIST_WORDS = ['short', 'medium', 'long', 'very long'];
-/** "3|1|2" (down | distance bucket | field zone) → "3rd and medium". */
-export const situationWords = (k: string): string => { const [d = '0', dist = '0'] = k.split('|'); return `${DOWN_WORDS[Number(d)] ?? `${d}th`} and ${DIST_WORDS[Number(dist)] ?? dist}`; };
+const DIST_WORDS = ['1–3', '4–6', '7–10', '11+'];
+/** "3|1|2" (down | distance bucket | field zone) → "3rd & 4–6". */
+export const situationWords = (k: string): string => { const [d = '0', dist = '0'] = k.split('|'); return `${DOWN_WORDS[Number(d)] ?? `${d}th`} & ${DIST_WORDS[Number(dist)] ?? dist}`; };
 
 /** Two sides of a comparison, as numbers both have and each side's own words. */
 export function compare(a: Side, b: Side, top = 6): Comparison | null {
@@ -46,7 +46,7 @@ export function compare(a: Side, b: Side, top = 6): Comparison | null {
   const pts = (s: Side): number | null => { const v = s.source.seasonLines().filter((l) => l.season >= s.from && l.season <= s.to && l.pointsPerGame !== null).map((l) => l.pointsPerGame!); return v.length ? r1(v.reduce((x, y) => x + y, 0) / v.length) : null; };
   const side = (s: Side, r: SeasonRollup): CompareSide => {
     const list = (cube: 'family' | 'call', words: (k: string) => string) => Object.entries(r.cubes[cube]).sort((x, y) => y[1][0] - x[1][0] || (x[0] < y[0] ? -1 : 1)).slice(0, top)
-      .map(([k, l]) => ({ label: words(k), share: r3(r.total[0] ? l[0] / r.total[0] : 0), epa: r3(epaPerPlay(l)) }));
+      .map(([k, l]) => ({ key: k, label: words(k), share: r3(r.total[0] ? l[0] / r.total[0] : 0), epa: r3(epaPerPlay(l)) }));
     return { label: s.source.label, seasons: s.from === s.to ? String(s.from) : `${s.from}–${s.to}`, top: list('family', s.source.vocabulary.family), calls: list('call', s.source.vocabulary.call) };
   };
   // Situations by down and distance (field zone pooled), the share of snaps in each and how each side fared there.
