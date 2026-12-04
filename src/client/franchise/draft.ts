@@ -2,6 +2,8 @@
  * The draft room (phone first): who is on the clock, the latest picks, sim controls usable at any moment (to my pick,
  * one round, N picks, the rest), and the players still available in the league explorer's table with its search and
  * position chips. Tap a player to select him; Draft takes him when you're on the clock, Card opens his explorer card.
+ * The "My team" chip puts your roster and this draft's picks in the same table (marked as yours, same columns and
+ * sort), so each prospect sits next to the players he would compete with.
  *
  * Every pick and sim is saved at once (the draft lives in the franchise save), so leaving and coming back resumes at
  * the same pick. When the last pick is in, the draft is finished (rosters, cuts, depth charts) and the hub opens.
@@ -32,6 +34,8 @@ export const DRAFT_UI = {
   simN: 10,
   /** Most picks one "Sim N" may ask for. */
   simNMax: 2000,
+  /** "My team" on when the room opens: your roster and picks in the table beside the prospects. */
+  showMine: true,
 };
 
 export interface DraftRoomOptions {
@@ -46,15 +50,18 @@ export interface DraftRoomOptions {
 const BASE_VIEW: View = { ...PRESETS[0]!.view, name: 'Available', columns: DRAFT_UI.columns, filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
 
 export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): void {
-  let state = initial, view = BASE_VIEW, selected: PlayerId | null = null, busy = false, note = '';
+  let state = initial, view = BASE_VIEW, selected: PlayerId | null = null, busy = false, note = '', showMine = DRAFT_UI.showMine;
   const d0 = draftOf(state);
   if (!d0) { o.onDone(state); return; }
   const me = state.userTeamId;
   const abbr = new Map(state.league.teams.map((t) => [t.id, t.abbreviation] as const));
   const nameOf = new Map(state.league.teams.map((t) => [t.id, teamName(t)] as const));
 
-  // One table over the pool, built once; drafted players are filtered out of its rows.
-  const table = buildTable({ ...sourceFromFranchise(state), players: d0.pool.map((id) => state.players[id]!) });
+  // One table over the pool and the user's roster, built once; drafted players are filtered out of its rows (the
+  // user's own picks stay, shown with the roster).
+  const r0 = me ? state.rosters[me] : undefined;
+  const rosterIds = new Set(r0 ? [...r0.active, ...r0.practice, ...r0.reserve] : []);
+  const table = buildTable({ ...sourceFromFranchise(state), players: [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))].map((id) => state.players[id]!) });
   const rowOf = new Map(table.players.map((p, r) => [p.id, r] as const));
   setFaceSource(state);
   registerExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, moveTo: undefined });
@@ -77,9 +84,13 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     sort: (c) => apply({ ...view, sort: { by: 'col', ...nextSort(view.sort?.by === 'col' ? view.sort : null, c) } }),
     filter: () => undefined,
     face: (r) => { const p = table.players[r]; return p ? facePortrait(p.id, 'row') : null; },
+    mine: (r) => { const id = table.players[r]?.id; return id !== undefined && isMine(id); },
   });
 
   const draft = () => draftOf(state)!;
+  /** On the user's roster, or taken by the user in this draft. */
+  let myTaken = new Set<PlayerId>();
+  const isMine = (id: PlayerId): boolean => rosterIds.has(id) || myTaken.has(id);
   const pickText = (no: number, teamId: string, id: PlayerId): string => {
     const p = state.players[id]!;
     return `#${no} ${abbr.get(teamId) ?? teamId} · ${p.position} ${p.firstName[0] ?? ''}. ${p.lastName}`;
@@ -124,6 +135,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawChips(): void {
     const picked = pickedPositions(view);
     chips.replaceChildren(
+      chip('My team', showMine, () => { showMine = !showMine; drawChips(); drawRows(); }, 'mine'),
       chip('All', picked.length === 0, () => apply({ ...view, filters: view.filters.filter((f) => f.col !== 'pos') })),
       ...EXPLORE_UI.quickPositions.map((p) => chip(p, picked.includes(p), () => apply(togglePosition(view, p)))),
     );
@@ -132,14 +144,15 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawSelection(): void {
     const d = draft(), c = onTheClock(d)!, mine = c.teamId === me;
     const avail = new Set(availablePlayers(d));
-    if (selected && !avail.has(selected)) selected = null;
+    if (selected && !avail.has(selected) && !(showMine && isMine(selected))) selected = null;
     if (!selected && mine) selected = suggestPick(state);
     const p = selected ? state.players[selected] : undefined;
     if (!p) { selBox.replaceChildren(el('span', { className: 'muted', text: 'Tap a player to select him.' })); return; }
-    const row = rowOf.get(p.id);
+    const row = rowOf.get(p.id), ours = !avail.has(p.id);
     const draftBtn = el('button', { className: 'dr-draft', text: mine ? `Draft ${p.lastName}` : 'Draft', onClick: () => act((s) => makePick(s, p.id), `Drafting ${fullName(p)}…`) });
-    draftBtn.disabled = !mine;
-    if (!mine) draftBtn.title = 'Wait for your pick, or sim to it.';
+    draftBtn.disabled = !mine || ours;
+    if (ours) draftBtn.textContent = 'Your team';
+    else if (!mine) draftBtn.title = 'Wait for your pick, or sim to it.';
     selBox.replaceChildren(
       el('div', { className: 'dr-sel-txt' }, [
         el('b', { text: `${p.position} ${fullName(p)}` }),
@@ -160,7 +173,8 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
 
   function drawRows(): void {
     const r: ViewResult = runView(table, view), avail = new Set(availablePlayers(draft()));
-    const rows = Uint32Array.from([...r.rows].filter((i) => avail.has(table.players[i]!.id)));
+    myTaken = new Set(me ? picksOf(draft(), me).map((p) => p.playerId) : []);
+    const rows = Uint32Array.from([...r.rows].filter((i) => { const id = table.players[i]!.id; return avail.has(id) || (showMine && isMine(id)); }));
     grid.show({ ...r, rows }, view.sort?.by === 'col' ? view.sort : null, view.scope);
   }
 
@@ -174,8 +188,8 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
 
   function draw(): void {
     drawClock();
-    drawSelection();
     drawRows();
+    drawSelection();
     drawStatus();
   }
 
