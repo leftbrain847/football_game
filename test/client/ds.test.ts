@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { deltaTone, fmtDelta, fmtInt, fmtNum, fmtPct, nextSort, sortOrder, sparkPoints, sparkline } from '../../src/client/ds/data';
 import { INTER_OFL } from '../../src/client/fonts/inter_licence';
@@ -7,8 +5,12 @@ import { routeTarget, SHELL_ROUTES, type ShellState } from '../../src/client/she
 import { NAV_ICONS } from '../../src/client/shell/icons';
 import { walk } from '../../src/client/teams/svg';
 
-const ROOT = join(__dirname, '..', '..');
-const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+// Files read with Node's fs, typed here (the project carries no Node types).
+interface Fs { readFileSync(p: URL, enc: 'utf8'): string; existsSync(p: URL): boolean }
+const fsName = 'node:fs';
+const fs = (await import(/* @vite-ignore */ fsName)) as Fs;
+const ROOT = new URL('../../', import.meta.url);
+const read = (p: string): string => fs.readFileSync(new URL(p, ROOT), 'utf8');
 
 describe('design system: numbers', () => {
   it('formats counts, decimals, changes and shares the same way everywhere', () => {
@@ -89,7 +91,7 @@ describe('the typeface', () => {
     expect(urls.length).toBeGreaterThan(0);
     for (const u of urls) {
       expect(u.startsWith('../fonts/')).toBe(true);
-      expect(existsSync(join(ROOT, dirname('src/client/ds/fonts.css'), u))).toBe(true);
+      expect(fs.existsSync(new URL(u, new URL('src/client/ds/', ROOT)))).toBe(true);
     }
     expect(read('src/client/fonts/Inter-OFL.txt')).toMatch(/SIL Open Font License/);
   });

@@ -33,26 +33,28 @@
 
 /* The name */
 .title-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin-bottom: auto; padding-top: 18dvh; }
-.title-kicker { font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: 0.24em; text-transform: uppercase; color: var(--c-accent); }
-.title-name { margin: 0; font-size: var(--fs-display); line-height: 0.92; font-weight: 900; font-style: italic; letter-spacing: -0.03em; text-transform: uppercase;
-  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.7); overflow-wrap: anywhere; }
-.title-tag { margin: var(--sp-2) 0 0; font-size: var(--fs-md); color: var(--c-ink-2); }
+.title-kicker { font-size: var(--fs-2xs); font-weight: var(--fw-semi); letter-spacing: 0.28em; text-transform: uppercase; color: var(--c-accent); }
+/* The wordmark: Inter's display cut at its heaviest, upright and tight, lit from above. */
+.title-name { margin: 0; font-size: var(--fs-display); line-height: 0.9; font-weight: var(--fw-black); letter-spacing: -0.055em; text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff 0%, #e9edf3 55%, #aeb7c4 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 26px rgba(0, 0, 0, 0.65)); overflow-wrap: anywhere; }
+.title-tag { margin: var(--sp-3) 0 0; font-size: var(--fs-md); color: var(--c-ink-2); letter-spacing: var(--tracking-body); }
 
 /* Play: the one big gold button. Then four tiles. */
 .title .menu-actions { gap: var(--sp-3); }
 .title button.menu-play { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 72px; padding: 0 var(--sp-6);
-  border-radius: var(--r-lg); background: linear-gradient(135deg, var(--c-accent-2), var(--c-accent) 55%, #f0b400); color: var(--c-accent-ink);
-  box-shadow: 0 12px 34px rgba(255, 190, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.5) inset; position: relative; text-align: left; }
+  border-radius: var(--r-lg); background: linear-gradient(160deg, var(--c-accent-2), var(--c-accent) 60%); color: var(--c-accent-ink);
+  box-shadow: 0 14px 40px rgba(245, 198, 68, 0.18), 0 1px 0 rgba(255, 255, 255, 0.45) inset; position: relative; text-align: left; }
 .title button.menu-play::after { content: '›'; position: absolute; right: var(--sp-5); top: 50%; transform: translateY(-52%); font-size: 34px; font-weight: var(--fw-bold); }
-.menu-play b { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1; }
-.menu-play span { margin-top: 4px; font-size: var(--fs-sm); font-weight: var(--fw-medium); opacity: 0.78; }
+.menu-play b { font-size: 24px; font-weight: var(--fw-black); letter-spacing: -0.02em; line-height: 1; }
+.menu-play span { margin-top: 5px; font-size: var(--fs-sm); font-weight: var(--fw-medium); opacity: 0.72; }
 .title-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 /* The Daily Drive leads the tiles, full width: the one to come back for every day. */
 .title-tiles > :first-child { grid-column: 1 / -1; }
 .title button.title-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; min-height: 76px; padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-glass); color: var(--c-ink); text-align: left; font-weight: var(--fw-regular);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.title-tile b { font-size: var(--fs-md); font-weight: var(--fw-heavy); line-height: 1.2; }
+.title-tile b { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: var(--tracking-title); line-height: 1.2; }
 .title-tile span { font-size: var(--fs-xs); color: var(--c-ink-2); line-height: 1.3; }
 @media (hover: hover) { .title button.title-tile:not(:disabled):hover { background: rgba(30, 40, 52, 0.82); border-color: rgba(255, 255, 255, 0.28); filter: none; } }
 
@@ -64,8 +66,9 @@
 .title-team-row .team-btn { flex: 0 0 190px; scroll-snap-align: start; background: var(--c-glass); border-color: var(--c-line-2); }
 
 /* Licences: a small, quiet link under everything else (opens licences.ts). */
-.title-foot { display: flex; justify-content: center; }
-.title button.title-licences { min-height: var(--tap); padding: 0 var(--sp-3); background: none; color: var(--c-ink-3); font-size: var(--fs-sm); font-weight: var(--fw-medium); text-decoration: underline; text-underline-offset: 3px; }
+.title-foot { display: flex; justify-content: center; gap: var(--sp-1); }
+.title button.title-licences { min-height: var(--tap); padding: 0 var(--sp-3); background: none; color: var(--c-ink-3); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+@media (hover: hover) { .title button.title-licences:hover { color: var(--c-ink); filter: none; } }
 
 /* The first-run intro: the same night, one question. */
 .intro .title-head { padding-top: 22dvh; }
