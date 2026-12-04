@@ -482,12 +482,16 @@ export function runGame(
       theirSnapAt = null;
       stage = advance(stage, { type: 'recall' });
       enter(stage);
+    } else if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) {
+      // Taken over at the whistle: Next goes on to your call (your try, if that was a touchdown).
+      hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
     } else hud.controls();
   }
 
-  function watchControls(): void {
+  function watchControls(afterWhistle = false): void {
     const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
-    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take]));
+    const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
+    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next]));
     hud.setHint('');
   }
 
@@ -766,14 +770,12 @@ export function runGame(
     const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
     hud.showBanner(`${who}${words.headline}`, words.detail, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     actionBtn = null;
-    if (r.offense === 1) {
-      defPlays++;
-      hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
-    }
-    if (r.offense === 0) {
-      yourPlays++;
-      hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
-    }
+    if (r.offense === 1) defPlays++;
+    if (r.offense === 0) yourPlays++;
+    // Watching: Take over stays on screen through the whistle (beside Next), so you can step in for the next call,
+    // a try included.
+    if (watching) watchControls(true);
+    else hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
     hud.setHint('');
     refreshScore();
   }

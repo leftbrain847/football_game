@@ -90,6 +90,8 @@
 .game .small { min-height: 40px; font-size: 13px; }
 .game .next { align-self: flex-end; min-height: 48px; padding: 0 24px; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
 .their-row { background: var(--g-glass); border: 1px solid var(--g-line); border-radius: var(--r-pill); padding: 4px 4px 4px 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.game .watch-next { flex: 0 0 auto; border: 0; padding: 0 16px; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
+.their-row > .ghost.small + .watch-next { margin-left: -4px; }
 .their-label { font-weight: var(--fw-bold); letter-spacing: 0.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game .skip { border: 0; background: rgba(255, 255, 255, 0.12); }
 
@@ -159,6 +161,8 @@
   background: var(--g-glass); border-left: 3px solid var(--g-gold); color: #fff; font-size: 13px; font-weight: var(--fw-heavy); letter-spacing: 0.02em; pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .facecam.on { display: flex; }
+/* Not over the closing scoreboard. */
+.game-phone:has(.final) .facecam { display: none; }
 .facecam .face { border-radius: 8px; }
 /* No empty box: the portrait shows only once it is drawn; until then (or with no portrait) the chip is just the name. */
 .facecam .face:not(.face-ready) { display: none; }
