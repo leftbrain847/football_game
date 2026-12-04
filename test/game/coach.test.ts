@@ -27,9 +27,11 @@ describe('coachNote: moves', () => {
     const w = moves.moves.juke.window!;
     expect(coachNote([mv('juke', 'held', 2000)], [fact('juke', 2000, w.fromMs - 100)], moves)?.text).toBe(W.late.juke);
     const tackle: SimEvent = { type: 'tackle', tacklerId: 'd1', carrierId: 'o1', timeMs: 2100, yards: 2 };
-    expect(coachNote([tackle, down(2, 2100)], [{ kind: 'press', move: 'truck', timeMs: 2050 }], moves)?.text).toBe("Trucked too late: he'd already wrapped you");
+    expect(coachNote([tackle, down(2, 2100)], [{ kind: 'press', move: 'truck', timeMs: 2050, ready: true }], moves)?.text).toBe("Trucked too late: he'd already wrapped you");
+    // …and one the engine refused because the last move was still under way says so.
+    expect(coachNote([tackle, down(2, 2100)], [{ kind: 'press', move: 'truck', timeMs: 2050, ready: false }], moves)?.text).toBe(W.cooldown);
     // A press the engine did play is judged by its move.
-    expect(coachNote([mv('truck', 'beat', 2050), down(9, 3000)], [{ kind: 'press', move: 'truck', timeMs: 2050 }, fact('truck', 2050, 100)], moves)?.text).toBe('Trucked him: +6 yd');
+    expect(coachNote([mv('truck', 'beat', 2050), down(9, 3000)], [{ kind: 'press', move: 'truck', timeMs: 2050, ready: true }, fact('truck', 2050, 100)], moves)?.text).toBe('Trucked him: +6 yd');
   });
 
   it('well timed but held, and nobody close enough', () => {
@@ -40,6 +42,10 @@ describe('coachNote: moves', () => {
   it('a move after the catch speaks over the throw', () => {
     const catchE: SimEvent = { type: 'catch', receiverId: 'o1', timeMs: 1600, yards: 20 };
     expect(coachNote([thrown('touch'), catchE, mv('juke', 'beat', 2000), down(25, 2500)], [fact('juke', 2000, 200, 21)], moves)?.text).toBe('Juke beat him: +4 yd');
+  });
+
+  it('a whiff at nobody after the move that beat its man does not hide it', () => {
+    expect(coachNote([mv('truck', 'beat', 2000), mv('truck', 'whiff', 2600), down(9, 3000)], [fact('truck', 2000, 100), fact('truck', 2600, null)], moves)?.text).toBe('Trucked him: +6 yd');
   });
 
   it('nothing to say on a run with no move', () => {

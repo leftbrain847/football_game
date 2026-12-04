@@ -48,10 +48,8 @@ export interface LessonConfig {
   ghost: boolean;
 }
 
-/** The ghost finger: the throw gesture played over the field from the QB toward the glowing dot. */
+/** The ghost finger: the throw gesture played over the field from the QB toward the glowing dot (its motion is game.css's). */
 export interface GhostConfig {
-  /** How far the finger pulls back from the QB, px. */
-  pullPx: number;
   /** The aim line stops this short of the dot, px. */
   insetPx: number;
 }
@@ -143,7 +141,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     },
   ],
   verdictMs: 1100,
-  ghost: { pullPx: 70, insetPx: 18 },
+  ghost: { insetPx: 18 },
   helpCallout: 'All controls are here',
   noteMs: 2600,
   words: {

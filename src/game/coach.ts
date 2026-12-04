@@ -14,8 +14,9 @@ export type CoachInput =
   /** Your carrier's move as the engine played it: how long until the man reached him at that moment (null: nobody
    *  close enough), and the carrier's yards from the line of scrimmage then. */
   | { kind: 'move'; move: MoveKind; timeMs: number; contactMs: number | null; ydsAt: number }
-  /** You asked for a move (gesture or key) at this play time, whether or not the engine could still play it. */
-  | { kind: 'press'; move: MoveKind; timeMs: number }
+  /** You asked for a move (gesture or key) at this play time, whether or not the engine could still play it; `ready`:
+   *  no earlier move was still cooling down then. */
+  | { kind: 'press'; move: MoveKind; timeMs: number; ready: boolean }
   /** The release: how open the target was then (0–1), and the most open he had been, and when. */
   | { kind: 'release'; receiverId: string; timeMs: number; open: number; peakOpen: number; peakAtMs: number }
   /** The ball arriving: how far it landed behind the receiver along his run (negative: out in front of him), and the
@@ -51,6 +52,7 @@ export interface CoachConfig {
     lateAny: string;
     early: string;
     nobody: string;
+    cooldown: string;
     wonAnyway: string;
     picked: string;
     lateThrow: string;
@@ -89,6 +91,7 @@ export const DEFAULT_COACH: CoachConfig = {
     lateAny: 'Too late: he was already on you',
     early: 'Too early: flick when the cue lights',
     nobody: 'Nobody close enough: wait for the cue',
+    cooldown: 'Still on your last move: one move, then wait for the cue',
     wonAnyway: 'Well timed: he won that one anyway',
     picked: 'Into coverage: picked off',
     lateThrow: 'Late: the window closed',
@@ -126,12 +129,14 @@ const lastOf = <T>(xs: readonly T[], f: (x: T) => boolean): T | undefined => {
  */
 export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInput[], moves: Pick<MovesConfig, 'moves'>, c: CoachConfig = DEFAULT_COACH): CoachNote | null {
   const W = c.words;
-  const move = lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome !== 'clear') as Ev<'move'> | undefined;
+  // The last move that met a man speaks; a whiff at nobody only when no move did.
+  const onMan = (e: SimEvent) => e.type === 'move' && windowOf(moves, e.move) !== null && (e.outcome === 'beat' || e.outcome === 'held');
+  const move = (lastOf(events, onMan) ?? lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome === 'whiff')) as Ev<'move'> | undefined;
   // A press the engine never played, with the tackle right on it: he already had you.
   const lost = lastOf(inputs, (i) => i.kind === 'press' && windowOf(moves, i.move) !== null
     && !events.some((e) => e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.matchMs)) as In<'press'> | undefined;
   if (lost && (!move || lost.timeMs > move.timeMs) && events.some((e) => e.type === 'tackle' && Math.abs(e.timeMs - lost.timeMs) <= c.press.lateMs))
-    return { text: W.late[lost.move] ?? W.lateAny, tone: 'bad' };
+    return { text: lost.ready ? (W.late[lost.move] ?? W.lateAny) : W.cooldown, tone: 'bad' };
   if (move) {
     const fact = lastOf(inputs, (i) => i.kind === 'move' && i.move === move.move && i.timeMs === move.timeMs) as In<'move'> | undefined;
     if (move.outcome === 'beat') {

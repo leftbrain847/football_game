@@ -54,6 +54,10 @@ export class Hud {
   private bannerTimer = 0;
   private readonly popEl: HTMLElement;
   private popTimer = 0;
+  private readonly noteEl: HTMLElement;
+  private noteTimer = 0;
+  private helpCallout: HTMLElement | null = null;
+  private ghostEl: { root: SVGSVGElement; at: SVGGElement; line: SVGLineElement; dot: SVGCircleElement } | null = null;
 
   constructor(onQuit: () => void) {
     this.canvas = el('canvas', { className: 'game-3d' });
@@ -77,8 +81,10 @@ export class Hud {
     this.hint = el('div', { className: 'hud-hint' });
     this.popEl = el('div', { className: 'hud-pop' });
     this.popEl.setAttribute('aria-live', 'polite');
+    this.noteEl = el('div', { className: 'hud-note' });
+    this.noteEl.setAttribute('aria-live', 'polite');
     this.bottom = el('div', { className: 'hud-bottom' });
-    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.bottom]);
+    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.noteEl, this.bottom]);
     this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
     this.root = el('div', { className: 'game' }, [this.phone]);
   }
@@ -201,6 +207,77 @@ export class Hud {
     this.popEl.className = `hud-pop show ${tone}`;
     window.clearTimeout(this.popTimer);
     this.popTimer = window.setTimeout(() => { this.popEl.className = 'hud-pop'; }, ms);
+  }
+
+  /** The coaching note (src/game/coach.ts): one quiet line after a snap, for `ms`. */
+  note(text: string, tone: 'good' | 'bad' | 'plain', ms: number): void {
+    this.noteEl.textContent = text;
+    this.noteEl.className = text ? `hud-note show ${tone}` : 'hud-note';
+    window.clearTimeout(this.noteTimer);
+    if (text && ms > 0) this.noteTimer = window.setTimeout(() => { this.noteEl.className = 'hud-note'; }, ms);
+  }
+
+  /** Pulse the (?) button with a one-line callout beside it (the tutorial's start), until `clearHelpHighlight`. */
+  highlightHelp(text: string): void {
+    this.clearHelpHighlight();
+    this.helpBtn.classList.add('pulse');
+    this.helpCallout = el('div', { className: 'help-callout', text });
+    this.helpCallout.setAttribute('role', 'note');
+    this.pad.appendChild(this.helpCallout);
+  }
+
+  clearHelpHighlight(): void {
+    this.helpBtn.classList.remove('pulse');
+    this.helpCallout?.remove();
+    this.helpCallout = null;
+  }
+
+  get helpHighlighted(): boolean {
+    return this.helpCallout !== null;
+  }
+
+  /**
+   * The ghost finger: the throw gesture played over the field (CSS animation on classes), from `from` (the QB, screen
+   * px) pulling back away from `to` (the glowing dot) and letting go toward it. Call each frame with the two points;
+   * null hides it. `insetPx`: the aim line stops this short of the dot. How far the finger pulls and the timing are the
+   * animation's, in game.css.
+   */
+  ghost(from: { x: number; y: number } | null, to: { x: number; y: number } | null, insetPx: number): void {
+    if (!from || !to) {
+      this.ghostEl?.root.remove();
+      this.ghostEl = null;
+      return;
+    }
+    if (!this.ghostEl) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const mk = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
+        const n = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+        return n;
+      };
+      const root = mk('svg', { class: 'ghost-finger', 'aria-hidden': 'true' });
+      const at = mk('g', {});
+      const line = mk('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: -100, pathLength: 1 });
+      const dot = mk('circle', { class: 'ghost-target', cx: 0, cy: -100, r: 16 });
+      // The band: a unit line the CSS stretches down the pull with the finger.
+      const pull = mk('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 1 });
+      const finger = mk('g', { class: 'ghost-hand' });
+      for (const n of [mk('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 }), mk('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 })]) finger.appendChild(n);
+      // The finger moves in its own frame: down the pull (local +y), then lets go (game.css).
+      const track = mk('g', { class: 'ghost-track' });
+      track.appendChild(finger);
+      for (const n of [line, dot, pull, track]) at.appendChild(n);
+      root.appendChild(at);
+      this.phone.insertBefore(root, this.pad);
+      this.ghostEl = { root, at, line, dot };
+    }
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const dist = Math.max(0, Math.hypot(dx, dy) - insetPx);
+    // Local −y points at the dot.
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+    this.ghostEl.at.setAttribute('transform', `translate(${from.x.toFixed(1)} ${from.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+    this.ghostEl.line.setAttribute('y2', (-dist).toFixed(1));
+    this.ghostEl.dot.setAttribute('cy', (-(dist + insetPx)).toFixed(1));
   }
 
   /** `lesson`: the tutorial's larger, boxed instruction style. */

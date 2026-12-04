@@ -183,7 +183,62 @@
 .game.tutorial .situation { border-radius: var(--r-pill); padding: 6px 14px; }
 .game.tutorial .facecam { display: none; }
 .game.tutorial .hud-banner { top: calc(var(--g-top) + 88px); }
-.game .tut-skip { position: absolute; top: calc(var(--g-top) + 52px); right: 8px; z-index: 5; pointer-events: auto; }
+.game .tut-skip { position: absolute; top: calc(var(--g-top) + 52px); right: 60px; z-index: 5; pointer-events: auto; }
+
+/* The (?) button at the tutorial's start: a gold pulse and a callout beside it, until it's opened or the first lesson passes. */
+.game .hud-help-btn.pulse { border-color: var(--g-gold); color: var(--g-gold); animation: help-pulse 1.4s var(--ease-out) infinite; }
+@keyframes help-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 210, 31, 0.75); } 70% { box-shadow: 0 0 0 14px rgba(255, 210, 31, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 210, 31, 0); } }
+.help-callout { position: absolute; left: 60px; top: calc(var(--g-top) + 58px); z-index: 4; padding: 6px 12px; border-radius: var(--r-pill); background: var(--g-gold); color: var(--c-accent-ink);
+  font-size: 13px; font-weight: var(--fw-heavy); pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); animation: ui-fade var(--dur) var(--ease-out); }
+.help-callout::before { content: ''; position: absolute; left: -6px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left: 0; border-right-color: var(--g-gold); }
+@media (prefers-reduced-motion: reduce) { .game .hud-help-btn.pulse { animation: none; box-shadow: 0 0 0 3px rgba(255, 210, 31, 0.6); } }
+
+/* The ghost finger (first throw lesson, until the first attempt): a finger pulls back from the QB, the aim line grows
+   toward the glowing dot, the finger lets go. Screen px; the 70 px pull matches a short, sure throw. */
+.ghost-finger { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.ghost-aim { stroke: var(--g-gold); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.9; animation: ghost-aim 2.4s ease-in-out infinite; }
+.ghost-target { fill: none; stroke: var(--g-gold); stroke-width: 3; opacity: 0; animation: ghost-target 2.4s ease-out infinite; }
+.ghost-band { stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; transform: scaleY(0); animation: ghost-band 2.4s ease-in-out infinite; }
+.ghost-track { animation: ghost-track 2.4s ease-in-out infinite; }
+.ghost-tip { fill: rgba(255, 255, 255, 0.85); stroke: rgba(0, 0, 0, 0.35); stroke-width: 2; }
+.ghost-ring { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
+.ghost-hand { animation: ghost-hand 2.4s ease-in-out infinite; }
+@keyframes ghost-track { 0%, 8% { transform: translateY(0); } 45%, 58% { transform: translateY(70px); } 64%, 100% { transform: translateY(70px); } }
+@keyframes ghost-band { 0%, 8% { transform: scaleY(0); } 45%, 58% { transform: scaleY(70); } 62%, 100% { transform: scaleY(0); } }
+@keyframes ghost-hand { 0% { opacity: 0; } 8% { opacity: 1; } 58% { opacity: 1; } 70%, 100% { opacity: 0; } }
+@keyframes ghost-aim { 0%, 8% { stroke-dashoffset: 1; opacity: 0.9; } 45%, 58% { stroke-dashoffset: 0; opacity: 0.9; } 80%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes ghost-target { 0%, 55% { opacity: 0; transform: scale(0.6); } 66% { opacity: 1; transform: scale(1.25); } 90%, 100% { opacity: 0; transform: scale(1.6); } }
+.ghost-target { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .ghost-aim, .ghost-band, .ghost-track, .ghost-hand, .ghost-target { animation-duration: 4.8s; } }
+
+/* The coaching note (src/game/coach.ts): one quiet line over the bottom controls after a snap. */
+.hud-note { position: absolute; left: 50%; bottom: calc(max(12px, var(--safe-b)) + 150px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  padding: 7px 14px; border-radius: var(--r-pill); background: rgba(7, 10, 15, 0.8); border: 1px solid var(--g-line); border-left: 3px solid var(--g-dim);
+  color: var(--g-ink); font-size: 14px; font-weight: var(--fw-semi); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; }
+.hud-note.show { opacity: 0.96; }
+.hud-note.good { border-left-color: var(--g-good); }
+.hud-note.bad { border-left-color: var(--g-bad); }
+.hud-note:empty { visibility: hidden; }
+
+/* The tutorial's Test setup sheet (src/client/test_setup.ts): one row per spot, the picker or the custom player under it. */
+.game .ts-open { margin-top: var(--sp-5); width: 100%; }
+.ts-panel { display: flex; flex-direction: column; gap: 10px; }
+.ts-note { margin: 0; font-size: 13px; color: var(--g-dim); }
+.ts-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.04); }
+.ts-row.set { border-color: var(--g-gold); }
+.ts-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ts-slot { font-size: 12px; font-weight: var(--fw-heavy); letter-spacing: 0.04em; text-transform: uppercase; color: var(--g-dim); }
+.ts-who { font-size: 15px; font-weight: var(--fw-semi); color: var(--g-ink); overflow-wrap: anywhere; }
+.ts-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ts-editor { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--g-line); }
+.ts-select, .ts-num { min-height: 44px; padding: 0 10px; border-radius: var(--r-md); border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.08); color: var(--g-ink); font: inherit; font-size: 15px; }
+.ts-select option { color: #10151c; }
+.ts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.ts-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--g-dim); }
+.ts-num { width: 100%; box-sizing: border-box; }
+.ts-each summary { min-height: 36px; line-height: 36px; font-size: 13px; color: var(--g-dim); cursor: pointer; }
+.game .ts-use { min-height: 40px; padding: 0 20px; border: 0; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
+.game .ts-clear-all { align-self: flex-start; }
 
 /* Tutorial instructions: large, heavy and boxed so they read at a glance over the field. */
 .hud-hint.lesson { width: calc(100% - 32px); max-width: none; padding: 14px 18px; border-radius: var(--r-lg); background: rgba(7, 10, 15, 0.82); border: 1px solid var(--g-line);
@@ -219,7 +274,6 @@
 .game .sheet-done { min-height: 40px; padding: 0 20px; border: 0; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
 .sheet-foot { margin: 16px 0 0; font-size: 13px; color: var(--g-dim); }
 .sheet .diff-speed { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--g-line); }
-.tutorial .hud-gear { display: none; }
 .try-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .game .try-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 72px; border-radius: 14px; }
 .game .try-opt b { font-size: 1.3rem; }
