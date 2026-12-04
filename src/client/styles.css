@@ -350,3 +350,6 @@ button.daily-play { min-height: var(--tap-lg); }
 .daily-squares { font-size: 22px; letter-spacing: 2px; line-height: 1.3; word-break: break-all; }
 .daily-final .daily-squares { margin: var(--sp-1) 0; }
 .daily-note { font-size: var(--fs-sm); color: var(--c-ink-2); }
+
+/* Which build this page is (src/client/build_stamp.ts): small, quiet, selectable so it can be copied into a report. */
+.build-stamp { margin: var(--sp-3) 0 0; font-size: var(--fs-2xs); color: var(--c-ink-3); text-align: center; letter-spacing: 0.02em; user-select: text; }

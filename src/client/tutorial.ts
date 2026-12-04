@@ -4,6 +4,7 @@
  * replays it any time.
  */
 import { generateLeague } from '../teams';
+import { BUILD_WORDS } from './build_stamp';
 import { DEFAULT_TUTORIAL, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
 import { runGame } from './game/screen';
 import { EDITOR } from './teams/editor';
@@ -96,6 +97,7 @@ function showIntro(showMenu: () => void, play: () => void): void {
           showMenu();
         },
       }),
+      el('p', { className: 'build-stamp', text: BUILD_WORDS }),
     ]),
   );
 }

@@ -111,9 +111,13 @@ import {
   type SoundConfig,
   type Stage,
   lessonBase,
+  lessonKeep,
   lessonPlay,
+  type ScreenBand,
   lessonVerdict,
   nextLesson,
+  afterSkip,
+  type SkipChoice,
   coachFacts,
   coachNote,
   DEFAULT_COACH,
@@ -140,6 +144,7 @@ import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { el } from '../ui';
 import { Sound } from './audio';
+import { BUILD_WORDS } from '../build_stamp';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
 import { Hud } from './hud';
 import { STAND_IN_KIT, type PlayerKit } from './players';
@@ -312,6 +317,7 @@ export function runGame(
         saveDifficulty(diffStore, s);
       }),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
+      el('p', { className: 'build-stamp', text: BUILD_WORDS }),
       // Game speed applies at once (the next frame), unlike difficulty.
       speedPanel(gameSpeed, (s) => {
         gameSpeed = s;
@@ -425,6 +431,7 @@ export function runGame(
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...C.screen.camera.rig }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
+  const rigMargin = rigCfg.frame['margin']!;
   // A tight shot (a run's box, a carry) is reached fast: the rig's own easing, swapped for `frame.quickEaseS` a moment.
   const rigEase = { ...rigCfg.ease };
   let quickUntil = 0;
@@ -476,7 +483,7 @@ export function runGame(
   const say = (h: { touch: string; keys: string }) => (touchFirst ? h.touch : h.keys);
   if (tut) {
     hud.root.classList.add('tutorial');
-    hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => endTutorial('menu') }));
+    hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => openSkip() }));
     // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
     hud.highlightHelp(tut.config.helpCallout);
   }
@@ -493,6 +500,12 @@ export function runGame(
   const dialCentre = () => {
     const v = viewport();
     return v.w > v.h ? { x: C.dialLandscape.fromSidePx, y: v.h - C.dialLandscape.fromBottomPx } : { x: v.w / 2, y: v.h - C.dialFromBottomPx };
+  };
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the dial. */
+  const freeBand = (h: number): ScreenBand => {
+    const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
+    const bottom = dialCentre().y - T.dial.radiusPx;
+    return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
   const qbOf = () => curr.disks.find((d) => d.role === 'QB');
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
@@ -953,6 +966,34 @@ export function runGame(
     );
   }
 
+  /** Skip in the tutorial: a choice over the held game (src/game/tutorial.ts afterSkip). */
+  function openSkip(): void {
+    if (!tut) return;
+    if (sheetAt !== null) return closeSheet();
+    const W = tut.config.words;
+    blur();
+    sheetAt = hold();
+    const pick = (choice: SkipChoice) => () => {
+      closeSheet();
+      const to = afterSkip(tut.config, lessonIx, choice);
+      if (to.go === 'menu') return endTutorial('menu');
+      hud.hideBanner();
+      venue.stadium.cheer(0);
+      missed = false;
+      if (to.go === 'ready') return showReady();
+      lessonIx = to.i;
+      stage = { kind: 'call' };
+      enter(stage);
+    };
+    hud.showSheet(W.skipTitle, [
+      el('div', { className: 'skip-choices' }, [
+        el('button', { className: 'skip-drill', text: W.skipDrill, onClick: pick('drill') }),
+        el('button', { className: 'ghost skip-all', text: W.skipAll, onClick: pick('all') }),
+        el('button', { className: 'ghost skip-stay', text: W.skipStay, onClick: () => closeSheet() }),
+      ]),
+    ], closeSheet);
+  }
+
   function endTutorial(then: 'play' | 'menu'): void {
     stop();
     tut?.onDone(then);
@@ -1024,6 +1065,8 @@ export function runGame(
       if (said) callout(said);
     }
     if (wasPre && curr.phase !== 'presnap') onSnapped();
+    // Tutorial: the lesson card steps aside while the ball is live, so it never covers the man you're reading.
+    if (tut) hud.root.classList.toggle('live', curr.phase === 'live');
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
@@ -1130,11 +1173,18 @@ export function runGame(
       rig.snap();
       rigOffense = np.offense;
     }
-    const framing = { view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs, ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}) };
+    const lessonNow = lesson();
+    const framing = {
+      view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
+      ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
+      // A lesson: its players and the catch dots, fitted between the card and the dial.
+      ...(lessonNow ? { keep: [...lessonKeep(lessonNow, currV), ...dots.curr.map((d) => d.at)], band: freeBand(h) } : {}),
+    };
     // The player's camera choice scales J's shot (Auto: unchanged).
     const shotIn = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
+    rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
     // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
     if (shotIn.behind) {
       rigCfg.behind['back'] = shotIn.behind.back;
