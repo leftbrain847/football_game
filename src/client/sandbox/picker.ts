@@ -22,7 +22,7 @@ export const OUTCOME_ITEMS: readonly PickItem[] = RULE_OUTCOMES.map((o) => ({ id
 
 /** Items whose words (label, help or group) hold every word typed, in any order; case and accents ignored. */
 export function filterItems(items: readonly PickItem[], q: string): PickItem[] {
-  const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length) return [...items];
   return items.filter((it) => { const hay = fold(`${it.label} ${it.help} ${it.group}`); return words.every((w) => hay.includes(w)); });
