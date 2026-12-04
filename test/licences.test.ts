@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildNotices, identify, jsLiteral, POLICY, readPackage, ROOT, thirdPartyNotices } from '../licences/notices.mjs';
 import { filesContaining, fixtureRoot, joinPath as join } from '../licences/testing.mjs';
@@ -75,6 +76,7 @@ describe('licence gate (fixture packages)', () => {
     expect(identify(BSD3.replace(/3\. Neither[^\n]*\n/, ''))).toEqual(['BSD-2-Clause']);
     expect(identify(APACHE)).toEqual(['Apache-2.0']);
     expect(identify(GPL)).toEqual([]);
+    expect(identify(readFileSync(join(ROOT, 'src', 'client', 'fonts', 'Inter-OFL.txt'), 'utf8'))).toEqual(['OFL-1.1']);
   });
 });
 
@@ -96,6 +98,26 @@ describe('notices for this repo', () => {
     expect(n.packages).toEqual([]);
     expect(n.firstParty).toEqual(['3d_engine', 'app_builder platform']);
     expect(n.text).toMatch(/^3d_engine \(version \d+\.\d+\.\d+, commit [0-9a-f]+\)$/m);
+  });
+
+  it('the Inter font ships under OFL-1.1 with its copyright line and full licence text in the notices', () => {
+    const n = buildNotices([], { title: 'Football Game' });
+    expect(n.problems).toEqual([]);
+    expect(n.assets).toEqual(['Inter']);
+    expect(n.text).toMatch(/^  - Inter: OFL-1\.1$/m);
+    expect(n.text).toMatch(/^Inter \(font\)\nLicence: OFL-1\.1$/m);
+    expect(n.text).toContain('Copyright 2016 The Inter Project Authors');
+    expect(n.text).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  });
+
+  it('a font is gated like a package: a licence off the allowlist, or text that does not match it, fails', () => {
+    const asset = { name: 'Inter', files: 'src/client/fonts/', licence: 'OFL-1.1', licenceFile: 'src/client/fonts/Inter-OFL.txt' };
+    const off = buildNotices([], { policy: { ...POLICY, allow: POLICY.allow.filter((a) => a !== 'OFL-1.1'), assets: [asset] } });
+    expect(off.problems.join('\n')).toMatch(/Inter@font: licence "OFL-1\.1" is not on the allowlist/);
+    const wrong = buildNotices([], { policy: { ...POLICY, assets: [{ ...asset, licence: 'MIT' }] } });
+    expect(wrong.problems.join('\n')).toMatch(/Inter@font: declares MIT but its licence text reads as OFL-1\.1/);
+    const missing = buildNotices([], { policy: { ...POLICY, assets: [{ ...asset, licenceFile: 'src/client/fonts/none.txt' }] } });
+    expect(missing.problems.length).toBeGreaterThan(0);
   });
 
   it("vite's runtime helpers count as vite (its own MIT only, not its build-time deps)", () => {
