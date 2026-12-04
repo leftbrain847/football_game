@@ -12,6 +12,7 @@ import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
 import { moveTick, startMove } from './moves';
+import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
@@ -24,7 +25,7 @@ import { applyHumanInputs, joinRush } from './human';
  *
  * - presnap: apply inputs, move disks (motions, defensive alignment), and snap
  *   at the end of the tick if a `hike` input arrived.
- * - live: a player `throw`, a carrier's `move` (sim/moves.ts), else the QB policy's decision (may throw), move players, the trenches
+ * - live: a player `throw`, a carrier's `move` (sim/moves.ts; an engine-run carrier's from sim/aiMoves.ts), else the QB policy's decision (may throw), move players, the trenches
  *   (blocks, pass rush, sacks), resolve the catch when the
  *   ball arrives, end the play at `maxPlayDurationMs`.
  * Every unresolved tick ends by recording what the defense can observe.
@@ -63,6 +64,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'scramble') s = startScramble(s, config);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
+    // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
+    if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
