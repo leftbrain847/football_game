@@ -1,6 +1,6 @@
 # Roadmap
 
-North star: see CLAUDE.md "Find your Cartavious". The game exists so a player can follow their own curiosity (giant backs who truck?), test the idea, commit to it, and live in the world they made for months.
+North star: see CLAUDE.md "Any rabbit hole you want" (J, 2026-12-04). A player chases whatever they are curious about, from a quick roster add to 50 seasons of a rule change, on a game that is great to play. Cartavious (a giant TE moved to RB) is one example.
 
 ## Core focus (J, 2026-12-02 evening): the commissioner + the adaptive league
 J's primary interest: rewrite football's rules, sim centuries, and see what football becomes, with the league adapting in parallel. Build order:

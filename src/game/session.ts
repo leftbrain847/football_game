@@ -76,12 +76,13 @@ export type Lineups = readonly [TeamLineup, TeamLineup] | null;
  * the caller adds last; the game screen passes its difficulty layer here (src/game/difficulty.ts), and nothing else
  * does, so simmed drives and AI-vs-AI games never carry one.
  */
-export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null, extra: readonly DeepPartial<LayeredConfig>[] = []): NextPlay {
+export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null, extra: readonly DeepPartial<LayeredConfig>[] = [], watch = false): NextPlay {
   const seed = playSeed(g);
   const setup = playSetupOf(g.series, seed);
   const offense = g.series.drive.offense;
   const call = offense === 1 && yourCall ? yourCall : callDefense(setup, base, seed);
-  const layers = [defenseLayer(call), ...(offense === 0 ? [YOU_PLAY] : []), ...extra];
+  // Watching (AI v AI on the game screen): your side is the AI's too, so no player control of the QB or carrier.
+  const layers = [defenseLayer(call), ...(offense === 0 && !watch ? [YOU_PLAY] : []), ...extra];
   const config = resolveConfig(base, ...layers);
   if (!lineups) return { offense, setup, config, onField: {} };
   // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).

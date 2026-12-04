@@ -19,6 +19,8 @@ export interface GridHooks {
   face?: (row: number) => Node | null;
   /** Mark the row as the user's (default: the player is on the user's team). */
   mine?: (row: number) => boolean;
+  /** Mark the row as watched (a star by the name). */
+  watched?: (row: number) => boolean;
 }
 
 export interface Grid {
@@ -66,7 +68,7 @@ export function createGrid(hooks: GridHooks): Grid {
 
   const fill = (node: HTMLElement, row: number, t: Table): void => {
     node.dataset['row'] = String(row);
-    node.className = `xg-row${(hooks.mine ? hooks.mine(row) : t.text.get('team')![row] === t.userTeamId) ? ' mine' : ''}`;
+    node.className = `xg-row${(hooks.mine ? hooks.mine(row) : t.text.get('team')![row] === t.userTeamId) ? ' mine' : ''}${hooks.watched?.(row) ? ' watched' : ''}`;
     const cells = node.children;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i]!, cellNode = cells[i] as HTMLElement, p = pcts[i];

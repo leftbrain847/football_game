@@ -291,6 +291,8 @@ export function runGame(
     return p ? [difficultyLayer(base, difficulty, axisOfPlay(p.type), side)] : [];
   };
   let playId = '';
+  // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
+  let watching = false;
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
   let currV: RenderView = renderView(curr, np.config);
@@ -358,7 +360,8 @@ export function runGame(
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
   /** Their ball, lined up or live: you play a defender. */
-  const defending = () => stage.kind === 'theirs' && stage.step !== 'call';
+  // Watching: nobody is yours to steer, on either side of the ball.
+  const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   const viewport = () => ({ w: hud.phone.clientWidth, h: hud.phone.clientHeight });
   const dialCentre = () => ({ x: viewport().w / 2, y: viewport().h - C.dialFromBottomPx });
@@ -387,6 +390,7 @@ export function runGame(
 
   function hint(text: string): void {
     if (tut) return hud.setHint(text, true);
+    if (watching) return hud.setHint('');
     hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
   }
 
@@ -409,8 +413,33 @@ export function runGame(
           showPicker();
         },
         call,
+        tut ? undefined : startWatching,
       ),
     );
+    hud.setHint('');
+  }
+
+  /** Watch: both sides are the AI's (calls, QB, carrier, defenders) until you take over. No difficulty layer. */
+  function startWatching(): void {
+    if (tut || watching) return;
+    watching = true;
+    enter(stage);
+  }
+
+  /** Take over: the play under way finishes as the AI's; your next call is yours. */
+  function takeOver(): void {
+    if (!watching) return;
+    watching = false;
+    if (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) {
+      theirSnapAt = null;
+      stage = advance(stage, { type: 'recall' });
+      enter(stage);
+    } else hud.controls();
+  }
+
+  function watchControls(): void {
+    const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
+    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take]));
     hud.setHint('');
   }
 
@@ -434,7 +463,7 @@ export function runGame(
       const lp = lessonPlay(tut.config, lessonIx);
       np = { offense: 0, setup: lp.setup, config: lp.config, onField: {} };
       juked = false;
-    } else np = nextPlay(game, base, yourCall, lineups, extra);
+    } else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
     coverage = [];
     humanId = null;
     actionBtn = null;
@@ -466,9 +495,25 @@ export function runGame(
       call(lesson()?.playId ?? '');
       hud.controls();
       snapNow();
+    } else if (s.kind === 'call' && watching) {
+      // Watching: the AI calls your play (as it calls theirs) and snaps it after a moment.
+      newSnap();
+      playId = theirCall(game, base);
+      applyNow({ type: 'callPlay', playId });
+      stage = advance(stage, { type: 'called' });
+      theirSnapAt = performance.now() + C.theirPresnapMs;
+      watchControls();
     } else if (s.kind === 'call') {
       newSnap();
       showPicker();
+    } else if (s.kind === 'theirs' && s.step === 'call' && watching) {
+      // Watching: the AI calls the defense too, and nobody plays a defender.
+      newSnap();
+      playId = forcedPlay ?? theirCall(game, base);
+      applyNow({ type: 'callPlay', playId });
+      stage = advance(stage, { type: 'called' });
+      theirSnapAt = performance.now() + C.theirPresnapMs;
+      watchControls();
     } else if (s.kind === 'theirs' && s.step === 'call') {
       newSnap();
       theirSnapAt = null;
@@ -489,7 +534,7 @@ export function runGame(
       const n = nextPlay(game, base, call);
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
-    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive));
+    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
     hint('Pick a defense, or sim the drive');
   }
 
@@ -622,6 +667,8 @@ export function runGame(
     if (tut) {
       const l = lesson();
       if (l) hint(missed ? l.retry : say(l.hint));
+    } else if (watching) {
+      watchControls();
     } else if (yours()) {
       hud.controls();
       hint(curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
@@ -803,7 +850,7 @@ export function runGame(
     if (!prev.yac && curr.yac && tut) {
       const ch = lesson()?.carryHint;
       if (ch) hud.setHint(say(ch), true);
-    } else if (!prev.yac && curr.yac && yours() && curr.phase === 'live') {
+    } else if (!prev.yac && curr.yac && yours() && !watching && curr.phase === 'live') {
       if (carries < MV.hintCarries) hud.setHint(touchFirst ? MV.hint.touch : MV.hint.keys);
       carries++;
     }
@@ -847,7 +894,7 @@ export function runGame(
       if (id && curr.yac) pending.push({ type: 'lateral', receiverId: id });
       lateralTaps = null;
     }
-    if (stage.kind === 'theirs' && stage.step === 'presnap' && theirSnapAt !== null && now >= theirSnapAt) {
+    if ((stage.kind === 'theirs' && stage.step === 'presnap' || (watching && stage.kind === 'presnap')) && theirSnapAt !== null && now >= theirSnapAt) {
       theirSnapAt = null;
       snapNow();
     }
@@ -922,7 +969,7 @@ export function runGame(
     venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: grab it to scramble.
-    const carrying = (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
+    const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
     hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
   }
@@ -1013,6 +1060,10 @@ export function runGame(
   function down(e: PointerEvent): void {
     sound.unlock();
     if (onControl(e)) return;
+    if (watching) {
+      if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) goOn();
+      return;
+    }
     const p = local(e);
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }], burst: false });
@@ -1160,6 +1211,12 @@ export function runGame(
     }
     sound.unlock();
     const key = e.key.toLowerCase();
+    // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
+    if (watching) {
+      if (key === 't') takeOver();
+      else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key))) goOn();
+      return;
+    }
     const digit = digitOfCode(e.code);
     if (stage.kind === 'call') {
       const list = cfg().plays.entries.filter((p) => p.type === tab);

@@ -116,3 +116,9 @@ button.cr-follow { min-height: 38px; padding: 0 var(--sp-4); font-size: var(--fs
 .dr .dr-draft { flex: 0 0 auto; min-height: var(--tap); padding: 0 var(--sp-5); border-radius: var(--r-pill); background: var(--c-accent); color: var(--c-accent-ink); font-weight: var(--fw-heavy); }
 .dr .dr-draft:disabled { opacity: 0.4; }
 .dr-mine { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.dr .dr-top-btns { display: flex; gap: var(--sp-2); }
+.dr .dr-watch { min-width: 44px; font-size: var(--fs-md); }
+.dr .dr-watch.on { color: #e0b52a; border-color: rgba(224, 181, 42, 0.6); }
+.dr .xg-row.watched .w-name::after { content: '★'; flex: 0 0 auto; margin-left: 4px; color: #e0b52a; }
+.dr .x-chip.watch.on { background: #e0b52a; color: #1a1400; }
+.dr-mine li.mine { font-weight: var(--fw-bold); }

@@ -3,15 +3,17 @@
  * one round, N picks, the rest), and the players still available in the league explorer's table with its search and
  * position chips. Tap a player to select him; Draft takes him when you're on the clock, Card opens his explorer card.
  * The "My team" chip puts your roster and this draft's picks in the same table (marked as yours, same columns and
- * sort), so each prospect sits next to the players he would compete with.
+ * sort), so each prospect sits next to the players he would compete with. ☆ puts the selected prospect on your
+ * watchlist (src/franchise/draft/watch.ts, kept in the save); the Watchlist chip shows only them, and the Watchlist
+ * sheet lists every watched player with where he went.
  *
  * Every pick and sim is saved at once (the draft lives in the franchise save), so leaving and coming back resumes at
  * the same pick. When the last pick is in, the draft is finished (rosters, cuts, depth charts) and the hub opens.
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, DEFAULT_DRAFT_CONFIG, draftOf, finishDraft, fullName, isDraftDone, makePick, onTheClock, picksLeft, picksOf, simPicks, simRest,
-  simRound, simToUserPick, suggestPick, type FranchiseState, type PlayerId,
+  availablePlayers, DEFAULT_DRAFT_CONFIG, draftOf, finishDraft, fullName, isDraftDone, isWatched, makePick, onTheClock, picksLeft, picksOf, simPicks, simRest,
+  simRound, simToUserPick, suggestPick, toggleWatch, watchlistOf, type FranchiseState, type PlayerId,
 } from '../../franchise';
 import { buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
 import { teamName } from '../../teams';
@@ -50,7 +52,7 @@ export interface DraftRoomOptions {
 const BASE_VIEW: View = { ...PRESETS[0]!.view, name: 'Available', columns: DRAFT_UI.columns, filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
 
 export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): void {
-  let state = initial, view = BASE_VIEW, selected: PlayerId | null = null, busy = false, note = '', showMine = DRAFT_UI.showMine;
+  let state = initial, view = BASE_VIEW, selected: PlayerId | null = null, busy = false, note = '', showMine = DRAFT_UI.showMine, watchOnly = false;
   const d0 = draftOf(state);
   if (!d0) { o.onDone(state); return; }
   const me = state.userTeamId;
@@ -85,11 +87,12 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     filter: () => undefined,
     face: (r) => { const p = table.players[r]; return p ? facePortrait(p.id, 'row') : null; },
     mine: (r) => { const id = table.players[r]?.id; return id !== undefined && isMine(id); },
+    watched: (r) => watching.has(table.players[r]?.id ?? ''),
   });
 
   const draft = () => draftOf(state)!;
   /** On the user's roster, or taken by the user in this draft. */
-  let myTaken = new Set<PlayerId>();
+  let myTaken = new Set<PlayerId>(), watching = new Set<PlayerId>(watchlistOf(state));
   const isMine = (id: PlayerId): boolean => rosterIds.has(id) || myTaken.has(id);
   const pickText = (no: number, teamId: string, id: PlayerId): string => {
     const p = state.players[id]!;
@@ -136,6 +139,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     const picked = pickedPositions(view);
     chips.replaceChildren(
       chip('My team', showMine, () => { showMine = !showMine; drawChips(); drawRows(); }, 'mine'),
+      chip(`★ Watchlist${watching.size ? ` ${watching.size}` : ''}`, watchOnly, () => { watchOnly = !watchOnly; drawChips(); drawRows(); }, 'watch'),
       chip('All', picked.length === 0, () => apply({ ...view, filters: view.filters.filter((f) => f.col !== 'pos') })),
       ...EXPLORE_UI.quickPositions.map((p) => chip(p, picked.includes(p), () => apply(togglePosition(view, p)))),
     );
@@ -158,6 +162,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
         el('b', { text: `${p.position} ${fullName(p)}` }),
         el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
       ]),
+      ...(ours ? [] : [el('button', { className: `dr-ghost dr-watch${watching.has(p.id) ? ' on' : ''}`, text: watching.has(p.id) ? '★' : '☆', onClick: () => watch(p.id) })]).map((b) => { b.setAttribute('aria-label', watching.has(p.id) ? 'Remove from watchlist' : 'Add to watchlist'); return b; }),
       el('button', { className: 'dr-ghost', text: 'Card', onClick: () => { if (row !== undefined) openCard({ table, host: root, open: () => undefined, inCompare: () => false, toggleCompare: () => undefined }, row); } }),
       draftBtn,
     );
@@ -174,8 +179,38 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawRows(): void {
     const r: ViewResult = runView(table, view), avail = new Set(availablePlayers(draft()));
     myTaken = new Set(me ? picksOf(draft(), me).map((p) => p.playerId) : []);
-    const rows = Uint32Array.from([...r.rows].filter((i) => { const id = table.players[i]!.id; return avail.has(id) || (showMine && isMine(id)); }));
+    const rows = Uint32Array.from([...r.rows].filter((i) => {
+      const id = table.players[i]!.id;
+      return watchOnly ? watching.has(id) && avail.has(id) : avail.has(id) || (showMine && isMine(id));
+    }));
     grid.show({ ...r, rows }, view.sort?.by === 'col' ? view.sort : null, view.scope);
+  }
+
+  /** Watch or unwatch a prospect; saved at once. */
+  function watch(id: PlayerId): void {
+    const next = toggleWatch(state, id);
+    if (next === state) { note = `Your watchlist is full (${DEFAULT_DRAFT_CONFIG.watchMax}).`; drawStatus(); return; }
+    state = next;
+    watching = new Set(watchlistOf(state));
+    note = '';
+    void o.save(state).catch((e: Error) => { note = e.message; drawStatus(); });
+    drawChips();
+    drawRows();
+    drawSelection();
+    drawStatus();
+  }
+
+  /** Every watched player: still available, or the pick that took him. */
+  function watchSheet(): void {
+    const s = openSheet(root, 'Watchlist');
+    const d = draft(), byPlayer = new Map(d.picks.map((p) => [p.playerId, p] as const)), ids = watchlistOf(state);
+    add(s.body, ids.length
+      ? el('ol', { className: 'dr-mine' }, ids.map((id) => {
+        const p = state.players[id]!, pick = byPlayer.get(id);
+        const where = pick ? `#${pick.no} ${pick.teamId === me ? 'you' : abbr.get(pick.teamId) ?? pick.teamId}` : d.pool.includes(id) ? 'available' : 'not in this draft';
+        return el('li', { className: pick?.teamId === me ? 'mine' : '', text: `${p.position} ${fullName(p)} · ${where}` });
+      }))
+      : el('p', { className: 'muted', text: 'Nobody yet. Select a prospect and tap ☆.' }));
   }
 
   function myPicks(): void {
@@ -201,7 +236,10 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     el('header', { className: 'xp-top' }, [
       el('button', { className: 'x-ib', text: '‹', onClick: () => { if (!busy) o.onLeave(); } }),
       el('div', { className: 'xp-title' }, [el('span', { className: 'muted', text: 'Draft room' }), title]),
-      el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
+      el('div', { className: 'dr-top-btns' }, [
+        ((b: HTMLButtonElement) => { b.setAttribute('aria-label', 'Watchlist'); return b; })(el('button', { className: 'dr-ghost dr-watch', text: '★', onClick: watchSheet })),
+        el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
+      ]),
     ]),
     clock,
     recent,
