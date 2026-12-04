@@ -17,6 +17,8 @@ import {
   type DeepPartial,
   type GameConfig,
   type PlaySetup,
+  type PlayState,
+  type SimEvent,
 } from '../../../engine/src';
 import { lineupFor, matchLineups, withPersonnel } from '../../franchise';
 import { overall } from '../../franchise/player';
@@ -247,8 +249,10 @@ export function practiceScore(state: FranchiseState, teamId: TeamId, program: Pl
     const pc = resolveConfig(base, layer, defenseLayer(callDefense(setup, base, s * 7)));
     const pkg = pc.formation.defensePackageId;
     const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
-    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: program.id } }, { tick: 1, input: { type: 'snap' } }], log: false });
-    const after = applyPlay(series, r.state, pc), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
+    // House rules read the whole play's events (kept only when there are any).
+    const seen: SimEvent[] | undefined = pc.customRules.list.length ? [] : undefined;
+    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: program.id } }, { tick: 1, input: { type: 'snap' } }], ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
+    const after = applyPlay(series, r.state, pc, seen ? [...seen, ...r.state.events] : undefined), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     const nd = after.drive;
     total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);
   }

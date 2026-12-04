@@ -8,12 +8,12 @@ export interface Rated {
 /** A rating, with the neutral value for a missing one. The only place ratings are read. */
 export const ratingOf = (p: Rated, key: RatingKey, cfg: RatingsConfig): number => p.ratings?.[key] ?? cfg.neutral;
 
-/** −1 at 0, 0 at neutral, +1 at max (clamped). */
+/** −1 at 0, 0 at neutral, +1 at max (clamped; above max only as far as `overdrive` allows). */
 export function ratingDelta(p: Rated, key: RatingKey, cfg: RatingsConfig): number {
   const r = ratingOf(p, key, cfg);
   const span = r >= cfg.neutral ? cfg.max - cfg.neutral : cfg.neutral;
   if (span <= 0) return 0;
-  return Math.max(-1, Math.min(1, (r - cfg.neutral) / span));
+  return Math.max(-1, Math.min(cfg.overdrive ?? 1, (r - cfg.neutral) / span));
 }
 
 /** `1 + effect · delta`: a multiplier that is exactly 1 for a neutral player. */

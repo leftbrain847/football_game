@@ -103,6 +103,12 @@ export interface RatingsConfig {
   neutral: number;
   /** Top of the scale. */
   max: number;
+  /**
+   * How far past `max` a rating may still count, in spans of `max − neutral` (1, the standard: nothing above `max`
+   * counts; 3: a 200 counts as three times a 100's edge over neutral). Only the sandbox raises it. The low side stays
+   * at 0: a rating can't be below nothing.
+   */
+  overdrive?: number;
   effects: RatingEffects;
 }
 

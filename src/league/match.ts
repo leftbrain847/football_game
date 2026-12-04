@@ -344,7 +344,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
     calls[offense][play.call.type === 'run' ? 'run' : 'pass']++;
-    const after = applyPlay(series, play, pc);
+    const after = applyPlay(series, play, pc, events);
     const last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     box = tallyPlay(box, play, events, onField, last.outcome, last.yards);
     {
