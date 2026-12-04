@@ -1,0 +1,2 @@
+/** The insight layer: what a league became and who and what made it so, from its warehouse and history. Pure. */
+export * from './source';
