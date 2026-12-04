@@ -35,7 +35,7 @@ export interface StatColumn {
   id: string;
   label: string;
   short: string;
-  group: 'season' | 'career';
+  group: 'season' | 'career' | 'moves';
   /** Whether a bigger number is better (interceptions thrown: no). */
   better: 'high' | 'low';
   /** Decimal places shown. */

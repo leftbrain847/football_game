@@ -49,6 +49,11 @@ export interface InfluenceConfig {
   mixWindow: number;
   /** A first appearance counts only for a family that reaches this share in some season (else it's a one-off). */
   appearMinShare: number;
+  /** Carrier moves: a move's win rate or its share of all moves shifting this much over `moveWindow` seasons. */
+  moveShift: number;
+  moveWindow: number;
+  /** A season's win rate for a move counts only with this many attempts (else it's noise). */
+  moveMinAttempts: number;
 }
 
 export const DEFAULT_INFLUENCE_CONFIG: InfluenceConfig = {
@@ -60,4 +65,7 @@ export const DEFAULT_INFLUENCE_CONFIG: InfluenceConfig = {
   mixShift: 0.1,
   mixWindow: 5,
   appearMinShare: 0.05,
+  moveShift: 0.1,
+  moveWindow: 5,
+  moveMinAttempts: 30,
 };

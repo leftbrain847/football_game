@@ -550,9 +550,42 @@ export function mirrorKeyed(k, name) {
   return { ...k, name, base: k.base && mirrorChannels(k.base), keys: k.keys.map((key) => ({ ...mirrorChannels(key), t: key.t })) };
 }
 
-/** Any clip definition mirrored left for right as it samples, under a new name (a solved pair clip's other side). */
-export function mirrorClip(def, name) {
-  return { ...def, name, sample: (t) => mirrorChannels(def.sample(t)) };
+/**
+ * Any clip definition mirrored left for right as it samples, under a new name (a solved pair clip's other side). A
+ * captured clip samples bone rotations (`_frame`), not channels: give `poser` (the rig) and each frame is reflected
+ * through the body's midplane (mirrorFrame).
+ */
+export function mirrorClip(def, name, poser) {
+  return { ...def, name, sample: (t) => { const ch = def.sample(t); return ch._frame && poser ? { _frame: mirrorFrame(poser, ch._frame) } : mirrorChannels(ch); } };
+}
+
+/**
+ * A captured frame ({ hips, q: { bone: [x, y, z, w] } }, local rotations) reflected left for right through the body's
+ * midplane (x = 0, body space): each bone takes its twin's world rotation, reflected and carried onto its own rest
+ * frame (the rig's left and right bones need not have mirror-image rest axes), then made local again; the hips' x flips.
+ * The joints of the result are the source's with x negated and left and right swapped.
+ */
+export function mirrorFrame(poser, f) {
+  const { bones, order, top } = poser;
+  poser.rest(); top.updateMatrixWorld(true);
+  const wq = (b) => b.getWorldQuaternion(new THREE.Quaternion());
+  const rest = {}; for (const b of order) rest[b.name] = wq(b);
+  const reflect = (q) => new THREE.Quaternion(q.x, -q.y, -q.z, q.w);
+  poser.apply(f);
+  const world = {}; for (const b of order) world[b.name] = wq(b);
+  const out = {}, mirrored = {}, topQ = wq(top);
+  for (const b of order) {
+    const swapped = b.name.replace(/^(Left|Right|L|R)(?=[A-Z])/, (x) => ({ Left: 'Right', Right: 'Left', L: 'R', R: 'L' })[x]);
+    const twin = bones[swapped] ? swapped : b.name;
+    // reflect(W_twin) x (reflect(R_twin)^-1 x R_b): at rest it is R_b, the bone's own rest frame
+    mirrored[b.name] = reflect(world[twin]).multiply(reflect(rest[twin]).invert().multiply(rest[b.name]));
+  }
+  for (const b of order) {
+    const pw = b.parent?.isBone ? mirrored[b.parent.name] : topQ;
+    out[b.name] = pw.clone().invert().multiply(mirrored[b.name]).toArray();
+  }
+  const hp = new THREE.Vector3(...f.hips).applyMatrix4(top.matrixWorld); hp.x = -hp.x;
+  return { hips: hp.applyMatrix4(top.matrixWorld.clone().invert()).toArray(), q: out };
 }
 
 /** Weight of a contact window at time t: 0 before `from`, eased up to 1 by `to`, held to `until`, eased out over `out`. */

@@ -49,6 +49,7 @@ declare module '3d_engine/index.js' {
   export const LOOK: Json;
   export function useKit(kit: Json): void;
   export function buildField(spec: Json, opts?: { device?: Device; renderer?: WebGLRenderer; logo?: HTMLCanvasElement | null; textures?: boolean; seed?: number }): BuiltField;
+  export function planField(spec: Json): FieldPlan;
   export function fieldPoint(plan: FieldPlan, along: number, across?: number): { x: number; y: number; z: number };
   export function buildStadium(spec: Json, opts?: { field?: FieldPlan; device?: Device; renderer?: WebGLRenderer }): BuiltStadium;
   export function drawBoardDefault(canvas: HTMLCanvasElement, text?: string): void;
@@ -140,6 +141,14 @@ declare module '3d_engine/motion.js' {
   /** The motion library from a glTF file the caller reads (no request code). */
   export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
   export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number; plant?: boolean; lean?: boolean }): any;
+}
+/** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
+declare module '3d_engine/motion_state.js' {
+  export interface MotionSample { clip: string; time: number; weight: number; mask: 'all' | 'upper' | 'lower' }
+  export function createMotionState(table: unknown, o?: { facing?: number }): any;
+  export function requestAction(st: unknown, name: string, params?: Record<string, unknown>): unknown;
+  export function stepMotion(st: unknown, dt: number): { samples: MotionSample[]; events: { action: string; event: string }[] };
+  export function currentAction(st: unknown): string | null;
 }
 declare module '3d_engine/kits/football/motions.js' {
   export const FOOTBALL_ACTIONS: Record<string, Record<string, unknown>>;

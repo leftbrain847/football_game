@@ -4,7 +4,8 @@
  * with Clear all, the virtual table, and a bar for columns, formulas and compare.
  * State is one `View` (data) plus the compare list; every change goes through `apply`, which re-runs the query.
  */
-import { buildTable, PRESETS, runView, sourceFromFranchise, type ColumnDef, type Table, type View } from '../../franchise/explore';
+import { buildTable, moveStatsProvider, PRESETS, runView, sourceFromFranchise, type ColumnDef, type Table, type View } from '../../franchise/explore';
+import { leagueOf } from '../../league/saved';
 import type { KeyValue } from '../teams/store';
 import { el, render } from '../ui';
 import { keepScroll, keepState, sameState } from '../nav/keep';
@@ -59,7 +60,9 @@ export interface ExplorerContext extends SheetContext {
 }
 
 export function openExplorer(o: ExplorerOptions): void {
-  const table: Table = buildTable(sourceFromFranchise(exploreHooks().franchise()));
+  const state = exploreHooks().franchise();
+  // The Moves set: careers from the hub's games plus the simmed league's totals.
+  const table: Table = buildTable(sourceFromFranchise(state, { stats: moveStatsProvider(state, leagueOf(state)?.careers ?? {}) }));
   const views = o.views ?? deviceViews;
   let view: View = PRESETS[0]!.view, saved = views.load(), compare: number[] = [];
   let result = runView(table, view);

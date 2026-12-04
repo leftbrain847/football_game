@@ -6,7 +6,8 @@
  * bit-packed (`bits.ts`) and the season carries its own small dictionaries by name, so one chunk is self-contained:
  * `unpackSeasonIndex` maps its names onto the host's ids. Pure.
  */
-import { COL, KICK_KIND, PLAY_KINDS, outcomeOf, type DimProgram, type Warehouse } from '../playlog';
+import { MOVE_KINDS } from '../../../engine/src/config/moves';
+import { COL, KICK_KIND, MCOL, MOVE_AFTER_NONE, MOVE_OUTCOMES, PLAY_KINDS, outcomeOf, type DimProgram, type Warehouse } from '../playlog';
 import { succeeded } from '../match';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson, type IntArray } from './bits';
 import { DEFAULT_INDEX_CONFIG, type IndexConfig } from './config';
@@ -68,15 +69,46 @@ export const INDEX_COLUMNS = [
   { id: 'success', array: Uint8Array },
   /** `PLAY_TYPES` code. */
   { id: 'type', array: Uint8Array },
+  /** The play's first ball-carrier move aimed at a man (`MOVE_KINDS` index + 1; 0 = none). Index format 2. */
+  { id: 'move', array: Uint8Array },
+  /** Moves on the play that beat their man: tackles broken by a move. Index format 2. */
+  { id: 'moveWins', array: Uint8Array },
 ] as const satisfies readonly { id: string; array: new (n: number) => IntArray; dict?: DictKind }[];
 
 export type IndexColumn = (typeof INDEX_COLUMNS)[number]['id'];
 export type IndexColumns = { [K in (typeof INDEX_COLUMNS)[number] as K['id']]: InstanceType<K['array']> };
 
+/**
+ * One row per ball-carrier move aimed at a man (`fact_move` with a defender), in log order: `row` is its play's
+ * index row (so week, game, offense, defense, family… read through it), `move` the `MOVE_KINDS` index, `won` 1 when
+ * it beat the man (a broken tackle), `body` the carrier's weight bin + 1 (0 unknown), `after` whole yards he gained
+ * from the move to the end of his carry (`AFTER_NONE`: not tracked).
+ */
+export const MOVE_INDEX_COLUMNS = [
+  { id: 'row', array: Uint32Array },
+  { id: 'move', array: Uint8Array },
+  { id: 'won', array: Uint8Array },
+  { id: 'body', array: Uint8Array },
+  { id: 'after', array: Int16Array },
+] as const satisfies readonly { id: string; array: new (n: number) => IntArray }[];
+export type MoveIndexColumn = (typeof MOVE_INDEX_COLUMNS)[number]['id'];
+export type MoveIndexColumns = { [K in (typeof MOVE_INDEX_COLUMNS)[number] as K['id']]: InstanceType<K['array']> };
+export const AFTER_NONE = -32768;
+/** The moves the index counts (the box's: a man to beat). */
+export const INDEX_MOVES: readonly string[] = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'];
+
+export interface MoveIndex { rows: number; cols: MoveIndexColumns }
+
 export interface SeasonIndex {
   season: number;
   rows: number;
   cols: IndexColumns;
+  /** The season's carrier moves (index format 2; absent in format 1: logs from before moves). */
+  moves?: MoveIndex;
+}
+
+export function emptyMoveColumns(rows: number): MoveIndexColumns {
+  return Object.fromEntries(MOVE_INDEX_COLUMNS.map((c) => [c.id, new c.array(rows)])) as unknown as MoveIndexColumns;
 }
 
 const bucket = (v: number, edges: readonly number[]): number => { let b = 0; for (const e of edges) if (v >= e) b++; return b; };
@@ -126,13 +158,29 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
     cols.success[i] = kick ? 0 : tryRow ? (outcome === 2 ? 1 : 0) : succeeded(down, r[COL.distance]!, yards, outcomeOf(outcome), cfg.success) ? 1 : 0;
     cols.type[i] = kick ? 3 : famType[r[COL.family]!]!;
   }
-  return { season, rows: n, cols };
+  // Moves: those aimed at a man, each pointing at its play's row.
+  const aimed = (wh.moves ?? []).filter((m) => m[MCOL.play]! < n && m[MCOL.defender]! >= 0 && INDEX_MOVES.includes(MOVE_KINDS[m[MCOL.move]!] ?? ''));
+  const mc = emptyMoveColumns(aimed.length), beat = MOVE_OUTCOMES.indexOf('beat');
+  aimed.forEach((m, j) => {
+    const i = m[MCOL.play]!, r = wh.plays[i]!, slot = m[MCOL.carrier]!, won = m[MCOL.outcome] === beat ? 1 : 0;
+    const k = slot >= 0 ? wh.units[r[slot < 11 ? COL.unitO : COL.unitD]!]?.[slot % 11] ?? -1 : -1, body = k >= 0 ? wh.players[k]?.body : undefined;
+    const after = m[MCOL.after] ?? MOVE_AFTER_NONE;
+    mc.row[j] = i; mc.move[j] = m[MCOL.move]!; mc.won[j] = won;
+    mc.body[j] = body ? clamp(Math.floor(body.weightLb / cfg.weightBinLb) + 1, 1, 255) : 0;
+    mc.after[j] = after === MOVE_AFTER_NONE ? AFTER_NONE : clamp(Math.round(after / 100), -32767, 32767);
+    if (!cols.move[i]) cols.move[i] = m[MCOL.move]! + 1;
+    cols.moveWins[i] = clamp(cols.moveWins[i]! + won, 0, 255);
+  });
+  return { season, rows: n, cols, moves: { rows: aimed.length, cols: mc } };
 }
 
 /** The body column's value back as the bin's weight in pounds (null: no carrier). */
 export const binLb = (v: number, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): number | null => (v ? (v - 1) * cfg.weightBinLb : null);
 
-const INDEX_FORMAT = 1;
+/** 2: the `move`/`moveWins` columns and the moves table. 1 still reads (no moves). */
+const INDEX_FORMAT = 2;
+/** The play columns a format-1 index has. */
+const FORMAT1_COLUMNS = INDEX_COLUMNS.findIndex((c) => c.id === 'move');
 
 /** One season's index as bytes (the storage's `index` chunk). `sizes`, if given, gets the bytes of its two parts. */
 export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { names: number; columns: number }): Uint8Array {
@@ -163,6 +211,9 @@ export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { na
   writeJson(w, local);
   const at = w.length;
   for (const c of INDEX_COLUMNS) writeColumn(w, remap[c.id] ?? idx.cols[c.id]);
+  const mv = idx.moves ?? { rows: 0, cols: emptyMoveColumns(0) };
+  w.uvarint(mv.rows);
+  for (const c of MOVE_INDEX_COLUMNS) writeColumn(w, mv.cols[c.id]);
   if (sizes) { sizes.names = at; sizes.columns = w.length - at; }
   return w.done();
 }
@@ -171,19 +222,25 @@ export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { na
 export function unpackSeasonIndex(bytes: Uint8Array, dict: Dictionary): SeasonIndex {
   const r = new ByteReader(bytes);
   const v = r.byte();
-  if (v !== INDEX_FORMAT) throw new Error(`warehouse: index format ${v} unknown`);
+  if (v !== INDEX_FORMAT && v !== 1) throw new Error(`warehouse: index format ${v} unknown`);
   const season = r.uvarint(), rows = r.uvarint();
   const local = readJson<Record<DictKind, string[]>>(r);
   const cols = emptyColumns(rows);
-  for (const c of INDEX_COLUMNS) {
+  for (const c of v === 1 ? INDEX_COLUMNS.slice(0, FORMAT1_COLUMNS) : INDEX_COLUMNS) {
     readColumn(r, cols[c.id]);
     if ('dict' in c) {
       const ids = local[c.dict].map((nm) => idOf(dict, c.dict, nm)), col = cols[c.id];
       for (let i = 0; i < rows; i++) col[i] = ids[col[i]!]!;
     }
   }
-  return { season, rows, cols };
+  if (v === 1) return { season, rows, cols };
+  const n = r.uvarint(), mc = emptyMoveColumns(n);
+  for (const c of MOVE_INDEX_COLUMNS) readColumn(r, mc[c.id]);
+  return { season, rows, cols, moves: { rows: n, cols: mc } };
 }
 
 /** The buffers of some indexes, to transfer them to or from a worker. */
-export const transferablesOf = (idxs: readonly SeasonIndex[]): ArrayBuffer[] => idxs.flatMap((x) => INDEX_COLUMNS.map((c) => x.cols[c.id].buffer as ArrayBuffer));
+export const transferablesOf = (idxs: readonly SeasonIndex[]): ArrayBuffer[] => idxs.flatMap((x) => [
+  ...INDEX_COLUMNS.map((c) => x.cols[c.id].buffer as ArrayBuffer),
+  ...(x.moves ? MOVE_INDEX_COLUMNS.map((c) => x.moves!.cols[c.id].buffer as ArrayBuffer) : []),
+]);

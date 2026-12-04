@@ -3,7 +3,8 @@
  * (a team id, a down, a distance bucket, a field zone, a body bin). Pure: no DOM.
  */
 import { DEFAULT_INDEX_CONFIG, PLAY_TYPES, type Dictionary, type Measure, type QueryColumn } from '../../league/warehouse';
-import type { Vocabulary } from '../../league/insight';
+import { MOVE_KINDS } from '../../../engine/src/config/moves';
+import { moveLabel, type Vocabulary } from '../../league/insight';
 
 export const pct = (v: number | null | undefined, digits = 0): string => (v === null || v === undefined ? '–' : `${(v * 100).toFixed(digits)}%`);
 /** Points added, signed: "+0.12", "−0.04". */
@@ -57,7 +58,18 @@ export const MEASURE_WORDS: Record<Measure, { label: string; fmt: (v: number) =>
   successRate: { label: 'Success rate', fmt: (v) => pct(v, 1) },
 };
 
+/** Counting carrier moves: what the measures mean there (warehouse `Query.table` 'moves'). */
+export const MOVE_MEASURE_WORDS: Partial<Record<Measure, { label: string; fmt: (v: number) => string; signed?: boolean }>> = {
+  snaps: { label: 'Tries', fmt: int },
+  share: { label: 'Share of moves', fmt: (v) => pct(v, 1) },
+  successes: { label: 'Tackles broken', fmt: int },
+  successRate: { label: 'Win rate', fmt: (v) => pct(v, 1) },
+  yards: { label: 'Yards after', fmt: int },
+  yardsPerPlay: { label: 'Yards after a try', fmt: one },
+};
+
 export const COLUMN_WORDS: Partial<Record<QueryColumn, string>> = {
+  move: 'Carrier\'s first move', won: 'Beat his man', moveWins: 'Tackles broken by a move',
   season: 'Season', family: 'Concept', call: 'Defense', off: 'Offense', def: 'Defense (team)', down: 'Down', dist: 'Distance', zone: 'Field zone', type: 'Run or pass', body: 'Ball carrier', program: 'Play', week: 'Week',
 };
 
@@ -75,6 +87,8 @@ export function valueWords(col: QueryColumn, v: number, dict: Dictionary, vocab:
     case 'type': { const t = PLAY_TYPES[v] ?? 'other'; return t.charAt(0).toUpperCase() + t.slice(1); }
     case 'body': return v === 0 ? 'No carrier' : `${(v - 1) * DEFAULT_INDEX_CONFIG.weightBinLb}–${v * DEFAULT_INDEX_CONFIG.weightBinLb - 1} lb`;
     case 'week': return v === 0 ? '–' : `Week ${v}`;
+    case 'move': return v === 0 ? 'No move' : moveLabel(MOVE_KINDS[v - 1] ?? '');
+    case 'won': return v ? 'Broke the tackle' : 'Held up';
     default: return String(v);
   }
 }

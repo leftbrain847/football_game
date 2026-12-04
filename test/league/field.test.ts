@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge } from '../../engine/src';
 import { seeded } from '../../src/teams';
 import { clampToField, offFieldWaypoints, roomOf } from '../../src/league/adapt/field';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, mutateOnce } from '../../src/league/adapt/mutate';
@@ -49,6 +49,15 @@ describe('the field rule: routes stay in from the sideline', () => {
     expect(q.pass!.routes.Z!.waypoints.map((w) => w.dy)).toEqual([1, 4, 25]);
     expect({ ...q.pass!.routes, Z: null }).toEqual({ ...p.pass!.routes, Z: null });
     expect(q.pass!.depth).toBe(p.pass!.depth);
+  });
+
+  it('reads the league\'s own field: a sandbox width moves the sidelines it holds routes to', () => {
+    for (const widthYds of [40, 80]) {
+      const base = deepMerge(DEFAULT_GAME_CONFIG, { sport: { field: { widthYds } } });
+      expect(roomOf(base)).toBeCloseTo(widthYds / 2 - base.formation.sidelineMarginYds);
+      expect(offFieldWaypoints(greenSail(), base)).toContain('slot:Z:2');
+      expect(offFieldWaypoints(clampToField(greenSail(), base)!, base)).toEqual([]);
+    }
   });
 
   it('the margin is config: a 2-yard margin lets the widest receiver drift 2 yards out', () => {

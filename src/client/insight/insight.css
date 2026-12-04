@@ -221,3 +221,8 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-whatif-cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
 .ins-whatif-cta .ins-note { margin: 0; flex: 1 1 14rem; }
 .ins-split { color: var(--c-ink); font-weight: var(--fw-bold); text-decoration: underline; text-decoration-color: var(--c-accent); text-underline-offset: 3px; }
+
+/* Ball carriers' moves (moves.ts): a leaders board per move. */
+.ins-move-board { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.ins-move-board .ins-sub { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--c-ink); }
+.ins-move-fact { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-ink-2); line-height: 1.5; }

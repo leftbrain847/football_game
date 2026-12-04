@@ -42,7 +42,8 @@ export const FOOTBALL_ACTIONS = {
   burst: { blend: ['burst'], fade: 0.15, ik: tuck },
   cut: { clip: 'cut', once: true, next: 'run', fade: 0.1 },
   // the carrier's moves (the ball stays tucked in the left arm); upper-body ones ride on the run's legs
-  juke: { clip: 'juke', once: true, next: 'carry', fade: 0.1, ik: tuck },
+  juke: { clip: 'juke', once: true, next: 'carry', fade: 0.1, ik: tuck },          // plant the right foot, break left
+  juke_r: { clip: 'juke_r', once: true, next: 'carry', fade: 0.1, ik: tuck },      // the same mirrored: plant left, break right
   spin: { clip: 'spin', once: true, next: 'carry', fade: 0.1, turn: false, ik: tuck },
   stiff_arm: { blend: RUN, upper: 'stiff_arm_arms', fade: 0.12, ik: tuck },
   stiff_arm_arms: { clip: 'stiff_arm', once: true },
@@ -102,7 +103,7 @@ export const FOOTBALL_ACTIONS = {
 export const FOOTBALL_ACTION_LABELS = {
   idle: 'Idle', stance2: 'Two-point stance', stance3: 'Three-point stance', stance_qb_center: 'QB under center', stance_qb_gun: 'QB in the shotgun',
   run: 'Run (walk to sprint by speed)', jog: 'Jog', sprint: 'Sprint', backpedal: 'Backpedal', qb_drop: 'QB drop', shuffle_left: 'Shuffle left',
-  shuffle_right: 'Shuffle right', carry: 'Carry (ball tucked)', burst: 'Burst', cut: 'Cut', juke: 'Juke', spin: 'Spin move', stiff_arm: 'Stiff-arm',
+  shuffle_right: 'Shuffle right', carry: 'Carry (ball tucked)', burst: 'Burst', cut: 'Cut', juke: 'Juke (break left)', juke_r: 'Juke (break right)', spin: 'Spin move', stiff_arm: 'Stiff-arm',
   stiff_arm_arms: 'Stiff-arm (arms only)', protect: 'Protect the ball', protect_arms: 'Protect the ball (arms only)', truck: 'Truck', hurdle: 'Hurdle',
   slide: 'Slide (feet first)', throw: 'Throw', handoff: 'Handoff', handoff_take: 'Take the handoff', handoff_take_arms: 'Take the handoff (arms only)',
   catch: 'Catch (at the ball)', catch_high: 'Catch high', catch_low: 'Catch low', catch_over: 'Catch over the shoulder', catch_over_arms: 'Catch over the shoulder (arms only)',

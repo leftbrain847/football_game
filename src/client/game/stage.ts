@@ -10,6 +10,7 @@ import { schema } from '3d_engine/kits/football/schema.js';
 import proField from '3d_engine/kits/football/presets/pro_field.json';
 import proStadium from '3d_engine/kits/football/presets/pro_bowl.json';
 import { mostReadable, type TeamSpec } from '../../teams';
+import { fitFieldSpec, type FieldDims } from '../../game/field_spec';
 
 export interface StageConfig {
   time: VenueTime;
@@ -56,9 +57,12 @@ export function logoCanvas(t: TeamSpec, px: number): HTMLCanvasElement {
   return c;
 }
 
-/** The field spec: the pro preset with end zone A in the home team's colours and B in the visitors'. */
-export function fieldSpec(home: TeamSpec, away: TeamSpec): Record<string, unknown> {
-  const base = proField as Record<string, any>;
+/**
+ * The field spec: the pro preset at the engine's field size (`dims`, src/game/field_spec.ts: the sim and the picture
+ * are one field), end zone A in the home team's colours and B in the visitors'. No dims: the preset's own size.
+ */
+export function fieldSpec(home: TeamSpec, away: TeamSpec, dims?: FieldDims): Record<string, unknown> {
+  const base = dims ? fitFieldSpec(proField as Record<string, any>, dims) : (proField as Record<string, any>);
   const text = (t: TeamSpec) => t.palette[mostReadable(t.palette, t.palette.primary)];
   return {
     ...base,
@@ -79,7 +83,7 @@ export class Stage {
   readonly device: Device = PHONE ? 'phone' : 'desktop';
   private readonly post: boolean;
 
-  constructor(readonly canvas: HTMLCanvasElement, home: TeamSpec, away: TeamSpec, private readonly cfg: StageConfig = DEFAULT_STAGE) {
+  constructor(readonly canvas: HTMLCanvasElement, home: TeamSpec, away: TeamSpec, private readonly cfg: StageConfig = DEFAULT_STAGE, dims?: FieldDims) {
     footballKit();
     this.post = cfg.post === 'always' || (cfg.post === 'desktop' && this.device === 'desktop');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.post, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -87,7 +91,7 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, 0.5, cfg.camera.near, cfg.camera.far);
-    this.field = buildField(fieldSpec(home, away), { device: this.device, renderer: this.renderer, logo: logoCanvas(home, cfg.logoPx) });
+    this.field = buildField(fieldSpec(home, away, dims), { device: this.device, renderer: this.renderer, logo: logoCanvas(home, cfg.logoPx) });
     this.scene.add(this.field.group);
     const bowl = proStadium as Record<string, any>;
     this.stadium = buildStadium({ ...bowl, crowd: { ...bowl.crowd, home_color: home.palette.primary, away_color: away.palette.primary }, bowl: { ...bowl.bowl, ribbon: home.palette.primary } }, { field: this.field.plan, device: this.device, renderer: this.renderer });

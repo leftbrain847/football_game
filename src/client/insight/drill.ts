@@ -16,6 +16,7 @@ import { el } from '../ui';
 import { indexesFor, ask } from './data';
 import '../league/league.css';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
+import { leadersSection, movesSpanSection, teamMovesSection } from './moves';
 import { staffSection } from './people';
 import { factRow, grid, head, kpi, legend, link, section, table, later, type Nav, type Route } from './shell';
 import { ruleMarkers } from './story';
@@ -85,6 +86,7 @@ export function decadePage(nav: Nav, r: Extract<Route, { k: 'decade' }>): HTMLEl
       chartBox((w) => barList(d.families.map((f) => ({ key: f.key, label: f.label, value: f.share, slot: nav.famSlots.get(f.key) ?? 0, note: `${epa(f.epa)} a play` })), w, { fmt: (x) => pct(x, 1), label: 'Top concepts by share' }), { onMark: (i) => nav.go({ k: 'family', key: d.families[i]!.key }), caption: 'Concepts, share of snaps' }),
       chartBox((w) => barList(d.calls.map((f) => ({ key: f.key, label: f.label, value: f.share, slot: nav.callSlots.get(f.key) ?? 0, note: `${epa(f.epa)} a play allowed` })), w, { fmt: (x) => pct(x, 1), label: 'Top calls by share' }), { onMark: (i) => nav.go({ k: 'call', key: d.calls[i]!.key }), caption: 'Defensive calls, share of snaps' }),
     ], 'ins-two')]),
+    movesSpanSection(nav, d.from, d.to),
     d.champions.length ? section('Champions', [champs(nav, d.champions)]) : null,
     d.rules.length ? section('Rule changes', d.rules.map((c) => ruleLine(nav, c))) : null,
     d.facts.filter((f) => f.influence !== 'rules').length ? section('What changed', d.facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
@@ -119,6 +121,8 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
     ], 'ins-kpis'),
     section('Concepts', [chartBox((w) => barList(s.families.map((f) => ({ key: f.key, label: f.label, value: f.share, slot: f.slot, note: `${epa(f.epa)} a play` })), w, { fmt: (x) => pct(x, 1), label: 'Concepts by share' }), { onMark: (k) => nav.go({ k: 'family', key: s.families[k]!.key }) })], { note: 'Share of the season\'s snaps. Tap one for its story.' }),
     section('Defenses', [chartBox((w) => barList(s.calls.map((f) => ({ key: f.key, label: f.label, value: f.share, slot: nav.callSlots.get(f.key) ?? 0, note: `${epa(f.epa)} a play allowed` })), w, { fmt: (x) => pct(x, 1), label: 'Calls by share' }), { onMark: (k) => nav.go({ k: 'call', key: s.calls[k]!.key }) })]),
+    // Moves this season, and its leaders, once the season counted any.
+    ...((m) => (m ? [m, leadersSection(nav, r.season)] : []))(movesSpanSection(nav, r.season, r.season)),
     seasonRules(nav, r.season),
     s.facts.some((f) => f.influence !== 'rules') ? section('What changed this season', s.facts.filter((f) => f.influence !== 'rules').map((f) => factRow(nav, f))) : null,
     rec.longest || rec.biggestEpa || s.firsts.length ? section('Records and firsts', [
@@ -253,6 +257,7 @@ export function teamPageView(nav: Nav, r: Extract<Route, { k: 'team' }>): HTMLEl
       return section('Identity', [table([{ label: 'Season' }, { label: 'Concept run most' }, { label: 'Share', num: true }, { label: 'Runs', num: true }],
         [...d.identity].reverse().map((x) => ({ cells: [String(x.season), x.label, pct(x.share), pct(x.runShare)], go: () => nav.go({ k: 'family', key: x.family }) })))]);
     }, 'Reading its plays…'),
+    teamMovesSection(nav, r.team),
     staffSection(nav, r.team, r.season),
     section('Season by season', [table([{ label: 'Season' }, { label: 'Record', num: true }, { label: 'PF', num: true }, { label: 'PA', num: true }, { label: 'Off', num: true }, { label: 'Def', num: true }],
       [...ss].reverse().map((x) => ({ cells: [`${x.season}${x.champion ? ' ★' : ''}`, x.record ?? '–', x.pf === null ? '–' : String(x.pf), x.pa === null ? '–' : String(x.pa), epa(x.offEpa), epa(x.defEpa)], go: () => nav.go({ k: 'season', season: x.season }) })))]),

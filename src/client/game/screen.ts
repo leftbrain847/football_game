@@ -52,6 +52,7 @@ import {
   type CoverageLine,
   type DefenseCallsConfig,
   ballOn,
+  dimsOf,
   blendDots,
   cameraInput,
   withCameraMode,
@@ -130,7 +131,8 @@ import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, stora
 import { loadTries, triesLayer } from '../tries';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
-import { CAMERA_CHOICE, cameraPanel, loadCameraMode, nextCameraMode, saveCameraMode } from '../camera_mode';
+import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
+import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import { drawLogo } from '../teams/draw';
@@ -241,7 +243,8 @@ export function runGame(
   const hud = new Hud(() => quit());
   const app = document.getElementById('app');
   app?.replaceChildren(hud.root);
-  const venue = new Venue(hud.canvas, home, away, C.stage);
+  // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
+  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field));
   const sound = new Sound(C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
@@ -316,6 +319,11 @@ export function runGame(
       }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
+      // The all-22 radar: on or off at once.
+      radarPanel(radarOn, (on) => {
+        radarOn = on;
+        saveRadar(diffStore, on);
+      }),
       // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
       ...(opts.tutorial ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
@@ -360,6 +368,11 @@ export function runGame(
     hud.setCamera(CAMERA_CHOICE.labels[m]);
   }
   hud.setCamera(CAMERA_CHOICE.labels[camMode], () => setCamMode(nextCameraMode(camMode)));
+  // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
+  // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
+  let radarOn = loadRadar(diffStore);
+  let radarNow: RadarView | null = null;
+  let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
     const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind;
@@ -410,8 +423,12 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
-  const rigCfg = rigConfig(BROADCAST, C.screen.camera.rig) as { behind: Record<string, number>; frame: Record<string, number> };
+  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...C.screen.camera.rig }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
+  // A tight shot (a run's box, a carry) is reached fast: the rig's own easing, swapped for `frame.quickEaseS` a moment.
+  const rigEase = { ...rigCfg.ease };
+  let quickUntil = 0;
+  let wasQuick = false;
   const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
@@ -433,16 +450,6 @@ export function runGame(
   };
   const stickMoves = (moves: StickMove[]) => {
     if (curr.yac && yours() && !defending()) for (const m of moves) queueMove(m);
-  };
-  // Touches are timed by their own event times (a slow frame hands them over late), and the waiting moves (the power
-  // flick's double window, a slide or burst hold) by the same clock: now, less how late the last touch was handled.
-  let stickLag = 0;
-  const feedStick = (p: { x: number; y: number } | null, stamp: number, handled: number) => {
-    const at = Math.max(stick.samples[stick.samples.length - 1]?.at ?? 0, Math.min(handled, stamp || handled));
-    stickLag = handled - at;
-    const r = stickStep(stick, p ? stickAt(p, at) : null, at, MV.stick);
-    stick = r.state;
-    stickMoves(r.moves);
   };
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
@@ -506,7 +513,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -686,7 +693,7 @@ export function runGame(
       const n = nextPlay(game, base, call);
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
-    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
+    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
     hint('Pick a defense, or sim the drive');
   }
 
@@ -1048,20 +1055,8 @@ export function runGame(
   }
 
   /** A carrier move picked by gesture or key: queued for the next tick if one can start now. */
-  // Play-testing (dev only): every move asked for, and what became of it (read through `__game.moveTrace`).
-  const moveTrace: { at: number; pick: string; yours: boolean; busy: boolean; input: string | null; tick: number; simMs: number; cooldownUntilMs: number | null }[] = [];
-  let laterMove: Parameters<typeof queueMove>[0] | null = null;
   function queueMove(pick: { move: Parameters<typeof moveInput>[2]['move']; dir?: -1 | 1 }): void {
-    if (import.meta.env.DEV) {
-      const input = yours() ? moveInput(curr, cfg(), pick, MV.gestures) : null;
-      moveTrace.push({ at: performance.now(), pick: pick.move, yours: yours(), busy: pending.some((i) => i.type === 'move'), input: input?.type === 'move' ? input.move : null, tick: curr.tick, simMs: curr.timeMs, cooldownUntilMs: curr.moves?.cooldownUntilMs ?? null });
-    }
-    if (!yours()) return;
-    // One move a tick: a second asked for in the same tick (a burst's hold, then a flick) waits for the next.
-    if (pending.some((i) => i.type === 'move')) {
-      laterMove = pick;
-      return;
-    }
+    if (!yours() || pending.some((i) => i.type === 'move')) return;
     // The press, for the coaching note (a truck asked for after he already had you never reaches the engine).
     if (curr.yac && curr.phase === 'live') {
       const move = pick.move === 'power' ? powerMove(curr, cfg(), MV.gestures) : pick.move;
@@ -1072,15 +1067,9 @@ export function runGame(
   }
 
   function update(now: number): void {
-    if (!curr.yac) laterMove = null;
-    if (laterMove && !pending.some((i) => i.type === 'move')) {
-      const pick = laterMove;
-      laterMove = null;
-      queueMove(pick);
-    }
     // The stick's moves that come from waiting: the power flick's double window, a slide or burst hold.
     {
-      const r = stickTick(stick, now - stickLag, MV.stick);
+      const r = stickTick(stick, now, MV.stick);
       stick = r.state;
       stickMoves(r.moves);
     }
@@ -1159,6 +1148,11 @@ export function runGame(
       faceCam.replaceChildren(...(carrier ? [...(face?.dataset['player'] ? [face] : []), el('span', { className: 'facecam-name', text: shortName(carrier) })] : []));
       faceCam.classList.toggle('on', !!carrier);
     }
+    const quick = !!shotIn.quick;
+    if (quick && !wasQuick) quickUntil = performance.now() + C.screen.camera.frame.quickMs;
+    wasQuick = quick;
+    const fast = performance.now() < quickUntil;
+    for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, C.screen.camera.frame.quickEaseS) : rigEase[key]!;
     const shot = rig.update(shotIn, dtS);
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
@@ -1178,7 +1172,31 @@ export function runGame(
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
     hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
+    drawPointers(w, h);
     drawGhost(w, h);
+  }
+
+  /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
+  function drawPointers(w: number, h: number): void {
+    const before = yours() && !watching && curr.call.type === 'pass' && (curr.phase === 'presnap' || (curr.phase === 'live' && qbHolds()));
+    if (before) {
+      const lit = new Set(dots.curr.filter((d) => d.open >= POINTERS.litOpen).map((d) => d.receiverId));
+      const pts = curr.disks.filter(isReceiver).map((d) => ({ id: d.id, ...field.screenPoint(venue.camera, d.pos, 1, w, h), lit: lit.has(d.id) }));
+      markers = edgePointers(pts.map((p) => ({ id: p.id, x: p.at.x, y: p.at.y, behind: p.behind, lit: p.lit })), w, h);
+      hud.drawPointers(markers, POINTERS.colors);
+    } else markers = [];
+    const show = radarOn && !tut && running() && curr.disks.length > 0;
+    radarNow = show
+      ? radarView(currV.players.map((p) => ({ id: p.id, pos: p.pos, side: p.side, role: p.role })), curr.ball.status === 'held' ? curr.ball.carrierId : null, curr.losY, sport.field.widthYds, yours() && !watching ? dots.curr : [])
+      : null;
+    hud.radar(radarNow, radarTap);
+  }
+
+  /** A tap on the radar: throw to the receiver under it (a touch pass), when a throw can go now. */
+  function radarTap(p: Vec): void {
+    if (!radarNow || !canThrow()) return;
+    const id = radarPick(radarNow, p);
+    if (id) pending.push({ type: 'throw', receiverId: id, style: 'touch' });
   }
 
   /** The ghost finger (a ghost lesson, until your first attempt): from your QB toward the glowing dot's receiver. */
@@ -1196,10 +1214,8 @@ export function runGame(
 
   let last = performance.now();
   let raf = 0;
-  let frames = 0;
   function frame(now: number): void {
     if (stopped) return;
-    frames++;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     if (!paused()) update(now);
@@ -1236,7 +1252,17 @@ export function runGame(
     const qb = qbOf();
     const spot = sling && qb && canAim() ? slingSpot(qb.pos, sling.pull, T) : null;
     if (!spot || !qb) return null;
-    return { spot, dot: spot.y >= qb.pos.y ? snapToDot(spot, qb.pos, dots.curr, snapRule()) : null };
+    const dot = spot.y >= qb.pos.y ? snapToDot(spot, qb.pos, dots.curr, snapRule()) : null;
+    // An aim off the screen toward an edge pointer throws to that receiver (his catch dot).
+    if (!dot && markers.length > 0) {
+      const { w, h } = viewport();
+      const on = field.screenPoint(venue.camera, spot, 0, w, h);
+      const from = field.screenPoint(venue.camera, qb.pos, 0, w, h);
+      const id = on.behind || from.behind ? null : aimAtPointer(on.at, from.at, w, h, markers);
+      const to = id ? dots.curr.find((d) => d.receiverId === id) : undefined;
+      if (to) return { spot: to.at, dot: to };
+    }
+    return { spot, dot };
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
   const steerVector = (): Vec => {
@@ -1322,7 +1348,7 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
         sendSteer();
-        feedStick(p, e.timeStamp, now);
+        stick = stickStep(stick, stickAt(p, now), now, MV.stick).state;
         return;
       }
     }
@@ -1332,7 +1358,9 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
         sendSteer();
-        feedStick(p, e.timeStamp, now);
+        const r = stickStep(stick, stickAt(p, now), now, MV.stick);
+        stick = r.state;
+        stickMoves(r.moves);
       } else if (e.pointerType === 'mouse') {
         mouseSteer = fieldAt(p);
       }
@@ -1372,10 +1400,9 @@ export function runGame(
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();
       if (!defending()) {
-        // Every sample the browser merged into this event (it sends one move a frame): a quick flick on a slow frame
-        // still shows its way out and back. Event times share performance.now()'s clock.
-        const merged = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-        for (const ce of merged.length > 0 ? merged : [e]) feedStick(local(ce), ce.timeStamp, now);
+        const r = stickStep(stick, stickAt(p, now), now, MV.stick);
+        stick = r.state;
+        stickMoves(r.moves);
       }
     } else if (mouseSteer && e.pointerType === 'mouse') mouseSteer = fieldAt(p);
   }
@@ -1389,7 +1416,9 @@ export function runGame(
       thumb = null;
       sendSteer();
       if (!defending()) {
-        feedStick(null, e.timeStamp, now);
+        const r = stickStep(stick, null, now, MV.stick);
+        stick = r.state;
+        stickMoves(r.moves);
       }
       return;
     }
@@ -1574,7 +1603,6 @@ export function runGame(
     steerTouch = null;
     thumb = null;
     stick = newStick();
-    stickLag = 0;
     mouseSteer = null;
     touches.clear();
     sendSteer();
@@ -1640,8 +1668,6 @@ export function runGame(
     };
     hooks['send'] = (input: PlayerInput) => pending.push(input);
     hooks['stick'] = () => ({ stick, pending: pending.slice() });
-    hooks['moveTrace'] = () => moveTrace.slice();
-    hooks['frames'] = () => frames;
   }
   (window as unknown as { __game?: unknown }).__game = hooks;
 

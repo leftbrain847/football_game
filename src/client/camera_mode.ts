@@ -72,3 +72,47 @@ export function cameraPanel(initial: CameraMode, onChange: (m: CameraMode) => vo
   paint();
   return el('div', { className: 'diff-row diff-camera' }, [label, seg, el('p', { className: 'diff-blurb', text: CAMERA_CHOICE.note })]);
 }
+
+/** The all-22 radar (src/game/pointers.ts `RADAR`): a gear-sheet toggle, off unless stored on. */
+export const RADAR_CHOICE = {
+  key: 'football-game.radar.v1',
+  heading: 'All-22 radar',
+  labels: { off: 'Off', on: 'On' },
+  note: 'A mini-field in the corner with all 22 and the open receivers lit. Tap a receiver there to throw to him.',
+};
+
+export function loadRadar(store: KeyValue | null): boolean {
+  try { return store?.getItem(RADAR_CHOICE.key) === '1'; } catch { return false; }
+}
+
+export function saveRadar(store: KeyValue | null, on: boolean): void {
+  try { store?.setItem(RADAR_CHOICE.key, on ? '1' : '0'); } catch { /* storage full or blocked: the choice holds for this game */ }
+}
+
+/** The radar toggle: Off / On, the camera choice's look. */
+export function radarPanel(initial: boolean, onChange: (on: boolean) => void): HTMLElement {
+  let current = initial;
+  const buttons: HTMLButtonElement[] = [];
+  const paint = () => {
+    for (const b of buttons) {
+      const on = (b.dataset['radar'] === '1') === current;
+      b.className = on ? 'diff-opt on' : 'diff-opt';
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+  };
+  for (const v of [false, true]) {
+    const b = el('button', { className: 'diff-opt', text: v ? RADAR_CHOICE.labels.on : RADAR_CHOICE.labels.off, onClick: () => { current = v; paint(); onChange(v); } });
+    b.type = 'button';
+    b.dataset['radar'] = v ? '1' : '0';
+    b.setAttribute('role', 'radio');
+    buttons.push(b);
+  }
+  const seg = el('div', { className: 'diff-seg' }, buttons);
+  seg.setAttribute('role', 'radiogroup');
+  seg.setAttribute('aria-labelledby', 'radar-label');
+  const label = el('h3', { className: 'diff-label', text: RADAR_CHOICE.heading });
+  label.id = 'radar-label';
+  paint();
+  return el('div', { className: 'diff-row diff-radar' }, [label, seg, el('p', { className: 'diff-blurb', text: RADAR_CHOICE.note })]);
+}

@@ -174,6 +174,37 @@ const mixInfluence: Influence = {
   facts: (rs, cfg) => shifts('mix', 'The run share', pct, mixInfluence.series(rs, cfg), 'runShare', cfg.mixShift, cfg.mixWindow),
 };
 
+/** Each move kind's attempts and wins in a season (from the moves cube; empty on rollups from before moves). */
+export function moveTotals(r: SeasonRollup): Record<string, [number, number]> {
+  const out: Record<string, [number, number]> = {};
+  for (const [k, l] of Object.entries(r.moves ?? {})) { const m = k.slice(0, k.indexOf('|')), o = (out[m] ??= [0, 0]); o[0] += l[0]; o[1] += l[3]; }
+  return out;
+}
+
+const MOVE_NAMES: Record<string, string> = { juke: 'juke', spin: 'spin', stiffArm: 'stiff-arm', truck: 'truck', hurdle: 'hurdle' };
+export const moveName = (m: string): string => MOVE_NAMES[m] ?? m;
+
+const moveInfluence: Influence = {
+  id: 'moves',
+  label: 'Ball carriers’ moves',
+  series(rs, cfg) {
+    const tots = rs.map(moveTotals), kinds = [...new Set(tots.flatMap((t) => Object.keys(t)))].sort();
+    const lines: Record<string, (number | null)[]> = {};
+    for (const k of kinds) {
+      lines[`${k}:share`] = tots.map((t) => { const all = Object.values(t).reduce((a, v) => a + v[0], 0); return all >= cfg.moveMinAttempts ? r3((t[k]?.[0] ?? 0) / all) : null; });
+      lines[`${k}:win`] = tots.map((t) => { const v = t[k]; return v && v[0] >= cfg.moveMinAttempts ? r3(v[1] / v[0]) : null; });
+    }
+    return { seasons: rs.map((r) => r.season), lines };
+  },
+  facts(rs, cfg) {
+    const s = moveInfluence.series(rs, cfg), kinds = [...new Set(Object.keys(s.lines).map((k) => k.split(':')[0]!))];
+    return kinds.flatMap((k) => [
+      ...shifts('moves', `The ${moveName(k)}’s share of carrier moves`, pct, s, `${k}:share`, cfg.moveShift, cfg.moveWindow),
+      ...shifts('moves', `The ${moveName(k)}’s win rate`, pct, s, `${k}:win`, cfg.moveShift, cfg.moveWindow),
+    ]);
+  },
+};
+
 const rulesInfluence: Influence = {
   id: 'rules',
   label: 'Rule eras',
@@ -189,7 +220,7 @@ const rulesInfluence: Influence = {
 };
 
 /** The registry: add an influence by adding an entry. */
-export const INFLUENCES: readonly Influence[] = [familyInfluence, callInfluence, bodyInfluence, mixInfluence, rulesInfluence];
+export const INFLUENCES: readonly Influence[] = [familyInfluence, callInfluence, bodyInfluence, mixInfluence, moveInfluence, rulesInfluence];
 
 const KIND_ORDER: FactKind[] = ['ruleChanged', 'tookOver', 'faded', 'firstAppeared', 'shifted'];
 

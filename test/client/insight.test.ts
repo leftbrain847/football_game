@@ -104,6 +104,8 @@ describe('explore questions', () => {
     // 220–239 lb: body bins 23 and 24 (weight bin + 1).
     expect(q.filters).toEqual([{ col: 'type', in: [1] }, { col: 'down', in: [3] }, { col: 'body', min: 23, max: 24 }]);
     expect(queryOf({ ...base, body: 3 }).filters).toEqual([{ col: 'body', min: 25 }]);
+    // The carrier's move: a filter; counting moves: the moves table.
+    expect(queryOf({ ...base, move: 5, count: 'moves', group: 'move', measure: 'successes' })).toEqual({ filters: [{ col: 'move', in: [5] }], groupBy: ['move'], measures: ['snaps', 'successes'], table: 'moves' });
   });
 
   it('a one-cube question gives the same answer from the rollups as from a scan', () => {
@@ -118,6 +120,7 @@ describe('explore questions', () => {
       down: Uint8Array.from({ length: rows }, (_, i) => 1 + (i % 4)), dist: Uint8Array.from({ length: rows }, (_, i) => i % 3), zone: new Uint8Array(rows).fill(2),
       outcome: new Uint8Array(rows), yards: Int8Array.from({ length: rows }, (_, i) => (i % 7) - 1), epa: Int16Array.from({ length: rows }, (_, i) => (i % 9) * 10 - 30),
       body: Uint8Array.from({ length: rows }, (_, i) => 19 + (i % 7)), success: Uint8Array.from({ length: rows }, (_, i) => i % 2), type: Uint8Array.from({ length: rows }, (_, i) => (i % 2 ? 2 : 1)),
+      move: new Uint8Array(rows), moveWins: new Uint8Array(rows),
     };
     const index = { season: 2040, rows, cols };
     const roll = rollupOf(index, dict);

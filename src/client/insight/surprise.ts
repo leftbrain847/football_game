@@ -31,7 +31,8 @@ export function surpriseBox(nav: Nav): HTMLElement {
     b.disabled = true;
     line.textContent = 'Looking through the record…';
     void (async (): Promise<Surprise | null> => {
-      const seasons = nav.src.seasons().slice(-SURPRISE_CONFIG.playerSeasons);
+      // Every season's lines while the league is young enough to read them all (career leaders need them), else the newest.
+      const all = nav.src.seasons(), seasons = all.length <= SURPRISE_CONFIG.allPlayerSeasons ? all : all.slice(-SURPRISE_CONFIG.playerSeasons);
       const players = await playerRowsFor(nav, seasons).catch(() => []);
       const n = taps.get(nav.src.id) ?? 0;
       taps.set(nav.src.id, n + 1);

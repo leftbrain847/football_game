@@ -50,8 +50,10 @@ export interface MoveSpec {
   maxChance: number;
   /** Beaten: the tackler can't tackle (and is slowed, `yac.tackle.stunSlow`) for this long, in ms. */
   beatMs: number;
-  /** Stiff-arm: a beaten tackler is shoved this far away from the carrier, in yards. */
+  /** A beaten tackler is shoved this far, in yards, when the two meet (within tackle reach) or when the move ends. */
   shoveYds: number;
+  /** The shove goes across the carrier's heading, to the side the tackler is on (a stiff-arm); else straight away from him. */
+  shoveAside: boolean;
   /** Held (the move failed): tackles on him are this many times likelier for `exposedMs`. */
   failTackleFactor: number;
   exposedMs: number;
@@ -143,6 +145,7 @@ const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
   maxChance: 1,
   beatMs: 0,
   shoveYds: 0,
+  shoveAside: false,
   failTackleFactor: 1,
   exposedMs: 0,
   tackleFactor: 1,
@@ -219,7 +222,9 @@ export const DEFAULT_MOVES: MovesConfig = {
       perClosingYdsPerS: -0.01,
       minChance: 0.05,
       maxChance: 0.85,
-      beatMs: 750,
+      // At 0.75 s the spun man turned and made the tackle on 18 of 26 spins that beat him (test/game/move_anim.test.ts):
+      // out as long as a juked man.
+      beatMs: 1100,
       failTackleFactor: 1.3,
       exposedMs: 400,
       fumbleFactor: 1.5,
@@ -242,8 +247,12 @@ export const DEFAULT_MOVES: MovesConfig = {
       headOn: -0.15,
       minChance: 0.05,
       maxChance: 0.85,
-      beatMs: 650,
+      // Beaten: shoved aside (across his line, not back into it) when the arm lands, and out as long as a juked man. At
+      // 0.65 s and shoved straight away (onto the carrier's path, at the start of the move) the same man made the tackle
+      // on 16 of 25 stiff-arms that beat him from the side and on all 24 from nearly in front.
+      beatMs: 1100,
       shoveYds: 1.2,
+      shoveAside: true,
       failTackleFactor: 1.1,
       exposedMs: 250,
       fumbleFactor: 1.3,
@@ -287,8 +296,9 @@ export const DEFAULT_MOVES: MovesConfig = {
       perClosingYdsPerS: -0.01,
       minChance: 0.03,
       maxChance: 0.9,
-      // Beaten: knocked back and down; he's on the ground this long.
-      beatMs: 1500,
+      // Beaten: knocked onto his back; he's out this long (as shown: knocked back about 1.3 s, a moment down, about 1 s
+      // to get up from his back).
+      beatMs: 2400,
       shoveYds: 0.8,
       failTackleFactor: 1.4,
       exposedMs: 400,

@@ -45,6 +45,8 @@ export interface ContactPair {
   action: { a: string; b: string };
   /** b starts his half this long after a (the shoestring: the dive lands first), s. */
   delayB: number;
+  /** a plays his half on his sim spot (a stiff-armed man ripping through the arm): the pair sets his action, not his root. */
+  follow?: boolean;
   /** Where each root goes `t` s in, eased in from `from` (where each was shown when it began). */
   place(t: number, from: { a: Root2; b: Root2 }): { a: Root2; b: Root2 };
   /** Where a body ends up and how he lies ('down' face down, 'down_back'; null on his feet), and his get-up. */

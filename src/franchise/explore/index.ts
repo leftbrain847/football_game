@@ -9,3 +9,4 @@ export * from './similar';
 export * from './view';
 export * from './presets';
 export * from './saved';
+export * from './moves';

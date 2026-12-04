@@ -1448,6 +1448,36 @@
     5.6
    ],
    "captured": true
+  },
+  "juke_r": {
+   "frames": 32,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "src": "127_13",
+   "t": [
+    0.2,
+    1.25
+   ],
+   "captured": true,
+   "contact": {
+    "left": [
+     [
+      0.156,
+      0.313
+     ],
+     [
+      0.656,
+      0.938
+     ]
+    ],
+    "right": [
+     [
+      0.469,
+      0.625
+     ]
+    ]
+   }
   }
  },
  "source": "kits/football/motion (authored in this repo) and CMU motion capture (tools/football/capture; mocap.cs.cmu.edu); baked by tools/football/motions.mjs"

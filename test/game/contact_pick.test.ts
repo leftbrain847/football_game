@@ -4,6 +4,7 @@ import { CONTACT, hitAngle, pairedContact } from '3d_engine/kits/football/contac
 import { FOOTBALL_ACTIONS } from '3d_engine/kits/football/motions.js';
 import {
   contactsOf,
+  getUpRateOf,
   contactStage,
   DEFAULT_CONTACT_PICK as C,
   DEFAULT_CONTACT_TIMING as T,
@@ -28,7 +29,7 @@ const up = Math.PI / 2; // downfield
 const view = (players: ContactBody[], events: SimEvent[], timeMs = 1000, carrierId: string | null = 'rb') => ({ timeMs, players, events, ball: { carrierId } });
 const one = (players: ContactBody[], events: SimEvent[], mem = {}, timeMs = 1000): Contact | undefined => contactsOf(view(players, events, timeMs), mem).contacts[0];
 /** The pair 3d_engine plays for a contact. */
-const pairOf = (c: Contact) => pairedContact(c.kind, { x: 0, z: 0, heading: 0 }, { x: 0, z: 1, heading: 0 }, { angle: c.angle, dive: c.dive, cfg: { ...CONTACT, front: c.frontRad } }).pair;
+const pairOf = (c: Contact) => pairedContact(c.kind as 'tackle' | 'truck' | 'broken' | 'block', { x: 0, z: 0, heading: 0 }, { x: 0, z: 1, heading: 0 }, { angle: c.angle, dive: c.dive, cfg: { ...CONTACT, front: c.frontRad } }).pair;
 
 describe('contact: the angle', () => {
   it("is 3d_engine's hitAngle on the world, for either offense (the view flip keeps his left his left)", () => {
@@ -103,10 +104,18 @@ describe('contact: which pair', () => {
     expect(one([rb(), lb], [{ type: 'move', carrierId: 'rb', move: 'truck', dir: 0, outcome: 'held', defenderId: 'lb', timing: 1, timeMs: 1000 }])).toBeUndefined();
     const broken = one([rb(), lb], [{ type: 'brokenTackle', defenderId: 'lb', timeMs: 1000 }])!;
     expect([broken.kind, broken.holds, pairOf(broken)]).toEqual(['broken', 'a', 'broken']);
-    // A juke beats him close up: his missed tackle; from across the field, nothing to show.
+    // Moves wait for the two to meet as shown (`meet`) and lie the defender down for the engine's stun.
+    expect(truck.meet).toEqual(C.meet.truck);
+    expect(truck.downMs).toBe(C.beatMs.truck);
+    // A juke, spin or hurdle that beats him: he lunges and misses, wherever he is.
     const juke = (y: number) => one([rb(), body('lb', 25, y, -up, 4)], [{ type: 'move', carrierId: 'rb', move: 'juke', dir: 1, outcome: 'beat', defenderId: 'lb', timing: 1, timeMs: 1000 }]);
-    expect(juke(51)?.kind).toBe('broken');
-    expect(juke(50 + C.missReachYds + 1)).toBeUndefined();
+    expect([juke(51)?.kind, juke(51)?.holds]).toEqual(['miss', 'a']);
+    expect(juke(58)?.kind).toBe('miss');
+    expect(one([rb(), lb], [{ type: 'move', carrierId: 'rb', move: 'juke', dir: 1, outcome: 'held', defenderId: 'lb', timing: 1, timeMs: 1000 }])).toBeUndefined();
+    // A stiff-arm: beaten, shoved off the arm; held, he rips through it.
+    const arm = (outcome: 'beat' | 'held') => one([rb(), lb], [{ type: 'move', carrierId: 'rb', move: 'stiffArm', dir: 0, outcome, defenderId: 'lb', timing: 1, timeMs: 1000 }]);
+    expect([arm('beat')?.kind, arm('held')?.kind]).toEqual(['shoved', 'ripped']);
+    expect(arm('held')?.downMs).toBeUndefined();
   });
 
   it('blocks lock up; one contact per player, a tackle over a block', () => {
@@ -150,7 +159,8 @@ describe('contact: after the pair', () => {
     expect(contactStage(9, { ...s, live: false, lying: false })).toEqual({ stage: 'pair', k: 1 });
   });
   it('the sim still plays him: down, up quicker than the capture, back to his sim spot, done', () => {
-    const up = s.getUpS / T.getUpRate;
+    const up = s.getUpS / getUpRateOf(s.getUpS, T);
+    expect(up).toBeLessThanOrEqual(T.getUpMaxS + 1e-9);
     expect(contactStage(1.1 + T.lieS / 2, s).stage).toBe('down');
     expect(contactStage(1.1 + T.lieS + up / 2, s).stage).toBe('getup');
     const r = contactStage(1.1 + T.lieS + up + 0.2, s);

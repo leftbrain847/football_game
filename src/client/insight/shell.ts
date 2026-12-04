@@ -29,7 +29,7 @@ export type Route =
   | { k: 'compare'; a: [number, number]; b: [number, number] }
   | { k: 'whatif' };
 
-export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'scoring';
+export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'moves' | 'scoring';
 
 /** What the host gives the section. */
 export interface InsightCtx {

@@ -60,6 +60,10 @@ export class Tracker {
   private tklBy = -1;
   private lastY = 0;
   private ballOut = false;
+  /** Each carrier move (`move` events, in order): who and where he was. */
+  private moves: { carrier: string; y: number }[] = [];
+  /** Each ball carrier's last spot while he held it. */
+  private heldY = new Map<string, number>();
   constructor(private readonly cfg: TrackingConfig = DEFAULT_TRACKING) {}
 
   see(s: PlayState): void {
@@ -68,6 +72,8 @@ export class Tracker {
     const qbDisk = s.disks.find((d) => d.role === 'QB');
     if (qbDisk) this.qb = qbDisk.id;
     for (const e of s.events) this.event(e, s);
+    const b = s.ball;
+    if (b.status === 'held' && b.carrierId) { const h = s.disks.find((d) => d.id === b.carrierId); if (h) this.heldY.set(h.id, h.pos.y); }
     // At the ball's arrival: separation and the covering defender.
     if (this.arriveMs !== null && this.covBy < 0 && (s.timeMs >= this.arriveMs || s.phase !== 'live') && this.throwTo) {
       const t = s.disks.find((d) => d.id === this.throwTo), n = t ? nearest(s.disks, t.pos) : null;
@@ -114,6 +120,7 @@ export class Tracker {
         if (this.carrier === e.carrierId && this.contactY === null) { const c = s.disks.find((d) => d.id === e.carrierId); if (c) this.contactY = c.pos.y; }
         break;
       }
+      case 'move': { const c = s.disks.find((d) => d.id === e.carrierId); this.moves.push({ carrier: e.carrierId, y: c ? c.pos.y : s.losY }); break; }
       case 'brokenTackle': if (this.missBy < 0) this.missBy = slotOf(e.defenderId); break;
       case 'dive': if (!e.made && this.missBy < 0) this.missBy = slotOf(e.defenderId); break;
       default: break;
@@ -123,6 +130,11 @@ export class Tracker {
   private take(id: string, fromY: number): void {
     if (this.carrier) return;
     this.carrier = id; this.fromY = fromY; this.contactY = null;
+  }
+
+  /** Each carrier move's yards after (hundredths, in event order): from where he made it to his last spot holding the ball. */
+  moveAfter(): number[] {
+    return this.moves.map((m) => Math.round(((this.heldY.get(m.carrier) ?? m.y) - m.y) * 100));
   }
 
   /** The row (`TRACK_COLUMNS`), given how the snap ended. */

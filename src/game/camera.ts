@@ -1,6 +1,8 @@
 /**
- * Camera rules (J's): on a run, tight on the ball carrier; on a pass, wide enough for the whole route tree until the
- * ball is thrown, then follow the ball; after the catch, the carrier; after the whistle, settle on the ball.
+ * Camera rules (J's): on a run, tight on the box and then the ball carrier; on a pass, the 22 and their routes until
+ * the ball is thrown, then follow the ball to its target; after the catch, tight on the carrier; after the whistle,
+ * settle on the ball. The frame is always the players plus a margin, never the field's width (a sandbox's wide field
+ * frames the same play the same).
  *
  * The rule itself and the camera that obeys it are 3d_engine's (kits/football/camera.js `playFraming`, src/broadcast.js
  * `createBroadcast`). This module turns the engine's `RenderView` (the offense's frame, yards) into the play the rule
@@ -134,24 +136,49 @@ function behindFor(carry: boolean, cfg: CameraConfig): { back: number; height: n
   return b && b['back'] !== undefined && b['height'] !== undefined ? { back: b['back'], height: b['height'] } : null;
 }
 
+/** A shot for the rig. `frameTight` (metres) narrows the rig's tightest strip for this shot (absent: the rig's own);
+ *  `quick`: a tight shot the rig should reach fast (`frame.quickEaseS`). */
+export interface CameraShot {
+  focus: { x: number; z: number };
+  keep: { x: number; y?: number; z: number }[];
+  zoom: number;
+  dir: 1 | -1;
+  aspect: number;
+  ahead: number;
+  behind: { back: number; height: number } | null;
+  frameTight?: number;
+  quick?: boolean;
+}
+
+/** Each point and a point `pad` yards either side of it across the field (the offense's frame, yards). */
+const widen = (pts: readonly Vec[], pad: number): Vec[] => (pad > 0 ? pts.flatMap((p) => [{ x: p.x - pad, y: p.y }, p, { x: p.x + pad, y: p.y }]) : [...pts]);
+
+/** The corners of the box round `pts`, `pad` yards out on every side (the offense's frame, yards). */
+function boxCorners(pts: readonly Vec[], pad: number): Vec[] {
+  if (!pts.length) return [];
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x0, y: y1 }, { x: x1, y: y1 }];
+}
+
 /** Everything the rig's `update` needs this frame: the rule's focus, points to keep and zoom, plus the way the play goes. */
-export function cameraInput(
-  i: FramingInput,
-  cfg: CameraConfig,
-  aspect: number,
-): { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: 1 | -1; aspect: number; ahead: number; behind: { back: number; height: number } | null } {
+export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number): CameraShot {
   const dir = attackSign(i.offense);
   const kind = shotKind(i.view, !!i.defense);
   const ahead = i.defense ? cfg.defense.aheadM[kind] : cfg.aheadM[kind];
+  const F = cfg.frame;
+  const world = (p: Vec, h = 1) => {
+    const q = toWorld(p, h, i.offense, i.size, i.yardM);
+    return { x: q.x, y: q.y, z: q.z };
+  };
   const carry = isCarry(i.view);
   const focus = carry ? carryFocus(i, cfg) : null;
   if (carry && focus) {
-    // The carry shot: tight on him and where he's going (3d_engine's rule would frame him a little wider). On defense too.
+    // The carry shot: tight on him (and `padYds` either side) and where he's going, the nearest defenders kept. On defense too.
     const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
-    const at = toWorld(carrier.pos, 1, i.offense, i.size, i.yardM);
-    const f = toWorld(focus, 0, i.offense, i.size, i.yardM);
-    const keep = [{ x: at.x, y: at.y, z: at.z }, ...carryThreats(i.view, carrier, cfg).map((p) => toWorld(p, 1, i.offense, i.size, i.yardM))];
-    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead, behind: behindFor(true, cfg) };
+    const f = world(focus, 0);
+    const keep = widen([carrier.pos, ...carryThreats(i.view, carrier, cfg)], F.padYds).map((p) => world(p));
+    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead: i.defense ? ahead : F.carryAheadM, behind: behindFor(true, cfg), frameTight: F.frameTightM, quick: true };
   }
   const play = framingPlay(i, cfg);
   if (i.defense && kind === 'routes' && i.view.phase === 'live') {
@@ -162,15 +189,35 @@ export function cameraInput(
     const mid = you ? { x: (qb.x + you.x) / 2, z: (qb.z + you.z) / 2 } : { x: qb.x, z: qb.z };
     return { focus: mid, keep, zoom: cfg.defense.liveZoom, dir, aspect, ahead, behind: behindFor(false, cfg) };
   }
+  if (!i.defense && i.view.playType === 'run' && (kind === 'formation' || kind === 'carrier')) {
+    // Your run, from the call until the handoff: the box, `padYds` either side, at once.
+    const box = boxOf(i.view, cfg);
+    if (box.length) {
+      const keep = widen(box, F.padYds).map((p) => world(p));
+      const mid = world(boxMiddle(box), 0);
+      return { focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: behindFor(false, cfg), frameTight: F.frameTightM, quick: true };
+    }
+  }
+  if (kind === 'formation' || kind === 'routes') {
+    // The 22 and their routes (none on defense: that would give the call away) and the pads, `marginYds` round them.
+    const pts = [...i.view.players.map((p) => p.pos), ...(i.defense ? [] : i.routePoints)];
+    const keep = [...i.view.players.map((p) => world(p.pos)), ...(play.route_ends ?? []), ...boxCorners(pts, F.marginYds).map((p) => world(p, 0))];
+    const xs = keep.map((p) => p.x), zs = keep.map((p) => p.z);
+    const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+    return { focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: behindFor(false, cfg) };
+  }
   const f = playFraming(play, { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
   return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
 }
 
+const boxMiddle = (pts: readonly Vec[]): Vec => {
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+};
+
 /** The player's camera choice: Auto is J's rule as above; Tight closer on the ball or carrier; Wide the pass shot all play. */
 export const CAMERA_MODES = ['tight', 'wide', 'auto'] as const;
 export type CameraMode = (typeof CAMERA_MODES)[number];
-/** A shot for the rig; `frameTight` (metres) narrows the rig's tightest strip for this shot (absent: the rig's own). */
-export type CameraShot = ReturnType<typeof cameraInput> & { frameTight?: number };
 
 /** The box before the snap: the line, the QB and the backs and TEs near the ball (the offense's frame, yards). */
 export function boxOf(view: Pick<RenderView, 'players' | 'ball'>, cfg: CameraConfig): Vec[] {
@@ -196,7 +243,8 @@ export function withCameraMode(shot: CameraShot, mode: CameraMode, i: FramingInp
   };
   if (mode === 'wide') {
     const keep = [...shot.keep, ...i.view.players.map((p) => world(p.pos))];
-    return { ...shot, zoom: Math.min(shot.zoom, cfg.modes.wide.zoom), keep, behind: behindFor(false, cfg) };
+    const { frameTight: _t, quick: _q, ...rest } = shot;
+    return { ...rest, zoom: Math.min(shot.zoom, cfg.modes.wide.zoom), keep, behind: behindFor(false, cfg) };
   }
   const t = cfg.modes.tight;
   const place = (s: { backM: number; heightM: number }) => ({ back: Math.max(t.minClearM, s.backM), height: Math.max(t.minClearM / 2, s.heightM) });

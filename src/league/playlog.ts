@@ -31,14 +31,14 @@ import type { FamiliarityConfig } from './adapt/staff';
 
 export const PLAY_LOG = {
   /** This file's format. */
-  /** 4: ball-carrier moves (`fact_move`, and the `moves` count on `fact_play`). */
-  schema: 4,
+  /** 4: ball-carrier moves (`fact_move`, and the `moves` count on `fact_play`). 5: `fact_move.after`. */
+  schema: 5,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: '3ba69d38-0bcd7615',
+  engineVersion: '133d51ef-6a431bc9',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
@@ -170,14 +170,18 @@ export const MOVE_OUTCOMES = ['beat', 'held', 'whiff', 'clear'] as const;
  * `fact_move` columns (schema 4): one row per ball-carrier move, in the order made. play (row index into `plays`),
  * ms (the play's clock when he made it), carrier and defender (slots 0–21 into the play's units; defender -1: no man),
  * move (`MOVE_KINDS`), outcome (`MOVE_OUTCOMES`), tackled (1: that defender made the tackle that ended the play on
- * that carrier). Who and what: the units give the players, so careers, teams and seasons all read from it.
+ * that carrier), after (schema 5: hundredths of a yard the carrier gained from the move to the end of his carry, as
+ * the snap's tracker saw it; `MOVE_AFTER_NONE` when nobody tracked it). Who and what: the units give the players, so
+ * careers, teams and seasons all read from it.
  */
 export const MOVE_COLUMNS = [
   { id: 'play', delta: true }, { id: 'ms', delta: true }, { id: 'carrier', delta: false }, { id: 'move', delta: false },
-  { id: 'defender', delta: false }, { id: 'outcome', delta: false }, { id: 'tackled', delta: false },
+  { id: 'defender', delta: false }, { id: 'outcome', delta: false }, { id: 'tackled', delta: false }, { id: 'after', delta: false },
 ] as const satisfies readonly { id: string; delta: boolean }[];
 export const MCOL = Object.fromEntries(MOVE_COLUMNS.map((c, i) => [c.id, i])) as Record<(typeof MOVE_COLUMNS)[number]['id'], number>;
 type MoveEvent = Extract<SimEvent, { type: 'move' }>;
+/** `fact_move.after` when the move's yards after weren't tracked (a live snap, a row from before schema 5). */
+export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
 export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction'] as const satisfies readonly PlayerInput['type'][];
@@ -308,16 +312,17 @@ export class LogWriter {
   play(r: Partial<Record<PlayColumn, number>>): number { return this.wh.plays.push(PLAY_COLUMNS.map((c) => r[c.id] ?? (MINUS_ONE.has(c.id) ? -1 : 0))) - 1; }
   /**
    * A play's ball-carrier moves (its `move` events) as `fact_move` rows, and their count on the play's row.
-   * `slotOf`: an engine id → its slot (-1 none).
+   * `slotOf`: an engine id → its slot (-1 none). `after`: each move's yards after in hundredths, in event order (the
+   * tracker's `moveAfter`); absent, `MOVE_AFTER_NONE`.
    */
-  carrierMoves(play: number, events: readonly SimEvent[], slotOf: (id: string) => number): void {
+  carrierMoves(play: number, events: readonly SimEvent[], slotOf: (id: string) => number, after?: readonly number[]): void {
     const tackle = events.find((e) => e.type === 'tackle');
     let n = 0;
     for (const e of events) {
       if (e.type !== 'move') continue;
       const m = e as MoveEvent, by = m.defenderId ? slotOf(m.defenderId) : -1;
       const tackled = tackle?.type === 'tackle' && m.defenderId !== null && tackle.tacklerId === m.defenderId && tackle.carrierId === m.carrierId ? 1 : 0;
-      this.wh.moves.push([play, m.timeMs, slotOf(m.carrierId), MOVE_KINDS.indexOf(m.move), by, MOVE_OUTCOMES.indexOf(m.outcome), tackled]);
+      this.wh.moves.push([play, m.timeMs, slotOf(m.carrierId), MOVE_KINDS.indexOf(m.move), by, MOVE_OUTCOMES.indexOf(m.outcome), tackled, after?.[n] ?? MOVE_AFTER_NONE]);
       n++;
     }
     const row = this.wh.plays[play];
@@ -409,8 +414,8 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 /** A warehouse as one storable value: dimensions as JSON, the two fact tables column by column, base64. */
 export interface PackedWarehouse {
   /** The pack format: 2 since kick rows (three more fact_play columns). */
-  v: 2 | 3 | 4;
-  /** v4: `fact_move`. */
+  v: 2 | 3 | 4 | 5;
+  /** v4: `fact_move` (v5: with `after`). */
   moves?: string;
   /** The dimensions, but players as `[id, ratings in ratingKeys order, height, weight]` (or the object, if its keys differ). */
   dims: Omit<Warehouse, 'plays' | 'inputs' | 'moves' | 'players'> & { ratingKeys: string[]; players: (PackedPlayer | DimPlayer)[] };
@@ -527,17 +532,24 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, moves, players, ...rest } = wh;
-  return { v: 4, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
+  return { v: 5, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
-  if (p.v !== 2 && p.v !== 3 && p.v !== 4) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v4`);
+  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v5`);
   const { ratingKeys, players, ...d } = p.dims;
   // v2 has no target or tracking columns, v3 no move columns: those rows read 'none' (not recorded).
   const upTo = p.v === 2 ? COL.target : p.v === 3 ? COL.moves : PLAY_COLUMNS.length;
   const none = PLAY_COLUMNS.slice(upTo).map((c) => (MINUS_ONE.has(c.id) ? -1 : 0));
   const plays = unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS.slice(0, upTo)).map((r) => (none.length ? [...r, ...none] : r));
-  return { games: d.games, players: unpackPlayers(ratingKeys, players), units: d.units, contexts: d.contexts, programs: d.programs, calls: d.calls, families: d.families, layers: d.layers, strings: d.strings, plays, inputs: unpackTable(p.inputs, p.rows.inputs, INPUT_COLUMNS), moves: p.v >= 4 && p.moves ? unpackTable(p.moves, p.rows.moves ?? 0, MOVE_COLUMNS) : [] };
+  return { games: d.games, players: unpackPlayers(ratingKeys, players), units: d.units, contexts: d.contexts, programs: d.programs, calls: d.calls, families: d.families, layers: d.layers, strings: d.strings, plays, inputs: unpackTable(p.inputs, p.rows.inputs, INPUT_COLUMNS), moves: p.v >= 4 && p.moves ? unpackMoves(p) : [] };
+}
+
+/** fact_move; a v4 pack has no `after` column: it reads `MOVE_AFTER_NONE`. */
+function unpackMoves(p: PackedWarehouse): number[][] {
+  const cols = p.v >= 5 ? MOVE_COLUMNS : MOVE_COLUMNS.slice(0, MCOL.after);
+  const rows = unpackTable(p.moves!, p.rows.moves ?? 0, cols);
+  return p.v >= 5 ? rows : rows.map((r) => [...r, MOVE_AFTER_NONE]);
 }
 
 /** A pack's size as stored (JSON text), in characters. */
