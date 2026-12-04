@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
+  canMove,
   applyHumanInputs,
   applyPresnapInputs,
   canRun,
@@ -104,9 +105,19 @@ import {
   type ScreenConfig,
   type SoundConfig,
   type Stage,
-  lessonPassed,
+  lessonBase,
   lessonPlay,
+  lessonVerdict,
   nextLesson,
+  coachFacts,
+  coachNote,
+  DEFAULT_COACH,
+  powerMove,
+  trackOpen,
+  withTestSetup,
+  type CoachConfig,
+  type CoachInput,
+  type OpenTrack,
   type TutorialConfig,
 } from '../../game';
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
@@ -114,6 +125,7 @@ import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/dif
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
+import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, nextCameraMode, saveCameraMode } from '../camera_mode';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -157,6 +169,8 @@ export interface GameScreenConfig {
   defenseControls: DefenseControlsConfig;
   /** Swap in 3d_engine's real players (skinned bodies, uniforms, motion clips) once they load; off = the stand-ins. */
   realPlayers: boolean;
+  /** The coaching note after your snaps (src/game/coach.ts): always in the tutorial, in games when `inGames`. */
+  coach: CoachConfig;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -174,6 +188,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   defense: DEFAULT_DEFENSE_CALLS,
   defenseControls: DEFAULT_DEFENSE_CONTROLS,
   realPlayers: true,
+  coach: DEFAULT_COACH,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -183,6 +198,8 @@ export interface TutorialRun {
   onDone: (then: 'play' | 'menu') => void;
   /** The last lesson passed (the end card is up): mark it done even if they leave another way. */
   onFinish: () => void;
+  /** Players the Test setup can pick from (league teams, your franchise); loaded on first need. */
+  players?: () => Promise<PlayerSource[]>;
 }
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -248,6 +265,7 @@ export function runGame(
   }
   function openHelp(): void {
     if (helpAt !== null) return;
+    hud.clearHelpHighlight();
     blur();
     helpAt = hold();
     hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp);
@@ -266,6 +284,17 @@ export function runGame(
     resumeTimers();
     hud.hideSheet();
   }
+  /** The tutorial's Test setup (src/client/test_setup.ts), in the same sheet: who plays each spot, from the next snap. */
+  function openTestSetup(): void {
+    const t = opts.tutorial;
+    if (!t) return;
+    hud.showSheet(TEST_SETUP_COPY.title, [
+      testSetupPanel(testSetup, (s) => {
+        testSetup = s;
+        saveTestSetup(diffStore, s);
+      }, t.players ?? (() => Promise.resolve([]))),
+    ], closeSheet);
+  }
   hud.onSettingsPress(() => {
     if (sheetAt !== null) return closeSheet();
     blur();
@@ -283,6 +312,8 @@ export function runGame(
       }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
+      // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
+      ...(opts.tutorial ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
   });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
@@ -315,6 +346,8 @@ export function runGame(
   let difficulty = loadDifficulty(diffStore);
   // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
   let gameSpeed = loadSpeed(diffStore);
+  // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
+  let testSetup = loadTestSetup(diffStore);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
@@ -397,16 +430,25 @@ export function runGame(
   // A phone or tablet: touch words only, never keys (a key pressed there doesn't switch the hints to keys).
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   let touchFirst = coarse;
-  // The tutorial: which lesson, whether the last try missed, and whether this carry has juked.
+  // The tutorial: which lesson, whether the last try missed (and how), and whether this carry has juked.
   const tut = opts.tutorial ?? null;
   let lessonIx = 0;
   let missed = false;
+  let ranIt = false;
   let juked = false;
+  // The ghost finger shows on a ghost lesson until your first attempt at the throw.
+  let attempted = false;
+  // The coaching note: this snap's facts (src/game/coach.ts) and how open each receiver has been.
+  const COACH = C.coach;
+  let coachIn: CoachInput[] = [];
+  let openTrack: OpenTrack = {};
   const lesson = () => (tut ? lessonPlay(tut.config, lessonIx).lesson : null);
   const say = (h: { touch: string; keys: string }) => (touchFirst ? h.touch : h.keys);
   if (tut) {
     hud.root.classList.add('tutorial');
     hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => endTutorial('menu') }));
+    // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
+    hud.highlightHelp(tut.config.helpCallout);
   }
 
   const cfg = () => np.config;
@@ -531,13 +573,20 @@ export function runGame(
   /** Set up the next snap. `extra`: its difficulty layer, once the offense's play is known (none in the tutorial). */
   function newSnap(yourCall: DefenseCall | null = null, extra: DeepPartial<LayeredConfig>[] = []): void {
     if (tut) {
-      const lp = lessonPlay(tut.config, lessonIx);
-      np = { offense: 0, setup: lp.setup, config: lp.config, onField: {} };
+      // The lesson, with your difficulty (the same layer as in a game, on the lesson's own settings) and the test setup's players.
+      const l = tut.config.lessons[lessonIx];
+      const lb = lessonBase(tut.config, lessonIx);
+      const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
+      const lp = lessonPlay(tut.config, lessonIx, type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []);
+      const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
+      np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
     } else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
     // A new game (first snap) starts a new log.
     if (!tut && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
     liveLog?.begin();
+    coachIn = [];
+    openTrack = {};
     coverage = [];
     humanId = null;
     actionBtn = null;
@@ -746,7 +795,7 @@ export function runGame(
     stage = advance(stage, { type: 'snapped' });
     if (tut) {
       const l = lesson();
-      if (l) hint(missed ? l.retry : say(l.hint));
+      if (l) hint(ranIt ? tut.config.words.qbRun : missed ? l.retry : say(l.hint));
     } else if (watching) {
       watchControls();
     } else if (yours()) {
@@ -764,11 +813,19 @@ export function runGame(
     if (!tut || !l) return;
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
-    const passed = lessonPassed(l, curr, juked);
+    // Every event of the play (the tape), so a throwing drill can tell a completed pass from a QB who ran it.
+    const verdict = lessonVerdict(l, curr, tape, juked);
+    const passed = verdict === 'pass';
     missed = !passed;
+    ranIt = verdict === 'qbRun';
+    attempted = true;
     const W = tut.config.words;
-    hud.showBanner(passed ? W.pass : W.miss, passed ? '' : l.retry, passed ? 'good' : 'bad', tut.config.verdictMs);
+    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : W.miss, passed ? '' : ranIt ? W.qbRunDetail : l.retry, passed ? 'good' : 'bad', tut.config.verdictMs);
     if (passed) venue.stadium.cheer(1);
+    if (passed && hud.helpHighlighted) hud.clearHelpHighlight();
+    // The coaching note (a QB run has its own words in the banner).
+    const note = ranIt ? null : coachNote(tape, coachIn, cfg().moves, COACH);
+    hud.note(note?.text ?? '', note?.tone ?? 'plain', tut.config.noteMs);
     hud.setHint('');
   }
 
@@ -788,6 +845,11 @@ export function runGame(
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
     hud.showBanner(`${who}${words.headline}`, words.detail, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
+    if (COACH.inGames && r.offense === 0 && !watching) {
+      const note = coachNote(tape, coachIn, cfg().moves, COACH);
+      if (note) hud.note(note.text, note.tone, COACH.gameMs);
+    }
     actionBtn = null;
     if (r.offense === 1) defPlays++;
     if (r.offense === 0) yourPlays++;
@@ -917,6 +979,9 @@ export function runGame(
     curr = step(curr, pending, cfg());
     pending = [];
     tape.push(...curr.events);
+    // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
+    if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
+    if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
@@ -941,6 +1006,7 @@ export function runGame(
     }
     const only = lesson()?.onlyDot ?? null;
     const all = yours() ? catchDots(curr, cfg(), K.dots) : [];
+    openTrack = trackOpen(openTrack, all, curr.timeMs);
     // A lesson with one target: only his dot shows, lit full (the glowing dot).
     const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
@@ -961,6 +1027,11 @@ export function runGame(
   /** A carrier move picked by gesture or key: queued for the next tick if one can start now. */
   function queueMove(pick: { move: Parameters<typeof moveInput>[2]['move']; dir?: -1 | 1 }): void {
     if (!yours() || pending.some((i) => i.type === 'move')) return;
+    // The press, for the coaching note (a truck asked for after he already had you never reaches the engine).
+    if (curr.yac && curr.phase === 'live') {
+      const move = pick.move === 'power' ? powerMove(curr, cfg(), MV.gestures) : pick.move;
+      coachIn.push({ kind: 'press', move, timeMs: curr.timeMs, ready: canMove(curr, cfg(), move) });
+    }
     const input = moveInput(curr, cfg(), pick, MV.gestures);
     if (input) pending.push(input);
   }
@@ -1060,6 +1131,20 @@ export function runGame(
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
     hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
+    drawGhost(w, h);
+  }
+
+  /** The ghost finger (a ghost lesson, until your first attempt): from your QB toward the glowing dot's receiver. */
+  function drawGhost(w: number, h: number): void {
+    const l = lesson();
+    const target = l?.onlyDot ?? dots.curr[0]?.receiverId ?? null;
+    const qb = qbOf();
+    const on = !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow() && !!target && dots.curr.some((d) => d.receiverId === target);
+    if (!on || !qb || !target) return hud.ghost(null, null, 0);
+    const dot = dots.curr.find((d) => d.receiverId === target);
+    const from = field.screenOf(venue.camera, currV, [qb.id], w, h)[0]?.at ?? null;
+    const to = dot ? field.screenAt(venue.camera, dot.at, w, h) : null;
+    hud.ghost(from, to, tut ? tut.config.ghost.insetPx : 0);
   }
 
   let last = performance.now();
@@ -1214,7 +1299,10 @@ export function runGame(
         return;
       }
     }
-    if (canAim() && sling === null) sling = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }], pull: { x: 0, y: 0 } };
+    if (canAim() && sling === null) {
+      sling = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }], pull: { x: 0, y: 0 } };
+      attempted = true;
+    }
   }
   function move(e: PointerEvent): void {
     const t = touches.get(e.pointerId);

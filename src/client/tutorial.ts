@@ -9,6 +9,34 @@ import { runGame } from './game/screen';
 import { EDITOR } from './teams/editor';
 import { stadiumBackdrop } from './stadium';
 import { el, render } from './ui';
+import { leagueRosters } from './game/pick';
+import type { FranchiseState } from '../franchise';
+import type { PlayerSource } from './test_setup';
+
+/** A franchise's teams and their active players, for the Test setup's picker (the person's own team first). */
+function sourceOf(label: string, f: FranchiseState): PlayerSource {
+  const teams = [...f.league.teams].sort((a, b) => (a.id === f.userTeamId ? -1 : b.id === f.userTeamId ? 1 : 0));
+  return {
+    label,
+    teams: teams.map((t) => ({ id: t.id, abbr: t.abbreviation, name: t.nickname, players: (f.rosters[t.id]?.active ?? []).map((id) => f.players[id]).filter((p) => !!p) })),
+  };
+}
+
+/** Who the Test setup can pick: your newest saved franchise's league (if any), and the quick-play league. */
+async function testPlayers(): Promise<PlayerSource[]> {
+  const out: PlayerSource[] = [];
+  try {
+    const store = await import('./franchise/store');
+    const b = await store.openSaves();
+    const slot = (await store.listSlots(b))[0];
+    const r = slot ? await store.loadFranchise(b, slot.slot) : null;
+    if (r?.ok) out.push(sourceOf(`My franchise (${slot!.meta.name})`, r.state));
+  } catch {
+    // No saves on this device (or storage blocked): the league is still there.
+  }
+  out.push(sourceOf('League', leagueRosters()));
+  return out;
+}
 
 const storage = (): KeyValueStore | null => {
   try {
@@ -27,6 +55,7 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
     seed: config.setup.seed,
     tutorial: {
       config,
+      players: testPlayers,
       onFinish: () => markTutorialDone(storage(), config),
       onDone: (then) => {
         markTutorialDone(storage(), config);

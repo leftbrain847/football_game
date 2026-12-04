@@ -309,6 +309,13 @@ export class FieldPlay {
       });
   }
 
+  /** A field spot (yards, the offense's frame as the view has it) on screen, CSS px (the ghost finger's glowing dot). */
+  screenAt(camera: any, at: Vec, w: number, h: number): Vec {
+    const q = this.w(at, 1);
+    const v = new THREE.Vector3(q.x, q.y, q.z).project(camera);
+    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+  }
+
   private setRoutes(o: Overlay): void {
     const key = o.routes.map((r) => `${r.id}:${r.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')}`).join('|') + `|${o.selectedId}`;
     if (key === this.routeKey) return;

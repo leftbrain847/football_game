@@ -10,9 +10,11 @@ import {
   resolveConfig,
   type DeepPartial,
   type GameConfig,
+  type LayeredConfig,
   type PlaySetup,
   type PlayState,
   type ResolvedConfig,
+  type SimEvent,
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
 
@@ -40,6 +42,16 @@ export interface LessonConfig {
   setup?: Partial<PlaySetup>;
   /** A move that beats the defender on the carry (juke, spin, stiff-arm, …) passes the lesson. */
   jukePasses: boolean;
+  /** A throwing drill: only a completed forward pass passes it (a QB who tucks it and runs gets `words.qbRun`). */
+  throwDrill: boolean;
+  /** Show the ghost finger (the throw gesture, animated) until the first attempt. */
+  ghost: boolean;
+}
+
+/** The ghost finger: the throw gesture played over the field from the QB toward the glowing dot (its motion is game.css's). */
+export interface GhostConfig {
+  /** The aim line stops this short of the dot, px. */
+  insetPx: number;
 }
 
 export interface TutorialConfig {
@@ -51,7 +63,12 @@ export interface TutorialConfig {
   lessons: LessonConfig[];
   /** The verdict stays up this long before the next play, ms. */
   verdictMs: number;
-  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; play: string; again: string; learn: string };
+  ghost: GhostConfig;
+  /** The (?) button pulses with this callout at the start, until it's tapped or the first lesson is passed. */
+  helpCallout: string;
+  /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
+  noteMs: number;
+  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
 }
 
 /** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you. */
@@ -84,6 +101,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       onlyDot: 'o1',
       passYds: null,
       jukePasses: false,
+      throwDrill: true,
+      ghost: true,
     },
     {
       id: 'read',
@@ -96,6 +115,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       onlyDot: null,
       passYds: null,
       jukePasses: false,
+      throwDrill: true,
+      ghost: false,
     },
     {
       id: 'run',
@@ -115,9 +136,14 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       onlyDot: null,
       passYds: 80,
       jukePasses: false,
+      throwDrill: false,
+      ghost: false,
     },
   ],
   verdictMs: 1100,
+  ghost: { insetPx: 18 },
+  helpCallout: 'All controls are here',
+  noteMs: 2600,
   words: {
     heading: 'Your first snap',
     pass: 'Nice!',
@@ -128,22 +154,55 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     play: 'Play',
     again: 'Again',
     learn: 'Learn to play',
+    qbRun: 'That was a run — this drill is a throw',
+    qbRunDetail: 'Pull back and let go on the dot',
   },
 };
 
-/** A lesson's engine config (you throw and you carry) and its setup. */
-export function lessonPlay(t: TutorialConfig, i: number): { config: ResolvedConfig; setup: PlaySetup; lesson: LessonConfig } {
+/** A lesson's engine settings before you take the controls: the base the game screen's difficulty layer scales. */
+export function lessonBase(t: TutorialConfig, i: number): GameConfig {
   const lesson = t.lessons[i];
   if (!lesson) throw new Error(`no lesson ${i}`);
-  return { config: resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer), YOU_PLAY), setup: { ...t.setup, ...lesson.setup }, lesson };
+  return deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer);
 }
 
-/** Did this finished play pass the lesson? A catch passes throw and read; the carry needs a juke or `passYds`. */
-export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result' | 'events'>, juked: boolean): boolean {
+/** A lesson's engine config (you throw and you carry) and its setup. `extra`: layers on top (the game screen's difficulty layer). */
+export function lessonPlay(t: TutorialConfig, i: number, extra: readonly DeepPartial<LayeredConfig>[] = []): { config: ResolvedConfig; setup: PlaySetup; lesson: LessonConfig } {
+  const lesson = t.lessons[i];
+  if (!lesson) throw new Error(`no lesson ${i}`);
+  return { config: resolveConfig(lessonBase(t, i), YOU_PLAY, ...extra), setup: { ...t.setup, ...lesson.setup }, lesson };
+}
+
+/** A completed forward pass, by the engine's events: a throw (no scramble before it), then that receiver's catch. */
+export function completedPass(events: readonly SimEvent[]): boolean {
+  const t = events.findIndex((e) => e.type === 'throw');
+  if (t < 0) return false;
+  const thrown = events[t] as Extract<SimEvent, { type: 'throw' }>;
+  if (events.slice(0, t).some((e) => e.type === 'scramble')) return false;
+  return events.slice(t + 1).some((e) => e.type === 'catch' && e.receiverId === thrown.receiverId);
+}
+
+/** How a lesson's play went: passed, missed, or (a throwing drill) the QB ran it instead of throwing. */
+export type LessonVerdict = 'pass' | 'miss' | 'qbRun';
+
+/**
+ * The verdict on a finished lesson play. `events`: every event of the play (not just the last tick's). A throwing drill
+ * passes only on a completed forward pass; the carry needs a juke or `passYds`.
+ */
+export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'>, events: readonly SimEvent[], juked: boolean): LessonVerdict {
   const r = play.result;
-  if (!r || (r.outcome !== 'catch' && r.outcome !== 'touchdown' && r.outcome !== 'run')) return false;
-  if (lesson.passYds === null && !lesson.jukePasses) return true;
-  return (lesson.jukePasses && juked) || (lesson.passYds !== null && r.yards >= lesson.passYds);
+  if (lesson.throwDrill) {
+    if (completedPass(events)) return 'pass';
+    return events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw') ? 'qbRun' : 'miss';
+  }
+  if (!r || (r.outcome !== 'catch' && r.outcome !== 'touchdown' && r.outcome !== 'run')) return 'miss';
+  if (lesson.passYds === null && !lesson.jukePasses) return 'pass';
+  return (lesson.jukePasses && juked) || (lesson.passYds !== null && r.yards >= lesson.passYds) ? 'pass' : 'miss';
+}
+
+/** Did this finished play pass the lesson? (`lessonVerdict` is 'pass'; `play.events` must hold every event of the play.) */
+export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result' | 'events'>, juked: boolean): boolean {
+  return lessonVerdict(lesson, play, play.events, juked) === 'pass';
 }
 
 /** Where the tutorial goes after a play: the same lesson again, the next, or the end card. */
