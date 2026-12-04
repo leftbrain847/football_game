@@ -22,7 +22,8 @@ const EXPECTED = {
   plays: 'ec75aa2387ab310d2b7bc41ec15196d0',
   inputs: '0231df220edd68a15e103302d6bf0bc4',
   games: '3d5b54deeb19ebaac91bf89b191694ee',
-  long: '96a119220728a65a6369cd357bd017fd',
+  // long: invented plays' routes now held to the field rule (adapt/field.ts), so season 2's books differ; engine untouched.
+  long: 'fbb3a5ad015660d62380af5a2346d734',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

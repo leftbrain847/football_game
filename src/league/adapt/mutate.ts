@@ -1,10 +1,12 @@
 /**
  * New ideas from old ones: recombine two programs or mutate one. Every change is a small, legal edit of a program
  * (a route bent, a route swapped for another from the library, a different drop, a fake added or dropped, a back or
- * tight end swapped in, reads reordered, a run moved to the other side or to another scheme). Seeded.
+ * tight end swapped in, reads reordered, a run moved to the other side or to another scheme). Seeded. Every idea that
+ * comes out (`ideaFrom`) is held to the field rule (field.ts): its routes stay a margin in from the sidelines.
  */
-import { RECEIVER_SLOTS, type ReceiverRole, type ReceiverSlot } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, RECEIVER_SLOTS, type GameConfig, type ReceiverRole, type ReceiverSlot } from '../../../engine/src';
 import type { Rand } from '../../teams';
+import { clampToField } from './field';
 import { ROUTE_LIBRARY, RUN_LIBRARY, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
 
 export interface MutateConfig {
@@ -20,6 +22,13 @@ export interface MutateConfig {
   qbDepths: number[];
   /** Fewest wide receivers a formation keeps (so a pass has someone to throw to). */
   minWr: number;
+  /**
+   * How far in from a sideline an idea's route waypoints must stay (yards), from each receiver's real alignment with
+   * the ball on either hash: a waypoint past it is pulled back (`clampToField`), and an idea that can't be is dropped.
+   * Null: the engine's formation margin (`formation.sidelineMarginYds`, 4: where the widest receiver lines up), the
+   * same room the play designer's `legalityOf` gives an alignment.
+   */
+  sidelineYds: number | null;
 }
 
 export const DEFAULT_MUTATE_CONFIG: MutateConfig = {
@@ -27,6 +36,7 @@ export const DEFAULT_MUTATE_CONFIG: MutateConfig = {
   qbSlides: ['drop', 'bootWeak', 'bootStrong', 'hold', 'slideLeft', 'slideRight'],
   qbDepths: [1, 3, 5, 7],
   minWr: 1,
+  sidelineYds: null,
 };
 
 const pick = <T>(rand: Rand, xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
@@ -115,12 +125,13 @@ export function cross(a: PlayProgram, b: PlayProgram, rand: Rand): PlayProgram {
   return q;
 }
 
-/** An idea from a staff's book: a cross or 1…maxEdits mutations. */
-export function ideaFrom(parents: readonly PlayProgram[], rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG): PlayProgram {
+/** An idea from a staff's book: a cross or 1…maxEdits mutations, held to the field rule under `base` (the league's rules); null if it can't be. */
+export function ideaFrom(parents: readonly PlayProgram[], rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG, base: GameConfig = DEFAULT_GAME_CONFIG): PlayProgram | null {
   const a = pick(rand, parents);
   const mates = parents.filter((p) => p.kind === a.kind && p.id !== a.id);
   let q = mates.length && rand() < cfg.crossChance ? cross(a, pick(rand, mates), rand) : a;
   const edits = 1 + Math.floor(rand() * cfg.maxEdits);
   for (let i = 0; i < edits; i++) q = mutateOnce(q, rand, cfg);
-  return q;
+  // On the field: routes pulled back inside the sideline margin (null: no route can be, so no idea).
+  return clampToField(q, base, cfg.sidelineYds ?? undefined);
 }
