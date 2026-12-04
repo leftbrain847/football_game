@@ -66,6 +66,10 @@ import {
   moveCallout,
   motionOf,
   moveShown,
+  newStick,
+  stickStep,
+  stickTick,
+  type StickMove,
   DEFAULT_CONTROLS,
   DEFAULT_SCREEN,
   dialSteer,
@@ -438,6 +442,15 @@ export function runGame(
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
+  // The steering thumb's gestures: carrier moves from the stick itself (src/game/stick_moves.ts).
+  let stick = newStick();
+  const stickAt = (p: { x: number; y: number }, now: number) => {
+    const c = dialCentre();
+    return { x: (p.x - c.x) / T.dial.radiusPx, y: (p.y - c.y) / T.dial.radiusPx, at: now };
+  };
+  const stickMoves = (moves: StickMove[]) => {
+    if (curr.yac && yours() && !defending()) for (const m of moves) queueMove(m);
+  };
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
   let lateralTaps: { count: number; at: number } | null = null;
@@ -1054,6 +1067,12 @@ export function runGame(
   }
 
   function update(now: number): void {
+    // The stick's moves that come from waiting: the power flick's double window, a slide or burst hold.
+    {
+      const r = stickTick(stick, now, MV.stick);
+      stick = r.state;
+      stickMoves(r.moves);
+    }
     // Press and hold (off the dial) while carrying: burst.
     if (curr.yac && yours())
       for (const [id, t] of touches)
@@ -1329,6 +1348,7 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
         sendSteer();
+        stick = stickStep(stick, stickAt(p, now), now, MV.stick).state;
         return;
       }
     }
@@ -1338,6 +1358,9 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
         sendSteer();
+        const r = stickStep(stick, stickAt(p, now), now, MV.stick);
+        stick = r.state;
+        stickMoves(r.moves);
       } else if (e.pointerType === 'mouse') {
         mouseSteer = fieldAt(p);
       }
@@ -1376,6 +1399,11 @@ export function runGame(
     if (e.pointerId === steerTouch) {
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();
+      if (!defending()) {
+        const r = stickStep(stick, stickAt(p, now), now, MV.stick);
+        stick = r.state;
+        stickMoves(r.moves);
+      }
     } else if (mouseSteer && e.pointerType === 'mouse') mouseSteer = fieldAt(p);
   }
   function up(e: PointerEvent): void {
@@ -1387,6 +1415,11 @@ export function runGame(
       steerTouch = null;
       thumb = null;
       sendSteer();
+      if (!defending()) {
+        const r = stickStep(stick, null, now, MV.stick);
+        stick = r.state;
+        stickMoves(r.moves);
+      }
       return;
     }
     const tap = !!t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx;
@@ -1569,6 +1602,7 @@ export function runGame(
     sling = null;
     steerTouch = null;
     thumb = null;
+    stick = newStick();
     mouseSteer = null;
     touches.clear();
     sendSteer();
@@ -1633,6 +1667,7 @@ export function runGame(
       return curr.tick;
     };
     hooks['send'] = (input: PlayerInput) => pending.push(input);
+    hooks['stick'] = () => ({ stick, pending: pending.slice() });
   }
   (window as unknown as { __game?: unknown }).__game = hooks;
 

@@ -1,8 +1,8 @@
 /**
- * Ball-carrier moves on the game screen (the engine plays them: engine/src/sim/moves.ts). The dial still steers; the
- * moves are gestures anywhere else on the screen, so they never fight it, and keys on a PC.
+ * Ball-carrier moves on the game screen (the engine plays them: engine/src/sim/moves.ts). The dial steers, and the
+ * moves come from the same stick (flicks, a spin, holds: src/game/stick_moves.ts); keys on a PC.
  *
- * - **Phone:** flick left / right = juke; draw a quick circle = spin; flick up = stiff-arm, or truck when the
+ * - **Phone, off the stick (still works):** flick left / right = juke; draw a quick circle = spin; flick up = stiff-arm, or truck when the
  *   tackler is square in front of you; a long swipe up = hurdle; flick down = protect the ball; a long swipe down =
  *   slide (give yourself up); press and hold = burst. A tap still pitches it (RedZone's lateral).
  * - **Keyboard:** Q / E juke left / right, R spin, W stiff-arm, T truck, Space hurdle, Shift burst, Z protect, C slide.
@@ -12,6 +12,7 @@
  */
 import { canMove, carrierOf, headingOf, threatOf, timingShare, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../engine/src';
 import type { Sample } from './controls';
+import { DEFAULT_STICK, type StickConfig } from './stick_moves';
 
 export interface GestureConfig {
   /** A flick moves at least this far… */
@@ -37,6 +38,8 @@ export interface MoveControlsConfig {
   /** `KeyboardEvent.key`, lower-case → the move (and juke side, −1 left / +1 right on screen). */
   keys: Record<string, { move: MoveKind; dir?: -1 | 1 }>;
   gestures: GestureConfig;
+  /** Moves from the steering stick itself (src/game/stick_moves.ts): flicks, a spin of the stick, holds. */
+  stick: StickConfig;
   /** The hint shows for your first this many carries. */
   hintCarries: number;
   hint: { touch: string; keys: string };
@@ -61,8 +64,9 @@ export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
     c: { move: 'slide' },
   },
   gestures: { flickMinPx: 36, flickMaxMs: 320, longFlickPx: 130, sidewaysRatio: 1.2, circleTurnRad: 4.4, circleMinPx: 120, circleMaxMs: 900, holdMs: 320, truckHeadOn: 0.8 },
+  stick: DEFAULT_STICK,
   hintCarries: 2,
-  hint: { touch: 'Flick ◀ ▶ juke · ▲ truck · circle to spin', keys: 'Arrows steer · Q E juke · ? for all controls' },
+  hint: { touch: 'Flick the stick ◀ ▶ juke · ▲ truck · spin it to spin', keys: 'Arrows steer · Q E juke · ? for all controls' },
   cue: { minShare: 0.5, color: '#ffb347', opacity: 0.75 },
   callouts: {
     truck: { beat: 'TRUCK!', held: 'Stuffed' },
