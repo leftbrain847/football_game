@@ -49,6 +49,7 @@ declare module '3d_engine/index.js' {
   export const LOOK: Json;
   export function useKit(kit: Json): void;
   export function buildField(spec: Json, opts?: { device?: Device; renderer?: WebGLRenderer; logo?: HTMLCanvasElement | null; textures?: boolean; seed?: number }): BuiltField;
+  export function planField(spec: Json): FieldPlan;
   export function fieldPoint(plan: FieldPlan, along: number, across?: number): { x: number; y: number; z: number };
   export function buildStadium(spec: Json, opts?: { field?: FieldPlan; device?: Device; renderer?: WebGLRenderer }): BuiltStadium;
   export function drawBoardDefault(canvas: HTMLCanvasElement, text?: string): void;

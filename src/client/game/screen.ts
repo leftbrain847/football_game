@@ -52,6 +52,7 @@ import {
   type CoverageLine,
   type DefenseCallsConfig,
   ballOn,
+  dimsOf,
   blendDots,
   cameraInput,
   withCameraMode,
@@ -237,7 +238,8 @@ export function runGame(
   const hud = new Hud(() => quit());
   const app = document.getElementById('app');
   app?.replaceChildren(hud.root);
-  const venue = new Venue(hud.canvas, home, away, C.stage);
+  // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
+  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field));
   const sound = new Sound(C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
@@ -483,7 +485,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -663,7 +665,7 @@ export function runGame(
       const n = nextPlay(game, base, call);
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
-    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
+    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
     hint('Pick a defense, or sim the drive');
   }
 

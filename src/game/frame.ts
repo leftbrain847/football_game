@@ -46,11 +46,11 @@ export function yawOf(facing: number, offense: Team): number {
   return offense === 0 ? yaw : yaw + Math.PI;
 }
 
-/** "Ball on": yards to the goal as the field reads them, from the offense's side (`OWN 25`, `50`, `OPP 34`). */
-export function ballOn(yardsToGoal: number, own: string, theirs: string): string {
-  const y = Math.round(yardsToGoal);
-  if (y === 50) return '50';
-  return y < 50 ? `${theirs} ${y}` : `${own} ${100 - y}`;
+/** "Ball on": yards to the goal as the field reads them, from the offense's side (`OWN 25`, `50`, `OPP 34`), on a field `lengthYds` long. */
+export function ballOn(yardsToGoal: number, own: string, theirs: string, lengthYds = 100): string {
+  const y = Math.round(yardsToGoal), mid = lengthYds / 2;
+  if (y === mid) return String(mid);
+  return y < mid ? `${theirs} ${y}` : `${own} ${Math.round(lengthYds) - y}`;
 }
 
 /** "1st & 10", "3rd & 2", "2nd & Goal", "4th & inches". */
