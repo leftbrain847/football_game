@@ -46,6 +46,8 @@ export interface LessonConfig {
   throwDrill: boolean;
   /** Show the ghost finger (the throw gesture, animated) until the first attempt. */
   ghost: boolean;
+  /** The camera keeps every player up to this many yards past the line (null: every player on the field). */
+  frameYds: number | null;
 }
 
 /** The ghost finger: the throw gesture played over the field from the QB toward the glowing dot (its motion is game.css's). */
@@ -68,12 +70,13 @@ export interface TutorialConfig {
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
-  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
+  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
 }
 
-/** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you. */
+/** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you, and the receivers split
+ *  closer in (19 yards from the sidelines, not 14) so a portrait phone frames the lesson with the players readable. */
 const SMALL_SIDED: DeepPartial<GameConfig> = {
-  formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, sidelineMarginYds: 14, defenseCountRange: { min: 0, max: 11 } },
+  formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, sidelineMarginYds: 19, defenseCountRange: { min: 0, max: 11 } },
   qbSlides: { defaultSlideId: 'hold' },
   defense: { man: { maxCushionYds: 1.5 }, speedMultiplier: 0.95, coverage: 'man' },
   yac: { maxMs: 700, tackle: { fallForwardYds: 0, marginYds: 0 }, carrier: { speedFactor: 0.95 } },
@@ -103,6 +106,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: true,
       ghost: true,
+      frameYds: null,
     },
     {
       id: 'read',
@@ -117,6 +121,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: true,
       ghost: false,
+      frameYds: null,
     },
     {
       id: 'run',
@@ -138,6 +143,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: false,
       ghost: false,
+      // The four tacklers stand 15 to 75 yards out: the first in frame with you; the rest come into it as you run.
+      frameYds: 20,
     },
   ],
   verdictMs: 1100,
@@ -151,6 +158,10 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     ready: "You're ready",
     readyLine: 'Call the play. Read the field. Make the throw.',
     skip: 'Skip',
+    skipTitle: 'Skip',
+    skipDrill: 'Skip this drill',
+    skipAll: 'Skip the tutorial',
+    skipStay: 'Keep going',
     play: 'Play',
     again: 'Again',
     learn: 'Learn to play',
@@ -205,7 +216,20 @@ export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result
   return lessonVerdict(lesson, play, play.events, juked) === 'pass';
 }
 
+/** The players a lesson's camera keeps (the offense's frame, yards): everyone within its `frameYds` past the line. */
+export function lessonKeep(lesson: Pick<LessonConfig, 'frameYds'>, view: { losY: number; players: readonly { pos: { x: number; y: number } }[] }): { x: number; y: number }[] {
+  return view.players.filter((p) => lesson.frameYds === null || p.pos.y <= view.losY + lesson.frameYds).map((p) => p.pos);
+}
+
 /** Where the tutorial goes after a play: the same lesson again, the next, or the end card. */
+/** Skip (J: "Skip drill / Skip all"): the next lesson (or the end card after the last), or out of the tutorial. */
+export type SkipChoice = 'drill' | 'all';
+export function afterSkip(t: TutorialConfig, i: number, choice: SkipChoice): { go: 'lesson'; i: number } | { go: 'ready' } | { go: 'menu' } {
+  if (choice === 'all') return { go: 'menu' };
+  const nx = nextLesson(t, i, true);
+  return nx === 'done' ? { go: 'ready' } : { go: 'lesson', i: nx };
+}
+
 export function nextLesson(t: TutorialConfig, i: number, passed: boolean): number | 'done' {
   if (!passed) return i;
   return i + 1 >= t.lessons.length ? 'done' : i + 1;

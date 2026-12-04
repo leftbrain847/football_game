@@ -286,7 +286,13 @@ export class Hud {
     this.ghostEl.dot.setAttribute('cy', (-(dist + insetPx)).toFixed(1));
   }
 
-  /** `lesson`: the tutorial's larger, boxed instruction style. */
+  /** The lowest edge (page px) of what covers the top of the field: the top row of buttons and, while it shows, the hint. */
+  coveredTop(): number {
+    const top = this.pad.firstElementChild?.getBoundingClientRect().bottom ?? 0;
+    return this.hint.classList.contains('show') ? Math.max(top, this.hint.getBoundingClientRect().bottom) : top;
+  }
+
+  /** `lesson`: the tutorial's boxed instruction style. */
   setHint(text: string, lesson = false): void {
     this.hint.textContent = text;
     this.hint.className = text ? `hud-hint show${lesson ? ' lesson' : ''}` : 'hud-hint';
