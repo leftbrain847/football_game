@@ -43,7 +43,7 @@ button.ds-card.link:active { transform: scale(0.985); }
 @media (min-width: 720px) { .ds-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* ---------- Stat tiles ---------- */
-.ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr)); gap: var(--sp-2); }
+.ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
 @media (min-width: 720px) { .ds-stats { gap: var(--sp-3); } }
 .ds-card.ds-stat { gap: var(--sp-1); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 .ds-stat-label { font-size: var(--fs-2xs); font-weight: var(--fw-semi); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
