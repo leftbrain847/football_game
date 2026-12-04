@@ -71,6 +71,14 @@ export interface PlayerSeasonRow {
   receiving_tds?: number;
   fantasy_points?: number;
   fantasy_points_ppr?: number;
+  def_tackles?: number;
+  def_sacks?: number;
+  def_interceptions?: number;
+  broken_tackles?: number;
+  fg_made?: number;
+  fg_att?: number;
+  /** His age that season. */
+  age?: number;
   /** Body, where known (lb, in). */
   weight?: number;
   height?: number;

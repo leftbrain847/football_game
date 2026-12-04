@@ -448,6 +448,8 @@ export interface RulePage {
   rows: { id: string; label: string; before: number | null; after: number | null; unit: 'share' | 'epa' | 'points' | 'lb' | 'yards' }[];
   /** Families whose share moved most across the change. */
   movers: { key: string; label: string; before: number; after: number }[];
+  /** Defensive calls whose share moved most across it (how the defenses answered). */
+  callMovers: { key: string; label: string; before: number; after: number }[];
 }
 
 /** Before and after a rule change: `ruleWindow` seasons each side (the change season counts as after). */
@@ -457,14 +459,17 @@ export function rulePage(rollups: readonly SeasonRollup[], lines: readonly Seaso
   const rs = sorted(rollups), hist = new Map(lines.map((h) => [h.season, h]));
   const b = rs.filter((r) => r.season < season && r.season >= season - cfg.ruleWindow), a = rs.filter((r) => r.season >= season && r.season < season + cfg.ruleWindow);
   const avg = (sub: SeasonRollup[], f: (r: SeasonRollup) => number | null | undefined): number | null => { const v = sub.map(f).filter((x): x is number => typeof x === 'number'); return v.length ? r3(mean(v)!) : null; };
-  const pool = (sub: SeasonRollup[]): Map<string, number> => {
+  const pool = (sub: SeasonRollup[], cube: 'family' | 'call'): Map<string, number> => {
     const m = new Map<string, number>(), n = sub.reduce((x, r) => x + r.total[0], 0);
-    for (const r of sub) for (const [k, l] of Object.entries(r.cubes.family)) m.set(k, (m.get(k) ?? 0) + l[0] / (n || 1));
+    for (const r of sub) for (const [k, l] of Object.entries(r.cubes[cube])) m.set(k, (m.get(k) ?? 0) + l[0] / (n || 1));
     return m;
   };
-  const pb = pool(b), pa = pool(a), keys = [...new Set([...pb.keys(), ...pa.keys()])];
-  const movers = keys.map((k) => ({ key: k, label: vocab.family(k), before: r3(pb.get(k) ?? 0), after: r3(pa.get(k) ?? 0) }))
-    .sort((x, y) => Math.abs(y.after - y.before) - Math.abs(x.after - x.before) || (x.key < y.key ? -1 : 1)).slice(0, 6);
+  const moved = (cube: 'family' | 'call', words: (k: string) => string): RulePage['movers'] => {
+    const pb = pool(b, cube), pa = pool(a, cube), keys = [...new Set([...pb.keys(), ...pa.keys()])];
+    return keys.map((k) => ({ key: k, label: words(k), before: r3(pb.get(k) ?? 0), after: r3(pa.get(k) ?? 0) }))
+      .sort((x, y) => Math.abs(y.after - y.before) - Math.abs(x.after - x.before) || (x.key < y.key ? -1 : 1)).slice(0, 6);
+  };
+  const movers = moved('family', vocab.family), callMovers = moved('call', vocab.call);
   return {
     change,
     before: { from: b[0]?.season ?? season, to: b[b.length - 1]?.season ?? season - 1 }, after: { from: a[0]?.season ?? season, to: a[a.length - 1]?.season ?? season },
@@ -476,6 +481,7 @@ export function rulePage(rollups: readonly SeasonRollup[], lines: readonly Seaso
       { id: 'carrier', label: 'Ball carrier (median)', before: avg(b, (r) => medianCarrierLb(r)), after: avg(a, (r) => medianCarrierLb(r)), unit: 'lb' },
     ],
     movers,
+    callMovers,
   };
 }
 

@@ -2,20 +2,23 @@
  * Dev-only page (never built into the app): the insight section over a fixture league (`npm run sims:build` then
  * `node dist/sims/insight.js --seasons N --out <dir>`), served by `vite` at /football-game/dev/insight.html. The
  * fixture is read from ./insight-fixture.json beside this page (a Playwright script routes it there). `?at=` opens a
- * page: `explore`, `trends`, `season:2040`, `family:<key>`, `rule:2051`, `team:<id>`.
+ * page: `explore`, `trends`, `season:2040`, `family:<key>`, `rule:2051`, `team:<id>`, `people[:season[:group]]`, `player:<id>`, `play:<id>`.
  */
 import { unpackWarehouse, type AlmanacSource, type LeagueWorld, type PackedWarehouse } from '../src/league';
-import { memorySource, partsSource } from '../src/league/insight';
+import { memorySource, partsSource, type PlayerSeasonRow } from '../src/league/insight';
 import { mountAt, type Route } from '../src/client/insight';
 
 async function main(): Promise<void> {
   const root = document.getElementById('app')!;
   const t0 = performance.now();
-  const fx = (await (await fetch('./insight-fixture.json')).json()) as { world: LeagueWorld; logs: PackedWarehouse[] };
+  const fx = (await (await fetch('./insight-fixture.json')).json()) as { world: LeagueWorld; logs: PackedWarehouse[]; lines?: PlayerSeasonRow[][] };
   const t1 = performance.now();
   const w = fx.world;
   const almanac: AlmanacSource = { franchise: w.franchise, history: w.history, hall: w.hall, adapt: w.adapt };
-  const base = memorySource({ almanac, logs: fx.logs.map(unpackWarehouse), label: 'Fixture league' });
+  const logs = fx.logs.map(unpackWarehouse);
+  // Player rows per season (fixtures made since player lines were kept), regular season only, as the store gives them.
+  const lines = new Map((fx.lines ?? []).filter((rows) => rows.length).map((rows) => [rows[0]!.season, rows.filter((r) => (r as { season_type?: string }).season_type !== 'POST')]));
+  const base = memorySource({ almanac, logs, label: 'Fixture league', ...(fx.lines ? { playerSeasons: async (s: number) => lines.get(s) ?? null } : {}) });
   // ?repeat=N: the fixture's seasons N times end to end (a long league for first-paint timing; rollups only).
   const repeat = Number(new URLSearchParams(location.search).get('repeat') ?? 1);
   const n = base.seasons().length;
@@ -30,6 +33,7 @@ async function main(): Promise<void> {
   const route: Route = k === 'explore' ? { k: 'explore' } : k === 'trends' ? { k: 'trends' } : k === 'season' ? { k: 'season', season: Number(arg) }
     : k === 'family' ? { k: 'family', key: at.slice(7) } : k === 'rule' ? { k: 'rule', season: Number(arg) } : k === 'team' ? { k: 'team', team: arg! }
     : k === 'snap' ? { k: 'snap', season: Number(arg), row: Number(at.split(':')[2] ?? 0) } : k === 'era' ? { k: 'era', cube: 'call', from: Number(arg), to: Number(at.split(':')[2]) } : k === 'decade' ? { k: 'decade', from: Number(arg) }
+    : k === 'people' ? { k: 'people', ...(arg ? { season: Number(arg) } : {}), ...(at.split(':')[2] ? { group: at.split(':')[2] } : {}) } : k === 'player' ? { k: 'player', id: at.slice(7) } : k === 'play' ? { k: 'play', id: at.slice(5) }
     : k === 'call' ? { k: 'call', key: at.slice(5) } : k === 'compare' ? { k: 'compare', a: [source.seasons()[0]!, source.seasons()[9]!], b: [source.seasons().at(-10)!, source.seasons().at(-1)!] } : { k: 'story' };
   mountAt(root, { source, onBack: () => history.back(), backLabel: 'League' }, route);
   const t3 = performance.now();

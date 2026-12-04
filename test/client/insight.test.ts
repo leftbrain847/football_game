@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { emptyDictionary, idOf, query, rollupOf, queryRollups, type Fact } from '../../src/league/warehouse';
 import { factTarget, factWords, ruleChanges, ruleChangeWords, ruleEdits, simVocabulary } from '../../src/league/insight';
 import { withRules } from '../../src/league/rulebook';
-import { fit, eraRibbon } from '../../src/client/viz/charts';
+import { fit, fitWhole, shortForms, eraRibbon, barList } from '../../src/client/viz/charts';
+import { handleScan, newScanState } from '../../src/client/insight/scan_handler';
 import { queryOf, type ExploreState } from '../../src/client/insight/explore';
 import { bodyStream } from '../../src/client/insight/trends';
 import { delta, valueWords } from '../../src/client/insight/words';
@@ -54,6 +55,38 @@ describe('insight words', () => {
     const walk = (n: { tag: string; children?: unknown[]; text?: string }): void => { if (n.tag === 'text' && n.text) texts.push(n.text); for (const k of n.children ?? []) if (k && typeof k === 'object') walk(k as never); };
     walk(c.node as never);
     expect(texts.every((t) => t.length * 6.9 <= 360)).toBe(true);
+    // Ribbon labels are whole words, never cut: a shorter form or none (the legend carries it).
+    expect(texts.some((t) => t.includes('…'))).toBe(false);
+  });
+
+  it('labels shorten to whole forms, never mid-word', () => {
+    expect(shortForms('Cover 3, 2 blitzing (Nickel)')).toEqual(['Cover 3, 2 blitzing (Nickel)', 'Cover 3, 2 blitzing', 'Cover 3 +2']);
+    expect(shortForms('Slant · medium · quick')).toEqual(['Slant · medium · quick', 'Slant']);
+    expect(fitWhole('Quarters poach (Nickel)', 110, 6.9)).toBe('Quarters poach');
+    expect(fitWhole('Quarters poach (Nickel)', 40, 6.9)).toBe('');
+    // Bars: labels that don't fit beside their bars go on their own line above them, whole.
+    const items = [{ key: 'a', label: 'Cover 3, 2 blitzing (Nickel)', value: 0.1 }, { key: 'b', label: 'Man', value: -0.1 }];
+    const texts = (w: number): string[] => { const out: string[] = []; const walk = (n: { tag: string; children?: unknown[]; text?: string; attrs?: Record<string, unknown> }): void => { if (n.tag === 'text' && n.text && String(n.attrs?.['class']).includes('label')) out.push(n.text); for (const k of n.children ?? []) if (k && typeof k === 'object') walk(k as never); }; walk(barList(items, w, { fmt: String, label: 'x', signed: true }).node as never); return out; };
+    expect(texts(340)).toEqual(['Cover 3, 2 blitzing (Nickel)', 'Man']);
+    expect(barList(items, 340, { fmt: String, label: 'x' }).h).toBeGreaterThan(barList(items, 900, { fmt: String, label: 'x' }).h);
+  });
+});
+
+describe('the Explore scan worker', () => {
+  it('keeps indexes per source and answers as the page would', async () => {
+    const w = newWorld(smallFranchise(31), { adaptive: true }), s = newSeason(w.franchise, SMALL), g = nextWeekGames(s)[0]!;
+    const log = playGame(w.franchise, g.home, g.away, gameSeed(w.franchise, s.year, g.id), { config: SMALL.game, staffs: staffsOf(coachingOf(w), g.home, g.away, s.tape), ep: coachingOf(w)!.ep, log: { season: s.year, week: 0 } }).log!;
+    const season = s;
+    const dict = emptyDictionary();
+    const { buildSeasonIndex } = await import('../../src/league/warehouse');
+    const idx = buildSeasonIndex(log, dict, { season: season.year });
+    const st = newScanState();
+    expect(handleScan(st, { type: 'put', source: 's', index: idx })).toBeNull();
+    const q = { groupBy: ['down' as const], measures: ['snaps' as const, 'epaPerPlay' as const] };
+    const r = handleScan(st, { type: 'ask', id: 7, source: 's', seasons: [season.year], q });
+    expect(r).toMatchObject({ type: 'answer', id: 7, seasons: 1 });
+    expect(r && r.type === 'answer' ? r.result : null).toEqual(query([idx], q));
+    expect(handleScan(st, { type: 'ask', id: 8, source: 'other', seasons: [season.year], q })).toMatchObject({ type: 'answer', seasons: 0 });
   });
 });
 

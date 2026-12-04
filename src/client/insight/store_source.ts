@@ -8,6 +8,8 @@ import { unpackWarehouse, type AlmanacSource, type PackedWarehouse, type Warehou
 import { partsSource, simVocabulary, seasonLinesOf, type InsightSource } from '../../league/insight';
 import { buildSeasonIndex, emptyDictionary, idOf, rollupOf, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
 import type { PlaysStore } from '../plays/store';
+import { storeParts } from '../plays/source';
+import { lineageOf } from '../../league/store/chunks';
 
 export const STORE_SOURCE = {
   /** Seasons of full rows held in memory at once (films). */
@@ -67,5 +69,20 @@ export async function storeSource(store: PlaysStore, world: string, almanac: Alm
   return partsSource({
     id: world, label: o.label ?? 'Your league', vocabulary: simVocabulary(almanac), rollups, dictionary: dict,
     seasonLines: seasonLinesOf(almanac?.history ?? []), index: indexOf, rows: rowsOf, almanac,
+  });
+}
+
+/**
+ * The league a franchise has open, as an insight source: the plays store's digest (rollups, indexes, player lines and
+ * rows, read along the file's lineage, src/client/plays/source.ts) when the sim stored one; else, for seasons stored
+ * before digests, `storeSource` over their rows.
+ */
+export async function leagueSource(store: PlaysStore, f: { seed: number; extra?: Record<string, unknown> }, almanac: AlmanacSource | null, o: { label?: string } = {}): Promise<InsightSource> {
+  const lineage = lineageOf(f);
+  const parts = await storeParts(store, lineage);
+  if (!parts.rollups.length) return storeSource(store, lineage.world, almanac, o);
+  return partsSource({
+    id: lineage.world, label: o.label ?? 'Your league', vocabulary: simVocabulary(almanac), rollups: parts.rollups, dictionary: parts.dictionary,
+    seasonLines: seasonLinesOf(almanac?.history ?? []), index: parts.index, rows: parts.rows, playerSeasons: parts.playerSeasons, almanac,
   });
 }

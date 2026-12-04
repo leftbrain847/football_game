@@ -19,7 +19,7 @@ import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
-import { mountLeague, storeSource } from '../insight';
+import { leagueSource, mountLeague } from '../insight';
 import type { InsightSource } from '../../league/insight';
 import { canWake, holdWake, setWakeWanted, wakeWanted, type WakeHold } from '../wake_lock';
 import './league.css';
@@ -207,10 +207,16 @@ export function openLeague(o: LeagueScreenOptions): void {
   function storyTab(src: AlmanacSource): HTMLElement {
     const host = el('div', { className: 'lg-insight' }, [el('p', { className: 'ui-note', text: 'Reading the league…' })]);
     const s = o.state(), world = worldKey(s), key = `${world}/${src.history.length}`;
-    if (insight?.key !== key) insight = { key, src: playsStore().then((store) => storeSource(store, world, src, { label: s.league.name })) };
+    if (insight?.key !== key) insight = { key, src: playsStore().then((store) => leagueSource(store, s, src, { label: s.league.name })) };
     void insight.src.then((source) => {
       if (!source.seasons().length) { host.replaceChildren(empty('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here, and the story builds from them.')); return; }
-      mountLeague(host, { source });
+      mountLeague(host, {
+        source,
+        // Faces from the portrait service (players still in the league and hall of famers; others have none).
+        face: (id, size) => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
+        // A player still in the league: his franchise page, coming back to the League section.
+        openPlayer: (id) => (o.state().players[id] ? () => o.openPlayer(id, () => { tab = 'story'; home(); }) : null),
+      });
     }, (e: unknown) => host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))));
     return host;
   }

@@ -18,7 +18,10 @@ export type Route =
   | { k: 'season'; season: number }
   | { k: 'family'; key: string }
   | { k: 'call'; key: string }
-  | { k: 'team'; team: string }
+  | { k: 'team'; team: string; season?: number }
+  | { k: 'people'; season?: number; group?: string }
+  | { k: 'player'; id: string }
+  | { k: 'play'; id: string }
   | { k: 'rule'; season: number }
   | { k: 'snap'; season: number; row: number }
   | { k: 'compare'; a: [number, number]; b: [number, number] };
@@ -31,6 +34,10 @@ export interface InsightCtx {
   /** Leave the section (the hub, the old League tabs). Absent: no way out shown. */
   onBack?: () => void;
   backLabel?: string;
+  /** A player's face (the host's portrait service), or null when it has none for him. Absent: no faces. */
+  face?: (playerId: string, size: 'row' | 'thumb' | 'card') => HTMLElement | null;
+  /** A player's page in the host (the franchise's player card) when he's still there: what opens it, or null. */
+  openPlayer?: (playerId: string) => (() => void) | null;
 }
 
 /** The section's state while it's on screen. */
@@ -83,6 +90,9 @@ export function routeName(r: Route, src: InsightSource): string {
     case 'family': return src.vocabulary.family(r.key);
     case 'call': return src.vocabulary.call(r.key);
     case 'team': return src.vocabulary.team(r.team).abbr;
+    case 'people': return 'People';
+    case 'player': return 'Player';
+    case 'play': return 'Play';
     case 'rule': return `Rules ${r.season}`;
     case 'snap': return 'Snap';
     case 'compare': return 'Compare';

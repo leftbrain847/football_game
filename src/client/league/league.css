@@ -20,7 +20,9 @@ button.lg-more { width: 100%; margin-top: var(--sp-3); }
 .lg-sim { position: relative; display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-lg); background: var(--c-surface-1); border: 1px solid var(--c-line); box-shadow: var(--e-1); overflow: hidden; }
 .lg-sim p { margin: 0; }
 .lg-sim-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 20px; }
-.lg-sim-btns { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--sp-2); }
+.lg-sim-btns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); }
+/* A phone: Sim a season across the top, the longer runs side by side under it (no button runs off the card). */
+@media (max-width: 480px) { .lg-sim-btns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lg-sim-btns button:first-child { grid-column: 1 / -1; } }
 .lg-sim-btns button { min-width: 0; padding: 0 var(--sp-2); white-space: nowrap; }
 .lg-sim-said { color: var(--c-ink); font-weight: var(--fw-medium); }
 .lg-sim.live { background: linear-gradient(135deg, rgba(255, 210, 31, 0.12), rgba(255, 210, 31, 0) 55%), var(--c-surface-1); border-color: rgba(255, 210, 31, 0.3); box-shadow: var(--e-2); }
