@@ -26,8 +26,8 @@ const EXPECTED = {
   plays: 'db0a9368e5aad5038408c9aa2aa11412',
   inputs: 'd7e576b1c8f453a38a864de4c00529bc',
   games: '6a431bc9741b7c7a6f1a51f5a1d3516f',
-  // long: engine-run carriers' moves (above). Before: invented plays' routes held to the field rule and the practice cap.
-  long: 'a83edf45dc5daa38d09aa539f6f52da8',
+  // long: the shove at the hit and stiff-armed and spun men out 1.1 s (above). Before: engine-run carriers' moves.
+  long: '0a313a91167239b5f32723328738d3b2',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

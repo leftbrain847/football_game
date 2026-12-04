@@ -15,6 +15,14 @@ export interface MotionPickConfig {
   moveMs: Partial<Record<MoveKind, number>>;
   /** A retimed move plays between these rates (too fast reads as a glitch, too slow as a float). */
   rate: [number, number];
+  /**
+   * Moves whose clip plays at its own pace instead of being squeezed into the sim's move: the truck's shoulder lands at
+   * the hit (about 0.3 s after the flick) and he drives through; the stiff-arm's arm locks out as the man arrives; the
+   * slide sits down feet first, unhurried (the whistle doesn't stop it). Rate 1 = the clip as captured.
+   */
+  moveRate: Partial<Record<MoveKind, number>>;
+  /** Where each move's clip starts (s in): the juke from its plant, so the cut lands as the sim steps across. */
+  moveFrom: Partial<Record<string, number>>;
   /** A catch made at more than this ground speed is caught over the shoulder, on the run (m/s). */
   catchOnRunMps: number;
   /** Moving backward (velocity against facing) faster than this is a backpedal (m/s). */
@@ -27,6 +35,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   clipSec: {},
   moveMs: {},
   rate: [0.8, 2.6],
+  moveRate: { truck: 1.25, stiffArm: 1, slide: 1.3, juke: 1.3 },
+  moveFrom: { juke: 0.2, juke_r: 0.2 },
   catchOnRunMps: 4,
   backpedalMps: 1.2,
   standMps: 0.6,
@@ -36,6 +46,12 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
 export const MOVE_ACTION: Partial<Record<MoveKind, string>> = {
   juke: 'juke', spin: 'spin', truck: 'truck', hurdle: 'hurdle', stiffArm: 'stiff_arm', protect: 'protect', slide: 'slide',
 };
+
+/**
+ * A move's action, by the way it goes: the captured juke plants the right foot and breaks to his left; a juke to his
+ * right (the engine's `dir` +1) plays it mirrored (`juke_r`).
+ */
+export const moveAction = (move: MoveKind, dir: -1 | 0 | 1): string | undefined => (move === 'juke' && dir > 0 ? 'juke_r' : MOVE_ACTION[move]);
 
 /** The one-shot clip each cue action plays (for its length); actions not here hold for `fallbackSec`. */
 const CLIP_OF: Record<string, string> = {
@@ -68,12 +84,17 @@ export interface MotionPick {
   action: string;
   speed: number;
   rate: number;
+  /** The frame a one-shot starts: play it from the top even if the same action is on (a second juke). */
+  restart?: boolean;
+  /** …starting this far into its clip, s. */
+  from?: number;
 }
 
-/** A player's picker state: the one-shot holding, and the last tick whose events were read. */
+/** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  cue: { action: string; untilMs: number; rate: number } | null;
+  cue: { action: string; untilMs: number; rate: number; from?: number } | null;
   tick: number;
+  slid?: boolean;
 }
 
 export const newPickState = (): PickState => ({ cue: null, tick: -1 });
@@ -81,9 +102,9 @@ export const newPickState = (): PickState => ({ cue: null, tick: -1 });
 const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, x));
 
 /** The one-shot this player's events start, if any (the last that applies wins). */
-export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number } | null {
-  let cue: { action: string; rate: number } | null = null;
-  const set = (action: string, rate = 1) => { cue = { action, rate }; };
+export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number } | null {
+  let cue: { action: string; rate: number; from?: number } | null = null;
+  const set = (action: string, rate = 1, from?: number) => { cue = from ? { action, rate, from } : { action, rate }; };
   for (const e of i.events) {
     switch (e.type) {
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
@@ -100,11 +121,12 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'touchdown': if (e.scorerId === i.id) set('celebrate'); break;
       case 'move': {
         if (e.carrierId !== i.id) break;
-        const a = MOVE_ACTION[e.move];
+        const a = moveAction(e.move, e.dir);
         if (!a) break;
-        const clip = c.clipSec[CLIP_OF[a] ?? a] ?? fallbackSec, ms = c.moveMs[e.move];
-        // Retimed to the sim: the clip lasts as long as the move does.
-        set(a, ms ? clamp(clip / (ms / 1000), c.rate) : 1);
+        const from = c.moveFrom[a] ?? 0;
+        const clip = (c.clipSec[CLIP_OF[a] ?? a] ?? fallbackSec) - from, ms = c.moveMs[e.move], own = c.moveRate[e.move];
+        // Retimed to the sim (the clip lasts as long as the move does), unless the move plays at its own pace.
+        set(a, own ?? (ms ? clamp(clip / (ms / 1000), c.rate) : 1), from);
         break;
       }
       default: break;
@@ -145,15 +167,29 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
 
 /** One frame: read new events (once per tick), keep a holding one-shot, else the loop. */
 export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = DEFAULT_MOTION_PICK): { state: PickState; pick: MotionPick } {
-  let cue = st.cue;
+  let cue = st.cue, fresh = false, slid = st.slid ?? false;
   if (i.tick !== st.tick) {
     const n = cueOf(i, c);
-    if (n) cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) / n.rate) * 1000 };
+    if (n) {
+      const from = n.from ?? 0;
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + (((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate) * 1000, ...(from ? { from } : {}) };
+      fresh = true;
+      slid = n.action === 'slide';
+    }
   }
   // A one-shot holds until its clip is done; a new play (presnap) clears it.
   if (cue && (i.timeMs >= cue.untilMs || i.action === 'stance')) cue = null;
-  const pick = cue ? { action: cue.action, speed: i.speedMps, rate: cue.rate } : loopOf(i, c);
-  return { state: { cue, tick: i.tick }, pick };
+  if (i.action === 'stance') slid = false;
+  let pick: MotionPick;
+  if (cue) {
+    pick = { action: cue.action, speed: i.speedMps, rate: cue.rate };
+    if (fresh) {
+      pick.restart = true;
+      if (cue.from) pick.from = cue.from;
+    }
+  } else if (slid && i.dead) pick = { action: 'down_back', speed: 0, rate: 1 }; // he gave himself up: he stays down
+  else pick = loopOf(i, c);
+  return { state: { cue, tick: i.tick, ...(slid ? { slid } : {}) }, pick };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
