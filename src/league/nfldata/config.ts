@@ -1,5 +1,5 @@
 /**
- * NFL Data in the game: every setting the adapter (adapter.ts) and the fitted models (models.ts) read. The league is
+ * The package's data in the game: every setting the adapter (adapter.ts) and the fitted models (models.ts) read. The league is
  * the game's own (fictional teams, simulated players); nothing here names a real league, team or person.
  */
 import type { Position } from '../../franchise/positions';
@@ -21,6 +21,10 @@ export interface NflDataConfig {
   depthGroups: { offense: string; defense: string };
   /** Who the game's league is to the views (SourceLabels). */
   labels: { league: string; ruleOwner: string };
+  /** The game log: each of the package's GAME_LOG columns (by its title) as the sum of these box score keys. */
+  gameLog: Record<'QB' | 'SKILL' | 'DEF', Record<string, string[]>>;
+  /** When the league drafts, for the package's calendar: month-day (MM-DD) and how many days it runs. */
+  draft: { monthDay: string; days: number };
 }
 
 export const NFL_DATA_CONFIG: NflDataConfig = {
@@ -32,4 +36,21 @@ export const NFL_DATA_CONFIG: NflDataConfig = {
   reserveWeeks: 4,
   depthGroups: { offense: '3WR 1TE', defense: 'Base 4-3 D' },
   labels: { league: 'league', ruleOwner: 'a league' },
+  gameLog: {
+    QB: {
+      'Completions': ['completions'], 'Pass attempts': ['attempts'], 'Passing yards': ['passing_yards'], 'Passing touchdowns': ['passing_tds'],
+      'Interceptions thrown': ['passing_interceptions'], 'Sacks taken': ['sacks_suffered'], 'Carries': ['carries'], 'Rushing yards': ['rushing_yards'],
+      'Rushing touchdowns': ['rushing_tds'], 'Expected points added, passing plus rushing': ['passing_epa', 'rushing_epa'], 'Fantasy points (PPR scoring)': ['fantasy_points_ppr'],
+    },
+    SKILL: {
+      'Carries': ['carries'], 'Rushing yards': ['rushing_yards'], 'Rushing touchdowns': ['rushing_tds'], 'Targets': ['targets'], 'Receptions': ['receptions'],
+      'Receiving yards': ['receiving_yards'], 'Receiving touchdowns': ['receiving_tds'], 'Expected points added, rushing plus receiving': ['rushing_epa', 'receiving_epa'],
+      'Fantasy points (PPR scoring)': ['fantasy_points_ppr'],
+    },
+    DEF: {
+      'Tackles, solo and assisted': ['def_tackles_solo', 'def_tackles_with_assist', 'def_tackle_assists'], 'Tackles for loss': ['def_tackles_for_loss'], 'Sacks': ['def_sacks'],
+      'Quarterback hits': ['def_qb_hits'], 'Interceptions': ['def_interceptions'], 'Passes defended': ['def_pass_defended'], 'Forced fumbles': ['def_fumbles_forced'],
+    },
+  },
+  draft: { monthDay: '04-24', days: 3 },
 };

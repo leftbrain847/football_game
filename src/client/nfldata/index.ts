@@ -70,7 +70,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
     if (!rows) { status('That season’s plays are gone', 'The device’s plays budget made room for newer seasons. Make it again from the League section’s Data tab.'); return; }
     const r = await buildNflData({ franchise: ctx.state(), season, rows }, ctx.noWorker);
     if (gone) return;
-    if (!r.ok) { status('NFL Data could not read this season', r.error); return; }
+    if (!r.ok) { status('The Roster Grader could not read this season', r.error); return; }
     draw(r.out, season);
   };
 
@@ -87,21 +87,21 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
       const store = await (ctx.store ?? playsStore)();
       const seasons = await seasonsWithRows(store, ctx.state());
       if (gone) return;
-      if (!seasons.length) { status('No seasons yet', 'Sim a season in the League section. Every snap it plays fills NFL Data: rankings, value, contracts, moves and the week’s matchups.'); return; }
+      if (!seasons.length) { status('No seasons yet', 'Sim a season in the League section. Every snap it plays fills the Roster Grader: rankings, value, contracts, moves and the week’s matchups.'); return; }
       await show(store, seasons[0]!, seasons);
     } catch (e) {
-      if (!gone) status('NFL Data could not open', (e as Error).message);
+      if (!gone) status('The Roster Grader could not open', (e as Error).message);
     }
   })();
 
   return () => { gone = true; teardown?.(); root.replaceChildren(); };
 }
 
-/** NFL Data as a page under the hub. */
+/** The Roster Grader as a page under the hub. */
 export function openNflData(o: NflDataContext & { backLabel: string; onBack: () => void }): void {
   let stop: (() => void) | null = null;
   const area = el('section', { className: 'nd-area' });
-  render(page(appBar({ kicker: o.state().league.name, title: 'NFL Data', back: { label: o.backLabel, onClick: () => { stop?.(); o.onBack(); } } }), [area], 'nd'));
+  render(page(appBar({ kicker: o.state().league.name, title: 'Roster Grader', back: { label: o.backLabel, onClick: () => { stop?.(); o.onBack(); } } }), [area], 'nd'));
   stop = mountNflDataArea(area, o);
   window.scrollTo(0, 0);
 }

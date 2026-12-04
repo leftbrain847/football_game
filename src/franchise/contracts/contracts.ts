@@ -209,6 +209,8 @@ const scaled = (c: Contract, k: number): Contract => ({ ...c, salaries: c.salari
 export function withContracts(state: FranchiseState, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): FranchiseState {
   const year = state.clock.year, s = fillContracts(state, year, cfg, { midDeal: true }), players = { ...s.players };
   for (const t of Object.keys(s.rosters)) {
+    // Only a team that just got deals is fitted under the cap: deals already signed stand (an old save, a league).
+    if (!teamIds(s, t).some((id) => !state.players[id]?.contract)) continue;
     const over = payroll(s, t, year) - cfg.cap * (1 - cfg.startRoom);
     if (over <= 0) continue;
     const vets = teamIds(s, t).filter((id) => { const p = s.players[id]!; return p.contract && !(p.draft && p.experience < cfg.rookieYears) && capHit(p.contract, year) > minSalary(p, cfg); });

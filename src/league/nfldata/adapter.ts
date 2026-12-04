@@ -17,7 +17,7 @@ import { COL, type Warehouse } from '../playlog';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../config';
 import { exp } from '../../../engine/src/math/det';
 import type { LeagueWorld } from '../world';
-import { config as NFL, type DraftPick, type DraftValueTable, type DepthRow, type DepthSnapshot, type Game, type InjuryRow, type LeagueStructure, type ModelInputs, type NgsPassing, type NgsReceiving, type NgsRushing, type Participation, type PfrDefRow, type PfrPassRow, type PfrRecRow, type PfrRushRow, type PlayEpa, type PlayerGame, type PlayerWeek, type RosterHistory, type RosterPlayer, type SnapRow, type SourceLabels, type TeamGame, type TradeRow, type Contract as NflContract } from '../../../vendor/nfl_data/index.ts';
+import { config as PKG, type DraftPick, type DraftValueTable, type DepthRow, type DepthSnapshot, type Game, type InjuryRow, type LeagueStructure, type ModelInputs, type NgsPassing, type NgsReceiving, type NgsRushing, type Participation, type PfrDefRow, type PfrPassRow, type PfrRecRow, type PfrRushRow, type PlayEpa, type PlayerGame, type PlayerWeek, type RosterHistory, type RosterPlayer, type SnapRow, type SourceLabels, type TeamGame, type TradeRow, type Contract as NflContract } from '../../../vendor/nfl_data/index.ts';
 import { NFL_DATA_CONFIG, type NflDataConfig } from './config';
 import { fitModels, type FittedModels } from './models';
 import { isRegularWeek, simPlays, type SimPlay } from './plays';
@@ -45,7 +45,7 @@ const M = (thousands: number): number => Math.round(thousands) / 1000;
 const nameOf = (p: Player | undefined, id: string): string => (p ? `${p.firstName} ${p.lastName}` : id);
 
 /** The league's structure for the package, by abbreviation. */
-export function leagueOf(state: FranchiseState, playoffSpots: number, payWeeks: number): LeagueStructure {
+export function leagueOf(state: FranchiseState, playoffSpots: number, payWeeks: number, draft: NflDataConfig['draft'] = NFL_DATA_CONFIG.draft): LeagueStructure {
   const abbr = new Map(state.league.teams.map((t) => [t.id, t.abbreviation] as const));
   return {
     conferences: state.league.conferences.map((c) => ({
@@ -53,15 +53,16 @@ export function leagueOf(state: FranchiseState, playoffSpots: number, payWeeks: 
       divisions: c.divisions.map((d) => ({ name: d.name.startsWith(`${c.abbreviation} `) ? d.name : `${c.abbreviation} ${d.name}`, teams: d.teams.map((t) => abbr.get(t) ?? t) })),
     })),
     teams: Object.fromEntries(state.league.teams.map((t) => [t.abbreviation, { name: `${t.city} ${t.nickname}` }])),
-    playoffSpotsPerConference: playoffSpots,
-    calendar: { payWeeks },
+    // A small league can't send more teams than a conference has.
+    playoffSpotsPerConference: Math.max(1, Math.min(playoffSpots, ...state.league.conferences.map((c) => c.divisions.reduce((n, d) => n + d.teams.length, 0)))),
+    calendar: { payWeeks, draft: { firstDay: {}, fallbackMonthDay: draft.monthDay, days: draft.days, picksPerRound: state.league.teams.length } },
   };
 }
 
 /** The game's own draft value: each pick's surplus (% of the cap a season) from its rookie scale against what such a player earns (`DRAFT_VALUE`). */
 export const DRAFT_VALUE = { label: 'League draft value', picks: 256, top: 3.2, decay: 40, floor: 0.15 };
-export function draftValueTable(cfg = DRAFT_VALUE): DraftValueTable {
-  return { label: cfg.label, pctOfCap: Array.from({ length: cfg.picks }, (_, i) => r3(cfg.top * exp(-i / cfg.decay) + cfg.floor)) };
+export function draftValueTable(cfg = DRAFT_VALUE, ccfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): DraftValueTable {
+  return { label: cfg.label, seasons: ccfg.rookieYears, capMillions: ccfg.cap / 1000, pctOfCap: Array.from({ length: cfg.picks }, (_, i) => r3(cfg.top * exp(-i / cfg.decay) + cfg.floor)) };
 }
 
 /** What the views say about where each table came from: the game's league, never a real one. */
@@ -79,6 +80,13 @@ export function simLabels(leagueName: string): SourceLabels {
     injuryFile: 'injury ledger',
     practiceNote: 'The simulation has no practice reports: a player is either out for the week or available.',
     seriesSuccess: 'the play log’s series results',
+    draftValue: 'its surplus on the league’s own draft value table (a pick’s rookie deal against what players taken there go on to earn) × today’s cap × its rookie seasons',
+    personnel: {
+      accuracy: 'Not fitted to this league: the exact numbers from the play log are on this page when the season has them.',
+      method: 'the package’s standard factors (not fitted to this league; the play log has every snap’s exact personnel, shown when the season has it).',
+      link: { label: 'Every snap’s personnel', url: 'the play log, League section' },
+      exactCredit: 'Exact personnel: who was on the field for every snap, from the game’s own play log.',
+    },
     credits: ['Every number here comes from the game’s own simulation: its play log, tracking, rosters, contracts and injuries. The teams, players and league are fictional.'],
   };
 }
@@ -135,7 +143,7 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   const B = (p: string, g: string, t: string, opp: string, wk: number): Record<string, number> => { const k = key(p, g); let x = box.get(k); if (!x) { x = { _t: t, _opp: opp, _g: g, _wk: wk } as never; box.set(k, x!); } return x!; };
   const def = (p: string, g: string, t: string): PfrDefRow & { tds: number } => { const k = key(p, g); let x = pfrDef.get(k); if (!x) { x = { p, g, t, targets: 0, completions: 0, yards: 0, ratingSum: 0, ints: 0, pressures: 0, tackles: 0, missed: 0, tds: 0 }; pfrDef.set(k, x); } return x; };
   // The package's red-zone bands (PlayerGame.rz: [targets, carries] per band, flattened).
-  const bands = NFL.RED_ZONE.zones.map((z) => z.maxYardline);
+  const bands = PKG.RED_ZONE.zones.map((z) => z.maxYardline);
 
   for (const x of plays) {
     const g = gameId.get(x.game)!, off = A(x.off), dfn = A(x.def), wk = x.week;
@@ -241,8 +249,8 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
     if (!p || !kind) continue;
     const v = (n: string): number => b[n] ?? 0;
     b['fantasy_points_ppr'] = v('passing_yards') / 25 + 4 * v('passing_tds') - 2 * v('passing_interceptions') + (v('rushing_yards') + v('receiving_yards')) / 10 + 6 * (v('rushing_tds') + v('receiving_tds')) + v('receptions');
-    const cols = NFL.GAME_LOG.columns[kind];
-    playerWeeks.push({ p: id, name: nameOf(p, id), pos: cfg.depthOf[p.position], kind, t: b._t as unknown as string, opp: b._opp as unknown as string, g: b._g as unknown as string, wk: b._wk, v: cols.map((c) => r3(c.from.reduce((a, s) => a + (b[s] ?? 0), 0))) });
+    const cols = PKG.GAME_LOG.columns[kind];
+    playerWeeks.push({ p: id, name: nameOf(p, id), pos: cfg.depthOf[p.position], kind, t: b._t as unknown as string, opp: b._opp as unknown as string, g: b._g as unknown as string, wk: b._wk, v: cols.map((c) => r3((cfg.gameLog[kind][c.title] ?? []).reduce((a, s) => a + (b[s] ?? 0), 0))) });
   }
 
   // Passer rating allowed per defender: the rating of the throws at him, times their number.
@@ -280,7 +288,7 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   const hist = new Map<string, RosterHistory>();
   const H = (id: string): RosterHistory => { let h = hist.get(id); if (!h) { const p = players[id]; h = { p: id, f: id, n: nameOf(p, id), pos: p ? cfg.depthOf[p.position] : '', h: [] }; hist.set(id, h); } return h; };
   const trades: TradeRow[] = [];
-  const tradeDay = `${season}-${NFL.MOVES.draftDayFallback}`;
+  const tradeDay = `${season}-${cfg.draft.monthDay}`;
   let tradeNo = 0, lastTrade = '';
   for (const t of tx) {
     if (t.kind === 'sign' && t.team) H(t.player).h.push([t.week, A(t.team), 'ACT']);
@@ -343,7 +351,9 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   const inputs: ModelInputs = {
     season,
     league: leagueOf(f, DEFAULT_LEAGUE_SIM_CONFIG.playoffs.perConference, live?.schedule.weeks ?? Math.max(1, lastPlayed)),
-    draftValue: draftValueTable(),
+    draftValue: draftValueTable(DRAFT_VALUE, ccfg),
+    depthGroups: { [cfg.depthGroups.offense]: 'offense', [cfg.depthGroups.defense]: 'defense' },
+    participationCredit: 'Who was on the field for every snap, from the game’s own play log.',
     games,
     teamGames: [...teamGames.values()].map(round),
     playerGames: [...pg.values()].map(round),

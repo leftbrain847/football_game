@@ -73,7 +73,7 @@ describe('old seasons keep a slim film', () => {
     if (r.ok) expect(leagueOf(r.state)!.history).toEqual(l.history);
     // A save without a league migrates untouched.
     const plain = { ...JSON.parse(JSON.stringify(start().franchise)), version: 5, extra: { league: null } };
-    expect(migrateFranchise(plain)).toEqual({ ...plain, version: 6 });
+    expect(migrateFranchise(plain)).toEqual({ ...plain, version: 7, extra: { ...plain.extra, cap: { dead: {} } } });
   });
 
   it('the default keeps three seasons', () => {

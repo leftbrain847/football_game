@@ -1,5 +1,5 @@
-/* NFL Data in the game: the package's views (vendor/nfl_data/styles.css, scoped under .nfl-data) in the game's
-   design tokens. The package reads --nfl-* from any ancestor; the game is dark, so the host forces data-theme='dark'. */
+/* The Roster Grader in the game: the vendored package's views (vendor/nfl_data/styles.css) in the game's design tokens.
+   The package reads its theme tokens from any ancestor; the game is dark, so the host forces data-theme='dark'. */
 .nd-area {
   --nfl-bg: var(--c-bg);
   --nfl-surface: var(--c-surface-1);

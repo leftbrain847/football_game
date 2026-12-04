@@ -40,7 +40,9 @@ describe('shipped text', () => {
     };
     const marks = /\bNFL\b|\bNCAA\b|super ?bowl|pro ?bowl|monday night|red ?zone|colou?r ?rush|retro bowl/i;
     for (const [f, text] of Object.entries(files)) {
-      const code = f.endsWith('.ts') ? text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '') : text;
+      // Code comments aren't shipped text; nor are the vendored data package's theme token names (`--nfl-bg`…, its API).
+      const code = f.endsWith('.ts') ? text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '')
+        : f.endsWith('.css') ? text.replace(/--nfl-[\w-]+/g, '') : text;
       expect(code.match(marks)?.[0], f).toBeUndefined();
     }
   });
