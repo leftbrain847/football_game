@@ -14,9 +14,10 @@ import { isPosition } from './positions';
 import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } from './roster';
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
+import { withContracts } from './contracts/contracts';
 import { DEFAULT_TAPE_SEASONS, trimFilm, type FilmOf } from '../league/film';
 
-export const FRANCHISE_VERSION = 6;
+export const FRANCHISE_VERSION = 7;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -66,6 +67,15 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
     if (!isObj(league) || !Array.isArray(league['history'])) return s;
     const history = trimFilm((league['history'] as unknown[]).filter(isFilm), DEFAULT_TAPE_SEASONS);
     return { ...s, extra: { ...extra, league: { ...league, history } } };
+  },
+  // v7: contracts and the salary cap (src/franchise/contracts): every rostered player without a deal gets one from
+  // his value now (some partway through); the cap book (`extra.cap`) starts empty. A save too broken to price keeps
+  // no contracts (the validator reports what's wrong).
+  (s) => {
+    const extra = isObj(s['extra']) ? s['extra'] : {};
+    const out: Json = { ...s, extra: { ...extra, cap: isObj(extra['cap']) ? extra['cap'] : { dead: {} } } };
+    if (!isObj(s['players']) || !isObj(s['rosters']) || !isObj(s['clock']) || !isObj(s['league'])) return out;
+    try { return withContracts(out as unknown as FranchiseState) as unknown as Json; } catch { return out; }
   },
 ];
 

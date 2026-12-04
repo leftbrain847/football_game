@@ -2,7 +2,7 @@
  * Golden fingerprint: speed work on the engine must not change a single result. Fixed seeded plays through the real
  * paths are hashed tick by tick (every player's position, velocity and facing, the ball, the RNG, the events) and at
  * the end (the whole final state), and full league games are hashed whole (score, box, tape, injuries, snaps). The
- * hashes below were last updated by the poach call and growing schemes (plays, games, long; checked equal with and without the speed work); any change to them means the simulation plays differently.
+ * hashes below were last updated by the poach call and growing schemes (plays, games, long; checked equal with and without the speed work), then the salary cap (long only: contracts, cap-bound free agency, re-signing, cap cuts and the transactions ledger change who is on which roster from the first offseason on; no snap plays differently); any change to them means the simulation plays differently.
  *
  * A change that is meant to change the football (a new rule, a retune) updates the hashes in the same PR, and says
  * so. `PRINT=1` prints the current hashes; `LONG=1` adds a heavier set (more snaps, more games, two seasons of a small adaptive league).
@@ -22,7 +22,7 @@ const EXPECTED = {
   plays: 'ec75aa2387ab310d2b7bc41ec15196d0',
   inputs: '0231df220edd68a15e103302d6bf0bc4',
   games: '3d5b54deeb19ebaac91bf89b191694ee',
-  long: '96a119220728a65a6369cd357bd017fd',
+  long: '1965d5382ab10625936b89a15c6c426f',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

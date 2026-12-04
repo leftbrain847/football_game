@@ -63,7 +63,7 @@ describe('old seasons keep a slim film', () => {
     const f: FranchiseState = franchiseOf(full, null);
     const v5 = JSON.parse(JSON.stringify({ ...f, version: 5 }));
     const m = migrateFranchise(v5) as FranchiseState;
-    expect(m.version).toBe(6);
+    expect(m.version).toBe(7); // the current version: 6 slimmed the film, 7 added contracts
     const l = leagueOf(m)!;
     expect(l.history).toEqual(trimFilm(full.history, DEFAULT_TAPE_SEASONS));
     expect(l.history.map((h) => h.year)).toEqual(full.history.map((h) => h.year));

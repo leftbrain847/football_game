@@ -1,0 +1,137 @@
+/**
+ * The cap in the league's offseason (pure). Every roster move a step makes is read off the rosters before and after it
+ * (`settle`): a player who left a roster for no other is released (what's owed of his guarantee and his unpaid bonus
+ * goes into his old team's dead money and his deal ends), one who moved to another team was traded (his deal goes
+ * with him), one who joined from nowhere was signed or drafted. Each move is a transaction (transactions.ts).
+ *
+ * The steps: expiring deals are re-signed (valued, young enough, and he fits) or he walks (`expireContracts`); the
+ * draft class signs the rookie scale; free agency signs within the cap (offseason.ts); AI trades must leave both
+ * teams under it; a team still over cuts until it isn't (`capCuts`).
+ */
+import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../franchise/config';
+import {
+  DEFAULT_CONTRACT_CONFIG, addDead, apyOf, capBookOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, fillContracts, lastYearOf, marketOf, marketValue,
+  payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig,
+} from '../franchise/contracts';
+import { pinTable } from '../franchise/pins';
+import { ageOf, overall } from '../franchise/player';
+import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
+import type { TradeSides } from '../franchise/trade';
+import type { TxKind, Transaction } from './transactions';
+
+/** What a step is, to name the moves it makes. */
+export type Step = 'draft' | 'freeAgency' | 'trade' | 'cuts' | 'expire' | 'other';
+
+const joined: Record<Step, TxKind> = { draft: 'draft', freeAgency: 'sign', trade: 'trade', cuts: 'sign', expire: 'sign', other: 'sign' };
+const left: Record<Step, TxKind> = { draft: 'release', freeAgency: 'release', trade: 'release', cuts: 'release', expire: 'expire', other: 'release' };
+
+/**
+ * Settle the moves between `before` and `after` in `year`: releases end the deal and charge dead money; trades keep
+ * it; new players get a deal (`fillContracts`). Returns the settled state and its transactions, in a stable order.
+ */
+export function settle(before: FranchiseState, after: FranchiseState, year: number, step: Step, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, week = 0): { state: FranchiseState; moves: Transaction[] } {
+  const was = teamOfAll(before), now = teamOfAll(after);
+  let book = capBookOf(after);
+  const players = { ...after.players }, moves: Transaction[] = [];
+  const ids = [...new Set([...was.keys(), ...now.keys()])].sort();
+  for (const id of ids) {
+    const from = was.get(id) ?? null, to = now.get(id) ?? null;
+    if (from === to) continue;
+    const p = players[id];
+    if (!p) { moves.push({ year, week, kind: 'retire', player: id, team: null, from }); continue; }
+    if (from && to && step === 'trade') { moves.push({ year, week, kind: 'trade', player: id, team: to, from }); continue; }
+    // Leaving a team any other way is a release (a player cut and signed elsewhere in the same step is both):
+    // the dead money comes from the deal he had before the step.
+    if (from) {
+      const had = before.players[id]?.contract ?? null;
+      // An expired deal owes nothing; a live one charges what's left.
+      const live = !!had && lastYearOf(had) >= year, dead = live ? deadIfCut(had, year) : 0;
+      if (live) book = addDead(book, from, year, dead, cfg);
+      moves.push({ year, week, kind: step === 'expire' || !live ? 'expire' : left[step], player: id, team: null, from, ...(dead ? { dead } : {}) });
+      // His old deal ends (a new team's deal, if the step gave him one, stands).
+      if (!to || p.contract === had) players[id] = { ...p, contract: null };
+    }
+    if (to) moves.push({ year, week, kind: joined[step], player: id, team: to, from: null });
+  }
+  let s = withCapBook({ ...after, players }, book);
+  // Only the players who joined a team get a deal here (an expiring one is expireContracts' to settle).
+  s = fillContracts(s, year, cfg, { only: new Set(moves.filter((m) => m.team && m.kind !== 'trade').map((m) => m.player)) });
+  // The deal each signing got (a trade keeps his).
+  for (const m of moves) if (m.team && m.kind !== 'trade') { const c = s.players[m.player]?.contract; if (c) { m.apy = apyOf(c); m.years = contractYears(c); } }
+  return { state: s, moves };
+}
+
+/**
+ * Deals that ended before `year`: each team, best first, keeps the players it values (percentile ≥ `resignPct`, age ≤
+ * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
+ */
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): { state: FranchiseState; moves: Transaction[] } {
+  const market = marketOf(state), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
+  const moves: Transaction[] = [];
+  const s0: FranchiseState = { ...state, players };
+  for (const [t, r] of Object.entries(state.rosters)) {
+    const all = [...r.active, ...r.practice, ...r.reserve];
+    const ending = all.filter((id) => { const c = players[id]!.contract; return !c || lastYearOf(c) < year; });
+    const out = new Set<PlayerId>();
+    // Room from the deals that carry on.
+    let room = cfg.cap * (1 - cfg.resignRoom) - payroll({ ...s0, rosters: { ...state.rosters, [t]: { ...r, active: r.active.filter((id) => !ending.includes(id)), practice: r.practice.filter((id) => !ending.includes(id)), reserve: r.reserve.filter((id) => !ending.includes(id)) } } }, t, year);
+    const practice = new Set(r.practice);
+    const order = [...ending].sort((a, b) => overall(players[b]!) - overall(players[a]!) || (a < b ? -1 : 1));
+    for (const id of order) {
+      const p = players[id]!, pct = percentileOf(market, p);
+      if (!practice.has(id) && pct >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
+        const c = veteranContract(p, year, market, state.seed, cfg);
+        if (capHit(c, year) <= room) {
+          room -= capHit(c, year);
+          players[id] = { ...p, contract: c };
+          moves.push({ year, week: 0, kind: 'resign', player: id, team: t, from: t, apy: apyOf(c), years: contractYears(c) });
+          continue;
+        }
+      }
+      out.add(id);
+    }
+    rosters[t] = { ...r, active: r.active.filter((id) => !out.has(id)), practice: r.practice.filter((id) => !out.has(id)), reserve: r.reserve.filter((id) => !out.has(id)) };
+  }
+  const settled = settle(s0, { ...s0, rosters }, year, 'expire', cfg);
+  return { state: settled.state, moves: [...moves, ...settled.moves] };
+}
+
+/** Would this trade leave both teams within the cap (or no further over than before)? */
+export function tradeFits(state: FranchiseState, sides: TradeSides, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): boolean {
+  const hit = (ids: readonly { kind: string; playerId?: PlayerId }[]): number => ids.reduce((a, x) => a + (x.kind === 'player' && x.playerId ? capHit(state.players[x.playerId]?.contract ?? null, year) : 0), 0);
+  const give = hit(sides.gives), get = hit(sides.gets);
+  const ok = (t: TeamId, inn: number, out: number): boolean => inn <= out || payroll(state, t, year) + inn - out <= cfg.cap;
+  return ok(sides.teamId, get, give) && ok(sides.otherTeamId, give, get);
+}
+
+/**
+ * A team over the cap releases players until it isn't: never a pinned player or one its position can't spare
+ * (roster minimums), backups before starters, the most room saved first. Returns the state with them off the
+ * rosters (settle the move to charge dead money).
+ */
+export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG): FranchiseState {
+  const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
+  let s = state;
+  for (const t of Object.keys(state.rosters).sort()) {
+    // Removing him takes his hit off the payroll; his dead money is charged when the move is settled, so count it here.
+    let dead = 0;
+    for (let guard = 0; guard < 80 && payroll(s, t, year) + dead > cfg.cap; guard++) {
+      const r = s.rosters[t]!, all = [...r.active, ...r.practice, ...r.reserve];
+      const byPos = new Map<string, PlayerId[]>();
+      for (const id of r.active) { const pos = s.players[id]!.position; byPos.set(pos, [...(byPos.get(pos) ?? []), id]); }
+      for (const ids of byPos.values()) ids.sort((a, b) => overall(s.players[b]!) - overall(s.players[a]!) || (a < b ? -1 : 1));
+      const starter = (id: PlayerId): boolean => { const p = s.players[id]!, list = byPos.get(p.position) ?? []; return list.indexOf(id) >= 0 && list.indexOf(id) < (starters[p.position] ?? 1); };
+      const spare = (id: PlayerId): boolean => { const p = s.players[id]!; return !r.active.includes(id) || (byPos.get(p.position)?.length ?? 0) > (roster.positionMins[p.position] ?? 0); };
+      const cands = all.filter((id) => !pinned.has(id) && spare(id) && cutSavings(s.players[id]!.contract, year) > 0);
+      if (!cands.length) break;
+      cands.sort((a, b) => Number(starter(a)) - Number(starter(b)) || cutSavings(s.players[b]!.contract, year) - cutSavings(s.players[a]!.contract, year) || (a < b ? -1 : 1));
+      const id = cands[0]!;
+      dead += deadIfCut(s.players[id]!.contract, year);
+      s = { ...s, rosters: { ...s.rosters, [t]: { ...r, active: r.active.filter((x) => x !== id), practice: r.practice.filter((x) => x !== id), reserve: r.reserve.filter((x) => x !== id) } } };
+    }
+  }
+  return s;
+}
+
+/** Cap space a team has in `year` (re-exported for screens). */
+export { capSpace, marketValue, payroll };
