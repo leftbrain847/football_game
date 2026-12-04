@@ -13,3 +13,5 @@ export * from './almanac';
 export * from './rulebook';
 export * from './remote';
 export * from './film';
+export * from './playlog';
+export * from './replay';

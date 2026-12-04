@@ -43,7 +43,11 @@ export interface GameJob { home: TeamId; away: TeamId; seed: number; engine?: De
  * What every game of a season shares: the franchise as the season began, the game settings, the staffs, and (an
  * adaptive league) the season's film so far, which staffs study week by week (`staffsOf`). It changes once a week.
  */
-export interface GameContext { franchise: FranchiseState; game: GameSimConfig; coaching?: Coaching; film?: Tape }
+export interface GameContext {
+  franchise: FranchiseState; game: GameSimConfig; coaching?: Coaching; film?: Tape;
+  /** Keep each game's play log (`GameResult.log`, ./playlog.ts). Off unless a host asks. */
+  log?: boolean;
+}
 
 /** The context for a season's next games: the film is the season's so far (adaptive leagues only). */
 export const withFilm = (ctx: GameContext, s: LeagueSeason): GameContext => (ctx.coaching ? { ...ctx, film: s.tape } : ctx);
@@ -60,7 +64,7 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
   const { home, away } = job;
-  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()) });
+  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()), ...(ctx.log ? { log: true } : {}) });
 }
 
 /** The jobs of a regular-season week. */
