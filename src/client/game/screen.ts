@@ -131,6 +131,7 @@ import {
 } from '../../game';
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
+import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
@@ -147,6 +148,7 @@ import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
 import { Hud } from './hud';
+import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
@@ -280,7 +282,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp);
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -475,6 +477,8 @@ export function runGame(
   let juked = false;
   // The ghost finger shows on a ghost lesson until your first attempt at the throw.
   let attempted = false;
+  // The lessons whose two-thumbs card has shown this run of the tutorial.
+  const thumbsSeen = new Set<number>();
   // The coaching note: this snap's facts (src/game/coach.ts) and how open each receiver has been.
   const COACH = C.coach;
   let coachIn: CoachInput[] = [];
@@ -497,6 +501,11 @@ export function runGame(
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
   const viewport = () => ({ w: hud.canvas.clientWidth || hud.phone.clientWidth, h: hud.canvas.clientHeight || hud.phone.clientHeight });
+  /** A phone held sideways (the dial moves under the left thumb: `dialCentre`). */
+  const landscape = () => {
+    const v = viewport();
+    return v.w > v.h;
+  };
   const dialCentre = () => {
     const v = viewport();
     return v.w > v.h ? { x: C.dialLandscape.fromSidePx, y: v.h - C.dialLandscape.fromBottomPx } : { x: v.w / 2, y: v.h - C.dialFromBottomPx };
@@ -656,11 +665,19 @@ export function runGame(
   function enter(s: Stage): void {
     stage = s;
     if (s.kind === 'call' && tut) {
-      // A lesson: its play is called and snapped at once, so the field is live from the start.
+      // A lesson: its play is called and snapped at once, so the field is live from the start. A lesson with the
+      // two-thumbs card (the run) shows it first, on touch, once a run of the tutorial: a tap on it snaps the play.
+      hud.hideThumbs();
       newSnap();
       call(lesson()?.playId ?? '');
       hud.controls();
-      snapNow();
+      const l = lesson();
+      if (l?.thumbs && touchFirst && !thumbsSeen.has(lessonIx)) {
+        thumbsSeen.add(lessonIx);
+        const sides = thumbSides(landscape());
+        const W = tut.config.thumbs;
+        hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: W.more, go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
+      } else snapNow();
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();
     } else if (s.kind === 'call' && watching) {
@@ -958,6 +975,7 @@ export function runGame(
             onClick: () => {
               lessonIx = 0;
               missed = false;
+              thumbsSeen.clear();
               enter({ kind: 'call' });
             },
           }),
@@ -971,6 +989,11 @@ export function runGame(
     if (!tut) return;
     if (sheetAt !== null) return closeSheet();
     const W = tut.config.words;
+    // Skip over the two-thumbs card: the card goes (Keep going snaps the play as the card would have).
+    if (hud.thumbsOpen) {
+      hud.hideThumbs();
+      snapNow();
+    }
     blur();
     sheetAt = hold();
     const pick = (choice: SkipChoice) => () => {
@@ -1529,6 +1552,15 @@ export function runGame(
     // The difficulty sheet takes the keys while it's open; Escape closes it.
     if (sheetAt !== null) {
       if (e.key === 'Escape') closeSheet();
+      return;
+    }
+    // The two-thumbs card: Enter, Space or Esc does what a tap on it does (snaps the play).
+    if (hud.thumbsOpen) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        hud.hideThumbs();
+        snapNow();
+      }
       return;
     }
     sound.unlock();
