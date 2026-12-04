@@ -37,7 +37,11 @@ export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, fi
  * One game to play, as plain data (a worker can be sent it): who, the seed, any extra engine overrides (a playoff
  * game's overtime), and the season's injuries as it kicks off (who is out is fixed for the game).
  */
-export interface GameJob { home: TeamId; away: TeamId; seed: number; engine?: DeepPartial<GameConfig>; injuries: SeasonInjury[] }
+export interface GameJob {
+  home: TeamId; away: TeamId; seed: number; engine?: DeepPartial<GameConfig>; injuries: SeasonInjury[];
+  /** The season (year) and week the game belongs to (a playoff game's week is 100 + its round): labels its play log. */
+  season?: number; week?: number;
+}
 
 /**
  * What every game of a season shares: the franchise as the season began, the game settings, the staffs, and (an
@@ -64,11 +68,11 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
   const { home, away } = job;
-  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()), ...(ctx.log ? { log: true } : {}) });
+  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}) });
 }
 
 /** The jobs of a regular-season week. */
-export const weekJobs = (state: FranchiseState, s: LeagueSeason): GameJob[] => nextWeekGames(s).map((g) => ({ home: g.home, away: g.away, seed: gameSeed(state, s.year, g.id), injuries: s.injuries }));
+export const weekJobs = (state: FranchiseState, s: LeagueSeason): GameJob[] => nextWeekGames(s).map((g) => ({ home: g.home, away: g.away, seed: gameSeed(state, s.year, g.id), injuries: s.injuries, season: s.year, week: g.week }));
 
 /** A played game, as the season keeps it. */
 export interface GameLine { id: string; week: number; home: TeamId; away: TeamId; score: [number, number]; ot: boolean; plays: number }
@@ -222,9 +226,12 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
 const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape) => { const st = staffsOf(c, home, away, film); return st && c ? { staffs: st, ep: c.ep } : {}; };
 
+/** A playoff game's week in the play log: 100 + its round (regular-season weeks stay below). */
+export const PLAYOFF_WEEK = 100;
+
 function playoffJob(state: FranchiseState, s: LeagueSeason, round: number, home: TeamId, away: TeamId, cfg: LeagueSimConfig): GameJob {
   const engine = { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: cfg.playoffs.overtimePeriods } } };
-  return { home, away, seed: deriveSeed(state.seed, 'playoff', s.year, round, home, away), engine, injuries: s.injuries };
+  return { home, away, seed: deriveSeed(state.seed, 'playoff', s.year, round, home, away), engine, injuries: s.injuries, season: s.year, week: PLAYOFF_WEEK + round };
 }
 
 /** The whole postseason: conference brackets (reseeded each round), then the conference champions (by record). */
