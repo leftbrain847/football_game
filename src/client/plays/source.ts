@@ -11,6 +11,8 @@ import { lineageWorlds, worldForSeason, type PlaysLineage } from '../../league/s
 import type { LeagueDigestState } from '../../league/store/digest';
 import { emptyDictionary, unpackLines, unpackSeasonIndex, withFantasy, type Dictionary, type PlayerSeason, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
 import { DICT_SEASON } from './seasons';
+import { getBooks } from './snapshots';
+import type { BookEntry } from '../../league/adapt/staff';
 import type { PlaysStore } from './store';
 
 /**
@@ -28,6 +30,8 @@ export interface StoreParts {
   playerSeasonsAll(season: number): Promise<InsightPlayerSeason[] | null>;
   /** Full rows, while the device still has them (null once evicted: a re-sim from the snapshot makes them again). */
   rows(season: number): Promise<Warehouse | null>;
+  /** Every team's playbook that season (the `books` chunk: kept for every season, snapshot or not). */
+  books(season: number): Promise<Record<string, BookEntry[]> | null>;
 }
 
 /** Everything the store has for a file, read along its lineage. */
@@ -60,6 +64,7 @@ export async function storeParts(store: PlaysStore, lineage: PlaysLineage): Prom
     }),
     playerSeasonsAll: seasons,
     playerSeasons: async (season) => (await seasons(season))?.filter((r) => r.season_type === 'REG') ?? null,
+    books: (season) => once(`books/${season}`, () => getBooks(store, lineage, season)),
     rows: (season) => once(`rows/${season}`, async () => {
       const p = await store.get<PackedWarehouse>({ world: at(season), kind: 'rows', season });
       return p ? unpackWarehouse(p) : null;
