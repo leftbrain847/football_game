@@ -55,6 +55,7 @@ import {
   dimsOf,
   blendDots,
   cameraInput,
+  fitCarry,
   withCameraMode,
   controlsHelp,
   catchDots,
@@ -1181,7 +1182,9 @@ export function runGame(
       ...(lessonNow ? { keep: [...lessonKeep(lessonNow, currV), ...dots.curr.map((d) => d.at)], band: freeBand(h) } : {}),
     };
     // The player's camera choice scales J's shot (Auto: unchanged).
-    const shotIn = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
+    const moded = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
+    // Your carry: the carrier up the screen, clear of the steering thumb on the dial (src/game/camera.ts `fitCarry`).
+    const shotIn = stage.kind !== 'theirs' && curr.yac ? fitCarry(moded, framing, C.screen.camera, freeBand(h)) : moded;
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;

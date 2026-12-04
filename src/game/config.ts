@@ -89,8 +89,10 @@ export interface CameraConfig {
    * Fitting a shot into the part of the screen left free (the tutorial: under the lesson card, over the dial; see
    * `fitBand` in camera.ts). The look-ahead is searched in `minAheadM`..`maxAheadM` so the kept points' middle sits on the
    * band's middle, and the rig's margin grows until they take at most `fill` of the band's height; `rounds` passes of both.
+   * Your carry (`fitCarry`): the look-ahead is searched (`carrySteps` halvings) so the carrier stands `carryAt` of the way
+   * down the free band (under the HUD, over the dial), so the steering thumb never sits on him.
    */
-  band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number };
+  band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAt: number; carrySteps: number };
 }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
@@ -136,7 +138,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
       wide: { zoom: 0 },
     },
     frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450 },
-    band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60 },
+    band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAt: 0.42, carrySteps: 14 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };
