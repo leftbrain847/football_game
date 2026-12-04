@@ -47,6 +47,22 @@ export const PRESETS: readonly Preset[] = [
     }),
   },
   {
+    id: 'moves', blurb: 'Ball carriers by tackles broken with a move over their careers (sims and games): which move, how often it wins.',
+    view: view('Move masters', {
+      columns: ['pos', 'team', 'weight', 'mvTries', 'mvBroken', 'mvPct', 'jukeWon', 'spinWon', 'stiffArmWon', 'truckWon', 'hurdleWon'],
+      filters: [{ kind: 'range', col: 'mvTries', min: 1 }],
+      sort: { by: 'col', col: 'mvBroken', dir: 'desc' },
+    }),
+  },
+  {
+    id: 'move_stoppers', blurb: 'Defenders by the carrier moves they stopped (and the ones that beat them).',
+    view: view('Move stoppers', {
+      columns: ['pos', 'team', 'weight', 'tackling', 'mvStopped', 'mvBeaten', 'mvStopPct'],
+      filters: [{ kind: 'range', col: 'mvStopped', min: 1 }],
+      sort: { by: 'col', col: 'mvStopped', dir: 'desc' },
+    }),
+  },
+  {
     id: 'veterans', blurb: 'Good players 29 and up who came cheap: late picks and low salaries first.',
     view: view('Undervalued veterans', {
       columns: ['pos', 'team', 'age', 'ovr', 'draftRound', 'salary', 'yearsLeft'],

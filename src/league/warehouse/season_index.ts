@@ -159,7 +159,7 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
     cols.type[i] = kick ? 3 : famType[r[COL.family]!]!;
   }
   // Moves: those aimed at a man, each pointing at its play's row.
-  const aimed = (wh.moves ?? []).filter((m) => m[MCOL.defender]! >= 0 && INDEX_MOVES.includes(MOVE_KINDS[m[MCOL.move]!] ?? ''));
+  const aimed = (wh.moves ?? []).filter((m) => m[MCOL.play]! < n && m[MCOL.defender]! >= 0 && INDEX_MOVES.includes(MOVE_KINDS[m[MCOL.move]!] ?? ''));
   const mc = emptyMoveColumns(aimed.length), beat = MOVE_OUTCOMES.indexOf('beat');
   aimed.forEach((m, j) => {
     const i = m[MCOL.play]!, r = wh.plays[i]!, slot = m[MCOL.carrier]!, won = m[MCOL.outcome] === beat ? 1 : 0;

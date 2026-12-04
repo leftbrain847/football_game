@@ -57,6 +57,11 @@ export const DEFAULT_ALMANAC_CONFIG: AlmanacConfig = {
     { key: 'ik', label: 'Interceptions', unit: 'INT' },
     { key: 'tk', label: 'Tackles', unit: 'tackles' },
     { key: 'bt', label: 'Broken tackles', unit: 'broken' },
+    { key: 'jkw', label: 'Broken by a juke', unit: 'broken' },
+    { key: 'snw', label: 'Broken by a spin', unit: 'broken' },
+    { key: 'saw', label: 'Broken by a stiff-arm', unit: 'broken' },
+    { key: 'trw', label: 'Broken by a truck', unit: 'broken' },
+    { key: 'hdw', label: 'Broken by a hurdle', unit: 'broken' },
   ],
   headline: ['py', 'ry', 'cy'],
   leadersShown: 5,
@@ -188,6 +193,8 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
     if (l.value > before) out.push(`${l.name} set a league record: ${num(l.value)} ${spec.label.toLowerCase()} yards.`);
   }
   if (i > 0 && JSON.stringify(src.history[i - 1]!.rules) !== JSON.stringify(h.rules)) out.push('New rules were in force this season.');
+  const mv = moveNote(h.tape.moves);
+  if (mv) out.push(mv);
   const a = h.adapt;
   if (a) {
     const named = a.born.map((id) => src.adapt?.lore[id]?.program.name).filter((n): n is string => !!n).slice(0, cfg.bornNamed);
@@ -202,6 +209,20 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
   const m = h.moves;
   out.push(`In the offseason ${m.retired} players retired, ${m.drafted} rookies were drafted and ${m.trades} trade${m.trades === 1 ? '' : 's'} went through.`);
   return out;
+}
+
+const MOVE_WORDS: Record<string, [string, string]> = { juke: ['juke', 'jukes'], spin: ['spin', 'spins'], stiffArm: ['stiff-arm', 'stiff-arms'], truck: ['truck', 'trucks'], hurdle: ['hurdle', 'hurdles'] };
+
+/** A season's carrier moves from its tape (`Tape.moves`): tackles broken by a move, and the move that broke the most. */
+export function moveNote(moves: Readonly<Record<string, readonly [number, number]>> | undefined): string | null {
+  if (!moves) return null;
+  const by = new Map<string, [number, number]>();
+  for (const [k, [a, w]] of Object.entries(moves)) { const m = k.slice(0, k.indexOf('|')), o = by.get(m) ?? [0, 0]; by.set(m, [o[0] + a, o[1] + w]); }
+  const won = [...by.values()].reduce((x, v) => x + v[1], 0), tries = [...by.values()].reduce((x, v) => x + v[0], 0);
+  if (!won) return null;
+  const [top, [ta, tw]] = [...by.entries()].sort((a, b) => b[1][1] - a[1][1] || (a[0] < b[0] ? -1 : 1))[0]!;
+  const w = MOVE_WORDS[top] ?? [top, top];
+  return `Ball carriers broke ${num(won)} tackles with a move in ${num(tries)} tries; the ${w[0]} broke the most (${num(tw)} of ${num(ta)}).`;
 }
 
 /** A season's page. */

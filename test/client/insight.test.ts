@@ -104,6 +104,8 @@ describe('explore questions', () => {
     // 220–239 lb: body bins 23 and 24 (weight bin + 1).
     expect(q.filters).toEqual([{ col: 'type', in: [1] }, { col: 'down', in: [3] }, { col: 'body', min: 23, max: 24 }]);
     expect(queryOf({ ...base, body: 3 }).filters).toEqual([{ col: 'body', min: 25 }]);
+    // The carrier's move: a filter; counting moves: the moves table.
+    expect(queryOf({ ...base, move: 5, count: 'moves', group: 'move', measure: 'successes' })).toEqual({ filters: [{ col: 'move', in: [5] }], groupBy: ['move'], measures: ['snaps', 'successes'], table: 'moves' });
   });
 
   it('a one-cube question gives the same answer from the rollups as from a scan', () => {

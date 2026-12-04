@@ -75,6 +75,19 @@ export interface PlayerSeasonRow {
   def_sacks?: number;
   def_interceptions?: number;
   broken_tackles?: number;
+  /** Carrier moves aimed at a man (tries, and won: a tackle broken by it); on defense, moves that beat him and he stopped. */
+  jukes?: number;
+  jukes_won?: number;
+  spins?: number;
+  spins_won?: number;
+  stiff_arms?: number;
+  stiff_arms_won?: number;
+  trucks?: number;
+  trucks_won?: number;
+  hurdles?: number;
+  hurdles_won?: number;
+  def_beaten_by_move?: number;
+  def_moves_stopped?: number;
   fg_made?: number;
   fg_att?: number;
   /** His age that season. */

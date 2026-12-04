@@ -11,7 +11,7 @@ import type { Player, PlayerId } from '../types';
 import { DEFAULT_EXPLORE_CONFIG, type ExploreConfig } from './config';
 import { FIT_POSITIONS, learnedReps, modelFit, type Estimate, type ExploreSource, type Known } from './source';
 
-export type ColumnGroup = 'player' | 'body' | 'ratings' | 'potential' | 'personality' | 'contract' | 'season' | 'career' | 'fit' | 'formula';
+export type ColumnGroup = 'player' | 'body' | 'ratings' | 'potential' | 'personality' | 'contract' | 'season' | 'career' | 'moves' | 'fit' | 'formula';
 export type ColumnFormat = 'int' | 'dec' | 'height' | 'money' | 'round' | 'text';
 
 export interface ColumnDef {
@@ -38,6 +38,7 @@ export const COLUMN_GROUPS: readonly { id: ColumnGroup; label: string }[] = [
   { id: 'player', label: 'Player' }, { id: 'body', label: 'Measurables' }, { id: 'ratings', label: 'Ratings' },
   { id: 'potential', label: 'Potential' }, { id: 'fit', label: 'Fit by position' }, { id: 'personality', label: 'Personality' },
   { id: 'contract', label: 'Contract' }, { id: 'season', label: 'Season stats' }, { id: 'career', label: 'Career stats' },
+  { id: 'moves', label: 'Moves' },
   { id: 'formula', label: 'Your formulas' },
 ];
 

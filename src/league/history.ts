@@ -60,7 +60,8 @@ export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: n
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
-export const LEADER_KEYS: readonly StatKey[] = ['py', 'pt', 'ry', 'rt', 'cy', 'rc', 'ct', 'tk', 'sk', 'ik', 'bt'];
+/** Season leaders kept in the history; the last five: tackles broken by a juke, spin, stiff-arm, truck, hurdle. */
+export const LEADER_KEYS: readonly StatKey[] = ['py', 'pt', 'ry', 'rt', 'cy', 'rc', 'ct', 'tk', 'sk', 'ik', 'bt', 'jkw', 'snw', 'saw', 'trw', 'hdw'];
 
 export function averagesOf(s: LeagueSeason): LeagueAverages {
   const tg = Math.max(1, s.games.length * 2), t: StatLine = Object.values(s.players).reduce<StatLine>((a, p) => addLines(a, p.line), {});

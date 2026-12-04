@@ -7,6 +7,7 @@
  */
 import { deriveSeed } from '../../franchise/seeds';
 import { erasOf, ruleChanges, ruleChangeWords, rulePage } from './model';
+import { moveCareerLeaders, movePeaks } from './moves';
 import { lineageTree, staffProfiles, storiesOf } from './people';
 import type { InsightSource, PlayerSeasonRow } from './source';
 
@@ -35,10 +36,16 @@ export const SURPRISE_CONFIG = {
   minCarries: 40,
   minPeers: 4,
   bodyScale: 2.5,
-  /** Player seasons read (the newest). */
+  /** Player seasons read (the newest), or every season while there are no more than `allPlayerSeasons`. */
   playerSeasons: 6,
+  allPlayerSeasons: 40,
   /** The biggest play: points added (hundredths) over this. */
   bigPlayScale: 700,
+  /** Moves: a peak season's score is (peak / median − 1) over this; a career leader's (lead over the next man − 1) over this. */
+  movePeakScale: 1,
+  moveLeaderScale: 1,
+  /** Tackles broken by a move a career leader needs to count. */
+  moveLeaderMin: 5,
 };
 export type SurpriseConfig = typeof SURPRISE_CONFIG;
 
@@ -56,7 +63,7 @@ export type SurpriseTarget =
 export interface Surprise {
   /** Stable id (kind and subject): the same fact keeps its id. */
   id: string;
-  kind: 'reign' | 'defense' | 'rule' | 'jump' | 'lineage' | 'copied' | 'titles' | 'bigPlay' | 'body';
+  kind: 'reign' | 'defense' | 'rule' | 'jump' | 'lineage' | 'copied' | 'titles' | 'bigPlay' | 'body' | 'movePeak' | 'moveLeader';
   /** One line, from the counted numbers only. */
   teaser: string;
   /** How unusual (bigger is rarer); compares candidates of every kind. */
@@ -162,6 +169,14 @@ export function surpriseCandidates(src: InsightSource, players: readonly { seaso
     const r = odd.row, d = Math.round(Math.abs(r.weight! - odd.mean));
     out.push({ id: `body:${r.season}:${r.player_id}`, kind: 'body', teaser: `${r.player_name}, a ${Math.round(r.weight!)} lb ${r.position}, carried ${r.carries} times in ${r.season}: ${d} lb ${r.weight! > odd.mean ? 'heavier' : 'lighter'} than the average ${r.position} who carried that much.`, score: r2(Math.abs(odd.z) / cfg.bodyScale), target: { k: 'player', id: r.player_id } });
   }
+
+  // Ball carriers' moves: the move whose best season stands out most, and the career leader furthest ahead.
+  const peak = movePeaks(rs).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))[0];
+  if (peak && peak.season !== undefined) out.push({ id: `movePeak:${peak.move}:${peak.season}`, kind: 'movePeak', teaser: peak.text, score: r2(peak.score / cfg.movePeakScale), target: { k: 'season', season: peak.season } });
+  // A career leader only from every season's lines (the newest few can't say who leads all-time).
+  const covers = src.seasons().every((s) => players.some((p) => p.season === s));
+  const lead = (covers ? moveCareerLeaders(players) : []).filter((f) => Number(f.evidence.won) >= cfg.moveLeaderMin).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))[0];
+  if (lead?.player) out.push({ id: `moveLeader:${lead.move}:${lead.player.id}`, kind: 'moveLeader', teaser: lead.text, score: r2(lead.score / cfg.moveLeaderScale), target: { k: 'player', id: lead.player.id } });
 
   return out.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
 }

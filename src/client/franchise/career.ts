@@ -3,11 +3,12 @@
  * his memory (the moments the sim wrote, in words). Pure drawing over src/franchise/career; text goes in as text.
  */
 import {
-  ageOf, careerOf, careerTotals, fullName, gapsLine, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
+  addLines, ageOf, careerOf, careerTotals, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
 import { leagueOf } from '../../league/saved';
 import { facePortrait } from '../faces';
+import { dataTable } from '../ds/components';
 import { appBar, page, teamBandEl } from '../kit';
 import { el } from '../ui';
 
@@ -31,6 +32,27 @@ export function statWords(l: StatLine): string[] {
   if (d.length) out.push(d.join(', '));
   const c = [n(l, 'bt') && count(n(l, 'bt'), 'broken tackle'), n(l, 'mv') && `${count(n(l, 'mv'), 'move')} that beat a man`].filter(Boolean);
   if (c.length) out.push(c.join(', '));
+  out.push(...moveWords(l));
+  return out;
+}
+
+const pct = (v: number | null): string => (v === null ? '–' : `${Math.round(v * 1000) / 10}%`);
+
+/** His moves by kind (tries, tackles broken, win %), and on defense the moves that beat him and the ones he stopped; null: none. */
+export function movesSection(l: StatLine): HTMLElement[] | null {
+  const m = movesOf(l);
+  if (!m.tries && !m.beaten && !m.stopped) return null;
+  const out: HTMLElement[] = [];
+  if (m.tries) {
+    out.push(el('p', { text: `${m.won} tackles broken by a move in ${m.tries} tries (${pct(m.rate)}).` }));
+    out.push(dataTable({
+      keep: 'moves',
+      columns: [{ label: 'Move' }, { label: 'Tries', numeric: true }, { label: 'Broken', numeric: true, help: 'Tackles broken by this move' }, { label: 'Win %', numeric: true, format: (v) => (v === null || v === undefined ? '–' : `${v}%`) }],
+      rows: m.kinds.filter((k) => k.tries).map((k) => [k.label, k.tries, k.won, k.rate === null ? null : Math.round(k.rate * 1000) / 10]),
+      sort: { col: 2, dir: 'desc' },
+    }));
+  }
+  if (m.beaten || m.stopped) out.push(el('p', { className: 'muted', text: `On defense: beaten by ${m.beaten} move${m.beaten === 1 ? '' : 's'}, stopped ${m.stopped} (${pct(m.stopRate)}).` }));
   return out;
 }
 
@@ -88,6 +110,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     ...(league ? [section('League seasons',
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
+    ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games from the hub and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(totals.line, league?.line ?? {}))),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
       : el('p', { className: 'muted', text: 'No story yet. It builds as he plays.' })),

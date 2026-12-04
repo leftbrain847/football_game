@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   const t2 = performance.now();
   const at = new URLSearchParams(location.search).get('at') ?? 'story';
   const [k, arg] = at.split(':');
-  const route: Route = k === 'explore' ? { k: 'explore' } : k === 'trends' ? { k: 'trends' } : k === 'season' ? { k: 'season', season: Number(arg) }
+  const route: Route = k === 'explore' ? { k: 'explore' } : k === 'trends' ? { k: 'trends', ...(arg ? { view: arg as 'moves' } : {}) } : k === 'season' ? { k: 'season', season: Number(arg) }
     : k === 'family' ? { k: 'family', key: at.slice(7) } : k === 'rule' ? { k: 'rule', season: Number(arg) } : k === 'team' ? { k: 'team', team: arg! }
     : k === 'snap' ? { k: 'snap', season: Number(arg), row: Number(at.split(':')[2] ?? 0) } : k === 'era' ? { k: 'era', cube: 'call', from: Number(arg), to: Number(at.split(':')[2]) } : k === 'decade' ? { k: 'decade', from: Number(arg) }
     : k === 'people' ? { k: 'people', ...(arg ? { season: Number(arg) } : {}), ...(at.split(':')[2] ? { group: at.split(':')[2] } : {}) } : k === 'player' ? { k: 'player', id: at.slice(7) } : k === 'play' ? { k: 'play', id: at.slice(5) }

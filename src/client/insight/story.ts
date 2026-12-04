@@ -5,6 +5,7 @@
  * paints at once for any number of seasons. Every number comes from src/league/insight.
  */
 import { decadesOf, erasOf, headlineFacts, leagueLines, PEOPLE_CONFIG, ruleChangeWords, ruleChanges, rulePage, shareStream, subEra, thenAndNow, type Era, type RuleChange } from '../../league/insight';
+import { movesStory } from './moves';
 import { erasPeopleSection } from './people';
 import { surpriseBox } from './surprise';
 import { whatIfLink } from './whatif';
@@ -105,6 +106,7 @@ export function story(nav: Nav): HTMLElement {
     rulesAnswered(nav, rc),
     endsCard,
     erasPeopleSection(nav),
+    movesStory(nav),
     facts.length ? section('What changed', facts.map((f) => factRow(nav, f)), { note: 'Counted from every snap; each links to its evidence.' }) : null,
     section('Concepts, every season', [
       chartBox((w) => streamChart({ ...stream, markers: marks, label: 'Share of snaps by concept' }, w, w < 500 ? 220 : 280), { onPick: (i) => nav.go({ k: 'season', season: seasons[i]! }) }),
