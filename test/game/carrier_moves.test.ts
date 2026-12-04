@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type PlayState, type Stone } from '../../engine/src';
 import {
-  classifyGesture, contactsOf, cueOf, DEFAULT_MOTION_PICK, DEFAULT_MOVE_CONTROLS, motionOf, moveCallout, moveCue, moveInput, type Sample,
+  classifyGesture, contactsOf, cueOf, DEFAULT_MOTION_PICK, DEFAULT_MOVE_CONTROLS, motionOf, moveCallout, moveCue, moveInput, newStick, stickStep, stickTick,
+  type Sample, type StickSample,
 } from '../../src/game';
 
 const G = DEFAULT_MOVE_CONTROLS.gestures;
@@ -148,5 +149,116 @@ describe('carrier moves, from the gesture to the screen', () => {
       if (e?.type === 'move' && e.move === 'stiffArm' && e.defenderId) onMan++;
     }
     expect(onMan / 30).toBeGreaterThan(0.9);
+  });
+});
+
+/** The same moves from the steering stick (src/game/stick_moves.ts): a thumb's samples in stick units, sim ms. */
+type P = [number, number];
+const seg = (pts: [number, P][], dt = 8): StickSample[] => {
+  const out: StickSample[] = [{ x: pts[0]![1][0], y: pts[0]![1][1], at: pts[0]![0] }];
+  for (let i = 1; i < pts.length; i++) {
+    const [t0, a] = pts[i - 1]!, [t1, b] = pts[i]!;
+    for (let t = t0 + dt; t <= t1; t += dt) out.push({ x: a[0] + ((b[0] - a[0]) * (t - t0)) / (t1 - t0), y: a[1] + ((b[1] - a[1]) * (t - t0)) / (t1 - t0), at: t });
+  }
+  return out;
+};
+const UP: P = [0, -1], O: P = [0, 0];
+/** Steering upfield (the thumb at the top of the stick), then the move. */
+const STICK: Record<string, StickSample[]> = {
+  juke: seg([[0, UP], [100, UP], [160, [-1, -0.1]], [230, UP], [700, UP]]),
+  power: seg([[0, O], [50, UP], [110, O], [700, O]]),
+  spin: [...Array.from({ length: 34 }, (_, i) => ({ x: Math.cos(-Math.PI / 2 + (i / 33) * 1.3 * Math.PI), y: Math.sin(-Math.PI / 2 + (i / 33) * 1.3 * Math.PI), at: i * 8 })), ...seg([[272, UP], [700, UP]])],
+  hurdle: seg([[0, O], [50, UP], [100, O], [150, UP], [200, O], [700, O]]),
+  protect: seg([[0, O], [50, [0, 1]], [110, O], [700, O]]),
+  slide: seg([[0, O], [50, [0, 1]], [900, [0, 1.05]]]),
+  burst: seg([[0, UP], [100, UP], [180, [0, -1.7]], [900, [0.05, -1.7]]]),
+};
+
+/** Play a move from the stick: the thumb starts its gesture when the cue lights (plus `lag` ticks); its picks go through `moveInput`. */
+function playStick(gesture: keyof typeof STICK, seed: number, lag: number, offsetX = 0): { state: PlayState; at: number } {
+  let s = oneOnOne(seed, offsetX);
+  let lit: number | null = null;
+  let stick = newStick();
+  let t0: number | null = null;
+  const path = STICK[gesture]!;
+  let i = 0;
+  for (let k = 0; k < 160 && s.phase !== 'resolved'; k++) {
+    const cue = moveCue(s, cfg);
+    if (lit === null && (gesture === 'burst' || gesture === 'protect' || gesture === 'slide' || (cue && cue.share >= DEFAULT_MOVE_CONTROLS.cue.minShare))) lit = k;
+    const inputs = [];
+    if (lit !== null && k >= lit + lag) {
+      t0 ??= s.timeMs;
+      const now = s.timeMs - t0;
+      const picks = [];
+      while (i < path.length && path[i]!.at <= now) {
+        const r = stickStep(stick, path[i]!, path[i]!.at);
+        stick = r.state;
+        picks.push(...r.moves);
+        i++;
+      }
+      const r = stickTick(stick, now);
+      stick = r.state;
+      picks.push(...r.moves);
+      for (const p of picks) {
+        const input = moveInput(s, cfg, p, G);
+        if (input) inputs.push(input);
+      }
+    }
+    s = step(s, inputs, cfg);
+    const at = s.events.findIndex((e) => e.type === 'move');
+    if (at >= 0) return { state: s, at };
+  }
+  return { state: s, at: -1 };
+}
+
+describe('carrier moves from the steering stick, to the engine', () => {
+  const cases: [keyof typeof STICK, string, number][] = [
+    ['power', 'truck', 0], ['power', 'stiffArm', 3], ['juke', 'juke', 0], ['spin', 'spin', 0], ['hurdle', 'hurdle', 0], ['protect', 'protect', 0], ['slide', 'slide', 0], ['burst', 'burst', 0],
+  ];
+  for (const [gesture, move, offsetX] of cases)
+    it(`${gesture === move ? move : `${gesture} → ${move}`}: the stick gesture reaches the engine as its move`, () => {
+      const { state, at } = playStick(gesture, 7, 0, offsetX);
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(state.events[at]).toMatchObject({ type: 'move', move });
+    });
+
+  // The power move waits `stick.doubleMs` from the rim for a second flick (a hurdle); the auto-pick still trucks the
+  // man square in front and stiff-arms the one from the side. Measured over 60 seeds: truck 60/60 on him (36 beat),
+  // stiff-arm 60/60 (31), juke 60/60 (33).
+  it('the stick lands its moves on their man nearly every time, and beats him often enough', { timeout: 60_000 }, () => {
+    const n = 60;
+    for (const [gesture, move, offsetX] of cases.slice(0, 4)) {
+      const ok = [move];
+      let onMan = 0, beat = 0;
+      for (let seed = 1; seed <= n; seed++) {
+        const { state, at } = playStick(gesture, seed, seed % 3, offsetX);
+        const e = at >= 0 ? state.events[at] : undefined;
+        if (e?.type === 'move' && ok.includes(e.move) && e.defenderId) onMan++;
+        if (e?.type === 'move' && ok.includes(e.move) && e.outcome === 'beat') beat++;
+      }
+      expect(onMan / n, move).toBeGreaterThan(0.9);
+      expect(beat / n, move).toBeGreaterThan(0.2);
+    }
+  });
+
+  it('steering alone never moves: a carry steered hard left, right and back upfield makes no move', () => {
+    let s = oneOnOne(3, 0);
+    let stick = newStick();
+    const path = seg([[0, UP], [300, UP], [360, [1, 0]], [900, [1, 0]], [960, [-1, 0]], [1500, [-1, 0]], [1600, UP], [2500, UP]]);
+    let i = 0;
+    for (let k = 0; k < 50 && s.phase !== 'resolved'; k++) {
+      const now = k * cfg.sim.tickMs;
+      while (i < path.length && path[i]!.at <= now) {
+        const r = stickStep(stick, path[i]!, path[i]!.at);
+        stick = r.state;
+        expect(r.moves).toEqual([]);
+        i++;
+      }
+      const r = stickTick(stick, now);
+      stick = r.state;
+      expect(r.moves).toEqual([]);
+      s = step(s, [], cfg);
+      expect(s.events.some((e) => e.type === 'move')).toBe(false);
+    }
   });
 });

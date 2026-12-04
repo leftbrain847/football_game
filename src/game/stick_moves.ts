@@ -3,8 +3,8 @@
  * steers with a smooth push; a move is a sharp gesture on the same stick:
  *
  * - **Flick sideways** (snap out past `rimR` and spring back within `returnMs`): juke that way.
- * - **Flick forward**: the power move (truck a man square in front, else stiff-arm: `powerMove`). It waits `doubleMs`
- *   after the spring back in case a second flick follows…
+ * - **Flick forward**: the power move (truck a man square in front, else stiff-arm: `powerMove`). It waits until
+ *   `doubleMs` after the flick reached the rim in case a second flick follows…
  * - **…two forward flicks**: hurdle (fires as the second one reaches the rim).
  * - **Flick back**: protect the ball. **Snap straight back and hold** (`slideHoldMs`): slide.
  * - **Spin the stick** (at least `spinTurnRad` round the centre within `spinMs`, kept out past `spinMinR`): spin.
@@ -33,7 +33,7 @@ export interface StickConfig {
   returnMs: number;
   /** Sideways when the sideways part is at least this many times the up-down part; up or down when that part is larger; between, it's steering. */
   sidewaysRatio: number;
-  /** After a forward flick, a second one within this long is a hurdle; none, and the first is the power move, ms. */
+  /** A second forward flick reaching the rim within this long of the first is a hurdle; none, and the first is the power move (once it has sprung back), ms. */
   doubleMs: number;
   /** A slide: snapped back within this angle of straight back (radians) and held there this long, ms. */
   slideConeRad: number;
@@ -61,7 +61,7 @@ export const DEFAULT_STICK: StickConfig = {
   returnR: 0.45,
   returnMs: 250,
   sidewaysRatio: 1.2,
-  doubleMs: 170,
+  doubleMs: 120,
   slideConeRad: 0.5,
   slideHoldMs: 300,
   slideFromY: 0.3,
@@ -80,14 +80,14 @@ export interface StickMove { move: MoveKind | 'power'; dir?: -1 | 1 }
 
 type Way = 'side' | 'up' | 'down';
 /** A snap out: where it started and its farthest point from there (its way is read from that point, from the centre). */
-interface Snap { from: StickSample; peak: StickSample; startAt: number }
+interface Snap { from: StickSample; peak: StickSample; startAt: number; rimAt: number }
 
 export interface StickState {
   /** The thumb's recent samples (since the last move fired), newest last. */
   samples: StickSample[];
   /** A snap out that hasn't sprung back or settled yet. */
   snap: Snap | null;
-  /** A forward flick came back at this time: the power move, unless a second flick comes within `doubleMs`. */
+  /** A forward flick (sprung back) reached the rim at this time: the power move, unless a second one comes within `doubleMs`. */
   power: number | null;
   /** Snapped straight back at this time and still there: a slide at `slideHoldMs`. */
   slide: number | null;
@@ -134,12 +134,12 @@ function fired(s: StickState, at: StickSample | null, move: StickMove, keepPower
 }
 
 /** The flick a snap that sprang back makes (a forward one waits for a possible second: `power`). */
-function flick(s: StickState, snap: Snap, at: number, sample: StickSample | null, c: StickConfig): { state: StickState; moves: StickMove[] } {
+function flick(s: StickState, snap: Snap, sample: StickSample | null, c: StickConfig): { state: StickState; moves: StickMove[] } {
   const way = wayOf(snap.peak, c);
   if (!way) return { state: { ...s, snap: null, slide: null }, moves: [] };
   if (way === 'side') return fired(s, sample, { move: 'juke', dir: snap.peak.x < 0 ? -1 : 1 });
   if (way === 'down') return fired(s, sample, { move: 'protect' });
-  return { state: { ...s, snap: null, slide: null, power: at }, moves: [] };
+  return { state: { ...s, snap: null, slide: null, power: snap.rimAt }, moves: [] };
 }
 
 /** Time passing with no new sample: the moves that come from waiting (power after its double window, slide, burst). */
@@ -167,7 +167,7 @@ export function stickStep(s0: StickState, sample: StickSample | null, now: numbe
     // Lifting the thumb springs the stick back to the centre: a snap from there, still out, is a flick.
     const snap = s.snap;
     const base: StickState = { ...s, samples: [], snap: null, slide: null, still: null, up: true, bursted: false };
-    if (snap && now - snap.startAt <= c.returnMs && len(snap.from) <= c.returnR) return done(flick(base, snap, now, null, c));
+    if (snap && now - snap.startAt <= c.returnMs && len(snap.from) <= c.returnR) return done(flick(base, snap, null, c));
     return done({ state: base, moves: [] });
   }
 
@@ -188,7 +188,7 @@ export function stickStep(s0: StickState, sample: StickSample | null, now: numbe
     // Snapped straight back (from anywhere but already back): a slide once it has held there long enough.
     const slide = s.slide ?? (back && snap.from.y <= c.slideFromY ? sample.at : null);
     s = { ...s, snap, slide };
-    if (dist(sample, snap.from) <= c.returnR && sample.at - snap.startAt <= c.returnMs) return done(flick(s, snap, sample.at, sample, c));
+    if (dist(sample, snap.from) <= c.returnR && sample.at - snap.startAt <= c.returnMs) return done(flick(s, snap, sample, c));
     if (sample.at - snap.startAt > c.returnMs) s = { ...s, snap: null };
     return done({ state: s, moves: [] });
   }
@@ -201,5 +201,5 @@ export function stickStep(s0: StickState, sample: StickSample | null, now: numbe
   // The second forward flick: hurdle, at once.
   if (s.power !== null && wayOf(sample, c) === 'up') return done(fired(s, sample, { move: 'hurdle' }));
   const slide = back && from.y <= c.slideFromY ? sample.at : null;
-  return done({ state: { ...s, snap: { from, peak: sample, startAt: from.at }, slide }, moves: [] });
+  return done({ state: { ...s, snap: { from, peak: sample, startAt: from.at, rimAt: sample.at }, slide }, moves: [] });
 }
