@@ -93,13 +93,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
   };
-  const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string }): void => openDepthChart({
+  const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string }, back: () => void = home): void => openDepthChart({
     state, teamId: team.id, ...(focus ? { focus } : {}),
     // The chart screen holds its own copy of the franchise; careers (follows made from its rows) stay the hub's.
     onChange: (next) => { chartFrom ??= state; change(withCareer(next, careerOf(state)), false); },
     onExit: () => {
       if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
-      if (dirty) void persist().then(home); else home();
+      if (dirty) void persist().then(back); else back();
     },
     openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg })); },
     face,
@@ -109,7 +109,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     follow,
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
-    moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined); },
+    // Moving a player from the explorer: the chart's Back lands on the explorer as it was (sort, filters, scroll).
+    moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined, returnTo(() => explorer())); },
     tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } }),
   });
 
