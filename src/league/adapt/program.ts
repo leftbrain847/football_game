@@ -25,13 +25,27 @@ import {
 import { seeded } from '../../teams';
 import { gauss } from '../../franchise/generate';
 
-export interface RouteGene { waypoints: Waypoint[]; end: PathEnd }
+export interface RouteGene {
+  waypoints: Waypoint[];
+  end: PathEnd;
+  /** `false`: dx is toward the offense's right, as drawn (a designed route). Absent: mirrored, + toward his sideline. */
+  mirror?: false;
+}
+
+/** A spot in a designed formation: x yards from the ball toward the offense's right, y yards behind the line (0 = on it). */
+export interface Spot { x: number; y: number }
 
 export interface FormationGene {
   /** The five eligible players besides the QB, in the engine's receiver order (two backs = a fullback set). */
   receivers: ReceiverRole[];
   /** QB depth behind the ball, in yards (1 = under centre, 5 = shotgun, 7 = pistol-deep). */
   qbDepthYds: number;
+  /** A designed formation: each receiver's spot, in `receivers` order (absent: the engine's parametric spots). */
+  spots?: Spot[];
+  /** The QB's spot instead of straight behind the ball at `qbDepthYds` (a direct snap's wildcat look). */
+  qbSpot?: Spot;
+  /** Unbalanced line (`formation.unbalanced`). */
+  unbalanced?: -1 | 1;
 }
 
 export interface PassGene {
@@ -42,9 +56,23 @@ export interface PassGene {
   fakeRunId: string | null;
   reads: ReceiverSlot[];
   depth: 'short' | 'medium' | 'deep';
+  /**
+   * A designed play's routes by receiver (`formation.receivers` order; `null` = he blocks), ahead of `routes`: two men
+   * in one slot (two slot receivers, two tight ends) each run their own. `routes` still holds one per slot, so films,
+   * families and mutations read it as they always have.
+   */
+  perPlayer?: (RouteGene | null)[];
 }
 
-export interface RunGene { runId: string; side: 'strong' | 'weak' }
+/** A designed run's carrier path: points from the ball (x toward the play side, y past the line), and its hole. */
+export interface RunDesign { backPath: { x: number; y: number; speed?: number }[]; hole: { x: number; y: number } }
+
+export interface RunGene {
+  runId: string;
+  side: 'strong' | 'weak';
+  /** The carrier's own path (absent: the scheme's); blocking and timing stay the scheme's. */
+  design?: RunDesign;
+}
 
 export interface PlayProgram {
   /** Unique in the league (`base.<id>` for the starting book; `<team>.<n>` for one a staff invented). */
@@ -54,6 +82,8 @@ export interface PlayProgram {
   formation: FormationGene;
   pass?: PassGene;
   run?: RunGene;
+  /** Drawn up by the user in the play designer (ids `user.<n>`); absent for the league's own. */
+  origin?: 'user';
 }
 
 export interface MasteryConfig {
@@ -97,24 +127,82 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
  * the run primitives it may use, and its formation. `mastery` (0–1) and `seed` set how cleanly it's run.
  */
 export function compileProgram(p: PlayProgram, mastery: number, seed: number, cfg: MasteryConfig = DEFAULT_MASTERY_CONFIG): DeepPartial<LayeredConfig> {
-  const formation = { receiverRoles: [...p.formation.receivers, ...BASE_FORMATION.receivers], qbDepthYds: p.formation.qbDepthYds };
+  const formation: Record<string, unknown> = { receiverRoles: [...p.formation.receivers, ...BASE_FORMATION.receivers], qbDepthYds: p.formation.qbDepthYds };
+  // A designed formation (only when drawn: the league's own programs compile exactly as they always have).
+  if (p.formation.spots) formation['receiverSpots'] = p.formation.spots.map((s) => ({ x: s.x, y: s.y }));
+  if (p.formation.qbSpot) formation['qbSpot'] = { x: p.formation.qbSpot.x, y: p.formation.qbSpot.y };
+  if (p.formation.unbalanced) formation['unbalanced'] = p.formation.unbalanced;
   const runs = { plays: RUN_LIBRARY };
   if (p.kind === 'run' && p.run) {
+    const d = p.run.design, scheme = RUN_LIBRARY.find((r) => r.id === p.run!.runId);
+    if (d && scheme) {
+      // A drawn carrier path: the scheme's blocking and timing, his own path and hole. A handoff starts at the scheme's
+      // mesh (where the QB meets him); a direct snap starts where he stands.
+      const id = `${p.id}~run`, mesh = scheme.directSnap ? [] : scheme.backPath.slice(0, 1);
+      const def = { ...scheme, id, label: p.name, hole: { ...d.hole }, backPath: [...mesh, ...d.backPath].map((q) => ({ ...q })) };
+      return { formation, run: { plays: [...RUN_LIBRARY, def] }, plays: { entries: [{ id: p.id, label: p.name, type: 'run', runId: id, side: p.run.side }] } } as DeepPartial<LayeredConfig>;
+    }
     return { formation, run: runs, plays: { entries: [{ id: p.id, label: p.name, type: 'run', runId: p.run.runId, side: p.run.side }] } } as DeepPartial<LayeredConfig>;
   }
   const g = p.pass!, rand = seeded(seed), m = Math.max(0, Math.min(1, mastery));
   const sd = cfg.routeSd * (1 - m), speed = cfg.speedAt0 + (1 - cfg.speedAt0) * m;
   const routes: PathDef[] = [], ids: PassPlayDef['routes'] = {};
+  const path = (id: string, r: RouteGene): PathDef => ({
+    id, label: id, mirror: r.mirror ?? true, end: r.end,
+    waypoints: r.waypoints.map((w) => ({ ...w, dx: r2(w.dx + gauss(rand) * sd), dy: r2(w.dy + gauss(rand) * sd), speed: r2((w.speed ?? 1) * speed) })),
+  });
   for (const slot of RECEIVER_SLOTS) {
     const r = g.routes[slot];
     if (!r) continue;
     const id = `${p.id}#${slot}`;
     ids[slot] = id;
-    routes.push({
-      id, label: id, mirror: true, end: r.end,
-      waypoints: r.waypoints.map((w) => ({ ...w, dx: r2(w.dx + gauss(rand) * sd), dy: r2(w.dy + gauss(rand) * sd), speed: r2((w.speed ?? 1) * speed) })),
-    });
+    routes.push(path(id, r));
   }
   const def: PassPlayDef = { id: p.id, label: p.name, type: 'pass', routes: ids, qbSlideId: g.qbSlideId, fake: g.fakeRunId ? { runId: g.fakeRunId } : null, depth: g.depth, reads: g.reads };
+  if (g.perPlayer) {
+    // Each man his own route (receiver `o<i+1>`); a man with none blocks, whatever his slot's route.
+    const byId: Record<string, string | null> = {};
+    g.perPlayer.forEach((r, i) => {
+      const id = `${p.id}#${i}`;
+      if (r) routes.push(path(id, r));
+      byId[`o${i + 1}`] = r ? id : null;
+    });
+    def.routesById = byId;
+  }
   return { formation, run: runs, routes: { entries: [...ROUTE_LIBRARY, ...routes] }, plays: { entries: [def] } } as DeepPartial<LayeredConfig>;
+}
+
+/**
+ * Each receiver's slot in a designed formation (`spots`), the engine's rule (`slotsOf`): the first back is `RB`, the
+ * first tight end `Y`, the widest wide receiver each side `X` (left) and `Z` (right), everyone else `H` (or `Y`/`RB`
+ * for a second tight end or back). Ties go to the earlier receiver. Null without spots.
+ */
+export function designSlots(f: FormationGene): ReceiverSlot[] | null {
+  const spots = f.spots;
+  if (!spots) return null;
+  const out: (ReceiverSlot | null)[] = f.receivers.map(() => null);
+  const first = (role: ReceiverRole): number => f.receivers.indexOf(role);
+  if (first('RB') >= 0) out[first('RB')] = 'RB';
+  if (first('TE') >= 0) out[first('TE')] = 'Y';
+  const widest = (left: boolean): number => {
+    let best = -1;
+    f.receivers.forEach((r, i) => {
+      const x = spots[i]?.x ?? 0;
+      if (r !== 'WR' || (x < 0) !== left) return;
+      if (best < 0 || Math.abs(x) > Math.abs(spots[best]!.x)) best = i;
+    });
+    return best;
+  };
+  const x = widest(true), z = widest(false);
+  if (x >= 0) out[x] = 'X';
+  if (z >= 0) out[z] = 'Z';
+  return out.map((s, i) => s ?? (f.receivers[i] === 'TE' ? 'Y' : f.receivers[i] === 'RB' ? 'RB' : 'H'));
+}
+
+/** A designed pass's `routes` by slot, from its per-player routes: each slot runs its first man's route (what films and families read). */
+export function slotRoutesOf(f: FormationGene, perPlayer: readonly (RouteGene | null)[]): PassGene['routes'] {
+  const slots = designSlots(f), out: PassGene['routes'] = {};
+  if (!slots) return out;
+  perPlayer.forEach((r, i) => { const s = slots[i]!; if (r && !out[s]) out[s] = { ...r, waypoints: r.waypoints.map((w) => ({ ...w })) }; });
+  return out;
 }

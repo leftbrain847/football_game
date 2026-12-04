@@ -22,6 +22,8 @@ export interface PassPlayDef {
   depth?: 'short' | 'medium' | 'deep';
   /** The QB's progression, first read first (see `qb.reads.progression`); slots not listed come after, in the order their routes open. */
   reads?: ReceiverSlot[];
+  /** Routes by receiver id (`o1`…, the formation's receiver order), ahead of `routes`: a designed play gives each man his own route, even two in one slot. */
+  routesById?: Record<string, string | null>;
 }
 
 /** A called run from `run.plays`, to the strong side (where the tight end is) or the weak side. */

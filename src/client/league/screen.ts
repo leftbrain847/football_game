@@ -31,6 +31,8 @@ export interface LeagueScreenOptions {
   backLabel: string;
   /** A player still in the league: his page. */
   openPlayer: (id: PlayerId, back: () => void) => void;
+  /** The play designer, coming back to `back`. */
+  designer?: (back: () => void) => void;
 }
 
 type Tab = 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
@@ -162,7 +164,8 @@ export function openLeague(o: LeagueScreenOptions): void {
       : tab === 'rules' ? rulesTab({
       state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
       review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
-    }) : !src ? empty('◎', 'No seasons yet', 'Sim a season and the league starts keeping its history: champions, records, the plays that win and the players who last.')
+    }) : tab === 'plays' && !src ? el('div', {}, [designRow(), empty('▤', 'No film yet', 'Sim a season and every play gets a history. Designed plays you give to teams show up here once they run.')])
+      : !src ? empty('◎', 'No seasons yet', 'Sim a season and the league starts keeping its history: champions, records, the plays that win and the players who last.')
       : tab === 'seasons' ? seasons(src) : tab === 'plays' ? plays(src) : tab === 'styles' ? styles(src) : hall(src);
     onTop = false;
     render(kitPage(appBar({ kicker: s.league.name, title: 'League', back: { label: `Back to ${o.backLabel}`, onClick: leave } }), [
@@ -260,7 +263,8 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   // --- plays --------------------------------------------------------------------------------------------------------
   const loreLine = (r: LoreRow): string => [
-    r.by ? `Drawn up by ${r.by.name} for ${r.born}` : 'In the standard book',
+    r.user ? `Your design${r.by ? `, first given to ${r.by.name}` : ''} in ${r.born}` : r.by ? `Drawn up by ${r.by.name} for ${r.born}` : 'In the standard book',
+    ...(r.from ? [`grew from ${r.from}`] : []),
     r.died !== null ? `gone since ${r.died}` : `${plural(r.teams, 'team')} run it now`,
     `most ever ${r.peakTeams}`,
   ].join(' · ');
@@ -270,6 +274,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     if (!src.adapt) return empty('▤', 'The standard book only', 'In this league no team learns or invents, so every play has the same story.');
     const poy = playsOfTheYear(src), cc = copycats(src), lore = loreRows(src);
     return el('div', {}, [
+      designRow(),
       el('p', { className: 'ui-note lg-intro', text: 'Every play has a history: who drew it up, how far it spread and when the last team dropped it. Points added per play is how much a snap raised the offense\'s expected points, on average. Above zero helps.' }),
       section('Play of the year', el('ol', { className: 'cr-memory' }, poy.map((p) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(p.year) }),
@@ -286,6 +291,11 @@ export function openLeague(o: LeagueScreenOptions): void {
         chev(),
       ])))),
     ]);
+  }
+
+  /** Design a play: into the designer, back to the Plays tab. */
+  function designRow(): HTMLElement {
+    return el('div', { className: 'lg-design' }, o.designer ? [el('button', { text: 'Design a play ✎', onClick: () => o.designer!(() => { tab = 'plays'; home(); }) })] : []);
   }
 
   function play(r: LoreRow): void {

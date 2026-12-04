@@ -118,6 +118,15 @@ function offenseSpots(config: ResolvedConfig, losY: number, cx: number): Formati
     spots.push({ id, side: 'offense', role: 'RB', pos: { x, y: losY - f.backDepthYds } });
   });
 
+  // A designed formation: each receiver given a spot stands there (a wide man on the hash keeps the sideline margin, as
+  // receivers align by the numbers).
+  if (f.receiverSpots) {
+    for (const sp of spots) {
+      const at = sp.side === 'offense' && sp.role !== 'QB' ? f.receiverSpots[Number(sp.id.slice(1)) - 1] : undefined;
+      if (at) sp.pos = { x: Math.min(width - f.sidelineMarginYds, Math.max(f.sidelineMarginYds, cx + at.x)), y: at.y <= 0 ? lineY(sp.role) : losY - at.y };
+    }
+  }
+
   lineXs.forEach((x, i) => spots.push({ id: `o${receivers + 1 + i}`, side: 'offense', role: 'OL', pos: { x, y: lineY('OL') } }));
 
   return spots.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
