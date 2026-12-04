@@ -20,7 +20,7 @@ interface Who { body?: Body; ratings?: Partial<Ratings> }
 
 const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, layer));
 /** Every tackler he meets gets a move (so the one-on-ones measure the choice and the odds, not the attempt rate). */
-const ALWAYS = configOf({ moves: { ai: { attempt: { base: 1, min: 1, max: 1 } } } });
+const ALWAYS = configOf({ moves: { ai: { attempt: { min: 1, max: 1 } } } });
 
 /** A handed-off run at full speed, one tackler (playing `role`) 8 yards straight ahead and closing, everyone else far away. */
 function oneOnOne(cfg: ResolvedConfig, seed: number, carrier: Who, role: DiskRole, tackler: Who): PlayState {
@@ -85,7 +85,7 @@ describe('AI carrier moves: one on one', () => {
     expect(r.moved).toBeGreaterThan(0.9);
     expect(r.share('juke', 'spin')).toBeGreaterThan(0.7);
     // The truck itself, forced: the same odds a person gets (17% with a person's flick).
-    const forced = configOf({ moves: { ai: { attempt: { base: 1, min: 1, max: 1 }, lean: { juke: { prior: -50 }, spin: { prior: -50 }, stiffArm: { prior: -50 }, hurdle: { prior: -50 } } } } });
+    const forced = configOf({ moves: { ai: { attempt: { min: 1, max: 1 }, lean: { juke: { prior: -50 }, spin: { prior: -50 }, stiffArm: { prior: -50 }, hurdle: { prior: -50 } } } } });
     let n = 0, won = 0;
     for (let seed = 1; seed <= 150; seed++) {
       const e = firstMove(forced, oneOnOne(forced, seed, SMALL, 'LB', BACKER));
@@ -103,8 +103,8 @@ describe('AI carrier moves: one on one', () => {
   });
 
   it('never fires for a carrier a person drives, and never with moves.ai off', () => {
-    const human = configOf({ yac: { carrier: { control: 'player' } }, moves: { ai: { attempt: { base: 1, min: 1, max: 1 } } } });
-    const off = configOf({ moves: { ai: { enabled: false, attempt: { base: 1, min: 1, max: 1 } } } });
+    const human = configOf({ yac: { carrier: { control: 'player' } }, moves: { ai: { attempt: { min: 1, max: 1 } } } });
+    const off = configOf({ moves: { ai: { enabled: false, attempt: { min: 1, max: 1 } } } });
     for (let seed = 1; seed <= 40; seed++) {
       expect(firstMove(human, oneOnOne(human, seed, BIG, 'CB', CORNER), [{ type: 'steer', x: 0, y: 1 }])).toBeNull();
       expect(firstMove(off, oneOnOne(off, seed, BIG, 'CB', CORNER))).toBeNull();

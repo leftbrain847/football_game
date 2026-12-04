@@ -45,9 +45,11 @@ import {
   type SeriesState,
   type SimEvent,
   type Team,
+  type Tendencies,
+  addTendency,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
-import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import { ageOf } from '../franchise/player';
 import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
@@ -78,6 +80,11 @@ export interface GameResult {
   snaps: Record<PlayerId, number>;
   /** The play log (./playlog.ts), with `PlayGameOptions.log` only: every scrimmage snap, two-point try and kick. */
   log?: Warehouse;
+  /**
+   * What each player's AI decisions earned this game (engine `Tendencies`: per decision and option, tries and the
+   * summed EPA of the scrimmage snaps he made them on, hundredths). Added to his record (`LeagueWorld.tendencies`).
+   */
+  learned?: Record<PlayerId, Tendencies>;
 }
 
 /** Snaps, yards, successes, touchdowns, turnovers, EPA (summed, in hundredths of a point). */
@@ -230,6 +237,11 @@ export interface PlayGameOptions {
   familiarity?: FamiliarityConfig;
   /** Keep a play log of the game (`GameResult.log`); season and week label its game row. Off: the result is as before. */
   log?: boolean | { season?: number; week?: number };
+  /**
+   * Each player's own record of his AI decisions (engine `Tendencies`, by player id): it goes onto his snaps' setup
+   * (`PlaySetup.tendencies`), so what has worked for him leans what he picks. Absent: the engine's model alone.
+   */
+  tendencies?: Readonly<Record<PlayerId, Tendencies>>;
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
@@ -240,8 +252,11 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const cfgSim = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG.game;
   const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, cfgSim.engine), o.engine ?? {});
   const cfg = resolveConfig(base);
-  const full = o.lineups ?? matchLineups(state, home, away);
-  if (!full) throw new Error(`no rosters for ${home} or ${away}`);
+  const given = o.lineups ?? matchLineups(state, home, away);
+  if (!given) throw new Error(`no rosters for ${home} or ${away}`);
+  const full: readonly [TeamLineup, TeamLineup] = o.tendencies ? [withTendencies(given[0], o.tendencies), withTendencies(given[1], o.tendencies)] : given;
+  // What each player's decisions earned this game (scrimmage snaps' EPA, hundredths).
+  let learned: Record<PlayerId, Tendencies> | null = null;
   // Hurt in this game: out of the lineup for every later snap.
   const hurt = [new Set<PlayerId>(), new Set<PlayerId>()] as const;
   const lineups: [TeamLineup, TeamLineup] = [full[0], full[1]];
@@ -280,7 +295,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; tracker?: Tracker }): void => {
     if (!logW) return;
     const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
-    const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }, p) : -1; };
+    const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}), ...(p.tendencies ? { tendencies: p.tendencies } : {}) }, p) : -1; };
     const first = r.events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
     const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
     const thrown = r.events.find((e) => e.type === 'throw');
@@ -403,6 +418,11 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
       tapeMoves(tape, events, onField, cfgSim.weightBinLb);
+      // Each AI decision made for a player this snap earns the snap's EPA in his record.
+      for (const [spot, decision, option] of play.decisions ?? []) {
+        const who = onField[spot];
+        if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(epa));
+      }
       if (logW) {
         logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, ...(tracker ? { tracker } : {}) });
       }
@@ -454,5 +474,5 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
   // The log keeps the final score with the game (a season read from the log alone has its results).
   if (logW) logW.wh.games[0]!.final = [score[0], score[1]];
-  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}) };
+  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}), ...(learned ? { learned } : {}) };
 }

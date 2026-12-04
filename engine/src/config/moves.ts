@@ -1,3 +1,4 @@
+import type { LearnPrior } from './learning';
 import type { RatingKey } from './ratings';
 
 /**
@@ -86,6 +87,7 @@ export interface MovesConfig {
 export const AI_MOVE_KINDS = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const satisfies readonly MoveKind[];
 export type AiMoveKind = (typeof AI_MOVE_KINDS)[number];
 
+
 /** One kind's pull in the AI's choice: a log-weight, summed and turned into odds with `exp` (0 everywhere = even odds). */
 export interface AiMoveLean {
   /** The kind's own log-weight (how often it's the call, all else even). */
@@ -118,8 +120,23 @@ export interface AiMovesConfig {
   seeMs: number;
   /** ...and only if the tackler is closing at least this fast (yd/s): nobody jukes a man trailing him. */
   minClosingYdsPerS: number;
-  /** The chance he tries a move on a tackler: `base` + weights × his rating deltas, clamped to [`min`, `max`]. */
-  attempt: { base: number; ratings: Partial<Record<RatingKey, number>>; min: number; max: number };
+  /**
+   * The chance he tries a move on a tackler, by what it's worth: `value` is the chance the move he'd pick beats this
+   * man (each kind's estimated odds, `learn` included, weighed by the `lean` odds of picking it). He tries with
+   * `min` + (`max` − `min`) × σ(`perValue` × (`value` − `pivot`)) (σ the logistic curve), plus `ratings` × his rating
+   * deltas, clamped to [`min`, `max`]. `pivot` is the odds where trying is a coin flip's worth: below it the
+   * failed move's cost (exposed, a harder tackle) mostly outweighs the tackle broken.
+   */
+  attempt: { min: number; max: number; pivot: number; perValue: number; ratings: Partial<Record<RatingKey, number>> };
+  /**
+   * What his own record teaches him (`PlaySetup.tendencies`, decision `move`: per option — no move, or each kind — the
+   * plays he chose it on and their summed EPA). Each option's EPA a play is shrunk toward his own average
+   * (`priorTries`, `shrunkEpaEdges`), and the edge over his average, in points a play, leans him: each kind's
+   * log-weight moves `leanPerEpa` per point, and the try-or-not curve moves `attemptPerEpa` per point of the edge his
+   * moves (weighed by the lean odds) have over his no-move plays. Each shift is held to ±`maxShift`. No record
+   * (tutorial, quick play) or `enabled: false`: the model alone.
+   */
+  learn: LearnPrior & { leanPerEpa: number; attemptPerEpa: number; maxShift: number };
   /** Which move, by kind. */
   lean: Record<AiMoveKind, AiMoveLean>;
   /**
@@ -163,7 +180,8 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   enabled: true,
   seeMs: 900,
   minClosingYdsPerS: 2,
-  attempt: { base: 0.1, ratings: { elusiveness: 0.06, agility: 0.03, strength: 0.03 }, min: 0.02, max: 0.3 },
+  attempt: { min: 0.02, max: 0.8, pivot: 0.75, perValue: 8, ratings: {} },
+  learn: { enabled: true, priorTries: 12, leanPerEpa: 2, attemptPerEpa: 2, maxShift: 2 },
   lean: {
     juke: { prior: 0, perChance: 3, perWeightUnit: -0.8, perOwnUnit: -2.5, perInch: -0.05, ratings: { agility: 0.8, elusiveness: 0.8 }, perSquare: -0.8 },
     spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perOwnUnit: -1.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },

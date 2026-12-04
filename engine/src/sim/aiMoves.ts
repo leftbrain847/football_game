@@ -4,13 +4,17 @@
  * stamina and odds.
  *
  * Each tick: the tackler who reaches him soonest (`threatOf`). The first time a man comes inside `ai.seeMs` and is
- * closing, the carrier decides on him once (seeded): whether to try a move (`ai.attempt`, by his ratings), which one
- * (`ai.lean`: log-weights from the move's own odds on this man, the two men's real weights, his height, his ratings
- * and the angle), and when (the middle of the move's window plus a timing error that shrinks with his awareness).
- * When the tackler is that close he sends it. A carrier a person drives never gets here.
+ * closing, the carrier decides on him once (seeded): whether to try a move (`ai.attempt`, by what the move he'd pick is
+ * worth on this man), which one (`ai.lean`: log-weights from each move's odds on this man, the two men's real weights,
+ * his height, his ratings and the angle), and when (the middle of the move's window plus a timing error that shrinks with his awareness).
+ * When the tackler is that close he sends it. A carrier a person drives never gets here. Each move's odds are the
+ * model's (`moveChance`), shrunk toward his own record when the setup carries one (`ai.learn`, `PlaySetup.moveRecords`):
+ * a back whose trucks keep working trucks more, one whose jukes keep failing tries fewer.
  */
 import type { ResolvedConfig } from '../config/game';
 import { AI_MOVE_KINDS, type AiMoveKind } from '../config/moves';
+import { DECISIONS, type Tendencies } from '../config/learning';
+import { noteDecision, shrunkEpaEdges } from './learning';
 import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
@@ -23,8 +27,18 @@ import { diskOf } from './state';
 /** Whether the chooser runs for this play's carrier at all. */
 export const aiMovesOn = (config: ResolvedConfig): boolean => config.moves.enabled && config.moves.ai.enabled && config.yac.carrier.control === 'auto';
 
-/** The log-weight of each kind for this carrier on this tackler (no roll: the odds `chooseMove` draws from). */
-export function moveLeans(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig): Record<AiMoveKind, number> {
+/** Each kind's chance to beat this tackler, timed perfectly (`moveChance`: weights, speed, ratings, the angle). */
+export function moveEstimates(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig): Record<AiMoveKind, number> {
+  const out = {} as Record<AiMoveKind, number>;
+  for (const k of AI_MOVE_KINDS) out[k] = moveChance(config.moves.moves[k], carrier, tackler, threat, config, k);
+  return out;
+}
+
+/**
+ * The log-weight of each kind for this carrier on this tackler (no roll: the odds `decide` draws from). `edges`: his
+ * own record's EPA edge per option of the `move` decision (`shrunkEpaEdges`; index 0 is no move).
+ */
+export function moveLeans(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig, est: Record<AiMoveKind, number> = moveEstimates(carrier, tackler, threat, config), edges?: readonly number[]): Record<AiMoveKind, number> {
   const A = config.moves.ai;
   const r = config.ratings;
   const edge = weightEdgeUnits(carrier, tackler, config);
@@ -34,8 +48,10 @@ export function moveLeans(carrier: Stone, tackler: Stone, threat: Pick<Threat, '
   const out = {} as Record<AiMoveKind, number>;
   for (const k of AI_MOVE_KINDS) {
     const L = A.lean[k];
-    let w = L.prior + L.perChance * moveChance(config.moves.moves[k], carrier, tackler, threat, config, k) + L.perWeightUnit * edge + L.perOwnUnit * own + L.perInch * inch + L.perSquare * square;
+    let w = L.prior + L.perChance * est[k] + L.perWeightUnit * edge + L.perOwnUnit * own + L.perInch * inch + L.perSquare * square;
     for (const [key, x] of Object.entries(L.ratings) as [keyof typeof L.ratings, number][]) w += x * ratingDelta(carrier, key, r);
+    const e = edges?.[MOVE_OPTIONS.indexOf(k)] ?? 0;
+    if (e) w += clampShift(A.learn.leanPerEpa * e, A.learn.maxShift);
     out[k] = w;
   }
   return out;
@@ -49,12 +65,38 @@ export function leanOdds(leans: Record<AiMoveKind, number>): number[] {
   return e.map((x) => x / sum);
 }
 
-/** The chance he tries a move on a tackler at all. */
-export function attemptChance(carrier: Stone, config: ResolvedConfig): number {
+/** What a move on this man is worth to him: the chance the move he'd pick works (each kind's estimate × its odds). */
+export const moveValue = (est: Record<AiMoveKind, number>, odds: readonly number[]): number => AI_MOVE_KINDS.reduce((a, k, i) => a + est[k] * odds[i]!, 0);
+
+/**
+ * The chance he tries a move on a tackler at all, by what it's worth (`value`, `moveValue`), his ratings, and `shift`:
+ * logits his own record adds (`aiChoice`).
+ */
+export function attemptChance(carrier: Stone, value: number, config: ResolvedConfig, shift = 0): number {
   const a = config.moves.ai.attempt;
-  let p = a.base;
+  let p = a.min + (a.max - a.min) / (1 + det.exp(-(a.perValue * (value - a.pivot) + shift)));
   for (const [k, w] of Object.entries(a.ratings) as [keyof typeof a.ratings, number][]) p += w * ratingDelta(carrier, k, config.ratings);
   return Math.max(a.min, Math.min(a.max, p));
+}
+
+/** The `move` decision's options (config/learning.ts `DECISIONS.move`): 0 is no move, then the kinds. */
+const MOVE_OPTIONS: readonly string[] = DECISIONS.move;
+const clampShift = (x: number, max: number): number => Math.max(-max, Math.min(max, x));
+
+/**
+ * Everything the chooser weighs on one tackler: each kind's odds (`est`), his record's EPA edges (`edges`, by
+ * `DECISIONS.move` option), the lean odds, what a move is worth (`value`) and the chance he tries one (`attempt`).
+ */
+export function aiChoice(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig, record?: Tendencies): { est: Record<AiMoveKind, number>; edges: number[]; odds: number[]; value: number; attempt: number } {
+  const L = config.moves.ai.learn;
+  const est = moveEstimates(carrier, tackler, threat, config);
+  const edges = shrunkEpaEdges(record, 'move', L);
+  const odds = leanOdds(moveLeans(carrier, tackler, threat, config, est, edges));
+  const value = moveValue(est, odds);
+  // His moves' edge (as he'd pick them) over his no-move plays, in points a play.
+  const moved = AI_MOVE_KINDS.reduce((a, k, i) => a + odds[i]! * edges[MOVE_OPTIONS.indexOf(k)]!, 0);
+  const shift = edges.some((e) => e !== 0) ? clampShift(L.attemptPerEpa * (moved - edges[0]!), L.maxShift) : 0;
+  return { est, edges, odds, value, attempt: attemptChance(carrier, value, config, shift) };
 }
 
 /** His timing error's spread, ms: smaller the better he reads the play. */
@@ -76,8 +118,9 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
   };
   const seen = [...mem.seen, tackler.id];
   let plan: AiMoveMemory['plan'] = null;
-  if (roll() < attemptChance(carrier, config)) {
-    const odds = leanOdds(moveLeans(carrier, tackler, threat, config));
+  const choice = aiChoice(carrier, tackler, threat, config, state.tendencies?.[carrier.id]);
+  if (roll() < choice.attempt) {
+    const odds = choice.odds;
     const pick = roll();
     let acc = 0;
     let move: AiMoveKind = AI_MOVE_KINDS[AI_MOVE_KINDS.length - 1]!;
@@ -97,7 +140,9 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
     const across = (tackler.pos.x - carrier.pos.x) * h.y - (tackler.pos.y - carrier.pos.y) * h.x;
     plan = { defenderId: tackler.id, move, dir: move === 'juke' ? (across > 0 ? -1 : 1) : undefined, fireAtMs };
   }
-  return { ...state, rng, aiMove: { carrierId: carrier.id, seen, plan } };
+  // Written down for his record (the host adds the play's EPA): no move (0) or the kind he picked.
+  const decided = noteDecision(state, [carrier.id, 'move', plan ? MOVE_OPTIONS.indexOf(plan.move) : 0]);
+  return { ...decided, rng, aiMove: { carrierId: carrier.id, seen, plan } };
 }
 
 /** One tick of the chooser (before the players move, like a person's input). */

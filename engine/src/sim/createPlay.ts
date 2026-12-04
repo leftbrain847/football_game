@@ -4,6 +4,7 @@ import { nextFloat, seedRng } from '../math/rng';
 import { ballX, losYFromYardsToGoal, spotBetweenHashes } from './field';
 import type { Ratings } from '../config/ratings';
 import type { Body } from '../config/body';
+import type { Tendencies } from '../config/learning';
 import { generateFormation, type FormationSpot } from './formation';
 import { snapshot } from './observe';
 import type { PlayState, Situation, Stone } from './state';
@@ -18,6 +19,11 @@ export interface PlaySetup extends Situation {
   bodies?: Record<string, Body>;
   /** Route trees per player id (players not listed can run every route). */
   routeTrees?: Record<string, string[]>;
+  /**
+   * Each player's own record of his AI decisions by player id (config/learning.ts: per decision and option, tries and
+   * summed EPA): what has worked for him leans what he picks. Missing: the model alone.
+   */
+  tendencies?: Record<string, Tendencies>;
 }
 
 /** A player at rest on its spot, with nothing selected. */
@@ -76,7 +82,8 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     call: { type: 'pass' },
     playId: null,
   };
-  return disguise({ ...state, observed: [snapshot(state)] }, config);
+  const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
+  return disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}) }, config);
 }
 
 /** Maybe show a different coverage pre-snap (seeded); only draws when disguises are on. */

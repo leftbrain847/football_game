@@ -53,7 +53,7 @@ export const LOG_ORDER = { week: 1000, playoffs: 1_000_000 };
 export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, o: YearOptions = {}): YearJob {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const season = newSeason(w.franchise, ruled), coaching = coachingOf(w);
-  const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), ...(o.log ? { log: true } : {}) }, season);
+  const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), ...(o.log ? { log: true } : {}), learnBase: w.tendencies ?? {} }, season);
   return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null, ...(o.log ? { logs: [] } : {}) });
 }
 
