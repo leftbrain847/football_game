@@ -36,14 +36,14 @@ describe('counter calls: each a shell played with a technique or its own rules',
       expect(w, c).toBeGreaterThan(0);
     }
     for (const c of ['zone', 'cover3', 'man', 'hybrid', 'cover1', 'quarters'] as const) {
-      expect(DEFAULT_DEFENSE.calls[c]).toEqual({ shell: c, trap: false, runBlitz: false, tampa: false, rules: {} });
+      expect(DEFAULT_DEFENSE.calls[c]).toEqual({ shell: c, trap: false, runBlitz: false, tampa: false, poach: false, rules: {} });
     }
   });
 
   it('the coordinator calls every counter call on some snaps', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 600; seed++) seen.add(callDefense({ down: 1 + (seed % 3), distance: [1, 5, 12][seed % 3]!, yardsToGoal: 60 }, fullConfig(), seed).coverage);
-    for (const c of ['sink', 'trap', 'runBlitz', 'tampa']) expect(seen.has(c), c).toBe(true);
+    for (const c of ['sink', 'trap', 'runBlitz', 'tampa', 'poach']) expect(seen.has(c), c).toBe(true);
   });
 
   it("a call's rules land on top of the resolved config, and only on its own snaps", () => {
@@ -55,6 +55,23 @@ describe('counter calls: each a shell played with a technique or its own rules',
     expect(blitz.run.lbReadMs).toBe(0);
     expect(blitz.run.fit.fillYds).toBeLessThan(0);
     expect(called('cover1').run.lbReadMs).toBeGreaterThan(0);
+  });
+
+  it('poach: quarters, with the two inside deep zones (the safeties) at the poach depth and the corners at the deep depth', () => {
+    const deepOf = (cov: CoverageType) => {
+      const cfg = called(cov);
+      const s = snapped(cfg, { type: 'callPlay', playId: 'mesh' });
+      return Object.values(assignCoverage(s, observedAt(s, 0), cfg)).flatMap((a) => (a.type === 'zone' && a.deep ? [a.landmark] : [])).sort((a, b) => a.x - b.x).map((l) => l.y - s.losY);
+    };
+    expect(DEFAULT_DEFENSE.calls.poach.shell).toBe('quarters');
+    const q = deepOf('quarters'), p = deepOf('poach');
+    expect(q).toHaveLength(4);
+    expect(p).toHaveLength(4);
+    expect(q.every((y) => y === q[0])).toBe(true);
+    expect(p[0]).toBe(q[0]);
+    expect(p[3]).toBe(q[3]);
+    expect(p[1]).toBeCloseTo(DEFAULT_DEFENSE.poach.depthYds, 5);
+    expect(p[2]).toBeCloseTo(DEFAULT_DEFENSE.poach.depthYds, 5);
   });
 
   it('sink: the underneath zones drop to dig depth, as Cover 2 (two deep)', () => {

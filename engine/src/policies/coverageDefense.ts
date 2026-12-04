@@ -126,9 +126,11 @@ export function assignCoverage(
     const depth = k * (deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds);
     group.forEach((d, i) => {
       const x = clamp(spreadX(group.length, i, state.spotX, config, deep) + shift, 0, config.sport.field.widthYds);
+      // The poach: the inside deep zones (quarters' safeties) sit at the poach depth.
+      const poacher = t.poach && deep && i > 0 && i < group.length - 1;
       // The trap: the widest underneath man on each side squats the flat.
       const trap = t.trap && !deep && group.length >= 2 && (i === 0 || i === group.length - 1);
-      out[d.id] = trap ? { type: 'zone', landmark: { x, y: state.losY + k * config.defense.trap.depthYds }, deep, technique: 'trap' } : { type: 'zone', landmark: { x, y: state.losY + depth }, deep };
+      out[d.id] = trap ? { type: 'zone', landmark: { x, y: state.losY + k * config.defense.trap.depthYds }, deep, technique: 'trap' } : { type: 'zone', landmark: { x, y: state.losY + (poacher ? k * config.defense.poach.depthYds : depth) }, deep };
     });
   }
   return out;
@@ -333,7 +335,8 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const b = config.defense.ballBreak;
   // A deep zone (whoever plays it) reads the throw like a deep defender.
-  const br = a.type === 'zone' && a.deep ? { reactMs: b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
+  // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
+  const br = a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
   const ball = observedAt(state, br.reactMs).ball;
   // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
   // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
@@ -395,6 +398,8 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
       return track(d, { x: inside(p.x, z.deepCarryLeverageYds, state), y: Math.max(overTop(carried), a.landmark.y) }, carried.vel, speed, config);
     }
     const over = seen.offense.filter((r) => inArea(r) && threat(r) && overTop(r) > a.landmark.y && r.vel.y >= z.laneVerticalRatio * Math.abs(r.vel.x) && !carry?.others.has(r.id));
+    const robbed = poachOf(d, a, lane, over, seen, state, config);
+    if (robbed) return robbed;
     if (over.length === 0) return pick ? track(d, { x: reckon(pick, seen, state, config).x, y: a.landmark.y }, { x: pick.vel.x, y: 0 }, speed, config) : { type: 'seek', point: a.landmark, speed, arrive: true };
     const deepest = over.reduce((m, r) => (overTop(r) > overTop(m) ? r : m));
     const xs = over.map((r) => ({ x: reckon(r, seen, state, config).x, vx: r.vel.x }));
@@ -414,6 +419,41 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   const cap = a.landmark.y + z.carryYds;
   const capped = p.y + z.underneathCushionYds > cap;
   return track(d, { x: inside(p.x, z.leverageYds, state), y: capped ? cap : p.y + z.underneathCushionYds }, { x: pick.vel.x, y: capped ? 0 : pick.vel.y }, speed, config);
+}
+
+/** On a poach call (`defense.poach`): an inside deep zone, whose lane stops short of both sidelines (quarters' safeties). */
+const poacher = (a: Assignment, lane: DeepLane | undefined, config: ResolvedConfig): boolean =>
+  a.type === 'zone' && !!a.deep && !!lane && lane.lo > 0 && lane.hi < config.sport.field.widthYds && techniquesOf(config, config.defense.coverage).poach;
+
+/**
+ * The poach (`defense.poach`, a call's `poach` technique): an inside deep zone (his lane stops short of both sidelines)
+ * with nothing running vertical at him on his side of the ball drives on the nearest man breaking across under him in
+ * his lane (`PoachRules`), aiming `leadS` ahead of him and `cushionYds` on top. Null = he plays his deep zone.
+ */
+function poachOf(d: Stone, a: Assignment, lane: DeepLane, over: readonly Seen[], seen: Observation, state: PlayState, config: ResolvedConfig): SteerCommand | null {
+  if (a.type !== 'zone' || !poacher(a, lane, config)) return null;
+  const P = config.defense.poach;
+  const left = a.landmark.x < state.spotX;
+  const mySide = (x: number): boolean => (x < state.spotX) === left;
+  if (over.some((r) => mySide(reckon(r, seen, state, config).x))) return null;
+  let pick: { r: Seen; at: Vec; dist: number } | null = null;
+  let wide: { r: Seen; p: Vec } | null = null;
+  for (const r of seen.offense) {
+    const p = reckon(r, seen, state, config), depth = p.y - state.losY;
+    if (depth < P.minDepthYds || depth > P.maxDepthYds) continue;
+    // The widest man on his side at the window's depth: #1, whose break he sits under.
+    if (mySide(p.x) && (!wide || (left ? p.x < wide.p.x : p.x > wide.p.x))) wide = { r, p };
+    if (p.x < lane.lo || p.x > lane.hi) continue;
+    if (Math.abs(r.vel.x) < config.sim.restSpeedEpsilon || Math.abs(r.vel.x) < P.acrossRatio * Math.max(0, r.vel.y)) continue;
+    const at = { x: p.x + r.vel.x * P.leadS, y: p.y + r.vel.y * P.leadS + P.cushionYds };
+    const dist = distance(d.pos, at);
+    if (!pick || dist < pick.dist || (dist === pick.dist && compareIds(r.id, pick.r.id) < 0)) pick = { r, at, dist };
+  }
+  const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier;
+  if (pick) return track(d, pick.at, pick.r.vel, speed, config);
+  // Nobody breaking yet: he sits in the window inside #1, on top of him (the verticals on the far side are the other safety's).
+  if (wide) return track(d, { x: inside(wide.p.x, P.windowYds, state), y: wide.p.y + P.cushionYds }, { x: wide.r.vel.x, y: 0 }, speed, config);
+  return { type: 'seek', point: a.landmark, speed, arrive: true };
 }
 
 /** Pre-snap x a defender would take under assignment `a`. */

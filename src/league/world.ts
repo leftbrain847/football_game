@@ -15,6 +15,7 @@ import { leaguePrefs } from './adapt/prefs';
 import { addMoments } from '../franchise/career/record';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
+import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
@@ -113,8 +114,11 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (w.adapt) {
     const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg);
-    world = { ...world, adapt: a.adapt };
-    adapt = { ...a.report, books: bookStats(a.adapt) };
+    // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
+    const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
+    const staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller);
+    world = { ...world, adapt: { ...a.adapt, staffs } };
+    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller) };
   }
   // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
   return { ...world, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
