@@ -49,7 +49,7 @@ export interface SeasonSummary {
    */
   injuries?: { league: InjuryTally; teams: Record<TeamId, [number, number, number, number]> };
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
-  adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number } };
+  adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number> };
 }
 
 /** A player's league career so far: games, seasons, totals, teams in order. */
