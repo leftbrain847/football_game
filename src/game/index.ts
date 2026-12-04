@@ -15,3 +15,4 @@ export * from './defense_controls';
 export * from './tutorial';
 export * from './help';
 export * from './daily';
+export * from './live_log';

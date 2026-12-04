@@ -18,4 +18,5 @@ export * from './replay';
 export * from './designs';
 export * from './adapt/design';
 export * from './adapt/tryout';
+export * from './store';
 export * from './playview';
