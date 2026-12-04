@@ -4,7 +4,7 @@
  * screen comes from src/league/almanac.ts (the Rules tab: rules.ts over src/league/rulebook.ts); this file only lays it out. Text goes in as text; charts are SVG trees
  * (draw.ts) with classes for colour (league.css). Pages build from the design system (../kit.ts, styles.css).
  */
-import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, styleRows, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
+import { leagueOf, usableCheckpoint, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, styleRows, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
@@ -120,8 +120,13 @@ export function openLeague(o: LeagueScreenOptions): void {
       return;
     }
     simBox.className = 'lg-sim';
+    // A year part played (stopped mid-season, or a new file started after week N) picks up where it stands: say so.
+    const nextUp = (): string => {
+      const s = o.state(), cp = leagueOf(s) ? usableCheckpoint(s) : null;
+      return cp ? `Next up: the ${cp.year} season from week ${cp.week + 1}` : `Next up: the ${s.clock.year} season`;
+    };
     simBox.replaceChildren(
-      el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: `Next up: the ${o.state().clock.year} season` })]),
+      el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: nextUp() })]),
       el('div', { className: 'lg-sim-btns' }, LEAGUE_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
       el('p', { className: `ui-note${simNote ? ' lg-sim-said' : ''}`, text: simNote || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
       ...(canWake() ? [wakeToggle()] : []),
