@@ -63,6 +63,14 @@ export function digestStateOf(rollups: readonly SeasonRollup[]): LeagueDigestSta
   return { ...st, seen: { families: [...fam], programs: [...prog] } };
 }
 
+/**
+ * A new file's state (rewind): what the parent had seen before `from`, with the parent's whole dictionary (names are
+ * only ever added, so every index the parent packed before `from` reads with it, and the new file grows it from there).
+ */
+export function branchDigestState(parent: LeagueDigestState | null, parentRollups: readonly SeasonRollup[], from: number): LeagueDigestState {
+  return { ...digestStateOf(parentRollups.filter((r) => r.season < from)), dict: structuredClone(parent?.dict ?? emptyDictionary()) };
+}
+
 /** Only these rows of a warehouse, with only the dimension rows they use (game rows kept whole: they're few). */
 export function pickPlays(wh: Warehouse, rows: readonly number[]): Warehouse {
   const w = new LogWriter();

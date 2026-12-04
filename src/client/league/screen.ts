@@ -166,7 +166,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
-    const body = tab === 'data' ? dataTab({ world: worldKey(s), store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
+    const body = tab === 'data' ? dataTab({ world: worldKey(s), state: o.state, store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
       : tab === 'rules' ? rulesTab({
       state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
       review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
