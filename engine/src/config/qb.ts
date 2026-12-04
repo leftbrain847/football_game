@@ -47,9 +47,22 @@ export interface ThrowStyleConfig {
   overUnderneath: number;
 }
 
+/**
+ * Wind on a thrown ball (the sandbox's physics; absent, the standard: no wind and no extra roll). The ball is pushed
+ * `pushShare` of the wind's speed for its time in the air, toward `towardDeg` (0 = downfield with the offense, 90 = to
+ * its right, 180 = into its face), and gusts make each throw's push vary by up to ±`gustShare` (seeded).
+ */
+export interface WindConfig {
+  speedYdsPerS: number;
+  towardDeg: number;
+  gustShare: number;
+  pushShare: number;
+}
+
 export interface QbPolicyConfig {
   /** Registered QbPolicy name. */
   policy: string;
+  wind?: WindConfig;
   /** How often the QB re-scores receivers, in ms. */
   decisionCadenceMs: number;
   weights: OpennessWeights;

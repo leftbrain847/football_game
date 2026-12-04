@@ -141,7 +141,7 @@ export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, seaso
       target = Object.fromEntries(COVERAGE_TYPES.map((c) => [c, (1 - cfg.copyWeight) * film[c] + cfg.copyWeight * theirs[c]])) as Record<CoverageType, number>;
     }
     const f = Math.pow(10, cfg.round);
-    const next = normalized(Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.max(cfg.min, ((1 - cfg.rate) * old[c] + cfg.rate * target[c]) * (1 + cfg.jitterSd * hashNormal(seed, 'scheme-taste', year, t, c)))])));
+    const next = normalized(Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.max(cfg.min, ((1 - cfg.rate) * old[c] + cfg.rate * target[c]) * (1 + cfg.jitterSd * (st.style.drift ?? 1) * hashNormal(seed, 'scheme-taste', year, t, c)))])));
     const schemeMix = Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.round(next[c] * f) / f])) as Mix;
     const label = schemeLabel(schemeMix, caller);
     out[t] = { ...st, style: { ...st.style, schemeMix, ...(label !== undefined ? { scheme: label } : {}) } };

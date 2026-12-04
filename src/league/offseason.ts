@@ -27,6 +27,10 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
+import { reshapePlayers, shapeBodyLimits } from './sandbox/players';
+import type { SandboxSettings } from './sandbox';
+
+const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
 import { careerOf, withCareer } from '../franchise/career/record';
 
 /** Everyone on a roster. */
@@ -42,7 +46,11 @@ export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = ro
 /** 1. Everyone one year on (the clock already shows the new season's year). */
 export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
   const players: FranchiseState['players'] = {}, year = state.clock.year;
-  for (const [id, p] of Object.entries(state.players)) players[id] = developPlayer(p, year, state.seed, cfg.aging, fcfg);
+  // The sandbox's player shapes (src/league/sandbox) widen what a body or a rating may grow to.
+  const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax;
+  const lim = shape ? shapeBodyLimits(shape) : null;
+  const f = lim ? { ...fcfg, weightLb: { min: Math.min(fcfg.weightLb.min, lim.weightLb[0]), max: Math.max(fcfg.weightLb.max, lim.weightLb[1]) } } : fcfg;
+  for (const [id, p] of Object.entries(state.players)) players[id] = ratingMax ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax) : developPlayer(p, year, state.seed, cfg.aging, f);
   return { ...state, players };
 }
 
@@ -120,7 +128,10 @@ export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg:
     players[id] = playerFromProspect(p, id, school.get(p.schoolId) ?? '');
     ids.push(id);
   }
-  return { state: { ...state, players, nextPlayerNo: next }, ids };
+  const added: FranchiseState = { ...state, players, nextPlayerNo: next };
+  // The sandbox's player shapes: the new class moved into the league's distributions.
+  const shape = sandboxOf(state).players;
+  return { state: shape ? reshapePlayers(added, shape, ids) : added, ids };
 }
 
 /** Teams' body preferences (adaptive staffs): value multiplier on top of 1 per `<position>:<weight bin>`. */

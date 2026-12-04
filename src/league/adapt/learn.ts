@@ -145,6 +145,9 @@ export interface AdaptState {
   rulesKey: string;
 }
 
+/** A staff's mutation size (the sandbox's coaches): more edits per idea and bigger bends (at least one edit). */
+const scaledMutate = (m: MutateConfig, k: number): MutateConfig => ({ ...m, maxEdits: Math.max(1, Math.round(m.maxEdits * k)), bendYds: m.bendYds * k });
+
 const between = (seed: number, [lo, hi]: [number, number], ...labels: (string | number)[]): number => lo + (hi - lo) * hashUnit(seed, ...labels);
 
 export function newAdaptState(state: FranchiseState, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): AdaptState {
@@ -326,7 +329,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       const parents = [...book].sort((x, y) => score(y.program.id) - score(x.program.id)).slice(0, Math.max(4, Math.ceil(book.length / 2))).map((e) => e.program);
       // The idea keeps its first parent's id until it's renamed: that's its lineage. A user's design stays the user's:
       // what a staff grows from it is the staff's own.
-      const { origin: _user, ...raw } = ideaFrom(parents, rand, cfg.mutate);
+      const { origin: _user, ...raw } = ideaFrom(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation));
       const parent = raw.id, id = `${t}.${year}.${i}`;
       const idea: PlayProgram = { ...raw, id, name: '' };
       const pseed = deriveSeed(seed, 'practice', year, t, i);

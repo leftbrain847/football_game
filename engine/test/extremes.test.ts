@@ -20,7 +20,7 @@ import {
 } from '../src';
 
 /** The widest the sandbox allows (`src/league/sandbox/config.ts` holds the same numbers; a test there keeps them in step). */
-const WIDEST = { weightLb: [20, 1100], heightIn: [12, 138], rating: [0, 200], overdrive: 3, maxUnits: 30 } as const;
+const WIDEST = { weightLb: [20, 1100], heightIn: [12, 138], rating: [0, 225], overdrive: 3.5, maxUnits: 30 } as const;
 
 const cfg: ResolvedConfig = resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, { ratings: { overdrive: WIDEST.overdrive }, body: { maxUnits: WIDEST.maxUnits } }));
 const PLAYS = ['slants', 'fourVerticals', 'mesh', 'paBoot', 'insideZone', 'power', 'sweep', 'draw'];
@@ -70,6 +70,7 @@ describe('extreme bodies and ratings keep the engine bounded', () => {
     for (const r of [0, 25, 50, 75, 100]) expect(ratingDelta({ ratings: { speed: r } }, 'speed', cfg.ratings)).toBe(ratingDelta({ ratings: { speed: r } }, 'speed', std));
     expect(ratingDelta({ ratings: { speed: 200 } }, 'speed', std)).toBe(1);
     expect(ratingDelta({ ratings: { speed: 200 } }, 'speed', cfg.ratings)).toBe(3);
+    expect(ratingDelta({ ratings: { speed: 300 } }, 'speed', cfg.ratings)).toBe(3.5);
     expect(ratingDelta({ ratings: { speed: -50 } }, 'speed', cfg.ratings)).toBe(-1);
   });
 });

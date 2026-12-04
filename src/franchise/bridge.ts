@@ -167,8 +167,17 @@ export function emptyLineup(teamId: TeamId): TeamLineup {
   return { teamId, slots, pool: [] };
 }
 
+/**
+ * The rating map for a franchise: the standard, or with a higher top when the league's sandbox (`extra.sandbox`,
+ * `src/league/sandbox`) lets ratings past 100 (the engine's `ratings.overdrive` makes those count).
+ */
+export function ratingMapOf(state: FranchiseState | null): RatingMapConfig {
+  const max = (state?.extra?.sandbox as { ratingMax?: number } | undefined)?.ratingMax;
+  return typeof max === 'number' && max > DEFAULT_RATING_MAP.max ? { ...DEFAULT_RATING_MAP, max } : DEFAULT_RATING_MAP;
+}
+
 /** Lineups for a game between two teams: a team with a roster in the franchise gets it, any other plays neutral; null when neither has one. */
-export function matchLineups(state: FranchiseState | null, home: TeamId, away: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP): readonly [TeamLineup, TeamLineup] | null {
+export function matchLineups(state: FranchiseState | null, home: TeamId, away: TeamId, map: RatingMapConfig = ratingMapOf(state)): readonly [TeamLineup, TeamLineup] | null {
   const of = (id: TeamId): TeamLineup | null => (state?.rosters[id] && state.depthCharts[id] ? packagedLineupOf(state, id, map) : null);
   const h = of(home), a = of(away);
   return h || a ? [h ?? emptyLineup(home), a ?? emptyLineup(away)] : null;

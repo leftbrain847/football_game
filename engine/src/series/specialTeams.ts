@@ -72,7 +72,8 @@ const margin = (series: SeriesState, team: Team): number => series.score[team] -
  * field goal when it's likely enough (and enough to matter late), else a
  * punt, unless it's too close to punt (then go for it).
  */
-export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx: CallContext = NO_CLOCK, kicker: Kicker = {}): FourthDownCall {
+/** `risk`: a staff's appetite for going for it (the sandbox's coaches): the go chart's distances times this (1, the standard). */
+export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx: CallContext = NO_CLOCK, kicker: Kicker = {}, risk = 1): FourthDownCall {
   const d = series.drive;
   const F = config.specialTeams.fourthDown;
   if (d.down < config.sport.series.downsPerSeries) return 'go';
@@ -84,7 +85,7 @@ export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx:
     return fgEnough ? 'fieldGoal' : 'go';
   }
   const zone = F.goChart.find((z) => d.yardsToGoal <= z.upToYardsToGoal);
-  if (zone && d.distance <= zone.maxDistance) return 'go';
+  if (zone && d.distance <= zone.maxDistance * risk) return 'go';
   const fgOk = kickChance(fieldGoalDistance(d.yardsToGoal, config), config, kicker) >= F.fieldGoalMinChance;
   if (fgOk && !(late && -lead > F.fieldGoalOnlyWithin)) return 'fieldGoal';
   return d.yardsToGoal >= F.puntMinYardsToGoal ? 'punt' : 'go';

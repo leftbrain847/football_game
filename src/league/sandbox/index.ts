@@ -1,0 +1,189 @@
+/**
+ * The sandbox: everything a person can bend in a league, kept in the franchise (`extra.sandbox`, no save version
+ * bump: absent = nothing bent, and the league plays bit for bit as before).
+ * - **players** (`players.ts`): body and rating distributions per position, for draft classes from the next offseason
+ *   on (and, on request, a whole new league's players).
+ * - **coaches** (`coaches.ts`): innovation and learning distributions, drawn per staff.
+ * - **physics** (`physics.ts`) and **house rules** (engine `config/customRules.ts`): engine settings, written into the
+ *   league's rules, so they take effect next season like the commissioner's rulebook.
+ * Presets set several of these at once. Pure.
+ */
+import { DEFAULT_GAME_CONFIG, deepMerge, ruleProblems, type CustomRule, type DeepPartial, type GameConfig } from '../../../engine/src';
+import type { FranchiseState } from '../../franchise/types';
+import { RULEBOOK, ruleValue, withRule, withRules, type RuleValue } from '../rulebook';
+import type { LeagueWorld } from '../world';
+import { SANDBOX_LIMITS } from './config';
+import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
+import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
+import { reshapePlayers, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, trimShape, type PlayerShape } from './players';
+
+export * from './config';
+export * from './dist';
+export * from './players';
+export * from './coaches';
+export * from './physics';
+
+export interface SandboxSettings {
+  players?: PlayerShape;
+  coaches?: CoachShape;
+  physics?: PhysicsValues;
+  houseRules?: CustomRule[];
+  /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
+  aiLaterals?: number;
+  /** The highest rating the shapes allow (the rating map in `franchise/bridge.ts` reads it): set by `tidySandbox`. */
+  ratingMax?: number;
+}
+
+/** The most an AI carrier laterals per tick (0.5: often). */
+export const AI_LATERAL_MAX = 0.5;
+
+/** Settings without anything at the standard (what's saved). `{}` = nothing bent. */
+export function tidySandbox(s: SandboxSettings): SandboxSettings {
+  const out: SandboxSettings = {};
+  const players = s.players ? trimShape(s.players) : {};
+  if (Object.keys(players).length) out.players = players;
+  const coaches = s.coaches ? trimCoachShape(s.coaches) : {};
+  if (Object.keys(coaches).length) out.coaches = coaches;
+  const physics = s.physics ? trimPhysics(s.physics) : {};
+  if (Object.keys(physics).length) out.physics = physics;
+  if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));
+  const lat = Math.min(AI_LATERAL_MAX, Math.max(0, s.aiLaterals ?? 0));
+  if (lat > 0) out.aiLaterals = lat;
+  const rmax = shapeRatingMax(out.players);
+  if (rmax > 99) out.ratingMax = Math.min(SANDBOX_LIMITS.engine.ratingMapMax, rmax);
+  return out;
+}
+
+export const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
+
+/** The franchise with these settings saved (taken out entirely when nothing is bent). */
+export function withSandbox(state: FranchiseState, s: SandboxSettings): FranchiseState {
+  const t = tidySandbox(s);
+  const { sandbox: _old, ...rest } = state.extra ?? {};
+  return { ...state, extra: Object.keys(t).length ? { ...rest, sandbox: t } : rest };
+}
+
+/** The engine settings the sandbox writes (`{}` when nothing engine-side is bent). */
+export function sandboxEngine(s: SandboxSettings): DeepPartial<GameConfig> {
+  const t = tidySandbox(s);
+  let out = physicsLayer(t.physics ?? {}) as GameConfig;
+  const extra: DeepPartial<GameConfig> = {};
+  if (t.houseRules?.length) extra.customRules = { list: t.houseRules };
+  if (t.aiLaterals) extra.yac = { lateral: { aiChancePerTick: t.aiLaterals } };
+  if (!shapeIsEmpty(t.players)) {
+    const b = shapeBodyLimits(t.players), std = DEFAULT_GAME_CONFIG.body;
+    const units = Math.max(...Object.values(std.neutral).flatMap((n) => [Math.abs(b.weightLb[0] - n.weightLb), Math.abs(b.weightLb[1] - n.weightLb)])) / std.lbPerUnit;
+    if (units > std.maxUnits) extra.body = { maxUnits: Math.min(SANDBOX_LIMITS.engine.maxUnits, Math.ceil(units)) };
+    if (t.ratingMax) extra.ratings = { overdrive: SANDBOX_LIMITS.engine.overdrive };
+  }
+  if (Object.keys(extra).length) out = deepMerge(out, extra);
+  return out as DeepPartial<GameConfig>;
+}
+
+/** Only the commissioner's rulebook part of a league's rules. */
+export const rulebookPart = (rules: DeepPartial<GameConfig>): DeepPartial<GameConfig> =>
+  RULEBOOK.reduce<DeepPartial<GameConfig>>((acc, r) => withRule(acc, r, ruleValue(rules, r)), {});
+
+/**
+ * A league with the sandbox applied: saved in the franchise; engine settings into the rules (next season on, with the
+ * commissioner's rulebook kept); coaches drawn onto the staffs now. Players change as draft classes arrive
+ * (`addScoutingClass` reads the saved shape); `reshapeNow` moves every current player too (a brand-new league).
+ */
+export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshapeNow?: boolean } = {}): LeagueWorld {
+  const t = tidySandbox(s);
+  let franchise = withSandbox(w.franchise, t);
+  if (opts.reshapeNow && t.players) franchise = reshapePlayers(franchise, t.players);
+  const engine = sandboxEngine(t);
+  const book = rulebookPart(w.rules);
+  const rules = (Object.keys(engine).length ? deepMerge(book as GameConfig, engine) : book) as DeepPartial<GameConfig>;
+  const adapt = w.adapt && t.coaches ? shapeStaffs(w.adapt, w.franchise.seed, t.coaches) : w.adapt;
+  return { ...w, franchise, rules, adapt };
+}
+
+/** House rules that can never fire, each with its reasons in words (nothing is refused for balance). */
+export function houseRuleProblems(rules: readonly CustomRule[], config: Pick<GameConfig, 'sport'> = DEFAULT_GAME_CONFIG): { index: number; problems: string[] }[] {
+  return rules.map((r, index) => ({ index, problems: ruleProblems(r, config) })).filter((x) => x.problems.length > 0);
+}
+
+export interface SandboxPreset {
+  id: string;
+  label: string;
+  blurb: string;
+  /** Commissioner rules it sets too (rulebook ids). */
+  rulebook?: Record<string, RuleValue>;
+  settings: SandboxSettings;
+}
+
+const big = (median: number, p25: number, p75: number, min: number, max: number) => ({ median, p25, p75, min, max });
+
+export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
+  {
+    id: 'chaos', label: 'Chaos', blurb: 'Laterals everywhere, a dropped one is just incomplete, every turnover is worth points, and fumbles fly.',
+    rulebook: { kickoffs: 'return' },
+    settings: {
+      aiLaterals: 0.15,
+      physics: { fumbles: 4, looseBall: 0.5, traction: 0.8, windSpeed: 4, windGusts: 0.6 },
+      houseRules: [
+        { name: 'Dropped laterals are incomplete', when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } },
+        { name: 'Takeaway bonus', when: [{ id: 'fumbleLost' }], then: { id: 'defensePoints', n: 3 } },
+        { name: 'Big play bonus', when: [{ id: 'gainAtLeast', n: 40 }], then: { id: 'offensePoints', n: 2 } },
+      ],
+      coaches: { invent: big(2, 1.2, 3, 0, 13.8), mutation: big(2.5, 1.5, 4, 0, 10), copycat: big(0.9, 0.7, 1, 0, 1.9), drift: big(3, 2, 5, 0, 13) },
+    },
+  },
+  {
+    id: 'backyard', label: 'Backyard', blurb: 'Three downs, a short narrow field, anyone can catch, a sack is a safety and every catch behind the line is a first down.',
+    rulebook: { downs: 3, firstDown: 15 },
+    settings: {
+      aiLaterals: 0.05,
+      physics: { fieldLength: 60, fieldWidth: 40, endZone: 6, catchRadius: 1.4, throwScatter: 1.6 },
+      houseRules: [
+        { name: 'Sack = safety', when: [{ id: 'sack' }], then: { id: 'safety' } },
+        { name: 'Behind-the-line catches move the chains', when: [{ id: 'catchBehindLine' }], then: { id: 'firstDown' } },
+      ],
+    },
+  },
+  {
+    id: 'giants', label: 'Giants league', blurb: 'Draft classes of giants: backs and receivers the size of linemen, linemen past 500 lb, and weight that counts.',
+    settings: {
+      physics: { massEffect: 1.5, momentum: 1.5 },
+      players: {
+        RB: { weightLb: big(320, 280, 380, 150, 1072), heightIn: big(78, 76, 81, 66, 101) },
+        WR: { weightLb: big(280, 250, 320, 150, 1000), heightIn: big(80, 78, 83, 66, 102) },
+        TE: { weightLb: big(340, 300, 390, 180, 996), heightIn: big(81, 79, 84, 70, 103) },
+        OT: { weightLb: big(450, 400, 520, 250, 872) },
+        OG: { weightLb: big(450, 400, 520, 250, 868) },
+        C: { weightLb: big(430, 390, 500, 250, 890) },
+        DE: { weightLb: big(360, 320, 420, 200, 964) },
+        DT: { weightLb: big(470, 420, 540, 250, 872) },
+        LB: { weightLb: big(320, 290, 360, 180, 1020) },
+      },
+    },
+  },
+  {
+    id: 'moon', label: 'Moon game', blurb: 'Little grip and long floating throws (the engine has no gravity: this is the closest it gets).',
+    settings: { physics: { traction: 0.35, topSpeed: 1.25, throwSpeed: 30, throwScatter: 1.8, tackleForce: 0.6, momentum: 2.5, fumbles: 1.5 } },
+  },
+  {
+    id: 'mud', label: 'Mud bowl', blurb: 'Slow, slippery, sloppy: nobody cuts, the ball squirts loose and passes die.',
+    settings: { physics: { traction: 0.45, topSpeed: 0.75, catchRadius: 0.7, throwScatter: 1.8, fumbles: 3.5, looseBall: 0.4, momentum: 0.6 } },
+  },
+  {
+    id: 'hurricane', label: 'Hurricane', blurb: 'A gale across the field with gusts: every deep ball is a lottery ticket.',
+    settings: { physics: { windSpeed: 14, windToward: 90, windGusts: 0.8, throwScatter: 1.4, traction: 0.8, fumbles: 2 } },
+  },
+];
+
+/** A league's rules and sandbox with a preset applied on top (house rules added, everything else set). */
+export function withPreset(current: { rules: DeepPartial<GameConfig>; sandbox: SandboxSettings }, p: SandboxPreset): { rules: DeepPartial<GameConfig>; sandbox: SandboxSettings } {
+  const s = current.sandbox;
+  const sandbox = tidySandbox({
+    ...s,
+    ...p.settings,
+    players: { ...s.players, ...p.settings.players },
+    coaches: { ...s.coaches, ...p.settings.coaches },
+    physics: { ...s.physics, ...p.settings.physics },
+    houseRules: [...(s.houseRules ?? []), ...(p.settings.houseRules ?? [])],
+  });
+  return { rules: p.rulebook ? withRules(rulebookPart(current.rules), p.rulebook) : rulebookPart(current.rules), sandbox };
+}

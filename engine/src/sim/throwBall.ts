@@ -95,7 +95,20 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);
   const theta = angle.value * 2 * Math.PI;
-  return { to: { x: aim.x + r * det.cos(theta), y: aim.y + r * det.sin(theta) }, rng: reach.state };
+  const to = { x: aim.x + r * det.cos(theta), y: aim.y + r * det.sin(theta) };
+  const wind = config.qb.wind;
+  return wind && wind.speedYdsPerS > 0 ? windBlown(qb, to, reach.state, config, wind) : { to, rng: reach.state };
+}
+
+/** Where the wind carries a ball meant for `to` (a gust roll only when gusts are on). Kept on the field's scale. */
+function windBlown(qb: Stone, to: Vec, rng: number, config: ResolvedConfig, wind: NonNullable<ResolvedConfig['qb']['wind']>): { to: Vec; rng: number } {
+  const flightS = distance(qb.pos, to) / Math.max(1e-3, config.qb.ballSpeed);
+  let gust = 1, next = rng;
+  if (wind.gustShare > 0) { const g = nextFloat(rng); gust = 1 + wind.gustShare * (2 * g.value - 1); next = g.state; }
+  const push = Math.min(config.sport.field.lengthYds, wind.speedYdsPerS * wind.pushShare * flightS * gust);
+  const a = (wind.towardDeg * Math.PI) / 180;
+  // 0° is downfield (+y), 90° is to the offense's right (+x).
+  return { to: { x: to.x + push * det.sin(a), y: to.y + push * det.cos(a) }, rng: next };
 }
 
 /** The QB lets it go toward `aim` on `targetId` (after any release delay). No-op unless the QB holds the ball. */

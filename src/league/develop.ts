@@ -43,7 +43,8 @@ export function overallChange(p: Player, year: number, rand: () => number, cfg: 
  * The player one season on (`year` is the season he is entering): ratings moved, a year more experience, weight
  * drifted. Growth stops at his potential; ratings stay within 0 and the generator's cap.
  */
-export function developPlayer(p: Player, year: number, seed: number, cfg: AgingConfig = DEFAULT_LEAGUE_SIM_CONFIG.aging, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): Player {
+/** `ratingCap`: the top a rating may grow to (the sandbox raises it). */
+export function developPlayer(p: Player, year: number, seed: number, cfg: AgingConfig = DEFAULT_LEAGUE_SIM_CONFIG.aging, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, ratingCap: number = DEFAULT_GEN.ratingCap): Player {
   const rand = seeded(deriveSeed(seed, 'develop', year, p.id));
   const before = overallOf(p.position, p.ratings);
   let delta = overallChange(p, year, rand, cfg);
@@ -55,7 +56,7 @@ export function developPlayer(p: Player, year: number, seed: number, cfg: AgingC
     const inOverall = (weights[k] ?? 0) > 0;
     let d = delta * (inOverall ? 1 : cfg.offOverallShare);
     if (physical.has(k)) d *= delta > 0 ? cfg.physical.growthShare : cfg.physical.extra;
-    ratings[k] = Math.round(clamp(p.ratings[k] + d + (rand() - 0.5), 0, DEFAULT_GEN.ratingCap));
+    ratings[k] = Math.round(clamp(p.ratings[k] + d + (rand() - 0.5), 0, ratingCap));
   }
   const { peakAge } = careerAges(p), w = cfg.weight;
   const up = ageOf(p, year) >= peakAge ? w.upAfterPeak : 0.5;
