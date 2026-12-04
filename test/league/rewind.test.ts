@@ -3,12 +3,13 @@ import { generateFranchise } from '../../src/franchise';
 import {
   checkpointIn, digestSeason, digestStateOf, yearInfo, yearWeeks, finishYear, franchiseOf, newDigestState, newFileFrom, newWorld, pendingJobs, replayPlay, resumeYear, simYear, snapshotOf,
   startYear, stateCheck, stepYear, unpackWarehouse, usableCheckpoint, weekLog, worldAtSeason, worldOf, yearLog, yearWorld, withCheckpoint, checkOf, checkpointOf, branchKey, lineageOf,
-  COL, type LeagueWorld, type SeasonSnapshot, type YearJob, type LeagueSave,
+  COL, KICK_FLAGS, PLAY_KINDS, type LeagueWorld, type SeasonSnapshot, type YearJob, type LeagueSave,
 } from '../../src/league';
 import {
   unpackSeasonIndex, unpackLines, playerSeasonsOf, lineOfStats, unmappedStats, withFantasy, fantasyPoints, FANTASY_SCORING, emptyDictionary, unpackRollup, packRollup,
   type PlayerSeason, type PlayerWeek,
 } from '../../src/league/warehouse';
+import { SERIES_OUTCOMES } from '../../engine/src/series/series';
 import { SMALL } from './fixtures';
 
 const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
@@ -127,6 +128,29 @@ describe('a season digest: index, rollup, kept plays and player lines from the p
     expect(fantasyPoints({ receptions: 10 }, FANTASY_SCORING.halfPpr)).toBe(5);
     // Every week row knows its opponent.
     expect((weeks.rows as PlayerWeek[]).filter((r) => r.recent_team).every((r) => r.opponent_team && r.opponent_team !== r.recent_team)).toBe(true);
+  });
+
+  it('stats from the play log add up to the log: kicks, punts, two-point tries, lost fumbles, sacks taken', () => {
+    const wh = yearLog(y)!, all = yearWeeks(y) as PlayerWeek[];
+    const sum = (c: keyof PlayerWeek): number => all.reduce((n, r) => n + (r[c] as number), 0);
+    const rows = (kind: string) => wh.plays.filter((r) => PLAY_KINDS[r[COL.kind]!] === kind);
+    const good = (kind: string) => rows(kind).filter((r) => (r[COL.outcome]! & KICK_FLAGS.good) !== 0 && r[COL.kicker]! >= 0).length;
+    expect(sum('fg_att')).toBe(rows('fieldGoal').filter((r) => r[COL.kicker]! >= 0).length);
+    expect(sum('fg_made')).toBe(good('fieldGoal'));
+    expect(sum('fg_made') + sum('fg_missed')).toBe(sum('fg_att'));
+    expect(sum('pat_made')).toBe(good('extraPoint'));
+    expect(sum('punts')).toBe(rows('punt').filter((r) => r[COL.kicker]! >= 0).length);
+    expect(sum('fg_att') + sum('pat_att') + sum('punts')).toBeGreaterThan(0);
+    const tries = rows('twoPoint').filter((r) => r[COL.outcome] === 2).length;
+    expect(sum('rushing_2pt_conversions') + sum('receiving_2pt_conversions')).toBe(tries);
+    expect(sum('receiving_2pt_conversions')).toBe(sum('passing_2pt_conversions'));
+    const lost = rows('scrimmage').filter((r) => r[COL.outcome] === SERIES_OUTCOMES.indexOf('fumbleLost')).length;
+    expect(sum('rushing_fumbles_lost') + sum('receiving_fumbles_lost') + sum('sack_fumbles_lost')).toBe(lost);
+    // Every sack the defenses made, a passer took.
+    expect(sum('sacks')).toBe(sum('def_sacks'));
+    // A kicker's season keeps his longest field goal, not the sum.
+    const seasons = playerSeasonsOf(all, info).filter((s) => s.fg_made > 1);
+    for (const s of seasons) expect(s.fg_long).toBe(Math.max(...all.filter((w) => w.player_id === s.player_id && w.season_type === s.season_type).map((w) => w.fg_long)));
   });
 
   it('the state after seasons comes back from their rollups alone (a new file starts from it)', () => {

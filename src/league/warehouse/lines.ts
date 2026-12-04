@@ -6,15 +6,18 @@
  *
  * Every number is counted, never estimated: the stats come from each game's box score (the engine's own events,
  * src/franchise/career/stats.ts) and the snaps from the play log's units (who was on the field for each scrimmage snap
- * and try, on offense or defense). Fantasy points and rates are worked out when read, not stored. Columns the sim
- * can't count yet (targets, fumbles, two-point conversions, return yards, kicking) are absent, not zero.
+ * and try, on offense or defense), plus what the log's rows show (`LOG_FIELDS`: lost fumbles, two-point tries, sacks
+ * taken, kicking and punting). Fantasy points and rates are worked out when read, not stored. Columns the sim can't
+ * count yet (targets, fumbles not lost, returns: the log has no returner) are absent.
  *
  * Storage (the plays store): a season's weeks are the `weeks` chunk (evictable with the rows: a re-sim of the season
  * makes them again), its season lines the `lines` chunk, kept forever. All names live in `STAT_FIELDS` and the row
  * types below: rename there.
  */
 import { STAT_KEYS, type StatKey, type StatLine } from '../../franchise/career/stats';
-import { COL, type Warehouse } from '../playlog';
+import { COL, KICK_FLAGS, PLAY_KINDS, type Warehouse } from '../playlog';
+import { PLAY_TYPES, playTypeOf } from './season_index';
+import { SERIES_OUTCOMES } from '../../../engine/src/series/series';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson } from './bits';
 
 /** Each stored stat: its column (nflverse's name where there is one) and the box-score key it is counted from. */
@@ -26,8 +29,33 @@ export const STAT_FIELDS = [
   // The sim's own (no nflverse column).
   { col: 'broken_tackles', from: 'bt' }, { col: 'moves_won', from: 'mv' },
 ] as const satisfies readonly { col: string; from: StatKey }[];
-export type StatColumn = (typeof STAT_FIELDS)[number]['col'];
+
+/**
+ * Stats counted from the play log's rows (`logStatsOf`), not the box score: who carried on a lost fumble, two-point
+ * tries, the kicker and punter on kick rows, sacks a passer took. `max`: a season keeps the longest, not the sum.
+ * New counted stats (targets, QB hits, passes defended, forced fumbles…) are added here or to `STAT_FIELDS`; the
+ * stored format names its columns, so older chunks read with the new columns absent (0).
+ */
+export const LOG_FIELDS = [
+  { col: 'sacks', agg: 'sum' },
+  { col: 'sack_fumbles_lost', agg: 'sum' }, { col: 'rushing_fumbles_lost', agg: 'sum' }, { col: 'receiving_fumbles_lost', agg: 'sum' },
+  { col: 'passing_2pt_conversions', agg: 'sum' }, { col: 'rushing_2pt_conversions', agg: 'sum' }, { col: 'receiving_2pt_conversions', agg: 'sum' },
+  { col: 'fg_made', agg: 'sum' }, { col: 'fg_att', agg: 'sum' }, { col: 'fg_missed', agg: 'sum' }, { col: 'fg_blocked', agg: 'sum' }, { col: 'fg_long', agg: 'max' },
+  { col: 'pat_made', agg: 'sum' }, { col: 'pat_att', agg: 'sum' }, { col: 'pat_missed', agg: 'sum' }, { col: 'pat_blocked', agg: 'sum' },
+  // The sim's own names (not checked against the contract yet).
+  { col: 'punts', agg: 'sum' }, { col: 'punt_yards', agg: 'sum' },
+] as const satisfies readonly { col: string; agg: 'sum' | 'max' }[];
+
+export type BoxColumn = (typeof STAT_FIELDS)[number]['col'];
+export type LogColumn = (typeof LOG_FIELDS)[number]['col'];
+export type StatColumn = BoxColumn | LogColumn;
 export type StatColumns = Record<StatColumn, number>;
+/** Every stat column, in stored order. */
+export const STAT_COLUMNS: readonly StatColumn[] = [...STAT_FIELDS.map((f) => f.col), ...LOG_FIELDS.map((f) => f.col)];
+const MAX_COLUMNS = new Set<StatColumn>(LOG_FIELDS.filter((f) => f.agg === 'max').map((f) => f.col));
+
+/** A field goal's distance from the line of scrimmage: the snap back and the end zone (yards). */
+export const FG_DISTANCE = { snapYds: 7, endZoneYds: 10 };
 
 /** Regular season or playoffs, as nflverse's `season_type`. */
 export type SeasonType = 'REG' | 'POST';
@@ -71,8 +99,59 @@ export const LINES_SOURCE = 'sim' as const;
 /** Playoff games' weeks start here (season.ts `PLAYOFF_WEEK`; repeated so this file stays free of the season code). */
 const POST_WEEK = 100;
 
-const statsOf = (line: StatLine | undefined): StatColumns => Object.fromEntries(STAT_FIELDS.map((f) => [f.col, line?.[f.from] ?? 0])) as StatColumns;
+const statsOf = (line: StatLine | undefined, logged?: Partial<Record<LogColumn, number>>): StatColumns => ({
+  ...Object.fromEntries(STAT_FIELDS.map((f) => [f.col, line?.[f.from] ?? 0])),
+  ...Object.fromEntries(LOG_FIELDS.map((f) => [f.col, logged?.[f.col] ?? 0])),
+}) as StatColumns;
 export const lineOfStats = (s: Partial<StatColumns>): StatLine => { const l: StatLine = {}; for (const f of STAT_FIELDS) if (s[f.col]) l[f.from] = s[f.col]; return l; };
+
+const KIND = { twoPoint: PLAY_KINDS.indexOf('twoPoint'), punt: PLAY_KINDS.indexOf('punt'), fieldGoal: PLAY_KINDS.indexOf('fieldGoal'), extraPoint: PLAY_KINDS.indexOf('extraPoint') };
+const FUMBLE_LOST = SERIES_OUTCOMES.indexOf('fumbleLost'), PASS = PLAY_TYPES.indexOf('pass');
+/** A two-point row's outcome when it was good (playlog: 2 = touchdown). */
+const TRY_GOOD = 2;
+
+/**
+ * What a game's play log shows per player (`LOG_FIELDS`), with each player's team from the rows he appears in. The
+ * passer is the offense's slot o0. A lost fumble goes to the first carrier: a pass play's receiver is a receiving
+ * fumble, the passer's (or no carrier on a pass play: a strip before the throw) a sack fumble, else a rushing one.
+ */
+export function logStatsOf(log: Warehouse, teams: { home: string; away: string }): { stats: Record<string, Partial<Record<LogColumn, number>>>; team: Record<string, string> } {
+  const stats: Record<string, Partial<Record<LogColumn, number>>> = {}, team: Record<string, string> = {};
+  const add = (id: string | undefined, c: LogColumn, v = 1): void => { if (!id) return; const s = (stats[id] ??= {}); s[c] = MAX_COLUMNS.has(c) ? Math.max(s[c] ?? 0, v) : (s[c] ?? 0) + v; };
+  const idAt = (unit: number, slot: number): string | undefined => { const k = log.units[unit]?.[slot]; return k !== undefined && k >= 0 ? log.players[k]?.id : undefined; };
+  for (const r of log.plays) {
+    const kind = r[COL.kind]!, offense = r[COL.offense] === 0 ? teams.home : teams.away;
+    if (kind === KIND.fieldGoal || kind === KIND.extraPoint || kind === KIND.punt) {
+      const k = r[COL.kicker]!, id = k >= 0 ? log.players[k]?.id : undefined;
+      if (!id) continue;
+      team[id] ??= offense;
+      const f = r[COL.outcome]!, good = (f & KICK_FLAGS.good) !== 0, blocked = (f & KICK_FLAGS.blocked) !== 0;
+      if (kind === KIND.punt) { add(id, 'punts'); add(id, 'punt_yards', Math.round(r[COL.kickYds]! / 100)); continue; }
+      const fg = kind === KIND.fieldGoal;
+      add(id, fg ? 'fg_att' : 'pat_att');
+      add(id, fg ? (good ? 'fg_made' : 'fg_missed') : good ? 'pat_made' : 'pat_missed');
+      if (blocked) add(id, fg ? 'fg_blocked' : 'pat_blocked');
+      if (fg && good) add(id, 'fg_long', Math.round(r[COL.yardsToGoal]! + FG_DISTANCE.snapYds + FG_DISTANCE.endZoneYds));
+      continue;
+    }
+    if (kind !== 0 && kind !== KIND.twoPoint) continue;
+    const unit = r[COL.unitO]!, carrierSlot = r[COL.carrier]!, passer = idAt(unit, 0);
+    const pass = playTypeOf(log.families[r[COL.family]!] ?? '') === PASS;
+    const carrier = carrierSlot >= 0 && carrierSlot < 11 ? idAt(unit, carrierSlot) : undefined;
+    if (kind === KIND.twoPoint) {
+      if (r[COL.outcome] !== TRY_GOOD) continue;
+      if (pass && carrier && carrier !== passer) { add(passer, 'passing_2pt_conversions'); add(carrier, 'receiving_2pt_conversions'); }
+      else add(carrier ?? passer, 'rushing_2pt_conversions');
+      continue;
+    }
+    if (r[COL.outcome] === FUMBLE_LOST) {
+      if (pass && (!carrier || carrier === passer)) add(passer, 'sack_fumbles_lost');
+      else if (pass) add(carrier, 'receiving_fumbles_lost');
+      else add(carrier, 'rushing_fumbles_lost');
+    }
+  }
+  return { stats, team };
+}
 
 /**
  * A game's player rows from its box score and its play log: who was on the field (off/def snaps, and so his team in
@@ -86,14 +165,36 @@ export function playerWeeksOf(g: { season: number; week: number; home: string; a
     for (const k of log.units[r[COL.unitO]!] ?? []) if (k >= 0) { const id = log.players[k]!.id; off[id] = (off[id] ?? 0) + 1; team[id] = o; }
     for (const k of log.units[r[COL.unitD]!] ?? []) if (k >= 0) { const id = log.players[k]!.id; def[id] = (def[id] ?? 0) + 1; team[id] = d; }
   }
-  const ids = [...new Set([...Object.keys(g.box.lines), ...Object.keys(off), ...Object.keys(def)])].sort();
+  const logged = logStatsOf(log, g);
+  for (const [id, t] of Object.entries(logged.team)) team[id] ??= t;
+  // Sacks a passer took: the other side's sacks in the box, to the team's passer with the most attempts (else the
+  // one who took the most snaps at o0).
+  for (const side of [g.home, g.away]) {
+    const other = side === g.home ? g.away : g.home;
+    const taken = Object.entries(g.box.lines).reduce((n, [id, l]) => n + (team[id] === other ? l.sk ?? 0 : 0), 0);
+    if (!taken) continue;
+    const qb = Object.entries(g.box.lines).filter(([id, l]) => team[id] === side && (l.pa ?? 0) > 0).sort((a, b) => (b[1].pa ?? 0) - (a[1].pa ?? 0) || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? passerOf(log, side === g.home ? 0 : 1);
+    if (qb) { const s = (logged.stats[qb] ??= {}); s.sacks = (s.sacks ?? 0) + taken; team[qb] ??= side; }
+  }
+  const ids = [...new Set([...Object.keys(g.box.lines), ...Object.keys(off), ...Object.keys(def), ...Object.keys(logged.stats)])].sort();
   return ids.map((id) => {
     const t = team[id] ?? '', p = info[id];
     return {
       source: LINES_SOURCE, season: g.season, week: g.week, season_type: g.week >= POST_WEEK ? 'POST' : 'REG', player_id: id, player_display_name: p?.name ?? '', position: p?.pos ?? '',
-      recent_team: t, opponent_team: t === g.home ? g.away : t === g.away ? g.home : '', offense_snaps: off[id] ?? 0, defense_snaps: def[id] ?? 0, ...statsOf(g.box.lines[id]),
+      recent_team: t, opponent_team: t === g.home ? g.away : t === g.away ? g.home : '', offense_snaps: off[id] ?? 0, defense_snaps: def[id] ?? 0, ...statsOf(g.box.lines[id], logged.stats[id]),
     };
   });
+}
+
+/** The player who took the most scrimmage snaps at o0 for this side (0 home, 1 away). */
+function passerOf(log: Warehouse, side: number): string | undefined {
+  const n = new Map<string, number>();
+  for (const r of log.plays) {
+    if (r[COL.kind] !== 0 || r[COL.offense] !== side) continue;
+    const k = log.units[r[COL.unitO]!]?.[0];
+    if (k !== undefined && k >= 0) { const id = log.players[k]!.id; n.set(id, (n.get(id) ?? 0) + 1); }
+  }
+  return [...n].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
 }
 
 /** A season's lines from its weeks (one row per player and season type), in player order. */
@@ -112,7 +213,7 @@ export function playerSeasonsOf(weeks: readonly PlayerWeek[], info: Record<strin
     s.offense_snaps += w.offense_snaps;
     s.defense_snaps += w.defense_snaps;
     if (w.recent_team) s.recent_team = w.recent_team;
-    for (const f of STAT_FIELDS) s[f.col] += w[f.col];
+    for (const c of STAT_COLUMNS) s[c] = MAX_COLUMNS.has(c) ? Math.max(s[c], w[c] ?? 0) : s[c] + (w[c] ?? 0);
   }
   return [...by.values()].sort((a, b) => (a.player_id < b.player_id ? -1 : a.player_id > b.player_id ? 1 : a.season_type < b.season_type ? 1 : -1));
 }
@@ -120,11 +221,14 @@ export function playerSeasonsOf(weeks: readonly PlayerWeek[], info: Record<strin
 // --- storage --------------------------------------------------------------------------------------------------------
 
 /** Number columns as stored, after the text ones (player, team, opponent, position: per-chunk name lists). */
-const NUM = ['season', 'week', 'post', 'age', 'games', 'offense_snaps', 'defense_snaps', ...STAT_FIELDS.map((f) => f.col)] as const;
-type Num = (typeof NUM)[number];
+/** Number columns as stored: these, then every stat column (the header names them, so new stats slot in). */
+const BASE_NUM = ['season', 'week', 'post', 'age', 'games', 'offense_snaps', 'defense_snaps'] as const;
+const NUM: readonly string[] = [...BASE_NUM, ...STAT_COLUMNS];
+/** Format 1 stored the box columns only, without naming them. */
+const NUM_V1: readonly string[] = [...BASE_NUM, ...STAT_FIELDS.map((f) => f.col)];
 const TEXT = ['player_id', 'player_display_name', 'position', 'recent_team', 'opponent_team'] as const;
 type Text = (typeof TEXT)[number];
-const LINES_FORMAT = 1;
+const LINES_FORMAT = 2;
 
 type AnyRow = Partial<PlayerWeek & PlayerSeason>;
 
@@ -140,7 +244,7 @@ export function packLines(kind: 'weeks' | 'seasons', rows: readonly AnyRow[]): U
     const m = new Map<string, number>(), list = lists[t];
     rows.forEach((r, i) => { const v = String(r[t] ?? ''); let k = m.get(v); if (k === undefined) { k = list.push(v) - 1; m.set(v, k); } ids[t][i] = k; });
   }
-  writeJson(w, { source: rows[0]?.source ?? LINES_SOURCE, lists });
+  writeJson(w, { source: rows[0]?.source ?? LINES_SOURCE, lists, cols: NUM });
   for (const t of TEXT) writeColumn(w, ids[t]);
   for (const c of NUM) writeColumn(w, rows.map((r) => (c === 'post' ? (r.season_type === 'POST' ? 1 : 0) : Number((r as Record<string, unknown>)[c] ?? 0))));
   return w.done();
@@ -149,17 +253,19 @@ export function packLines(kind: 'weeks' | 'seasons', rows: readonly AnyRow[]): U
 export function unpackLines(b: Uint8Array): { kind: 'weeks'; rows: PlayerWeek[] } | { kind: 'seasons'; rows: PlayerSeason[] } {
   const r = new ByteReader(b);
   const v = r.byte();
-  if (v !== LINES_FORMAT) throw new Error(`warehouse: lines format ${v} unknown`);
+  if (v !== 1 && v !== LINES_FORMAT) throw new Error(`warehouse: lines format ${v} unknown`);
   const kind = r.byte() === 0 ? 'weeks' : 'seasons', n = r.uvarint();
-  const head = readJson<{ source: string; lists: Record<Text, string[]> }>(r);
-  const text = {} as Record<Text, Int32Array>, num = {} as Record<Num, Int32Array>;
+  const head = readJson<{ source: string; lists: Record<Text, string[]>; cols?: string[] }>(r);
+  const cols = v === 1 ? NUM_V1 : (head.cols ?? NUM);
+  const text = {} as Record<Text, Int32Array>, num: Record<string, Int32Array> = {};
   for (const t of TEXT) { text[t] = new Int32Array(n); readColumn(r, text[t]); }
-  for (const c of NUM) { num[c] = new Int32Array(n); readColumn(r, num[c]); }
+  for (const c of cols) { num[c] = new Int32Array(n); readColumn(r, num[c]); }
   const rows = Array.from({ length: n }, (_, i) => {
     const o: Record<string, unknown> = { source: head.source };
     for (const t of TEXT) o[t] = head.lists[t][text[t][i]!];
-    for (const c of NUM) if (c !== 'post') o[c] = num[c][i];
-    o['season_type'] = num.post[i] ? 'POST' : 'REG';
+    for (const c of STAT_COLUMNS) o[c] = 0;
+    for (const c of cols) if (c !== 'post') o[c] = num[c]![i];
+    o['season_type'] = num['post']?.[i] ? 'POST' : 'REG';
     if (kind === 'weeks') { delete o['age']; delete o['games']; } else { delete o['week']; delete o['opponent_team']; }
     return o;
   });
