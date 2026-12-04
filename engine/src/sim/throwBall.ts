@@ -9,6 +9,7 @@ import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
 import * as det from '../math/det';
 import { battedBy } from './height';
+import { flightTimeFactor, rangeYds, spiralScatter, windShare } from './flight';
 
 export interface Aim {
   target: Vec;
@@ -26,7 +27,8 @@ export const touchOf = (qb: Stone, config: ResolvedConfig): number => ratingFact
 
 /** Ticks from now until the ball would reach `p` (release delay included). */
 function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle): number {
-  const flightS = distance(qb.pos, p) / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor);
+  const d = distance(qb.pos, p);
+  const flightS = (d / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor)) * flightTimeFactor(d, config.qb.flight);
   return ticksOf(config.qb.releaseMs, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
 }
 
@@ -91,7 +93,8 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
     (pressure ? config.qb.pressure.errorFactor : 1) *
-    movingErrorFactor(qb, aim, config);
+    movingErrorFactor(qb, aim, config) *
+    spiralScatter(config.qb.flight);
   const angle = nextFloat(rng);
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);
@@ -103,10 +106,11 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
 
 /** Where the wind carries a ball meant for `to` (a gust roll only when gusts are on). Kept on the field's scale. */
 function windBlown(qb: Stone, to: Vec, rng: number, config: ResolvedConfig, wind: NonNullable<ResolvedConfig['qb']['wind']>): { to: Vec; rng: number } {
-  const flightS = distance(qb.pos, to) / Math.max(1e-3, config.qb.ballSpeed);
+  const d = distance(qb.pos, to);
+  const flightS = (d / Math.max(1e-3, config.qb.ballSpeed)) * flightTimeFactor(d, config.qb.flight);
   let gust = 1, next = rng;
   if (wind.gustShare > 0) { const g = nextFloat(rng); gust = 1 + wind.gustShare * (2 * g.value - 1); next = g.state; }
-  const push = Math.min(config.sport.field.lengthYds, wind.speedYdsPerS * wind.pushShare * flightS * gust);
+  const push = Math.min(config.sport.field.lengthYds, wind.speedYdsPerS * wind.pushShare * flightS * gust * windShare(config.qb.flight));
   const a = (wind.towardDeg * Math.PI) / 180;
   // 0° is downfield (+y), 90° is to the offense's right (+x).
   return { to: { x: to.x + push * det.sin(a), y: to.y + push * det.cos(a) }, rng: next };
@@ -125,7 +129,11 @@ export function launch(
 ): PlayState {
   const qb = holder(state);
   if (!qb) return state;
-  const { to, rng } = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
+  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
+  const { rng } = aimed;
+  // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line.
+  const range = rangeYds(armOf(qb, config), config.qb.flight), far = distance(qb.pos, aimed.to);
+  const to = far > range ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
   const arriveMs = state.timeMs + totalMs;
   const thrown: PlayState = {
     ...state,

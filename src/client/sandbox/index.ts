@@ -279,7 +279,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   function physics(): HTMLElement {
     const groups = [...new Set(PHYSICS.map((p) => p.group))];
     return el('div', { className: 'sb-physics' }, [
-      el('p', { className: 'sb-lede', text: 'The physical constants the engine actually uses. It is a top-down game with straight-line ball flight, so there is no gravity, spin or drag to set; wind is a push on every pass in the air.' }),
+      el('p', { className: 'sb-lede', text: 'The physical constants the engine uses. Gravity, air and spiral shape every pass and kick; wind pushes passes in the air and carries kicks; height counts only when you turn it on. Every dial at its standard is the standard game, exactly.' }),
       ...groups.map((g) => section({ title: g }, PHYSICS.filter((p) => p.group === g).map((p) => dial(p.id)))),
     ]);
   }

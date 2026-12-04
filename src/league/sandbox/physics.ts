@@ -1,21 +1,22 @@
 /**
  * Physics: the physical constants the engine actually reads, each one dial with today's value as its standard and
  * limits widened 3× around it. A dial at its standard writes nothing, so an untouched league plays bit for bit as
- * before. What the engine doesn't model (gravity, ball spin, air drag, the bounce of a loose ball) isn't offered: the
- * engine is a top-down game with straight-line ball flight. Wind is new (`qb.wind`, seeded gusts). Pure.
+ * before. Ball flight (gravity, air, spiral: `qb.flight`), wind (`qb.wind`, seeded gusts, on kicks too) and height
+ * (`body.height`) are new to the engine, each off at its standard. The bounce of a loose ball is the one thing it
+ * doesn't model (the recovery chance stands in for it). Pure.
  */
-import { DEFAULT_GAME_CONFIG, DISK_ROLES, HEIGHT_FULL, type DeepPartial, type GameConfig } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, DISK_ROLES, FLIGHT_STANDARD, HEIGHT_FULL, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { widened } from './dist';
 import { SANDBOX_LIMITS } from './config';
 
 export type PhysicsId =
   | 'topSpeed' | 'traction' | 'catchRadius' | 'throwSpeed' | 'throwScatter' | 'tackleForce' | 'massEffect' | 'momentum'
   | 'fumbles' | 'looseBall' | 'lateralSpeed' | 'fieldLength' | 'fieldWidth' | 'endZone' | 'windSpeed' | 'windToward' | 'windGusts'
-  | 'heightReach' | 'heightHighPoint' | 'heightBat' | 'heightLeverage' | 'heightStride';
+  | 'heightReach' | 'heightHighPoint' | 'heightBat' | 'heightLeverage' | 'heightStride' | 'gravity' | 'air' | 'spiral';
 
 export interface PhysicsSpec {
   id: PhysicsId;
-  group: 'Players' | 'Ball' | 'Contact' | 'Height' | 'Field' | 'Wind';
+  group: 'Players' | 'Ball' | 'Flight' | 'Contact' | 'Height' | 'Field' | 'Wind';
   label: string;
   help: string;
   unit: string;
@@ -64,6 +65,18 @@ export const PHYSICS: readonly PhysicsSpec[] = [
     write: (v) => ({ body: { height: { bat: { perInch: r6(HEIGHT_FULL.batPerInch * v) } } } }) },
   heightDial('heightLeverage', 'leveragePerInch', HEIGHT_FULL.leveragePerInch, 'Height: tackle leverage', 'A taller carrier carries his weight higher and goes down easier; low men win.'),
   heightDial('heightStride', 'stridePerInch', HEIGHT_FULL.stridePerInch, 'Height: stride', 'Longer legs, a little more top speed (and shorter, less).'),
+  { id: 'gravity', group: 'Flight', label: 'Gravity', unit: '× Earth', standard: 1, planned: [1 / 6, 2], floor: 0.02, step: 0.01,
+    help: 'Passes keep their arc, so in low gravity they hang longer and go further (the Moon is 0.17); in high gravity long balls come down short. Kicks carry with it.',
+    at: { path: ['qb', 'flight', 'gravityYdsPerS2'], value: (x) => x / FLIGHT_STANDARD.gravity },
+    write: (v) => ({ qb: { flight: { gravityYdsPerS2: r6(FLIGHT_STANDARD.gravity * v) } } }) as DeepPartial<GameConfig> },
+  { id: 'air', group: 'Flight', label: 'Air', unit: '×', standard: 1, planned: [0, 3], floor: 0, step: 0.05,
+    help: 'Drag on the ball: thicker air slows long throws and kicks; 0 is no air at all (a faster ball that no wind can touch).',
+    at: { path: ['qb', 'flight', 'air'], value: (x) => x },
+    write: (v) => ({ qb: { flight: { air: v } } }) as DeepPartial<GameConfig> },
+  { id: 'spiral', group: 'Flight', label: 'Spiral', unit: '×', standard: 1, planned: [0.3, 2], floor: 0.05, step: 0.05,
+    help: 'How tight the spin is: a tight spiral holds its line and cuts the wind; a wobbler sprays and gets blown about.',
+    at: { path: ['qb', 'flight', 'spiral'], value: (x) => x },
+    write: (v) => ({ qb: { flight: { spiral: v } } }) as DeepPartial<GameConfig> },
   { id: 'fieldLength', at: { path: ['sport','field','lengthYds'], value: (x) => x }, group: 'Field', label: 'Field length', unit: 'yds', standard: F.lengthYds, planned: [60, 160], floor: 30, step: 5, help: 'Goal line to goal line. Drive starts, kickoffs and touchbacks move with it.', write: (v) => {
     const k = v / F.lengthYds, spot = (y: number): number => Math.max(5, Math.min(v - 5, Math.round(y * k)));
     return { sport: { field: { lengthYds: v }, series: { startYardsToGoal: spot(SER.startYardsToGoal), kickoffYardsToGoal: spot(SER.kickoffYardsToGoal), touchbackYardsToGoal: spot(SER.touchbackYardsToGoal) } }, specialTeams: { kickoff: { touchbackYardsToGoal: spot(G.specialTeams.kickoff.touchbackYardsToGoal) } } };

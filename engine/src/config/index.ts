@@ -23,4 +23,5 @@ export * from './specialTeams';
 export * from './clock';
 export * from './body';
 export * from './height';
+export * from './flight';
 export * from './customRules';

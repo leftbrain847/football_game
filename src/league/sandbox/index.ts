@@ -161,16 +161,16 @@ export const SANDBOX_PRESETS: readonly SandboxPreset[] = [
     },
   },
   {
-    id: 'moon', label: 'Moon game', blurb: 'Little grip and long floating throws (the engine has no gravity: this is the closest it gets).',
-    settings: { physics: { traction: 0.35, topSpeed: 1.25, throwSpeed: 30, throwScatter: 1.8, tackleForce: 0.6, momentum: 2.5, fumbles: 1.5 } },
+    id: 'moon', label: 'Moon game', blurb: 'A sixth of Earth’s gravity and no air: passes hang and float for ever, kicks sail out of the stadium, and nobody can plant a foot.',
+    settings: { physics: { gravity: 0.17, air: 0, traction: 0.35, topSpeed: 1.25, tackleForce: 0.6, momentum: 2.5, fumbles: 1.5 } },
   },
   {
     id: 'mud', label: 'Mud bowl', blurb: 'Slow, slippery, sloppy: nobody cuts, the ball squirts loose and passes die.',
-    settings: { physics: { traction: 0.45, topSpeed: 0.75, catchRadius: 0.7, throwScatter: 1.8, fumbles: 3.5, looseBall: 0.4, momentum: 0.6 } },
+    settings: { physics: { traction: 0.45, topSpeed: 0.75, catchRadius: 0.7, throwScatter: 1.8, spiral: 0.5, air: 1.4, fumbles: 3.5, looseBall: 0.4, momentum: 0.6 } },
   },
   {
-    id: 'hurricane', label: 'Hurricane', blurb: 'A gale across the field with gusts: every deep ball is a lottery ticket.',
-    settings: { physics: { windSpeed: 14, windToward: 90, windGusts: 0.8, throwScatter: 1.4, traction: 0.8, fumbles: 2 } },
+    id: 'hurricane', label: 'Hurricane', blurb: 'A gale across the field with gusts and heavy wet air: every deep ball is a lottery ticket and field goals hook wide.',
+    settings: { physics: { windSpeed: 14, windToward: 90, windGusts: 0.8, air: 1.6, spiral: 0.7, throwScatter: 1.4, traction: 0.8, fumbles: 2 } },
   },
 ];
 
