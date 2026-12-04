@@ -5,3 +5,4 @@ export * from './model';
 export * from './compare';
 export * from './snap';
 export * from './people';
+export * from './surprise';

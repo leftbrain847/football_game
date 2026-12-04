@@ -6,6 +6,7 @@
  */
 import { decadesOf, erasOf, headlineFacts, leagueLines, PEOPLE_CONFIG, ruleChangeWords, ruleChanges, rulePage, shareStream, subEra, thenAndNow, type Era, type RuleChange } from '../../league/insight';
 import { erasPeopleSection } from './people';
+import { surpriseBox } from './surprise';
 import { chartBox } from '../viz/box';
 import { eraRibbon, lineChart, sparkline, streamChart, type Marker } from '../viz/charts';
 import { el } from '../ui';
@@ -90,6 +91,7 @@ export function story(nav: Nav): HTMLElement {
 
   return el('div', { className: 'ins-page ins-story' }, [
     head(`${src.label} · ${first}–${last}`, 'What became of football', ends ? lede(ends.rows, rs.length, first, last) : undefined),
+    surpriseBox(nav),
     section('Eras', [
       el('p', { className: 'ins-eyebrow', text: 'Offense: the concept run most' }), ribbon(offEras, 'family', 'Offensive eras'),
       eraLegend(offEras, 'family'),
