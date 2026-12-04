@@ -5,6 +5,7 @@
  * next offseason); outside one, they're the exhibition settings for games on the game screen (localStorage).
  * `mountSandbox(root, ctx)` draws it into `root`.
  */
+import { markRoute } from '../shell/shell';
 import {
   customRuleWords, type CustomRule,
 } from '../../../engine/src';
@@ -345,6 +346,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
 
 /** The Sandbox as a full page (`#app`). */
 export function openSandbox(ctx: SandboxContext): void {
+  markRoute('league'); // the shell's bottom bar: the sandbox belongs to League, from the hub or the title
   const app = document.getElementById('app');
   if (app) mountSandbox(app, ctx);
   window.scrollTo(0, 0);

@@ -120,7 +120,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }); };
 
   // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
-  const sandbox = (back: () => void = home): void => { markRoute('design'); openSandbox({
+  const sandbox = (back: () => void = home): void => { openSandbox({
     state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: back, backLabel: 'Back to the hub',
   }); };
 
