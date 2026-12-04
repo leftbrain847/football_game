@@ -13,6 +13,7 @@ import { DEPTH_SLOTS, emptySlots, isDepthSlot, type DepthSlot } from '../depth';
 import { DEFAULT_FIT_CONFIG, fitAt, type Fit, type FitConfig, type PositionReps } from '../fit';
 import { POSITIONS, type Position } from '../positions';
 import type { RatingMapConfig } from '../ratings';
+import { pinsOf, placePinned, withPins, type Pin } from '../pins';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../types';
 import { CHART_SLOTS, DEFAULT_CHART_CONFIG, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, type ChartConfig, type ChartSlot, type PackageId } from './config';
 
@@ -112,7 +113,17 @@ export function writeChart(state: FranchiseState, teamId: TeamId, chart: TeamCha
     const pkg = MIRROR_ORDER.find((p) => (PACKAGES[p].slots as readonly ChartSlot[]).includes(s));
     slots[s] = pkg ? [...(chart.packages[pkg][s] ?? [])] : [];
   }
-  const next = withDepth(state, { ...d, teams: { ...d.teams, [teamId]: chart } });
+  let next = withDepth(state, { ...d, teams: { ...d.teams, [teamId]: chart } });
+  // A pinned player moved by hand in his slot keeps the new place; taken out of it, his pin goes.
+  const pins = pinsOf(state, teamId);
+  if (pins.length) {
+    const kept: Pin[] = [];
+    for (const p of pins) {
+      const pkg = pinPackage(p.slot), at = pkg ? (chart.packages[pkg][p.slot] ?? []).indexOf(p.id) : -1;
+      if (at >= 0) kept.push({ ...p, index: at });
+    }
+    next = withPins(next, teamId, kept);
+  }
   return { ...next, depthCharts: { ...next.depthCharts, [teamId]: { teamId, slots } } };
 }
 
@@ -226,6 +237,30 @@ export function autoFillChart(state: FranchiseState, teamId: TeamId, chart: Team
       const starter = pc[s]![0]!, rest = r.filter((id) => id !== starter);
       const backups = [...rest.filter((id) => !starting.has(id)), ...rest.filter((id) => starting.has(id))].slice(0, cfg.depthPerSlot - 1);
       pc[s] = [starter, ...backups];
+    }
+    out = setPkg(out, pkg, pc);
+  }
+  return applyPins(state, teamId, out, cfg);
+}
+
+/** The package a pin is read from: the first that mirrors onto the fr-model chart, else the first with the slot. */
+function pinPackage(slot: ChartSlot): PackageId | undefined {
+  return MIRROR_ORDER.find((p) => inPackage(p, slot)) ?? PACKAGE_IDS.find((p) => inPackage(p, slot));
+}
+
+/** Put pinned players (../pins.ts) at their places in every package that has their slot. */
+export function applyPins(state: FranchiseState, teamId: TeamId, chart: TeamChart, cfg: ChartConfig = DEFAULT_CHART_CONFIG): TeamChart {
+  const pins = pinsOf(state, teamId);
+  if (!pins.length) return chart;
+  let out = chart;
+  for (const pkg of PACKAGE_IDS) {
+    const mine = pins.filter((p) => inPackage(pkg, p.slot));
+    if (!mine.length) continue;
+    const pc: PackageChart = { ...out.packages[pkg] };
+    for (const p of mine) {
+      // A pinned starter doesn't also start somewhere else in the package: the next man there starts.
+      if (p.index === 0) for (const s of PACKAGES[pkg].slots) if (s !== p.slot && pc[s]?.[0] === p.id) pc[s] = pc[s]!.slice(1);
+      pc[p.slot] = placePinned(pc[p.slot] ?? [], p.id, p.index, cfg.depthPerSlot);
     }
     out = setPkg(out, pkg, pc);
   }
