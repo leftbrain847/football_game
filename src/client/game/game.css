@@ -74,6 +74,16 @@
 .hud-hint.show { opacity: 0.94; }
 .hud-hint:empty { visibility: hidden; }
 
+/* ---------- A carrier move that met its man: a word that punches in over the play ---------- */
+.hud-pop { position: absolute; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; opacity: 0;
+  font-size: 40px; font-weight: var(--fw-black); font-style: italic; letter-spacing: -0.02em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 24px rgba(0, 0, 0, 0.6); }
+.hud-pop.show { animation: hud-pop 0.9s var(--ease-out) both; }
+.hud-pop.good { color: #ffd35a; }
+.hud-pop.bad { color: #ff8a7a; font-size: 30px; }
+@keyframes hud-pop { 0% { opacity: 0; transform: scale(1.6); } 14% { opacity: 1; transform: scale(0.96); } 24% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .hud-pop.show { animation: none; opacity: 1; } }
+
 /* ---------- Bottom: the controls of the moment ---------- */
 .hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 10px max(12px, var(--safe-b)); display: flex; flex-direction: column; align-items: stretch; gap: 8px; pointer-events: none; }
 .hud-bottom > * { pointer-events: auto; }

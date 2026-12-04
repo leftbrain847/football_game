@@ -60,6 +60,8 @@ import {
   DEFAULT_MOVE_CONTROLS,
   moveCue,
   moveInput,
+  moveCallout,
+  motionOf,
   moveShown,
   DEFAULT_CONTROLS,
   DEFAULT_SCREEN,
@@ -903,6 +905,11 @@ export function runGame(
     pending = [];
     tape.push(...curr.events);
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
+    // Your carrier's move met its man: the word pops over the play ("TRUCK!", "Stuffed").
+    if (yours() && !watching && curr.events.length > 0) {
+      const said = moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      if (said) hud.pop(said.text, said.tone, MV.calloutMs);
+    }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;
@@ -1235,11 +1242,18 @@ export function runGame(
     }
     if (aiming && aiming.key === null) return release(now);
     if (curr.yac && yours() && t) {
-      // Off the dial while carrying: a tap pitches it; a flick, a circle or a swipe is a move; a hold was a burst.
-      if (t.burst) return;
-      const g = classifyGesture([...t.samples, { ...p, at: now }], T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
-      if (g?.kind === 'tap') lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
-      else if (g?.kind === 'move') queueMove(g);
+      // Off the dial while carrying: a tap pitches it; a flick, a circle or a swipe is a move (timed from when the finger
+      // started to move, so resting it until the moment is right still flicks); a hold was a burst, and a flick after
+      // the hold is still that move (a burst gives way, `moves.giveWay`).
+      const all = [...t.samples, { ...p, at: now }];
+      const g = classifyGesture(t.burst ? motionOf(all, T.tapMaxMovePx) : all, T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
+      if (t.burst && g?.kind !== 'move') return;
+      if (g?.kind !== 'tap') {
+        const late = g?.kind === 'move' ? g : classifyGesture(motionOf(all, T.tapMaxMovePx), T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
+        if (late?.kind === 'move') queueMove(late);
+        return;
+      }
+      lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
       return;
     }
     if (!sling || e.pointerId !== sling.id) return;

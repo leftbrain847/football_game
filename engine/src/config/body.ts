@@ -24,8 +24,14 @@ export interface BodyConfig {
   tackle: { tacklerMass: number; carrierMass: number; carrierMomentum: number };
   /** Forward progress at the tackle per unit of (carrier mass − tackler mass), in yards. */
   fallPerUnitYds: number;
-  /** Contact moves' chance per unit of (carrier mass − tackler mass) (with momentum for the carrier). */
-  moves: { truck: number; stiffArm: number };
+  /**
+   * Contact moves (truck, stiff-arm): chance per unit (`lbPerUnit`, clamped to ±`maxUnits`) of the two men's real
+   * weight difference, carrier − tackler (a man with no body weighs his role's neutral). Unlike the rest of `body`,
+   * this compares the two men with each other, not each with his own position: a 235 lb back against a 195 lb corner
+   * is a full unit up, whatever is usual for either position. Plus `momentum` times the share of his top speed the
+   * carrier is carrying (a back at a stop trucks nobody).
+   */
+  moves: { truck: number; stiffArm: number; momentum: number };
   /** Height in play (`config/height.ts`): every strength 0 by default. */
   height: HeightConfig;
 }
@@ -48,6 +54,6 @@ export const DEFAULT_BODY: BodyConfig = {
   block: { run: 0.12, pass: 0.1 },
   tackle: { tacklerMass: 0.012, carrierMass: 0.006, carrierMomentum: 0.012 },
   fallPerUnitYds: 0.35,
-  moves: { truck: 0.12, stiffArm: 0.06 },
+  moves: { truck: 0.16, stiffArm: 0.06, momentum: 0.1 },
   height: DEFAULT_HEIGHT,
 };

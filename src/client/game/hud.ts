@@ -52,6 +52,8 @@ export class Hud {
   private onSettings: () => void = () => {};
   private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
+  private readonly popEl: HTMLElement;
+  private popTimer = 0;
 
   constructor(onQuit: () => void) {
     this.canvas = el('canvas', { className: 'game-3d' });
@@ -73,8 +75,10 @@ export class Hud {
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
     this.hint = el('div', { className: 'hud-hint' });
+    this.popEl = el('div', { className: 'hud-pop' });
+    this.popEl.setAttribute('aria-live', 'polite');
     this.bottom = el('div', { className: 'hud-bottom' });
-    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.bottom]);
+    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.bottom]);
     this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
     this.root = el('div', { className: 'game' }, [this.phone]);
   }
@@ -186,6 +190,17 @@ export class Hud {
 
   hideBanner(): void {
     this.banner.className = 'hud-banner';
+  }
+
+  /** A word that pops over the play for `ms` (a carrier move that met its man: "TRUCK!", "Stuffed"). */
+  pop(text: string, tone: 'good' | 'bad', ms: number): void {
+    this.popEl.textContent = text;
+    // Restart the animation: drop the class, force a layout, put it back.
+    this.popEl.className = 'hud-pop';
+    void this.popEl.offsetWidth;
+    this.popEl.className = `hud-pop show ${tone}`;
+    window.clearTimeout(this.popTimer);
+    this.popTimer = window.setTimeout(() => { this.popEl.className = 'hud-pop'; }, ms);
   }
 
   /** `lesson`: the tutorial's larger, boxed instruction style. */

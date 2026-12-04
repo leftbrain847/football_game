@@ -108,9 +108,9 @@ describe('carrier moves', () => {
     expect(disk(j, CARRIER).pos.x).toBeLessThan(26);
   });
 
-  it('too early does nothing: a stiff-arm on a tackler half a second off is a whiff, with no roll', () => {
+  it('too early does nothing: a stiff-arm on a tackler 0.6 s or more off is a whiff, with no roll', () => {
     const cfg = cfgWith({ moves: { moves: { stiffArm: { base: 1, minChance: 1, maxChance: 1 } } } });
-    const s = oneOnOne(cfg, 5.9);
+    const s = oneOnOne(cfg, 6.9);
     const slow = { ...s, disks: s.disks.map((d) => (d.id === TACKLER ? { ...d, vel: { x: 0, y: 0 } } : d)) };
     const after = step(slow, [move('stiffArm')], cfg);
     expect(moveEvents(after)[0]).toMatchObject({ move: 'stiffArm', outcome: 'whiff', defenderId: null, timing: 0 });

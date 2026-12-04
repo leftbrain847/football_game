@@ -5,7 +5,7 @@ import { nextFloat } from '../math/rng';
 import type { Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { ratingDelta } from './ratings';
-import { massUnits, momentumUnits } from './body';
+import { speedShare, weightEdgeUnits } from './body';
 import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, Stone } from './state';
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
@@ -101,25 +101,35 @@ export function timingShare(contactMs: number, w: MoveWindow): number {
 export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig, kind?: MoveKind): number {
   const r = config.ratings;
   let p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
-  // Contact moves: the bigger man moving wins more (`body.moves`).
-  const mass = kind === 'truck' || kind === 'stiffArm' ? config.body.moves[kind] : 0;
-  if (mass) p += mass * (massUnits(carrier, config) + momentumUnits(carrier, config) - massUnits(tackler, config));
+  // Contact moves: the heavier man wins more, and a carrier at speed hits harder (`body.moves`: the two men's real
+  // weights against each other, not each against his position's usual).
+  if (kind === 'truck' || kind === 'stiffArm') {
+    const B = config.body.moves;
+    p += B[kind] * weightEdgeUnits(carrier, tackler, config) + B.momentum * speedShare(carrier, config);
+  }
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
   return Math.max(spec.minChance, Math.min(spec.maxChance, p));
 }
 
-/** Whether a move input would start a move now. */
-export function canMove(state: PlayState, config: ResolvedConfig): boolean {
+/**
+ * Whether a move input would start a move now (`kind`: that move; without it, any move). A move in `moves.giveWay`
+ * (burst, protect) doesn't hold up a different move.
+ */
+export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKind): boolean {
   const c = carrierOf(state);
   if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
   const m = state.moves?.carrierId === c.id ? state.moves : undefined;
-  return !m || (state.timeMs >= m.cooldownUntilMs && !(m.active?.kind === 'slide'));
+  if (!m) return true;
+  if (m.active?.kind === 'slide') return false;
+  if (state.timeMs >= m.cooldownUntilMs) return true;
+  const last = m.active?.kind;
+  return !!last && kind !== undefined && kind !== last && (config.moves.giveWay ?? []).includes(last);
 }
 
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
-  if (!canMove(state, config)) return state;
+  if (!canMove(state, config, kind)) return state;
   const carrier = carrierOf(state);
   const spec = config.moves.moves[kind];
   if (!carrier || !spec) return state;

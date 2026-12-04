@@ -70,6 +70,11 @@ export interface MovesConfig {
   stamina: { max: number; regenPerS: number };
   /** A tackler further than this from the carrier isn't a threat a move can work on, in yards. */
   threatYds: number;
+  /**
+   * Moves that give way: while one of these is under way or cooling down, any other move can still start (a back
+   * bursting or covering up can still truck or juke the man in front). The same move still waits for its cooldown.
+   */
+  giveWay: MoveKind[];
   moves: Record<MoveKind, MoveSpec>;
 }
 
@@ -104,6 +109,7 @@ export const DEFAULT_MOVES: MovesConfig = {
   enabled: true,
   stamina: { max: 1, regenPerS: 0.12 },
   threatYds: 6,
+  giveWay: ['burst', 'protect'],
   moves: {
     juke: {
       ...NEUTRAL,
@@ -121,7 +127,9 @@ export const DEFAULT_MOVES: MovesConfig = {
       perClosingYdsPerS: -0.01,
       minChance: 0.05,
       maxChance: 0.9,
-      beatMs: 700,
+      // How long the juked man is out of it. At 0.7 s he turned and made the tackle on 82% of the jukes that beat him
+      // (test/game/carrier_moves.test.ts): the juke "worked" and lost yards. 1.1 s lets the carrier get by.
+      beatMs: 1100,
       failTackleFactor: 1.2,
       exposedMs: 300,
     },
@@ -152,7 +160,10 @@ export const DEFAULT_MOVES: MovesConfig = {
       cost: 0.2,
       speedKeep: 0.92,
       speedScale: 0.95,
-      window: { fromMs: 0, toMs: 250, slackMs: 200 },
+      // The same flick as a truck (the screen picks by the angle, `truckHeadOn`), so the same window: with the old
+      // 0.25 s + 0.2 s slack a flick sent as the cue lit whiffed on a man coming from the side. The slack reaches back
+      // to where the cue first lights (it lights by the juke's earlier window), so an early flick is weak, never a whiff.
+      window: { fromMs: 0, toMs: 300, slackMs: 400 },
       base: 0.45,
       carrier: { strength: 0.3, elusiveness: 0.05 },
       tackler: { strength: 0.2, tackling: 0.15 },
@@ -185,21 +196,29 @@ export const DEFAULT_MOVES: MovesConfig = {
       fumbleFactor: 2,
     },
     truck: {
+      // Lowering the shoulder into a man square in front: won by weight (`body.moves.truck`, the two men's real
+      // weights), speed and strength. A neutral back at speed beats a neutral safety about half the time when it's
+      // timed; a 235 lb back runs over a corner most of the time, a 190 lb back into a linebacker rarely gets through.
       ...NEUTRAL,
       durationMs: 350,
       cooldownMs: 900,
       cost: 0.3,
-      speedKeep: 0.65,
+      // A truck that lands keeps most of his speed: he runs through the man, not around him.
+      speedKeep: 0.85,
       speedScale: 0.9,
-      window: { fromMs: 0, toMs: 200, slackMs: 200 },
-      base: 0.35,
-      carrier: { strength: 0.35, speed: 0.05 },
-      tackler: { strength: 0.25, tackling: 0.15 },
-      headOn: 0.15,
-      perClosingYdsPerS: -0.015,
+      // Flick as he closes: up to 0.3 s before contact is perfect (a person's flick lands a tick or two late); earlier
+      // fades out over 0.4 s, back to where the cue first lights.
+      window: { fromMs: 0, toMs: 300, slackMs: 400 },
+      base: 0.45,
+      carrier: { strength: 0.3 },
+      tackler: { strength: 0.2, tackling: 0.1 },
+      headOn: 0.1,
+      perClosingYdsPerS: -0.01,
       minChance: 0.03,
-      maxChance: 0.8,
-      beatMs: 1100,
+      maxChance: 0.9,
+      // Beaten: knocked back and down; he's on the ground this long.
+      beatMs: 1500,
+      shoveYds: 0.8,
       failTackleFactor: 1.4,
       exposedMs: 400,
       fumbleFactor: 1.5,

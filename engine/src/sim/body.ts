@@ -18,3 +18,19 @@ export function momentumUnits(p: Stone, config: ResolvedConfig): number {
   const top = diskParams(config, p).maxSpeed;
   return top > 0 ? m * Math.min(1, length(p.vel) / top) : 0;
 }
+
+/** His weight: his body's, else his role's neutral body's (lb). */
+export const weightOf = (p: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number => p.body?.weightLb ?? config.body.neutral[p.role].weightLb;
+
+/** Contact moves: the carrier's real weight against the tackler's, in `body.lbPerUnit` units, clamped (`body.moves`). */
+export function weightEdgeUnits(carrier: Pick<Stone, 'role' | 'body'>, tackler: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number {
+  const B = config.body;
+  const u = (weightOf(carrier, config) - weightOf(tackler, config)) / B.lbPerUnit;
+  return Math.max(-B.maxUnits, Math.min(B.maxUnits, u));
+}
+
+/** The share of his top speed he's carrying (0…1). */
+export function speedShare(p: Stone, config: ResolvedConfig): number {
+  const top = diskParams(config, p).maxSpeed;
+  return top > 0 ? Math.min(1, length(p.vel) / top) : 0;
+}
