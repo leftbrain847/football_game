@@ -138,6 +138,9 @@ export interface GameScreenConfig {
   hintPlays: number;
   /** The dial sits this far above the bottom of the screen, px. */
   dialFromBottomPx: number;
+  /** On a wide screen (a phone held sideways) the dial moves to the left thumb: its centre this far in from the left
+   *  edge and up from the bottom, px. */
+  dialLandscape: { fromSidePx: number; fromBottomPx: number };
   /** Turn the crowd up for this long after a big play, ms. */
   cheerMs: number;
   /** RedZone's cues and the crowd bed (src/game/sound.ts). */
@@ -160,6 +163,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   theirPresnapMs: 2600,
   hintPlays: 3,
   dialFromBottomPx: 92,
+  dialLandscape: { fromSidePx: 112, fromBottomPx: 104 },
   cheerMs: 2600,
   sound: DEFAULT_SOUND,
   moves: DEFAULT_MOVE_CONTROLS,
@@ -392,8 +396,13 @@ export function runGame(
   // Watching: nobody is yours to steer, on either side of the ball.
   const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
-  const viewport = () => ({ w: hud.phone.clientWidth, h: hud.phone.clientHeight });
-  const dialCentre = () => ({ x: viewport().w / 2, y: viewport().h - C.dialFromBottomPx });
+  // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
+  // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
+  const viewport = () => ({ w: hud.canvas.clientWidth || hud.phone.clientWidth, h: hud.canvas.clientHeight || hud.phone.clientHeight });
+  const dialCentre = () => {
+    const v = viewport();
+    return v.w > v.h ? { x: C.dialLandscape.fromSidePx, y: v.h - C.dialLandscape.fromBottomPx } : { x: v.w / 2, y: v.h - C.dialFromBottomPx };
+  };
   const qbOf = () => curr.disks.find((d) => d.role === 'QB');
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
   const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
