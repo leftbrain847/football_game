@@ -15,4 +15,5 @@ export * from './remote';
 export * from './film';
 export * from './playlog';
 export * from './replay';
+export * from './store';
 export * from './playview';

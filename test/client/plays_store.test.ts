@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { generateFranchise, type FranchiseState } from '../../src/franchise';
+import { handleSim, newSimWorker, regenerateSeason, type PackedWarehouse, type SeasonSnapshot, type SimReply } from '../../src/league';
+import { STORE_CONFIG, worldKey } from '../../src/league/store/chunks';
+import { BUDGET_KEY, canGzip, memoryChunks, openPlaysStore } from '../../src/client/plays/store';
+import { exportSeason, importSeason, recordSeason } from '../../src/client/plays/seasons';
+import { simSeasons } from '../../src/client/league/sim';
+import { openPool, type WorkerLike } from '../../src/client/league/pool';
+import { SMALL } from '../league/fixtures';
+
+const MB = 1024 * 1024;
+const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const mine = (): FranchiseState => {
+  const f = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
+  return { ...f, userTeamId: f.league.teams[0]!.id };
+};
+const kv = (): Pick<Storage, 'getItem' | 'setItem'> => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
+const noise = (n: number): string => { let s = '', x = 1; for (let i = 0; i < n; i++) { x = (x * 1103515245 + 12345) >>> 0; s += String.fromCharCode(33 + (x >>> 24) % 90); } return s; };
+
+describe('the plays store on a device', () => {
+  it('gzips (Node has CompressionStream too) and reads back what it stored', async () => {
+    expect(canGzip()).toBe(true);
+    const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+    const v = { a: 'x'.repeat(10_000), n: [1, 2, 3] };
+    await st.put({ world: 'w', kind: 'rows', season: 1 }, v);
+    expect(await st.get({ world: 'w', kind: 'rows', season: 1 })).toEqual(v);
+    const [m] = await st.list('w');
+    expect(m!.gzip).toBe(true);
+    expect(m!.bytes).toBeLessThan(m!.raw / 10);
+    expect(await st.get({ world: 'w', kind: 'rows', season: 2 })).toBeNull();
+  });
+
+  it('stores uncompressed where a browser can\'t gzip, and says so', async () => {
+    const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null, gzip: false });
+    await st.put({ world: 'w', kind: 'snapshot', season: 1 }, { ok: true });
+    expect((await st.list())[0]!.gzip).toBe(false);
+    expect(await st.get({ world: 'w', kind: 'snapshot', season: 1 })).toEqual({ ok: true });
+    expect((await st.usage()).gzip).toBe(false);
+  });
+
+  it('over budget, the oldest rows go and every snapshot stays', async () => {
+    const cfg = { ...STORE_CONFIG, minBudget: 0 };
+    const storage = kv();
+    storage.setItem(BUDGET_KEY, String(1.5 * MB));
+    const st = await openPlaysStore({ backend: memoryChunks(), storage, manager: null, gzip: false, config: cfg });
+    for (let y = 1; y <= 4; y++) {
+      await st.put({ world: 'w', kind: 'snapshot', season: y }, noise(50_000));
+      await st.put({ world: 'w', kind: 'rows', season: y }, noise(400_000));
+    }
+    const left = await st.list('w');
+    expect(left.filter((c) => c.kind === 'snapshot').map((c) => c.season)).toEqual([1, 2, 3, 4]);
+    expect(left.filter((c) => c.kind === 'rows').map((c) => c.season).sort()).toEqual([2, 3, 4]);
+    expect((await st.usage()).used).toBeLessThanOrEqual(1.5 * MB);
+    // A smaller budget trims at once.
+    const gone = await st.setBudget(0.6 * MB);
+    expect(gone.map((c) => c.season)).toEqual([2, 3]);
+  });
+
+  it('the budget is capped by the quota the browser reports', async () => {
+    const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: { estimate: async () => ({ quota: 300 * MB, usage: 0 }), persisted: async () => false } });
+    const u = await st.usage();
+    expect(u.setting).toBe(STORE_CONFIG.defaultBudget);
+    expect(u.budget).toBe(150 * MB);
+    expect(u.persisted).toBe(false);
+  });
+});
+
+describe('league sims fill the play log', () => {
+  it('each simmed season stores its snapshot and rows (workers or not, the same), and a season regenerates from the store', async () => {
+    const make = async (workers: number) => {
+      const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+      const f = mine(), world = worldKey(f), saved: FranchiseState[] = [];
+      const pool = workers ? (size: number) => {
+        // the real handler behind stand-in workers (messages cloned both ways)
+        return openPool(size, () => {
+          let s = newSimWorker();
+          const w: WorkerLike = { onmessage: null, onerror: null, terminate() {}, postMessage(m) { const c = structuredClone(m); setTimeout(() => { const r = handleSim(s, c); s = r.state; if (r.reply) w.onmessage?.({ data: structuredClone(r.reply) } as MessageEvent<SimReply>); }, 0); } };
+          return w;
+        });
+      } : undefined;
+      const r = simSeasons(f, 2, () => {}, async (x) => { saved.push(x); }, { config: TINY, workers, ...(pool ? { pool } : {}), log: (s) => recordSeason(st, world, s).then(() => undefined) });
+      expect((await r.done).seasons).toBe(2);
+      return { st, world, saved };
+    };
+    const a = await make(0), b = await make(2);
+    expect(JSON.stringify(b.saved)).toBe(JSON.stringify(a.saved));
+    const ca = await a.st.list(a.world);
+    expect(ca.map((c) => `${c.kind}${c.season}`).sort()).toEqual((await b.st.list(b.world)).map((c) => `${c.kind}${c.season}`).sort());
+    expect(ca.filter((c) => c.kind === 'rows').length).toBe(2);
+    const year = ca.find((c) => c.kind === 'rows')!.season;
+    const rows = await a.st.get<PackedWarehouse>({ world: a.world, kind: 'rows', season: year });
+    expect(JSON.stringify(await b.st.get({ world: b.world, kind: 'rows', season: year }))).toBe(JSON.stringify(rows));
+    const snap = await a.st.get<SeasonSnapshot>({ world: a.world, kind: 'snapshot', season: year });
+    expect(JSON.stringify(regenerateSeason(snap!))).toBe(JSON.stringify(rows));
+
+    // Out to a file and into another device's store.
+    const e = await exportSeason(a.st, a.world, year);
+    const other = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+    expect(await importSeason(other, JSON.stringify(e))).toEqual({ ok: true, world: a.world, season: year });
+    expect(JSON.stringify(await other.get({ world: a.world, kind: 'rows', season: year }))).toBe(JSON.stringify(rows));
+    expect((await importSeason(other, '{"kind":"nope"}')).ok).toBe(false);
+    expect((await importSeason(other, 'not json')).ok).toBe(false);
+  }, 300_000);
+});

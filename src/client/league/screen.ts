@@ -14,6 +14,10 @@ import { el, render } from '../ui';
 import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { rulesTab } from './rules';
+import { dataTab } from '../plays/panel';
+import { recordSeason } from '../plays/seasons';
+import { playsStore } from '../plays/store';
+import { worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
 import './league.css';
 
@@ -29,13 +33,14 @@ export interface LeagueScreenOptions {
   openPlayer: (id: PlayerId, back: () => void) => void;
 }
 
-type Tab = 'seasons' | 'plays' | 'styles' | 'hall' | 'rules';
+type Tab = 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'seasons', label: 'Seasons' },
   { id: 'plays', label: 'Plays' },
   { id: 'styles', label: 'Styles' },
   { id: 'hall', label: 'Hall' },
   { id: 'rules', label: 'Rules' },
+  { id: 'data', label: 'Data' },
 ];
 
 export const LEAGUE_UI = {
@@ -113,7 +118,11 @@ export function openLeague(o: LeagueScreenOptions): void {
   const start = (n: number): void => {
     if (run?.running) return;
     last = null;
-    run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); });
+    const world = worldKey(o.state());
+    run = simSeasons(o.state(), n, (p) => { last = p; drawSim(); }, async (next) => { await o.onChange(next); if (onTop) home(); }, {
+      // Every season's plays go to the play log on this device (the Data tab).
+      log: async (season) => { await recordSeason(await playsStore(), world, season); },
+    });
     drawSim();
     void run.done.then((r) => {
       simNote = r.error ? `The sim stopped: ${r.error}` : r.stopped ? `Stopped. ${r.seasons ? `${plural(r.seasons, 'season')} kept.` : 'Nothing was kept.'}` : `Done: ${plural(r.seasons, 'season')} played.`;
@@ -149,7 +158,8 @@ export function openLeague(o: LeagueScreenOptions): void {
     const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
-    const body = tab === 'rules' ? rulesTab({
+    const body = tab === 'data' ? dataTab({ world: worldKey(s), store: playsStore, busy: () => !!run?.running, redraw: () => { tab = 'data'; home(); } })
+      : tab === 'rules' ? rulesTab({
       state: o.state, busy: () => !!run?.running, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
       review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
     }) : !src ? empty('◎', 'No seasons yet', 'Sim a season and the league starts keeping its history: champions, records, the plays that win and the players who last.')
