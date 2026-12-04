@@ -8,6 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import { AI_MOVE_KINDS, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
 import { measureMoves } from './ai_moves_measure';
+import { generateFranchise } from '../../src/franchise';
+import { MOVE_STAT_KEYS } from '../../src/franchise/career/stats';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, moveKeyOf, packWarehouse, playGame, unpackWarehouse } from '../../src/league';
+import { MOVE_KINDS } from '../../engine/src';
 
 const LONG = !!process.env.LONG;
 const REPORT = !!process.env.REPORT;
@@ -131,6 +135,29 @@ describe('AI carrier moves: league games', () => {
       return w / Math.max(1, a);
     };
     expect(rate('CB')).toBeGreaterThan(rate('LB'));
+  });
+
+  it('every move is a fact_move row and a box line: carrier, kind, the man, the result', { timeout: 60_000 }, () => {
+    const f = generateFranchise(2027), [home, away] = f.league.teams;
+    const r = playGame(f, home!.id, away!.id, 4242, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true });
+    const wh = r.log!;
+    expect(wh.moves.length).toBeGreaterThan(0);
+    expect(wh.plays.reduce((a, p) => a + p[COL.moves]!, 0)).toBe(wh.moves.length);
+    expect(unpackWarehouse(packWarehouse(wh)).moves).toEqual(wh.moves);
+    // Aimed moves on the tape, the log and the box agree, kind by kind.
+    const aimed = wh.moves.filter((m) => m[MCOL.defender]! >= 0);
+    const sum = (k: string): number => Object.values(r.box.lines).reduce((a, l) => a + ((l as Record<string, number>)[k] ?? 0), 0);
+    for (const [kind, [tried, won]] of Object.entries(MOVE_STAT_KEYS)) {
+      const rows = aimed.filter((m) => MOVE_KINDS[m[MCOL.move]!] === kind);
+      const tape = Object.entries(r.tape.moves ?? {}).filter(([k]) => moveKeyOf(k).move === kind).reduce((a, [, v]) => [a[0]! + v[0], a[1]! + v[1]], [0, 0]);
+      expect(sum(tried)).toBe(rows.length);
+      expect(sum(won)).toBe(rows.filter((m) => MOVE_OUTCOMES[m[MCOL.outcome]!] === 'beat').length);
+      expect(tape).toEqual([sum(tried), sum(won)]);
+    }
+    expect(sum('mb')).toBe(aimed.filter((m) => m[MCOL.outcome] === 0).length);
+    expect(sum('ms')).toBe(aimed.filter((m) => m[MCOL.outcome] === 1).length);
+    // A held move's man often makes the tackle: the log says when.
+    for (const m of wh.moves) if (m[MCOL.tackled]) expect(m[MCOL.defender]).toBeGreaterThanOrEqual(0);
   });
 
   it.runIf(LONG)('scoring and yards a carry stay within 10% of the league without the chooser (40 games)', { timeout: 600_000 }, () => {

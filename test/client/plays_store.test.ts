@@ -189,7 +189,10 @@ describe('league sims fill the play log', () => {
     const branch = (await loadFranchise(saves, r.slot) as { state: FranchiseState }).state;
     let next: FranchiseState | null = null;
     await simSeasons(branch, 1, () => {}, async (x) => { next = x; }, { config: TINY, workers: 0, sink: playsSink(st, r.lineage.world) }).done;
-    const strip = (x: FranchiseState): unknown => ({ ...x, extra: { ...x.extra, plays: null } });
+    // Compared with keys sorted: the branch rebuilds `extra` from its snapshot, so a key the straight run added early
+    // (`career`, once a followed player has a moment) can come after `plays`; the data, value for value, must match.
+    const canon = (v: unknown): unknown => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v);
+    const strip = (x: FranchiseState): unknown => canon({ ...x, extra: { ...x.extra, plays: null } });
     expect(JSON.stringify(strip(next!))).toBe(JSON.stringify(strip(last)));
     for (const kind of ['rows', 'lines'] as const) expect(JSON.stringify(await st.get({ world: r.lineage.world, kind, season: y3 }))).toBe(JSON.stringify(await st.get({ world, kind, season: y3 })));
 

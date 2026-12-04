@@ -102,6 +102,10 @@ export function pickPlays(wh: Warehouse, rows: readonly number[]): Warehouse {
     for (const c of [5, 6]) if (r[c]! >= 0) o[c] = w.string(wh.strings[r[c]!]!);
     w.wh.inputs.push(o);
   }
+  for (const r of wh.moves ?? []) {
+    const k = at.get(r[0]!);
+    if (k !== undefined) w.wh.moves.push([k, ...r.slice(1)]);
+  }
   return w.wh;
 }
 
