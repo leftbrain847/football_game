@@ -127,7 +127,9 @@ export const DEFAULT_MOVES: MovesConfig = {
       perClosingYdsPerS: -0.01,
       minChance: 0.05,
       maxChance: 0.9,
-      beatMs: 700,
+      // How long the juked man is out of it. At 0.7 s he turned and made the tackle on 82% of the jukes that beat him
+      // (test/game/carrier_moves.test.ts): the juke "worked" and lost yards. 1.1 s lets the carrier get by.
+      beatMs: 1100,
       failTackleFactor: 1.2,
       exposedMs: 300,
     },
@@ -158,7 +160,10 @@ export const DEFAULT_MOVES: MovesConfig = {
       cost: 0.2,
       speedKeep: 0.92,
       speedScale: 0.95,
-      window: { fromMs: 0, toMs: 250, slackMs: 200 },
+      // The same flick as a truck (the screen picks by the angle, `truckHeadOn`), so the same window: with the old
+      // 0.25 s + 0.2 s slack a flick sent as the cue lit whiffed on a man coming from the side. The slack reaches back
+      // to where the cue first lights (it lights by the juke's earlier window), so an early flick is weak, never a whiff.
+      window: { fromMs: 0, toMs: 300, slackMs: 400 },
       base: 0.45,
       carrier: { strength: 0.3, elusiveness: 0.05 },
       tackler: { strength: 0.2, tackling: 0.15 },
@@ -201,8 +206,9 @@ export const DEFAULT_MOVES: MovesConfig = {
       // A truck that lands keeps most of his speed: he runs through the man, not around him.
       speedKeep: 0.85,
       speedScale: 0.9,
-      // Flick as he closes: up to 0.3 s before contact is perfect (a person's flick lands a tick or two late).
-      window: { fromMs: 0, toMs: 300, slackMs: 250 },
+      // Flick as he closes: up to 0.3 s before contact is perfect (a person's flick lands a tick or two late); earlier
+      // fades out over 0.4 s, back to where the cue first lights.
+      window: { fromMs: 0, toMs: 300, slackMs: 400 },
       base: 0.45,
       carrier: { strength: 0.3 },
       tackler: { strength: 0.2, tackling: 0.1 },

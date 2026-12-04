@@ -20,7 +20,9 @@ const LONG = !!process.env.LONG;
 
 const EXPECTED = {
   plays: 'ec75aa2387ab310d2b7bc41ec15196d0',
-  inputs: '0231df220edd68a15e103302d6bf0bc4',
+  // inputs: a person's carrier moves only (a juked man is out 1.1 s, not 0.7; the stiff-arm's window matches the truck's).
+  // AI carriers never move, so plays, games and PLAY_LOG.engineVersion are unchanged.
+  inputs: '9a1bf3a2d52b9b4df4e4add6b3e12cf7',
   games: '3d5b54deeb19ebaac91bf89b191694ee',
   // long: invented plays' routes held to the field rule (adapt/field.ts) and the sandbox's practice cap; engine untouched.
   long: 'cebc022baa12424ca4a2073a828ea485',
