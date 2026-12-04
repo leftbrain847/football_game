@@ -111,7 +111,9 @@ import {
   type SoundConfig,
   type Stage,
   lessonBase,
+  lessonKeep,
   lessonPlay,
+  type ScreenBand,
   lessonVerdict,
   nextLesson,
   coachFacts,
@@ -425,6 +427,7 @@ export function runGame(
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...C.screen.camera.rig }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
+  const rigMargin = rigCfg.frame['margin']!;
   // A tight shot (a run's box, a carry) is reached fast: the rig's own easing, swapped for `frame.quickEaseS` a moment.
   const rigEase = { ...rigCfg.ease };
   let quickUntil = 0;
@@ -493,6 +496,12 @@ export function runGame(
   const dialCentre = () => {
     const v = viewport();
     return v.w > v.h ? { x: C.dialLandscape.fromSidePx, y: v.h - C.dialLandscape.fromBottomPx } : { x: v.w / 2, y: v.h - C.dialFromBottomPx };
+  };
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the dial. */
+  const freeBand = (h: number): ScreenBand => {
+    const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
+    const bottom = dialCentre().y - T.dial.radiusPx;
+    return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
   const qbOf = () => curr.disks.find((d) => d.role === 'QB');
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
@@ -1130,11 +1139,18 @@ export function runGame(
       rig.snap();
       rigOffense = np.offense;
     }
-    const framing = { view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs, ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}) };
+    const lessonNow = lesson();
+    const framing = {
+      view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
+      ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
+      // A lesson: its players and the catch dots, fitted between the card and the dial.
+      ...(lessonNow ? { keep: [...lessonKeep(lessonNow, currV), ...dots.curr.map((d) => d.at)], band: freeBand(h) } : {}),
+    };
     // The player's camera choice scales J's shot (Auto: unchanged).
     const shotIn = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
+    rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
     // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
     if (shotIn.behind) {
       rigCfg.behind['back'] = shotIn.behind.back;
