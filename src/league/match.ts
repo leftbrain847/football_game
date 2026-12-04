@@ -418,5 +418,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   settle(null, 0);
   const score: [number, number] = [series.score[0], series.score[1]];
   const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
+  // The log keeps the final score with the game (a season read from the log alone has its results).
+  if (logW) logW.wh.games[0]!.final = [score[0], score[1]];
   return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}) };
 }

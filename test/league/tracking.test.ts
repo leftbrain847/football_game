@@ -51,7 +51,7 @@ describe("tracking: the sim's own tracking measures, logged with each snap", () 
       const pick = events.find((e) => e.type === 'interception');
       if (pick?.type === 'interception') { picks++; expect(col(r, 'pdBy')).toBeGreaterThanOrEqual(11); }
       if (events.some((e) => e.type === 'handoff')) { carries++; if (col(r, 'contact')) contacted++; }
-      for (const c of ['pressBy', 'hitBy', 'covBy', 'pdBy', 'ffBy', 'missBy'] as const) { const v = col(r, c); if (v >= 0) expect(v, c).toBeGreaterThanOrEqual(11); }
+      for (const c of ['pressBy', 'hitBy', 'covBy', 'pdBy', 'ffBy', 'missBy', 'tklBy'] as const) { const v = col(r, c); if (v >= 0) expect(v, c).toBeGreaterThanOrEqual(11); }
     }
     expect(throws).toBeGreaterThan(40);
     expect(carries).toBeGreaterThan(20);

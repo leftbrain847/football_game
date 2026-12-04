@@ -1,11 +1,12 @@
 /**
  * Tracking measures of one snap, the sim's own "Next Gen Stats": the engine knows where all 22 are on every tick, so
  * pressure, time to throw, QB hits, air yards, separation, the covering defender, passes defended, forced fumbles,
- * yards before contact and missed tackles are read off the states as the snap runs (or as it replays: `replayPlay`'s
+ * yards before contact, missed tackles and the tackler are read off the states as the snap runs (or as it replays: `replayPlay`'s
  * `observe`). Pure; it only watches, the snap is the same with or without it. Who did it is a slot index (0–21,
  * `SLOTS`), -1 none; distances and yards are hundredths.
  */
 import type { PlayState, SimEvent, Stone } from '../../../engine/src';
+import { hypot } from '../../../engine/src/math/det';
 import { SLOTS, type Warehouse } from '../playlog';
 import { replayPlay } from '../replay';
 
@@ -24,14 +25,14 @@ export interface TrackingConfig {
 export const DEFAULT_TRACKING: TrackingConfig = { pressureYds: 2.5, qbHitYds: 2, hitWindowMs: 400, pdYds: 2.5, contactYds: 2.3 };
 
 /** The tracking columns, in order (`Warehouse.tracks` rows). */
-export const TRACK_COLUMNS = ['tt', 'pressBy', 'hitBy', 'air', 'sep', 'covBy', 'pdBy', 'ffBy', 'ybc', 'contact', 'missBy'] as const;
+export const TRACK_COLUMNS = ['tt', 'pressBy', 'hitBy', 'air', 'sep', 'covBy', 'pdBy', 'ffBy', 'ybc', 'contact', 'missBy', 'tklBy'] as const;
 export type TrackColumn = (typeof TRACK_COLUMNS)[number];
 export const TCOL = Object.fromEntries(TRACK_COLUMNS.map((c, i) => [c, i])) as Record<TrackColumn, number>;
 /** A snap nobody tracked (a kick, a try, a row logged before tracking). */
-export const NO_TRACK: readonly number[] = [-1, -1, -1, 0, -1, -1, -1, -1, 0, 0, -1];
+export const NO_TRACK: readonly number[] = [-1, -1, -1, 0, -1, -1, -1, -1, 0, 0, -1, -1];
 
 const slotOf = (id: string | null | undefined): number => (id ? SLOTS.indexOf(id as (typeof SLOTS)[number]) : -1);
-const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => hypot(a.x - b.x, a.y - b.y);
 const nearest = (disks: readonly Stone[], to: { x: number; y: number }): { d: Stone; r: number } | null => {
   let best: { d: Stone; r: number } | null = null;
   for (const d of disks) if (d.side === 'defense') { const r = dist(d.pos, to); if (!best || r < best.r) best = { d, r }; }
@@ -56,6 +57,7 @@ export class Tracker {
   private fromY = 0;
   private contactY: number | null = null;
   private missBy = -1;
+  private tklBy = -1;
   private lastY = 0;
   private ballOut = false;
   constructor(private readonly cfg: TrackingConfig = DEFAULT_TRACKING) {}
@@ -108,6 +110,7 @@ export class Tracker {
       case 'catch': { const c = s.disks.find((d) => d.id === e.receiverId); this.take(e.receiverId, c ? c.pos.y : s.losY); break; }
       case 'fumble': { const c = s.disks.find((d) => d.id === e.carrierId), n = c ? nearest(s.disks, c.pos) : null; if (n && this.ffBy < 0) this.ffBy = slotOf(n.d.id); break; }
       case 'tackle': {
+        if (this.tklBy < 0) this.tklBy = slotOf(e.tacklerId);
         if (this.carrier === e.carrierId && this.contactY === null) { const c = s.disks.find((d) => d.id === e.carrierId); if (c) this.contactY = c.pos.y; }
         break;
       }
@@ -128,7 +131,7 @@ export class Tracker {
     const pdBy = end.interceptedBy ? slotOf(end.interceptedBy) : end.incomplete && this.covBy >= 0 && this.sep >= 0 && this.sep <= this.cfg.pdYds * 100 ? this.covBy : -1;
     const contacted = this.contactY !== null;
     const ybc = this.carrier ? Math.round(((contacted ? this.contactY! : this.lastY) - this.fromY) * 100) : 0;
-    return [tt, this.pressBy, this.hitBy, Math.round(this.airY * 100), this.sep, this.covBy, pdBy, this.ffBy, ybc, contacted ? 1 : 0, this.missBy];
+    return [tt, this.pressBy, this.hitBy, Math.round(this.airY * 100), this.sep, this.covBy, pdBy, this.ffBy, ybc, contacted ? 1 : 0, this.missBy, this.tklBy];
   }
 }
 

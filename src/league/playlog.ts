@@ -150,12 +150,13 @@ export const PLAY_COLUMNS = [
   { id: 'contact', delta: false },
   /** The first defender who missed a tackle on the carrier (broken tackle, missed dive). */
   { id: 'missBy', delta: false },
+  { id: 'tklBy', delta: false },
 ] as const satisfies readonly { id: string; delta: boolean }[];
 
 export type PlayColumn = (typeof PLAY_COLUMNS)[number]['id'];
 /** Column id → its index in a row. */
 /** Columns whose 'none' is -1 (a key or a slot), not 0. */
-const MINUS_ONE = new Set<string>(['kicker', 'target', 'tt', 'pressBy', 'hitBy', 'sep', 'covBy', 'pdBy', 'ffBy', 'missBy']);
+const MINUS_ONE = new Set<string>(['kicker', 'target', 'tt', 'pressBy', 'hitBy', 'sep', 'covBy', 'pdBy', 'ffBy', 'missBy', 'tklBy']);
 
 export const COL = Object.fromEntries(PLAY_COLUMNS.map((c, i) => [c.id, i])) as Record<PlayColumn, number>;
 
@@ -184,6 +185,8 @@ export interface DimGame {
   familiarity?: FamiliarityConfig;
   schema: number;
   engineVersion: string;
+  /** The final score, [home, away], written when the game ends (games logged before it have none). */
+  final?: [number, number];
 }
 
 /** A player as he was on the field: the ratings at the slot he filled and his body. */
