@@ -110,6 +110,7 @@ import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
+import { exhibitionLayer } from '../sandbox/store';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -197,7 +198,8 @@ export function runGame(
   const F = C.screen.flow;
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
-  const engineLayer: DeepPartial<GameConfig> = opts.base ?? triesLayer(loadTries(storage()));
+  // With the sandbox's exhibition settings (physics, house rules: src/client/sandbox/store.ts; `{}` when none).
+  const engineLayer: DeepPartial<GameConfig> = opts.base ?? deepMerge<GameConfig>(triesLayer(loadTries(storage())) as GameConfig, exhibitionLayer(storage()) as GameConfig);
   const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
   const sport = base.sport;
   const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };

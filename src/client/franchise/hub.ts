@@ -29,6 +29,7 @@ import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { openDesigner } from '../designer/designer';
+import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { bookDesigns } from '../../league/designs';
 
@@ -116,6 +117,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   const designer = (back: () => void = home): void => { markRoute('design'); openDesigner({
     state: () => state, save: (next) => change(next, false), backLabel: back === home ? 'Back to the hub' : 'Back to the league',
     onBack: () => { if (dirty) void persist().then(back); else back(); },
+  }); };
+
+  // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
+  const sandbox = (back: () => void = home): void => { markRoute('design'); openSandbox({
+    state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: back, backLabel: 'Back to the hub',
   }); };
 
   /** A page under the hub: app bar with the team as kicker, back to the hub. */
@@ -207,6 +213,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League', seasonsWord(seasons), league),
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
+        tile('Sandbox', 'Bend bodies, rules, physics and coaches, from next season', () => sandbox()),
       ])]),
       followed(),
     ], 'fr'));
