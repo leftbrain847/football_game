@@ -19,6 +19,17 @@ describe('play cards', () => {
     }
   });
 
+  it('a page can class each route (and a run\'s path) by the player\'s id, line and arrow alike', () => {
+    const s = calledState(fresh, 'fourVerticals', cfg);
+    const ids = routeLines(s, cfg, 3).map((l) => l.id);
+    const svg = playDiagram(fresh, 'fourVerticals', cfg, undefined, (id) => `rd-${id}`);
+    const classes = walk(svg).filter((n) => n.tag === 'path').map((n) => n.attrs.class);
+    for (const id of ids) expect(classes.filter((c) => c === `rd-${id}`).length).toBe(2);
+    const back = calledState(fresh, 'power', cfg).disks.find((d) => d.role === 'RB')!.id;
+    expect(walk(playDiagram(fresh, 'power', cfg, undefined, (id) => `rd-${id}`)).filter((n) => n.attrs.class === `rd-${back}`).length).toBe(2);
+    expect(walk(playDiagram(fresh, 'fourVerticals', cfg)).every((n) => n.tag !== 'path' || !n.attrs.class)).toBe(true);
+  });
+
   it('routes start where the receiver stands and go downfield; a run goes through its hole', () => {
     const s = calledState(fresh, 'fourVerticals', cfg);
     const lines = routeLines(s, cfg, 3);

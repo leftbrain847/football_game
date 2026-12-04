@@ -5,13 +5,19 @@
  * `PLAY_VIEW.seeds` that shows the idea (no sack, no throwaway), so the same play always shows the same snap. Pure.
  */
 import {
+  applyPresnapInputs,
   callDefense,
+  createPlay,
   DEFAULT_GAME_CONFIG,
   deepMerge,
   defenseLayer,
+  findPath,
+  isReceiver,
   renderView,
   resolveConfig,
   runPlay,
+  type CoverageType,
+  type DefenseCall,
   type DeepPartial,
   type GameConfig,
   type PlaySetup,
@@ -114,12 +120,15 @@ export function snapFilm(config: ResolvedConfig, setup: PlaySetup, playId: strin
   return { state: r.state, film: { playId, type: v0.playType, losY: v0.losY, firstDownY: v0.firstDownY, spotX: v0.spotX, tickMs: config.sim.tickMs, widthYds: config.sport.field.widthYds, frames, outcome: res?.outcome ?? 'none', yards: r2(res?.yards ?? 0), defense } };
 }
 
-/** One snap of the play as frames (deterministic: same play and base, same film). */
-export function playFilm(play: PlayProgram | string, base: GameConfig = leagueBase()): PlayFilm {
+/**
+ * One snap of the play as frames (deterministic: same play, base and call, same film). `call`: the defensive call to
+ * run it against (a play log call key's parts, `callOfKey`); absent, the engine's coordinator calls it for each seed.
+ */
+export function playFilm(play: PlayProgram | string, base: GameConfig = leagueBase(), call?: { packageId: string; coverage: string; blitzers: number }): PlayFilm {
   let film: PlayFilm | null = null;
   for (const seed of PLAY_VIEW.seeds) {
     const setup: PlaySetup = { ...PLAY_VIEW.situation, seed };
-    const dcall = callDefense(setup, base, seed * 7);
+    const dcall: DefenseCall = call ? { ...call, coverage: call.coverage as CoverageType } : callDefense(setup, base, seed * 7);
     const { config, playId } = playConfig(play, base, [defenseLayer(dcall) as DeepPartial<GameConfig>]);
     const shot = snapFilm(config, setup, playId, `${dcall.coverage}+${dcall.blitzers}`);
     film = shot.film;
@@ -128,4 +137,24 @@ export function playFilm(play: PlayProgram | string, base: GameConfig = leagueBa
     if (res && !PLAY_VIEW.hides.includes(res.outcome) && !PLAY_VIEW.hides.includes(reason)) return film;
   }
   return film!;
+}
+
+/** One man the legend names: his engine id (= his play log slot, `o1`…), his role, and his route's label (null: no route). */
+export interface PlayRead { id: string; role: string; route: string | null }
+
+/**
+ * Who the play is about, in slot order: a pass's eligible receivers and their routes; a run's ball carrier. Read off
+ * the formation the play lines up in, called as the film and the diagram call it. Pure.
+ */
+export function playReads(play: PlayProgram | string, base: GameConfig = leagueBase()): { type: 'run' | 'pass'; reads: PlayRead[] } {
+  const { config, playId } = playConfig(play, base);
+  const fresh = createPlay(config, { ...PLAY_VIEW.situation, seed: PLAY_VIEW.seeds[0]! });
+  const s = applyPresnapInputs(fresh, [{ type: 'callPlay', playId }], config).state;
+  const slot = (id: string): number => Number(id.replace(/\D+/g, '')) || 0;
+  if (s.call.type === 'run') {
+    const back = s.disks.find((d) => d.side === 'offense' && d.role === 'RB');
+    return { type: 'run', reads: back ? [{ id: back.id, role: back.role, route: null }] : [] };
+  }
+  const reads = s.disks.filter(isReceiver).map((d) => ({ id: d.id, role: d.role as string, route: findPath(config.routes.entries, d.routeId)?.label ?? null }));
+  return { type: 'pass', reads: reads.sort((a, b) => slot(a.id) - slot(b.id)) };
 }
