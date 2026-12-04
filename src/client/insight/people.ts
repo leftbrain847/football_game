@@ -13,6 +13,7 @@ import type { SeasonRollup } from '../../league/warehouse';
 import { chartBox } from '../viz/box';
 import { lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
+import { playerMovesSection } from './moves';
 import { grid, head, kpi, legend, link, section, swatch, table, later, type Nav, type Route } from './shell';
 import { int, pct, possessive, span } from './words';
 
@@ -162,6 +163,7 @@ export function playerPage(nav: Nav, r: Extract<Route, { k: 'player' }>): HTMLEl
         // The team sits under the year and games and rank show only where there's room, so a phone needs no sideways scroll.
         section('Season by season', [table([{ label: 'Season' }, { label: 'G', num: true, wide: true }, ...cols.map((k) => ({ label: STAT_WORDS[k].short, num: true })), { label: 'Rank', num: true, wide: true }],
           [...c.seasons].reverse().map((s) => ({ cells: [el('span', { className: 'ins-yr' }, [el('span', { text: `${s.season}${s.champion ? ' ★' : ''}` }), el('span', { className: 'ins-pos', text: v.team(s.team).abbr })]), String(s.games), ...s.values.map(statCell), s.rank === null ? '–' : `#${s.rank}`], go: () => nav.go({ k: 'season', season: s.season }) })))], { note: 'Regular season. ★ his team won the title. The rank is on the chart above.' }),
+        playerMovesSection(nav, rows, r.id),
         nav.ctx.openPlayer?.(r.id) ? el('p', { className: 'ins-foot' }, [link('His page in the franchise ›', () => nav.ctx.openPlayer!(r.id)?.())]) : null,
       ].filter((x): x is HTMLElement => !!x));
     }, 'Reading his seasons…', 'No player lines for him on this device.'),

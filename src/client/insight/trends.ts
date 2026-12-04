@@ -9,6 +9,7 @@ import { chip } from '../kit';
 import { chartBox } from '../viz/box';
 import { lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
+import { movesTrend } from './moves';
 import { ruleMarkers } from './story';
 import { legend, link, section, table, type Nav, type TrendView } from './shell';
 import { epa, lb, one, pct } from './words';
@@ -18,6 +19,7 @@ const VIEWS: { id: TrendView; label: string }[] = [
   { id: 'defenses', label: 'Defenses' },
   { id: 'mix', label: 'Run / pass' },
   { id: 'bodies', label: 'Bodies' },
+  { id: 'moves', label: 'Moves' },
   { id: 'scoring', label: 'Scoring' },
 ];
 
@@ -87,6 +89,8 @@ export function trends(nav: Nav, view: TrendView = 'concepts'): HTMLElement {
     body.push(section('The median ball carrier', [chartBox((w) => lineChart({ seasons: ll.seasons, series: [{ label: 'Median carrier', slot: 4, values: ll.carrierLb }], fmt: lb, label: 'Median ball-carrier weight', markers: marks }, w, 200), { onPick: pickSeason })], { note: 'The first man to carry the ball on each snap (runs and catches).' }));
     body.push(section('Carries by body', [chartBox((w) => streamChart({ ...st, markers: marks, label: 'Share of carries by weight' }, w, w < 500 ? 220 : 280), { onPick: pickSeason }),
       legend(st.series.map((s) => ({ label: s.label, slot: s.slot })))], { note: 'Share of carries with a known carrier, by his weight.' }));
+  } else if (view === 'moves') {
+    body.push(...movesTrend(nav, marks, pickSeason));
   } else {
     const ll = leagueLines(rs, lines);
     body.push(section('Points a game', [chartBox((w) => lineChart({ seasons: ll.seasons, series: [{ label: 'Points a game', slot: 2, values: ll.points }], fmt: one, label: 'Points per team per game', markers: marks }, w, 200), { onPick: (i) => { const s = ll.seasons[i]; if (s !== undefined && seasons.includes(s)) nav.go({ k: 'season', season: s }); } })], { note: 'Per team per game, every season played.' }));

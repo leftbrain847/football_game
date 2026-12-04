@@ -6,11 +6,13 @@
  * index loaded. Pure: no clock (time it from the host).
  */
 import { DEFAULT_INDEX_CONFIG, type IndexConfig } from './config';
-import { CUBES, type Cube, type Line, type SeasonRollup } from './rollup';
-import { findId, PLAY_TYPES, type Dictionary, type IndexColumn, type SeasonIndex } from './season_index';
+import { MOVE_KINDS } from '../../../engine/src/config/moves';
+import { CUBES, moveKeyParts, type Cube, type Line, type SeasonRollup } from './rollup';
+import { AFTER_NONE, findId, PLAY_TYPES, type Dictionary, type IndexColumn, type SeasonIndex } from './season_index';
 import type { IntArray } from './bits';
 
-export type QueryColumn = IndexColumn | 'season';
+/** `won`: the moves table only (1 = the move beat its man). */
+export type QueryColumn = IndexColumn | 'season' | 'won';
 
 /** Keep rows whose column is one of `in`, and/or within `min`–`max`. */
 export interface Filter { col: QueryColumn; in?: number[]; min?: number; max?: number }
@@ -26,6 +28,13 @@ export interface Query {
   measures?: Measure[];
   /** Count two-point tries too (down 0). Default false: scrimmage snaps, as the rollups count them. */
   includeTries?: boolean;
+  /**
+   * `plays` (default): a row per snap (`move` is its first carrier move, `moveWins` its tackles broken by a move).
+   * `moves`: a row per carrier move aimed at a man; `move` and `body` are the move's kind and its carrier's body, `won`
+   * whether it beat the man, every other column its play's. Measures then read: snaps = attempts, successes = wins
+   * (broken tackles), successRate = win rate, yards = yards after the move, epa = its play's EPA.
+   */
+  table?: 'plays' | 'moves';
 }
 
 export interface QueryRow { key: number[]; values: number[] }
@@ -37,7 +46,7 @@ export interface QueryResult {
   /** Rows looked at, and rows that matched (cube answers: snaps represented). */
   scanned: number;
   matched: number;
-  via: 'scan' | `cube:${Cube}`;
+  via: 'scan' | `cube:${Cube | 'moves'}`;
 }
 
 const DEFAULT_MEASURES: Measure[] = ['snaps', 'share', 'epaPerPlay', 'successRate'];
@@ -81,8 +90,44 @@ function rangeOf(a: IntArray): [number, number] {
 const inSeasons = (q: Query, s: number): boolean => !q.seasons || (s >= q.seasons.from && s <= q.seasons.to);
 const seasonOk = (q: Query, s: number): boolean => (q.filters ?? []).every((f) => f.col !== 'season' || ((!f.in || f.in.includes(s)) && (f.min === undefined || s >= f.min) && (f.max === undefined || s <= f.max)));
 
+/** Answer a moves-table query by scanning the indexes' move rows. */
+export function queryMoves(indexes: readonly SeasonIndex[], q: Query): QueryResult {
+  const idxs = indexes.filter((x) => inSeasons(q, x.season) && seasonOk(q, x.season));
+  const groupBy = q.groupBy ?? [];
+  const filters = [...(q.filters ?? []).filter((f) => f.col !== 'season'), ...(q.includeTries ? [] : [{ col: 'down' as const, min: 1 }])];
+  const groups = new Map<string, { key: number[]; l: Line }>();
+  let scanned = 0;
+  for (const x of idxs) {
+    const mv = x.moves;
+    if (!mv) continue;
+    scanned += mv.rows;
+    const m = mv.cols, at = (c: QueryColumn, j: number): number => {
+      switch (c) {
+        case 'season': return x.season;
+        case 'move': return m.move[j]! + 1;
+        case 'body': return m.body[j]!;
+        case 'won': return m.won[j]!;
+        default: return x.cols[c][m.row[j]!]!;
+      }
+    };
+    rows: for (let j = 0; j < mv.rows; j++) {
+      for (const f of filters) {
+        const v = at(f.col, j);
+        if ((f.in && !f.in.includes(v)) || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max)) continue rows;
+      }
+      const key = groupBy.map((c) => at(c, j)), id = key.join(',');
+      const g = groups.get(id) ?? { key, l: [0, 0, 0, 0] as Line };
+      const after = m.after[j]!;
+      g.l[0]++; g.l[1] += x.cols.epa[m.row[j]!]!; g.l[2] += after === AFTER_NONE ? 0 : after; g.l[3] += m.won[j]!;
+      groups.set(id, g);
+    }
+  }
+  return finish(q, groups, scanned, 'scan');
+}
+
 /** Answer a query by scanning the indexes. */
 export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
+  if (q.table === 'moves') return queryMoves(indexes, q);
   const idxs = indexes.filter((x) => inSeasons(q, x.season) && seasonOk(q, x.season));
   const groupBy = q.groupBy ?? [];
   const filters = [...(q.filters ?? []).filter((f) => f.col !== 'season'), ...(q.includeTries ? [] : [{ col: 'down' as const, min: 1 }])];
@@ -90,7 +135,7 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
   const span = groupBy.map((c) => {
     if (c === 'season') { const ss = idxs.map((x) => x.season); return ss.length ? [Math.min(...ss), Math.max(...ss)] : [0, 0]; }
     let lo = Infinity, hi = -Infinity;
-    for (const x of idxs) { const [a, b] = rangeOf(x.cols[c]); if (x.rows) { lo = Math.min(lo, a); hi = Math.max(hi, b); } }
+    for (const x of idxs) { const [a, b] = rangeOf(x.cols[c as IndexColumn]); if (x.rows) { lo = Math.min(lo, a); hi = Math.max(hi, b); } }
     return lo === Infinity ? [0, 0] : [lo, hi];
   });
   const stride: number[] = [];
@@ -114,7 +159,7 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
     const gc: IntArray[] = [], gs: number[] = [];
     groupBy.forEach((c, g) => {
       if (c === 'season') base += (x.season - span[g]![0]!) * stride[g]!;
-      else { gc.push(x.cols[c]); gs.push(stride[g]!); base -= span[g]![0]! * stride[g]!; }
+      else { gc.push(x.cols[c as IndexColumn]); gs.push(stride[g]!); base -= span[g]![0]! * stride[g]!; }
     });
     const ng = gc.length, epa = x.cols.epa, yards = x.cols.yards, ok = x.cols.success;
     rows: for (let i = 0; i < n; i++) {
@@ -139,12 +184,23 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
 /** The index columns each cube's keys stand for. */
 const CUBE_COLS: Record<Cube, QueryColumn[]> = { family: ['family'], call: ['call'], off: ['off'], def: ['def'], body: ['body'], type: ['type'], situation: ['down', 'dist', 'zone'] };
 
+/** The moves cube's columns (`SeasonRollup.moves` keys). */
+const MOVE_CUBE_COLS: QueryColumn[] = ['move', 'off', 'def', 'body'];
+
 /** The cube that can answer a query (every filtered and grouped column in it, besides the season), or null. */
-export function cubeFor(q: Query): Cube | null {
+export function cubeFor(q: Query): Cube | 'moves' | null {
   if (q.includeTries) return null;
   const used = [...(q.groupBy ?? []), ...(q.filters ?? []).map((f) => f.col)].filter((c) => c !== 'season');
+  if (q.table === 'moves') return used.every((u) => MOVE_CUBE_COLS.includes(u)) ? 'moves' : null;
   for (const c of CUBES) if (used.every((u) => CUBE_COLS[c].includes(u))) return c;
   return null;
+}
+
+/** A moves cube key as index values: [move + 1, offense, defense, body] (null: a name this dictionary doesn't know). */
+function moveKeyValues(k: string, dict: Dictionary, cfg: IndexConfig): number[] | null {
+  const p = moveKeyParts(k), mv = (MOVE_KINDS as readonly string[]).indexOf(p.move), o = findId(dict, 'teams', p.off), d = findId(dict, 'teams', p.def);
+  if (mv < 0 || o < 0 || d < 0) return null;
+  return [mv + 1, o, d, p.body === 'none' ? 0 : Math.floor(Number(p.body) / cfg.weightBinLb) + 1];
 }
 
 /** A cube key as index values (null: a name this dictionary doesn't know). */
@@ -163,16 +219,18 @@ function keyValues(cube: Cube, k: string, dict: Dictionary, cfg: IndexConfig): n
 export function queryRollups(rollups: readonly SeasonRollup[], dict: Dictionary, q: Query, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): QueryResult {
   const cube = cubeFor(q);
   if (!cube) throw new Error('warehouse: this query needs the indexes (no single cube holds it)');
-  const cols = CUBE_COLS[cube], groupBy = q.groupBy ?? [];
+  const cols = cube === 'moves' ? MOVE_CUBE_COLS : CUBE_COLS[cube], groupBy = q.groupBy ?? [];
   const pass = (col: QueryColumn, v: number): boolean => (q.filters ?? []).every((f) => f.col !== col || ((!f.in || f.in.includes(v)) && (f.min === undefined || v >= f.min) && (f.max === undefined || v <= f.max)));
   const groups = new Map<string, { key: number[]; l: Line }>(), memo = new Map<string, number[] | null>();
   let scanned = 0;
   for (const r of rollups) {
     if (!inSeasons(q, r.season) || !pass('season', r.season)) continue;
-    scanned += r.total[0];
-    for (const [k, l] of Object.entries(r.cubes[cube])) {
+    const lines = cube === 'moves' ? r.moves ?? {} : r.cubes[cube];
+    for (const l of Object.values(lines)) if (cube === 'moves') scanned += l[0];
+    if (cube !== 'moves') scanned += r.total[0];
+    for (const [k, l] of Object.entries(lines)) {
       let vals = memo.get(k);
-      if (vals === undefined) { vals = keyValues(cube, k, dict, cfg); memo.set(k, vals); }
+      if (vals === undefined) { vals = cube === 'moves' ? moveKeyValues(k, dict, cfg) : keyValues(cube, k, dict, cfg); memo.set(k, vals); }
       if (!vals || !cols.every((c, i) => pass(c, vals[i]!))) continue;
       const key = groupBy.map((c) => (c === 'season' ? r.season : vals[cols.indexOf(c)]!));
       const id = key.join(',');

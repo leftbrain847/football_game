@@ -7,3 +7,4 @@ export * from './snap';
 export * from './people';
 export * from './surprise';
 export * from './whatif';
+export * from './moves';

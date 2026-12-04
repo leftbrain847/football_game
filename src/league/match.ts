@@ -295,7 +295,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
       ...trackCols(r.tracker ? r.tracker.row(endOf(r.events)) : NO_TRACK),
     } as Record<PlayColumn, number>;
-    logW.carrierMoves(logW.play(row), r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
+    logW.carrierMoves(logW.play(row), r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
   };
   /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
   const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
