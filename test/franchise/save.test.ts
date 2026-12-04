@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checksumOf, DEFAULT_SAVE_CONFIG, FRANCHISE_VERSION, generateFranchise, readSave, writeSave, type FranchiseState } from '../../src/franchise';
 import {
-  deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, localBackend, memoryBackend, saveFranchise, SAVE_KEYS, type SaveBackend,
+  deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, localBackend, memoryBackend, saveFranchise, SAVE_KEYS, slotName, type SaveBackend,
 } from '../../src/client/franchise/store';
 
 const F = generateFranchise(21, { userTeamId: null });
@@ -75,6 +75,19 @@ describe('save slots', () => {
     expect(readSave((await exportSlot(b, s1))!).ok).toBe(true);
     expect((await deleteSlot(b, s1)).map((e) => e.slot)).toEqual(['s2']);
     expect((await loadFranchise(b, s1)).ok).toBe(false);
+  });
+
+  it('a slot keeps its own name when saved again (a rewound file is not renamed to its team)', async () => {
+    const b = memoryBackend();
+    const orig = await saveFranchise(b, null, mine, 'Harbor', AT);
+    const branch = await saveFranchise(b, null, mine, 'Harbor from 2028 wk 4', AT);
+    // The hub saves under the team's name after a sim: the slot keeps the name it was made with.
+    await saveFranchise(b, branch, { ...mine, clock: { ...mine.clock, week: 3 } }, 'Harbor', AT);
+    const names = Object.fromEntries((await listSlots(b)).map((e) => [e.slot, e.meta.name]));
+    expect(names).toEqual({ [orig]: 'Harbor', [branch]: 'Harbor from 2028 wk 4' });
+    const r = await loadFranchise(b, branch);
+    expect(r.ok && r.meta.name).toBe('Harbor from 2028 wk 4');
+    expect(slotName([], 's9', 'New')).toBe('New');
   });
 
   it('overwriting a slot keeps the old save as a backup that loads if the new one is damaged', async () => {

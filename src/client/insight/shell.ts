@@ -41,6 +41,8 @@ export interface InsightCtx {
   face?: (playerId: string, size: 'row' | 'thumb' | 'card') => HTMLElement | null;
   /** A player's page in the host (the franchise's player card) when he's still there: what opens it, or null. */
   openPlayer?: (playerId: string) => (() => void) | null;
+  /** "Rewind to here" on a season's page: the host's Go back in time screen on that season. Absent: not offered. */
+  rewindTo?: (season: number) => void;
   /** A rewound file: the file it came from and the season it branched on (src/client/insight/whatif.ts). Absent: not rewound. */
   whatIf?: { from: number; load: () => Promise<InsightSource | null> };
 }

@@ -37,7 +37,9 @@ import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
+import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
+import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
@@ -51,6 +53,8 @@ export interface HubOptions {
   /** Export screen for save text. */
   onExport: (state: FranchiseState, back: () => void) => void;
   notes?: string[];
+  /** Open another saved file (a new file started by Go back in time). */
+  openSlot?: (slot: string) => void;
 }
 
 /** Open the hub for a franchise. `slot` null = not saved yet (the first save picks a free slot). */
@@ -121,7 +125,15 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onChange: async (next) => { change(next, false); await persist(); },
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
+    rewind: (season, back, busy) => rewind(season, back, busy),
   }); };
+
+  // Go back in time (src/client/plays/rewind_screen.ts): a new file from any season or week; this one stays as it is.
+  const rewind = (season: number | null = null, back: () => void = returnTo(home), busy?: () => boolean): void => openRewind({
+    state: () => state, season, onBack: back, backLabel: 'Back',
+    ...(busy ? { busy } : {}),
+    ...(o.openSlot ? { openFile: (s: string) => { const go = (): void => o.openSlot!(s); if (dirty) void persist().then(go); else go(); } } : {}),
+  });
 
   // The shell's Explore tab: the insight section's explorer (src/client/insight) over this league's plays on this
   // device. The player explorer (League explorer tile) stays a tile on the hub.
@@ -139,7 +151,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       if (!host.isConnected) return;
       if (!source.seasons().length) { host.replaceChildren(emptyState('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here.')); return; }
       host.replaceChildren();
-      mountExplore(host, { source });
+      mountExplore(host, { source, rewindTo: (season) => rewind(season, returnTo(insightExplore)) });
     }, (e: unknown) => { if (host.isConnected) host.replaceChildren(emptyState('!', 'Couldn’t read the plays', e instanceof Error ? e.message : String(e))); });
   };
 
@@ -210,6 +222,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
   }
 
+  /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
+  function seasonWords(): string {
+    const cp = leagueOf(state) ? usableCheckpoint(state) : null;
+    return cp ? `${cp.year} season · week ${cp.week + 1} next` : `${state.clock.year} ${phaseWord(state.clock.phase)}`;
+  }
+
   /** The team, lit in its own colours: logo, name, league and season, the unit ratings. */
   function header(): HTMLElement {
     const logo = el('span', { className: 'fr-head-logo' });
@@ -218,7 +236,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       teamBandEl(team, 'hub'),
       el('div', { className: 'fr-head-id' }, [
         logo,
-        el('div', { className: 'fr-head-txt' }, [el('span', { className: 'ui-kicker', text: `${state.clock.year} ${phaseWord(state.clock.phase)}` }), el('h1', { text: teamName(team) }), el('span', { className: 'fr-head-league', text: state.league.name })]),
+        el('div', { className: 'fr-head-txt' }, [el('span', { className: 'ui-kicker', text: seasonWords() }), el('h1', { text: teamName(team) }), el('span', { className: 'fr-head-league', text: state.league.name })]),
       ]),
     ]);
   }
@@ -246,6 +264,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       ])]),
       section({ title: 'The league', sub: seasons ? `${seasons} season${seasons === 1 ? '' : 's'} of history to read back` : 'Sim seasons and watch what the league becomes' }, [el('div', { className: 'ui-grid fr-hub' }, [
         tile('League', seasonsWord(seasons), league),
+        tile('Go back in time', 'Start a new file from any season or week. This one stays as it is.', () => rewind()),
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: returnTo(home) })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
