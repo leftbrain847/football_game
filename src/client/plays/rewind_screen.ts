@@ -168,7 +168,7 @@ export function openRewind(o: RewindScreenOptions): void {
       ...(none ? [] : [
         el('section', { className: 'lg-sec ui-card' }, [pointHead, weekSel]),
         el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: '3. Name the new file' }), name]),
-        el('section', { className: 'lg-sec rw-go' }, [el('p', { className: 'ui-note', text: REWIND_WORDS.stays }), el('div', { className: 'rw-go-btns' }, [start, stop]), bar, status, done]),
+        el('section', { className: 'lg-sec rw-go' }, [el('div', { className: 'rw-go-btns' }, [start, stop]), bar, status, done]),
       ]),
     ];
   }

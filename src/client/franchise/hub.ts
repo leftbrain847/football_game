@@ -37,6 +37,7 @@ import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
+import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 
@@ -220,6 +221,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
   }
 
+  /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
+  function seasonWords(): string {
+    const cp = leagueOf(state) ? usableCheckpoint(state) : null;
+    return cp ? `${cp.year} season · week ${cp.week + 1} next` : `${state.clock.year} ${phaseWord(state.clock.phase)}`;
+  }
+
   /** The team, lit in its own colours: logo, name, league and season, the unit ratings. */
   function header(): HTMLElement {
     const logo = el('span', { className: 'fr-head-logo' });
@@ -228,7 +235,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       teamBandEl(team, 'hub'),
       el('div', { className: 'fr-head-id' }, [
         logo,
-        el('div', { className: 'fr-head-txt' }, [el('span', { className: 'ui-kicker', text: `${state.clock.year} ${phaseWord(state.clock.phase)}` }), el('h1', { text: teamName(team) }), el('span', { className: 'fr-head-league', text: state.league.name })]),
+        el('div', { className: 'fr-head-txt' }, [el('span', { className: 'ui-kicker', text: seasonWords() }), el('h1', { text: teamName(team) }), el('span', { className: 'fr-head-league', text: state.league.name })]),
       ]),
     ]);
   }
