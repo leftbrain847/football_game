@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { boxNodes, pushed, viewOf, xOf, valueOfX } from '../../src/client/sandbox/boxplot';
+import {
+  BOX, boxNodes, densityAt, densityPath, fieldProblem, logOffered, niceTicks, pushed, snap, snapStep, spreadLabels, valueOfX, viewOf, xOf,
+} from '../../src/client/sandbox/boxplot';
 import { exhibitionLayer, loadExhibition, saveExhibition, SANDBOX_STORE } from '../../src/client/sandbox/store';
 import { walk } from '../../src/client/teams/svg';
 import { limitsOf, standardDist } from '../../src/league/sandbox';
@@ -21,6 +23,49 @@ describe('distribution editor geometry', () => {
     expect(v[0]).toBeGreaterThanOrEqual(20);
     expect(v[1]).toBeLessThanOrEqual(1072);
     expect(v[1] - v[0]).toBeLessThan(1072 - 20);
+  });
+  it('a log axis inverts too, and is offered only for wide ranges above 0', () => {
+    expect(valueOfX(xOf(300, 20, 1072, 'log'), 20, 1072, 'log')).toBeCloseTo(300, 6);
+    expect(xOf(Math.sqrt(20 * 1072), 20, 1072, 'log')).toBeCloseTo((BOX.w) / 2, 6);
+    expect(logOffered([20, 1072])).toBe(true);
+    expect(logOffered([0, 225])).toBe(false);
+    expect(logOffered([12, 60])).toBe(false);
+  });
+  it('labels are pushed apart so none overlap, inside the plot', () => {
+    const xs = [100, 101, 102], ws = [30, 30, 30];
+    const c = spreadLabels(xs, ws, 0, 340);
+    for (let i = 1; i < c.length; i++) expect(c[i]! - c[i - 1]!).toBeGreaterThanOrEqual(30 + BOX.labelGap - 1e-9);
+    const edge = spreadLabels([338, 339], [40, 40], 0, 340);
+    expect(edge[1]! + 20).toBeLessThanOrEqual(340 + 1e-9);
+    expect(spreadLabels([50, 200], [20, 20], 0, 340)).toEqual([50, 200]);
+  });
+  it('drags snap to round units for the stretch shown, never finer than the base', () => {
+    expect(snapStep([20, 1072], 1, 200)).toBe(10);
+    expect(snapStep([180, 260], 1, 200)).toBe(1);
+    expect(snapStep([60, 80], 0.5, 70)).toBe(0.5);
+    expect(snap(0.1 + 0.2, 0.05)).toBe(0.3);
+    expect(niceTicks(20, 1072).every((v) => v >= 20 && v <= 1072)).toBe(true);
+    expect(niceTicks(20, 1072, 'log')).toEqual(expect.arrayContaining([50, 100, 200, 500, 1000]));
+  });
+  it('typed values are checked in order and never move the others', () => {
+    const d = { min: 150, p25: 200, median: 214, p75: 220, max: 380 };
+    expect(fieldProblem(d, 'p25', 230, [20, 1072], String)).toMatch(/median \(214\)/);
+    expect(fieldProblem(d, 'max', 210, [20, 1072], String)).toMatch(/75th \(220\)/);
+    expect(fieldProblem(d, 'min', 5, [20, 1072], String)).toMatch(/20 to 1072/);
+    expect(fieldProblem(d, 'median', NaN, [20, 1072], String)).toMatch(/number/);
+    expect(fieldProblem(d, 'p75', 220, [20, 1072], String)).toBeNull();
+  });
+  it('the density strip peaks at the median and is empty outside the limits', () => {
+    const d = { min: 150, p25: 200, median: 214, p75: 230, max: 380 };
+    expect(densityAt(d, 214)).toBeGreaterThan(densityAt(d, 250));
+    expect(densityAt(d, 100)).toBe(0);
+    expect(densityPath(d, [100, 400])).toMatch(/^M.* Z$/);
+  });
+  it('a max equal to the 75th keeps its own knob on the rail below the box', () => {
+    const d = { min: 150, p25: 207, median: 214, p75: 491, max: 491 };
+    const n = walk(boxNodes(d, d, [20, 662], String));
+    const knob = n.find((x) => x.attrs['data-k'] === 'max')!, grip = n.find((x) => x.attrs['data-k'] === 'p75')!;
+    expect(Number(knob.attrs.cy)).toBeGreaterThan(Number(grip.attrs.y) + Number(grip.attrs.height));
   });
   it('the drawing has no style attributes and labels itself', () => {
     const n = boxNodes(standardDist('RB', 'weightLb'), standardDist('RB', 'weightLb'), [20, 1072], String);

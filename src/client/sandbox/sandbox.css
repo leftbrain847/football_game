@@ -135,3 +135,17 @@
 .sb-try-raised { color: var(--c-accent); }
 .sb-try-list { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
 .sb-try-film { margin-top: var(--sp-2); }
+
+/* Distribution editor v2: density strip, grips, a rail for the limits, labels that never overlap */
+.sb-ed-tools { display: flex; gap: var(--sp-1); flex: none; }
+.sb-log[aria-pressed="true"] { color: var(--c-accent); border-color: var(--c-accent-line); }
+.sb-density { fill: var(--c-accent-soft); stroke: var(--c-accent-line); stroke-width: 1; }
+.sb-density-base { stroke: var(--c-line-2); stroke-width: 1; }
+.sb-rail { stroke: var(--c-line-3); stroke-width: 1; stroke-dasharray: 1 3; }
+.sb-cap { stroke: var(--c-ink-3); stroke-width: 1; }
+.sb-tick.mid { text-anchor: middle; }
+.sb-vlabel { fill: var(--c-ink-2); font-size: 10px; font-family: var(--font-sans); font-feature-settings: var(--font-features-num); text-anchor: middle; }
+.sb-vlabel.v-median { fill: var(--c-accent); font-weight: var(--fw-semi); }
+.sb-handle.h-min, .sb-handle.h-max { fill: var(--c-surface-4); stroke: var(--c-ink-2); }
+.sb-num[aria-invalid="true"] { border-color: var(--c-bad, var(--c-warn)); }
+.sb-field-error { margin: var(--sp-1) 0 0; color: var(--c-warn); font-size: var(--fs-xs); }
