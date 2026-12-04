@@ -38,7 +38,8 @@ export type FlowEvent =
 /** What comes after a play, from the game: your ball, theirs, or the end. */
 export type Next = 'yours' | 'theirs' | 'over';
 
-export const nextOf = (g: { over: boolean; series: { drive: { offense: Team } } }): Next => (g.over ? 'over' : g.series.drive.offense === 0 ? 'yours' : 'theirs');
+/** An XFL try pending belongs to the team that scored (the series already shows the kickoff to come). */
+export const nextOf = (g: { over: boolean; series: { drive: { offense: Team } }; try?: { team: Team } | null }): Next => (g.over ? 'over' : (g.try ? g.try.team : g.series.drive.offense) === 0 ? 'yours' : 'theirs');
 
 const enter = (next: Next): Stage => (next === 'over' ? { kind: 'final' } : next === 'yours' ? { kind: 'call' } : { kind: 'theirs', step: 'call' });
 
