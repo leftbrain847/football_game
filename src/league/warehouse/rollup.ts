@@ -8,7 +8,8 @@
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { decodeJson, encodeJson } from './bits';
 import { DEFAULT_INDEX_CONFIG, DEFAULT_ROLLUP_CONFIG, type IndexConfig, type RollupConfig } from './config';
-import { binLb, PLAY_TYPES, type Dictionary, type SeasonIndex } from './season_index';
+import { MOVE_KINDS } from '../../../engine/src/config/moves';
+import { AFTER_NONE, binLb, PLAY_TYPES, type Dictionary, type SeasonIndex } from './season_index';
 
 /** [snaps, EPA in hundredths (summed), yards (summed), successes] */
 export type Line = [number, number, number, number];
@@ -37,6 +38,22 @@ export interface SeasonRollup {
   records: { longest: (Pointer & { yards: number }) | null; biggestEpa: (Pointer & { epa: number }) | null };
   /** The rules the season was played under (`LeagueWorld` history). */
   rules: DeepPartial<GameConfig>;
+  /**
+   * Carrier moves aimed at a man on scrimmage snaps, by `move|offense|defense|body` (`moveCubeKey`): [attempts, the plays'
+   * EPA (hundredths, once per attempt), yards after (whole yards from the move to the end of his carry, summed),
+   * wins (tackles broken by the move)]. Absent on rollups from before moves were indexed.
+   */
+  moves?: Record<string, Line>;
+  /** Games played (scrimmage snaps seen), and by team: per-game rates. Absent on older rollups. */
+  games?: number;
+  teamGames?: Record<string, number>;
+}
+
+/** The move cube's key, and back. */
+export const moveCubeKey = (move: string, off: string, def: string, body: string): string => `${move}|${off}|${def}|${body}`;
+export function moveKeyParts(k: string): { move: string; off: string; def: string; body: string } {
+  const [move = '', off = '', def = '', body = 'none'] = k.split('|');
+  return { move, off, def, body };
 }
 
 const add = (into: Record<string, Line>, k: string, snaps: number, epa: number, yards: number, ok: number): void => {
@@ -77,7 +94,23 @@ export function rollupOf(idx: SeasonIndex, dict: Dictionary, o: { rules?: DeepPa
     if (!longest || y > longest.yards) longest = { ...ptr(i), yards: y };
     if (!biggest || e > biggest.epa) biggest = { ...ptr(i), epa: e };
   }
-  return { v: 1, season: idx.season, total, cubes, familyFirst, programTeams, records: { longest, biggestEpa: biggest }, rules: o.rules ?? {} };
+  // Games, and each team's.
+  const gameTeams = new Map<number, [string, string]>();
+  for (let i = 0; i < idx.rows; i++) if (c.down[i] !== 0 && !gameTeams.has(c.game[i]!)) gameTeams.set(c.game[i]!, [dict.teams[c.off[i]!]!, dict.teams[c.def[i]!]!]);
+  const teamGames: Record<string, number> = {};
+  for (const [a, b] of gameTeams.values()) { teamGames[a] = (teamGames[a] ?? 0) + 1; teamGames[b] = (teamGames[b] ?? 0) + 1; }
+  const out: SeasonRollup = { v: 1, season: idx.season, total, cubes, familyFirst, programTeams, records: { longest, biggestEpa: biggest }, rules: o.rules ?? {}, games: gameTeams.size, teamGames };
+  if (idx.moves) {
+    const m: Record<string, Line> = {}, mc = idx.moves.cols;
+    for (let j = 0; j < idx.moves.rows; j++) {
+      const i = mc.row[j]!;
+      if (c.down[i] === 0) continue;
+      const after = mc.after[j]!;
+      add(m, moveCubeKey(MOVE_KINDS[mc.move[j]!] ?? '?', dict.teams[c.off[i]!]!, dict.teams[c.def[i]!]!, bodyKey(mc.body[j]!, icfg)), 1, c.epa[i]!, after === AFTER_NONE ? 0 : after, mc.won[j]!);
+    }
+    out.moves = m;
+  }
+  return out;
 }
 
 /** A key's share of the season's snaps. */
