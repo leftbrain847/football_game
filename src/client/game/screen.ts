@@ -113,6 +113,8 @@ import {
   lessonBase,
   lessonKeep,
   lessonPlay,
+  demoMove,
+  type DemoStep,
   type ScreenBand,
   lessonVerdict,
   nextLesson,
@@ -467,6 +469,11 @@ export function runGame(
   const tut = opts.tutorial ?? null;
   let lessonIx = 0;
   let missed = false;
+  // The run lesson's demo while it plays (the tacklers it has moved on, the move on show), whether it has been seen,
+  // and whether the last snap was it (the same lesson comes back for your turn).
+  let demo: { done: Set<string>; at: number; step: DemoStep | null } | null = null;
+  let demoSeen = false;
+  let afterDemo = false;
   let ranIt = false;
   let juked = false;
   // The ghost finger shows on a ghost lesson until your first attempt at the throw.
@@ -652,7 +659,9 @@ export function runGame(
   function enter(s: Stage): void {
     stage = s;
     if (s.kind === 'call' && tut) {
-      // A lesson: its play is called and snapped at once, so the field is live from the start.
+      // A lesson: its play is called and snapped at once, so the field is live from the start. A demo lesson opens
+      // with the computer's run (src/game/run_demo.ts), once.
+      demo = lesson()?.demo && !demoSeen ? { done: new Set(), at: 0, step: null } : null;
       newSnap();
       call(lesson()?.playId ?? '');
       hud.controls();
@@ -834,7 +843,7 @@ export function runGame(
     stage = advance(stage, { type: 'snapped' });
     if (tut) {
       const l = lesson();
-      if (l) hint(ranIt ? tut.config.words.qbRun : missed ? l.retry : say(l.hint));
+      if (l) hint(demo ? tut.config.runDemo.words.watch : ranIt ? tut.config.words.qbRun : missed ? l.retry : say(l.hint));
     } else if (watching) {
       watchControls();
     } else if (yours()) {
@@ -852,6 +861,18 @@ export function runGame(
     if (!tut || !l) return;
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
+    if (demo) {
+      // The demo's whistle: no verdict, on to your turn at the same drill.
+      demo = null;
+      demoSeen = true;
+      afterDemo = true;
+      missed = false;
+      hud.ghostStick(null);
+      hud.showBanner(tut.config.runDemo.words.yourTurn, '', 'good', tut.config.verdictMs);
+      hud.setHint('');
+      return;
+    }
+    afterDemo = false;
     // Every event of the play (the tape), so a throwing drill can tell a completed pass from a QB who ran it.
     const verdict = lessonVerdict(l, curr, tape, juked);
     const passed = verdict === 'pass';
@@ -913,7 +934,8 @@ export function runGame(
     hud.hideBanner();
     if (tut) {
       venue.stadium.cheer(0);
-      const nx = nextLesson(tut.config, lessonIx, !missed);
+      // After the demo, the same lesson again: your turn.
+      const nx = afterDemo ? lessonIx : nextLesson(tut.config, lessonIx, !missed);
       if (nx === 'done') return showReady();
       lessonIx = nx;
       stage = { kind: 'call' };
@@ -1012,6 +1034,18 @@ export function runGame(
   function tick(now: number): void {
     const wasPre = curr.phase === 'presnap';
     if (mouseSteer) sendSteer();
+    if (demo && tut && curr.phase === 'live') {
+      // The demo carries the ball: your inputs wait, its move goes in on the tick the timing is right.
+      pending = [];
+      const m = demoMove(curr, cfg(), demo.done, tut.config.runDemo);
+      if (m) {
+        demo.done.add(m.defenderId);
+        demo.step = m.step;
+        demo.at = curr.timeMs;
+        pending.push(m.input);
+        hud.setHint(m.step.label, true);
+      }
+    }
     prev = curr;
     prevV = currV;
     liveLog?.inputs(curr.tick, pending);
@@ -1110,7 +1144,9 @@ export function runGame(
   }
 
   const running = () => stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || stage.kind === 'theirs';
-  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed;
+  // The run lesson's demo plays slowed down (`runDemo.speed`).
+  const demoSpeed = () => (demo && tut ? tut.config.runDemo.speed : 1);
+  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed * demoSpeed();
 
   function draw(dtS: number, alpha: number): void {
     const { w, h } = viewport();
@@ -1140,6 +1176,15 @@ export function runGame(
       rigOffense = np.offense;
     }
     const lessonNow = lesson();
+    // The demo's ghost stick over the dial while its move plays; then the card goes back to "watch".
+    if (demo?.step && tut) {
+      const on = curr.timeMs - demo.at < tut.config.runDemo.showMs;
+      hud.ghostStick(on ? dialCentre() : null, demo.step.gesture);
+      if (!on) {
+        demo.step = null;
+        hud.setHint(tut.config.runDemo.words.watch, true);
+      }
+    }
     const framing = {
       view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
       ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
@@ -1247,7 +1292,7 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
-    draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    draw(running() ? dtS * gameSpeed * demoSpeed() : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 

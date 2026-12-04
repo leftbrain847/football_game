@@ -17,6 +17,7 @@ import {
   type SimEvent,
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
+import { DEFAULT_RUN_DEMO, type RunDemoConfig } from './run_demo';
 
 export type LessonId = 'throw' | 'read' | 'run';
 
@@ -48,6 +49,8 @@ export interface LessonConfig {
   ghost: boolean;
   /** The camera keeps every player up to this many yards past the line (null: every player on the field). */
   frameYds: number | null;
+  /** Open with the computer's run of the drill (`TutorialConfig.runDemo`) before you get the ball. */
+  demo: boolean;
 }
 
 /** The ghost finger: the throw gesture played over the field from the QB toward the glowing dot (its motion is game.css's). */
@@ -70,6 +73,8 @@ export interface TutorialConfig {
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
+  /** The demo a `demo` lesson opens with (src/game/run_demo.ts). */
+  runDemo: RunDemoConfig;
   words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
 }
 
@@ -85,8 +90,15 @@ const SMALL_SIDED: DeepPartial<GameConfig> = {
   qb: { releaseMs: 0, reads: { enabled: false } },
 };
 
+/**
+ * The drill's move timing: wide, so a first-time player's flick lands. Any time from 1.1 s out to contact is perfect,
+ * and a flick up to 0.7 s either side still counts for part (the engine's juke is 150-500 ms with 300 ms of slack).
+ * The cue and the coaching notes read this window, so "too early" means early against it.
+ */
+export const TUTORIAL_MOVE_WINDOW = { fromMs: 0, toMs: 1100, slackMs: 700 };
+
 /** A move that always beats the man closing on him (the drill teaches the moves, not the odds). */
-const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
+const SURE_MOVE = { minChance: 1, maxChance: 1, window: TUTORIAL_MOVE_WINDOW };
 
 export const DEFAULT_TUTORIAL: TutorialConfig = {
   storageKey: 'fg.tutorial.done',
@@ -107,6 +119,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       throwDrill: true,
       ghost: true,
       frameYds: null,
+      demo: false,
     },
     {
       id: 'read',
@@ -122,6 +135,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       throwDrill: true,
       ghost: false,
       frameYds: null,
+      demo: false,
     },
     {
       id: 'run',
@@ -145,12 +159,14 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       ghost: false,
       // The four tacklers stand 15 to 75 yards out: the first in frame with you; the rest come into it as you run.
       frameYds: 20,
+      demo: true,
     },
   ],
   verdictMs: 1100,
   ghost: { insetPx: 18 },
   helpCallout: 'All controls are here',
   noteMs: 2600,
+  runDemo: DEFAULT_RUN_DEMO,
   words: {
     heading: 'Your first snap',
     pass: 'Nice!',

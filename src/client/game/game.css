@@ -226,6 +226,17 @@
 .ghost-target { transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) { .ghost-aim, .ghost-band, .ghost-track, .ghost-hand, .ghost-target { animation-duration: 4.8s; } }
 
+/* The ghost stick (the run lesson's demo): the gesture for the move being made, over the dial, in px from its middle. */
+.gs-knob { animation: 0.9s ease-out infinite; }
+.gs-up { animation-name: gs-up; }
+.gs-left { animation-name: gs-left; }
+.gs-right { animation-name: gs-right; }
+.gs-circle { animation-name: gs-circle; animation-duration: 1s; animation-timing-function: linear; }
+@keyframes gs-up { 0%, 10% { transform: translate(0, 0); opacity: 1; } 45%, 70% { transform: translate(0, -56px); opacity: 1; } 100% { transform: translate(0, -56px); opacity: 0; } }
+@keyframes gs-left { 0%, 10% { transform: translate(0, 0); opacity: 1; } 45%, 70% { transform: translate(-56px, 0); opacity: 1; } 100% { transform: translate(-56px, 0); opacity: 0; } }
+@keyframes gs-right { 0%, 10% { transform: translate(0, 0); opacity: 1; } 45%, 70% { transform: translate(56px, 0); opacity: 1; } 100% { transform: translate(56px, 0); opacity: 0; } }
+@keyframes gs-circle { 0% { transform: rotate(0deg) translate(0, -48px) rotate(0deg); } 100% { transform: rotate(360deg) translate(0, -48px) rotate(-360deg); } }
+
 /* The coaching note (src/game/coach.ts): one quiet line over the bottom controls after a snap. */
 .hud-note { position: absolute; left: 50%; bottom: calc(max(12px, var(--safe-b)) + 150px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
   padding: 7px 14px; border-radius: var(--r-pill); background: rgba(7, 10, 15, 0.8); border: 1px solid var(--g-line); border-left: 3px solid var(--g-dim);

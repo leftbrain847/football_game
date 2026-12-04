@@ -62,6 +62,7 @@ export class Hud {
   private readonly noteEl: HTMLElement;
   private noteTimer = 0;
   private helpCallout: HTMLElement | null = null;
+  private stickEl: { root: SVGSVGElement; at: SVGGElement; gesture: string } | null = null;
   private ghostEl: { root: SVGSVGElement; at: SVGGElement; line: SVGLineElement; dot: SVGCircleElement } | null = null;
 
   constructor(onQuit: () => void) {
@@ -290,6 +291,27 @@ export class Hud {
   coveredTop(): number {
     const top = this.pad.firstElementChild?.getBoundingClientRect().bottom ?? 0;
     return this.hint.classList.contains('show') ? Math.max(top, this.hint.getBoundingClientRect().bottom) : top;
+  }
+
+  /**
+   * The ghost stick (the run lesson's demo): the stick's gesture for the move being made, played over the dial at `at`
+   * (screen px): a flick up toward the man, a flick to a side, or a circle (game.css). Null hides it.
+   */
+  ghostStick(at: { x: number; y: number } | null, gesture: 'up' | 'left' | 'right' | 'circle' = 'up'): void {
+    if (!at) {
+      this.stickEl?.root.remove();
+      this.stickEl = null;
+      return;
+    }
+    if (this.stickEl && this.stickEl.gesture !== gesture) this.ghostStick(null);
+    if (!this.stickEl) {
+      const root = mount(h('svg', { class: 'ghost-finger ghost-stick', 'aria-hidden': 'true' }, [
+        h('g', { class: 'ghost-at' }, [h('g', { class: `gs-knob gs-${gesture}` }, [h('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 }), h('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 })])]),
+      ])) as SVGSVGElement;
+      this.phone.insertBefore(root, this.pad);
+      this.stickEl = { root, at: root.querySelector('.ghost-at') as SVGGElement, gesture };
+    }
+    this.stickEl.at.setAttribute('transform', `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
   }
 
   /** `lesson`: the tutorial's boxed instruction style. */

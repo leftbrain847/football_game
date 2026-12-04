@@ -15,7 +15,7 @@
  * deliberately not re-exported from `src/game/index.ts`, and a test fails if anything under `engine/src`,
  * `src/league` or `src/franchise` can reach it.
  */
-import { resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type PlayDef } from '../../engine/src';
+import { resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type MoveWindow, type PlayDef } from '../../engine/src';
 
 /** The two settings. */
 export type DifficultyAxis = 'run' | 'pass';
@@ -61,6 +61,13 @@ export interface EdgeKnobs {
   runRead: number;
   /** Tackles hold more often: `yac.tackle.chancePerTick` grows (never past `yac.tackle.maxChance`). */
   tackling: number;
+  /**
+   * The carrier's move timing is looser on the easier levels only: against the defense (Rookie) every move window
+   * (`moves.moves.*.window`) widens about its middle, its slack with it, so an early or late flick still lands; Pro and
+   * harder keep the engine's windows (J, 2026-12-04: "Rookie wider, Pro as today"). The cue and the coaching notes read
+   * the same windows, so they say early or late against the widened one.
+   */
+  moveWindow: number;
 }
 
 export interface DifficultyConfig {
@@ -91,8 +98,9 @@ export const DEFAULT_DIFFICULTY: DifficultyConfig = {
     pass: { rookie: -0.5, pro: 0, allPro: 1, legend: 2 },
   },
   knobs: {
-    run: { reaction: 0.15, ballBreak: 0, tracking: 0.1, passRush: 0, throwScatter: 0, runShed: 0.35, penetration: 0.5, runPush: 0.2, runRead: 0.2, tackling: 0.05 },
-    pass: { reaction: 0.2, ballBreak: 0.25, tracking: 0.2, passRush: 0.3, throwScatter: 0.2, runShed: 0, penetration: 0, runPush: 0, runRead: 0, tackling: 0.05 },
+    // moveWindow 0.8 on the run: Rookie (−0.5 steps) has every move window 1.4× as wide; Pro and harder as built.
+    run: { reaction: 0.15, ballBreak: 0, tracking: 0.1, passRush: 0, throwScatter: 0, runShed: 0.35, penetration: 0.5, runPush: 0.2, runRead: 0.2, tackling: 0.05, moveWindow: 0.8 },
+    pass: { reaction: 0.2, ballBreak: 0.25, tracking: 0.2, passRush: 0.3, throwScatter: 0.2, runShed: 0, penetration: 0, runPush: 0, runRead: 0, tackling: 0.05, moveWindow: 0 },
   },
   defendScale: 0.5,
   minFactor: 0.2,
@@ -142,9 +150,21 @@ export function difficultyLayer(base: GameConfig, settings: DifficultySettings, 
     run.secondaryReadMs = Math.round(down(R.secondaryReadMs, k.runRead));
   }
   if (k.tackling) layer.yac = { tackle: { chancePerTick: Math.min(T.maxChance, up(T.chancePerTick, k.tackling)) } };
+  if (k.moveWindow && e < 0) {
+    const f = Math.max(d.minFactor, 1 / grow(k.moveWindow));
+    const moves: Record<string, { window: MoveWindow }> = {};
+    for (const [id, spec] of Object.entries(b.moves.moves)) if (spec.window) moves[id] = { window: scaleWindow(spec.window, f) };
+    layer.moves = { moves } as DeepPartial<LayeredConfig['moves']>;
+  }
   if (Object.keys(defense).length) layer.defense = defense;
   if (Object.keys(run).length) layer.run = run;
   return layer;
+}
+
+/** A move window `f` times as wide about its middle (never before contact at 0 ms), its slack `f` times too. */
+export function scaleWindow(w: MoveWindow, f: number): MoveWindow {
+  const mid = (w.fromMs + w.toMs) / 2, half = ((w.toMs - w.fromMs) / 2) * f;
+  return { fromMs: Math.max(0, Math.round(mid - half)), toMs: Math.round(mid + half), slackMs: Math.round(w.slackMs * f) };
 }
 
 /** A stored or typed value read back as settings: anything unknown falls back to the default for that setting. */
