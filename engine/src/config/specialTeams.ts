@@ -5,6 +5,9 @@
  * played out on the field. Yards are measured as everywhere else: `yardsToGoal`
  * from the kicking team's side.
  */
+export const TRY_MODES = ['kick', 'xfl'] as const;
+export type TryMode = (typeof TRY_MODES)[number];
+
 export interface SpecialTeamsConfig {
   kickoff: {
     /** `touchback`: every kickoff is a touchback. `return`: the receiving team starts where a seeded return leaves it. */
@@ -70,6 +73,15 @@ export interface SpecialTeamsConfig {
     /** "Late": this many seconds or fewer left in the game, in s. */
     lateSeconds: number;
   };
+  /**
+   * The try after a touchdown. `kick`: the extra point, or two (`twoPoint`). `xfl`: no kick; the scoring team picks
+   * one of `sport.conversion.tiered` (1 point from the 2, 2 from the 5, 3 from the 10) and runs one snap from there.
+   */
+  tries: {
+    mode: TryMode;
+    /** XFL: the option the AI takes unless the score says otherwise (an index into `sport.conversion.tiered`). */
+    defaultOption: number;
+  };
   /** The AI's fourth-down call: go for it, kick a field goal, or punt. */
   fourthDown: {
     /**
@@ -94,6 +106,7 @@ export const DEFAULT_SPECIAL_TEAMS: SpecialTeamsConfig = {
   fieldGoal: { snapYds: 7, midYds: 58, scaleYds: 7.5, perPowerYds: 6, perAccuracy: 0.35, blockChance: 0.012, missFloorYds: 80, points: 3 },
   extraPoint: { distanceYds: 33, points: 1 },
   twoPoint: { yardsToGoal: 2, points: 2, trailingBy: [2, 5, 9, 10, 12, 16], lateSeconds: 900 },
+  tries: { mode: 'kick', defaultOption: 0 },
   fourthDown: {
     goChart: [
       { upToYardsToGoal: 3, maxDistance: 3 },

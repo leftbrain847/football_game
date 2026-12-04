@@ -16,6 +16,8 @@ import {
   createPlay,
   DEFAULT_GAME_CONFIG,
   deepMerge,
+  resolveConfig,
+  tryOptions,
   isReceiver,
   renderView,
   step,
@@ -63,6 +65,8 @@ import {
   dialSteer,
   digitOfCode,
   downAndDistance,
+  aiTry,
+  chooseTry,
   finishPlay as finishGamePlay,
   fromWorld,
   keyAction,
@@ -103,6 +107,7 @@ import {
 import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
+import { loadTries, triesLayer } from '../tries';
 import type { TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
@@ -183,7 +188,8 @@ export function runGame(
   const K = C.controls;
   const T = K.touch;
   const F = C.screen.flow;
-  const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, {});
+  // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
+  const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, triesLayer(loadTries(storage())));
   const sport = base.sport;
   const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
   const yardM = C.screen.yardM;
@@ -406,6 +412,16 @@ export function runGame(
     hud.setHint('');
   }
 
+  /** Your XFL try: 1, 2 or 3 points, each from its own spot; then call the play as usual. */
+  function showTryPicker(): void {
+    const cfg0 = resolveConfig(base);
+    const options = tryOptions(cfg0).map((o, i) => el('button', { className: 'try-opt', onClick: () => { game = chooseTry(game, cfg0, i); enter(stage); } }, [
+      el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: `from the ${o.yardsToGoal}` }),
+    ]));
+    hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Touchdown! Go for…' })]), el('div', { className: 'try-grid' }, options)]));
+    hud.setHint('');
+  }
+
   function presnapControls(): void {
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const hike = el('button', { className: 'hike', text: 'Hike', onClick: () => snapNow() });
@@ -458,10 +474,14 @@ export function runGame(
       call(lesson()?.playId ?? '');
       hud.controls();
       snapNow();
+    } else if (s.kind === 'call' && game.try && !game.try.option) {
+      showTryPicker();
     } else if (s.kind === 'call') {
       newSnap();
       showPicker();
     } else if (s.kind === 'theirs' && s.step === 'call') {
+      // Their XFL try: the AI picks it, then you call the defense as on any snap.
+      if (game.try && !game.try.option) game = aiTry(game, base);
       newSnap();
       theirSnapAt = null;
       showDefensePicker();

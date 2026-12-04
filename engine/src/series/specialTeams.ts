@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { Ratings } from '../config/ratings';
 import * as det from '../math/det';
 import { drawer } from '../math/rng';
+import type { ConversionOption } from '../config/sport';
 import type { PlaySetup } from '../sim/createPlay';
 import { ratingDelta } from '../sim/ratings';
 import type { PlayState } from '../sim/state';
@@ -187,25 +188,48 @@ export function extraPoint(series: SeriesState, config: ResolvedConfig, seed: nu
   return { series: { ...series, score, plays: series.plays + 1, lastKick: kick }, kick };
 }
 
-/** A two-point try: one snap from `twoPoint.yardsToGoal` (run it with `createPlay` / `runPlay`, the scoring team on offense). */
-export const twoPointSetup = (series: SeriesState, config: ResolvedConfig, seed: number): PlaySetup => ({
+/** The XFL try's options (`specialTeams.tries.mode` = `xfl`): points and where the snap is, in order. */
+export const tryOptions = (config: ResolvedConfig): readonly ConversionOption[] => config.sport.conversion.tiered;
+
+/**
+ * The AI's XFL try (an index into `tryOptions`): late in the game (or with no clock) and behind, the fewest points
+ * that tie or lead (the most there are when none does); otherwise `tries.defaultOption`.
+ */
+export function xflTryCall(series: SeriesState, config: ResolvedConfig, ctx: CallContext = NO_CLOCK): number {
+  const opts = tryOptions(config);
+  if (!opts.length) return 0;
+  const behind = -margin(series, scorerOf(series));
+  const late = ctx.secondsLeft === null || ctx.secondsLeft <= config.specialTeams.twoPoint.lateSeconds;
+  if (late && behind > 0) {
+    let best = -1;
+    opts.forEach((o, i) => { if (o.points >= behind && (best < 0 || o.points < opts[best]!.points)) best = i; });
+    if (best >= 0) return best;
+    return opts.reduce((m, o, i) => (o.points > opts[m]!.points ? i : m), 0);
+  }
+  return Math.max(0, Math.min(opts.length - 1, Math.floor(config.specialTeams.tries.defaultOption)));
+}
+
+/**
+ * A scrimmage try: one snap from `yardsToGoal` (default `twoPoint.yardsToGoal`; an XFL try passes its option's), the
+ * scoring team on offense (run it with `createPlay` / `runPlay`).
+ */
+export const twoPointSetup = (series: SeriesState, config: ResolvedConfig, seed: number, yardsToGoal = config.specialTeams.twoPoint.yardsToGoal): PlaySetup => ({
   seed,
   down: config.sport.series.downsPerSeries,
-  distance: config.specialTeams.twoPoint.yardsToGoal,
-  yardsToGoal: config.specialTeams.twoPoint.yardsToGoal,
+  distance: yardsToGoal,
+  yardsToGoal,
   spotX: series.drive.spotX,
 });
 
 /** Score the two-point try: good if the play ended in the end zone. The ball stays with the team about to receive the kickoff. */
-export function applyTwoPoint(series: SeriesState, play: PlayState, config: ResolvedConfig): { series: SeriesState; kick: KickResult } {
+export function applyTwoPoint(series: SeriesState, play: PlayState, config: ResolvedConfig, points = config.specialTeams.twoPoint.points): { series: SeriesState; kick: KickResult } {
   const result = play.result;
   if (!result) throw new Error('applyTwoPoint needs a finished play');
   const team = scorerOf(series);
-  const T = config.specialTeams.twoPoint;
   const good = result.outcome === config.sport.outcomeMapping.receiverWinsInGoal;
   const score: [number, number] = [...series.score];
-  if (good) score[team] += T.points;
-  const kick: KickResult = { kind: 'twoPoint', team, good, blocked: false, distanceYds: 0, returnYds: 0, touchback: false, returnTd: false, points: good ? T.points : 0, scoredBy: good ? team : null };
+  if (good) score[team] += points;
+  const kick: KickResult = { kind: 'twoPoint', team, good, blocked: false, distanceYds: 0, returnYds: 0, touchback: false, returnTd: false, points: good ? points : 0, scoredBy: good ? team : null };
   return { series: { ...series, score, plays: series.plays + 1, lastKick: kick }, kick };
 }
 
