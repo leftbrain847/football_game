@@ -93,3 +93,45 @@
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 .sb-applybar-txt { color: var(--c-ink-2); font-size: var(--fs-sm); }
+
+/* Sentence chips and their picker sheet */
+.sb-word { text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--fs-xs); }
+.sb-chip { display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; text-align: left; line-height: 1.2; padding: var(--sp-1) var(--sp-3); }
+.sb-chip:focus-visible, .sb-pick-item:focus-visible, .sb-pick-pill:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.sb-chip-caret { color: var(--c-ink-3); font-size: var(--fs-2xs); }
+.sb-chip.out .sb-chip-caret { color: var(--c-accent); }
+.sb-pick-search {
+  position: sticky; top: 0; z-index: 1; width: 100%; min-height: 44px; margin: 0 0 var(--sp-2); padding: 0 var(--sp-3);
+  border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-2); color: var(--c-ink); font: inherit; font-size: var(--fs-md);
+}
+.sb-pick-list { display: flex; flex-direction: column; gap: 2px; }
+.sb-pick-group { margin: var(--sp-3) 0 var(--sp-1); color: var(--c-ink-3); font-size: var(--fs-2xs); font-weight: var(--fw-semi); text-transform: uppercase; letter-spacing: 0.08em; }
+.sb-pick-item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: var(--tap); padding: var(--sp-2) var(--sp-3); text-align: left;
+  border-radius: var(--r-md); border: 1px solid transparent; background: none; color: var(--c-ink); font: inherit; cursor: pointer;
+}
+.sb-pick-item:hover { background: var(--c-surface-2); }
+.sb-pick-item.on { border-color: var(--c-accent-line); background: var(--c-accent-soft); }
+.sb-pick-label { font-size: var(--fs-sm); font-weight: var(--fw-semi); }
+.sb-pick-help { font-size: var(--fs-xs); color: var(--c-ink-3); }
+.sb-pick-tweak { width: 100%; margin-bottom: var(--sp-3); }
+.sb-pick-step { margin: 0 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-semi); }
+.sb-stepper { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.sb-stepper .sb-pick-num { width: 96px; flex: none; text-align: center; min-height: 44px; font-size: var(--fs-lg); }
+.sb-step-btn {
+  min-width: 44px; min-height: 44px; border-radius: var(--r-pill); border: 1px solid var(--c-line-3); background: var(--c-surface-3);
+  color: var(--c-ink); font: inherit; font-size: var(--fs-lg); cursor: pointer;
+}
+.sb-pick-unit { color: var(--c-ink-3); font-size: var(--fs-sm); }
+.sb-pick-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sb-pick-pill {
+  min-height: 40px; min-width: 52px; padding: 0 var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--c-line-3);
+  background: var(--c-surface-3); color: var(--c-ink); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.sb-pick-pill.on { border-color: var(--c-accent); background: var(--c-accent-soft); }
+
+/* Try it */
+.sb-try-head { display: block; font-size: var(--fs-sm); color: var(--c-ink); }
+.sb-try-raised { color: var(--c-accent); }
+.sb-try-list { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
+.sb-try-film { margin-top: var(--sp-2); }

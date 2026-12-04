@@ -6,8 +6,7 @@
  * `mountSandbox(root, ctx)` draws it into `root`.
  */
 import {
-  DISK_ROLES, RULE_CONDITIONS, RULE_MOVES, RULE_OUTCOMES, conditionSpec, customRuleWords, outcomeSpec,
-  type CustomRule, type DiskRole, type RuleCondition,
+  customRuleWords, type CustomRule,
 } from '../../../engine/src';
 import { POSITIONS, type Position } from '../../franchise';
 import type { FranchiseState } from '../../franchise/types';
@@ -19,7 +18,10 @@ import {
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
 import { addScoutingClass } from '../../league/offseason';
-import { tryRule } from '../../league/sandbox/tryit';
+import { tryRule, type TryItResult } from '../../league/sandbox/tryit';
+import { filmPlayer } from '../league/playview';
+import '../league/league.css';
+import { conditionChip, outcomeChip } from './picker';
 import { overallOf } from '../../franchise';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
@@ -52,7 +54,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let book: Record<string, RuleValue> = {};
   let reshapeNow = false;
   let pos: Position = 'RB';
-  const tries = new Map<number, string[]>();
+  const tries = new Map<number, TryItResult>();
 
   const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || Object.keys(book).length > 0 || reshapeNow;
   const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) draw(); };
@@ -212,12 +214,12 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       const kids: Node[] = [el('span', { className: 'sb-word', text: 'When' })];
       r.when.forEach((c, k) => {
         if (k) kids.push(el('span', { className: 'sb-word', text: 'and' }));
-        kids.push(condChip(c, () => changed()));
+        kids.push(conditionChip(c, () => changed()));
         if (r.when.length > 1) kids.push(el('button', { className: 'sb-x', text: '×', onClick: () => { r.when.splice(k, 1); paintChips(); changed(); } }));
       });
       kids.push(el('button', { className: 'sb-and', text: '+ and', onClick: () => { r.when.push({ id: 'touchdown' }); paintChips(); changed(); } }));
       kids.push(el('span', { className: 'sb-word then', text: 'then' }));
-      kids.push(outChip(r, () => changed()));
+      kids.push(outcomeChip(r, () => changed()));
       chips.replaceChildren(...kids);
     };
     paintChips();
@@ -228,14 +230,33 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const on = el('input');
     on.type = 'checkbox'; on.checked = !r.off;
     on.addEventListener('change', () => { if (on.checked) delete r.off; else r.off = true; changed(); });
-    const result = el('div', { className: 'sb-try' }, (tries.get(i) ?? []).map((t, k) => el(k ? 'p' : 'b', { text: t })));
+    const result = el('div', { className: 'sb-try' });
+    const paintTry = (res: TryItResult | undefined): void => {
+      if (!res) { result.replaceChildren(); return; }
+      const pct = Math.round((100 * res.fired) / Math.max(1, res.snaps));
+      const kids: Node[] = [el('b', { className: 'sb-try-head', text: res.fired ? `Fired on ${res.fired} of ${res.snaps} snaps (${pct}%)` : `Didn’t fire in ${res.snaps} snaps` })];
+      for (const w of res.raised) kids.push(el('p', { className: 'sb-try-raised', text: w }));
+      if (!res.fired) kids.push(el('p', { text: 'Its conditions may be too rare together, or need a situation the tryout doesn’t reach. It stays in the rules either way.' }));
+      if (res.examples.length) kids.push(el('ul', { className: 'sb-try-list' }, res.examples.map((t) => el('li', { text: t }))));
+      if (res.film) {
+        const film = filmPlayer(res.film);
+        const cap = film.querySelector('.lg-film-cap');
+        if (cap) cap.textContent = `The first snap it fired on: ${res.filmWords ?? ''}`;
+        kids.push(el('div', { className: 'sb-try-film' }, [film]));
+      }
+      result.replaceChildren(...kids);
+    };
+    paintTry(tries.get(i));
     const tryBtn = button('Try it', () => {
       const seed = league ? ctx.state!().seed : 1;
-      const res = tryRule(r, draft, seed);
-      const needsLaterals = r.when.some((c) => c.id === 'lateral' || c.id === 'lateralCaught' || c.id === 'droppedLateral') && !(draft.aiLaterals ?? 0);
-      const lines = [`Fired on ${res.fired} of ${res.snaps} snaps (${Math.round((100 * res.fired) / res.snaps)}%)`, ...res.examples, ...(needsLaterals ? ['Nobody laterals yet: turn up AI laterals above to see this rule in simmed games.'] : [])];
-      tries.set(i, lines);
-      result.replaceChildren(...lines.map((t, k) => el(k ? 'p' : 'b', { text: t })));
+      tryBtn.disabled = true;
+      result.replaceChildren(el('p', { className: 'sb-note', text: 'Playing snaps…' }));
+      requestAnimationFrame(() => {
+        const res = tryRule(r, draft, seed);
+        tries.set(i, res);
+        paintTry(res);
+        tryBtn.disabled = false;
+      });
     }, 'secondary');
     const del = button('Delete', () => { list.splice(i, 1); tries.clear(); edit(() => {}, true); }, 'quiet');
     return el('article', { className: `sb-rule ds-card${r.off ? ' off' : ''}` }, [
@@ -246,64 +267,6 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       el('div', { className: 'sb-rule-actions' }, [tryBtn, del]),
       result,
     ]);
-  }
-
-  function condChip(c: RuleCondition, changed: () => void): HTMLElement {
-    const sel = el('select', { className: 'sb-chip' });
-    sel.setAttribute('aria-label', 'Condition');
-    for (const g of ['Happens', 'Ball', 'Result', 'Situation', 'Who'] as const) {
-      const og = el('optgroup');
-      og.label = g;
-      for (const s of RULE_CONDITIONS.filter((x) => x.group === g)) { const o = el('option', { text: s.label.replace('{n}', 'N').replace('{role}', '…').replace('{move}', 'move') }); o.value = s.id; og.appendChild(o); }
-      sel.appendChild(og);
-    }
-    sel.value = c.id;
-    const box = el('span', { className: 'sb-chipbox' }, [sel]);
-    const paintParam = (): void => {
-      while (box.childNodes.length > 1) box.removeChild(box.lastChild!);
-      const p = conditionSpec(c.id)?.param;
-      if (p?.kind === 'number' && c.id === 'move') {
-        const m = el('select', { className: 'sb-chip sub' });
-        RULE_MOVES.forEach((mv, k) => { const o = el('option', { text: mv }); o.value = String(k); m.appendChild(o); });
-        m.value = String(c.n ?? p.default);
-        m.addEventListener('change', () => { c.n = Number(m.value); changed(); });
-        box.appendChild(m);
-      } else if (p?.kind === 'number') box.appendChild(numChip(c.n ?? p.default, p.min, p.max, p.label, (v) => { c.n = v; changed(); }));
-      else if (p?.kind === 'role') {
-        const m = el('select', { className: 'sb-chip sub' });
-        for (const r of DISK_ROLES) { const o = el('option', { text: r }); o.value = r; m.appendChild(o); }
-        m.value = c.role ?? p.default;
-        m.addEventListener('change', () => { c.role = m.value as DiskRole; changed(); });
-        box.appendChild(m);
-      }
-    };
-    sel.addEventListener('change', () => { c.id = sel.value; delete c.n; delete c.role; paintParam(); changed(); });
-    paintParam();
-    return box;
-  }
-
-  function outChip(r: CustomRule, changed: () => void): HTMLElement {
-    const sel = el('select', { className: 'sb-chip out' });
-    sel.setAttribute('aria-label', 'Outcome');
-    for (const s of RULE_OUTCOMES) { const o = el('option', { text: s.label.replace('{n}', 'N') }); o.value = s.id; sel.appendChild(o); }
-    sel.value = r.then.id;
-    const box = el('span', { className: 'sb-chipbox' }, [sel]);
-    const paintParam = (): void => {
-      while (box.childNodes.length > 1) box.removeChild(box.lastChild!);
-      const p = outcomeSpec(r.then.id)?.param;
-      if (p?.kind === 'number') box.appendChild(numChip(r.then.n ?? p.default, p.min, p.max, p.label, (v) => { r.then.n = v; changed(); }));
-    };
-    sel.addEventListener('change', () => { r.then = { id: sel.value }; paintParam(); changed(); });
-    paintParam();
-    return box;
-  }
-
-  function numChip(v: number, min: number, max: number, label: string, set: (v: number) => void): HTMLInputElement {
-    const f = el('input', { className: 'sb-chip num' });
-    f.type = 'number'; f.min = String(min); f.max = String(max); f.step = '1'; f.value = String(v); f.inputMode = 'numeric';
-    f.setAttribute('aria-label', label);
-    f.addEventListener('change', () => { const x = Number(f.value); if (Number.isFinite(x)) set(Math.round(x)); });
-    return f;
   }
 
   // ---------- Physics ----------

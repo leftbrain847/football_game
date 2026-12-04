@@ -196,7 +196,8 @@ export function ruleProblems(rule: CustomRule, config: Pick<ResolvedConfig, 'spo
 
 const labelOf = (id: string): string => (conditionSpec(id)?.label ?? id).replace('{n}', 'N').replace('{role}', 'player').replace('{move}', 'move');
 
-const MOVE_WORDS: Record<string, string> = { juke: 'juke', spin: 'spin move', stiffArm: 'stiff-arm', hurdle: 'hurdle', truck: 'truck' };
+/** Words for each carrier move (the `move` condition). */
+export const RULE_MOVE_WORDS: Record<string, string> = { juke: 'juke', spin: 'spin move', stiffArm: 'stiff-arm', hurdle: 'hurdle', truck: 'truck' };
 
 /** A condition in words: "a gain of 20+ yards", "caught by a TE". */
 export function conditionWords(c: RuleCondition): string {
@@ -206,7 +207,7 @@ export function conditionWords(c: RuleCondition): string {
   return spec.label
     .replace('{n}', String(Math.round(n)))
     .replace('{role}', roleOr(c, spec.param.kind === 'role' ? spec.param.default : 'OL'))
-    .replace('{move}', MOVE_WORDS[RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, Math.round(n)))]!] ?? 'move');
+    .replace('{move}', RULE_MOVE_WORDS[RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, Math.round(n)))]!] ?? 'move');
 }
 
 /** An outcome in words. */
