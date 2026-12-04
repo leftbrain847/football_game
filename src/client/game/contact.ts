@@ -64,6 +64,8 @@ export class Contacts {
   private runs: Run[] = [];
   private memory: ContactMemory = {};
   private tick = -1;
+  /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
+  scaleOf: (id: string) => number = () => 1;
 
   constructor(
     private readonly kit: PlayerKit,
@@ -162,7 +164,7 @@ export class Contacts {
     if (c.kind === 'block' && busy.length > 0) return;
     for (const r of busy) r.members = r.members.filter((m) => m.id !== c.aId && m.id !== c.bId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
-    const pair = this.kit.contact(c, a, b);
+    const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) });
     if (!pair) return;
     const held: ('a' | 'b')[] = c.holds === 'both' ? ['a', 'b'] : c.holds === 'a' ? ['a'] : ['a', 'b'];
     const members: Member[] = held.map((who) => ({ who, id: who === 'a' ? c.aId : c.bId, rest: pair.loop ? null : pair.rest(who), releaseS: null, last: null }));
