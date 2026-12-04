@@ -10,6 +10,7 @@ export * from './motion_pick';
 export * from './marks';
 export * from './sound';
 export * from './moves';
+export * from './stick_moves';
 export * from './defense';
 export * from './defense_controls';
 export * from './tutorial';
