@@ -278,8 +278,12 @@ export function familiarity(staff: Pick<TeamStaff, 'beliefs'>, pid: string, team
 
 /** The defense's engine layer for one snap against `pid`: reactions scaled by familiarity (empty when it's off). */
 export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): DeepPartial<GameConfig> {
-  if (!cfg.enabled) return {};
-  const f = familiarity(staff, pid, teams, cfg), k = 1 + cfg.reactionCut * (1 - 2 * f), d = base.defense;
+  return cfg.enabled ? familiarityLayerOf(familiarity(staff, pid, teams, cfg), base, cfg) : {};
+}
+
+/** The familiarity layer from the familiarity itself (`familiarity`'s 0–1): what a play log row replays from. */
+export function familiarityLayerOf(f: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): DeepPartial<GameConfig> {
+  const k = 1 + cfg.reactionCut * (1 - 2 * f), d = base.defense;
   return {
     defense: {
       reactionDelayMs: Math.round(d.reactionDelayMs * k),

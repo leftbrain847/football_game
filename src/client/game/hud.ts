@@ -201,7 +201,7 @@ export class Hud {
   }
 
   /** The play picker: Run and Pass tabs, five cards each with the play drawn from the real formation. */
-  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void): HTMLElement {
+  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void): HTMLElement {
     const tabBtn = (t: 'run' | 'pass', label: string) => {
       const b = el('button', { className: `tab tab-${t}${t === tab ? ' on' : ''}`, text: label, onClick: () => onTab(t) });
       b.setAttribute('aria-pressed', String(t === tab));
@@ -218,11 +218,12 @@ export class Hud {
           return b;
         }),
     );
-    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), grid]);
+    const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
+    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), grid]);
   }
 
   /** Your defensive call when they have the ball: the calls as cards with the coverage drawn, and Sim drive. */
-  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void): HTMLElement {
+  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void, onWatch?: () => void): HTMLElement {
     const grid = el(
       'div',
       { className: 'picker-grid def-grid' },
@@ -233,7 +234,8 @@ export class Hud {
       }),
     );
     const sim = el('button', { className: 'ghost small sim', text: 'Sim drive ▸▸', onClick: onSim });
-    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), sim]), grid]);
+    const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
+    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, sim]), grid]);
   }
 
   /** Route chips for the receiver picked pre-snap. */

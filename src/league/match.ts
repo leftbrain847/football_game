@@ -51,7 +51,9 @@ import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
-import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarityLayer, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { familyOf } from './adapt/family';
+import { callKeyOf, inventorOf, LogWriter, stateCheck, outcomeCode, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -72,6 +74,8 @@ export interface GameResult {
   injuries: GameInjury[];
   /** Snaps each player was on the field for (scrimmage plays and two-point tries). */
   snaps: Record<PlayerId, number>;
+  /** The play log (./playlog.ts), with `PlayGameOptions.log` only: every scrimmage snap and two-point try. */
+  log?: Warehouse;
 }
 
 /** Snaps, yards, successes, touchdowns, turnovers, EPA (summed, in hundredths of a point). */
@@ -189,6 +193,8 @@ export interface PlayGameOptions {
   ep?: EpModel;
   /** How film familiarity speeds a defense's reads (adaptive leagues). */
   familiarity?: FamiliarityConfig;
+  /** Keep a play log of the game (`GameResult.log`); season and week label its game row. Off: the result is as before. */
+  log?: boolean | { season?: number; week?: number };
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
@@ -229,6 +235,30 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
   const counters = [counterMemo(), counterMemo()] as const;
+  // The play log: written only when asked (it adds nothing to the game itself).
+  const logW = o.log ? new LogWriter() : null;
+  const tag = typeof o.log === 'object' ? o.log : {};
+  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+  /** One row of the log: the snap's inputs as built here, and what came of it. */
+  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[] }): void => {
+    if (!logW) return;
+    const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
+    const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }, p) : -1; };
+    const first = r.events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
+    const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
+    const row = {
+      game: 0, n: r.n, kind: r.kind, quarter: clock.quarter, clock: Math.round(clock.secondsLeft * 10), offense: r.offense,
+      scoreOff: series.score[r.offense], scoreDef: series.score[r.offense === 0 ? 1 : 0],
+      down: r.raw.down, distance: r.raw.distance, yardsToGoal: r.raw.yardsToGoal, spotX: r.raw.spotX ?? -1, seed: r.raw.seed, layerSeed: r.layerSeed,
+      program: prog, origin: PROGRAM_ORIGINS.indexOf(r.entry ? r.entry.origin : 'engine'), family: logW.family(r.entry ? familyOf(r.entry.program) : `engine:${r.playId}`),
+      ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: -1,
+      unitO: logW.unit(SLOTS.slice(0, 11).map(key)), unitD: logW.unit(SLOTS.slice(11).map(key)),
+      outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: 0, check: stateCheck(r.play),
+    } as Record<PlayColumn, number>;
+    logW.play(row);
+  };
+  /** The defense's familiarity as the log stores it: -1 no layer, -2 an empty one, else the 0–1 value. */
+  const famOf = (def: TeamStaff | undefined, pid: string): number => (!def ? -1 : fam.enabled ? familiarity(def, pid, teams, fam) : -2);
   // Snaps waiting for the next score (their EP samples): situation key and the offense.
   let pending: [string, Team][] = [], half = 1;
   const settle = (scorer: Team | null, pts: number): void => {
@@ -278,11 +308,12 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     }
     const raw = playSetupOf(series, s), sit = series.drive;
     const team = offense === 0 ? home : away;
-    let dcall: DefenseCall, pc: ResolvedConfig, playId: string;
+    let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
     if (o.staffs) {
       const off = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       const call = callProgram(off.staff, sit, base, s * 13);
       playId = call.entry.program.id;
+      entry = call.entry;
       dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0]);
       pc = resolveConfig(base, call.layer, defenseLayer(dcall), familiarityLayer(def.staff, playId, teams, base, fam));
     } else {
@@ -316,6 +347,9 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
+      if (logW) {
+        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events });
+      }
     }
     step(after, clockEventOfPlay(series, after, play, pc));
     const out = series.last?.outcome;
@@ -325,15 +359,18 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const opt = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg)[xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
       if (opt || conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
         const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
-        let cfg2: ResolvedConfig, id2: string;
+        let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null;
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
           const call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29);
           const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0]);
           cfg2 = resolveConfig(base, call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam));
           id2 = call.entry.program.id;
+          d2c = d2;
+          e2 = call.entry;
         } else {
-          cfg2 = resolveConfig(base, defenseLayer(callDefense(raw2, base, s * 23)));
+          d2c = callDefense(raw2, base, s * 23);
+          cfg2 = resolveConfig(base, defenseLayer(d2c));
           id2 = callOffense(raw2, base, s * 29);
         }
         const p2 = personnel(cfg2, raw2, scorer, s * 37);
@@ -341,6 +378,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points);
+        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
         const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
@@ -356,5 +394,5 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   settle(null, 0);
   const score: [number, number] = [series.score[0], series.score[1]];
   const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
-  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps };
+  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}) };
 }

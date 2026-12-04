@@ -6,3 +6,4 @@ export * from './board';
 export * from './draft';
 export * from './start';
 export * from './validate';
+export * from './watch';
