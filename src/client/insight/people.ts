@@ -56,6 +56,8 @@ const lifeWords = (p: PlayStory): string => `${p.born}${p.died !== null ? `–${
 
 /** A statistic's value in a table cell. */
 const statCell = (v: number): string => int(v);
+/** Stat columns on a season board. */
+const BOARD_COLUMNS = 3;
 
 // --- People tab --------------------------------------------------------------------------------------------------
 
@@ -76,7 +78,7 @@ export function peopleTab(nav: Nav, at?: { season?: number; group?: string }): H
       return b;
     }));
     return section(`The ${season} season's best`, [
-      el('div', { className: 'ins-steps' }, [step(-1), step(1)]),
+      el('div', { className: 'ins-steps flat' }, [step(-1), step(1)]),
       chips,
       later(async () => {
         const rows = (await playerRowsFor(nav, [season]))[0]?.rows;
@@ -114,17 +116,19 @@ export const schemeWords = (k: string): string => k.replace(/([a-z])([A-Z0-9])/g
 
 function boardTable(nav: Nav, rows: ReturnType<typeof positionBoard>['rows'], group: PositionGroup, season: number): HTMLElement {
   if (!rows.length) return el('p', { className: 'ins-note', text: `Nobody at ${group.label.toLowerCase()} put up a number in ${season}.` });
-  return table([{ label: '#' }, { label: 'Player' }, { label: 'Team' }, ...group.columns.map((c) => ({ label: STAT_WORDS[c].short, num: true }))],
+  // Three numbers at most, so a phone shows the whole row (the player's page has the rest).
+  const cols = group.columns.slice(0, BOARD_COLUMNS);
+  return table([{ label: '#' }, { label: 'Player' }, { label: 'Team' }, ...cols.map((c) => ({ label: STAT_WORDS[c].short, num: true }))],
     rows.map((r, i) => ({
-      cells: [String(i + 1), faceName(nav, r.player_id, r.name, r.position), nav.src.vocabulary.team(r.team).abbr, ...r.values.map(statCell)],
+      cells: [String(i + 1), faceName(nav, r.player_id, r.name, group.positions.length > 1 ? r.position : null), nav.src.vocabulary.team(r.team).abbr, ...r.values.slice(0, cols.length).map(statCell)],
       go: () => nav.go({ k: 'player', id: r.player_id }),
     })), `${group.label}, ${season}: ranked by ${STAT_WORDS[group.columns[0]!].long.toLowerCase()}`);
 }
 
 /** A name with the player's small face, when the host draws faces. */
-function faceName(nav: Nav, id: string, name: string, pos: string): HTMLElement {
+function faceName(nav: Nav, id: string, name: string, pos: string | null): HTMLElement {
   const f = nav.ctx.face?.(id, 'row') ?? null;
-  return el('span', { className: 'ins-who' }, [...(f ? [f] : []), el('span', { text: name }), el('span', { className: 'ins-pos', text: pos })]);
+  return el('span', { className: 'ins-who' }, [...(f ? [f] : []), el('span', { text: name }), ...(pos ? [el('span', { className: 'ins-pos', text: pos })] : [])]);
 }
 
 // --- a player -----------------------------------------------------------------------------------------------------
@@ -153,7 +157,7 @@ export function playerPage(nav: Nav, r: Extract<Route, { k: 'player' }>): HTMLEl
           ...(face ? [el('div', { className: 'ins-face' }, [face])] : []),
           head(`${c.position}${c.seasons[c.seasons.length - 1]!.age !== null ? ` · ${c.seasons[c.seasons.length - 1]!.age} in ${c.seasons[c.seasons.length - 1]!.season}` : ''}`, c.name, lede),
         ]),
-        g ? grid(cols.map((k, i) => kpi(`Career ${STAT_WORDS[k].short.toLowerCase()}`, int(c.totals[i]!), i === 0 && c.best ? { sub: `best ${int(c.best.values[0]!)} in ${c.best.season}` } : {})), 'ins-kpis') : null,
+        g ? grid(cols.map((k, i) => kpi(STAT_WORDS[k].long, int(c.totals[i]!), { sub: i === 0 && c.best ? `career · best ${int(c.best.values[0]!)} in ${c.best.season}` : 'career' })), 'ins-kpis') : null,
         arc,
         section('Season by season', [table([{ label: 'Season' }, { label: 'Team' }, { label: 'G', num: true }, ...cols.map((k) => ({ label: STAT_WORDS[k].short, num: true })), { label: 'Rank', num: true }],
           [...c.seasons].reverse().map((s) => ({ cells: [`${s.season}${s.champion ? ' ★' : ''}`, v.team(s.team).abbr, String(s.games), ...s.values.map(statCell), s.rank === null ? '–' : `#${s.rank}`], go: () => nav.go({ k: 'season', season: s.season }) })))], { note: 'Regular season. ★ his team won the title.' }),
@@ -186,7 +190,7 @@ export function playPage(nav: Nav, r: Extract<Route, { k: 'play' }>): HTMLElemen
     rs.length > 1 && running.some((x) => x > 0) ? section('Teams running it', [
       chartBox((w) => lineChart({ seasons: rs.map((x) => x.season), series: [{ label: 'Teams', slot: 1, values: running }], fmt: (x) => String(Math.round(x)), label: `${p.name}: teams running it each season`, min: 0 }, w, 140), { onPick: (i) => nav.go({ k: 'season', season: rs[i]!.season }) }),
     ], { note: 'Teams that ran it at least once each season.' }) : null,
-    section('Its family tree', [treeView(nav, tree.root, new Set(tree.path), r.id)], { note: 'From its oldest known ancestor down: each play, the staff that drew it up, and how many teams copied it. ✎ marks plays drawn up in the designer.' }),
+    section('Its family tree', [treeView(nav, tree.root, new Set(tree.path), r.id)], { note: 'From its oldest known ancestor down, open along this play’s line: each play, the staff that drew it up, and how many teams copied it. Tap ▸ to open another branch. ✎ marks plays drawn up in the designer.' }),
     p.copies.length ? section('Who copied it', [table([{ label: 'Team' }, { label: 'Season', num: true }, { label: 'Week', num: true }],
       [...(p.first ? [{ cells: [`${teamName(nav, p.first.team)} (first)`, String(p.first.season), String(p.first.week + 1)], go: () => nav.go({ k: 'team', team: p.first!.team }) }] : []),
         ...p.copies.map((c) => ({ cells: [teamName(nav, c.team), String(c.season), String(c.week + 1)], go: () => nav.go({ k: 'team', team: c.team }) }))])], { note: 'Each team\'s first snap of it, in order.' }) : null,
@@ -194,13 +198,36 @@ export function playPage(nav: Nav, r: Extract<Route, { k: 'play' }>): HTMLElemen
   ]);
 }
 
-function treeView(nav: Nav, n: LineageNode, path: ReadonlySet<string>, me: string): HTMLElement {
+/** Plays under a node, all generations. */
+const descendants = (n: LineageNode): number => n.children.reduce((a, c) => a + 1 + descendants(c), 0);
+
+/**
+ * The tree, open along the play's own line (its ancestors, it, everything grown from it); other branches show their
+ * first play with a count of what grew from it, opened on a tap.
+ */
+function treeView(nav: Nav, n: LineageNode, path: ReadonlySet<string>, me: string, open = path.has(n.play.id)): HTMLElement {
   const p = n.play, on = p.id === me;
   const row = el('div', { className: `ins-node${on ? ' on' : ''}${path.has(p.id) ? ' path' : ''}${p.died !== null ? ' gone' : ''}` }, [
     on ? el('b', { className: 'ins-node-name', text: `${p.user ? '✎ ' : ''}${p.name}` }) : link(`${p.user ? '✎ ' : ''}${p.name}`, () => nav.go({ k: 'play', id: p.id }), 'ins-node-name'),
     el('span', { className: 'ins-node-sub', text: `${p.by ? nav.src.vocabulary.team(p.by).abbr : 'Standard'} · ${lifeWords(p)} · ${copiesWords(p.copies.length)}` }),
   ]);
-  return el('div', { className: 'ins-tree' }, [row, ...(n.children.length ? [el('div', { className: 'ins-tree-kids' }, n.children.map((c) => treeView(nav, c, path, me)))] : [])]);
+  const box = el('div', { className: 'ins-tree' }, [row]);
+  if (!n.children.length) return box;
+  // Inside the play's own subtree everything is open; on its ancestors only the branch toward it is.
+  const inside = on || (open && !path.has(p.id));
+  const kids = el('div', { className: 'ins-tree-kids' }, n.children.map((c) => (inside || path.has(c.play.id) ? treeView(nav, c, path, me, true) : closed(nav, c, path, me))));
+  box.appendChild(kids);
+  return box;
+}
+
+function closed(nav: Nav, n: LineageNode, path: ReadonlySet<string>, me: string): HTMLElement {
+  const more = descendants(n);
+  const box = treeView(nav, { ...n, children: [] }, path, me, false);
+  if (more) {
+    const b = link(`▸ ${more} more grew from it`, () => box.replaceWith(treeView(nav, n, path, me, true)), 'ins-node-more');
+    box.appendChild(b);
+  }
+  return box;
 }
 
 // --- a team's staff -----------------------------------------------------------------------------------------------
@@ -235,7 +262,7 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
     { note: p.invented.length > 12 ? `The 12 most copied of ${p.invented.length}.` : undefined }) : null,
     p.firstCopies.length ? section('First to copy', [el('div', { className: 'ins-chiprow' }, p.firstCopies.slice(0, 12).map((x) => link(`${x.play.name} (${x.play.by ? src.vocabulary.team(x.play.by).abbr : '–'}, ${x.season})`, () => nav.go({ k: 'play', id: x.play.id }), 'ins-pill')))]) : null,
     books.length > 1 ? section(`Playbook, ${at ?? ''}`, [
-      el('div', { className: 'ins-steps' }, [step(-1), step(1)]),
+      el('div', { className: 'ins-steps flat' }, [step(-1), step(1)]),
       chartBox((w) => lineChart({ seasons: books.map((b) => b.season), series: [{ label: 'Plays beyond the standard book', slot: 1, values: books.map((b) => b.plays) }], fmt: (x) => String(Math.round(x)), label: 'Plays beyond the standard book each season', min: 0, ring: at }, w, 120), { onPick: (k) => nav.swap({ k: 'team', team, season: books[k]!.season }) }),
       book.length ? table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Came from' }], book.map((b) => ({ cells: [b.name, b.family ? src.vocabulary.family(b.family) : '–', origin(b)], go: () => { if (b.key.startsWith('p:') && stories.has(b.key.slice(2))) nav.go({ k: 'play', id: b.key.slice(2) }); } })))
         : el('p', { className: 'ins-note', text: 'Only the standard book that season.' }),

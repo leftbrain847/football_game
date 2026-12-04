@@ -201,3 +201,6 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-answer-season { font-weight: var(--fw-bold); color: var(--c-ink-2); }
 .ins-answer-body { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); color: var(--c-ink-2); min-width: 0; }
 .ins-answer-body b { color: var(--c-ink); }
+.ins-node-more { margin: 0 0 4px 10px; font-size: var(--fs-xs); }
+@media (max-width: 520px) { .ins-tree-kids { margin-left: 6px; padding-left: 8px; } }
+.ins-steps.flat { margin-bottom: var(--sp-2); }
