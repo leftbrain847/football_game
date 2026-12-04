@@ -95,7 +95,7 @@ export function story(nav: Nav): HTMLElement {
       el('p', { className: 'ins-eyebrow', text: 'Defense: the call made most' }), ribbon(defEras, 'call', 'Defensive eras'),
       eraLegend(defEras, 'call'),
       rc.length ? el('div', { className: 'ins-rules' }, rc.map((c) => link(`${c.season} · ${ruleChangeWords(c, false)}`, () => nav.go({ k: 'rule', season: c.season }), 'ins-rule-chip'))) : null,
-    ].filter((x): x is HTMLElement => !!x), { note: 'An era is three seasons or more with one leader. Tap one to open it; the lines are rule changes.' }),
+    ].filter((x): x is HTMLElement => !!x), { note: 'An era is three seasons or more with one leader. Tap one to open it; the gold ticks are rule changes.' }),
     endsCard,
     facts.length ? section('What changed', facts.map((f) => factRow(nav, f)), { note: 'Counted from every snap; each links to its evidence.' }) : null,
     section('Concepts, every season', [

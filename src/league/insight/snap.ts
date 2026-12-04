@@ -34,13 +34,13 @@ export function snapFacts(wh: Warehouse, i: number, vocab: Vocabulary): SnapFact
   const at = (c: keyof typeof COL): number => r[COL[c]]!;
   const g = wh.games[at('game')]!, off = at('offense') === 0 ? g.home : g.away, def = at('offense') === 0 ? g.away : g.home;
   const prog = wh.programs[at('program')], fam = wh.families[at('family')] ?? '', callK = wh.calls[at('call')] ?? '';
-  const kind = PLAY_KINDS[at('kind')] ?? 'scrimmage', ytg = at('yardsToGoal');
+  const kind = PLAY_KINDS[at('kind')] ?? 'scrimmage', ytg = Math.round(at('yardsToGoal')), dist = Math.max(1, Math.round(at('distance')));
   const call = callK ? callOfKey(callK) : null;
   const outcome = kind === 'twoPoint' ? (at('outcome') === 2 ? 'good' : 'no good') : outcomeOf(at('outcome'));
   return {
     season: g.season ?? 0, week: g.week ?? null,
     offense: vocab.team(off).name, defense: vocab.team(def).name, quarter: at('quarter'),
-    situation: kind === 'twoPoint' ? `Try from the ${ytg}` : `${DOWN[at('down')] ?? at('down')} and ${at('distance')}, ${ytg >= 50 ? `own ${100 - ytg}` : `their ${ytg}`}`,
+    situation: kind === 'twoPoint' ? `Try from the ${ytg}` : `${DOWN[at('down')] ?? at('down')} and ${dist >= ytg ? 'goal' : dist}, ${ytg > 50 ? `own ${100 - ytg}` : ytg === 50 ? 'midfield' : `their ${ytg}`}`,
     program: prog ? (prog.kind === 'engine' ? vocab.program(`e:${prog.id}`) : prog.program.name) : '–',
     family: fam ? vocab.family(fam) : '–',
     call: call ? `${COVERAGE_WORDS[call.coverage] ?? words(call.coverage)}${call.blitzers ? `, ${call.blitzers} blitzing` : ''}` : '–',

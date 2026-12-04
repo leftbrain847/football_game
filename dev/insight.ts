@@ -29,6 +29,7 @@ async function main(): Promise<void> {
   const [k, arg] = at.split(':');
   const route: Route = k === 'explore' ? { k: 'explore' } : k === 'trends' ? { k: 'trends' } : k === 'season' ? { k: 'season', season: Number(arg) }
     : k === 'family' ? { k: 'family', key: at.slice(7) } : k === 'rule' ? { k: 'rule', season: Number(arg) } : k === 'team' ? { k: 'team', team: arg! }
+    : k === 'snap' ? { k: 'snap', season: Number(arg), row: Number(at.split(':')[2] ?? 0) } : k === 'era' ? { k: 'era', cube: 'call', from: Number(arg), to: Number(at.split(':')[2]) } : k === 'decade' ? { k: 'decade', from: Number(arg) }
     : k === 'call' ? { k: 'call', key: at.slice(5) } : k === 'compare' ? { k: 'compare', a: [source.seasons()[0]!, source.seasons()[9]!], b: [source.seasons().at(-10)!, source.seasons().at(-1)!] } : { k: 'story' };
   mountAt(root, { source, onBack: () => history.back(), backLabel: 'League' }, route);
   const t3 = performance.now();

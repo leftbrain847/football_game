@@ -14,6 +14,7 @@ import { chartBox } from '../viz/box';
 import { barList, lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
 import { indexesFor, ask } from './data';
+import '../league/league.css';
 import { factRow, grid, head, kpi, legend, link, section, table, later, type Nav, type Route } from './shell';
 import { ruleMarkers } from './story';
 import { delta, epa, int, lb, one, pct, span, unitWords } from './words';
@@ -277,7 +278,7 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
           kpi('Offense', f.offense), kpi('Defense', f.defense),
           kpi('Play', f.program, { sub: f.family }), kpi('Call', f.call),
           kpi('Result', f.outcome, { sub: `${one(f.yards)} yards · ${epa(f.epa)} points added` }),
-        ], 'ins-kpis'),
+        ], 'ins-kpis ins-words'),
       ]);
     }, 'Replaying the snap…', 'This season\'s plays aren\'t kept on this device any more (only its counts are).'),
   ]);

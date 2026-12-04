@@ -205,7 +205,7 @@ export function eraRibbon(segs: readonly RibbonSeg[], seasons: readonly number[]
       h('rect', { class: 'vz-era-bar', x: x0, y: pad.t, width: wd, height: VIZ.ribbon.h, rx: 4 }),
       ...(wd >= VIZ.ribbon.labelMin ? [
         t('text', { class: 'vz-era-label', x: r1(x0 + 8), y: pad.t + 18 }, fit(g.label, wd - 14, VIZ.ribbon.charPx)),
-        ...(g.sub ? [t('text', { class: 'vz-era-sub', x: r1(x0 + 8), y: pad.t + 34 }, fit(g.sub, wd - 14, VIZ.ribbon.charPx * 0.85))] : []),
+        ...(g.sub ? [t('text', { class: 'vz-era-sub', x: r1(x0 + 8), y: pad.t + 34 }, fit(g.sub, wd - 14, VIZ.ribbon.charPx))] : []),
       ] : []),
       t('title', {}, `${g.label}${g.sub ? `, ${g.sub}` : ''}`),
     ]);

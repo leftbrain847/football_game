@@ -41,7 +41,7 @@ export const DOWN_WORDS = ['Try', '1st', '2nd', '3rd', '4th'];
 /** Distance buckets (`distanceEdges` 4, 7, 11). */
 export const DIST_WORDS = ['1–3 to go', '4–6 to go', '7–10 to go', '11+ to go'];
 /** Field zones by yards to the goal (`zoneEdges` 10, 20, 50, 80). */
-export const ZONE_WORDS = ['Inside the 10', 'Red zone', 'Their side', 'Own side', 'Backed up'];
+export const ZONE_WORDS = ['Inside the 10', 'Inside the 20', 'Their side', 'Own side', 'Backed up'];
 
 /** What a measure is called and how its values read. */
 export const MEASURE_WORDS: Record<Measure, { label: string; fmt: (v: number) => string; signed?: boolean }> = {

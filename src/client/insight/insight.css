@@ -155,3 +155,9 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 /* a play's still: a diagram, not a poster */
 .ins-still { max-width: 420px; margin: 0 auto; width: 100%; }
 .ins-still svg { width: 100%; height: auto; display: block; }
+.ins-words .ins-kpi-value { font-size: var(--fs-lg); letter-spacing: -0.01em; overflow-wrap: normal; }
+/* The snap page says the situation itself (the film's own caption assumes first and ten). */
+.ins-film .lg-film-cap { display: none; }
+.ins-film .lg-film-bar { padding: var(--sp-2) var(--sp-3); }
+.ins-film .lg-film-svg { display: block; max-height: 62vh; width: 100%; margin: 0 auto; }
+.ins-film { margin-bottom: var(--sp-4); }
