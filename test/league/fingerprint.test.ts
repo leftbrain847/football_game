@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, DEFAULT_PLAYS, callDefense, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type CoverageType, type DeepPartial, type DefenseCall, type LayeredConfig, type PlaySetup, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { generateFranchise, lineupFor, matchLineups } from '../../src/franchise';
 import { withPersonnel } from '../../src/franchise/bridge';
-import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, gameSeed, mergeTape, newSeason, newWorld, nextWeekGames, playGame, simYears, staffsOf, type LeagueSimConfig } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, PLAY_LOG, coachingOf, gameSeed, mergeTape, newSeason, newWorld, nextWeekGames, playGame, simYears, staffsOf, type LeagueSimConfig } from '../../src/league';
 import { COUNTER_CALLS, LEAGUE_CONCEPTS, conceptLayer, type CallKind } from '../realism/plays';
 import { leagueOf } from '../realism/harness';
 import { SMALL, smallFranchise } from './fixtures';
@@ -187,6 +187,11 @@ function gamesHash(n: number): string {
   h.update(JSON.stringify(playGame(w.franchise, g.away, g.home, 12345, { config: DEFAULT_LEAGUE_SIM_CONFIG.game })));
   return h.digest();
 }
+
+// The play log stamps every game with the engine's football (src/league/playlog.ts): it must move with these hashes.
+it('the play log engine version follows the fingerprint', () => {
+  expect(PLAY_LOG.engineVersion, 'update PLAY_LOG.engineVersion with the hashes').toBe(`${EXPECTED.plays.slice(0, 8)}-${EXPECTED.games.slice(0, 8)}`);
+});
 
 const check = (name: keyof typeof EXPECTED, got: string): void => {
   if (process.env.PRINT) console.log(`fingerprint ${name}: '${got}'`);
