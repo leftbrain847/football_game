@@ -58,6 +58,17 @@ export interface CameraConfig {
     threatYds: number;
     behindYds: number;
   };
+  /**
+   * The player's camera choice (J, 2026-12-04; `withCameraMode`): Auto is the shots above as they are. Tight raises
+   * each shot's zoom by `tight.zoomUp` (never past 1), frames the box before the snap (the line, the QB and backs within
+   * `tight.boxYds` of the ball across the field, `tight.boxDeepYds` behind it) and, on a carry, brings the camera
+   * `tight.closer` of the way in (never nearer than `tight.minBackM` back and `tight.minHeightM` up), so it stays readable.
+   * Wide holds the pass shot all play: zoom no more than `wide.zoom`, every player in frame, the rig's own placement.
+   */
+  modes: {
+    tight: { zoomUp: number; boxYds: number; boxDeepYds: number; closer: number; minBackM: number; minHeightM: number };
+    wide: { zoom: number };
+  };
 }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
@@ -98,6 +109,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
     defense: { padBehindYds: 6, padPastYds: 3, liveZoom: 0.45, aheadM: { formation: 2, routes: 2, ball: 6, carrier: 6, dead: 6 } },
     carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19, threats: 2, threatYds: 9, behindYds: 1 },
+    modes: { tight: { zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, closer: 0.75, minBackM: 16, minHeightM: 12 }, wide: { zoom: 0 } },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

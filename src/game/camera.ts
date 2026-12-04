@@ -166,6 +166,41 @@ export function cameraInput(
   return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
 }
 
+/** The player's camera choice: Auto is J's rule as above; Tight closer on the ball or carrier; Wide the pass shot all play. */
+export const CAMERA_MODES = ['tight', 'wide', 'auto'] as const;
+export type CameraMode = (typeof CAMERA_MODES)[number];
+export type CameraShot = ReturnType<typeof cameraInput>;
+
+/**
+ * A shot from `cameraInput` (Auto) scaled for the player's camera choice (`cfg.modes`). Tight: zoom raised (capped at
+ * 1), the box before the snap, the camera closer behind a carrier (clamped). Wide: zoom held at the pass shot's,
+ * every player kept, the rig's own placement. Auto returns the shot unchanged.
+ */
+export function withCameraMode(shot: CameraShot, mode: CameraMode, i: FramingInput, cfg: CameraConfig): CameraShot {
+  if (mode === 'auto') return shot;
+  const world = (p: Vec) => {
+    const q = toWorld(p, 1, i.offense, i.size, i.yardM);
+    return { x: q.x, y: q.y, z: q.z };
+  };
+  if (mode === 'wide') {
+    const keep = [...shot.keep, ...i.view.players.map((p) => world(p.pos))];
+    return { ...shot, zoom: Math.min(shot.zoom, cfg.modes.wide.zoom), keep, behind: behindFor(false, cfg) };
+  }
+  const t = cfg.modes.tight;
+  const zoom = Math.min(1, shot.zoom + t.zoomUp);
+  if (shotKind(i.view, !!i.defense) === 'formation') {
+    // The box: the line, the QB and the backs near the ball (the rig's margin adds the little room round them).
+    const ball = i.view.ball.pos;
+    const box = i.view.players.filter((p) => p.side === 'offense' && (p.role === 'OL' || p.role === 'QB' || p.role === 'RB' || p.role === 'TE')
+      && Math.abs(p.pos.x - ball.x) <= t.boxYds && p.pos.y >= ball.y - t.boxDeepYds);
+    return { ...shot, zoom, keep: box.length ? box.map((p) => world(p.pos)) : shot.keep };
+  }
+  const behind = shot.behind && isCarry(i.view)
+    ? { back: Math.max(t.minBackM, shot.behind.back * t.closer), height: Math.max(t.minHeightM, shot.behind.height * t.closer) }
+    : shot.behind;
+  return { ...shot, zoom, behind };
+}
+
 /** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */
 export function rigConfig<T extends Record<string, unknown>>(base: T, over: RigOverrides): T {
   const out: Record<string, unknown> = { ...base };

@@ -53,6 +53,7 @@ import {
   ballOn,
   blendDots,
   cameraInput,
+  withCameraMode,
   controlsHelp,
   catchDots,
   classifyGesture,
@@ -111,6 +112,7 @@ import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/dif
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
+import { CAMERA_CHOICE, cameraPanel, loadCameraMode, nextCameraMode, saveCameraMode } from '../camera_mode';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import { drawLogo } from '../teams/draw';
@@ -277,6 +279,8 @@ export function runGame(
         gameSpeed = s;
         saveSpeed(diffStore, s);
       }),
+      // The camera choice applies at once (the rig eases to the new shot).
+      cameraPanel(camMode, setCamMode),
     ], closeSheet);
   });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
@@ -309,6 +313,14 @@ export function runGame(
   let difficulty = loadDifficulty(diffStore);
   // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
   let gameSpeed = loadSpeed(diffStore);
+  // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
+  let camMode = loadCameraMode(diffStore);
+  function setCamMode(m: typeof camMode): void {
+    camMode = m;
+    saveCameraMode(diffStore, m);
+    hud.setCamera(CAMERA_CHOICE.labels[m]);
+  }
+  hud.setCamera(CAMERA_CHOICE.labels[camMode], () => setCamMode(nextCameraMode(camMode)));
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
     const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind;
@@ -1003,7 +1015,9 @@ export function runGame(
       rig.snap();
       rigOffense = np.offense;
     }
-    const shotIn = cameraInput({ view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs, ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}) }, C.screen.camera, w / Math.max(1, h));
+    const framing = { view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs, ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}) };
+    // The player's camera choice scales J's shot (Auto: unchanged).
+    const shotIn = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
     rigCfg.behind['ahead'] = shotIn.ahead;
     // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
     if (shotIn.behind) {
@@ -1276,6 +1290,8 @@ export function runGame(
     }
     sound.unlock();
     const key = e.key.toLowerCase();
+    // C: the next camera choice (Tight, Wide, Auto), at any moment of the game.
+    if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return setCamMode(nextCameraMode(camMode));
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
       if (key === 't') takeOver();
