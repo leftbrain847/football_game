@@ -142,6 +142,14 @@ declare module '3d_engine/motion.js' {
   export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
   export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number; plant?: boolean; lean?: boolean }): any;
 }
+/** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
+declare module '3d_engine/motion_state.js' {
+  export interface MotionSample { clip: string; time: number; weight: number; mask: 'all' | 'upper' | 'lower' }
+  export function createMotionState(table: unknown, o?: { facing?: number }): any;
+  export function requestAction(st: unknown, name: string, params?: Record<string, unknown>): unknown;
+  export function stepMotion(st: unknown, dt: number): { samples: MotionSample[]; events: { action: string; event: string }[] };
+  export function currentAction(st: unknown): string | null;
+}
 declare module '3d_engine/kits/football/motions.js' {
   export const FOOTBALL_ACTIONS: Record<string, Record<string, unknown>>;
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };

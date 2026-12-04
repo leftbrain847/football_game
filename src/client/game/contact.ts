@@ -3,6 +3,9 @@
  * where) played as 3d_engine's paired clips. A pair takes the bodies it holds off the sim while it plays (placed by the
  * kit's `placeAt`), then hold their clip's last frame; one the sim still plays gets up (from `restAt`, the root under his
  * hips) and is eased back to where the sim has him. Two blockers locked up stay at their sim spots, squared up to the pair's spacing.
+ * A carrier's move goes in before the two meet: its contact waits (`Contact.meet`) until the bodies as shown do. A man
+ * run over or stiff-armed is knocked off the carrier's line (`ContactTimingConfig.knock`): the carrier runs on with the
+ * sim, past him, never through him. A beaten man lies until the sim has him back in the play (`Contact.downMs`).
  * Presentation only: the sim never reads any of it.
  */
 import type { RenderView } from '../../../engine/src';
@@ -13,6 +16,8 @@ import {
   contactStage,
   DEFAULT_CONTACT_PICK,
   DEFAULT_CONTACT_TIMING,
+  getUpRateOf,
+  knockShare,
   lockPlace,
   releaseSeconds,
   type Contact,
@@ -46,6 +51,21 @@ interface Run {
   members: Member[];
   /** A lock's end (its t), easing back out. */
   ending: number | null;
+  /** Where the knock takes a, in full (world m), and over how long. */
+  knock: { x: number; z: number; s: number } | null;
+  /** How long a lies before he gets up (s; null: the timing's own). */
+  lieS: number | null;
+}
+
+/** A move's contact waiting for the two to meet. */
+/** Opening this far (m) past their closest means the two have passed it (a frame's jitter is far less). */
+const PASSED_M = 0.1;
+
+interface Pending {
+  c: Contact;
+  waited: number;
+  /** The closest the two have been as shown, m. */
+  minM: number;
 }
 
 const ease = (k: number) => {
@@ -62,6 +82,7 @@ const mix = (a: Root2, b: Root2, t: number): Root2 => ({ x: a.x + (b.x - a.x) * 
 
 export class Contacts {
   private runs: Run[] = [];
+  private pending: Pending[] = [];
   private memory: ContactMemory = {};
   private tick = -1;
   /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
@@ -76,8 +97,19 @@ export class Contacts {
   /** A new play: nobody is in contact. */
   reset(): void {
     this.runs = [];
+    this.pending = [];
     this.memory = {};
     this.tick = -1;
+  }
+
+  /** The pairs playing now (kind, who, seconds in): for the move harness and debugging. */
+  playing(): { kind: Contact['kind']; aId: string; bId: string; t: number; held: string[] }[] {
+    return this.runs.map((r) => ({ kind: r.c.kind, aId: r.c.aId, bId: r.c.bId, t: r.t, held: r.members.map((m) => m.id) }));
+  }
+
+  /** The move contacts waiting for the two to meet. */
+  waiting(): { kind: Contact['kind']; aId: string; bId: string }[] {
+    return this.pending.map((p) => ({ kind: p.c.kind, aId: p.c.aId, bId: p.c.bId }));
   }
 
   /** The ball carrier a whistle-ending pair holds (the ball goes down in his hand), if any. */
@@ -96,20 +128,42 @@ export class Contacts {
       this.tick = view.tick;
       const r = contactsOf(view, this.memory, this.pick);
       this.memory = r.memory;
-      for (const c of r.contacts) this.begin(c, shown);
+      for (const c of r.contacts) {
+        // Anything else that involves either man (a tackle, a block) replaces a move's contact still waiting.
+        this.pending = this.pending.filter((p) => ![p.c.aId, p.c.bId].some((id) => id === c.aId || id === c.bId));
+        if (c.meet) this.pending.push({ c, waited: 0, minM: Infinity });
+        else this.begin(c, shown, view.timeMs);
+      }
     }
+    // A move's contact starts when the two as shown meet, have passed their closest (the sim's shove, or the cut taking
+    // the carrier by), or it has waited long enough.
+    this.pending = this.pending.filter((p) => {
+      const a = shown.get(p.c.aId), b = shown.get(p.c.bId);
+      if (!a || !b || !p.c.meet) return false;
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      p.waited += dtS;
+      const go = d <= p.c.meet.m || (p.c.meet.passed && d > p.minM + PASSED_M) || p.waited >= p.c.meet.waitS;
+      p.minM = Math.min(p.minM, d);
+      if (go) this.begin(p.c, shown, view.timeMs);
+      return !go;
+    });
     const out = new Map<string, Held>();
     const by = new Map(view.players.map((p) => [p.id, p]));
     this.runs = this.runs.filter((run) => {
       run.t += dtS;
       if (run.pair.loop) return this.lock(run, by, sim, out);
       const placed = run.pair.place(run.t, run.start);
+      if (run.knock) {
+        const k = knockShare(run.t, run.knock.s);
+        placed.a = { ...placed.a, x: placed.a.x + run.knock.x * k, z: placed.a.z + run.knock.z * k };
+      }
       run.members = run.members.filter((m) => {
         const s = sim.get(m.id);
         if (!s) return false;
+        if (run.pair.follow && m.who === 'a') placed.a = s;
         const lying = !!m.rest?.action;
         const releaseS = m.releaseS ?? releaseSeconds(Math.hypot((m.rest ?? placed[m.who]).x - s.x, (m.rest ?? placed[m.who]).z - s.z), this.timing);
-        const st = contactStage(run.t, { duration: run.pair.duration, lying, live: run.c.holds !== 'both', getUpS: m.rest?.getUpS ?? 0, releaseS }, this.timing);
+        const st = contactStage(run.t, { duration: run.pair.duration, lying, live: run.c.holds !== 'both', getUpS: m.rest?.getUpS ?? 0, releaseS, ...(run.lieS !== null ? { lieS: run.lieS } : {}) }, this.timing);
         switch (st.stage) {
           case 'pair': {
             const late = m.who === 'b' && run.t < run.pair.delayB;
@@ -123,7 +177,7 @@ export class Contacts {
             m.last = m.rest;
             return true;
           case 'getup':
-            out.set(m.id, { root: m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: this.timing.getUpRate } });
+            out.set(m.id, { root: m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: getUpRateOf(m.rest!.getUpS, this.timing) } });
             return true;
           case 'release':
             m.releaseS = releaseS;
@@ -156,7 +210,12 @@ export class Contacts {
     return out;
   }
 
-  private begin(c: Contact, shown: Map<string, Root2>): void {
+  /** How long a's get-up clip is (s; 0 when he doesn't lie). */
+  private getUpOf(pair: ContactPair): number {
+    return pair.loop ? 0 : pair.rest('a').getUpS;
+  }
+
+  private begin(c: Contact, shown: Map<string, Root2>, nowMs: number): void {
     const a = shown.get(c.aId), b = shown.get(c.bId);
     if (!a || !b || !this.kit.contact) return;
     // A player is in one contact at a time: a block gives way to anything; anything else ends what he was in.
@@ -167,8 +226,22 @@ export class Contacts {
     const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) });
     if (!pair) return;
     const held: ('a' | 'b')[] = c.holds === 'both' ? ['a', 'b'] : c.holds === 'a' ? ['a'] : ['a', 'b'];
-    const members: Member[] = held.map((who) => ({ who, id: who === 'a' ? c.aId : c.bId, rest: pair.loop ? null : pair.rest(who), releaseS: null, last: null }));
-    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null });
+    // Knocked off the carrier's line: back along his heading, to the side a stands on (where the pair puts him).
+    const kn = this.timing.knock[c.kind];
+    let knock: Run['knock'] = null;
+    if (kn) {
+      const at = pair.place(0, { a, b }).a, hx = Math.sin(b.heading), hz = Math.cos(b.heading), lx = Math.cos(b.heading), lz = -Math.sin(b.heading);
+      const side = (at.x - b.x) * lx + (at.z - b.z) * lz >= 0 ? 1 : -1, back = kn.backPerMps * c.speedMps;
+      knock = { x: hx * back + lx * side * kn.sideM, z: hz * back + lz * side * kn.sideM, s: kn.s };
+    }
+    const members: Member[] = held.map((who) => {
+      let rest = pair.loop ? null : pair.rest(who);
+      if (rest && knock && who === 'a') rest = { ...rest, x: rest.x + knock.x, z: rest.z + knock.z };
+      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null };
+    });
+    // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
+    const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
+    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */

@@ -158,19 +158,13 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh;
       outcome = roll.value < chance ? 'beat' : 'held';
     }
-    if (outcome === 'beat' && tackler) {
-      const away = unit({ x: tackler.pos.x - carrier.pos.x, y: tackler.pos.y - carrier.pos.y }) ?? axis;
-      disks = disks.map((d) =>
-        d.id === tackler.id
-          ? { ...d, stunUntilMs: now + spec.beatMs, pos: spec.shoveYds > 0 ? { x: d.pos.x + away.x * spec.shoveYds, y: d.pos.y + away.y * spec.shoveYds } : d.pos }
-          : d,
-      );
-    }
+    // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
+    if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs } : d));
     if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor };
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
-  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis };
+  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true } : {}) };
   const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
   return {
     ...state,
@@ -232,11 +226,34 @@ export function moveFumbleFactor(state: PlayState, carrierId: string, config: Re
   return own * exp;
 }
 
-/** End of a tick: a slide that has run its course ends the play where he went down (he gave himself up). */
+/**
+ * The shove of a move that beat its man, once: when the two meet (inside tackle reach) or when the move ends, whichever
+ * is first. Across the carrier's heading to the tackler's side (`shoveAside`, the stiff-arm), else straight away from him.
+ */
+function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConfig): PlayState {
+  const spec = config.moves.moves[a.kind];
+  const t = a.defenderId ? diskOf(state.disks, a.defenderId) : undefined;
+  if (!t) return state;
+  const dx = t.pos.x - c.pos.x, dy = t.pos.y - c.pos.y;
+  const reach = diskParams(config, c).radiusYds + config.yac.tackle.marginYds + diskParams(config, t).radiusYds;
+  if (det.hypot(dx, dy) > reach && state.timeMs < a.untilMs) return state;
+  const away = unit({ x: dx, y: dy }) ?? a.axis;
+  const right = { x: a.axis.y, y: -a.axis.x };
+  const side = right.x * away.x + right.y * away.y >= 0 ? 1 : -1;
+  const dir = spec.shoveAside ? { x: right.x * side, y: right.y * side } : away;
+  const disks = state.disks.map((d) => (d.id === t.id ? { ...d, pos: { x: d.pos.x + dir.x * spec.shoveYds, y: d.pos.y + dir.y * spec.shoveYds } } : d));
+  const { shove: _done, ...rest } = a;
+  void _done;
+  return { ...state, disks, moves: { ...state.moves!, active: rest } };
+}
+
+/** End of a tick: a beaten man's shove when the hit lands; a slide that has run its course ends the play where he went down (he gave himself up). */
 export function moveTick(state: PlayState, config: ResolvedConfig): PlayState {
   const m = state.moves;
   const c = carrierOf(state);
   if (!m?.active || !c || m.carrierId !== c.id || state.phase !== 'live') return state;
-  if (config.moves.moves[m.active.kind].endsPlay && state.timeMs >= m.active.untilMs) return carrierDown(state, c, 'whistle', config);
+  if (m.active.shove) state = shoveTick(state, c, m.active, config);
+  const a = state.moves!.active!;
+  if (config.moves.moves[a.kind].endsPlay && state.timeMs >= a.untilMs) return carrierDown(state, c, 'whistle', config);
   return state;
 }

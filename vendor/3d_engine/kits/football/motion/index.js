@@ -33,5 +33,11 @@ export const NO_CONTACT = ['fall', 'getup', 'getup_back', 'dive', 'slide', 'hurd
 /** Keyed clips the set bakes (those a capture replaces are left out). */
 export const KEYED_CLIPS = [...KEYED.filter((k) => !CAPTURED.includes(k.name)), ...CONTACT_KEYED];
 
+/**
+ * Clips baked as another clip reflected left for right: { name: source }. The captured juke plants the right foot and
+ * breaks to his left; juke_r plants the left and breaks right, so a game plays the cut the way its runner really goes.
+ */
+export const MIRRORED_CLIPS = { juke_r: 'juke' };
+
 /** Every clip name the set holds. */
-export const FOOTBALL_CLIP_NAMES = [...GAIT_CLIPS.map((c) => c.name), ...KEYED_CLIPS.map((k) => k.name), ...CAPTURED];
+export const FOOTBALL_CLIP_NAMES = [...GAIT_CLIPS.map((c) => c.name), ...KEYED_CLIPS.map((k) => k.name), ...CAPTURED, ...Object.keys(MIRRORED_CLIPS)];

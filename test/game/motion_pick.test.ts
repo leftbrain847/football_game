@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
 
-const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
+const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, juke_r: 0.78, slide: 1.2, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
 const base: MotionInput = { id: 'rb', role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: 1000, tick: 20, speedMps: 7, backward: false, carrying: true, events: [] };
 
 describe('motion picks', () => {
@@ -13,15 +13,29 @@ describe('motion picks', () => {
     expect(pick('WR')).toBe('stance2');
   });
 
-  it('a juke plays its clip retimed to the sim move, holds for it, then the carry comes back', () => {
-    const ev: SimEvent = { type: 'move', carrierId: 'rb', move: 'juke', dir: 1, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 };
-    let r = pickMotion(newPickState(), { ...base, events: [ev] }, C);
-    expect(r.pick.action).toBe('juke');
-    expect(r.pick.rate).toBeCloseTo(0.78 / 0.35, 5);
-    r = pickMotion(r.state, { ...base, tick: 21, timeMs: 1300 }, C);
-    expect(r.pick.action).toBe('juke');
-    r = pickMotion(r.state, { ...base, tick: 22, timeMs: 1400 }, C);
+  it('a juke plays its cut the way the sim steps, from the plant, at its own pace, then the carry comes back', () => {
+    const ev = (dir: -1 | 1): SimEvent => ({ type: 'move', carrierId: 'rb', move: 'juke', dir, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 });
+    // The captured juke breaks to his left; a step to his right (+1) is its mirror.
+    expect(pickMotion(newPickState(), { ...base, events: [ev(-1)] }, C).pick.action).toBe('juke');
+    let r = pickMotion(newPickState(), { ...base, events: [ev(1)] }, C);
+    expect(r.pick).toMatchObject({ action: 'juke_r', rate: C.moveRate.juke, from: C.moveFrom.juke_r, restart: true });
+    const holdMs = ((0.78 - C.moveFrom.juke_r!) / C.moveRate.juke!) * 1000;
+    r = pickMotion(r.state, { ...base, tick: 21, timeMs: 1000 + holdMs - 10 }, C);
+    expect(r.pick.action).toBe('juke_r');
+    expect(r.pick.restart).toBeUndefined();
+    r = pickMotion(r.state, { ...base, tick: 22, timeMs: 1000 + holdMs + 10 }, C);
     expect(r.pick.action).toBe('carry');
+  });
+
+  it('a slide is asked for once and, the play dead, he stays down on his back (the frozen clock never replays it)', () => {
+    const ev: SimEvent = { type: 'move', carrierId: 'rb', move: 'slide', dir: 0, outcome: 'beat', defenderId: null, timing: 1, timeMs: 1000 } as SimEvent;
+    let r = pickMotion(newPickState(), { ...base, events: [ev] }, C);
+    expect([r.pick.action, r.pick.restart]).toEqual(['slide', true]);
+    for (let k = 1; k < 40; k++) {
+      r = pickMotion(r.state, { ...base, tick: 21, timeMs: 1050, dead: true, action: 'down' }, C);
+      expect(r.pick.restart).toBeUndefined();
+    }
+    expect(['slide', 'down_back']).toContain(r.pick.action);
   });
 
   it("events are read once per tick: the same tick's frames don't restart anything", () => {

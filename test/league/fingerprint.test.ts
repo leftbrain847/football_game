@@ -19,14 +19,16 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
-  // plays, inputs, games (and PLAY_LOG.engineVersion): engine-run carriers now make moves (`moves.ai`, sim/aiMoves.ts),
-  // on purpose; every simmed snap that meets a tackler can play differently (games: and the box's per-move keys). Before that: a person's carrier moves only
-  // (a juked man is out 1.1 s, not 0.7; the stiff-arm's window matches the truck's).
-  plays: '3ba69d38bdb8a21e6d79de335a38709f',
-  inputs: 'ac7ea465349f7163327c92afc3882ebd',
-  games: '0bcd76151d54a73f84340c760aeab3ed',
-  // long: engine-run carriers' moves (above). Before: invented plays' routes held to the field rule and the practice cap.
-  long: 'a83edf45dc5daa38d09aa539f6f52da8',
+  // plays, inputs, games (and PLAY_LOG.engineVersion): a beaten man's shove lands when the two meet, not when the move
+  // starts; a stiff-arm shoves him aside, across the carrier's line; a trucked man is out 2.4 s (on his back and up
+  // again, as shown); stiff-armed and spun men are out 1.1 s like a
+  // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
+  // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
+  plays: '133d51ef0b35784b4f56b2b445052333',
+  inputs: 'd7e576b1c8f453a38a864de4c00529bc',
+  games: '6a431bc9741b7c7a6f1a51f5a1d3516f',
+  // long: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
+  long: '6c6c922ee07d5d905049c5f985bde7f1',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
