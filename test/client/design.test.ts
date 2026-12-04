@@ -15,7 +15,8 @@ const walkCss = (dir: URL): [string, string][] =>
     d.isDirectory() ? walkCss(new URL(`${d.name}/`, dir)) : d.name.endsWith('.css') ? [[d.name, fs.readFileSync(new URL(d.name, dir), 'utf8')]] : [],
   );
 const CSS = Object.fromEntries(walkCss(new URL('../../src/client/', import.meta.url)));
-const styles = CSS['styles.css']!;
+// The tokens live in ds/tokens.css, imported at the top of styles.css: read as one sheet.
+const styles = `${CSS['tokens.css']!}\n${CSS['styles.css']!}`;
 const tokens = (css: string): Set<string> => new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!));
 
 describe('design tokens', () => {
@@ -45,11 +46,15 @@ describe('design tokens', () => {
     expect(styles).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation-duration: 0\.01ms[\s\S]*transition-duration: 0\.01ms/);
   });
 
-  it('loads nothing from other origins: no imports, web fonts or remote urls in any stylesheet', () => {
+  it('loads nothing from other origins: imports and web fonts only from files beside it, no remote urls', () => {
     expect(Object.keys(CSS).length).toBeGreaterThan(5);
     for (const [f, css] of Object.entries(CSS)) {
-      expect(css, f).not.toMatch(/@import|@font-face|url\(\s*['"]?(https?:)?\/\//i);
+      expect(css, f).not.toMatch(/url\(\s*['"]?(https?:)?\/\//i);
+      for (const m of css.matchAll(/@import\s+['"]([^'"]+)['"]/g)) expect(m[1], f).toMatch(/^\.\.?\//);
+      for (const m of css.matchAll(/url\(\s*['"]?([^'")]+)/g)) expect(m[1], f).toMatch(/^(\.\.?\/|#|data:)/);
     }
+    // The one typeface: Inter, self-hosted beside the app (ds/fonts.css).
+    expect(Object.keys(CSS).filter((f) => /@font-face/.test(CSS[f]!))).toEqual(['fonts.css']);
   });
 });
 

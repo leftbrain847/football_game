@@ -10,6 +10,7 @@ import { el, render } from '../ui';
 import { openDraftRoom } from './draft';
 import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
+import { markRoute, setShellFranchise } from '../shell/shell';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -26,6 +27,9 @@ function show(back: () => void, backLabel: string, title: string, ...children: (
 
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
+  // No franchise open: the shell's League, Team, Explore and Design tabs come here.
+  setShellFranchise(null);
+  markRoute('team');
   const b = await saves(), list = await listSlots(b);
   const where = b.kind === 'memory' ? 'This browser can’t keep saves. Export your franchise to keep it.' : b.kind === 'localstorage' ? 'Saved in this browser, which has room for a slot or two.' : 'Saved on this device.';
   const err = el('p', { className: 'ui-error', text: '' });
