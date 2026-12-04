@@ -8,6 +8,7 @@ import { MEASURES, type Filter, type Measure, type Query, type QueryColumn } fro
 import { chip } from '../kit';
 import { chartBox } from '../viz/box';
 import { barList, lineChart } from '../viz/charts';
+import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
 import { ask } from './data';
 import { head, legend, section, table, type Nav, type Route } from './shell';
@@ -111,11 +112,20 @@ export function explore(nav: Nav): HTMLElement {
   ]);
 
   void run(nav, st, out);
-  return el('div', { className: 'ins-page ins-explore' }, [
+  // The question comes back with the page (back from a player's franchise page, which remounts the section).
+  return keepState(el('div', { className: 'ins-page ins-explore' }, [
     head(`${src.label} · ${seasons.length} seasons`, 'Explore', 'Any question of every snap: filter, group, measure. Tap a row to open it.'),
     section('Question', [filters, shape]),
     out,
-  ]);
+  ]), 'ins-explore', {
+    get: () => ({ ...st }),
+    set: (x) => {
+      if (!x || typeof x !== 'object' || sameState(x, st)) return true;
+      states.set(nav, { ...fresh(), ...(x as Partial<ExploreState>) });
+      redraw();
+      return true;
+    },
+  });
 }
 
 /** Where a row leads. */

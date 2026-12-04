@@ -5,6 +5,8 @@
  */
 import type { Fact } from '../../league/warehouse';
 import { colourSlots, factTarget, factWords, type InsightSource } from '../../league/insight';
+import { captureView, keepScroll, restoreView, type ViewState } from '../nav/keep';
+import { stackBack, stackGo, stackLeft, stackOf, stackSwap, type PageStack } from '../nav/view_state';
 import { el } from '../ui';
 import './insight.css';
 
@@ -55,29 +57,43 @@ export interface Nav {
   back(): void;
   /** Replace the top page (tabs inside the section's top level). */
   swap(r: Route): void;
+  /** Where the section is now: every page, the top one as it looks (mount again with this to come back here). */
+  memo(): NavMemo;
 }
 
 export type Draw = (nav: Nav, r: Route) => HTMLElement;
 
-/** Mount the section into `root`, starting at `start`. Returns the nav (tests, the host's back button). */
-export function mountSection(root: HTMLElement, ctx: InsightCtx, start: Route, draw: Draw): Nav {
-  const stack: Route[] = [start];
+/** Where the section was: its pages and how each was left (a host keeps it to come back to exactly there). */
+export type NavMemo = PageStack<Route>;
+
+/**
+ * Mount the section into `root`, at `start`: a page, or a memo from `nav.memo()` to land back where you were (every
+ * page in the stack, the top one at its scroll, sorts and choices). Back inside the section lands the same way.
+ * Returns the nav (tests, the host's back button).
+ */
+export function mountSection(root: HTMLElement, ctx: InsightCtx, start: Route | NavMemo, draw: Draw): Nav {
+  let at: NavMemo = 'stack' in start ? start : stackOf(start);
   const rs = ctx.source.rollups();
+  const leave = (): ViewState => captureView(document);
   const nav: Nav = {
     ctx, src: ctx.source,
     famSlots: colourSlots(rs, 'family'), callSlots: colourSlots(rs, 'call'),
-    go: (r) => { stack.push(r); show(true); },
-    back: () => { if (stack.length > 1) { stack.pop(); show(true); } else ctx.onBack?.(); },
-    swap: (r) => { stack[stack.length - 1] = r; show(false); },
+    go: (r) => { at = stackGo(at, r, leave()); show(true); },
+    back: () => { if (at.stack.length > 1) backTo(at.stack.length - 2); else ctx.onBack?.(); },
+    swap: (r) => { at = stackSwap(at, r); show(false); },
+    memo: () => stackLeft(at, leave()),
   };
+  const backTo = (i: number): void => { const b = stackBack(at, i); at = b.s; show(false); restoreView(b.view); };
   const show = (scroll: boolean): void => {
-    const r = stack[stack.length - 1]!;
-    const crumbs = stack.length > 1 || ctx.onBack ? breadcrumbs(stack, ctx, (i) => { stack.length = i + 1; show(true); }) : null;
+    const stack = at.stack, r = stack[stack.length - 1]!;
+    const crumbs = stack.length > 1 || ctx.onBack ? breadcrumbs(stack, ctx, backTo) : null;
     const pageEl = draw(nav, r);
     root.replaceChildren(el('div', { className: 'ins' }, [...(crumbs ? [crumbs] : []), pageEl]));
     if (scroll && typeof window !== 'undefined' && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
   };
   show(false);
+  // Landing back from a memo: the top page as it was left.
+  if ('stack' in start) restoreView(start.views[start.views.length - 1] ?? null);
   return nav;
 }
 
@@ -184,13 +200,16 @@ export function factRow(nav: Nav, f: Fact): HTMLElement {
   ]);
 }
 
+/** A column's classes: numbers right-aligned; `wide` columns only where there's room (not on a phone). */
+const colClass = (c: { num?: boolean; wide?: boolean } | undefined): string => `${c?.num ? 'num' : ''}${c?.wide ? ' wide' : ''}`.trim();
+
 /** A table: header and rows of text; a row with `go` is a button for its drill-down. */
-export function table(cols: { label: string; num?: boolean }[], rows: { cells: (string | Node)[]; go?: () => void }[], caption?: string): HTMLElement {
+export function table(cols: { label: string; num?: boolean; wide?: boolean }[], rows: { cells: (string | Node)[]; go?: () => void }[], caption?: string): HTMLElement {
   const t = el('table', { className: 'ins-table' });
   if (caption) t.appendChild(el('caption', { text: caption }));
-  t.appendChild(el('thead', {}, [el('tr', {}, cols.map((c) => el('th', { className: c.num ? 'num' : '', text: c.label })))]));
+  t.appendChild(el('thead', {}, [el('tr', {}, cols.map((c) => el('th', { className: colClass(c), text: c.label })))]));
   t.appendChild(el('tbody', {}, rows.map((r) => {
-    const tr = el('tr', { className: r.go ? 'go' : '' }, r.cells.map((c, i) => el('td', { className: cols[i]?.num ? 'num' : '' }, [typeof c === 'string' ? document.createTextNode(c) : c])));
+    const tr = el('tr', { className: r.go ? 'go' : '' }, r.cells.map((c, i) => el('td', { className: colClass(cols[i]) }, [typeof c === 'string' ? document.createTextNode(c) : c])));
     if (r.go) {
       tr.tabIndex = 0;
       tr.addEventListener('click', r.go);
@@ -198,7 +217,7 @@ export function table(cols: { label: string; num?: boolean }[], rows: { cells: (
     }
     return tr;
   })));
-  return el('div', { className: 'ins-table-wrap' }, [t]);
+  return keepScroll(el('div', { className: 'ins-table-wrap' }, [t]), 'ins-table');
 }
 
 /** A legend: swatch + name per series; tapping one opens it. */

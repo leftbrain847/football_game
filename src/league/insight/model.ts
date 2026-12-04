@@ -397,14 +397,17 @@ export function familyDetail(indexes: readonly SeasonIndex[], dict: Dictionary, 
 // --- one team -------------------------------------------------------------------------------------------------------
 
 export interface TeamSeason { season: number; record: string | null; champion: boolean; pf: number | null; pa: number | null; offEpa: number | null; defEpa: number | null; offSnaps: number }
-export interface TeamPage { team: string; name: string; abbr: string; seasons: TeamSeason[]; titles: number[] }
+/** `allTime`: the regular-season record summed over every season (counted, never parsed back from the words). */
+export interface TeamPage { team: string; name: string; abbr: string; seasons: TeamSeason[]; titles: number[]; allTime: { w: number; l: number; t: number } }
 
 export function teamPage(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], team: string, vocab: Vocabulary = SIM): TeamPage {
   const rs = new Map(rollups.map((r) => [r.season, r])), hist = lines;
   const years = [...new Set([...hist.map((h) => h.season), ...rs.keys()])].sort((a, b) => a - b);
   const w = vocab.team(team);
+  const allTime = { w: 0, l: 0, t: 0 };
+  for (const h of hist) { const rec = h.records[team]; if (rec) { allTime.w += rec.w; allTime.l += rec.l; allTime.t += rec.t ?? 0; } }
   return {
-    team, name: w.name, abbr: w.abbr,
+    team, name: w.name, abbr: w.abbr, allTime,
     titles: hist.filter((h) => h.champion === team).map((h) => h.season),
     seasons: years.map((y) => {
       const h = hist.find((x) => x.season === y), rec = h?.records[team], r = rs.get(y);

@@ -7,6 +7,7 @@
 import { buildTable, PRESETS, runView, sourceFromFranchise, type ColumnDef, type Table, type View } from '../../franchise/explore';
 import type { KeyValue } from '../teams/store';
 import { el, render } from '../ui';
+import { keepScroll, keepState, sameState } from '../nav/keep';
 import { openCard } from './card';
 import { openCompare } from './compare';
 import { add, chip, input } from './dom';
@@ -183,6 +184,19 @@ export function openExplorer(o: ExplorerOptions): void {
       ]),
     ]),
   );
+  // The view (sort, filters, columns), the compare list and the table's scroll come back with the screen (nav/keep.ts).
+  keepState(root, 'explorer', {
+    get: () => ({ view, compare }),
+    set: (v) => {
+      const s = v as { view?: View; compare?: number[] } | null;
+      if (!s?.view) return true;
+      if (!sameState(s.view, view)) { search.value = filterOn(s.view, 'name', 'text')?.q ?? ''; apply(s.view); }
+      compare = (s.compare ?? []).filter((r) => r < table.n);
+      drawBar();
+      return true;
+    },
+  });
+  keepScroll(grid.root, 'explorer-grid');
   render(root);
   search.value = filterOn(view, 'name', 'text')?.q ?? '';
   apply(view);

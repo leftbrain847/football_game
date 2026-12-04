@@ -111,6 +111,8 @@ describe('Try it makes the rule possible', () => {
     expect(r.fired).toBeGreaterThan(0);
     expect(r.film?.frames.length).toBeGreaterThan(2);
     expect(r.filmWords).toBe(r.examples[0]);
+    // The words say what the rule made of the snap: an incomplete pass gains nothing, whatever the play did.
+    for (const w of r.examples) expect(w).toMatch(/(?:^|, )(?:0 yds|by the rule 0 yds) → /);
   });
   it('raises nothing when the person already turned the knob up, or when the rule needs no help', () => {
     expect(tryRuleDirect({ when: [{ id: 'lateral' }], then: { id: 'incomplete' } }, { aiLaterals: 0.3 }, 3, { ...DEFAULT_TRY_IT, maxBatches: 1 }).raised).toEqual([]);
