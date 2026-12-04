@@ -175,6 +175,12 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-face { border-radius: var(--r-lg); overflow: hidden; background: var(--c-surface-1); border: 1px solid var(--c-line); line-height: 0; }
 .ins-face .face { display: block; }
 @media (max-width: 520px) { .ins-face .face-card { width: 108px; height: 135px; } }
+/* Phone: a table drops its "wide" columns (games, rank) and tightens its cells, so it fits without a sideways scroll. */
+.ins-yr { display: flex; flex-direction: column; gap: 1px; white-space: nowrap; }
+@media (max-width: 520px) {
+  .ins-table .wide { display: none; }
+  .ins-table th, .ins-table td { padding-left: 4px; padding-right: 4px; }
+}
 
 .ins-tree { display: flex; flex-direction: column; }
 .ins-tree-kids { margin-left: 14px; padding-left: 12px; border-left: 1px solid var(--c-line-2); }
