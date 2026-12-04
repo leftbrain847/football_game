@@ -12,6 +12,8 @@ export const lb = (v: number | null | undefined): string => (v === null || v ===
 export const one = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : v.toFixed(1));
 export const int = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-US'));
 export const span = (from: number, to: number): string => (from === to ? String(from) : `${from}–${to}`);
+/** A name's possessive: "Louisville Gannets' staff", "Honolulu Tempest's staff". */
+export const possessive = (name: string): string => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
 /** A change between two values in the unit's words ("+14.0", "−1 pt", "+4 lb"); null when either is missing. */
 export function delta(a: number | null, b: number | null, unit: 'share' | 'epa' | 'lb' | 'points' | 'count' | 'yards' | 'text'): string | null {

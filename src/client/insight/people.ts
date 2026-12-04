@@ -14,7 +14,7 @@ import { chartBox } from '../viz/box';
 import { lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
 import { grid, head, kpi, legend, link, section, swatch, table, later, type Nav, type Route } from './shell';
-import { int, pct, span } from './words';
+import { int, pct, possessive, span } from './words';
 
 const page = (cls: string, kids: (Node | null)[]): HTMLElement => el('div', { className: `ins-page ${cls}` }, kids.filter((k): k is Node => !!k));
 const missing = (what: string): HTMLElement => page('ins-missing', [head('Not here', what)]);
@@ -178,7 +178,7 @@ export function playPage(nav: Nav, r: Extract<Route, { k: 'play' }>): HTMLElemen
   const running = rs.map((x) => (x.programTeams[p.key] ? x.programTeams[p.key]!.length : 0));
   const parent = p.parent ? stories.get(p.parent) : undefined;
   const lede = [
-    p.user ? 'Drawn up in the play designer.' : p.by ? `Drawn up by ${teamName(nav, p.by)}'s staff in ${p.born}.` : 'In the standard book from the start.',
+    p.user ? 'Drawn up in the play designer.' : p.by ? `Drawn up by ${possessive(teamName(nav, p.by))} staff in ${p.born}.` : 'In the standard book from the start.',
     parent ? `It grew from ${parent.name}.` : null,
     p.died !== null ? `Dropped from the last book in ${p.died}.` : null,
   ].filter(Boolean).join(' ');
@@ -244,7 +244,8 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
   const styleKpis = st ? grid([
     kpi('Curiosity', pct(st.curiosity), { sub: 'ideas tried each offseason' }),
     kpi('Copycat', pct(st.copycat), { sub: 'readiness to copy' }),
-    kpi('Trust in film', pct(st.trust), { sub: 'leans on what works' }),
+    // Trust runs 0.5 (calls spread evenly) to 2 (only the best), not a share: shown as the multiplier it is.
+    kpi('Trust in film', `×${st.trust.toFixed(2)}`, { sub: 'leans on what works (×0.5 to ×2)' }),
     kpi('Run lean', `${st.runLean >= 0 ? '+' : '−'}${Math.abs(st.runLean * 100).toFixed(0)} pts`, { sub: 'on the run share' }),
     ...(st.scheme ? [kpi('Scheme', schemeWords(st.scheme), { sub: st.schemeMix.slice(0, 3).map((m) => `${schemeWords(m.call)} ×${m.weight.toFixed(1)}`).join(' · ') || undefined })] : []),
   ], 'ins-kpis') : null;

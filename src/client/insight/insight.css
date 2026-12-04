@@ -180,6 +180,7 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 @media (max-width: 520px) {
   .ins-table .wide { display: none; }
   .ins-table th, .ins-table td { padding-left: 4px; padding-right: 4px; }
+  .ins-table th, .ins-table th.num { white-space: normal; vertical-align: bottom; }
 }
 
 .ins-tree { display: flex; flex-direction: column; }
