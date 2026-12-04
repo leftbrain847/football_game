@@ -6,3 +6,4 @@ export * from './compare';
 export * from './snap';
 export * from './people';
 export * from './surprise';
+export * from './whatif';
