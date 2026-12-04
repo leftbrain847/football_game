@@ -44,12 +44,13 @@ describe('the plays store: chunks and budget', () => {
     expect(planEviction([meta('rows', 1, 1)], 10 * MB, 1 * MB).evict).toEqual([]);
   });
 
-  it('600 seasons of snapshots fit the default budget with room for full rows (measured sizes, kept honest here)', () => {
-    // Measured on a default 32-team adaptive season (285 games, 36,721 plays): rows 1.51 MB gzipped (41 B a play),
-    // snapshots 268 KB (first season) and 315 KB (second) gzipped. Margin for snapshots that keep growing.
-    const snapshot = 400 * 1024, rows = 1.6 * MB;
-    const left = STORE_CONFIG.defaultBudget - 600 * snapshot;
-    expect(left).toBeGreaterThan(0);
+  it('600 seasons of snapshots: every season leaves almost no room for rows in the default budget, every 5th leaves plenty (measured sizes, kept honest here)', () => {
+    // Measured on a default 32-team adaptive season (285 games, 36,721 plays): rows 1.51 MB gzipped (41 B a play).
+    // Slim (v2) snapshots, 15 seasons of a 32-team adaptive league: 268 KB, 339 KB, 610 KB, then a plateau of
+    // 700–745 KB gzipped (the adaptive playbooks are most of it). 800 KB leaves a margin for slow growth.
+    const snapshot = 800 * 1024, rows = 1.6 * MB;
+    expect(Math.floor((STORE_CONFIG.defaultBudget - 600 * snapshot) / rows)).toBeLessThan(25);
+    const left = STORE_CONFIG.defaultBudget - (600 / 5) * snapshot;
     expect(Math.floor(left / rows)).toBeGreaterThan(100);
   });
 
