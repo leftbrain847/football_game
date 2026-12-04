@@ -179,3 +179,9 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-film-clock { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--c-ink-2); font-size: var(--fs-sm); }
 .lg-film-cap { margin-top: var(--sp-2); }
 .lg-film-bar button.ui-chip { min-height: 34px; padding: 0 var(--sp-3); }
+
+/* A play's name that opens its page (play_link.ts): inline, accent, no button chrome. */
+.lg-play-link { display: inline; background: none; border: 0; padding: 0; min-height: 0; margin: 0; color: var(--c-accent); font: inherit; font-weight: var(--fw-bold); cursor: pointer; box-shadow: none; text-align: left; }
+.lg-play-link:hover, .lg-play-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.lg-new-plays { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+.lg-foot { margin-top: 12px; }

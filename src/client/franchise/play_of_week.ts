@@ -17,6 +17,7 @@ import '../league/league.css';
 import { storeParts } from '../plays/source';
 import type { PlaysStore } from '../plays/store';
 import { el } from '../ui';
+import { playName, type OpenPlay } from '../league/play_link';
 
 /** The week's play and where its film comes from (`wh` row `row`; null: no film left on this device). */
 export interface WeekFind { pick: WeekPlay; wh: Warehouse | null; row: number; from: 'part' | 'rows' | 'keep' | 'index' }
@@ -50,7 +51,7 @@ export async function findPlayOfWeek(store: PlaysStore, state: FranchiseState): 
 const sign = (x: number): string => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`;
 
 /** The card for a found play. */
-export function playOfWeekCard(state: FranchiseState, f: WeekFind): HTMLElement {
+export function playOfWeekCard(state: FranchiseState, f: WeekFind, openPlay?: OpenPlay): HTMLElement {
   const l = leagueOf(state), vocab = simVocabulary({ franchise: state, adapt: l?.adapt ?? null });
   const p = f.pick, facts = f.wh ? snapFacts(f.wh, f.row, vocab) : null;
   const who = p.carrier ? state.players[p.carrier] : undefined;
@@ -69,12 +70,17 @@ export function playOfWeekCard(state: FranchiseState, f: WeekFind): HTMLElement 
       el('span', { className: 'fr-potw-epa num', text: sign(p.epa / 100) }),
     ]),
     el('p', { className: 'fr-potw-sit', text: [facts?.situation, facts ? `${facts.outcome}, ${yards.toFixed(1)} yards` : `${yards} yards`, `${sign(p.epa / 100)} points added`].filter(Boolean).join(' · ') }),
+    // The play it was, by name: its page when the league remembers it.
+    ...(facts && facts.program !== '–' ? [el('p', { className: 'fr-potw-play' }, [
+      el('span', { className: 'lg-dim', text: 'The play: ' }),
+      playName(facts.program, facts.playId && openPlay ? openPlay(facts.playId) : null),
+    ])] : []),
     el('div', { className: 'fr-potw-film' }, [film]),
   ], { className: 'fr-potw' });
 }
 
 /** The hub's section: a placeholder at once, the card when the store has been read; gone when there's nothing. */
-export function playOfWeekSection(state: FranchiseState, store: () => Promise<PlaysStore>): HTMLElement {
+export function playOfWeekSection(state: FranchiseState, store: () => Promise<PlaysStore>, openPlay?: OpenPlay): HTMLElement {
   const box = section({ title: 'Play of the week', sub: 'The snap that added the most points in the latest simmed week' }, [skeleton(3, 'Finding the play of the week')]);
   box.classList.add('fr-potw-sec');
   void store().then((s) => findPlayOfWeek(s, state)).then((f) => {
@@ -82,7 +88,7 @@ export function playOfWeekSection(state: FranchiseState, store: () => Promise<Pl
     const sub = box.querySelector('.ds-section-sub');
     if (sub) sub.textContent = `${f.pick.season} · ${weekWords(f.pick.week)}: the snap that added the most points`;
     box.querySelector('.ds-skeleton')?.remove();
-    box.appendChild(playOfWeekCard(state, f));
+    box.appendChild(playOfWeekCard(state, f, openPlay));
   }, () => box.remove());
   return box;
 }

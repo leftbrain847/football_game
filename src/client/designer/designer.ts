@@ -40,6 +40,8 @@ import { teamName } from '../../teams';
 import { appBar, chip, emptyState, hero, list, page, row, sheet, tabs, toast } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
+import { returnTo } from '../nav/keep';
+import { playName } from '../league/play_link';
 import { drawField } from './draw';
 import './designer.css';
 
@@ -51,6 +53,8 @@ export interface DesignerOptions {
   backLabel: string;
   /** Open straight into a new play. */
   startNew?: 'pass' | 'run';
+  /** A play's page in the League section (by its lore id), coming back to `back`; null when the league has none. */
+  openPlay?: (id: string, back: () => void) => (() => void) | null;
 }
 
 export const DESIGNER_UI = {
@@ -333,10 +337,21 @@ export function openDesigner(o: DesignerOptions): void {
         legal,
         el('div', { className: 'dz-actions' }, [testBtn, giveBtn]),
         el('p', { className: 'ui-note', text: n ? `In ${n} playbook${n === 1 ? '' : 's'}.` : 'In no playbook yet.' }),
+        ...leagueLinks(s),
         result,
         panel,
         el('div', { className: 'dz-actions dz-foot' }, [el('button', { className: 'ghost dz-delete', text: 'Delete this play', onClick: () => { persist(deleteDesign(o.state(), d.id)); home(); } })]),
       ], 'dz'));
+    }
+    /** Each version of this play the league has run (a play given again after an edit is a new one): its page. */
+    function leagueLinks(s: FranchiseState): HTMLElement[] {
+      const lore = leagueOf(s)?.adapt?.lore ?? {};
+      const ids = Object.keys(lore).filter((id) => id === d.id || id.startsWith(`${d.id}-`)).sort((a, b) => lore[a]!.born - lore[b]!.born || (a < b ? -1 : 1));
+      const links = ids.flatMap((id, i) => {
+        const go = o.openPlay?.(id, returnTo(() => edit(d)));
+        return go ? [playName(ids.length > 1 ? `${lore[id]!.program.name} (version ${i + 1})` : lore[id]!.program.name, go)] : [];
+      });
+      return links.length ? [el('p', { className: 'ui-note dz-league' }, [document.createTextNode('In the league: '), ...links.flatMap((b, i) => (i ? [document.createTextNode(' · '), b] : [b]))])] : [];
     }
     draw();
     window.scrollTo(0, 0);

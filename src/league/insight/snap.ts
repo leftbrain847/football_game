@@ -18,6 +18,8 @@ export interface SnapFacts {
   quarter: number;
   situation: string;
   program: string;
+  /** The play's id in the lore (its page), null for an engine play. */
+  playId: string | null;
   family: string;
   call: string;
   outcome: string;
@@ -42,6 +44,7 @@ export function snapFacts(wh: Warehouse, i: number, vocab: Vocabulary): SnapFact
     offense: vocab.team(off).name, defense: vocab.team(def).name, quarter: at('quarter'),
     situation: kind === 'twoPoint' ? `Try from the ${ytg}` : `${DOWN[at('down')] ?? at('down')} and ${dist >= ytg ? 'goal' : dist}, ${ytg > 50 ? `own ${100 - ytg}` : ytg === 50 ? 'midfield' : `their ${ytg}`}`,
     program: prog ? (prog.kind === 'engine' ? vocab.program(`e:${prog.id}`) : prog.program.name) : '–',
+    playId: prog && prog.kind === 'program' ? prog.program.id : null,
     family: fam ? vocab.family(fam) : '–',
     call: call ? `${COVERAGE_WORDS[call.coverage] ?? words(call.coverage)}${call.blitzers ? `, ${call.blitzers} blitzing` : ''}` : '–',
     outcome: words(outcome), yards: at('yards') / 100, epa: at('epa') / 100,
