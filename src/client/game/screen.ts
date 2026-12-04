@@ -114,6 +114,8 @@ import {
   lessonPlay,
   lessonVerdict,
   nextLesson,
+  afterSkip,
+  type SkipChoice,
   coachFacts,
   coachNote,
   DEFAULT_COACH,
@@ -476,7 +478,7 @@ export function runGame(
   const say = (h: { touch: string; keys: string }) => (touchFirst ? h.touch : h.keys);
   if (tut) {
     hud.root.classList.add('tutorial');
-    hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => endTutorial('menu') }));
+    hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => openSkip() }));
     // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
     hud.highlightHelp(tut.config.helpCallout);
   }
@@ -951,6 +953,34 @@ export function runGame(
         ]),
       ]),
     );
+  }
+
+  /** Skip in the tutorial: a choice over the held game (src/game/tutorial.ts afterSkip). */
+  function openSkip(): void {
+    if (!tut) return;
+    if (sheetAt !== null) return closeSheet();
+    const W = tut.config.words;
+    blur();
+    sheetAt = hold();
+    const pick = (choice: SkipChoice) => () => {
+      closeSheet();
+      const to = afterSkip(tut.config, lessonIx, choice);
+      if (to.go === 'menu') return endTutorial('menu');
+      hud.hideBanner();
+      venue.stadium.cheer(0);
+      missed = false;
+      if (to.go === 'ready') return showReady();
+      lessonIx = to.i;
+      stage = { kind: 'call' };
+      enter(stage);
+    };
+    hud.showSheet(W.skipTitle, [
+      el('div', { className: 'skip-choices' }, [
+        el('button', { className: 'skip-drill', text: W.skipDrill, onClick: pick('drill') }),
+        el('button', { className: 'ghost skip-all', text: W.skipAll, onClick: pick('all') }),
+        el('button', { className: 'ghost skip-stay', text: W.skipStay, onClick: () => closeSheet() }),
+      ]),
+    ], closeSheet);
   }
 
   function endTutorial(then: 'play' | 'menu'): void {

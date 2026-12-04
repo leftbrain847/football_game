@@ -68,7 +68,7 @@ export interface TutorialConfig {
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
-  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
+  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
 }
 
 /** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you. */
@@ -151,6 +151,10 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     ready: "You're ready",
     readyLine: 'Call the play. Read the field. Make the throw.',
     skip: 'Skip',
+    skipTitle: 'Skip',
+    skipDrill: 'Skip this drill',
+    skipAll: 'Skip the tutorial',
+    skipStay: 'Keep going',
     play: 'Play',
     again: 'Again',
     learn: 'Learn to play',
@@ -206,6 +210,14 @@ export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result
 }
 
 /** Where the tutorial goes after a play: the same lesson again, the next, or the end card. */
+/** Skip (J: "Skip drill / Skip all"): the next lesson (or the end card after the last), or out of the tutorial. */
+export type SkipChoice = 'drill' | 'all';
+export function afterSkip(t: TutorialConfig, i: number, choice: SkipChoice): { go: 'lesson'; i: number } | { go: 'ready' } | { go: 'menu' } {
+  if (choice === 'all') return { go: 'menu' };
+  const nx = nextLesson(t, i, true);
+  return nx === 'done' ? { go: 'ready' } : { go: 'lesson', i: nx };
+}
+
 export function nextLesson(t: TutorialConfig, i: number, passed: boolean): number | 'done' {
   if (!passed) return i;
   return i + 1 >= t.lessons.length ? 'done' : i + 1;
