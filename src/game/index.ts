@@ -13,6 +13,8 @@ export * from './moves';
 export * from './defense';
 export * from './defense_controls';
 export * from './tutorial';
+export * from './coach';
+export * from './test_setup';
 export * from './help';
 export * from './daily';
 export * from './live_log';

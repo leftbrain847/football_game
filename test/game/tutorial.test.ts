@@ -1,23 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, step, threatOf, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
-import { DEFAULT_TUTORIAL as T, firstScreen, lessonPassed, lessonPlay, markTutorialDone, nextLesson, tutorialDone, type KeyValueStore } from '../../src/game';
+import { createPlay, step, threatOf, type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent } from '../../engine/src';
+import { completedPass, DEFAULT_TUTORIAL as T, firstScreen, lessonPassed, lessonPlay, lessonVerdict, markTutorialDone, nextLesson, tutorialDone, type KeyValueStore } from '../../src/game';
 
 /** Snap the lesson's play, throw to `to` after `waitTicks`, send `carry` inputs once he has it, run to the whistle. */
-function playLesson(i: number, to: string | null, carry: PlayerInput[] = [], waitTicks = 10): { state: PlayState; juked: boolean; cfg: ResolvedConfig } {
+function playLesson(i: number, to: string | null, carry: PlayerInput[] = [], waitTicks = 10, scramble = false): { state: PlayState; juked: boolean; cfg: ResolvedConfig; events: SimEvent[] } {
   const { config: cfg, setup, lesson } = lessonPlay(T, i);
   let s = createPlay(cfg, setup);
+  const events: SimEvent[] = [];
   s = step(s, [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], cfg);
-  for (let k = 0; k < waitTicks; k++) s = step(s, [], cfg);
-  if (to) s = step(s, [{ type: 'throw', receiverId: to, style: 'bullet' }], cfg);
+  events.push(...s.events);
+  for (let k = 0; k < waitTicks; k++) { s = step(s, [], cfg); events.push(...s.events); }
+  if (scramble) s = step(s, [{ type: 'scramble' }, { type: 'steer', x: 0, y: 1 }], cfg);
+  else if (to) s = step(s, [{ type: 'throw', receiverId: to, style: 'bullet' }], cfg);
+  events.push(...s.events);
   let juked = false;
   let sent = false;
   for (let k = 0; k < 600 && s.phase !== 'resolved'; k++) {
     const inputs = s.yac && !sent ? carry : [];
     if (s.yac && !sent) sent = true;
     s = step(s, inputs, cfg);
+    events.push(...s.events);
     if (s.events.some((e) => e.type === 'move' && e.move === 'juke')) juked = true;
   }
-  return { state: s, juked, cfg };
+  return { state: { ...s, events }, juked, cfg, events };
 }
 
 describe('tutorial lessons', () => {
@@ -35,6 +40,30 @@ describe('tutorial lessons', () => {
     expect(lessonPassed(T.lessons[0]!, hit.state, false)).toBe(true);
     const none = playLesson(0, null);
     expect(lessonPassed(T.lessons[0]!, none.state, false)).toBe(false);
+  });
+
+  it('a throwing drill passes only on a completed forward pass: a QB run is its own verdict, with its words', () => {
+    for (const i of [0, 1]) {
+      const L = T.lessons[i]!;
+      expect(L.throwDrill).toBe(true);
+      const ran = playLesson(i, null, [], 10, true);
+      expect(ran.events.some((e) => e.type === 'scramble')).toBe(true);
+      expect(ran.events.some((e) => e.type === 'throw')).toBe(false);
+      expect(completedPass(ran.events)).toBe(false);
+      expect(lessonVerdict(L, ran.state, ran.events, false)).toBe('qbRun');
+      expect(lessonPassed(L, ran.state, false)).toBe(false);
+    }
+    const hit = playLesson(0, 'o1');
+    expect(completedPass(hit.events)).toBe(true);
+    expect(lessonVerdict(T.lessons[0]!, hit.state, hit.events, false)).toBe('pass');
+    // Only the last tick's events (what the screen used to pass) are not enough to prove a pass.
+    expect(lessonVerdict(T.lessons[0]!, hit.state, hit.state.events.slice(-1), false)).not.toBe('pass');
+    expect(T.words.qbRun).toMatch(/run.*throw/);
+    expect(T.lessons[2]!.throwDrill).toBe(false);
+  });
+
+  it('only the first lesson shows the ghost finger', () => {
+    expect(T.lessons.map((l) => l.ghost)).toEqual([true, false, false]);
   });
 
   it('lesson 2 has one defender on one of two receivers', () => {
