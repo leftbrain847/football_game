@@ -1,103 +1,13 @@
 /* ==========================================================================
    Design system: one dark, broadcast-style look for every screen.
-   Change the tokens, not the rules. Screens build from the components below
-   (src/client/kit.ts makes the common ones). System fonts only and classes
-   only: the host's CSP allows nothing inline and nothing from other origins.
+   Tokens live in ds/tokens.css (change those, not the rules); the type is Inter,
+   self-hosted (ds/fonts.css). Screens build from the components below and in ds/
+   (kit.ts and ds/*.ts make them). Classes only: the host's CSP allows nothing
+   inline and nothing from other origins. See docs/design-system.md.
    ========================================================================== */
-
-:root {
-  color-scheme: dark;
-
-  /* Colour: a night broadcast. Surfaces step up in light; ink steps down. */
-  --c-bg: #06080c;
-  --c-bg-2: #0a0e14;
-  --c-surface-1: #10151d;
-  --c-surface-2: #161d27;
-  --c-surface-3: #1f2834;
-  --c-line: rgba(255, 255, 255, 0.08);
-  --c-line-2: rgba(255, 255, 255, 0.15);
-  --c-ink: #f4f6f9;
-  --c-ink-2: #a8b3c1;
-  --c-ink-3: #717d8d;
-  --c-accent: #ffd21f;
-  --c-accent-2: #ffe36e;
-  --c-accent-ink: #15110a;
-  --c-accent-soft: rgba(255, 210, 31, 0.14);
-  --c-select: #f4f6f9;
-  --c-select-ink: #0b0f14;
-  --c-good: #3ddc84;
-  --c-bad: #ff5a4e;
-  --c-warn: #ffb020;
-  --c-info: #5aa9ff;
-  --c-focus: #ffd21f;
-  --c-scrim: rgba(2, 4, 7, 0.64);
-  --c-glass: rgba(10, 14, 20, 0.74);
-  --c-field: #1f5a30;
-
-  /* Type: system fonts, a tight display scale, tabular numbers for stats. */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
-  --fs-2xs: 11px;
-  --fs-xs: 12px;
-  --fs-sm: 13.5px;
-  --fs-md: 15px;
-  --fs-lg: 17px;
-  --fs-xl: 20px;
-  --fs-2xl: 26px;
-  --fs-3xl: 34px;
-  --fs-display: clamp(42px, 13vw, 68px);
-  --fw-regular: 400;
-  --fw-medium: 560;
-  --fw-bold: 700;
-  --fw-heavy: 850;
-  --tracking-label: 0.14em;
-
-  /* Space: a 4 px grid. */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-8: 32px;
-  --sp-10: 40px;
-
-  /* Shape and depth. */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 22px;
-  --r-pill: 999px;
-  --e-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.4);
-  --e-2: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px rgba(0, 0, 0, 0.38);
-  --e-3: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 18px 50px rgba(0, 0, 0, 0.55);
-
-  /* Motion: quick and settled. prefers-reduced-motion turns it off (end of file). */
-  --dur-fast: 120ms;
-  --dur: 200ms;
-  --dur-slow: 320ms;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-
-  /* Touch: every target at least this tall. */
-  --tap: 44px;
-  --tap-lg: 54px;
-
-  /* Safe areas (notches, home bars). */
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-
-  /* Older names the screens were built on: kept as aliases so every screen follows the tokens. */
-  --bg: var(--c-bg);
-  --fg: var(--c-ink);
-  --muted: var(--c-ink-2);
-  --accent: var(--c-accent);
-  --accent-ink: var(--c-accent-ink);
-  --radius: var(--r-md);
-  --font: var(--font-sans);
-}
+@import './ds/fonts.css';
+@import './ds/tokens.css';
+@import './ds/components.css';
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -107,7 +17,10 @@ body {
   min-height: 100dvh;
   background: var(--c-bg);
   color: var(--c-ink);
-  font: var(--fs-md) / 1.45 var(--font-sans);
+  font: var(--fs-md) / var(--lh-body) var(--font-sans);
+  font-feature-settings: var(--font-features);
+  font-optical-sizing: auto;
+  letter-spacing: var(--tracking-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
@@ -120,24 +33,24 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(90% 50% at 50% -8%, rgba(70, 110, 170, 0.28), transparent 70%),
-    radial-gradient(60% 40% at 100% 0%, rgba(255, 210, 31, 0.05), transparent 70%),
-    linear-gradient(180deg, var(--c-bg-2), var(--c-bg) 60%);
+    radial-gradient(80% 42% at 50% -10%, rgba(92, 128, 186, 0.16), transparent 72%),
+    radial-gradient(50% 30% at 100% 0%, rgba(245, 198, 68, 0.035), transparent 70%),
+    linear-gradient(180deg, var(--c-bg-2), var(--c-bg) 55%);
 }
 main {
-  max-width: 38rem;
+  max-width: var(--page-max);
   margin: 0 auto;
   padding: max(var(--sp-4), var(--safe-t)) max(var(--sp-4), var(--safe-r)) calc(var(--sp-8) + var(--safe-b)) max(var(--sp-4), var(--safe-l));
 }
 h1, h2, h3 { margin: 0; }
-h1 { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-3xl); font-weight: var(--fw-heavy); line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
-h2 { margin: var(--sp-6) 0 var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-2); }
-h3 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-3); }
+h1 { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-3xl); font-weight: var(--fw-heavy); line-height: var(--lh-tight); letter-spacing: var(--tracking-display); text-wrap: balance; }
+h2 { margin: var(--sp-8) 0 var(--sp-3); font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: var(--tracking-title); line-height: var(--lh-snug); color: var(--c-ink); }
+h3 { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-2xs); font-weight: var(--fw-semi); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-3); }
 p { margin: 0 0 var(--sp-3); }
 a { color: var(--c-accent); }
 ::selection { background: var(--c-accent); color: var(--c-accent-ink); }
 .muted { color: var(--c-ink-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.num, .tnum { font-variant-numeric: tabular-nums; }
+.num, .tnum { font-variant-numeric: tabular-nums; font-feature-settings: var(--font-features-num); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 
 /* Inputs share one field look. */
@@ -189,7 +102,7 @@ button.ghost { background: var(--c-surface-2); color: var(--c-ink); border-color
   gap: var(--sp-3);
   margin: calc(-1 * max(var(--sp-4), var(--safe-t))) calc(-1 * var(--sp-4)) var(--sp-2);
   padding: max(var(--sp-3), var(--safe-t)) var(--sp-4) var(--sp-3);
-  background: linear-gradient(180deg, rgba(6, 8, 12, 0.96) 0%, rgba(6, 8, 12, 0.88) 70%, rgba(6, 8, 12, 0));
+  background: linear-gradient(180deg, rgba(7, 9, 12, 0.96) 0%, rgba(7, 9, 12, 0.88) 70%, rgba(7, 9, 12, 0));
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -197,6 +110,8 @@ button.ghost { background: var(--c-surface-2); color: var(--c-ink); border-color
 .ui-appbar-title b { font-size: var(--fs-lg); font-weight: var(--fw-heavy); line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-kicker { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-appbar-actions { flex: 0 0 auto; display: flex; gap: var(--sp-2); }
+.ui-appbar-quiet .ui-appbar-title b { opacity: 0; transform: translateY(4px); transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+.ui-appbar-quiet.ui-appbar-scrolled .ui-appbar-title b { opacity: 1; transform: none; }
 
 /* Round icon button (back, close, undo). */
 button.ui-iconbtn {
@@ -273,9 +188,11 @@ button.ui-row:active { transform: none; background: var(--c-surface-2); }
 .ui-row-trail { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink-2); }
 
 /* Segmented tabs. */
-.ui-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--c-surface-1); border: 1px solid var(--c-line); }
-button.ui-tab { flex: 1 1 0; min-height: 38px; padding: 0 var(--sp-4); border: 0; background: transparent; color: var(--c-ink-2); font-size: var(--fs-sm); }
-button.ui-tab.on { background: var(--c-select); color: var(--c-select-ink); box-shadow: var(--e-1); }
+.ui-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--c-bg-2); border: 1px solid var(--c-line); overflow-x: auto; scrollbar-width: none; }
+.ui-tabs::-webkit-scrollbar { display: none; }
+button.ui-tab { flex: 1 0 auto; min-width: 0; min-height: 36px; padding: 0 var(--sp-3); border: 0; background: transparent; color: var(--c-ink-2); font-size: var(--fs-sm); font-weight: var(--fw-semi); white-space: nowrap; }
+button.ui-tab.on { background: var(--c-surface-3); color: var(--c-ink); box-shadow: var(--e-1), 0 0 0 1px var(--c-line-2) inset; }
+@media (hover: hover) { button.ui-tab:not(.on):not(:disabled):hover { color: var(--c-ink); background: transparent; filter: none; } }
 
 /* Chips: filters and choices. */
 .ui-chips { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; }
@@ -345,7 +262,7 @@ button.ui-chip.on { background: var(--c-select); color: var(--c-select-ink); bor
 .ui-empty p { margin: 0; color: var(--c-ink-2); font-size: var(--fs-sm); max-width: 30ch; }
 
 /* Thumb-reach action bar: sticks to the bottom of a page. */
-.ui-actionbar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: var(--sp-2); margin: var(--sp-5) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-8) - var(--safe-b)); padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + var(--safe-b)); background: linear-gradient(180deg, rgba(6, 8, 12, 0), rgba(6, 8, 12, 0.92) 35%); }
+.ui-actionbar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: var(--sp-2); margin: var(--sp-5) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-8) - var(--safe-b)); padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + var(--safe-b)); background: linear-gradient(180deg, rgba(7, 9, 12, 0), rgba(7, 9, 12, 0.92) 35%); }
 .ui-actionbar > button { flex: 1 1 0; min-height: var(--tap-lg); }
 
 /* Notes and errors under actions. */
@@ -417,13 +334,15 @@ button.team-btn {
 }
 
 /* The Daily Drive (src/client/daily.ts). */
-.daily h1 { margin: var(--sp-1) 0 var(--sp-2); }
-.daily-blurb { font-size: var(--fs-lg); font-weight: 600; margin: 0 0 var(--sp-1); }
-.daily-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); margin: var(--sp-5) 0; }
-.daily-stat { display: flex; flex-direction: column; align-items: center; padding: var(--sp-3) var(--sp-1); border-radius: var(--r-md); background: var(--c-surface-2); border: 1px solid var(--c-line); }
-.daily-stat-value { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--c-ink); }
-.daily-stat-label { font-size: var(--fs-xs); color: var(--c-ink-3); text-transform: uppercase; letter-spacing: var(--tracking-label); }
-.daily-done { margin: 0 0 var(--sp-4); }
+.daily .ds-card.daily-matchup { margin: 0 0 var(--sp-3); gap: 2px; }
+.daily-vs-label { font-size: var(--fs-2xs); font-weight: var(--fw-semi); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-3); }
+.daily-vs { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semi); }
+.daily .ds-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 480px) { .daily .ds-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.daily .ds-stat-value { font-size: var(--fs-xl); }
+.daily .ds-card.daily-done { margin: var(--sp-3) 0 0; }
+.daily-go { margin-top: var(--sp-6); }
+button.daily-play { min-height: var(--tap-lg); }
 .daily-squares { font-size: 22px; letter-spacing: 2px; line-height: 1.3; word-break: break-all; }
 .daily-final .daily-squares { margin: var(--sp-1) 0; }
 .daily-note { font-size: var(--fs-sm); color: var(--c-ink-2); }

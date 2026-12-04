@@ -21,6 +21,8 @@ import { appBar, emptyState, hero, list, page, row, stat, teamBandEl, tile, toas
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
+import { markRoute, setShellFranchise } from '../shell/shell';
+import { section, statTile, statRow } from '../ds/components';
 import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
@@ -69,7 +71,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
-  const explorer = (openPlayerId?: string, back: () => void = home): void => openExplorer({
+  const explorer = (openPlayerId?: string, back: () => void = home): void => { markRoute('explore'); openExplorer({
     onClose: back, tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
     views: {
       load: () => savedViewsOf(state),
@@ -77,7 +79,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       remove: (name) => { change(deleteSavedView(state, name), true); return savedViewsOf(state); },
       put: (list) => { change(setSavedViews(state, list), true); return savedViewsOf(state); },
     },
-  });
+  }); };
   const player = (id: PlayerId, back: () => void, backLabel: string): void => {
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
@@ -103,18 +105,18 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
-  const league = (): void => openLeague({
+  const league = (): void => { markRoute('league'); openLeague({
     state: () => state, backLabel: team.abbreviation, onBack: home,
     onChange: async (next) => { change(next, false); await persist(); },
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
-  });
+  }); };
 
   // The play designer: designs and the books they go in are saved with the franchise.
-  const designer = (back: () => void = home): void => openDesigner({
+  const designer = (back: () => void = home): void => { markRoute('design'); openDesigner({
     state: () => state, save: (next) => change(next, false), backLabel: back === home ? 'Back to the hub' : 'Back to the league',
     onBack: () => { if (dirty) void persist().then(back); else back(); },
-  });
+  }); };
 
   /** A page under the hub: app bar with the team as kicker, back to the hub. */
   function sub(title: string, ...children: (Node | null)[]): void {
@@ -170,7 +172,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   /** The team, lit in its own colours: logo, name, league and season, the unit ratings. */
   function header(): HTMLElement {
-    const u = unitRatings(state, team.id), logo = el('span', { className: 'fr-head-logo' });
+    const logo = el('span', { className: 'fr-head-logo' });
     logo.appendChild(mount(drawLogo(team, 'hub')));
     return el('header', { className: 'fr-head' }, [
       teamBandEl(team, 'hub'),
@@ -178,24 +180,34 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         logo,
         el('div', { className: 'fr-head-txt' }, [el('span', { className: 'ui-kicker', text: `${state.clock.year} ${phaseWord(state.clock.phase)}` }), el('h1', { text: teamName(team) }), el('span', { className: 'fr-head-league', text: state.league.name })]),
       ]),
-      el('div', { className: 'ui-stats' }, [stat('Team', u.team), stat('Offense', u.offense), stat('Defense', u.defense)]),
     ]);
   }
 
   function home(): void {
+    markRoute('team');
+    const u = unitRatings(state, team.id), seasons = leagueOf(state)?.history.length ?? 0;
     render(page(appBar({ kicker: 'Franchise', title: team.abbreviation, back: { label: 'Back to your franchises', onClick: o.onBack }, actions: [
       el('button', { text: slot ? 'Save' : 'Save to a slot', className: 'ghost fr-bar-btn', onClick: () => void persist().then(home) }),
       el('button', { text: 'Export', className: 'ghost fr-bar-btn', onClick: () => o.onExport(state, home) }),
     ] }), [
       header(),
+      statRow([
+        statTile({ label: 'Team', value: u.team, note: 'Overall rating' }),
+        statTile({ label: 'Offense', value: u.offense }),
+        statTile({ label: 'Defense', value: u.defense }),
+      ]),
       el('div', { className: 'ui-grid fr-hub' }, [
         tile('Play a game', 'Pick an opponent. Your depth chart takes the field.', play, true),
-        tile('Depth chart', 'Who starts where, in every package', () => depth()),
-        tile('League explorer', 'Find, trade for and move any player', () => explorer()),
-        tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
-        tile('League', seasonsWord(leagueOf(state)?.history.length ?? 0), league),
-        tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
       ]),
+      section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [
+        tile('Depth chart', 'Who starts where, in every package', () => depth()),
+        tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
+      ])]),
+      section({ title: 'The league', sub: seasons ? `${seasonsWord(seasons)} of history to read back` : 'Sim seasons and watch what the league becomes' }, [el('div', { className: 'ui-grid fr-hub' }, [
+        tile('League', seasonsWord(seasons), league),
+        tile('League explorer', 'Find, trade for and move any player', () => explorer()),
+        tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
+      ])]),
       followed(),
     ], 'fr'));
     window.scrollTo(0, 0);
@@ -203,5 +215,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     note = '';
   }
 
+  // The shell's tabs open this franchise's places while it's open.
+  setShellFranchise({ label: team.abbreviation, team: home, league, explore: () => explorer(), design: () => designer() });
   home();
 }

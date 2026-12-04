@@ -17,6 +17,7 @@ import { showDaily } from './daily';
 import { DEFAULT_TUTORIAL } from '../game';
 import { appBar, hero, page } from './kit';
 import { stadiumBackdrop } from './stadium';
+import { markRoute } from './shell/shell';
 import { el, render } from './ui';
 
 const add = (parent: Node, ...children: Node[]): void => { for (const c of children) parent.appendChild(c); };
@@ -58,6 +59,7 @@ const menuTile = (title: string, sub: string, onClick: () => void): HTMLElement 
 
 /** The title screen: the game's name over a stadium at night, Play first, then the modes and your teams. */
 export function showMenu(): void {
+  markRoute('play');
   const mine = loadTeams(storage());
   render(el('main', { className: 'menu title' }, [
     stadiumBackdrop(),

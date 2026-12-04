@@ -9,6 +9,8 @@ import { teamName } from '../teams';
 import { allTeams, leagueRosters } from './game/pick';
 import { DEFAULT_GAME_SCREEN, runGame } from './game/screen';
 import { el, render } from './ui';
+import { appBar, page } from './kit';
+import { card, pageHeader, statRow, statTile } from './ds/components';
 
 export const DAILY_UI = {
   storageKey: 'football-game:daily',
@@ -38,7 +40,6 @@ export function today(now = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-const stat = (label: string, value: string): HTMLElement => el('div', { className: 'daily-stat' }, [el('span', { className: 'daily-stat-value', text: value }), el('span', { className: 'daily-stat-label', text: label })]);
 
 /** The day's card: the situation, the matchup, your numbers, and Play. */
 export function showDaily(onExit: () => void): void {
@@ -46,16 +47,16 @@ export function showDaily(onExit: () => void): void {
   const ch = dailyChallenge(date, league.length);
   const home = league[ch.offense]!, away = league[ch.defense]!;
   const h = load(), st = dailyStats(h, date), done = h.days[date];
-  render(el('main', { className: 'menu daily' }, [
-    el('div', { className: 'row' }, [el('button', { text: W.back, className: 'ghost', onClick: onExit })]),
-    el('span', { className: 'title-kicker', text: `${W.kicker} · ${shortDate(date)}` }),
-    el('h1', { text: ch.kind.title }),
-    el('p', { className: 'daily-blurb', text: ch.blurb }),
-    el('p', { className: 'muted', text: `${teamName(home)} ${W.vs} ${teamName(away)}` }),
-    el('div', { className: 'daily-stats' }, [stat('Streak', W.streak(st.streak)), stat('Played', String(st.played)), stat('Touchdowns', String(st.touchdowns)), stat('Best', String(st.bestPoints))]),
-    ...(done ? [el('div', { className: 'daily-done' }, [el('div', { className: 'daily-squares', text: done.squares }), el('p', { className: 'muted', text: W.practiceNote })])] : []),
-    el('div', { className: 'menu-actions' }, [el('button', { text: done ? W.practice : W.play, className: done ? 'ghost' : 'menu-play', onClick: () => play(ch, onExit) })]),
-  ]));
+  render(page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onExit } }), [
+    pageHeader({ kicker: `${W.kicker} · ${shortDate(date)}`, title: ch.kind.title, sub: ch.blurb, big: true }),
+    card([
+      el('span', { className: 'daily-vs-label', text: 'Today’s matchup' }),
+      el('p', { className: 'daily-vs', text: `${teamName(home)} ${W.vs} ${teamName(away)}` }),
+    ], { className: 'daily-matchup' }),
+    statRow([statTile({ label: 'Streak', value: W.streak(st.streak) }), statTile({ label: 'Played', value: st.played }), statTile({ label: 'TDs', value: st.touchdowns }), statTile({ label: 'Best', value: st.bestPoints })]),
+    ...(done ? [card([el('div', { className: 'daily-squares', text: done.squares }), el('p', { className: 'muted', text: W.practiceNote })], { className: 'daily-done' })] : []),
+    el('div', { className: 'menu-actions daily-go' }, [el('button', { text: done ? W.practice : W.play, className: done ? 'ghost' : 'menu-play daily-play', onClick: () => play(ch, onExit) })]),
+  ], 'daily'));
 }
 
 function play(ch: DailyChallenge, onExit: () => void): void {

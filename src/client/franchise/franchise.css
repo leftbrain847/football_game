@@ -42,9 +42,12 @@ button.fr-danger { color: var(--c-bad); }
 
 /* Roster: a phone table, the player (face and name) stuck to the left. */
 .fr-roster td { padding-top: 6px; padding-bottom: 6px; }
-.fr-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 168px; max-width: 200px; }
+.fr-roster th, .fr-roster td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.fr-roster th:first-child, .fr-roster td:first-child { padding-left: var(--sp-3); }
+.fr-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 46vw; }
+@media (min-width: 600px) { .fr-who { max-width: 260px; } }
 .fr-who .face-row { flex: 0 0 auto; }
-.fr-who-name { font-weight: var(--fw-bold); overflow: hidden; text-overflow: ellipsis; }
+.fr-who-name { min-width: 0; font-weight: var(--fw-semi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 td.fr-pos { color: var(--c-ink-2); font-weight: var(--fw-bold); font-size: var(--fs-xs); letter-spacing: 0.04em; }
 td.fr-ovr { font-weight: var(--fw-heavy); color: var(--c-ink); }
 .fr-roster .fr-star-cell { width: 44px; padding: 0 var(--sp-1); }
