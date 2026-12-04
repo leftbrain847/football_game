@@ -371,7 +371,8 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
-  const rigCfg = rigConfig(BROADCAST, C.screen.camera.rig) as { behind: Record<string, number> };
+  const rigCfg = rigConfig(BROADCAST, C.screen.camera.rig) as { behind: Record<string, number>; frame: Record<string, number> };
+  const rigTight = rigCfg.frame['tight']!;
   const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
@@ -1019,6 +1020,7 @@ export function runGame(
     // The player's camera choice scales J's shot (Auto: unchanged).
     const shotIn = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
     rigCfg.behind['ahead'] = shotIn.ahead;
+    rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
     if (shotIn.behind) {
       rigCfg.behind['back'] = shotIn.behind.back;
