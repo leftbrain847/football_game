@@ -186,20 +186,20 @@ export function readNames(type: 'run' | 'pass', reads: readonly PlayRead[]): str
  */
 export function readsLegend(type: 'run' | 'pass', reads: readonly PlayRead[], targets: Targets | null, pending = false): HTMLElement {
   const names = readNames(type, reads), counted = type === 'pass' && !!targets && targets.throws > 0;
-  const rows = readShares(reads, counted ? targets : null).map((r, i) => el('li', { className: 'lg-legend-row' }, [
+  const rows = readShares(reads, counted ? targets : null).map((r, i) => el('li', { className: 'lg-reads-row' }, [
     el('span', { className: `lg-swatch ${readClass(i)}` }),
-    el('span', { className: 'lg-legend-name', text: names[i]! }),
-    ...(r.share !== null ? [el('b', { className: 'lg-legend-pct num', text: pct(r.share) }), el('span', { className: 'lg-legend-n num', text: plural(r.throws, 'throw') })] : []),
+    el('span', { className: 'lg-reads-name', text: names[i]! }),
+    ...(r.share !== null ? [el('b', { className: 'lg-reads-pct num', text: pct(r.share) }), el('span', { className: 'lg-reads-n num', text: plural(r.throws, 'throw') })] : []),
   ]));
   if (counted) {
     const other = targets!.throws - reads.reduce((a, r) => a + (targets!.by[r.id] ?? 0), 0);
-    if (other > 0) rows.push(el('li', { className: 'lg-legend-row' }, [el('span', { className: 'lg-swatch lg-rdo' }), el('span', { className: 'lg-legend-name', text: 'Others' }), el('b', { className: 'lg-legend-pct num', text: pct(other / targets!.throws) }), el('span', { className: 'lg-legend-n num', text: plural(other, 'throw') })]));
+    if (other > 0) rows.push(el('li', { className: 'lg-reads-row' }, [el('span', { className: 'lg-swatch lg-rdo' }), el('span', { className: 'lg-reads-name', text: 'Others' }), el('b', { className: 'lg-reads-pct num', text: pct(other / targets!.throws) }), el('span', { className: 'lg-reads-n num', text: plural(other, 'throw') })]));
   }
   const note = type === 'run' ? 'The ball carrier\'s path.'
     : counted ? `Where the ball went: ${plural(targets!.throws, 'throw')} of this play, ${seasonSpan(targets!.seasons)}.`
     : pending ? 'Counting where the ball went…'
     : 'No throws recorded yet: each man\'s share shows once the league has thrown this play with its plays kept on this device.';
-  return el('div', { className: 'lg-legend' }, [el('p', { className: 'ui-note lg-legend-note', text: note }), el('ul', { className: 'lg-legend-list' }, rows)]);
+  return el('div', { className: 'lg-reads' }, [el('p', { className: 'ui-note lg-reads-note', text: note }), el('ul', { className: 'lg-reads-list' }, rows)]);
 }
 
 /** The calls the film can be played against: the top few the play faced, each with its share of the play's snaps. */
@@ -228,7 +228,7 @@ export function playViews(play: PlayProgram | string, rules: DeepPartial<GameCon
   const slot = new Map(reads.reads.map((r, i) => [r.id, readClass(i)]));
   const classOf = (id: string): string | undefined => slot.get(id);
   const film = el('div', { className: 'lg-film-slot' }, [el('p', { className: 'ui-note', text: 'Running a snap…' })]);
-  const legend = el('div', { className: 'lg-legend-slot' }, [readsLegend(reads.type, reads.reads, null, !!record)]);
+  const legend = el('div', { className: 'lg-reads-slot' }, [readsLegend(reads.type, reads.reads, null, !!record)]);
   const show = (rec: PlayRecordView | null): void => {
     legend.replaceChildren(readsLegend(reads.type, reads.reads, rec?.targets ?? null));
     const calls = rec?.calls && rec.calls.calls.length ? rec.calls : null;

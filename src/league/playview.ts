@@ -20,11 +20,14 @@ import {
   type DefenseCall,
   type DeepPartial,
   type GameConfig,
+  type PathDef,
   type PlaySetup,
   type PlayState,
   type ResolvedConfig,
 } from '../../engine/src';
 import { compileProgram, type PlayProgram } from './adapt/program';
+import { routeType } from './adapt/family';
+import { familyLabel } from './insight/labels';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from './config';
 
 export const PLAY_VIEW = {
@@ -155,6 +158,8 @@ export function playReads(play: PlayProgram | string, base: GameConfig = leagueB
     const back = s.disks.find((d) => d.side === 'offense' && d.role === 'RB');
     return { type: 'run', reads: back ? [{ id: back.id, role: back.role, route: null }] : [] };
   }
-  const reads = s.disks.filter(isReceiver).map((d) => ({ id: d.id, role: d.role as string, route: findPath(config.routes.entries, d.routeId)?.label ?? null }));
+  // A library route has its own label; a program's routes are named by id, so they're worded by their shape.
+  const named = (def: PathDef | null): string | null => (!def ? null : def.label !== def.id ? def.label : familyLabel(`pass:${routeType({ waypoints: def.waypoints, end: def.end })}`));
+  const reads = s.disks.filter(isReceiver).map((d) => ({ id: d.id, role: d.role as string, route: named(findPath(config.routes.entries, d.routeId)) }));
   return { type: 'pass', reads: reads.sort((a, b) => slot(a.id) - slot(b.id)) };
 }

@@ -186,16 +186,16 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-rdo { --lg-rd: var(--viz-other); }
 .lg-diagram .play-diagram path[class^='lg-rd'] { stroke: var(--lg-rd); stroke-width: 1.8; }
 .lg-film-trail.read { stroke: var(--lg-rd); opacity: 0.95; stroke-width: 0.36; }
-.lg-legend { margin-top: var(--sp-3); }
-.lg-legend-note { margin: 0 0 var(--sp-2); }
-.lg-legend-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: var(--sp-1) var(--sp-4); }
-@media (min-width: 520px) { .lg-legend-list { grid-template-columns: 1fr 1fr; } }
-.lg-legend-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-sm); }
+.lg-reads { margin-top: var(--sp-3); }
+.lg-reads-note { margin: 0 0 var(--sp-2); }
+.lg-reads-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: var(--sp-1) var(--sp-4); }
+@media (min-width: 520px) { .lg-reads-list { grid-template-columns: 1fr 1fr; } }
+.lg-reads-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-sm); }
 .lg-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--lg-rd); }
-.lg-legend-name { flex: 1; min-width: 0; color: var(--c-ink); }
-.lg-legend-pct { font-variant-numeric: tabular-nums; }
-.lg-legend-n { color: var(--c-ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; min-width: 5.5em; text-align: right; }
+.lg-reads-name { flex: 1; min-width: 0; color: var(--c-ink); }
+.lg-reads-pct { font-variant-numeric: tabular-nums; }
+.lg-reads-n { color: var(--c-ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; min-width: 5.5em; text-align: right; }
 .lg-film-calls { margin-bottom: var(--sp-3); }
 .lg-film-calls .ui-note { margin: 0 0 var(--sp-2); }
 .lg-film-callchips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.lg-film-callchips button.ui-chip { min-height: 34px; padding: 0 var(--sp-3); }
+.lg-film-callchips button.ui-chip { min-height: 34px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }

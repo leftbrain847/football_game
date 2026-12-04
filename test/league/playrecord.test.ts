@@ -87,6 +87,8 @@ describe('a play\'s record: calls faced and where the ball went, counted from th
     const reads = playReads(prog);
     expect(reads.reads.map((r) => Number(r.id.slice(1)))).toEqual([...reads.reads.map((r) => Number(r.id.slice(1)))].sort((x, y) => x - y));
     expect(reads.reads.some((r) => r.route)).toBe(true);
+    // Routes in words (a program's routes are worded by their shape, never by their ids).
+    for (const r of reads.reads) if (r.route) expect(r.route).toMatch(/^[A-Z][a-z]+( [a-z]+)*$/);
     const names = readNames('pass', reads.reads);
     expect(new Set(names).size).toBe(names.length);
     expect(readNames('run', [{ id: 'o5', role: 'RB', route: null }])).toEqual(['RB · carries']);
