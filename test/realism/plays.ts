@@ -160,8 +160,44 @@ export const POST_OUT: Concept = {
   reads: ['H', 'Y', 'X', 'Z', 'RB'],
 };
 
-/** Every adaptive-league concept in the harness: the boots (#82's run) and the drop-back crossers that took over after it. */
-export const LEAGUE_CONCEPTS: Concept[] = [HERONS, TOLEDO, KODIAKS, FORESTERS, HORNET, WHEEL, POST_OUT];
+const GO_WIDE = { waypoints: [{ dx: 4, dy: 1 }, { dx: 6, dy: 4 }, { dx: 6, dy: 25 }], end: 'continue' as const };
+const CORNER = { waypoints: [{ dx: 0, dy: 10 }, { dx: 7, dy: 20 }], end: 'continue' as const };
+const CROSS = { waypoints: [{ dx: 0, dy: 4 }, { dx: -14, dy: 5 }], end: 'continue' as const };
+const SLANT = { waypoints: [{ dx: 0, dy: 2 }, { dx: -6, dy: 8 }], end: 'continue' as const };
+
+/**
+ * `burlington_kudus.2032.1` (#94's 32-team run, the league's most-run play from season 7 on): the X releases to the
+ * sideline and goes, under two shallow crossers, a slant and the back to the flat. Thrown at about 1.3 s; against two
+ * deep the half is 16 yards inside him, against Cover 3 the corner split him with a seam (before `zone.deepCarry`).
+ */
+export const GO_CROSS: Concept = {
+  id: 'goCross',
+  receivers: ['WR', 'WR', 'TE', 'WR', 'RB'],
+  routes: { X: GO_WIDE, Z: CROSS, H: SLANT, Y: CROSS, RB: { waypoints: [{ dx: 6, dy: 1.1 }, { dx: 10, dy: 2 }], end: 'continue' } },
+  qbSlideId: 'drop',
+  reads: ['Z', 'H', 'X', 'Y', 'RB'],
+};
+
+/** `seattle_muskoxen.2030.0`: the sideline go and two corner routes, a slant and a cross, two tight ends. */
+export const GO_CORNERS: Concept = {
+  id: 'goCorners',
+  receivers: ['WR', 'WR', 'TE', 'TE', 'RB'],
+  routes: { X: GO_WIDE, Z: CORNER, H: SLANT, Y: CROSS, RB: CORNER },
+  qbSlideId: 'drop',
+  reads: ['Z', 'H', 'X', 'Y', 'RB'],
+};
+
+/** `las_vegas_wardens.2030.1` (dagger and a wheel): a dig under the Y's seam, a corner, a drag and the back's wheel up the sideline. */
+export const DAGGER: Concept = {
+  id: 'dagger',
+  receivers: ['WR', 'WR', 'TE', 'WR', 'RB'],
+  routes: { X: DIG, Z: CORNER, H: DRAG, Y: { waypoints: [{ dx: -1, dy: 10 }, { dx: -2, dy: 30 }], end: 'continue' }, RB: GO_WIDE },
+  qbSlideId: 'drop',
+  reads: ['Z', 'H', 'Y', 'X', 'RB'],
+};
+
+/** Every adaptive-league concept in the harness: the boots (#82's run), the drop-back crossers that took over after it, and the sideline-go and dagger concepts after those (#94's run). */
+export const LEAGUE_CONCEPTS: Concept[] = [HERONS, TOLEDO, KODIAKS, FORESTERS, HORNET, WHEEL, POST_OUT, GO_CROSS, GO_CORNERS, DAGGER];
 
 const BASE_RECEIVERS: ReceiverRole[] = ['WR', 'WR', 'TE', 'WR', 'RB'];
 

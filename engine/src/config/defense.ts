@@ -14,10 +14,11 @@ export type Shell = (typeof SHELLS)[number];
  * Every call a defense can make: the six shells as they are, and the counter calls, each a shell played with a
  * technique or a different set of zone rules (`DefensePolicyConfig.calls`): `sink` (Cover 2 sink: the underneath
  * zones drop to the depth of the digs and wall them, letting the drags go), `trap` (Cover 2 trap: the corners squat
- * the flats) and `runBlitz` (a safety rolled into the box, which fires its gaps at the snap; one more rusher on a
- * pass, man behind it).
+ * the flats), `runBlitz` (a safety rolled into the box, which fires its gaps at the snap; one more rusher on a
+ * pass, man behind it) and `tampa` (Tampa 2: the Mike runs the deep middle, the halves widen, the four under wall the
+ * digs).
  */
-export const COVERAGE_TYPES = [...SHELLS, 'sink', 'trap', 'runBlitz'] as const;
+export const COVERAGE_TYPES = [...SHELLS, 'sink', 'trap', 'runBlitz', 'tampa'] as const;
 export type CoverageType = (typeof COVERAGE_TYPES)[number];
 
 /** Settings a call changes for its own snaps (`resolveConfig` layers them on top of everything else). */
@@ -42,6 +43,8 @@ export interface CallTechniques {
   trap: boolean;
   /** A safety rolls into the box and the box fires its gaps at the snap; more rushers on a pass (`defense.runBlitz`). */
   runBlitz: boolean;
+  /** The middle linebacker runs the deep middle between the deep halves (`defense.tampa`). */
+  tampa: boolean;
   /** Changes to the defense's settings on this call (none: `{}`). */
   rules: CallRules;
 }
@@ -73,6 +76,16 @@ export interface RunBlitzRules {
   biteMs: number;
   biteDepthYds: number;
   extraRushers: number;
+}
+
+/**
+ * Tampa (`calls.tampa`): on a two-deep shell, the linebacker nearest the ball drops to the deep middle, `depthYds` past
+ * the line, and plays it as a deep zone (the seams between the halves are his), so the halves can widen to the
+ * outermost verticals (`zone.deepCarry`). Four are left underneath. On a run he plays pass until the secondary's
+ * read (`run.secondaryReadMs`), like any deep zone.
+ */
+export interface TampaRules {
+  depthYds: number;
 }
 
 /** Zone landmarks, measured from the LOS and sidelines. */
@@ -116,6 +129,15 @@ export interface ZoneGeometry {
    * underneath zones; the deep man sits over him at his landmark's depth.
    */
   laneVerticalRatio: number;
+  /**
+   * Deep carry (`carryDeep`): with at least `deepCarryMinDeep` deep zones, the widest one on each side carries the
+   * outermost man running deep in his lane, over the top and on his line (`deepCarryLeverageYds` inside him), and the
+   * deep zones inside him play the rest. Off = he splits the outermost two in his lane (a corner in a deep third stood
+   * between a go route on the sideline and a seam 20 yards inside, and was beaten by both).
+   */
+  deepCarry: boolean;
+  deepCarryMinDeep: number;
+  deepCarryLeverageYds: number;
 }
 
 /** Man-coverage technique. */
@@ -302,11 +324,17 @@ export interface DefensePolicyConfig {
   calls: Record<CoverageType, CallTechniques>;
   trap: TrapRules;
   runBlitz: RunBlitzRules;
+  tampa: TampaRules;
 }
 
-const shell = (s: Shell, t: Partial<Omit<CallTechniques, 'shell'>> = {}): CallTechniques => ({ shell: s, trap: false, runBlitz: false, rules: {}, ...t });
+const shell = (s: Shell, t: Partial<Omit<CallTechniques, 'shell'>> = {}): CallTechniques => ({ shell: s, trap: false, runBlitz: false, tampa: false, rules: {}, ...t });
 
 /**
+ * Tampa: Cover 2 with the Mike in the deep middle (`tampa`), the halves at 12 yards from the sideline instead of 16
+ * (the Mike has the seams, so they can get to a go route on the sideline) and the four under playing the sink's rules
+ * (walling the digs). Measured in `test/realism/matrix.tune.ts`: it takes away the sideline go and dagger concepts that
+ * ran the 32-team league from 26 to 74 points a team (#94's run), and loses to the boot's hitch and flat and to smash.
+ *
  * The calls: each shell as itself, and the counter calls on top of Cover 1 and Cover 2. Sink: the five underneath
  * zones drop to 8 yards (`underneathDepthYds`, was 6), each plays a smaller area (`radiusYds` 6) and drops to his spot
  * instead of carrying a crosser (`match.carryYds` 0), and walls the route behind him before anything under him
@@ -323,6 +351,7 @@ export const DEFAULT_CALLS: Record<CoverageType, CallTechniques> = {
   sink: shell('zone', { rules: { defense: { zone: { underneathDepthYds: 8, radiusYds: 6 }, match: { carryYds: 0, shallowPenaltyYds: 10 } } } }),
   trap: shell('zone', { trap: true }),
   runBlitz: shell('cover1', { runBlitz: true, rules: { run: { lbReadMs: 0, fit: { fillYds: -0.5 }, penetration: { chance: 0.15 } } } }),
+  tampa: shell('zone', { tampa: true, rules: { defense: { zone: { underneathDepthYds: 8, radiusYds: 6, deepSidelineMarginYds: 12 }, match: { carryYds: 0, shallowPenaltyYds: 10 } } } }),
 };
 
 /** The call's shell and techniques (an unknown call plays as zone). */
@@ -336,7 +365,8 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   // deepLane + deepBailS 1.2 (was 0.6): with a 2D circle round the landmark and a 0.6 s bail, a deep half stood on his
   // landmark until an outside vertical was nearly level with him and was run past: the adaptive league's seam-corner-wheel
   // mesh gained 27 yards a snap against `zone` (test/realism/plays.ts WHEEL, POST_OUT).
-  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 16, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 1.2, underneathCushionYds: 0, carryYds: 6, leverageYds: 1, deepLane: true, laneVerticalRatio: 1.5 },
+  // deepCarry: Cover 3's and quarters' corners carry the outside go (they split it with a seam 20 yards inside).
+  zone: { underneathDepthYds: 6, deepDepthYds: 15, sidelineMarginYds: 8, radiusYds: 8, deepSidelineMarginYds: 16, thirdsSidelineMarginYds: 9, deepRadiusYds: 14, deepCushionYds: 3, deepBailS: 1.2, underneathCushionYds: 0, carryYds: 6, leverageYds: 1, deepLane: true, laneVerticalRatio: 1.5, deepCarry: true, deepCarryMinDeep: 3, deepCarryLeverageYds: 1 },
   reactionDelayMs: 400,
   speedMultiplier: 1,
   anticipationWeight: 0,
@@ -367,4 +397,5 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   calls: DEFAULT_CALLS,
   trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },
   runBlitz: { boxDepthYds: 4, boxOffsetYds: 3, biteMs: 700, biteDepthYds: 2, extraRushers: 0 },
+  tampa: { depthYds: 14 },
 };

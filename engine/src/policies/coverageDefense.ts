@@ -118,8 +118,11 @@ export function assignCoverage(
     : shell === 'quarters' ? quartersOf(zone, state)
     : shell === 'cover1' ? new Set(free && zone.some((d) => d.id === free) ? [free] : [])
     : new Set(zone.filter((d) => isDeep(d, state.losY, config)).map((d) => d.id));
+  // Tampa (`defense.tampa`): the linebacker nearest the ball runs the deep middle between the two deep halves.
+  const mike = t.tampa ? zone.filter((d) => !deepSet.has(d.id) && d.role === 'LB').sort((a, b) => Math.abs(a.home.x - cx) - Math.abs(b.home.x - cx) || compareIds(a.id, b.id))[0] : undefined;
+  if (mike) out[mike.id] = { type: 'zone', landmark: { x: clamp(cx + shift, 0, config.sport.field.widthYds), y: state.losY + k * config.defense.tampa.depthYds }, deep: true };
   for (const deep of [true, false]) {
-    const group = zone.filter((d) => deepSet.has(d.id) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
+    const group = zone.filter((d) => d.id !== mike?.id && deepSet.has(d.id) === deep).sort((a, b) => a.home.x - b.home.x || compareIds(a.id, b.id));
     const depth = k * (deep ? config.defense.zone.deepDepthYds : config.defense.zone.underneathDepthYds);
     group.forEach((d, i) => {
       const x = clamp(spreadX(group.length, i, state.spotX, config, deep) + shift, 0, config.sport.field.widthYds);
@@ -272,14 +275,60 @@ function lanesOf(state: PlayState, assignments: Record<string, Assignment>, conf
   const r = config.defense.zone.deepRadiusYds;
   const minX = Math.min(...deep.map((d) => d.x));
   const maxX = Math.max(...deep.map((d) => d.x));
-  for (const d of deep) out.set(d.id, { lo: d.x === minX ? 0 : d.x - r, hi: d.x === maxX ? config.sport.field.widthYds : d.x + r });
+  // Deep carry (`zone.deepCarry`): the widest deep zones own their third (or quarter) only, to halfway to the next deep landmark in.
+  const z = config.defense.zone;
+  const xs = deep.map((d) => d.x).sort((a, b) => a - b);
+  const third = z.deepCarry && deep.length >= z.deepCarryMinDeep;
+  for (const d of deep) {
+    const lo = d.x === minX ? 0 : d.x - r;
+    const hi = d.x === maxX ? config.sport.field.widthYds : d.x + r;
+    out.set(d.id, third && d.x === minX ? { lo, hi: Math.min(hi, (d.x + xs[1]!) / 2) } : third && d.x === maxX ? { lo: Math.max(lo, (d.x + xs[xs.length - 2]!) / 2), hi } : { lo, hi });
+  }
   return out;
 }
 
-function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane): SteerCommand {
+/**
+ * A man running at the deep zones, as `seen` (reckoned to now): he'll be past the underneath zones within `deepBailS`
+ * (a threat) and he's heading upfield, not across (`laneVerticalRatio`: a slant, a dig or a crosser is the underneath
+ * zones' and the throw's).
+ */
+function runningDeep(r: Seen, seen: Observation, state: PlayState, config: ResolvedConfig): boolean {
+  const z = config.defense.zone;
+  return reckon(r, seen, state, config).y + Math.max(0, r.vel.y) * z.deepBailS >= state.losY + z.underneathDepthYds && r.vel.y >= z.laneVerticalRatio * Math.abs(r.vel.x);
+}
+
+/**
+ * Deep carry (`zone.deepCarry`): with three or more deep zones (Cover 3's and quarters' corners), the widest deep zone
+ * on each side carries the outermost man running deep in his lane (#1 on a go, a fade, a wheel up the sideline), over
+ * the top of him and on his line, instead of splitting him with a seam 20 yards inside; the deep zones inside him play
+ * what's left. Returns deep defender id → the man he carries.
+ */
+export function carryDeep(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, lanes: ReadonlyMap<string, DeepLane>, config: ResolvedConfig): Map<string, string> {
+  const out = new Map<string, string>();
+  const z = config.defense.zone;
+  if (!z.deepCarry || lanes.size < z.deepCarryMinDeep) return out;
+  const deep = state.disks
+    .flatMap((d) => {
+      const a = assignments[d.id];
+      return isActiveDefender(d) && a?.type === 'zone' && a.deep ? [{ id: d.id, x: a.landmark.x }] : [];
+    })
+    .sort((a, b) => a.x - b.x || compareIds(a.id, b.id));
+  const runners = seen.offense.filter((r) => runningDeep(r, seen, state, config));
+  for (const [d, left] of [[deep[0], true], [deep[deep.length - 1], false]] as const) {
+    const lane = d && lanes.get(d.id);
+    if (!d || !lane || out.has(d.id)) continue;
+    const mine = runners.filter((r) => r.pos.x >= lane.lo && r.pos.x <= lane.hi && ![...out.values()].includes(r.id));
+    if (!mine.length) continue;
+    const widest = mine.reduce((m, r) => ((left ? r.pos.x < m.pos.x : r.pos.x > m.pos.x) || (r.pos.x === m.pos.x && compareIds(r.id, m.id) < 0) ? r : m));
+    out.set(d.id, widest.id);
+  }
+  return out;
+}
+
+function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
-  // A run: the secondary plays pass until it reads run (`run.secondaryReadMs`).
-  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && !config.run.front.includes(d.role as never);
+  // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
+  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a.type === 'zone' && !!a.deep));
   if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const b = config.defense.ballBreak;
@@ -287,7 +336,11 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   const br = a.type === 'zone' && a.deep ? { reactMs: b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
   const ball = observedAt(state, br.reactMs).ball;
   // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
-  const inLane = (to: Vec): boolean => !!lane && a.type === 'zone' && !!a.deep && to.x >= lane.lo && to.x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
+  // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
+  const inLane = (to: Vec): boolean => {
+    const x = clamp(to.x, 0, config.sport.field.widthYds);
+    return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
+  };
   if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
@@ -335,7 +388,13 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     // A deep lane: over the top of the deepest man running vertical in it past his landmark's depth (`laneVerticalRatio`:
     // a slant, a dig or a deep crosser isn't: he's for the underneath zones and the throw), and between the outermost two
     // of them across. Nobody: he sits at his landmark's depth over the man he'd take, or on his landmark.
-    const over = seen.offense.filter((r) => inArea(r) && threat(r) && overTop(r) > a.landmark.y && r.vel.y >= z.laneVerticalRatio * Math.abs(r.vel.x));
+    // Deep carry (`zone.deepCarry`): his man, over the top and on his line (shaded `deepCarryLeverageYds` inside).
+    const carried = carry?.mine ? seen.offense.find((o) => o.id === carry.mine) : undefined;
+    if (carried) {
+      const p = reckon(carried, seen, state, config);
+      return track(d, { x: inside(p.x, z.deepCarryLeverageYds, state), y: Math.max(overTop(carried), a.landmark.y) }, carried.vel, speed, config);
+    }
+    const over = seen.offense.filter((r) => inArea(r) && threat(r) && overTop(r) > a.landmark.y && r.vel.y >= z.laneVerticalRatio * Math.abs(r.vel.x) && !carry?.others.has(r.id));
     if (over.length === 0) return pick ? track(d, { x: reckon(pick, seen, state, config).x, y: a.landmark.y }, { x: pick.vel.x, y: 0 }, speed, config) : { type: 'seek', point: a.landmark, speed, arrive: true };
     const deepest = over.reduce((m, r) => (overTop(r) > overTop(m) ? r : m));
     const xs = over.map((r) => ({ x: reckon(r, seen, state, config).x, vx: r.vel.x }));
@@ -434,6 +493,8 @@ export const coverageDefense: DefensePolicy = {
     const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
     const shift = matched ? launchShiftOf(state, view, config) : 0;
     const lanes = live ? deepLanes(state, assignments, config) : null;
+    const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
+    const carriedIds = new Set(carried?.values() ?? []);
     // A run blitz: the box safety (`defense.runBlitz`), who bites with the linebackers on a pass.
     const boxId = live ? boxSafetyOf(state, config)?.id : undefined;
     for (const d of state.disks) {
@@ -447,7 +508,8 @@ export const coverageDefense: DefensePolicy = {
         commands[d.id] = { type: 'seek', point: biteSpot(d, state, config), speed, arrive: true };
       } else if (live) {
         const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
-        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id));
+        const mine = carried?.get(d.id);
+        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id), carried ? { mine, others: mine ? new Set([...carriedIds].filter((id) => id !== mine)) : carriedIds } : undefined);
         // In coverage (until someone has caught it) a reversal is a plant and drive (`sim.plant`).
         commands[d.id] = cmd.type === 'seek' && !state.yac && config.defense.plant ? { ...cmd, plant: true } : cmd;
       } else {

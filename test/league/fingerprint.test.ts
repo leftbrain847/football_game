@@ -2,7 +2,7 @@
  * Golden fingerprint: speed work on the engine must not change a single result. Fixed seeded plays through the real
  * paths are hashed tick by tick (every player's position, velocity and facing, the ball, the RNG, the events) and at
  * the end (the whole final state), and full league games are hashed whole (score, box, tape, injuries, snaps). The
- * hashes below were taken before the speed work; any change to them means the simulation plays differently.
+ * hashes below were last updated by the deep-coverage change (plays, games, long; checked equal with and without the speed work); any change to them means the simulation plays differently.
  *
  * A change that is meant to change the football (a new rule, a retune) updates the hashes in the same PR, and says
  * so. `PRINT=1` prints the current hashes; `LONG=1` adds a heavier set (more snaps, more games, two seasons of a small adaptive league).
@@ -19,10 +19,10 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
-  plays: '4954eba4cc3bcbb83b78e1c76faeb3c1',
+  plays: 'f6ef9c7169bf1653045ee988ec6dda0f',
   inputs: '0231df220edd68a15e103302d6bf0bc4',
-  games: '6a1b688bdee337d03143c5bae845c3af',
-  long: '02c0138662838df462cc246fe43aaa1e',
+  games: '01136f075eece602073cafacb94e8547',
+  long: '59b02e77f57803cf56c44606b82019f0',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

@@ -17,6 +17,7 @@ import {
   type LayeredConfig,
   type PassPlayDef,
   type PathDef,
+  type ReceiverRole,
   type ReceiverSlot,
   type Waypoint,
 } from '../src';
@@ -31,7 +32,10 @@ import {
 type Route = { waypoints: Waypoint[]; end?: 'continue' | 'stop' };
 const DIG: Route = { waypoints: [{ dx: 0, dy: 10 }, { dx: -10, dy: 10 }] };
 const DRAG: Route = { waypoints: [{ dx: 0, dy: 2 }, { dx: -14, dy: 3 }] };
-const INVENTED: { id: string; routes: Partial<Record<ReceiverSlot, Route>>; reads: ReceiverSlot[]; fake: string | null }[] = [
+const GO_WIDE: Route = { waypoints: [{ dx: 4, dy: 1 }, { dx: 6, dy: 4 }, { dx: 6, dy: 25 }] };
+const CORNER: Route = { waypoints: [{ dx: 0, dy: 10 }, { dx: 7, dy: 20 }] };
+const CROSS: Route = { waypoints: [{ dx: 0, dy: 4 }, { dx: -14, dy: 5 }] };
+const INVENTED: { id: string; routes: Partial<Record<ReceiverSlot, Route>>; reads: ReceiverSlot[]; fake: string | null; receivers?: ReceiverRole[]; deep?: boolean; qbSlideId?: string }[] = [
   {
     // "Trident Fork": two digs, a drag, a seam and the back to the flat, off a draw fake.
     id: 'digDrag',
@@ -52,6 +56,49 @@ const INVENTED: { id: string; routes: Partial<Record<ReceiverSlot, Route>>; read
     reads: ['Z', 'H', 'Y', 'X', 'RB'],
     fake: null,
   },
+  {
+    // toledo_ironworkers.2028.3 ("Saddle Bend"): a boot away with a hitch, the flat, a slant, the back's in and a go
+    // clearing out: the Tampa call's hole (four under, all of them walling the digs: the hitch and the flat are open).
+    id: 'bootHitch',
+    routes: {
+      X: { waypoints: [{ dx: 0, dy: 2 }, { dx: -6, dy: 8 }] },
+      Z: { waypoints: [{ dx: 0, dy: 30 }] },
+      H: { waypoints: [{ dx: 5, dy: 1 }, { dx: 10, dy: 2 }] },
+      Y: { waypoints: [{ dx: 0, dy: 6 }, { dx: 0, dy: 5, speed: 0.4 }], end: 'stop' },
+      RB: { waypoints: [{ dx: 0, dy: 6 }, { dx: -9, dy: 6 }] },
+    },
+    reads: ['Y', 'H', 'X', 'RB', 'Z'],
+    fake: null,
+    qbSlideId: 'bootWeak',
+  },
+  // The deep concepts that took the 32-team league from 26 to 65 points a team (#94's run): the X releases to the
+  // sideline and goes vertical, thrown at about 1.3 s, against a deep half 16 yards inside him or a deep third who split
+  // him with a seam.
+  {
+    // burlington_kudus.2032.1: the sideline go under two shallow crossers, a slant and the back to the flat.
+    id: 'goCross',
+    routes: { X: GO_WIDE, Z: CROSS, H: { waypoints: [{ dx: 0, dy: 2 }, { dx: -6, dy: 8 }] }, Y: CROSS, RB: { waypoints: [{ dx: 6, dy: 1.1 }, { dx: 10, dy: 2 }] } },
+    reads: ['Z', 'H', 'X', 'Y', 'RB'],
+    fake: null,
+    deep: true,
+  },
+  {
+    // seattle_muskoxen.2030.0: the sideline go and two corner routes, a slant and a cross, two tight ends.
+    id: 'goCorners',
+    receivers: ['WR', 'WR', 'TE', 'TE', 'RB'],
+    routes: { X: GO_WIDE, Z: CORNER, H: { waypoints: [{ dx: 0, dy: 2 }, { dx: -6, dy: 8 }] }, Y: CROSS, RB: CORNER },
+    reads: ['Z', 'H', 'X', 'Y', 'RB'],
+    fake: null,
+    deep: true,
+  },
+  {
+    // las_vegas_wardens.2030.1 (dagger and a wheel): a dig under a seam, a corner, a drag and the back's wheel up the sideline.
+    id: 'dagger',
+    routes: { X: DIG, Z: CORNER, H: DRAG, Y: { waypoints: [{ dx: -1, dy: 10 }, { dx: -2, dy: 30 }] }, RB: GO_WIDE },
+    reads: ['Z', 'H', 'Y', 'X', 'RB'],
+    fake: null,
+    deep: true,
+  },
 ];
 
 function layerOf(p: (typeof INVENTED)[number]): DeepPartial<LayeredConfig> {
@@ -61,8 +108,9 @@ function layerOf(p: (typeof INVENTED)[number]): DeepPartial<LayeredConfig> {
     ids[slot] = `${p.id}#${slot}`;
     routes.push({ id: `${p.id}#${slot}`, label: slot, mirror: true, end: r.end ?? 'continue', waypoints: r.waypoints.map((w) => ({ ...w })) });
   }
-  const def: PassPlayDef = { id: p.id, label: p.id, type: 'pass', routes: ids, qbSlideId: 'drop', fake: p.fake ? { runId: p.fake } : null, depth: 'medium', reads: p.reads };
-  return { routes: { entries: [...DEFAULT_ROUTES.entries, ...routes] }, plays: { entries: [def] } } as DeepPartial<LayeredConfig>;
+  const def: PassPlayDef = { id: p.id, label: p.id, type: 'pass', routes: ids, qbSlideId: p.qbSlideId ?? 'drop', fake: p.fake ? { runId: p.fake } : null, depth: 'medium', reads: p.reads };
+  const formation = p.receivers ? { formation: { receiverRoles: [...p.receivers, 'WR', 'WR', 'TE', 'WR', 'RB'] } } : {};
+  return { ...formation, routes: { entries: [...DEFAULT_ROUTES.entries, ...routes] }, plays: { entries: [def] } } as DeepPartial<LayeredConfig>;
 }
 
 const TOUCHDOWN_POINTS = 6.95;
@@ -104,6 +152,8 @@ describe('the play × call matrix: every concept has a counter, every call a wea
   beforeAll(() => {
     for (const p of PLAYS) for (const c of COVERAGE_TYPES) m.set(`${p.id}|${c}`, epaOf(p.id, p.layer, c));
     avg = [...m.values()].reduce((a, b) => a + b, 0) / m.size;
+    // `PRINT=1`: the matrix, relative to its average.
+    if (process.env.PRINT) console.log([`avg ${avg.toFixed(3)}`, `${''.padEnd(13)}${COVERAGE_TYPES.map((c) => c.padStart(9)).join('')}`, ...PLAYS.map((p) => `${p.id.padEnd(13)}${COVERAGE_TYPES.map((c) => (at(p.id, c) - avg).toFixed(2).padStart(9)).join('')}`)].join('\n'));
   }, 300_000);
 
   it('every play has a call that holds it to the matrix average or less', () => {
@@ -113,17 +163,25 @@ describe('the play × call matrix: every concept has a counter, every call a wea
     }
   });
 
-  it('every call has a play that beats it by 0.3 EPA a snap or more', () => {
+  it('every call has a play that beats it by 0.4 EPA a snap or more', () => {
     for (const c of COVERAGE_TYPES) {
       const worst = Math.max(...PLAYS.map((p) => at(p.id, c)));
-      expect(worst - avg, c).toBeGreaterThanOrEqual(0.3);
+      expect(worst - avg, c).toBeGreaterThanOrEqual(0.4);
     }
   });
 
   it('the dig-and-drag drop-backs have their answer in the sink', () => {
-    for (const p of INVENTED) {
+    for (const p of INVENTED.filter((x) => x.id.startsWith('dig'))) {
       const others = COVERAGE_TYPES.filter((c) => c !== 'sink' && c !== 'trap');
-      expect(at(p.id, 'sink'), p.id).toBeLessThan(Math.min(...others.map((c) => at(p.id, c))));
+      expect(at(p.id, 'sink'), p.id).toBeLessThan(Math.min(...others.filter((c) => c !== 'tampa').map((c) => at(p.id, c))));
+    }
+  });
+
+  it('the sideline go and dagger concepts have their answer in a deep call, and the two-deep shells without the Mike are their hole', () => {
+    for (const p of INVENTED.filter((x) => x.deep)) {
+      const deep = Math.min(at(p.id, 'cover3'), at(p.id, 'quarters'), at(p.id, 'tampa'));
+      expect(deep - avg, p.id).toBeLessThanOrEqual(0);
+      expect(Math.min(at(p.id, 'zone'), at(p.id, 'trap')) - avg, p.id).toBeGreaterThan(0.4);
     }
   });
 
