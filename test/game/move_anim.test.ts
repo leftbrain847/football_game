@@ -4,7 +4,8 @@
  * motion state). Each move's clip plays when it should, its contact pairs up, and nobody goes through anybody.
  */
 import { describe, expect, it } from 'vitest';
-import { CLIP_SEC, PICK_CFG, runMove, runUntil, type Frame, type MoveRun } from './move_anim_harness';
+import motionsMeta from '../../vendor/3d_engine/kits/football/assets/players/motions.json';
+import { CLIP_SEC, HARNESS_CFG, PICK_CFG, runMove, runUntil, type Frame, type MoveRun } from './move_anim_harness';
 
 const gap = (f: Frame) => Math.hypot(f.carrier.drawn.x - f.tackler.drawn.x, f.carrier.drawn.z - f.tackler.drawn.z);
 const kinds = (r: MoveRun) => new Set(r.frames.flatMap((f) => f.pairs.map((p) => p.kind)));
@@ -55,6 +56,32 @@ describe('move animation: juke', () => {
       // The carrier's drawn root moves the way of the step.
       const later = r.frames.find((f) => f.t >= 0.4)!;
       expect(Math.sign(later.carrier.sim.x - f0.carrier.sim.x)).toBe(Math.sign(later.carrier.drawn.x - f0.carrier.drawn.x));
+    }
+  });
+
+  it('reads as a lateral hop: about 1.75 yd sideways in a quarter second, mostly while the clip has neither foot down', () => {
+    const hop = HARNESS_CFG.moves.moves.juke;
+    const YARD_M = 0.9144;
+    for (const dir of [-1, 1] as const) {
+      const r = runMove('juke', { seed: 5, dir });
+      const f0 = r.frames[0]!;
+      const by = (f: Frame) => Math.abs(f.carrier.drawn.x - f0.carrier.drawn.x) / YARD_M;
+      const landed = r.frames.find((f) => f.t >= (hop.hopFromMs + hop.hopMs) / 1000 - 0.05 + 1e-9)!;
+      // Running straight up the field, the hop is all of his sideways travel by the landing (the stick holds straight on).
+      expect(by(landed)).toBeGreaterThan(1.5);
+      expect(by(landed)).toBeLessThan(2.05);
+      // The clip's flight: off the plant foot, onto the other (its contact marks; juke_r is the mirror).
+      const c = (motionsMeta as unknown as { clips: Record<string, { contact: { left: number[][]; right: number[][] } }> }).clips[dir > 0 ? 'juke_r' : 'juke']!.contact;
+      const plant = dir > 0 ? c.left : c.right, land = dir > 0 ? c.right : c.left;
+      const off = plant[0]![1]!, on = land[0]![0]!;
+      let flying = 0, total = 0;
+      const live = r.frames.filter((f) => f.t <= landed.t);
+      for (let k = 1; k < live.length; k++) {
+        const d = Math.abs(live[k]!.carrier.drawn.x - live[k - 1]!.carrier.drawn.x);
+        total += d;
+        if (live[k]!.carrier.clip.startsWith('juke') && live[k]!.carrier.clipTime > off - 0.03 && live[k]!.carrier.clipTime < on + 0.03) flying += d;
+      }
+      expect(flying / total).toBeGreaterThan(0.6);
     }
   });
 
