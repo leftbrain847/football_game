@@ -8,7 +8,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
-import { compareIds, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
+import { compareIds, diskIndex, diskOf, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import * as det from '../math/det';
 
@@ -35,7 +35,7 @@ export function runPlayOf(state: Pick<PlayState, 'call'>, config: ResolvedConfig
 /** Whoever holds the ball (the QB, or the carrier after a handoff or catch). */
 export function ballHolder(state: Pick<PlayState, 'disks' | 'ball'>): Stone | null {
   const ball = state.ball;
-  return ball.status === 'held' ? (state.disks.find((d) => d.id === ball.carrierId) ?? null) : null;
+  return ball.status === 'held' ? (diskOf(state.disks, ball.carrierId) ?? null) : null;
 }
 
 /** The trenches matter while the QB holds the ball or a designed run is being carried; a pass in the air ends them. */
@@ -254,8 +254,13 @@ export function drawToRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, confi
 }
 
 /** The engagement a player is in, if any. */
-export const engagementOf = (line: LineState | null, id: string): Engagement | undefined =>
-  line?.engagements.find((e) => e.rusherId === id || e.blockerIds.includes(id));
+export const engagementOf = (line: LineState | null, id: string): Engagement | undefined => (line ? engagementIn(line.engagements, id) : undefined);
+
+/** The engagement in `engagements` a player is in, if any. */
+function engagementIn(engagements: readonly Engagement[], id: string): Engagement | undefined {
+  for (const e of engagements) if (e.rusherId === id || e.blockerIds.includes(id)) return e;
+  return undefined;
+}
 
 /** A free rusher is within `qb.pressure.radiusYds` of the passer while he holds the ball, or one still blocked is within `engagedRadiusYds` (the pocket has collapsed on him). */
 export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
@@ -278,7 +283,7 @@ export function containShedPerS(state: Pick<PlayState, 'disks' | 'spotX'>, rushe
   if (!c.enabled) return 0;
   const off = passer.pos.x - state.spotX;
   if (Math.abs(off) <= c.pocketYds) return 0;
-  const r = state.disks.find((d) => d.id === rusherId);
+  const r = diskOf(state.disks, rusherId);
   if (!r) return 0;
   const side = r.home.x < state.spotX ? -1 : 1;
   // The edge: nobody rushing from further out on his side.
@@ -330,8 +335,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   const ball = ballHolder(state);
   if (!line || !ball || !lineActive(state)) return out;
   const disks = state.disks;
-  // A handful of lookups in 22 players: a scan beats building a map every tick.
-  const byId = { get: (id: string): Stone | undefined => disks.find((d) => d.id === id) };
+  const byId = { get: (id: string): Stone | undefined => diskOf(disks, id) };
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   for (const id of line.rushers) {
     const r = byId.get(id);
@@ -351,14 +355,14 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;
   const rushers = rushersOnField(state.disks, line);
-  for (const [id, assigned] of Object.entries(line.assignments)) {
+  for (const [id, assigned] of entriesOf(line.assignments)) {
     const b = byId.get(id);
     if (!b) continue;
     if (engagementOf(line, id)) {
       out[id] = { type: 'stop' };
       continue;
     }
-    const target = blockTarget(b, assigned, line, state.timeMs, rushers, config);
+    const target = blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -374,6 +378,14 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
 /** The rushers, in the order they stand in `disks`. */
 const rushersOnField = (disks: readonly Stone[], line: LineState): Stone[] => { const set = rusherSet(line); return disks.filter((d) => set.has(d.id)); };
 
+/** `Object.entries` of a line's assignments (carried unchanged from tick to tick, so each is listed once). */
+const assignmentEntries = new WeakMap<Readonly<Record<string, string | null>>, readonly [string, string | null][]>();
+function entriesOf(a: Readonly<Record<string, string | null>>): readonly [string, string | null][] {
+  let e = assignmentEntries.get(a);
+  if (!e) assignmentEntries.set(a, (e = Object.entries(a)));
+  return e;
+}
+
 /** `line.rushers` as a set (the list is carried unchanged from tick to tick, so each is built once). */
 const rusherSets = new WeakMap<readonly string[], ReadonlySet<string>>();
 function rusherSet(line: LineState): ReadonlySet<string> {
@@ -383,14 +395,14 @@ function rusherSet(line: LineState): ReadonlySet<string> {
 }
 
 /** Who a blocker goes for: his man if he's blockable, else the nearest free defender, else the nearest block he can double. */
-function blockTarget(b: Stone, assigned: string | null, line: LineState, now: number, rushers: readonly Stone[], config: ResolvedConfig): Stone | null {
-  const blockable = (r: Stone) => !engagementOf(line, r.id) && (line.freeUntil[r.id] ?? -Infinity) <= now;
+function blockTarget(b: Stone, assigned: string | null, engagements: readonly Engagement[], freeUntil: Readonly<Record<string, number>>, now: number, rushers: readonly Stone[], config: ResolvedConfig): Stone | null {
+  const blockable = (r: Stone) => !engagementIn(engagements, r.id) && (freeUntil[r.id] ?? -Infinity) <= now;
   const mine = rushers.find((r) => r.id === assigned);
   if (mine && blockable(mine)) return mine;
   let best: Stone | null = null;
   for (const r of rushers) if (blockable(r) && (!best || distance(b.pos, r.pos) < distance(b.pos, best.pos))) best = r;
   if (best) return best;
-  for (const e of line.engagements) {
+  for (const e of engagements) {
     const r = rushers.find((x) => x.id === e.rusherId);
     if (r && e.blockerIds.length < config.line.maxBlockersPerRusher && (!best || distance(b.pos, r.pos) < distance(b.pos, best.pos))) best = r;
   }
@@ -415,24 +427,33 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   const dt = config.sim.tickMs / 1000;
   const playS = (now - (state.snapTimeMs ?? now)) / 1000;
   const disks = [...state.disks];
-  // Ids are unique: a scan of 22 players is cheaper than building a map every tick.
-  const get = (id: string): Stone | undefined => disks.find((d) => d.id === id);
+  const get = (id: string): Stone | undefined => diskOf(disks, id);
   const put = (d: Stone) => {
-    const i = disks.findIndex((x) => x.id === d.id);
+    const i = diskIndex(disks, d.id);
     if (i >= 0) disks[i] = d;
   };
-  const events = [...state.events];
-  let engagements = line.engagements.map((e) => ({ ...e, blockerIds: [...e.blockerIds] }));
-  const freeUntil = { ...line.freeUntil };
-  const engaged = (id: string) => engagements.some((e) => e.rusherId === id || e.blockerIds.includes(id));
+  // Events and the free times are copied on their first change this tick (most ticks have none).
+  let events = state.events;
+  const emit = (e: PlayState['events'][number]): void => {
+    if (events === state.events) events = [...events];
+    events.push(e);
+  };
+  // Engagements are copied when one changes (a second blocker joins), not every tick.
+  let engagements = [...line.engagements];
+  let freeUntil = line.freeUntil;
+  const setFree = (id: string, ms: number): void => {
+    if (freeUntil === line.freeUntil) freeUntil = { ...freeUntil };
+    freeUntil[id] = ms;
+  };
+  const engaged = (id: string) => engagementIn(engagements, id) !== undefined;
 
   // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
   const rushers = rushersOnField(disks, line);
   let rngT = state.rng;
-  for (const [bid, assigned] of Object.entries(line.assignments)) {
+  for (const [bid, assigned] of entriesOf(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    const target = blockTarget(b, assigned, { ...line, engagements, freeUntil }, now, rushers, config);
+    const target = blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
     if (!target) continue;
     const reach = diskParams(config, b).radiusYds + diskParams(config, target).radiusYds + (run ? config.run.engageMarginYds : L.engageMarginYds);
     if (distance(b.pos, target.pos) > reach) continue;
@@ -443,19 +464,19 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const roll = nextFloat(rngT);
       rngT = roll.state;
       if (roll.value < P.chance * Math.max(P.minFactor, 1 + P.perPower * engagementDiff(target, [b], config, 'run'))) {
-        freeUntil[target.id] = now + config.run.shed.freeMs;
-        events.push({ type: 'shed', rusherId: target.id, timeMs: now });
+        setFree(target.id, now + config.run.shed.freeMs);
+        emit({ type: 'shed', rusherId: target.id, timeMs: now });
         continue;
       }
     }
     if (existing) {
       if (existing.blockerIds.length >= L.maxBlockersPerRusher) continue;
-      existing.blockerIds.push(bid);
+      engagements[engagements.indexOf(existing)] = { ...existing, blockerIds: [...existing.blockerIds, bid] };
     } else {
       const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
       engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null });
     }
-    events.push({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
+    emit({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
   }
 
   // Engaged pairs: move, place, and roll for the shed.
@@ -506,7 +527,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
-      freeUntil[e.rusherId] = now + shed.freeMs;
+      setFree(e.rusherId, now + shed.freeMs);
       // Pass rush: he comes off the block already moving at the passer.
       if (!run && L.shed.burstYdsPerS > 0) {
         const cur = get(e.rusherId);
@@ -515,7 +536,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
           put({ ...cur, vel: { x: to.x * L.shed.burstYdsPerS, y: to.y * L.shed.burstYdsPerS } });
         }
       }
-      events.push({ type: 'shed', rusherId: e.rusherId, timeMs: now });
+      emit({ type: 'shed', rusherId: e.rusherId, timeMs: now });
       continue;
     }
     kept.push({ ...e, contact });

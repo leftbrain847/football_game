@@ -49,7 +49,7 @@ import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
-import { callCounter, callProgram, DEFAULT_FAMILIARITY, familiarityLayer, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarityLayer, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -146,16 +146,30 @@ function snap(config: ResolvedConfig, setup: PlaySetup, playId: string): { state
  * roster). Starter id → his sub. Seeded by the snap and the player, so a snap always rotates the same way.
  */
 export function restingOf(l: TeamLineup, rotation: RotationConfig, seed: number): Map<PlayerId, LineupPlayer> {
-  const out = new Map<PlayerId, LineupPlayer>(), used = new Set<PlayerId>();
-  for (const list of Object.values(l.slots)) if (list[0]) used.add(list[0].id);
+  // Every slot's first man (the same for a lineup all game: worked out once per lineup), and the subs taken this snap.
+  const starting = startersOf(l), subbed = new Set<PlayerId>();
+  const used = (id: PlayerId): boolean => starting.has(id) || subbed.has(id);
+  const out = new Map<PlayerId, LineupPlayer>();
   for (const [slot, share] of Object.entries(rotation) as [ChartSlot, number][]) {
     const list = l.slots[slot] ?? [], first = list[0], pos = CHART_SLOTS[slot].position;
     if (!first || out.has(first.id) || unit(seed, 'rest', first.id) < share) continue;
-    const ok = (p: LineupPlayer): boolean => p.position === pos && !used.has(p.id);
+    const ok = (p: LineupPlayer): boolean => p.position === pos && !used(p.id);
     const sub = list.slice(1).find(ok) ?? l.pool.find(ok);
-    if (sub) { out.set(first.id, sub); used.add(sub.id); }
+    if (sub) { out.set(first.id, sub); subbed.add(sub.id); }
   }
   return out;
+}
+
+/** The ids at the head of a lineup's slots (lineups are never changed: a new one comes in when someone is hurt). */
+const starterSets = new WeakMap<TeamLineup, ReadonlySet<PlayerId>>();
+function startersOf(l: TeamLineup): ReadonlySet<PlayerId> {
+  let s = starterSets.get(l);
+  if (!s) {
+    const ids = new Set<PlayerId>();
+    for (const list of Object.values(l.slots)) if (list[0]) ids.add(list[0].id);
+    starterSets.set(l, (s = ids));
+  }
+  return s;
 }
 
 export interface PlayGameOptions {
@@ -211,6 +225,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const kick = [kickersOf(lineups[0]), kickersOf(lineups[1])] as const;
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
+  // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
+  const counters = [counterMemo(), counterMemo()] as const;
   // Snaps waiting for the next score (their EP samples): situation key and the offense.
   let pending: [string, Team][] = [], half = 1;
   const settle = (scorer: Team | null, pts: number): void => {
@@ -265,7 +281,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const off = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       const call = callProgram(off.staff, sit, base, s * 13);
       playId = call.entry.program.id;
-      dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7);
+      dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0]);
       pc = resolveConfig(base, call.layer, defenseLayer(dcall), familiarityLayer(def.staff, playId, teams, base, fam));
     } else {
       dcall = callDefense(raw, base, s * 7);
@@ -309,7 +325,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
           const call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29);
-          const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23);
+          const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0]);
           cfg2 = resolveConfig(base, call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam));
           id2 = call.entry.program.id;
         } else {

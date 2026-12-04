@@ -1,0 +1,204 @@
+/**
+ * Golden fingerprint: speed work on the engine must not change a single result. Fixed seeded plays through the real
+ * paths are hashed tick by tick (every player's position, velocity and facing, the ball, the RNG, the events) and at
+ * the end (the whole final state), and full league games are hashed whole (score, box, tape, injuries, snaps). The
+ * hashes below were last updated by the poach call and growing schemes (plays, games, long; checked equal with and without the speed work); any change to them means the simulation plays differently.
+ *
+ * A change that is meant to change the football (a new rule, a retune) updates the hashes in the same PR, and says
+ * so. `PRINT=1` prints the current hashes; `LONG=1` adds a heavier set (more snaps, more games, two seasons of a small adaptive league).
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG, DEFAULT_PLAYS, callDefense, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type CoverageType, type DeepPartial, type DefenseCall, type LayeredConfig, type PlaySetup, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
+import { generateFranchise, lineupFor, matchLineups } from '../../src/franchise';
+import { withPersonnel } from '../../src/franchise/bridge';
+import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, gameSeed, mergeTape, newSeason, newWorld, nextWeekGames, playGame, simYears, staffsOf, type LeagueSimConfig } from '../../src/league';
+import { COUNTER_CALLS, LEAGUE_CONCEPTS, conceptLayer, type CallKind } from '../realism/plays';
+import { leagueOf } from '../realism/harness';
+import { SMALL, smallFranchise } from './fixtures';
+
+const LONG = !!process.env.LONG;
+
+const EXPECTED = {
+  plays: 'ec75aa2387ab310d2b7bc41ec15196d0',
+  inputs: '0231df220edd68a15e103302d6bf0bc4',
+  games: '3d5b54deeb19ebaac91bf89b191694ee',
+  long: '96a119220728a65a6369cd357bd017fd',
+};
+
+/** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
+class Hash {
+  private h = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+  private word(w: number): void {
+    const h = this.h;
+    for (let i = 0; i < 4; i++) {
+      let x = Math.imul(h[i]! ^ w, 0x5bd1e995 + i * 0x1000);
+      x ^= x >>> 15;
+      h[i] = Math.imul(x, 0x27d4eb2d + i * 2) ^ h[(i + 1) & 3]! >>> 7;
+    }
+  }
+  update(v: string | Uint32Array): this {
+    if (typeof v === 'string') { for (let i = 0; i < v.length; i++) this.word(v.charCodeAt(i)); this.word(v.length); }
+    else for (let i = 0; i < v.length; i++) this.word(v[i]!);
+    return this;
+  }
+  digest(): string { return this.h.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(''); }
+}
+const createHash = (): Hash => new Hash();
+
+const buf = new Float64Array(8), bits = new Uint32Array(buf.buffer);
+/** One tick: every player's position, velocity and facing, the ball, the RNG, the phase and the tick's events. */
+function hashTick(h: Hash, s: PlayState): void {
+  for (const d of s.disks) {
+    buf[0] = d.pos.x; buf[1] = d.pos.y; buf[2] = d.vel.x; buf[3] = d.vel.y; buf[4] = d.facing;
+    buf[5] = d.block ? d.block.untilMs : -1; buf[6] = d.stunUntilMs ?? -1; buf[7] = d.shedUntilMs ?? -1;
+    h.update(bits);
+  }
+  buf[0] = s.tick; buf[1] = s.timeMs; buf[2] = s.rng; buf[3] = s.snapTimeMs ?? -1;
+  buf[4] = s.control.x; buf[5] = s.control.y; buf[6] = s.line?.engagements.length ?? -1; buf[7] = s.observed.length;
+  h.update(bits);
+  h.update(s.phase);
+  h.update(JSON.stringify(s.ball));
+  if (s.events.length) h.update(JSON.stringify(s.events));
+  if (s.qb.decision) h.update(JSON.stringify(s.qb.decision));
+}
+
+/** Lineups for a pair of the league's teams, made once (a match's lineups are the slow part of a snap here). */
+const lineupCache = new Map<string, ReturnType<typeof matchLineups>>();
+function lineupsOf(i: number): NonNullable<ReturnType<typeof matchLineups>> {
+  const state = leagueOf(1), teams = state.league.teams.map((t) => t.id);
+  const home = teams[(i * 5) % teams.length]!, away = teams[(i * 5 + 3) % teams.length]!, k = `${home}|${away}`;
+  if (!lineupCache.has(k)) lineupCache.set(k, matchLineups(state, home, away));
+  return lineupCache.get(k)!;
+}
+
+/** Every play in the book and every league concept, against every call (with and without a blitz) and the coordinator's. */
+function playsHash(snaps: number, seed: number): string {
+  const h = createHash();
+  const calls: CallKind[] = ['default', ...COUNTER_CALLS];
+  const jobs: [string, DeepPartial<LayeredConfig>][] = [...DEFAULT_PLAYS.entries.map((p) => [p.id, {}] as [string, DeepPartial<LayeredConfig>]), ...LEAGUE_CONCEPTS.map((c) => [c.id, conceptLayer(c)] as [string, DeepPartial<LayeredConfig>])];
+  const base = deepMerge(DEFAULT_GAME_CONFIG, {});
+  let n = 0;
+  for (const [playId, layer] of jobs) {
+    const withPlay = resolveConfig(base, layer);
+    for (const call of calls) {
+      for (let i = 0; i < snaps; i++, n++) {
+        // As test/realism/plays.ts runConcept: downs 1–3, 10/7/4/2 to go, the field between the 20 and the 80.
+        const s = (Math.imul(seed, 7919) + Math.imul(n + 1, 2654435761)) >>> 0;
+        const down = 1 + (n % 3), ytg = 20 + ((n * 17) % 61), distance = Math.min([10, 7, 4, 2][n % 4]!, ytg);
+        const setup: PlaySetup = { seed: s, down, distance, yardsToGoal: ytg, spotX: 26.67 + ((n % 7) - 3) * 1.5 };
+        const coordinator = callDefense(setup, withPlay, s * 7);
+        const [cov, blitz] = call.split('+') as [CoverageType, string | undefined];
+        const dc: DefenseCall = call === 'default' ? coordinator : { packageId: coordinator.packageId, coverage: cov, blitzers: blitz ? 1 : 0 };
+        const pc = resolveConfig(base, layer, defenseLayer(dc));
+        const lineups = lineupsOf(n), pkg = pc.formation.defensePackageId;
+        const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
+        const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (st) => (hashTick(h, st), []), log: false });
+        h.update(JSON.stringify(r.state));
+      }
+    }
+  }
+  return h.digest();
+}
+
+/** A person at the controls: steering the carrier, his moves, laterals, throws, scrambles, and a defender steered and acting. */
+function inputsHash(): string {
+  const h = createHash();
+  const base = deepMerge(DEFAULT_GAME_CONFIG, {});
+  const bots: { playId: string; bot: (s: PlayState, cfg: ResolvedConfig) => PlayerInput[] }[] = [
+    // A run: steer the back, juke, spin, truck.
+    { playId: 'insideZone', bot: (s) => (s.yac ? (s.tick % 9 === 0 ? [{ type: 'move', move: (['juke', 'spin', 'truck', 'stiffArm', 'hurdle', 'protect'] as const)[(s.tick / 9) % 6]!, dir: s.tick % 2 ? 1 : -1 }] : [{ type: 'steer', x: Math.sign((s.tick % 20) - 10) * 0.5, y: 1 }]) : []) },
+    // A pass thrown by hand to the Z on the first look, then the carrier laterals back to the nearest teammate behind him.
+    { playId: 'smash', bot: (s) => {
+      if (s.phase !== 'live') return [];
+      if (s.ball.status === 'held' && !s.yac && s.tick === 24) { const z = s.disks.find((d) => d.side === 'offense' && d.role === 'RB'); return z ? [{ type: 'throw', receiverId: z.id, style: 'touch' }] : []; }
+      if (s.yac && s.tick % 3 === 0) { const c = s.disks.find((d) => d.id === s.yac!.carrierId)!; const m = s.disks.find((d) => d.side === 'offense' && d.role !== 'OL' && d.role !== 'QB' && d.id !== c.id && d.pos.y < c.pos.y + 0.5); return m ? [{ type: 'lateral', receiverId: m.id }] : [{ type: 'move', move: 'burst' }]; }
+      return [];
+    } },
+    // The QB scrambles, then slides.
+    { playId: 'fourVerticals', bot: (s) => (s.phase === 'live' && s.tick === 25 ? [{ type: 'scramble' }] : s.yac && s.tick === 45 ? [{ type: 'move', move: 'slide' }] : []) },
+    // A throw to a spot and a throwaway.
+    { playId: 'mesh', bot: (s) => (s.phase === 'live' && s.tick === 28 ? [{ type: 'throwAt', x: s.spotX + 6, y: s.losY + 12, style: 'bullet' }] : []) },
+    { playId: 'slants', bot: (s) => (s.phase === 'live' && s.tick === 20 ? [{ type: 'throwAway' }] : []) },
+    // Defense: take the linebacker nearest the ball, steer him at the ball, press the action, switch.
+    { playId: 'stick', bot: (s) => {
+      if (s.tick === 0) { const lb = s.disks.find((d) => d.side === 'defense' && d.role === 'LB'); return lb ? [{ type: 'controlDefender', defenderId: lb.id }] : []; }
+      if (s.phase !== 'live' || !s.human) return [];
+      const me = s.disks.find((d) => d.id === s.human!.id)!;
+      const ball = s.ball.status === 'inFlight' ? s.ball.to : s.ball.status === 'held' ? s.disks.find((d) => d.id === (s.ball as { carrierId: string }).carrierId)!.pos : s.ball.pos;
+      const out: PlayerInput[] = [{ type: 'defSteer', x: ball.x - me.pos.x, y: ball.y - me.pos.y }];
+      if (s.tick % 7 === 0) out.push({ type: 'defAction' });
+      if (s.tick === 60) out.push({ type: 'controlDefender', defenderId: s.disks.find((d) => d.side === 'defense' && d.role === 'S')?.id ?? null });
+      return out;
+    } },
+    { playId: 'outsideZone', bot: (s) => {
+      if (s.tick === 0) { const dl = s.disks.find((d) => d.side === 'defense' && d.role === 'DL'); return dl ? [{ type: 'controlDefender', defenderId: dl.id }] : []; }
+      if (s.phase !== 'live') return [];
+      const out: PlayerInput[] = [{ type: 'defSteer', x: 0.3, y: -1 }];
+      if (s.tick % 5 === 0) out.push({ type: 'defAction' });
+      return out;
+    } },
+  ];
+  for (let i = 0; i < 12; i++) {
+    for (const { playId, bot } of bots) {
+      const seed = (Math.imul(i + 3, 7919) + Math.imul(playId.length, 2654435761)) >>> 0;
+      const down = 1 + (i % 3), ytg = 15 + ((i * 23) % 70), distance = Math.min([10, 6, 3][i % 3]!, ytg);
+      const setup = { seed, down, distance, yardsToGoal: ytg, spotX: 26.67 + ((i % 5) - 2) * 2 };
+      const cfg = resolveConfig(base);
+      const lineups = lineupsOf(i + 2);
+      const pkg = cfg.formation.defensePackageId;
+      const p = withPersonnel(cfg, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
+      let s = createPlay(cfg, p.setup);
+      for (let t = 0; t < 400 && s.phase !== 'resolved'; t++) {
+        const ins: PlayerInput[] = t === 0 ? [{ type: 'callPlay', playId }] : t === 1 ? [{ type: 'snap' }] : [];
+        s = step(s, [...ins, ...bot(s, cfg)], cfg);
+        hashTick(h, s);
+      }
+      h.update(JSON.stringify(s));
+    }
+  }
+  return h.digest();
+}
+
+/** A small adaptive league over `years` seasons (film, learning, invented plays, drafts, trades): the whole world. */
+function leagueHash(years: number): string {
+  const cfg: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 90 } } } };
+  const w = simYears(newWorld(smallFranchise(5), { adaptive: true }), years, cfg);
+  return createHash().update(JSON.stringify(w)).digest();
+}
+
+/**
+ * Full-length league games with adaptive staffs (and one standard game): every result whole. The first half are played
+ * with fresh staffs; the second half with the first half's film (staffs that have seen plays, defenses that have seen
+ * calls beaten, each opponent's mix).
+ */
+function gamesHash(n: number): string {
+  const h = createHash();
+  const w = newWorld(generateFranchise(2027), { adaptive: true });
+  const s = newSeason(w.franchise, DEFAULT_LEAGUE_SIM_CONFIG);
+  const games = nextWeekGames(s).slice(0, n);
+  let film = s.tape;
+  games.forEach((g, i) => {
+    const st = staffsOf(coachingOf(w), g.home, g.away, i < n / 2 ? s.tape : film);
+    const r = playGame(w.franchise, g.home, g.away, gameSeed(w.franchise, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(st ? { staffs: st, ep: coachingOf(w)!.ep } : {}) });
+    if (i < n / 2) film = mergeTape(film, r.tape);
+    h.update(JSON.stringify(r));
+  });
+  const g = games[0]!;
+  h.update(JSON.stringify(playGame(w.franchise, g.away, g.home, 12345, { config: DEFAULT_LEAGUE_SIM_CONFIG.game })));
+  return h.digest();
+}
+
+const check = (name: keyof typeof EXPECTED, got: string): void => {
+  if (process.env.PRINT) console.log(`fingerprint ${name}: '${got}'`);
+  expect(got, `${name} fingerprint`).toBe(EXPECTED[name]);
+};
+
+describe('golden fingerprint: the simulation plays exactly as it did', () => {
+  it('every play in the book and the league concepts against every call, tick by tick', { timeout: 120_000 }, () => check('plays', playsHash(1, 1)));
+  it('plays with a person at the controls (carrier, passer, defender)', { timeout: 120_000 }, () => check('inputs', inputsHash()));
+  it('full-length league games with adaptive staffs (fresh, then with film), and a standard one', { timeout: 120_000 }, () => check('games', gamesHash(4)));
+  it.runIf(LONG)('LONG: more snaps, more games, and two seasons of a small adaptive league (film, learning, offseason)', { timeout: 1_800_000 }, () => {
+    const h = createHash().update(playsHash(3, 101)).update(gamesHash(8)).update(leagueHash(2));
+    check('long', h.digest());
+  });
+});

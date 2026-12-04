@@ -82,10 +82,10 @@ const healthy = (p: Player): boolean => !p.injury || p.injury.weeksOut <= 0;
  * A team's depth chart, resolved into players with engine ratings at their slots (injured players left out).
  * With a package: that package's chart and starters. Without: every slot from the first package that has it.
  */
-export function lineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP, pkg: PackageId | null = null): TeamLineup {
+export function lineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP, pkg: PackageId | null = null, cache = new Map<string, LineupPlayer>()): TeamLineup {
   const roster = state.rosters[teamId];
   if (!roster || !state.depthCharts[teamId]) throw new Error(`no team ${teamId}`);
-  const chart = teamChart(state, teamId), cache = new Map<string, LineupPlayer>();
+  const chart = teamChart(state, teamId);
   const of = (id: PlayerId, slot: ChartSlot | null): LineupPlayer | null => {
     const p = state.players[id];
     if (!p || !healthy(p)) return null;
@@ -111,9 +111,10 @@ export function lineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapCo
 
 /** A team's lineup with one lineup per offense and defense package, for `lineupFor`. */
 export function packagedLineupOf(state: FranchiseState, teamId: TeamId, map: RatingMapConfig = DEFAULT_RATING_MAP): TeamLineup {
-  const packages: Partial<Record<PackageId, TeamLineup>> = {};
-  for (const p of PACKAGE_IDS) if (PACKAGES[p].side !== 'special') packages[p] = lineupOf(state, teamId, map, p);
-  return { ...lineupOf(state, teamId, map), packages };
+  // One player at one slot is the same in every package: work out each fit once (`cache`, shared by the packages).
+  const packages: Partial<Record<PackageId, TeamLineup>> = {}, cache = new Map<string, LineupPlayer>();
+  for (const p of PACKAGE_IDS) if (PACKAGES[p].side !== 'special') packages[p] = lineupOf(state, teamId, map, p, cache);
+  return { ...lineupOf(state, teamId, map, null, cache), packages };
 }
 
 /** The lineup a side sends out in this situation (its package's, or the whole chart when it has none). */

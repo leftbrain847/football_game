@@ -14,9 +14,13 @@ export const fromAngle = (angle: number, magnitude: number): Vec => ({
   y: det.sin(angle) * magnitude,
 });
 
+const TWO_PI = 2 * Math.PI;
+
 /** Signed smallest difference `to − from`, wrapped into (−π, π]. */
 export function angleDelta(from: number, to: number): number {
-  let d = (to - from) % (2 * Math.PI);
+  let d = to - from;
+  // `%` on doubles is a slow library call; inside (−2π, 2π) it returns d unchanged (exactly), so it's only needed outside.
+  if (!(d > -TWO_PI && d < TWO_PI)) d %= TWO_PI;
   if (d > Math.PI) d -= 2 * Math.PI;
   if (d <= -Math.PI) d += 2 * Math.PI;
   return d;
