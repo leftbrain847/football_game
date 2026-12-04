@@ -62,6 +62,7 @@ export class LiveLog {
       unitO: w.unit(SLOTS.slice(0, 11).map(key)), unitD: w.unit(SLOTS.slice(11).map(key)),
       outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: 0,
       carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: play.tick, inputs: taken.length, check: stateCheck(play),
+      target: ((t) => (t?.type === 'throw' ? SLOTS.indexOf(t.receiverId as (typeof SLOTS)[number]) : -1))(events.find((e) => e.type === 'throw')),
     });
     for (const t of taken) w.input(k, t.tick, t.input);
     return k;

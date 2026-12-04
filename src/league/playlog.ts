@@ -31,7 +31,7 @@ import type { FamiliarityConfig } from './adapt/staff';
 
 export const PLAY_LOG = {
   /** This file's format. */
-  schema: 2,
+  schema: 3,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
@@ -124,10 +124,39 @@ export const PLAY_COLUMNS = [
   { id: 'kickYds', delta: false },
   /** Kicks: return yards, hundredths. Snaps: 0. */
   { id: 'returnYds', delta: false },
+  /** Passes: the slot (0–21) the QB threw to, the intended receiver whether or not he caught it; -1 none (runs, sacks, throwaways, kicks). Schema 3. */
+  { id: 'target', delta: false },
+  // Tracking (schema 3; src/league/nfldata/tracking.ts `TRACK_COLUMNS`, same order): read off the snap's states as it
+  // ran. Slots are 0–21 (-1 none); distances and yards hundredths. Kicks, tries and rows from before schema 3: NO_TRACK.
+  /** Time to throw: the throw's ms after the snap (-1 no throw). */
+  { id: 'tt', delta: false },
+  /** The first defender within pressure range of the QB before the ball was out (or the sacker). */
+  { id: 'pressBy', delta: false },
+  /** A defender on the QB just after the throw (a hit). */
+  { id: 'hitBy', delta: false },
+  /** Air yards: where the throw was aimed, past the line of scrimmage. */
+  { id: 'air', delta: false },
+  /** Separation: the target to his nearest defender as the ball arrived (-1 no throw). */
+  { id: 'sep', delta: false },
+  /** That nearest defender: the man in coverage. */
+  { id: 'covBy', delta: false },
+  /** Pass defended: the interceptor, or the covering man on an incompletion he was close to. */
+  { id: 'pdBy', delta: false },
+  /** Forced fumble: the defender nearest the carrier as the ball came out. */
+  { id: 'ffBy', delta: false },
+  /** Yards before contact: from the handoff's line (or the catch point) to first contact (no contact: all his yards). */
+  { id: 'ybc', delta: false },
+  /** 1 if a defender made contact with the ball carrier. */
+  { id: 'contact', delta: false },
+  /** The first defender who missed a tackle on the carrier (broken tackle, missed dive). */
+  { id: 'missBy', delta: false },
 ] as const satisfies readonly { id: string; delta: boolean }[];
 
 export type PlayColumn = (typeof PLAY_COLUMNS)[number]['id'];
 /** Column id → its index in a row. */
+/** Columns whose 'none' is -1 (a key or a slot), not 0. */
+const MINUS_ONE = new Set<string>(['kicker', 'target', 'tt', 'pressBy', 'hitBy', 'sep', 'covBy', 'pdBy', 'ffBy', 'missBy']);
+
 export const COL = Object.fromEntries(PLAY_COLUMNS.map((c, i) => [c.id, i])) as Record<PlayColumn, number>;
 
 /** The engine's input types, as `fact_input.type` codes. */
@@ -252,7 +281,7 @@ export class LogWriter {
   layer(json: string): number { return this.add(this.keys.layers, this.wh.layers, json, json); }
   string(s: string | null | undefined): number { return s === undefined ? -2 : s === null ? -1 : this.add(this.keys.strings, this.wh.strings, s, s); }
   /** One fact_play row; missing columns are 0, except the kick ones on a snap (kicker -1). */
-  play(r: Partial<Record<PlayColumn, number>>): number { return this.wh.plays.push(PLAY_COLUMNS.map((c) => r[c.id] ?? (c.id === 'kicker' ? -1 : 0))) - 1; }
+  play(r: Partial<Record<PlayColumn, number>>): number { return this.wh.plays.push(PLAY_COLUMNS.map((c) => r[c.id] ?? (MINUS_ONE.has(c.id) ? -1 : 0))) - 1; }
   /** One human input of play `play` at `tick`. */
   input(play: number, tick: number, i: PlayerInput): void {
     const r = { x: 0, y: 0, s: -2, t: -2, e: 0 };
@@ -338,7 +367,7 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 /** A warehouse as one storable value: dimensions as JSON, the two fact tables column by column, base64. */
 export interface PackedWarehouse {
   /** The pack format: 2 since kick rows (three more fact_play columns). */
-  v: 2;
+  v: 2 | 3;
   /** The dimensions, but players as `[id, ratings in ratingKeys order, height, weight]` (or the object, if its keys differ). */
   dims: Omit<Warehouse, 'plays' | 'inputs' | 'players'> & { ratingKeys: string[]; players: (PackedPlayer | DimPlayer)[] };
   rows: { plays: number; inputs: number };
@@ -454,13 +483,15 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, players, ...rest } = wh;
-  return { v: 2, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS) };
+  return { v: 3, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
-  if (p.v !== 2) throw new Error(`play log pack v${String(p.v)}: this reads v2`);
+  if (p.v !== 2 && p.v !== 3) throw new Error(`play log pack v${String(p.v)}: this reads v2 and v3`);
   const { ratingKeys, players, ...d } = p.dims;
-  return { games: d.games, players: unpackPlayers(ratingKeys, players), units: d.units, contexts: d.contexts, programs: d.programs, calls: d.calls, families: d.families, layers: d.layers, strings: d.strings, plays: unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS), inputs: unpackTable(p.inputs, p.rows.inputs, INPUT_COLUMNS) };
+  // v2 has no target or tracking columns: those rows read 'none' (not recorded).
+  const plays = p.v === 2 ? unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS.slice(0, COL.target)).map((r) => [...r, ...PLAY_COLUMNS.slice(COL.target).map((c) => (MINUS_ONE.has(c.id) ? -1 : 0))]) : unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS);
+  return { games: d.games, players: unpackPlayers(ratingKeys, players), units: d.units, contexts: d.contexts, programs: d.programs, calls: d.calls, families: d.families, layers: d.layers, strings: d.strings, plays, inputs: unpackTable(p.inputs, p.rows.inputs, INPUT_COLUMNS) };
 }
 
 /** A pack's size as stored (JSON text), in characters. */

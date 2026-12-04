@@ -180,4 +180,5 @@ describe('play log', () => {
 });
 
 /** Bytes per fact_play row, packed (before base64). Measured about 61 (standard) and 58 (adaptive); most of it is the three exact floats (distance, yards to goal, spot), the two seeds and the check. */
-const PLAY_LOG_BUDGET = { bytesPerPlay: 72 };
+// 84 since schema 3: the target and 11 tracking columns cost ~15 B a row packed (77.5 measured), gzip takes most of it back.
+const PLAY_LOG_BUDGET = { bytesPerPlay: 84 };
