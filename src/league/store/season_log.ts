@@ -10,7 +10,7 @@
  */
 import { SERIES_OUTCOMES } from '../../../engine/src';
 import type { LeagueSimConfig } from '../config';
-import { COL, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
+import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
 import { gameFranchise } from '../season';
 import type { LeagueWorld } from '../world';
@@ -72,8 +72,10 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 /** Every key in a play row points at a dimension row that exists. */
 function wellKeyed(wh: Warehouse, r: readonly number[]): boolean {
   const ok = (col: keyof typeof COL, n: number, none = false): boolean => { const k = r[COL[col]]!; return Number.isInteger(k) && (k < n && k >= 0 || (none && k === -1)); };
-  return r.length === Object.keys(COL).length && ok('game', wh.games.length) && ok('program', wh.programs.length) && ok('family', wh.families.length)
-    && ok('ctx', wh.contexts.length) && ok('call', wh.calls.length) && ok('layer', wh.layers.length, true) && ok('unitO', wh.units.length) && ok('unitD', wh.units.length);
+  // A kick row has no program, family, context, call or units (-1).
+  const kick = r[COL.kind]! >= KICK_KIND;
+  return r.length === Object.keys(COL).length && ok('game', wh.games.length) && ok('program', wh.programs.length, kick) && ok('family', wh.families.length, kick)
+    && ok('ctx', wh.contexts.length, kick) && ok('call', wh.calls.length, kick) && ok('layer', wh.layers.length, true) && ok('unitO', wh.units.length, kick) && ok('unitD', wh.units.length, kick);
 }
 
 /** Read an export file's parsed JSON: the season, or why it isn't one. Rows are checked by unpacking them. */
@@ -85,7 +87,7 @@ export function readSeasonExport(v: unknown): { ok: true; value: SeasonExport } 
   const rows = v['rows'], snap = v['snapshot'];
   if (rows === null && snap === null) return { ok: false, error: 'The file has no plays and no snapshot.' };
   if (rows !== null) {
-    if (!isObj(rows) || rows['v'] !== 1 || !isObj(rows['rows']) || typeof rows['plays'] !== 'string') return { ok: false, error: 'The plays in the file are damaged.' };
+    if (!isObj(rows) || !isObj(rows['rows']) || typeof rows['plays'] !== 'string') return { ok: false, error: 'The plays in the file are damaged.' };
     try {
       const wh = unpackWarehouse(rows as unknown as PackedWarehouse);
       if (wh.plays.length !== (rows['rows'] as { plays: number }).plays) throw new Error('count');

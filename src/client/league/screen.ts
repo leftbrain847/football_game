@@ -12,6 +12,7 @@ import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs,
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { barChart, lineChart } from './draw';
+import { playViews } from './playview';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
 import { recordSeason } from '../plays/seasons';
@@ -288,11 +289,17 @@ export function openLeague(o: LeagueScreenOptions): void {
   }
 
   function play(r: LoreRow): void {
+    const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
+    const views = program ? playViews(program, l?.rules ?? {}) : null;
     page(toHome('plays'), 'Back to the plays', 'Playbook', r.name,
       hero(r.name, loreLine(r), r.kind === 'run' ? 'Run play' : 'Pass play'),
       el('div', { className: 'ui-stats lg-head-stats' }, [
         stat('Snaps', num(r.snaps)), stat('Per play', r.epa !== null ? pts(r.epa) : '–'), stat('Teams now', r.died !== null ? '0' : num(r.teams)),
       ]),
+      ...(views ? [
+        section('The play', views.still, el('p', { className: 'ui-note', text: r.kind === 'run' ? 'The back\'s path from the formation it lines up in.' : 'Every route from the formation it lines up in.' })),
+        section('One snap of it', views.film),
+      ] : []),
       section('Teams running it', mount(barChart(r.trend.map((p) => ({ x: p.year, y: p.teams })), { label: `Teams running ${r.name} each season` }))),
       section('Points added per play', r.trend.some((p) => p.epa !== null)
         ? mount(lineChart(r.trend.filter((p) => p.epa !== null).map((p) => ({ x: p.year, y: p.epa! })), { label: `Points added per play by ${r.name} each season`, fmt: pts, zero: true }))

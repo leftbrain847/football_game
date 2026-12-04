@@ -4,6 +4,7 @@
  */
 import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
 import type { KeyValue } from './teams/store';
+import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
 import { el, render } from './ui';
 import './difficulty.css';
@@ -109,6 +110,10 @@ export function showSettings(onBack: () => void): void {
         el('h2', { text: DIFFICULTY_COPY.heading }),
         difficultyPanel(loadDifficulty(store), (s) => saveDifficulty(store, s)),
         el('p', { className: 'muted diff-scope', text: DIFFICULTY_COPY.scope }),
+      ]),
+      el('section', { className: 'settings-section' }, [
+        el('h2', { text: TRIES.heading }),
+        triesPanel(loadTries(store), (t) => saveTries(store, t)),
       ]),
       el('section', { className: 'settings-section' }, [
         el('h2', { text: GAME_SPEED.heading }),

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, callDefense, createPlay, deepMerge, defenseLayer, resolveConfig, step, type PlayerInput, type PlayState } from '../../engine/src';
 import { generateFranchise, lineupFor, matchLineups, withPersonnel } from '../../src/franchise';
 import {
-  COL, DEFAULT_LEAGUE_SIM_CONFIG, LogWriter, PLAY_COLUMNS, PLAY_LOG, SLOTS, callKeyOf, coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, packWarehouse, packedSize, playGame,
-  replayPlay, staffsOf, stateCheck, unpackWarehouse, type PlayColumn, type Warehouse,
+  COL, DEFAULT_LEAGUE_SIM_CONFIG, PLAYOFF_WEEK, playJob, playoffJobs, weekJobs, LogWriter, PLAY_COLUMNS, PLAY_LOG, SLOTS, callKeyOf, coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, packWarehouse, packedSize, playGame,
+  KICK_FLAGS, PLAY_KINDS, isKickRow, kickCheck, recomputeKick, replayPlay, staffsOf, stateCheck, unpackWarehouse, type PlayColumn, type Warehouse,
 } from '../../src/league';
 import { SMALL, smallFranchise } from './fixtures';
 
@@ -44,6 +44,7 @@ describe('play log', () => {
       const wh = mergeWarehouses(lg.logs);
       // Replays check against the outcome columns written from the original snap, and against a second log of the same games.
       for (let i = 0; i < wh.plays.length; i++) {
+        if (isKickRow(wh.plays[i]!)) continue;
         const r = wh.plays[i]!, { state } = replayPlay(wh, i);
         expect(state.tick, `play ${i} ticks`).toBe(r[COL.ticks]);
         expect(stateCheck(state), `play ${i} final state`).toBe(r[COL.check]);
@@ -58,20 +59,21 @@ describe('play log', () => {
     const again = gameLogs(true, 2);
     const a = mergeWarehouses(adaptiveLeague.logs), b = mergeWarehouses(again.logs);
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
-    for (let i = 0; i < a.plays.length; i += 7) expect(JSON.stringify(replayPlay(a, i).state)).toBe(JSON.stringify(replayPlay(b, i).state));
+    for (let i = 0; i < a.plays.length; i += 7) if (!isKickRow(a.plays[i]!)) expect(JSON.stringify(replayPlay(a, i).state)).toBe(JSON.stringify(replayPlay(b, i).state));
   });
 
   it('a row carries the concept family and the program origin; first snaps of a family are a column scan', () => {
     const wh = mergeWarehouses(adaptiveLeague.logs);
-    const fams = new Set(wh.plays.map((r) => wh.families[r[COL.family]!]));
+    const snaps = wh.plays.filter((r) => !isKickRow(r));
+    const fams = new Set(snaps.map((r) => wh.families[r[COL.family]!]));
     expect(fams.size).toBeGreaterThan(3);
-    for (const r of wh.plays) {
+    for (const r of snaps) {
       const p = wh.programs[r[COL.program]!]!;
       expect(p.kind).toBe('program');
       expect(r[COL.origin]).toBeGreaterThan(0);
     }
     const plain = mergeWarehouses(plainLeague.logs);
-    for (const r of plain.plays) expect(plain.families[r[COL.family]!]!.startsWith('engine:')).toBe(true);
+    for (const r of plain.plays.filter((x) => !isKickRow(x))) expect(plain.families[r[COL.family]!]!.startsWith('engine:')).toBe(true);
     expect(wh.games[0]!.engineVersion).toBe(PLAY_LOG.engineVersion);
     expect(wh.games[0]!.week).toBe(1);
   });
@@ -119,6 +121,48 @@ describe('play log', () => {
     expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
   });
 
+  it('kicks are rows too: every kickoff, punt, field goal and extra point recomputes from its row alone', () => {
+    for (const lg of [plainLeague, adaptiveLeague]) {
+      const wh = mergeWarehouses(lg.logs), seen = new Set<string>();
+      let points = 0;
+      for (let i = 0; i < wh.plays.length; i++) {
+        const r = wh.plays[i]!;
+        if (!isKickRow(r)) { expect(() => recomputeKick(wh, i)).toThrow(/snap/); continue; }
+        expect(() => replayPlay(wh, i)).toThrow(/kick/);
+        const kind = PLAY_KINDS[r[COL.kind]!]!, { kick, after } = recomputeKick(wh, i);
+        seen.add(kind);
+        expect(kick.kind).toBe(kind);
+        expect(kickCheck(kick, after), `kick ${i}`).toBe(r[COL.check]);
+        expect(r[COL.outcome]! & KICK_FLAGS.good ? 1 : 0).toBe(kick.good ? 1 : 0);
+        expect(r[COL.kickYds]).toBe(Math.round(kick.distanceYds * 100));
+        if (kind !== 'kickoff') expect(r[COL.kicker]).toBeGreaterThanOrEqual(0);
+        points += kick.points;
+      }
+      expect([...seen].sort()).toEqual(['extraPoint', 'fieldGoal', 'kickoff', 'punt']);
+      expect(points).toBeGreaterThan(0);
+    }
+    // The kicker column carries the draw: with every kicker made neutral, some punts and kicks come out differently.
+    const wh = mergeWarehouses(plainLeague.logs), neutral = { ...wh, plays: wh.plays.map((r) => { const o = [...r]; o[COL.kicker] = -1; return o; }) };
+    const kicks = wh.plays.map((r, i) => (PLAY_KINDS[r[COL.kind]!] === 'punt' || PLAY_KINDS[r[COL.kind]!] === 'fieldGoal' ? i : -1)).filter((i) => i >= 0);
+    const changed = kicks.filter((i) => { const k = recomputeKick(neutral, i); return kickCheck(k.kick, k.after) !== wh.plays[i]![COL.check]; });
+    expect(changed.length).toBeGreaterThan(0);
+  });
+
+  it('league jobs carry their season and week to the log (through a worker too: a job is plain data)', { timeout: 120_000 }, () => {
+    const f = smallFranchise(5), s = newSeason(f, SMALL);
+    const [job] = weekJobs(f, s);
+    expect(job).toMatchObject({ season: s.year, week: nextWeekGames(s)[0]!.week });
+    const sent = JSON.parse(JSON.stringify(job)) as typeof job;
+    const ctx = { franchise: f, game: SMALL.game };
+    const logged = playJob({ ...ctx, log: true }, sent!), plain = playJob(ctx, sent!);
+    expect(logged.log!.games[0]).toMatchObject({ season: s.year, week: job!.week });
+    const { log, ...rest } = logged;
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(plain));
+    // A playoff game's week is 100 + its round.
+    const first = playoffJobs(f, s, SMALL).next();
+    if (!first.done) expect(first.value).toMatchObject({ season: s.year, week: PLAYOFF_WEEK + 1 });
+  });
+
   it('refuses a play recorded under another engine version', () => {
     const wh = mergeWarehouses(plainLeague.logs);
     const other = { ...wh, games: wh.games.map((g) => ({ ...g, engineVersion: 'older' })) };
@@ -131,7 +175,7 @@ describe('play log', () => {
     const logs = nextWeekGames(s).map((g) => playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: SMALL.game, log: true }).log!);
     const wh = mergeWarehouses(logs), p = packWarehouse(wh);
     expect(JSON.stringify(unpackWarehouse(p))).toBe(JSON.stringify(wh));
-    for (let i = 0; i < wh.plays.length; i += 11) expect(replayPlay(wh, i).state.tick).toBe(wh.plays[i]![COL.ticks]);
+    for (let i = 0; i < wh.plays.length; i += 11) if (!isKickRow(wh.plays[i]!)) expect(replayPlay(wh, i).state.tick).toBe(wh.plays[i]![COL.ticks]);
   });
 });
 
