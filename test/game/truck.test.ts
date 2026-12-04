@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type Body, type DiskRole, type PlayState, type Ratings, type Stone } from '../../engine/src';
-import { classifyGesture, contactsOf, DEFAULT_MOVE_CONTROLS, moveCallout, moveCue, moveInput, type Sample } from '../../src/game';
+import { classifyGesture, contactsOf, motionOf, DEFAULT_MOVE_CONTROLS, moveCallout, moveCue, moveInput, type Sample } from '../../src/game';
 
 const G = DEFAULT_MOVE_CONTROLS.gestures;
 const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' } } }));
@@ -105,6 +105,27 @@ describe('trucking', () => {
     expect(even.beat).toBeGreaterThan(0.35);
     expect(even.beat).toBeLessThan(0.65);
     expect(small.beat).toBeLessThanOrEqual(0.25);
+  });
+
+  it('a finger resting on the glass, then flicking, still trucks, even after the rest turned into a burst', () => {
+    // Found on the game screen: a press held past `holdMs` became a burst, whose cooldown then refused the flick.
+    const rest: Sample[] = [{ x: 200, y: 500, at: 0 }, { x: 201, y: 501, at: 200 }, { x: 200, y: 500, at: 420 }];
+    const flick = flickUp.map((q) => ({ ...q, at: q.at + 440 }));
+    const all = [...rest, ...flick];
+    expect(classifyGesture(all, 220, 14, G)).toBeNull();
+    expect(classifyGesture(motionOf(all, 14), 220, 14, G)).toEqual({ kind: 'move', move: 'power' });
+    let s = oneOnOne(7, BIG, 'CB', CORNER);
+    s = step(s, [moveInput(s, cfg, { move: 'burst' }, G)!], cfg);
+    expect(s.moves?.active?.kind).toBe('burst');
+    s = step(s, [], cfg);
+    // Mid-burst, the truck still goes in (burst gives way); a second burst waits for its cooldown.
+    expect(moveInput(s, cfg, { move: 'burst' }, G)).toBeNull();
+    const truck = moveInput(s, cfg, { move: 'truck' }, G);
+    expect(truck).toEqual({ type: 'move', move: 'truck' });
+    s = step(s, [truck!], cfg);
+    expect(s.events.find((e) => e.type === 'move')).toMatchObject({ move: 'truck' });
+    // The same move still waits for its own cooldown.
+    expect(moveInput(s, cfg, { move: 'truck' }, G)).toBeNull();
   });
 
   it('is seeded: the same snap and flick give the same result', () => {

@@ -111,6 +111,19 @@ export function pathTurn(samples: readonly Sample[], minStepPx = 4): number {
   return turn;
 }
 
+/**
+ * The part of a touch that moved: from the last sample still within `slopPx` of where the finger came down. A finger
+ * resting on the glass until the moment is right, then flicking, is a flick (timed from when it started to move).
+ */
+export function motionOf(samples: readonly Sample[], slopPx: number): Sample[] {
+  const first = samples[0];
+  if (!first) return [];
+  let from = 0;
+  for (let i = 0; i < samples.length; i++) if (Math.hypot(samples[i]!.x - first.x, samples[i]!.y - first.y) <= slopPx) from = i;
+  else break;
+  return samples.slice(from);
+}
+
 /** Classify a touch from its samples (first = finger down, last = finger up). */
 export function classifyGesture(samples: readonly Sample[], tapMaxMs: number, tapMaxMovePx: number, g: GestureConfig): Gesture {
   const first = samples[0];
@@ -152,8 +165,8 @@ export function jukeSide(screenDir: -1 | 1, heading: Vec): -1 | 1 {
 
 /** The input for a move picked on screen or by key (`null` when no move can start now). */
 export function moveInput(state: PlayState, config: ResolvedConfig, pick: { move: MoveKind | 'power'; dir?: -1 | 1 }, g: GestureConfig): PlayerInput | null {
-  if (!canMove(state, config)) return null;
   const move = pick.move === 'power' ? powerMove(state, config, g) : pick.move;
+  if (!canMove(state, config, move)) return null;
   const c = carrierOf(state);
   if (move === 'juke' && c) return { type: 'move', move, dir: jukeSide(pick.dir ?? 1, headingOf(c)) };
   return { type: 'move', move };

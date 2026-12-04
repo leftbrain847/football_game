@@ -112,17 +112,24 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   return Math.max(spec.minChance, Math.min(spec.maxChance, p));
 }
 
-/** Whether a move input would start a move now. */
-export function canMove(state: PlayState, config: ResolvedConfig): boolean {
+/**
+ * Whether a move input would start a move now (`kind`: that move; without it, any move). A move in `moves.giveWay`
+ * (burst, protect) doesn't hold up a different move.
+ */
+export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKind): boolean {
   const c = carrierOf(state);
   if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
   const m = state.moves?.carrierId === c.id ? state.moves : undefined;
-  return !m || (state.timeMs >= m.cooldownUntilMs && !(m.active?.kind === 'slide'));
+  if (!m) return true;
+  if (m.active?.kind === 'slide') return false;
+  if (state.timeMs >= m.cooldownUntilMs) return true;
+  const last = m.active?.kind;
+  return !!last && kind !== undefined && kind !== last && (config.moves.giveWay ?? []).includes(last);
 }
 
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
-  if (!canMove(state, config)) return state;
+  if (!canMove(state, config, kind)) return state;
   const carrier = carrierOf(state);
   const spec = config.moves.moves[kind];
   if (!carrier || !spec) return state;

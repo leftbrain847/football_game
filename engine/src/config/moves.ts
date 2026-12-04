@@ -70,6 +70,11 @@ export interface MovesConfig {
   stamina: { max: number; regenPerS: number };
   /** A tackler further than this from the carrier isn't a threat a move can work on, in yards. */
   threatYds: number;
+  /**
+   * Moves that give way: while one of these is under way or cooling down, any other move can still start (a back
+   * bursting or covering up can still truck or juke the man in front). The same move still waits for its cooldown.
+   */
+  giveWay: MoveKind[];
   moves: Record<MoveKind, MoveSpec>;
 }
 
@@ -104,6 +109,7 @@ export const DEFAULT_MOVES: MovesConfig = {
   enabled: true,
   stamina: { max: 1, regenPerS: 0.12 },
   threatYds: 6,
+  giveWay: ['burst', 'protect'],
   moves: {
     juke: {
       ...NEUTRAL,
