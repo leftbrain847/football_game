@@ -3,7 +3,9 @@
  * alone, without video and without the franchise it came from. J: "you can see the first time an emergent behavior
  * occurred in year 83 that swept the league."
  *
- * - `fact_play` (`plays`): one row per play (scrimmage snaps and two-point tries; kicks are not logged yet). Every
+ * - `fact_play` (`plays`): one row per play: scrimmage snaps, two-point tries and kicks (kickoffs, punts, field
+ *   goals, extra points; `PLAY_KINDS`). A kick row has the series as the kick found it, its seed, the kicker and its
+ *   own outcome columns (`KICK_FLAGS`, kickYds, returnYds); `recomputeKick` (./replay.ts) kicks it again. Every
  *   input the engine reads for that snap: the full situation, both seeds the snap drew from, the offense's program
  *   and the mastery it was run with, the defense's call and its familiarity with the play, any extra layer (a live
  *   play's controls and difficulty), and the 22 players on the field by engine slot (o0…o10, d0…d10): two keys into
@@ -29,7 +31,7 @@ import type { FamiliarityConfig } from './adapt/staff';
 
 export const PLAY_LOG = {
   /** This file's format. */
-  schema: 1,
+  schema: 2,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
@@ -38,9 +40,17 @@ export const PLAY_LOG = {
   engineVersion: 'ec75aa23-3d5b54de',
 };
 
-/** What kind of snap a row is. */
-export const PLAY_KINDS = ['scrimmage', 'twoPoint'] as const;
+/** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
+export const PLAY_KINDS = ['scrimmage', 'twoPoint', 'kickoff', 'punt', 'fieldGoal', 'extraPoint'] as const;
 export type PlayKind = (typeof PLAY_KINDS)[number];
+/** The first kick kind: a row with `kind >= KICK_KIND` is a kick. */
+export const KICK_KIND = PLAY_KINDS.indexOf('kickoff');
+export const isKickRow = (r: readonly number[]): boolean => r[COL.kind]! >= KICK_KIND;
+
+/** A kick row's `outcome`: these bits, set from the engine's `KickResult`. */
+export const KICK_FLAGS = { good: 1, blocked: 2, touchback: 4, returnTd: 8 } as const;
+export const kickFlags = (k: { good: boolean; blocked: boolean; touchback: boolean; returnTd: boolean }): number =>
+  (k.good ? KICK_FLAGS.good : 0) | (k.blocked ? KICK_FLAGS.blocked : 0) | (k.touchback ? KICK_FLAGS.touchback : 0) | (k.returnTd ? KICK_FLAGS.returnTd : 0);
 
 /** Where an offensive program came from (BookEntry.origin); `engine` = the engine's own playbook (standard league). */
 export const PROGRAM_ORIGINS = ['engine', 'base', 'invented', 'copied'] as const;
@@ -94,7 +104,7 @@ export const PLAY_COLUMNS = [
   { id: 'unitO', delta: false },
   /** Key into `units`: the defense's 11 by slot (d0…d10). */
   { id: 'unitD', delta: false },
-  /** Scrimmage: index into the engine's `SERIES_OUTCOMES`. Two-point: 2 (touchdown) good, 0 not. */
+  /** Scrimmage: index into the engine's `SERIES_OUTCOMES`. Two-point: 2 (touchdown) good, 0 not. Kicks: `KICK_FLAGS`. */
   { id: 'outcome', delta: false },
   /** Yards gained, hundredths (context: the replay recomputes it exactly). */
   { id: 'yards', delta: false },
@@ -106,8 +116,14 @@ export const PLAY_COLUMNS = [
   { id: 'ticks', delta: false },
   /** Rows in `inputs` for this play (live plays); 0 = simmed (call at tick 0, snap at tick 1). */
   { id: 'inputs', delta: false },
-  /** `stateCheck` of the snap's final state: a replay that doesn't match it isn't the play that happened. */
+  /** `stateCheck` of the snap's final state (a kick: `kickCheck`): a replay that doesn't match it isn't the play that happened. */
   { id: 'check', delta: false },
+  /** Kicks: key into `players` for the kicker or punter (-1 none, neutral; kickoffs read no kicker). Snaps: -1. */
+  { id: 'kicker', delta: false },
+  /** Kicks: how far the ball was kicked (the engine's `distanceYds`), hundredths. Snaps: 0. */
+  { id: 'kickYds', delta: false },
+  /** Kicks: return yards, hundredths. Snaps: 0. */
+  { id: 'returnYds', delta: false },
 ] as const satisfies readonly { id: string; delta: boolean }[];
 
 export type PlayColumn = (typeof PLAY_COLUMNS)[number]['id'];
@@ -196,6 +212,17 @@ export function stateCheck(s: PlayState): number {
   return h >>> 0;
 }
 
+/**
+ * A 32-bit check of a kick: what it did and the series it left (score, and the drive: who has the ball, where, which
+ * down). Stored on kick rows; `recomputeKick` must give the same value.
+ */
+export function kickCheck(kick: object, after: { score: readonly number[]; drive: { offense: number; down: number; distance: number; yardsToGoal: number; spotX: number } }): number {
+  const d = after.drive, t = JSON.stringify([kick, after.score, [d.offense, d.down, d.distance, d.yardsToGoal, d.spotX]]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) { h = Math.imul(h ^ t.charCodeAt(i), 0x01000193); h ^= h >>> 13; }
+  return h >>> 0;
+}
+
 /** The team that invented a program (`<team>.<n>` ids), or null (the standard book). */
 export const inventorOf = (p: PlayProgram): string | null => (p.id.startsWith('base.') ? null : p.id.slice(0, Math.max(0, p.id.lastIndexOf('.'))) || null);
 
@@ -224,7 +251,8 @@ export class LogWriter {
   family(key: string): number { return this.add(this.keys.families, this.wh.families, key, key); }
   layer(json: string): number { return this.add(this.keys.layers, this.wh.layers, json, json); }
   string(s: string | null | undefined): number { return s === undefined ? -2 : s === null ? -1 : this.add(this.keys.strings, this.wh.strings, s, s); }
-  play(r: Record<PlayColumn, number>): number { return this.wh.plays.push(PLAY_COLUMNS.map((c) => r[c.id] ?? 0)) - 1; }
+  /** One fact_play row; missing columns are 0, except the kick ones on a snap (kicker -1). */
+  play(r: Partial<Record<PlayColumn, number>>): number { return this.wh.plays.push(PLAY_COLUMNS.map((c) => r[c.id] ?? (c.id === 'kicker' ? -1 : 0))) - 1; }
   /** One human input of play `play` at `tick`. */
   input(play: number, tick: number, i: PlayerInput): void {
     const r = { x: 0, y: 0, s: -2, t: -2, e: 0 };
@@ -289,14 +317,10 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
     const base = w.wh.plays.length;
     for (const r of p.plays) {
       const o = [...r];
-      o[COL.game] = g[r[COL.game]!]!;
-      o[COL.program] = pr[r[COL.program]!]!;
-      o[COL.family] = fa[r[COL.family]!]!;
-      o[COL.call] = ca[r[COL.call]!]!;
-      if (r[COL.layer]! >= 0) o[COL.layer] = la[r[COL.layer]!]!;
-      o[COL.unitO] = un[r[COL.unitO]!]!;
-      o[COL.unitD] = un[r[COL.unitD]!]!;
-      o[COL.ctx] = cx[r[COL.ctx]!]!;
+      // Keys move to the merged dimension; -1 (none: a kick's program, a snap's kicker…) stays.
+      const map = (c: PlayColumn, to: readonly number[]): void => { if (r[COL[c]]! >= 0) o[COL[c]] = to[r[COL[c]]!]!; };
+      map('game', g); map('program', pr); map('family', fa); map('call', ca); map('layer', la);
+      map('unitO', un); map('unitD', un); map('ctx', cx); map('kicker', pl);
       w.wh.plays.push(o);
     }
     for (const r of p.inputs) {
@@ -313,7 +337,8 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 
 /** A warehouse as one storable value: dimensions as JSON, the two fact tables column by column, base64. */
 export interface PackedWarehouse {
-  v: 1;
+  /** The pack format: 2 since kick rows (three more fact_play columns). */
+  v: 2;
   /** The dimensions, but players as `[id, ratings in ratingKeys order, height, weight]` (or the object, if its keys differ). */
   dims: Omit<Warehouse, 'plays' | 'inputs' | 'players'> & { ratingKeys: string[]; players: (PackedPlayer | DimPlayer)[] };
   rows: { plays: number; inputs: number };
@@ -429,10 +454,11 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, players, ...rest } = wh;
-  return { v: 1, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS) };
+  return { v: 2, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
+  if (p.v !== 2) throw new Error(`play log pack v${String(p.v)}: this reads v2`);
   const { ratingKeys, players, ...d } = p.dims;
   return { games: d.games, players: unpackPlayers(ratingKeys, players), units: d.units, contexts: d.contexts, programs: d.programs, calls: d.calls, families: d.families, layers: d.layers, strings: d.strings, plays: unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS), inputs: unpackTable(p.inputs, p.rows.inputs, INPUT_COLUMNS) };
 }

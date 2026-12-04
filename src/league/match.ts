@@ -19,6 +19,8 @@ import {
   clockEventOfKick,
   clockEventOfPlay,
   conversionCall,
+  tryOptions,
+  xflTryCall,
   deepMerge,
   defenseLayer,
   extraPoint,
@@ -39,6 +41,7 @@ import {
   type PlaySetup,
   type PlayState,
   type ResolvedConfig,
+  type KickResult,
   type SeriesState,
   type SimEvent,
   type Team,
@@ -51,7 +54,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } fr
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { familyOf } from './adapt/family';
-import { callKeyOf, inventorOf, LogWriter, stateCheck, outcomeCode, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type Warehouse } from './playlog';
+import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -72,7 +75,7 @@ export interface GameResult {
   injuries: GameInjury[];
   /** Snaps each player was on the field for (scrimmage plays and two-point tries). */
   snaps: Record<PlayerId, number>;
-  /** The play log (./playlog.ts), with `PlayGameOptions.log` only: every scrimmage snap and two-point try. */
+  /** The play log (./playlog.ts), with `PlayGameOptions.log` only: every scrimmage snap, two-point try and kick. */
   log?: Warehouse;
 }
 
@@ -229,6 +232,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   };
   const countSnaps = (onField: Record<string, LineupPlayer>): void => { for (const p of Object.values(onField)) snaps[p.id] = (snaps[p.id] ?? 0) + 1; };
   const kick = [kickersOf(lineups[0]), kickersOf(lineups[1])] as const;
+  // Who those kickers are (the log's kicker column): the same K and P slots `kickersOf` read.
+  const kickMen = lineups.map((l) => ({ kicker: l.slots.K[0], punter: l.slots.P[0] ?? l.slots.K[0] }));
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
@@ -254,6 +259,18 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: 0, check: stateCheck(r.play),
     } as Record<PlayColumn, number>;
     logW.play(row);
+  };
+  /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
+  const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
+    if (!logW) return;
+    const d = before.drive, off = d.offense;
+    logW.play({
+      game: 0, n, kind: PLAY_KINDS.indexOf(kind), quarter: clock.quarter, clock: Math.round(clock.secondsLeft * 10), offense: off,
+      scoreOff: before.score[off], scoreDef: before.score[off === 0 ? 1 : 0], down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, spotX: d.spotX, seed: kickSeed,
+      program: -1, family: -1, ctx: -1, call: -1, layer: -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
+      kicker: who && kind !== 'kickoff' ? logW.player({ id: who.id, ratings: who.ratings, ...(who.body ? { body: who.body } : {}) }, who) : -1,
+      kickYds: Math.round(k.kick.distanceYds * 100), returnYds: Math.round(k.kick.returnYds * 100),
+    });
   };
   /** The defense's familiarity as the log stores it: -1 no layer, -2 an empty one, else the 0–1 value. */
   const famOf = (def: TeamStaff | undefined, pid: string): number => (!def ? -1 : fam.enabled ? familiarity(def, pid, teams, fam) : -2);
@@ -296,9 +313,11 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const call = fourthDownCall(series, cfg, ctx);
       if (call !== 'go') {
         const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
+        logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k);
         step(k.series, clockEventOfKick(k.kick, cfg));
         if (k.kick.good && call === 'fieldGoal' && !over()) {
           const ko = kickoff(series, cfg, s * 31);
+          logKick(n, 'kickoff', series, s * 31, undefined, ko);
           step(ko.series, clockEventOfKick(ko.kick, cfg));
         }
         continue;
@@ -353,8 +372,10 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     const out = series.last?.outcome;
     if (out === 'touchdown' && !over()) {
       const scorer = offense;
-      if (conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
-        const raw2 = twoPointSetup(series, cfg, s * 19);
+      // XFL tries (`specialTeams.tries.mode`): no kick, the scorer runs one snap from its option's spot.
+      const opt = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg)[xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
+      if (opt || conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
+        const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
         let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null;
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
@@ -373,16 +394,18 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         const t = snap(cfg2, p2.setup, id2);
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
-        const r2 = applyTwoPoint(series, t.state, cfg2);
+        const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points);
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
         const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
+        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }
     if ((out === 'touchdown' || out === 'safety') && !over()) {
       const ko = kickoff(series, cfg, s * 31);
+      logKick(n, 'kickoff', series, s * 31, undefined, ko);
       step(ko.series, clockEventOfKick(ko.kick, cfg));
     }
   }

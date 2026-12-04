@@ -5,10 +5,10 @@
  * row's seed and situation give the setup; a live play's input rows give its inputs (a simmed play's are its call at
  * tick 0 and the snap at tick 1). Same engine version (`DimGame.engineVersion`), same final state, bit for bit.
  */
-import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, resolveConfig, runPlay, type Body, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type SimEvent } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, extraPoint, fieldGoal, kickoff, punt, resolveConfig, runPlay, type Body, type Kicker, type KickResult, type SeriesState, type Team, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type SimEvent } from '../../engine/src';
 import { compileProgram } from './adapt/program';
 import { DEFAULT_FAMILIARITY, familiarityLayerOf } from './adapt/staff';
-import { callOfKey, COL, inputOf, PLAY_LOG, SLOTS, type Warehouse } from './playlog';
+import { callOfKey, COL, inputOf, isKickRow, PLAY_KINDS, PLAY_LOG, SLOTS, type Warehouse } from './playlog';
 
 export interface ReplayedPlay {
   state: PlayState;
@@ -20,10 +20,10 @@ export interface ReplayedPlay {
 export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean } = {}): ReplayedPlay {
   const r = wh.plays[i];
   if (!r) throw new Error(`no play ${i}`);
+  if (isKickRow(r)) throw new Error(`play ${i} is a kick (${PLAY_KINDS[r[COL.kind]!]}): recomputeKick plays it again`);
   const at = (c: keyof typeof COL): number => r[COL[c]]!;
   const g = wh.games[at('game')]!;
-  if (g.engineVersion !== PLAY_LOG.engineVersion && !o.allowOtherEngine) throw new Error(`play ${i} was recorded under engine ${g.engineVersion}, this is ${PLAY_LOG.engineVersion}`);
-  const base = deepMerge(DEFAULT_GAME_CONFIG, ...g.engine) as GameConfig;
+  const base = gameBase(wh, i, o);
   const prog = wh.programs[at('program')]!;
   const call = callOfKey(wh.calls[at('call')]!);
   const dl = defenseLayer({ ...call, coverage: call.coverage as CoverageType });
@@ -53,4 +53,39 @@ export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boo
   const events: SimEvent[] = [];
   const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
   return { state: res.state, events: [...events, ...res.state.events] };
+}
+
+/** The game's base config for row `i` (the engine version checked). */
+function gameBase(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean }): GameConfig {
+  const g = wh.games[wh.plays[i]![COL.game]!]!;
+  if (g.engineVersion !== PLAY_LOG.engineVersion && !o.allowOtherEngine) throw new Error(`play ${i} was recorded under engine ${g.engineVersion}, this is ${PLAY_LOG.engineVersion}`);
+  return deepMerge(DEFAULT_GAME_CONFIG, ...g.engine) as GameConfig;
+}
+
+/**
+ * Kick row `i` again: a kick isn't a snap, it is one seeded draw from the series as it found it (`series/specialTeams`),
+ * so the row's situation, seed and kicker give it back. Returns the kick and the series it left; `kickCheck` of the
+ * two is the row's `check`. (The series' play counter isn't logged: `after.plays` counts from 0.)
+ */
+export function recomputeKick(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean } = {}): { kick: KickResult; after: SeriesState } {
+  const r = wh.plays[i];
+  if (!r) throw new Error(`no play ${i}`);
+  if (!isKickRow(r)) throw new Error(`play ${i} is a snap: replayPlay plays it again`);
+  const at = (c: keyof typeof COL): number => r[COL[c]]!;
+  const config = resolveConfig(gameBase(wh, i, o));
+  const offense = at('offense') as Team, defense: Team = offense === 0 ? 1 : 0;
+  const score: [number, number] = [0, 0];
+  score[offense] = at('scoreOff'); score[defense] = at('scoreDef');
+  const series: SeriesState = { score, drive: { offense, down: at('down'), distance: at('distance'), yardsToGoal: at('yardsToGoal'), spotX: at('spotX'), plays: 0 }, plays: 0, last: null };
+  const kicker: Kicker = at('kicker') >= 0 ? { ratings: wh.players[at('kicker')]!.ratings } : {};
+  const seed = at('seed');
+  const res = (() => {
+    switch (PLAY_KINDS[at('kind')]) {
+      case 'kickoff': return kickoff(series, config, seed);
+      case 'punt': return punt(series, config, seed, kicker);
+      case 'fieldGoal': return fieldGoal(series, config, seed, kicker);
+      default: return extraPoint(series, config, seed, kicker);
+    }
+  })();
+  return { kick: res.kick, after: res.series };
 }
