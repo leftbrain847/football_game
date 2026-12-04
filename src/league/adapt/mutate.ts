@@ -40,7 +40,8 @@ export const DEFAULT_MUTATE_CONFIG: MutateConfig = {
 };
 
 const pick = <T>(rand: Rand, xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
-const r1 = (v: number): number => Math.round(v * 10) / 10;
+// `|| 0`: never -0 (a save, JSON, reads it back as 0, and a resumed league must play the same).
+const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
 const clone = (p: PlayProgram): PlayProgram => JSON.parse(JSON.stringify(p)) as PlayProgram;
 const libRoute = (rand: Rand): RouteGene => { const r = pick(rand, ROUTE_LIBRARY); return { waypoints: r.waypoints.map((w) => ({ ...w })), end: r.end }; };
 

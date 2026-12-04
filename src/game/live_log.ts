@@ -8,7 +8,7 @@
  * gets `wh` at the final whistle (no storage here). Pure: no DOM, no clock.
  */
 import type { DeepPartial, GameConfig, PlayerInput, PlayState, SimEvent } from '../../engine/src';
-import { callKeyOf, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
+import { callKeyOf, LogWriter, moveCols, outcomeCode, PLAY_KINDS, PLAY_LOG, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
 import type { GameState, NextPlay } from './session';
 
 export interface LiveLogGame {
@@ -63,6 +63,7 @@ export class LiveLog {
       outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: 0,
       carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: play.tick, inputs: taken.length, check: stateCheck(play),
       target: ((t) => (t?.type === 'throw' ? SLOTS.indexOf(t.receiverId as (typeof SLOTS)[number]) : -1))(events.find((e) => e.type === 'throw')),
+      ...moveCols(events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number])),
     });
     for (const t of taken) w.input(k, t.tick, t.input);
     return k;

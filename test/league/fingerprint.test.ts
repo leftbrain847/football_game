@@ -19,13 +19,14 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
-  plays: 'ec75aa2387ab310d2b7bc41ec15196d0',
-  // inputs: a person's carrier moves only (a juked man is out 1.1 s, not 0.7; the stiff-arm's window matches the truck's).
-  // AI carriers never move, so plays, games and PLAY_LOG.engineVersion are unchanged.
-  inputs: '9a1bf3a2d52b9b4df4e4add6b3e12cf7',
-  games: '3d5b54deeb19ebaac91bf89b191694ee',
-  // long: invented plays' routes held to the field rule (adapt/field.ts) and the sandbox's practice cap; engine untouched.
-  long: 'cebc022baa12424ca4a2073a828ea485',
+  // plays, inputs, games (and PLAY_LOG.engineVersion): engine-run carriers now make moves (`moves.ai`, sim/aiMoves.ts),
+  // on purpose; every simmed snap that meets a tackler can play differently. Before that: a person's carrier moves only
+  // (a juked man is out 1.1 s, not 0.7; the stiff-arm's window matches the truck's).
+  plays: '3ba69d38bdb8a21e6d79de335a38709f',
+  inputs: 'ac7ea465349f7163327c92afc3882ebd',
+  games: '7a69255bb96143bf519c9d21821ebb29',
+  // long: engine-run carriers' moves (above). Before: invented plays' routes held to the field rule and the practice cap.
+  long: '7b60ee0a57abc315a1ff18a45ed8c961',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

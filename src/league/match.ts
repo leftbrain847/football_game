@@ -55,7 +55,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } fr
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { familyOf } from './adapt/family';
-import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
+import { callKeyOf, inventorOf, moveCols, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -294,6 +294,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: 0, check: stateCheck(r.play),
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
       ...trackCols(r.tracker ? r.tracker.row(endOf(r.events)) : NO_TRACK),
+      ...moveCols(r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number])),
     } as Record<PlayColumn, number>;
     logW.play(row);
   };

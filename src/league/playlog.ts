@@ -25,19 +25,20 @@
  * (columnar, zigzag varints, deltas where a column moves slowly, float64 only where a value isn't an integer).
  * Pure: no DOM, no clock.
  */
-import { SERIES_OUTCOMES, type Body, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings } from '../../engine/src';
+import { MOVE_KINDS, SERIES_OUTCOMES, type Body, type DeepPartial, type SimEvent, type GameConfig, type PlayerInput, type PlayState, type Ratings } from '../../engine/src';
 import type { PlayProgram } from './adapt/program';
 import type { FamiliarityConfig } from './adapt/staff';
 
 export const PLAY_LOG = {
   /** This file's format. */
-  schema: 3,
+  /** 4: the carrier's moves (`moves`, `moveBy`). */
+  schema: 4,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: 'ec75aa23-3d5b54de',
+  engineVersion: '3ba69d38-7a69255b',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
@@ -151,14 +152,46 @@ export const PLAY_COLUMNS = [
   /** The first defender who missed a tackle on the carrier (broken tackle, missed dive). */
   { id: 'missBy', delta: false },
   { id: 'tklBy', delta: false },
+  /**
+   * The ball carriers' moves on the play, in order (schema 4; `moveCode`): each move `MOVE_LOG.bits` wide, the first in
+   * the lowest bits, at most `MOVE_LOG.max`. 0 = none (and rows from before schema 4). `movesOfCode` reads it back.
+   */
+  { id: 'moves', delta: false },
+  /** The man the first move was aimed at: slot 0–21, -1 none. */
+  { id: 'moveBy', delta: false },
 ] as const satisfies readonly { id: string; delta: boolean }[];
 
 export type PlayColumn = (typeof PLAY_COLUMNS)[number]['id'];
 /** Column id → its index in a row. */
 /** Columns whose 'none' is -1 (a key or a slot), not 0. */
-const MINUS_ONE = new Set<string>(['kicker', 'target', 'tt', 'pressBy', 'hitBy', 'sep', 'covBy', 'pdBy', 'ffBy', 'missBy', 'tklBy']);
+const MINUS_ONE = new Set<string>(['kicker', 'target', 'tt', 'pressBy', 'hitBy', 'sep', 'covBy', 'pdBy', 'ffBy', 'missBy', 'tklBy', 'moveBy']);
 
 export const COL = Object.fromEntries(PLAY_COLUMNS.map((c, i) => [c.id, i])) as Record<PlayColumn, number>;
+
+/** The `moves` column: each move is `1 + kind × 4 + outcome` (`MOVE_KINDS`, `MOVE_OUTCOMES`) in `bits` bits; `max` moves a play. */
+export const MOVE_LOG = { bits: 6, max: 4 } as const;
+export const MOVE_OUTCOMES = ['beat', 'held', 'whiff', 'clear'] as const;
+type MoveEvent = Extract<SimEvent, { type: 'move' }>;
+
+/** A play's carrier moves as the `moves` and `moveBy` columns (`slotOf`: an engine id → its slot, -1 none). */
+export function moveCols(events: readonly SimEvent[], slotOf: (id: string) => number): { moves: number; moveBy: number } {
+  const ms = events.filter((e): e is MoveEvent => e.type === 'move').slice(0, MOVE_LOG.max);
+  let code = 0;
+  ms.forEach((e, i) => { code += (1 + MOVE_KINDS.indexOf(e.move) * MOVE_OUTCOMES.length + MOVE_OUTCOMES.indexOf(e.outcome)) * 2 ** (MOVE_LOG.bits * i); });
+  const by = ms[0]?.defenderId;
+  return { moves: code, moveBy: by ? slotOf(by) : -1 };
+}
+
+/** The `moves` column read back: each move's kind and outcome, in order. */
+export function movesOfCode(code: number): { move: (typeof MOVE_KINDS)[number]; outcome: (typeof MOVE_OUTCOMES)[number] }[] {
+  const out: { move: (typeof MOVE_KINDS)[number]; outcome: (typeof MOVE_OUTCOMES)[number] }[] = [];
+  const span = 2 ** MOVE_LOG.bits;
+  for (let c = code; c > 0 && out.length < MOVE_LOG.max; c = Math.floor(c / span)) {
+    const v = (c % span) - 1;
+    out.push({ move: MOVE_KINDS[Math.floor(v / MOVE_OUTCOMES.length)]!, outcome: MOVE_OUTCOMES[v % MOVE_OUTCOMES.length]! });
+  }
+  return out;
+}
 
 /** The engine's input types, as `fact_input.type` codes. */
 export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction'] as const satisfies readonly PlayerInput['type'][];
@@ -370,7 +403,7 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 /** A warehouse as one storable value: dimensions as JSON, the two fact tables column by column, base64. */
 export interface PackedWarehouse {
   /** The pack format: 2 since kick rows (three more fact_play columns). */
-  v: 2 | 3;
+  v: 2 | 3 | 4;
   /** The dimensions, but players as `[id, ratings in ratingKeys order, height, weight]` (or the object, if its keys differ). */
   dims: Omit<Warehouse, 'plays' | 'inputs' | 'players'> & { ratingKeys: string[]; players: (PackedPlayer | DimPlayer)[] };
   rows: { plays: number; inputs: number };
@@ -486,14 +519,16 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, players, ...rest } = wh;
-  return { v: 3, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS) };
+  return { v: 4, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
-  if (p.v !== 2 && p.v !== 3) throw new Error(`play log pack v${String(p.v)}: this reads v2 and v3`);
+  if (p.v !== 2 && p.v !== 3 && p.v !== 4) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v4`);
   const { ratingKeys, players, ...d } = p.dims;
-  // v2 has no target or tracking columns: those rows read 'none' (not recorded).
-  const plays = p.v === 2 ? unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS.slice(0, COL.target)).map((r) => [...r, ...PLAY_COLUMNS.slice(COL.target).map((c) => (MINUS_ONE.has(c.id) ? -1 : 0))]) : unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS);
+  // v2 has no target or tracking columns, v3 no move columns: those rows read 'none' (not recorded).
+  const upTo = p.v === 2 ? COL.target : p.v === 3 ? COL.moves : PLAY_COLUMNS.length;
+  const none = PLAY_COLUMNS.slice(upTo).map((c) => (MINUS_ONE.has(c.id) ? -1 : 0));
+  const plays = unpackTable(p.plays, p.rows.plays, PLAY_COLUMNS.slice(0, upTo)).map((r) => (none.length ? [...r, ...none] : r));
   return { games: d.games, players: unpackPlayers(ratingKeys, players), units: d.units, contexts: d.contexts, programs: d.programs, calls: d.calls, families: d.families, layers: d.layers, strings: d.strings, plays, inputs: unpackTable(p.inputs, p.rows.inputs, INPUT_COLUMNS) };
 }
 

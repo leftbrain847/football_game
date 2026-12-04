@@ -905,8 +905,8 @@ export function runGame(
     pending = [];
     tape.push(...curr.events);
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
-    // Your carrier's move met its man: the word pops over the play ("TRUCK!", "Stuffed").
-    if (yours() && !watching && curr.events.length > 0) {
+    // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
+    if ((yours() || watching) && curr.events.length > 0) {
       const said = moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
       if (said) hud.pop(said.text, said.tone, MV.calloutMs);
     }
