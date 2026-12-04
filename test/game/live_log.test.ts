@@ -7,10 +7,11 @@
 import { describe, expect, it } from 'vitest';
 import { applyHumanInputs, applyPresnapInputs, callDefense, createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
 import { generateFranchise, matchLineups } from '../../src/franchise';
-import { DEFAULT_SCREEN, LiveLog, finishPlay, newGame, nextPlay, simTheirDrive, theirCall, type GameState, type Lineups, type NextPlay } from '../../src/game';
+import { DEFAULT_SCREEN, LiveLog, finishPlay, newGame, nextPlay, simTheirDrive, simTheirPlay, theirCall, type GameState, type Lineups, type NextPlay } from '../../src/game';
 import { axisOfPlay, difficultyLayer } from '../../src/game/difficulty';
-import { COL, LogWriter, mergeWarehouses, packWarehouse, packedSize, replayPlay, stateCheck, unpackWarehouse, type Warehouse } from '../../src/league';
+import { COL, PLAY_KINDS, LogWriter, mergeWarehouses, packWarehouse, packedSize, replayPlay, stateCheck, unpackWarehouse, type Warehouse } from '../../src/league';
 import { base } from './difficulty_harness';
+import { deepMerge } from '../../engine/src';
 
 const FLOW = { ...DEFAULT_SCREEN.flow, drivesPerTeam: 3 };
 const HARD = { run: 'allPro', pass: 'legend' } as const;
@@ -118,4 +119,22 @@ describe('the game screen play log', () => {
       expect(stateCheck(replayPlay(moved, row).state)).not.toBe(wh.plays[row]![COL.check]);
     });
   }
+});
+
+describe('LiveLog: XFL tries', () => {
+  it("logs the AI's try as a twoPoint row that replays bit for bit with the game's tries layer", () => {
+    const layer = { specialTeams: { tries: { mode: 'xfl' as const } } };
+    const xfl = deepMerge(base, layer);
+    const g0 = newGame(5150, xfl);
+    // Team 1 has just scored: its try waits for the AI's pick.
+    const g: GameState = { ...g0, try: { team: 1, after: { ...g0.series, drive: { ...g0.series.drive, offense: 1 } }, option: null } };
+    const log = new LiveLog({ seed: g.seed, home: 'HOME', away: 'AWAY', engine: [layer] });
+    log.begin();
+    const r = simTheirPlay(g, xfl, DEFAULT_SCREEN.flow, null, log);
+    expect(r.game.try ?? null).toBeNull();
+    const wh = unpackWarehouse(packWarehouse(log.wh));
+    expect(wh.plays.length).toBe(1);
+    expect(PLAY_KINDS[wh.plays[0]![COL.kind]!]).toBe('twoPoint');
+    expect(stateCheck(replayPlay(wh, 0).state)).toBe(wh.plays[0]![COL.check]);
+  });
 });

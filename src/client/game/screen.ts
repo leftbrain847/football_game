@@ -16,6 +16,8 @@ import {
   createPlay,
   DEFAULT_GAME_CONFIG,
   deepMerge,
+  resolveConfig,
+  tryOptions,
   isReceiver,
   renderView,
   step,
@@ -63,6 +65,8 @@ import {
   dialSteer,
   digitOfCode,
   downAndDistance,
+  aiTry,
+  chooseTry,
   finishPlay as finishGamePlay,
   LiveLog,
   fromWorld,
@@ -104,6 +108,8 @@ import {
 import { jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
+import { loadTries, triesLayer } from '../tries';
+import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import { drawLogo } from '../teams/draw';
@@ -185,7 +191,10 @@ export function runGame(
   const K = C.controls;
   const T = K.touch;
   const F = C.screen.flow;
-  const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, {});
+  // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
+  // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
+  const engineLayer: DeepPartial<GameConfig> = opts.base ?? triesLayer(loadTries(storage()));
+  const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
   const sport = base.sport;
   const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
   const yardM = C.screen.yardM;
@@ -245,12 +254,17 @@ export function runGame(
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
-    hud.showSheet(DIFFICULTY_COPY.heading, [
+    hud.showSheet(DIFFICULTY_COPY.settings, [
       difficultyPanel(difficulty, (s) => {
         difficulty = s;
         saveDifficulty(diffStore, s);
       }),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
+      // Game speed applies at once (the next frame), unlike difficulty.
+      speedPanel(gameSpeed, (s) => {
+        gameSpeed = s;
+        saveSpeed(diffStore, s);
+      }),
     ], closeSheet);
   });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
@@ -281,6 +295,8 @@ export function runGame(
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
   const diffStore = storage();
   let difficulty = loadDifficulty(diffStore);
+  // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
+  let gameSpeed = loadSpeed(diffStore);
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
     const p = base.plays.entries.find((x) => x.id === id);
@@ -415,6 +431,16 @@ export function runGame(
     hud.setHint('');
   }
 
+  /** Your XFL try: 1, 2 or 3 points, each from its own spot; then call the play as usual. */
+  function showTryPicker(): void {
+    const cfg0 = resolveConfig(base);
+    const options = tryOptions(cfg0).map((o, i) => el('button', { className: 'try-opt', onClick: () => { game = chooseTry(game, cfg0, i); enter(stage); } }, [
+      el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: `from the ${o.yardsToGoal}` }),
+    ]));
+    hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Touchdown! Go for…' })]), el('div', { className: 'try-grid' }, options)]));
+    hud.setHint('');
+  }
+
   /** Watch: both sides are the AI's (calls, QB, carrier, defenders) until you take over. No difficulty layer. */
   function startWatching(): void {
     if (tut || watching) return;
@@ -461,7 +487,7 @@ export function runGame(
       juked = false;
     } else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
     // A new game (first snap) starts a new log.
-    if (!tut && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [opts.base ?? {}] });
+    if (!tut && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
     liveLog?.begin();
     coverage = [];
     humanId = null;
@@ -494,8 +520,11 @@ export function runGame(
       call(lesson()?.playId ?? '');
       hud.controls();
       snapNow();
+    } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
+      showTryPicker();
     } else if (s.kind === 'call' && watching) {
-      // Watching: the AI calls your play (as it calls theirs) and snaps it after a moment.
+      // Watching: the AI calls your play (as it calls theirs), and your try, and snaps it after a moment.
+      if (game.try && !game.try.option) game = aiTry(game, base);
       newSnap();
       playId = theirCall(game, base);
       applyNow({ type: 'callPlay', playId });
@@ -506,7 +535,8 @@ export function runGame(
       newSnap();
       showPicker();
     } else if (s.kind === 'theirs' && s.step === 'call' && watching) {
-      // Watching: the AI calls the defense too, and nobody plays a defender.
+      // Watching: the AI calls the defense too (and their try), and nobody plays a defender.
+      if (game.try && !game.try.option) game = aiTry(game, base);
       newSnap();
       playId = forcedPlay ?? theirCall(game, base);
       applyNow({ type: 'callPlay', playId });
@@ -514,6 +544,8 @@ export function runGame(
       theirSnapAt = performance.now() + C.theirPresnapMs;
       watchControls();
     } else if (s.kind === 'theirs' && s.step === 'call') {
+      // Their XFL try: the AI picks it, then you call the defense as on any snap.
+      if (game.try && !game.try.option) game = aiTry(game, base);
       newSnap();
       theirSnapAt = null;
       showDefensePicker();
@@ -723,7 +755,7 @@ export function runGame(
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
-    liveLog?.snap(game, np, playId, state, tape, res.game);
+    liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     game = res.game;
     return res.record;
   }
@@ -910,7 +942,7 @@ export function runGame(
   }
 
   const running = () => stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || stage.kind === 'theirs';
-  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1);
+  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed;
 
   function draw(dtS: number, alpha: number): void {
     const { w, h } = viewport();
@@ -993,7 +1025,8 @@ export function runGame(
       }
       if (n === 8) acc = 0;
     }
-    draw(dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
+    draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 

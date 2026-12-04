@@ -5,6 +5,7 @@ import { CONCEPT_DEPTHS } from './config/playbook';
 import { QB_VALUE_MODELS } from './config/qb';
 import { WINNER_RULES } from './config/resolution';
 import { CONVERSION_MODES } from './config/sport';
+import { TRY_MODES } from './config/specialTeams';
 import { CARRIER_CONTROLS } from './config/yac';
 import { AFTER_CATCH_POLICIES, DEFENSE_POLICIES, QB_POLICIES } from './policies/registry';
 
@@ -22,6 +23,7 @@ export const CONFIG_ENUMS: Record<string, readonly string[]> = {
   'defense.coverage': COVERAGE_TYPES,
   'resolution.winner': WINNER_RULES,
   'sport.conversion.mode': CONVERSION_MODES,
+  'specialTeams.tries.mode': TRY_MODES,
   'formation.receiverRoles.*': RECEIVER_ROLES,
   'defense.rush.roles.*': DEFENSE_ROLES,
   'line.protectors.*': OFFENSE_ROLES,

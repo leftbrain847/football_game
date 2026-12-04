@@ -199,3 +199,7 @@
 .game .sheet-done { min-height: 40px; padding: 0 20px; border: 0; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
 .sheet-foot { margin: 16px 0 0; font-size: 13px; color: var(--g-dim); }
 .tutorial .hud-gear { display: none; }
+.try-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.game .try-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 72px; border-radius: 14px; }
+.game .try-opt b { font-size: 1.3rem; }
+.game .try-opt span { font-size: 0.85rem; opacity: 0.8; }

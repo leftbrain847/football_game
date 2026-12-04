@@ -19,6 +19,8 @@ import {
   clockEventOfKick,
   clockEventOfPlay,
   conversionCall,
+  tryOptions,
+  xflTryCall,
   deepMerge,
   defenseLayer,
   extraPoint,
@@ -370,8 +372,10 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     const out = series.last?.outcome;
     if (out === 'touchdown' && !over()) {
       const scorer = offense;
-      if (conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
-        const raw2 = twoPointSetup(series, cfg, s * 19);
+      // XFL tries (`specialTeams.tries.mode`): no kick, the scorer runs one snap from its option's spot.
+      const opt = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg)[xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
+      if (opt || conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
+        const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
         let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null;
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
@@ -390,7 +394,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         const t = snap(cfg2, p2.setup, id2);
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
-        const r2 = applyTwoPoint(series, t.state, cfg2);
+        const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points);
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
