@@ -148,3 +148,26 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-rule-status.pending { color: var(--c-accent); font-weight: var(--fw-bold); }
 .lg-design { margin: 0 0 var(--sp-3); }
 .lg-design > button { width: 100%; }
+
+/* A play's page: the diagram (the play picker's look) and the film of one snap as disks (playview.ts). */
+.lg-diagram .play-diagram { width: 100%; height: auto; display: block; color: rgba(255, 255, 255, 0.85); background: linear-gradient(180deg, #2b6b3a, #1f5a30); border-radius: 8px; }
+.lg-film-svg { width: 100%; height: auto; max-height: 70vh; display: block; border-radius: 8px; }
+.lg-film-field { fill: var(--c-field); }
+.lg-film-yard { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.12; }
+.lg-film-los { stroke: #8a96a8; stroke-width: 0.2; stroke-dasharray: 0.8 0.6; }
+.lg-film-fd { stroke: var(--c-accent); stroke-width: 0.2; opacity: 0.7; }
+.lg-film-trail { fill: none; stroke-width: 0.3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+.lg-film-trail.pass { stroke: #ffd21f; }
+.lg-film-trail.run { stroke: #7fd3ff; }
+.lg-film-balltrail { fill: none; stroke: #ffffff; stroke-width: 0.18; stroke-dasharray: 0.5 0.4; opacity: 0.8; }
+.lg-film-disk { stroke-width: 0.18; }
+.lg-film-disk.o { fill: #f4f6f9; stroke: #0b0f14; }
+.lg-film-disk.o.ol { fill: #c9d2dd; }
+.lg-film-disk.d { fill: #ff5a4e; stroke: #3a0d0a; }
+.lg-film-disk.carrier { stroke: var(--c-accent); stroke-width: 0.4; }
+.lg-film-ball { fill: #8b4a1f; stroke: #ffffff; stroke-width: 0.12; }
+.lg-film-ball.air { stroke: var(--c-accent); stroke-width: 0.2; }
+.lg-film-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.lg-film-clock { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--c-ink-2); font-size: var(--fs-sm); }
+.lg-film-cap { margin-top: var(--sp-2); }
+.lg-film-bar button.ui-chip { min-height: 34px; padding: 0 var(--sp-3); }
