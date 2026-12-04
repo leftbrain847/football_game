@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageOf, autoDepthChart, autoFill, dropPins, matchLineups, pinOf, pinPlayer, pinsOf, placePinned, placePlayer, releasePlayer, removeFromSlot, teamChart, unpinPlayer, withoutPlayers,
+  ageOf, autoDepthChart, cutsFor, overall, autoFill, dropPins, matchLineups, pinOf, pinPlayer, pinsOf, placePinned, placePlayer, releasePlayer, removeFromSlot, teamChart, unpinPlayer, withoutPlayers,
   type FranchiseState, type PlayerId, type TeamId,
 } from '../../src/franchise';
+import { DEFAULT_ROSTER_CONFIG } from '../../src/franchise/config';
 import { newWorld, rebuildDepthCharts, simYear, weekState } from '../../src/league';
 import { SMALL, smallFranchise } from '../league/fixtures';
 
@@ -34,6 +35,15 @@ describe('pinned players', () => {
     expect(teamChart(rebuilt, t).packages.off_base.RB?.[0]).toBe(te);
     expect(teamChart(rebuilt, t).packages.off_goal.RB?.[0]).toBe(te);
     expect(teamChart(autoFill(rebuilt, t), t).packages.off_base.RB?.[0]).toBe(te);
+  });
+
+  it('roster cuts after a trade take a pinned player only when nobody else is left', () => {
+    // Pin the lowest-rated man: he'd be the first cut without the pin.
+    const worst = [...f0.rosters[t]!.active].sort((a, b) => overall(f0.players[a]!) - overall(f0.players[b]!) || (a < b ? -1 : 1))[0]!;
+    const s = pinPlayer(f0, t, worst, f0.players[worst]!.position === 'QB' ? 'QB' : 'RB', 2);
+    const limit = { ...DEFAULT_ROSTER_CONFIG, activeMax: f0.rosters[t]!.active.length - 1 };
+    expect(cutsFor(f0, t, [], [], limit)).toEqual([worst]);
+    expect(cutsFor(s, t, [], [], limit)).not.toContain(worst);
   });
 
   it('a pin at a backup place keeps that place', () => {
