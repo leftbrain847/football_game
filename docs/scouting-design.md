@@ -47,6 +47,7 @@ Reputation is learned, not shown: every year the **scouting report card** compar
 - **Live draft**: a clock, picks scrolling in, trade offers arriving.
 - **Grades**: each class graded by value over slot, with a range from the uncertainty of the knowledge it was graded on. Undrafted prospects go to **undrafted free agency**.
 - **Your team beside the prospects** (J, 2026-12-04): the draft room's "My team" chip (on by default) puts your roster and this draft's picks in the same table as the prospects, marked as yours, with the same columns, sort and position chips, so each prospect sits next to the players he'd compete with. The fuller roster and draft screens are being redesigned in `leftbrain847/nfl_roster_grader`; this game will read that repo's model and pick up its updates (vendored the way `vendor/3d_engine` is).
+- **Watchlist** (J, 2026-12-04): ☆ on a selected prospect puts him on your watchlist (`src/franchise/draft/watch.ts`, `extra.watch` in the save, up to `watchMax`); the draft room's ★ Watchlist chip shows only them, and the ★ sheet lists each watched player with the pick that took him. It's separate from following (career pages). There is no scouting screen in the game yet; when one comes (or arrives with nfl_roster_grader's model), it reads and writes the same list.
 - **Payoff**: a drafted player's true ratings reveal over his career (the range narrows each season), and each scout's report card updates.
 
 ## 6. Seams for other work
