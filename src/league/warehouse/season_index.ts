@@ -6,7 +6,7 @@
  * bit-packed (`bits.ts`) and the season carries its own small dictionaries by name, so one chunk is self-contained:
  * `unpackSeasonIndex` maps its names onto the host's ids. Pure.
  */
-import { COL, outcomeOf, type DimProgram, type Warehouse } from '../playlog';
+import { COL, KICK_KIND, PLAY_KINDS, outcomeOf, type DimProgram, type Warehouse } from '../playlog';
 import { succeeded } from '../match';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson, type IntArray } from './bits';
 import { DEFAULT_INDEX_CONFIG, type IndexConfig } from './config';
@@ -36,8 +36,8 @@ export const findId = (d: Dictionary, kind: DictKind, name: string): number => l
 /** A program as the index names it: `e:<engine play>` or `p:<program id>`. */
 export const programName = (p: DimProgram): string => (p.kind === 'engine' ? `e:${p.id}` : `p:${p.program.id}`);
 
-/** What kind of play: 0 other, 1 run, 2 pass. */
-export const PLAY_TYPES = ['other', 'run', 'pass'] as const;
+/** What kind of play: 0 other, 1 run, 2 pass, 3 a kick (kickoff, punt, field goal, extra point). */
+export const PLAY_TYPES = ['other', 'run', 'pass', 'kick'] as const;
 
 /** The columns, in packed order; `dict` columns hold Dictionary ids. */
 export const INDEX_COLUMNS = [
@@ -105,15 +105,16 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
   const callId = wh.calls.map((c) => idOf(dict, 'calls', c));
   const teams = wh.games.map((g) => [idOf(dict, 'teams', g.home), idOf(dict, 'teams', g.away)] as const);
   for (let i = 0; i < n; i++) {
-    const r = wh.plays[i]!, g = r[COL.game]!, gm = wh.games[g]!, side = r[COL.offense]!, tryRow = r[COL.kind] === 1;
-    const down = tryRow ? 0 : r[COL.down]!, yards = r[COL.yards]! / 100, outcome = r[COL.outcome]!;
+    const r = wh.plays[i]!, g = r[COL.game]!, gm = wh.games[g]!, side = r[COL.offense]!, kind = r[COL.kind]!, tryRow = kind === 1, kick = kind >= KICK_KIND;
+    // Down 0: not a scrimmage down (a try, or a kick: its family is `kick:<kind>`, type 3), left out of scrimmage counts.
+    const down = tryRow || kick ? 0 : r[COL.down]!, yards = r[COL.yards]! / 100, outcome = r[COL.outcome]!;
     cols.week[i] = gm.week === undefined ? 0 : clamp(gm.week + 1, 0, 255);
     cols.game[i] = g;
     cols.off[i] = teams[g]![side === 0 ? 0 : 1];
     cols.def[i] = teams[g]![side === 0 ? 1 : 0];
-    cols.family[i] = famId[r[COL.family]!]!;
-    cols.program[i] = progId[r[COL.program]!]!;
-    cols.call[i] = callId[r[COL.call]!]!;
+    cols.family[i] = kick ? idOf(dict, 'families', `kick:${PLAY_KINDS[kind]}`) : famId[r[COL.family]!]!;
+    cols.program[i] = kick ? idOf(dict, 'programs', `k:${PLAY_KINDS[kind]}`) : progId[r[COL.program]!]!;
+    cols.call[i] = kick ? idOf(dict, 'calls', 'kick') : callId[r[COL.call]!]!;
     cols.down[i] = down;
     cols.dist[i] = bucket(r[COL.distance]!, cfg.distanceEdges);
     cols.zone[i] = bucket(r[COL.yardsToGoal]!, cfg.zoneEdges);
@@ -122,8 +123,8 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
     cols.epa[i] = clamp(r[COL.epa]!, -32768, 32767);
     const c = r[COL.carrier]!, k = c >= 0 && c < 11 ? wh.units[r[COL.unitO]!]?.[c] ?? -1 : -1, body = k >= 0 ? wh.players[k]?.body : undefined;
     cols.body[i] = body ? clamp(Math.floor(body.weightLb / cfg.weightBinLb) + 1, 1, 255) : 0;
-    cols.success[i] = tryRow ? (outcome === 2 ? 1 : 0) : succeeded(down, r[COL.distance]!, yards, outcomeOf(outcome), cfg.success) ? 1 : 0;
-    cols.type[i] = famType[r[COL.family]!]!;
+    cols.success[i] = kick ? 0 : tryRow ? (outcome === 2 ? 1 : 0) : succeeded(down, r[COL.distance]!, yards, outcomeOf(outcome), cfg.success) ? 1 : 0;
+    cols.type[i] = kick ? 3 : famType[r[COL.family]!]!;
   }
   return { season, rows: n, cols };
 }

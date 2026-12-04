@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, outcomeOf, playGame, staffsOf, succeeded, type Warehouse } from '../../src/league';
+import { COL, KICK_KIND, PLAY_KINDS, DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, outcomeOf, playGame, staffsOf, succeeded, type Warehouse } from '../../src/league';
 import {
   DEFAULT_INDEX_CONFIG, INDEX_COLUMNS, answer, buildSeasonIndex, copyGraph, cubeFor, emptyDictionary, familyLifecycles, flagsOf, keepRows,
   medianCarrierLb, packRollup, packSeasonIndex, playTypeOf, programName, query, queryRollups, rollupOf, star, unpackRollup, unpackSeasonIndex,
@@ -27,7 +27,7 @@ const bucket = (v: number, edges: readonly number[]): number => edges.filter((e)
 function bruteForce(wh: Warehouse, keep: (r: number[], w: Warehouse) => boolean): Map<string, [number, number, number, number]> {
   const out = new Map<string, [number, number, number, number]>();
   for (const r of wh.plays) {
-    if (r[COL.kind] === 1 || !keep(r, wh)) continue;
+    if (r[COL.kind] !== 0 || !keep(r, wh)) continue;
     const g = wh.games[r[COL.game]!]!, team = r[COL.offense] === 0 ? g.home : g.away, k = `${wh.families[r[COL.family]!]}|${team}`;
     const l = out.get(k) ?? [0, 0, 0, 0];
     const y = r[COL.yards]! / 100;
@@ -51,12 +51,13 @@ describe('warehouse: season index from the real play log', () => {
     expect(packSeasonIndex(a, d1)).toEqual(packSeasonIndex(b, d2));
     // Each row matches its full row.
     wh.plays.forEach((r, i) => {
-      expect(d1.families[a.cols.family[i]!]).toBe(wh.families[r[COL.family]!]);
-      expect(d1.programs[a.cols.program[i]!]).toBe(programName(wh.programs[r[COL.program]!]!));
-      expect(a.cols.down[i]).toBe(r[COL.kind] === 1 ? 0 : r[COL.down]);
+      const kick = r[COL.kind]! >= KICK_KIND;
+      expect(d1.families[a.cols.family[i]!]).toBe(kick ? `kick:${PLAY_KINDS[r[COL.kind]!]}` : wh.families[r[COL.family]!]);
+      if (!kick) expect(d1.programs[a.cols.program[i]!]).toBe(programName(wh.programs[r[COL.program]!]!));
+      expect(a.cols.down[i]).toBe(r[COL.kind] === 0 ? r[COL.down] : 0);
       expect(a.cols.zone[i]).toBe(bucket(r[COL.yardsToGoal]!, DEFAULT_INDEX_CONFIG.zoneEdges));
       expect(a.cols.epa[i]).toBe(r[COL.epa]);
-      expect(a.cols.type[i]).toBe(playTypeOf(wh.families[r[COL.family]!]!));
+      expect(a.cols.type[i]).toBe(kick ? 3 : playTypeOf(wh.families[r[COL.family]!]!));
     });
   });
 
