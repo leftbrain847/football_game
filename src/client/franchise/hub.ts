@@ -15,7 +15,11 @@ import { openDepthChart } from '../depth/screen';
 import { chartsTool } from '../explore/charts/charts';
 import { registerExploreHooks } from '../explore/hooks';
 import { openExplorer } from '../explore/screen';
+import { teamButton } from '../game/pick';
 import { runGame } from '../game/screen';
+import { appBar, emptyState, hero, list, page, row, stat, teamBandEl, tile, toast } from '../kit';
+import { drawLogo } from '../teams/draw';
+import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
@@ -46,7 +50,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     try {
       slot = await saveFranchise(await openSaves(), slot, state, teamName(team), new Date().toISOString());
       dirty = false;
-      note = 'Saved.';
+      note = 'Franchise saved.';
     } catch (e) { note = (e as Error).message; }
   };
   // faces: drawn from the franchise as it is now (ages move with the clock; traded players wear their new team's kit)
@@ -103,76 +107,87 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     openPlayer: (id, back) => player(id, back, 'League'),
   });
 
-  function page(back: () => void, backLabel: string, ...children: Node[]): void {
-    render(el('main', { className: 'menu' }, [el('div', { className: 'row' }, [el('button', { text: `‹ ${backLabel}`, className: 'ghost', onClick: back })]), ...children]));
+  /** A page under the hub: app bar with the team as kicker, back to the hub. */
+  function sub(title: string, ...children: (Node | null)[]): void {
+    render(page(appBar({ kicker: teamName(team), title, back: { label: 'Back to the hub', onClick: home } }), children, 'fr'));
+    window.scrollTo(0, 0);
   }
-  const tile = (title: string, sub: string, onClick: () => void): HTMLElement => el('button', { className: 'fr-tile ghost', onClick }, [el('b', { text: title }), el('span', { text: sub })]);
 
   function roster(): void {
     const r = state.rosters[team.id]!;
     const rows = r.active.map((id) => state.players[id]!)
       .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
       .map((p) => el('tr', {}, [
-        el('td', { className: 'fr-face' }, [face(p.id)]), el('td', { text: p.position }), el('td', { className: 'fr-num', text: String(p.jersey) }), el('td', { text: fullName(p) }),
-        el('td', { className: 'fr-num', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'fr-num', text: String(overall(p)) }),
-        el('td', {}, [star(p.id, roster)]),
+        el('td', { className: 'fr-who' }, [face(p.id), el('span', { className: 'fr-who-name', text: fullName(p) })]),
+        el('td', { className: 'fr-pos', text: p.position }), el('td', { className: 'n', text: String(p.jersey) }),
+        el('td', { className: 'n', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'n fr-ovr', text: String(overall(p)) }),
+        el('td', { className: 'fr-star-cell' }, [star(p.id, roster)]),
       ]));
-    page(home, team.abbreviation, el('h1', { text: 'Roster' }), el('table', { className: 'fr-roster' }, [
-      el('thead', {}, [el('tr', {}, ['', 'Pos', '#', 'Name', 'Age', 'Ovr', ''].map((h) => el('th', { text: h })))]),
-      el('tbody', {}, rows),
-    ]));
+    const head = (h: string, n = false): HTMLElement => el('th', { className: n ? 'n' : '', text: h });
+    sub('Roster',
+      hero('Roster', `${r.active.length} players, by position, best first. Tap ☆ to follow a player.`),
+      el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table fr-roster' }, [
+        el('thead', {}, [el('tr', {}, [head('Player'), head('Pos'), head('#', true), head('Age', true), head('Ovr', true), el('th', { className: 'fr-star-cell' })])]),
+        el('tbody', {}, rows),
+      ])]),
+    );
   }
 
   function play(): void {
     const others = state.league.teams.filter((t) => t.id !== team.id);
-    page(home, team.abbreviation,
-      el('h1', { text: 'Pick the opponent' }),
-      el('p', { className: 'muted', text: 'Both teams play their saved depth charts.' }),
-      el('div', { className: 'team-list pick-list' }, others.map((t) => el('button', {
-        className: 'team-btn', onClick: () => runGame(team, t, home, {
-          lineups: matchLineups(state, team.id, t.id),
-          // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
-          onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
-        }),
-      }, [el('span', { className: 'team-btn-name', text: teamName(t) }), el('span', { className: 'team-btn-abbr', text: t.abbreviation })]))),
+    sub('Play a game',
+      hero('Pick the opponent', 'Both teams play their saved depth charts. The result goes into your franchise.'),
+      el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
+        lineups: matchLineups(state, team.id, t.id),
+        // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
+        onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
+      })))),
     );
   }
 
   /** Followed players with their latest moment, newest follow first; each opens his page. */
   function followed(): HTMLElement {
     const ids = [...careerOf(state).follow].reverse().filter((id) => state.players[id]);
-    if (!ids.length) return el('p', { className: 'muted fr-follow-hint', text: 'Follow any player (☆ on his card, the depth chart or the roster) to keep his story here.' });
-    return el('section', { className: 'fr-followed' }, [
-      el('h3', { text: 'Following' }),
-      ...ids.map((id) => {
+    const body = ids.length
+      ? list(ids.map((id) => {
         const p = state.players[id]!, last = latestMoment(state, id);
-        return el('button', { className: 'fr-fol ghost', onClick: () => player(id, home, team.abbreviation) }, [
-          facePortrait(id, 'thumb'),
-          el('span', { className: 'fr-fol-txt' }, [el('b', { text: `${p.position} ${fullName(p)}` }), el('span', { text: last ? last.text : 'No story yet.' })]),
-        ]);
-      }),
+        return row({ lead: facePortrait(id, 'thumb'), title: `${p.position} ${fullName(p)}`, sub: last ? last.text : 'No story yet. It builds as he plays.', trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => player(id, home, 'Back to the hub') });
+      }))
+      : emptyState('☆', 'Find your player', 'Follow anyone in the league (☆ on his card, the depth chart or the roster) and his story shows up here.');
+    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
+  }
+
+  /** The team, lit in its own colours: logo, name, league and season, the unit ratings. */
+  function header(): HTMLElement {
+    const u = unitRatings(state, team.id), logo = el('span', { className: 'fr-head-logo' });
+    logo.appendChild(mount(drawLogo(team, 'hub')));
+    return el('header', { className: 'fr-head' }, [
+      teamBandEl(team, 'hub'),
+      el('div', { className: 'fr-head-id' }, [
+        logo,
+        el('div', { className: 'fr-head-txt' }, [el('span', { className: 'ui-kicker', text: `${state.clock.year} ${phaseWord(state.clock.phase)}` }), el('h1', { text: teamName(team) }), el('span', { className: 'fr-head-league', text: state.league.name })]),
+      ]),
+      el('div', { className: 'ui-stats' }, [stat('Team', u.team), stat('Offense', u.offense), stat('Defense', u.defense)]),
     ]);
   }
 
   function home(): void {
-    const u = unitRatings(state, team.id), status = el('p', { className: 'fr-note', text: note });
-    page(o.onBack, 'Franchises',
-      el('h1', { text: teamName(team) }),
-      el('p', { className: 'muted', text: `${state.league.name} · ${state.clock.year} ${phaseWord(state.clock.phase)}` }),
-      el('div', { className: 'fr-hub' }, [
-        tile('Play a game', 'Any league team, your depth chart', play),
-        tile('Depth chart', `Team ${u.team} · Off ${u.offense} · Def ${u.defense}`, () => depth()),
-        tile('League explorer', 'Find, trade for and move players', () => explorer()),
+    render(page(appBar({ kicker: 'Franchise', title: team.abbreviation, back: { label: 'Back to your franchises', onClick: o.onBack }, actions: [
+      el('button', { text: slot ? 'Save' : 'Save to a slot', className: 'ghost fr-bar-btn', onClick: () => void persist().then(home) }),
+      el('button', { text: 'Export', className: 'ghost fr-bar-btn', onClick: () => o.onExport(state, home) }),
+    ] }), [
+      header(),
+      el('div', { className: 'ui-grid fr-hub' }, [
+        tile('Play a game', 'Pick an opponent. Your depth chart takes the field.', play, true),
+        tile('Depth chart', 'Who starts where, in every package', () => depth()),
+        tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, roster),
         tile('League', seasonsWord(leagueOf(state)?.history.length ?? 0), league),
       ]),
       followed(),
-      el('div', { className: 'row' }, [
-        el('button', { text: slot ? 'Save' : 'Save to a slot', className: 'ghost', onClick: () => void persist().then(home) }),
-        el('button', { text: 'Export', className: 'ghost', onClick: () => o.onExport(state, home) }),
-      ]),
-      status,
-    );
+    ], 'fr'));
+    window.scrollTo(0, 0);
+    if (note) toast(note);
     note = '';
   }
 

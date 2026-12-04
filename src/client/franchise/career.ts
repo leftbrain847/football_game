@@ -8,6 +8,7 @@ import {
 } from '../../franchise';
 import { leagueOf } from '../../league/saved';
 import { facePortrait } from '../faces';
+import { appBar, page, teamBandEl } from '../kit';
 import { el } from '../ui';
 
 /** Page settings. */
@@ -17,6 +18,8 @@ export const CAREER_UI = {
 };
 
 const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
+/** "1 sack", "3 sacks". */
+const count = (v: number, one: string): string => `${v} ${one}${v === 1 ? '' : 's'}`;
 
 /** His stats in words, only what he did: "12 car, 131 yds, 1 TD rushing · 3 broken tackles". */
 export function statWords(l: StatLine): string[] {
@@ -24,9 +27,9 @@ export function statWords(l: StatLine): string[] {
   if (n(l, 'pa')) out.push(`${n(l, 'pc')}/${n(l, 'pa')}, ${n(l, 'py')} yds, ${n(l, 'pt')} TD, ${n(l, 'pi')} INT passing`);
   if (n(l, 'ra')) out.push(`${n(l, 'ra')} car, ${n(l, 'ry')} yds, ${n(l, 'rt')} TD rushing`);
   if (n(l, 'rc')) out.push(`${n(l, 'rc')} rec, ${n(l, 'cy')} yds, ${n(l, 'ct')} TD receiving`);
-  const d = [n(l, 'tk') && `${n(l, 'tk')} tackles`, n(l, 'sk') && `${n(l, 'sk')} sacks`, n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
+  const d = [n(l, 'tk') && count(n(l, 'tk'), 'tackle'), n(l, 'sk') && count(n(l, 'sk'), 'sack'), n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
   if (d.length) out.push(d.join(', '));
-  const c = [n(l, 'bt') && `${n(l, 'bt')} broken tackles`, n(l, 'mv') && `${n(l, 'mv')} moves that beat a man`].filter(Boolean);
+  const c = [n(l, 'bt') && count(n(l, 'bt'), 'broken tackle'), n(l, 'mv') && `${count(n(l, 'mv'), 'move')} that beat a man`].filter(Boolean);
   if (c.length) out.push(c.join(', '));
   return out;
 }
@@ -45,7 +48,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   const p = state.players[id]!, role = roleOf(state, id), c = playerCareer(state, id), totals = careerTotals(c);
   const team = role ? state.league.teams.find((t) => t.id === role.teamId) : undefined;
   const games = careerOf(state).games;
-  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec' }, [el('h3', { text: title }), ...kids]);
+  const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
 
   const bio = [
     `${POSITION_SPECS[p.position].label}${role && role.pos !== p.position ? `, playing ${role.pos}` : ''}`,
@@ -65,12 +68,17 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
 
-  const follow = el('button', { className: `cr-follow${o.following ? ' on' : ''}`, text: o.following ? 'Following ✓' : 'Follow', onClick: o.onFollow });
-  return el('main', { className: 'menu cr' }, [
-    el('div', { className: 'row' }, [el('button', { text: `‹ ${o.backLabel}`, className: 'ghost', onClick: o.back }), follow]),
+  const follow = el('button', { className: `cr-follow${o.following ? ' on' : ' ghost'}`, text: o.following ? '★ Following' : '☆ Follow', onClick: o.onFollow });
+  follow.setAttribute('aria-pressed', String(o.following));
+  return page(appBar({ kicker: 'Player', title: fullName(p), back: { label: o.backLabel, onClick: o.back }, actions: [follow] }), [
     el('div', { className: 'cr-head' }, [
+      ...(team ? [teamBandEl(team, `cr-${id}`)] : []),
       facePortrait(id, 'card'),
-      el('div', { className: 'cr-id' }, [el('h1', { text: fullName(p) }), ...bio.map((t) => el('p', { className: 'muted', text: t }))]),
+      el('div', { className: 'cr-id' }, [
+        el('span', { className: 'ui-kicker', text: bio[0]! }),
+        el('h1', { text: fullName(p) }),
+        ...bio.slice(1).map((t) => el('p', { text: t })),
+      ]),
     ]),
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
@@ -82,7 +90,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
-      : el('p', { className: 'muted', text: 'Nothing yet. His story is written by what happens to him.' })),
+      : el('p', { className: 'muted', text: 'No story yet. It builds as he plays.' })),
     ...(log.length ? [section('Games', el('ul', { className: 'cr-games' }, log))] : []),
-  ]);
+  ], 'cr');
 }

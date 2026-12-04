@@ -93,11 +93,57 @@ describe('plays in words', () => {
     expect(describePlay(r({}), 'continue', 4).headline).toBe('Gain of 4');
     expect(describePlay(r({}), 'continue', -2).headline).toBe('Loss of 2');
     expect(describePlay(r({}), 'continue', 0).headline).toBe('No gain');
+    expect(describePlay(r({}), 'continue', 4)).toEqual({ headline: 'Gain of 4', detail: 'Run' });
+    expect(describePlay(r({ kind: 'receiverWins', outcome: 'catch' }), 'continue', 7)).toEqual({ headline: 'Gain of 7', detail: 'Complete' });
     expect(describePlay(r({}), 'firstDown', 12)).toEqual({ headline: 'First down', detail: 'Gain of 12' });
-    expect(describePlay(r({ kind: 'receiverWins', outcome: 'touchdown' }), 'touchdown', 34)).toEqual({ headline: 'Touchdown!', detail: '34-yard score' });
-    expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete', reason: 'arrival' }), 'continue', 0).headline).toBe('Incomplete');
+    expect(describePlay(r({ kind: 'receiverWins', outcome: 'touchdown' }), 'touchdown', 34)).toEqual({ headline: 'Touchdown!', detail: '34-yard pass' });
+    expect(describePlay(r({ outcome: 'touchdown' }), 'touchdown', 9)).toEqual({ headline: 'Touchdown!', detail: '9-yard run' });
+    expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete', reason: 'arrival' }), 'continue', 0)).toEqual({ headline: 'Incomplete', detail: '' });
+    expect(describePlay(r({ kind: 'tipped', outcome: 'incomplete', reason: 'arrival' }), 'continue', 0)).toEqual({ headline: 'Incomplete', detail: 'Broken up' });
+    expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete', reason: 'throwaway' }), 'continue', 0)).toEqual({ headline: 'Thrown away', detail: '' });
     expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete', reason: 'pocketExpired' }), 'continue', 0).headline).toBe('Held it too long');
     expect(describePlay(r({ kind: 'sack', outcome: 'sack', reason: 'sack' }), 'continue', -6)).toEqual({ headline: 'Sacked', detail: 'Loss of 6' });
-    expect(describePlay(r({ kind: 'defenderWins', outcome: 'interception' }), 'interception', 0).headline).toBe('Intercepted');
+    expect(describePlay(r({ kind: 'defenderWins', outcome: 'interception' }), 'interception', 0)).toEqual({ headline: 'Intercepted', detail: '' });
+    expect(describePlay(r({ kind: 'fumbleLost', outcome: 'fumble' }), 'fumbleLost', 3)).toEqual({ headline: 'Fumble lost', detail: '' });
+    expect(describePlay(r({}), 'safety', -2)).toEqual({ headline: 'Safety', detail: 'Two points the other way' });
+    expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete' }), 'turnoverOnDowns', 0)).toEqual({ headline: 'Turnover on downs', detail: 'Incomplete' });
+    expect(describePlay(r({}), 'turnoverOnDowns', 1)).toEqual({ headline: 'Turnover on downs', detail: 'Gain of 1' });
+  });
+
+  describe('with franchise names', () => {
+    const onField = {
+      o5: { firstName: 'Gus', lastName: 'Blakely', jersey: 43 },
+      o2: { firstName: 'Ray', lastName: 'Wexler', jersey: 84 },
+      d4: { firstName: 'Ana', lastName: 'Quezada', jersey: 25 },
+      d1: { firstName: 'Obi', lastName: 'Okafor', jersey: 91 },
+    };
+    const n = { onField };
+    it('a run names the ball carrier, never "intended for"', () => {
+      const run = r({ targetId: 'o5', winnerId: 'o5', tacklerId: 'd4' });
+      expect(describePlay(run, 'continue', 11, n)).toEqual({ headline: 'Gain of 11', detail: 'Run by #43 G. Blakely, tackled by #25 A. Quezada' });
+      expect(describePlay(run, 'firstDown', 11, n)).toEqual({ headline: 'First down', detail: 'Gain of 11 · Run by #43 G. Blakely' });
+      expect(describePlay({ ...run, tacklerId: null, reason: 'outOfBounds' }, 'continue', 3, n).detail).toBe('Run by #43 G. Blakely');
+      expect(describePlay({ ...run, outcome: 'touchdown', tacklerId: null }, 'touchdown', 22, n).detail).toBe('22-yard run by #43 G. Blakely');
+      for (const o of ['continue', 'firstDown', 'touchdown', 'turnoverOnDowns'] as const) expect(describePlay(run, o, 5, n).detail).not.toContain('Intended');
+    });
+    it('a pass names the receiver; an incompletion who it was for', () => {
+      const pass = r({ kind: 'receiverWins', outcome: 'catch', targetId: 'o2', winnerId: 'o2', tacklerId: 'd4' });
+      expect(describePlay(pass, 'continue', 7, n).detail).toBe('Caught by #84 R. Wexler, tackled by #25 A. Quezada');
+      expect(describePlay({ ...pass, outcome: 'touchdown', tacklerId: null }, 'touchdown', 34, n).detail).toBe('34-yard pass to #84 R. Wexler');
+      expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete', reason: 'arrival', targetId: 'o2' }), 'continue', 0, n).detail).toBe('Intended for #84 R. Wexler');
+      expect(describePlay(r({ kind: 'noContest', outcome: 'incomplete', reason: 'throwaway' }), 'continue', 0, n).detail).toBe('');
+    });
+    it('the defense: sacks, picks and strips name who made them, or you', () => {
+      const sack = r({ kind: 'sack', outcome: 'sack', reason: 'sack', winnerId: 'd1', tacklerId: 'd1' });
+      expect(describePlay(sack, 'continue', -6, n)).toEqual({ headline: 'Sacked', detail: 'Loss of 6 · #91 O. Okafor' });
+      expect(describePlay(sack, 'continue', -6, { ...n, you: 'd1' }).detail).toBe('Loss of 6 · your sack');
+      const pick = r({ kind: 'defenderWins', outcome: 'interception', reason: 'arrival', targetId: 'o2', winnerId: 'd4' });
+      expect(describePlay(pick, 'interception', 0, n).detail).toBe('Picked off by #25 A. Quezada');
+      expect(describePlay(pick, 'interception', 0, { you: 'd4' }).detail).toBe('You picked it off!');
+      const strip = r({ kind: 'fumbleLost', outcome: 'fumble', targetId: 'o5', winnerId: 'd4', tacklerId: 'd4' });
+      expect(describePlay(strip, 'fumbleLost', 2, n)).toEqual({ headline: 'Fumble lost', detail: 'Stripped by #25 A. Quezada' });
+      expect(describePlay(r({ targetId: 'o5', winnerId: 'o5', tacklerId: 'd4' }), 'continue', 2, { ...n, you: 'd4' }).detail).toBe('Run by #43 G. Blakely · your tackle');
+      expect(describePlay(r({ tacklerId: 'd4' }), 'continue', 2, { you: 'd4' }).detail).toBe('Run · your tackle');
+    });
   });
 });

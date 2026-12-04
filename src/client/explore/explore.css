@@ -19,18 +19,18 @@
 .xp .xp-filter { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); font-weight: 650; }
 .xp .xp-filter.on { background: var(--accent); color: var(--accent-ink); }
 .xp-badge { min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--accent-ink); color: var(--accent); font-size: 12px; line-height: 20px; text-align: center; }
-.xp-hint { margin: 2px 8px 4px; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--accent); font-size: 13px; color: var(--fg); }
+.xp-hint { margin: 2px 8px 4px; padding: 8px 12px; border-radius: var(--r-md); background: var(--c-accent-soft); font-size: 13px; color: var(--c-ink); }
 .xp-search input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--x-line); background: var(--x-fill); color: var(--fg); font: inherit; }
 
 .x-chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; flex: 0 0 auto; }
 .x-chips::-webkit-scrollbar { display: none; }
 .x-chips.wrap { flex-wrap: wrap; overflow: visible; padding: 4px 0; }
 .xp .x-chip, .xs .x-chip { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--x-line, rgba(127, 127, 127, 0.3)); font-size: 13px; white-space: nowrap; background: none; color: var(--fg); }
-.xp .x-chip.on, .xs .x-chip.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-.xp .x-chip.mine.on { background: #c79a1e; color: #15120a; }
+.xp .x-chip.on, .xs .x-chip.on { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; font-weight: var(--fw-bold); }
+.xp .x-chip.mine.on { background: var(--c-accent); color: var(--c-accent-ink); }
 .xp .x-chip.pill { min-height: 28px; font-size: 12px; }
-.xp .x-chip.yours { border-color: #c79a1e; }
-.xp .x-chip.yours.on { background: #c79a1e; color: #15120a; }
+.xp .x-chip.yours { border-color: var(--c-accent); }
+.xp .x-chip.yours.on { background: var(--c-accent); color: var(--c-accent-ink); }
 .xp .x-chip.add { border-style: dashed; color: var(--muted); }
 .xp-presets .x-chip { min-height: 30px; font-size: 12px; }
 .xs .x-chip:disabled { opacity: 0.4; }
@@ -64,22 +64,22 @@
 .xp-count { flex: 0 0 auto; font-size: 12px; color: var(--muted); text-align: right; padding-right: 4px; }
 .xp-tools { flex: 1 1 auto; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .xp-tools > * { flex: 1 1 0; }
-.xp .xp-tool { min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--x-line); font-size: 13px; white-space: nowrap; }
+.xp .xp-tool { min-height: var(--tap); padding: 0 10px; border-radius: var(--r-md); border: 1px solid var(--x-line); background: var(--c-surface-1); font-size: 13px; font-weight: var(--fw-bold); white-space: nowrap; }
 
 /* Sheets. */
-.xs { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.42); display: flex; align-items: flex-end; justify-content: center; }
-.xs-panel { width: 100%; max-width: 560px; max-height: 88dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.3); }
+.xs { position: fixed; inset: 0; z-index: 30; background: var(--c-scrim); animation: ui-fade var(--dur) var(--ease-out); display: flex; align-items: flex-end; justify-content: center; }
+.xs-panel { width: 100%; max-width: 560px; max-height: 88dvh; display: flex; flex-direction: column; background: var(--c-surface-1); color: var(--fg); border: 1px solid var(--c-line-2); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--e-3); animation: ui-rise var(--dur-slow) var(--ease-out); }
 .xs-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 4px; }
-.xs-top h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.xs-top h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-heavy); letter-spacing: -0.01em; text-transform: none; color: var(--fg); overflow-wrap: anywhere; }
 .xs-body { overflow: auto; padding: 0 12px max(16px, env(safe-area-inset-bottom)); font-size: 14px; }
 .xs-body h3 { margin: 14px 0 6px; }
 .xs button { min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: none; color: inherit; font: inherit; }
 .x-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
-.xs .x-btn { min-height: 40px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
-.xs .x-btn.ghost { background: none; color: var(--fg); border: 1px solid var(--muted); }
+.xs .x-btn { min-height: var(--tap); padding: 0 var(--sp-5); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink); font-weight: var(--fw-bold); }
+.xs .x-btn.ghost { background: var(--c-surface-2); color: var(--fg); border: 1px solid var(--c-line-2); }
 .xs .x-btn:disabled { opacity: 0.4; }
 .x-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); flex: 1 1 120px; }
-.xs input, .xs textarea { font: 15px var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 8px; padding: 8px; box-sizing: border-box; width: 100%; }
+.xs input, .xs textarea { font: 15px var(--font); color: var(--fg); background: var(--c-bg-2); border: 1px solid var(--c-line-2); border-radius: var(--r-sm); padding: 8px; box-sizing: border-box; width: 100%; }
 .xs .x-row > input { flex: 1 1 140px; width: auto; }
 .xf-expr { min-height: 64px; font-family: ui-monospace, Menlo, Consolas, monospace !important; }
 .xf-status.bad { color: #d0463f; }
@@ -130,7 +130,7 @@
 .xk-wrap { overflow-x: auto; }
 .xk { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 100%; }
 .xk th, .xk td { padding: 4px 6px; border-bottom: 1px solid rgba(127, 127, 127, 0.2); text-align: right; white-space: nowrap; }
-.xk tbody th { text-align: left; font-weight: 500; color: var(--muted); position: sticky; left: 0; background: var(--bg); }
+.xk tbody th { text-align: left; font-weight: 500; color: var(--muted); position: sticky; left: 0; background: var(--c-surface-1); }
 .xk thead th { vertical-align: bottom; }
 .xs .xk-name { font-weight: 650; text-align: right; white-space: normal; max-width: 90px; }
 .xs .xk-x { width: 28px; height: 28px; font-size: 12px; margin-left: auto; }

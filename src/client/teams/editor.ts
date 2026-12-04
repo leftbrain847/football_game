@@ -458,12 +458,12 @@ export function openEditor(o: EditorOptions): { close: () => void } {
     }
     add(s, g2);
 
-    add(s, el('h3', undefined, 'Start from a league team'), el('p', undefined, 'A copy of one of the made-up league teams. Your team keeps nothing from before.'));
+    add(s, el('h3', undefined, 'Start from a league team'), el('p', undefined, 'Start again from a copy of a league team. This replaces your whole team.'));
     const g3 = el('div', 'te-grid');
     for (const t of generateLeague(EDITOR.leagueSeed).teams) add(g3, card(teamName(t), t.abbreviation, t, () => setSpec(t), `l-${t.id}`));
     add(s, g3);
 
-    add(s, el('h3', undefined, 'Share as a file'), el('p', undefined, 'A team is a small JSON file. Export it to keep or share; import one to edit it here.'));
+    add(s, el('h3', undefined, 'Share as a file'), el('p', undefined, 'Export your team as a file to keep or share, or import one to edit here.'));
     const acts = el('div', 'te-actions');
     const bDown = btn('Export file', 'te-btn'), bCopy = btn('Copy JSON', 'te-btn'), bUp = btn('Import file', 'te-btn'), bPaste = btn('Paste JSON', 'te-btn');
     const file = el('input');

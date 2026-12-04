@@ -1,6 +1,6 @@
 /**
- * The main menu: play a game (pick your team and the opponent), and teams (create, edit saved ones, browse the
- * made-up league).
+ * The main menu: play a game (pick your team and the opponent), the franchise, the tutorial, and teams (create, edit
+ * saved ones, browse the made-up league).
  */
 import config from '../../app.config.json';
 import { generateLeague, teamName, type TeamSpec } from '../teams';
@@ -11,10 +11,13 @@ import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
+import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { startTutorial } from './tutorial';
+import { showDaily } from './daily';
 import { DEFAULT_TUTORIAL } from '../game';
+import { appBar, hero, page } from './kit';
+import { stadiumBackdrop } from './stadium';
 import { el, render } from './ui';
-import './title.css';
 
 const add = (parent: Node, ...children: Node[]): void => { for (const c of children) parent.appendChild(c); };
 const storage = (): KeyValue | null => { try { return window.localStorage; } catch { return null; } };
@@ -35,9 +38,8 @@ function edit(team?: TeamSpec, saved = false): void {
 export function showLeague(): void {
   const L = generateLeague(EDITOR.leagueSeed);
   const parts: Node[] = [
-    el('div', { className: 'row' }, [el('button', { text: '‹ Menu', className: 'ghost', onClick: showMenu })]),
-    el('h1', { text: L.name }),
-    el('p', { className: 'muted', text: `${L.teams.length} made-up teams, season ${L.season}. Tap one to edit a copy.` }),
+    appBar({ kicker: 'Teams', title: 'League teams', back: { label: 'Back to the menu', onClick: showMenu } }),
+    hero(L.name, `${L.teams.length} teams, ${L.season} season. Tap any team to make your own copy of it.`),
   ];
   for (const c of L.conferences) {
     parts.push(el('h2', { text: c.name }));
@@ -46,37 +48,44 @@ export function showLeague(): void {
       parts.push(el('div', { className: 'team-list' }, d.teams.map((id) => { const t = L.teams.find((x) => x.id === id)!; return teamButton(t, `lg-${t.id}`, () => edit(t)); })));
     }
   }
-  render(el('main', { className: 'menu' }, parts));
+  render(page(null, parts));
+  window.scrollTo(0, 0);
 }
 
-/** A night game under the lights, drawn in CSS (decorative: hidden from screen readers). */
-function backdrop(): HTMLElement {
-  const b = el('div', { className: 'title-backdrop' }, [el('div', { className: 'title-lights' }), el('div', { className: 'title-stands' }), el('div', { className: 'title-field' }), el('div', { className: 'title-shade' })]);
-  b.setAttribute('aria-hidden', 'true');
-  return b;
-}
+/** A title-screen tile: what it is, one line on what you do there. */
+const menuTile = (title: string, sub: string, onClick: () => void): HTMLElement =>
+  el('button', { className: 'title-tile', onClick }, [el('b', { text: title }), el('span', { text: sub })]);
 
-/** The title screen: the game's name over a stadium at night, Play first, then teams. */
+/** The title screen: the game's name over a stadium at night, Play first, then the modes and your teams. */
 export function showMenu(): void {
   const mine = loadTeams(storage());
   render(el('main', { className: 'menu title' }, [
-    backdrop(),
+    stadiumBackdrop(),
     el('header', { className: 'title-head' }, [
       el('span', { className: 'title-kicker', text: 'Under the lights' }),
       el('h1', { className: 'title-name', text: config.title }),
       el('p', { className: 'title-tag', text: 'Call the play. Read the field. Make the throw.' }),
     ]),
-    el('div', { className: 'menu-actions' }, [
-      el('button', { text: 'Play', className: 'menu-play', onClick: () => startGameFlow(showMenu) }),
-      el('button', { text: DEFAULT_TUTORIAL.words.learn, className: 'ghost', onClick: () => startTutorial(showMenu, () => startGameFlow(showMenu)) }),
-      el('button', { text: 'Franchise', className: 'ghost', onClick: () => void showFranchises(showMenu) }),
-      el('button', { text: 'Create a team', className: 'ghost', onClick: () => edit() }),
-      el('button', { text: 'League teams', className: 'ghost', onClick: showLeague }),
+    el('nav', { className: 'menu-actions' }, [
+      el('button', { className: 'menu-play', onClick: () => startGameFlow(showMenu) }, [el('b', { text: 'Play' }), el('span', { text: 'Quick game · any two teams' })]),
+      el('div', { className: 'title-tiles' }, [
+        menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
+        menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
+        menuTile(DEFAULT_TUTORIAL.words.learn, 'Three quick plays', () => startTutorial(showMenu, () => startGameFlow(showMenu))),
+        menuTile('Create a team', 'Name, colours, uniforms', () => edit()),
+        menuTile('League teams', 'Browse and copy teams', showLeague),
+      ]),
     ]),
     el('section', { className: 'title-teams' }, [
-      el('h2', { text: `My teams (${mine.length})` }),
-      mine.length ? el('div', { className: 'team-list' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true)))) : el('p', { className: 'muted', text: 'Teams you save show up here.' }),
+      el('h2', { text: mine.length ? `My teams · ${mine.length}` : 'My teams' }),
+      mine.length
+        ? el('div', { className: 'title-team-row' }, mine.map((t) => teamButton(t, `my-${t.id}`, () => edit(t, true))))
+        : el('p', { className: 'muted', text: 'Teams you create and save show up here.' }),
     ]),
-    el('footer', { className: 'title-foot' }, [el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) })]),
+    el('footer', { className: 'title-foot' }, [
+      el('button', { text: DIFFICULTY_COPY.settings, className: 'title-licences', onClick: () => showSettings(showMenu) }),
+      el('button', { text: 'Licences', className: 'title-licences', onClick: () => showLicences(showMenu) }),
+    ]),
   ]));
+  window.scrollTo(0, 0);
 }
