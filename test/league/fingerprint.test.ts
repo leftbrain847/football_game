@@ -20,13 +20,13 @@ const LONG = !!process.env.LONG;
 
 const EXPECTED = {
   // plays, inputs, games (and PLAY_LOG.engineVersion): engine-run carriers now make moves (`moves.ai`, sim/aiMoves.ts),
-  // on purpose; every simmed snap that meets a tackler can play differently. Before that: a person's carrier moves only
+  // on purpose; every simmed snap that meets a tackler can play differently (games: and the box's per-move keys). Before that: a person's carrier moves only
   // (a juked man is out 1.1 s, not 0.7; the stiff-arm's window matches the truck's).
   plays: '3ba69d38bdb8a21e6d79de335a38709f',
   inputs: 'ac7ea465349f7163327c92afc3882ebd',
-  games: '7a69255bb96143bf519c9d21821ebb29',
+  games: '0bcd76151d54a73f84340c760aeab3ed',
   // long: engine-run carriers' moves (above). Before: invented plays' routes held to the field rule and the practice cap.
-  long: '7b60ee0a57abc315a1ff18a45ed8c961',
+  long: 'a83edf45dc5daa38d09aa539f6f52da8',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
