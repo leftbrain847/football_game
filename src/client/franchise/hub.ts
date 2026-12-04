@@ -32,6 +32,7 @@ import { mountExplore, storeSource } from '../insight';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { pageHeader, skeleton } from '../ds/components';
+import { openNflData } from '../nfldata';
 import { openDesigner } from '../designer/designer';
 import { leagueOf } from '../../league/saved';
 import { bookDesigns } from '../../league/designs';
@@ -230,6 +231,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       section({ title: 'The league', sub: seasons ? `${seasonsWord(seasons)} of history to read back` : 'Sim seasons and watch what the league becomes' }, [el('div', { className: 'ui-grid fr-hub' }, [
         tile('League', seasonsWord(seasons), league),
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
+        tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: home })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
       ])]),
       followed(),

@@ -16,6 +16,9 @@ import { addMoments } from '../franchise/career/record';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { evolveSchemes, schemeCounts } from './adapt/scheme';
+import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
+import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
+import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
@@ -46,12 +49,15 @@ export interface LeagueWorld {
   rules: DeepPartial<GameConfig>;
   /** The adaptive league (staffs that learn, invent and copy), or null: every team plays the engine's standard book. */
   adapt: AdaptState | null;
+  /** The newest seasons' transactions and weekly depth charts (transactions.ts); absent in a world from before them. */
+  ledger?: Ledger;
 }
 
 export const LEAGUE_WORLD_VERSION = 1;
 
 export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean } = {}, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
-  const f = rebuildDepthCharts({ ...franchise, userTeamId: null });
+  // Every rostered player has a deal (a franchise from before contracts gets them here).
+  const f = rebuildDepthCharts(withContracts({ ...franchise, userTeamId: null }));
   return { kind: 'league-world', version: LEAGUE_WORLD_VERSION, franchise: f, history: [], careers: {}, hall: [], unsigned: {}, rules: {}, adapt: o.adaptive ? newAdaptState(f, acfg) : null };
 }
 
@@ -74,27 +80,40 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   f = developAll(f, cfg, fcfg);
   // The hall of fame's retirees keep their career moments (and a follow); everyone else's go.
   const inHall = (p: Player): boolean => { const c = w.careers[p.id]; return !!c && isNotable(c, cfg); };
+  // Each step's roster moves are settled against the cap and logged (cap.ts); without contracts, just logged.
+  const C = cfg.contracts, moves: Transaction[] = [];
+  const step = (before: FranchiseState, after: FranchiseState, kind: Step): FranchiseState => {
+    const x = settle(before, after, year, kind, C ?? DEFAULT_CONTRACT_CONFIG);
+    moves.push(...x.moves);
+    return C ? x.state : after;
+  };
   const r = retirements(f, w.unsigned, cfg, fcfg, inHall);
-  f = r.state;
+  f = step(f, r.state, 'other');
   const careers = { ...w.careers }, hall = [...w.hall];
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
     if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
   }
+  // Deals that ended: re-signed if he's valued and fits, else he walks into free agency.
+  if (C) { const e = expireContracts(f, year, C); f = e.state; moves.push(...e.moves); }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
-  f = runDraft(f, order, prefs, cfg.game.weightBinLb);
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints);
-  const t = aiTrades(f, order, cfg, fcfg);
-  f = rebuildDepthCharts(t.state);
+  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints), 'freeAgency');
+  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined);
+  f = step(f, t.state, 'trade');
+  // Still over the cap: cut down to it.
+  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster), 'cuts');
+  f = rebuildDepthCharts(f);
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned }, moves: { retired: r.retired.length, drafted, trades: t.trades.length } };
+  const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length } };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -109,7 +128,10 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
   const franchise = addMoments(withInjuries(w.franchise, season.injuries), injuryMoments(season.injuries, season.year, cfg.game.injury));
-  const withCareers = { ...w, franchise, careers: addCareers(w.careers, season) };
+  // The season's weekly depth charts and injury moves go into the ledger.
+  const keep = cfg.history.ledgerSeasons ?? 3, out = season.out ?? [];
+  const ledger = withMoves(addToLedger(w.ledger ?? emptyLedger(), null, { year: season.year, charts: openingCharts(w.franchise), out }, keep), season.year, injuryMoves(season.injuries, season.year, out), keep);
+  const withCareers = { ...w, franchise, careers: addCareers(w.careers, season), ledger };
   const o = offseason(withCareers, season, cfg, fcfg, acfg);
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (w.adapt) {

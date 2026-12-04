@@ -17,6 +17,7 @@ import type { TeamStaff } from './adapt/staff';
 import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
 import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
+import { outOf } from './transactions';
 
 /** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points model. */
 export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel }
@@ -110,6 +111,8 @@ export interface LeagueSeason {
   injuries: SeasonInjury[];
   /** Playoff rounds this season will have (`playoffRounds`): a season-ending injury misses them too. */
   rounds: number;
+  /** Who was out for each regular-season week's games (`out[w - 1]`, transactions.ts): the weekly depth charts. */
+  out?: PlayerId[][];
 }
 
 const emptyRecord = (): TeamRecord => ({ w: 0, l: 0, t: 0, pf: 0, pa: 0, div: [0, 0, 0], conf: [0, 0, 0], run: 0, pass: 0 });
@@ -180,7 +183,7 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
       };
     });
   }
-  return { ...s, week, games, records, players, tape, injuries };
+  return { ...s, week, games, records, players, tape, injuries, out: [...(s.out ?? []), outOf(s.injuries)] };
 }
 
 /** Play the next week of the regular season. */

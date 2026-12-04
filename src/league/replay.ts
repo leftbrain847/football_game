@@ -17,7 +17,11 @@ export interface ReplayedPlay {
 }
 
 /** Play row `i` of `wh` again. Throws if the game was recorded under another engine version (it would not match). */
-export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean; each?: (s: PlayState, config: ResolvedConfig) => void } = {}): ReplayedPlay {
+/**
+ * `observe` sees every state of the replay (before each step, then the final one): tracking measures read positions
+ * from it (src/league/nfldata/tracking.ts). It only watches: the replay is the same with or without it.
+ */
+export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean; each?: (s: PlayState, config: ResolvedConfig) => void; observe?: (s: PlayState) => void } = {}): ReplayedPlay {
   const r = wh.plays[i];
   if (!r) throw new Error(`no play ${i}`);
   if (isKickRow(r)) throw new Error(`play ${i} is a kick (${PLAY_KINDS[r[COL.kind]!]}): recomputeKick plays it again`);
@@ -51,8 +55,9 @@ export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boo
     ? wh.inputs.filter((x) => x[0] === i).map((x) => inputOf(wh, x))
     : [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }];
   const events: SimEvent[] = [];
-  const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); o.each?.(s, config); return []; }, log: false });
-  o.each?.(res.state, config);
+  const watch = (s: PlayState): void => { o.each?.(s, config); o.observe?.(s); };
+  const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); watch(s); return []; }, log: false });
+  watch(res.state);
   return { state: res.state, events: [...events, ...res.state.events] };
 }
 

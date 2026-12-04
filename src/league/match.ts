@@ -46,6 +46,7 @@ import {
   type SimEvent,
   type Team,
 } from '../../engine/src';
+import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
 import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import { ageOf } from '../franchise/player';
 import { deriveSeed } from '../franchise/seeds';
@@ -138,10 +139,10 @@ const snapSeed = (seed: number, n: number): number => (Math.imul(seed ^ 0x9e3779
 const unit = (seed: number, ...labels: (string | number)[]): number => deriveSeed(seed, ...labels) / 4294967296;
 
 /** Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). */
-function snap(config: ResolvedConfig, setup: PlaySetup, playId: string): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
+function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
   const events: SimEvent[] = [], contacts: Contact[] = [];
   let prev: PlayState | null = null;
-  const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; };
+  const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; tracker?.see(s); };
   const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
   look(r.state);
   return { state: r.state, events: [...events, ...r.state.events], contacts };
@@ -243,12 +244,13 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const tag = typeof o.log === 'object' ? o.log : {};
   if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here, and what came of it. */
-  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[] }): void => {
+  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; tracker?: Tracker }): void => {
     if (!logW) return;
     const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
     const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }, p) : -1; };
     const first = r.events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
     const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
+    const thrown = r.events.find((e) => e.type === 'throw');
     const row = {
       game: 0, n: r.n, kind: r.kind, quarter: clock.quarter, clock: Math.round(clock.secondsLeft * 10), offense: r.offense,
       scoreOff: series.score[r.offense], scoreDef: series.score[r.offense === 0 ? 1 : 0],
@@ -257,6 +259,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: -1,
       unitO: logW.unit(SLOTS.slice(0, 11).map(key)), unitD: logW.unit(SLOTS.slice(11).map(key)),
       outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: 0, check: stateCheck(r.play),
+      target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
+      ...trackCols(r.tracker ? r.tracker.row(endOf(r.events)) : NO_TRACK),
     } as Record<PlayColumn, number>;
     logW.play(row);
   };
@@ -339,7 +343,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       playId = callOffense(raw, base, s * 13);
     }
     const { setup, onField } = personnel(pc, raw, offense, s);
-    const { state: play, events, contacts } = snap(pc, setup, playId);
+    const tracker = logW ? new Tracker() : undefined;
+    const { state: play, events, contacts } = snap(pc, setup, playId, tracker);
     countSnaps(onField);
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
@@ -365,7 +370,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
       if (logW) {
-        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events });
+        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, ...(tracker ? { tracker } : {}) });
       }
     }
     step(after, clockEventOfPlay(series, after, play, pc));
@@ -413,5 +418,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   settle(null, 0);
   const score: [number, number] = [series.score[0], series.score[1]];
   const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
+  // The log keeps the final score with the game (a season read from the log alone has its results).
+  if (logW) logW.wh.games[0]!.final = [score[0], score[1]];
   return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}) };
 }

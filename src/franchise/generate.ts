@@ -6,6 +6,7 @@
  * Teams are balanced but different: every team gets a similar number of stars, but each leans towards one unit
  * (passing, running, front, secondary) and is thin in another (`GenConfig.units`, `unitTilt`).
  */
+import { withContracts } from './contracts/contracts';
 import { RATING_KEYS, type Ratings } from '../../engine/src';
 import { generateLeague, seeded, type LeagueConfig, type LeagueSpec, type Rand } from '../teams';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, TRAIT_IDS, type DevCurveId, type FranchiseConfig, type TraitId } from './config';
@@ -226,5 +227,6 @@ export function generateFranchise(seed: number, o: FranchiseOptions = {}, gen: G
     }
     state.depthCharts[teamId] = autoDepthChart(state, teamId, gen);
   }
-  return state;
+  // Every rostered player is under contract, some deals partway through (contracts/).
+  return withContracts(state);
 }

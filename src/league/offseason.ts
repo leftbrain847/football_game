@@ -28,6 +28,7 @@ import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
 import { careerOf, withCareer } from '../franchise/career/record';
+import { capHit, capSpace, cutSavings, marketOf, minimumContract, veteranContract } from '../franchise/contracts';
 
 /** Everyone on a roster. */
 export function rosteredIds(state: FranchiseState): Set<PlayerId> {
@@ -137,48 +138,77 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?
 
 const countAt = (state: FranchiseState, ids: readonly PlayerId[], pos: Position): number => ids.filter((id) => state.players[id]!.position === pos).length;
 
-/** 4. Free agency (teams in `order`, worst first, take turns). */
+/**
+ * 4. Free agency (teams in `order`, worst first, take turns). With contracts (`cfg.contracts`), a team signs a player
+ * only if his market value fits its cap space (a team below a position's roster minimum may sign there at the minimum
+ * over the cap, `minimumOverCap`), and every signing gets his deal; a swap's release frees what the cut saves.
+ */
 export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30): FranchiseState {
-  const F = cfg.freeAgency, R = fcfg.roster, targets = DEFAULT_GEN.plan;
+  const F = cfg.freeAgency, R = fcfg.roster, targets = DEFAULT_GEN.plan, C = cfg.contracts;
   const rosters: FranchiseState['rosters'] = {};
   for (const [t, r] of Object.entries(state.rosters)) rosters[t] = { ...r, active: [...r.active], practice: [...r.practice], reserve: [...r.reserve] };
-  const s = { ...state, rosters };
+  const players = { ...state.players };
+  const s = { ...state, rosters, players };
+  const year = state.clock.year, market = C ? marketOf(state) : null;
+  const space: Record<TeamId, number> = {};
+  if (C) for (const t of Object.keys(rosters)) space[t] = capSpace(state, t, year, C);
   const pool = new Set(freeAgents(state));
+  const asking = new Map<PlayerId, number>();
+  const ask = (id: PlayerId): number => { let v = asking.get(id); if (v === undefined) { v = C && market ? capHit(veteranContract(players[id]!, year, market, state.seed, C), year) : 0; asking.set(id, v); } return v; };
+  const fits = (t: TeamId, id: PlayerId): boolean => !C || ask(id) <= space[t]!;
   // A player's worth to a team: his overall, plus what its staff thinks of his body.
   const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return overall(p) + prefPoints * (prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0); };
-  const best = (t: TeamId, pos?: Position): PlayerId | null => {
+  const best = (t: TeamId, pos?: Position, any = false): PlayerId | null => {
     let top: PlayerId | null = null, v = -Infinity;
-    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
+    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
     return top;
   };
-  const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice'): void => { pool.delete(id); rosters[t]![list].push(id); };
+  const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice', minimum = false): void => {
+    pool.delete(id); rosters[t]![list].push(id);
+    if (!C || !market) return;
+    const p = players[id]!;
+    const c = list === 'practice' ? minimumContract(p, year, C, true) : minimum ? minimumContract(p, year, C) : veteranContract(p, year, market, state.seed, C);
+    players[id] = { ...p, contract: c };
+    space[t] = space[t]! - capHit(c, year);
+  };
   for (let round = 0; round < F.rounds; round++) for (const t of order) {
     const r = rosters[t]!;
     // Needs: positions under the roster minimum, then under the plan's target.
-    const need = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0)) ?? POSITIONS.find((p) => countAt(s, r.active, p) < targets[p].count);
+    const short = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0));
+    const need = short ?? POSITIONS.find((p) => countAt(s, r.active, p) < targets[p].count);
     if (r.active.length < R.activeMax) {
       const id = (need && best(t, need)) || best(t);
       if (id) sign(t, id, 'active');
+      // Short at a position and nobody there fits: the best there signs for the minimum.
+      else if (C?.minimumOverCap && short) { const m = best(t, short, true); if (m) sign(t, m, 'active', true); }
       continue;
     }
     // Full: upgrade the weakest spot where a free agent clearly beats the worst player there.
     let swap: [PlayerId, PlayerId, number] | null = null;
     for (const pos of POSITIONS) {
-      const fa = best(t, pos);
-      if (!fa) continue;
       const mine = r.active.filter((id) => s.players[id]!.position === pos);
       if (!mine.length) continue;
       const worst = mine.reduce((a, b) => (worth(t, a) <= worth(t, b) ? a : b));
+      // Cutting him frees what the cut saves.
+      const freed = C ? cutSavings(players[worst]!.contract, year) : 0;
+      if (C) space[t] = space[t]! + freed;
+      const fa = best(t, pos);
+      if (C) space[t] = space[t]! - freed;
+      if (!fa) continue;
       const gain = worth(t, fa) - worth(t, worst);
       if (gain >= F.upgradeBy && (!swap || gain > swap[2])) swap = [fa, worst, gain];
     }
-    if (swap) { r.active = r.active.filter((id) => id !== swap![1]); pool.add(swap[1]); sign(t, swap[0], 'active'); }
+    if (swap) {
+      if (C) space[t] = space[t]! + cutSavings(players[swap[1]]!.contract, year);
+      r.active = r.active.filter((id) => id !== swap![1]); pool.add(swap[1]);
+      sign(t, swap[0], 'active');
+    }
   }
   // Practice squads: the best young (by room to grow) left.
   const room = (id: PlayerId): number => { const p = s.players[id]!; return p.potential + overall(p); };
   for (const t of order) {
     const r = rosters[t]!, want = Math.min(F.practiceFill, R.practiceMax);
-    while (r.practice.length < want) {
+    while (r.practice.length < want && (!C || space[t]! >= C.practiceSalary)) {
       const id = [...pool].filter((x) => s.players[x]!.experience <= 2).sort((a, b) => room(b) - room(a) || (a < b ? -1 : 1))[0];
       if (!id) break;
       sign(t, id, 'practice');
@@ -192,7 +222,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
  * median), finds a team whose backup there beats its starter, and offers its own backup at the spot that team is
  * weakest. Both sides must accept by the trade model (`evaluateTrade`).
  */
-export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { state: FranchiseState; trades: TradeSides[] } {
+export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean): { state: FranchiseState; trades: TradeSides[] } {
   let s = state;
   const done: TradeSides[] = [], year = state.clock.year, starters = cfg.trades.starters;
   const at = (t: TeamId, p: Position): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === p).sort((a, b) => overall(s.players[b]!) - overall(s.players[a]!) || (a < b ? -1 : 1));
@@ -226,6 +256,7 @@ export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: L
     const mine = evaluateTrade(ctx, sides, fcfg.roster);
     const theirs = evaluateTrade(ctx, { teamId: other, otherTeamId: t, gives: sides.gets, gets: sides.gives }, fcfg.roster);
     if (!mine.accept || !theirs.accept) continue;
+    if (fits && !fits(s, sides)) continue;
     s = executeTrade(s, sides, DEFAULT_TRADE_CONFIG, {}, fcfg.roster);
     traded.add(give); traded.add(get);
     done.push(sides);

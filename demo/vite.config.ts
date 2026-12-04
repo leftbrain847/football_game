@@ -11,13 +11,13 @@ export default defineConfig({
   base: './',
   mode: 'demo',
   plugins: [THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
-  // One page, no files beside it: no League sim worker file (the sim runs on the main thread).
+  // One page, no files beside it: no League sim, Explore scan or Roster Grader worker files (all run on the page).
   resolve: {
     alias: [
       ENGINE_3D,
       { find: /^\.\/sim_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/league/sim_worker_url.none.ts', import.meta.url).pathname) },
-      // Nor an Explore scan worker file (scans run on the page).
       { find: /^\.\/scan_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/insight/scan_worker_url.none.ts', import.meta.url).pathname) },
+      { find: /^\.\/nfldata_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/nfldata/nfldata_worker_url.none.ts', import.meta.url).pathname) },
     ],
   },
   // The player body and motion binaries are assets (as in vite.config.ts), inlined into the page like everything else.
