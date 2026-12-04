@@ -31,6 +31,3 @@
 }
 .nd-season.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); }
 .nd-host { min-width: 0; }
-/* The game's own .tabs (game/game.css: flex: 0 0 auto) would keep the package's tab bar from shrinking, so the page
-   ran wider than a phone. Let it shrink and wrap like the package means it to. */
-.nd-host .tabs { flex: 0 1 auto; min-width: 0; }
