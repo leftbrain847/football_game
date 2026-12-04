@@ -128,7 +128,9 @@ export function boxNodes(d: Dist, std: Dist, view: readonly [number, number], fm
   ];
   const label = (k: Key): string => fmt(d[k]);
   const wOf = (k: Key): number => label(k).length * BOX.charW;
-  const top: Key[] = ['p25', 'median', 'p75'], rail: Key[] = ['min', 'max'];
+  // A value shown once: a quartile that reads the same as the median, or a max the same as the min, isn't labelled again.
+  const top = (['p25', 'median', 'p75'] as Key[]).filter((k) => k === 'median' || label(k) !== label('median'));
+  const rail = (['min', 'max'] as Key[]).filter((k) => k === 'min' || label(k) !== label('min'));
   const topX = spreadLabels(top.map((k) => x(d[k])), top.map(wOf), 0, BOX.w);
   const railX = spreadLabels(rail.map((k) => x(d[k])), rail.map(wOf), 0, BOX.w);
   const ticks = niceTicks(lo, hi, s);
