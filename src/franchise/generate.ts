@@ -9,7 +9,8 @@
 import { RATING_KEYS, type Ratings } from '../../engine/src';
 import { generateLeague, seeded, type LeagueConfig, type LeagueSpec, type Rand } from '../teams';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, TRAIT_IDS, type DevCurveId, type FranchiseConfig, type TraitId } from './config';
-import { DEPTH_SLOT_SPECS, emptySlots, type DepthSlot } from './depth';
+import { DEPTH_SLOT_SPECS, emptySlots, isDepthSlot, type DepthSlot } from './depth';
+import { pinsOf, placePinned } from './pins';
 import { DEFAULT_GEN, type GenConfig, type Tier } from './genconfig';
 import { FIRST_NAMES, LAST_NAMES, ORIGINS } from './names';
 import { careerAges } from './player';
@@ -169,6 +170,14 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
     .sort((a, b) => out(a.id) - out(b.id) || b.score - a.score || (a.id < b.id ? -1 : 1))
     .map((x) => x.id);
   const starters = new Map<DepthSlot, string>();
+  // Pinned players (pins.ts) keep their spots: a pinned starter is reserved before anyone else is placed.
+  const pins = pinsOf(state, teamId).filter((p) => isDepthSlot(p.slot) && gen.fillOrder.includes(p.slot as DepthSlot));
+  for (const p of pins) if (p.index === 0 && !starters.has(p.slot as DepthSlot)) {
+    const slot = p.slot as DepthSlot, spec = DEPTH_SLOT_SPECS[slot];
+    if (slot !== 'KR' && slot !== 'PR' && starting[spec.side]!.has(p.id)) continue;
+    starters.set(slot, p.id);
+    if (slot !== 'KR' && slot !== 'PR') starting[spec.side]!.add(p.id);
+  }
   for (const natural of [true, false]) for (const slot of gen.fillOrder) {
     if (starters.has(slot)) continue;
     const spec = DEPTH_SLOT_SPECS[slot], returner = slot === 'KR' || slot === 'PR';
@@ -182,6 +191,7 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
     const starter = starters.get(slot);
     if (starter !== undefined) slots[slot] = [starter, ...ranked(slot).filter((id) => id !== starter)].slice(0, gen.depthPerSlot);
   }
+  for (const p of pins) slots[p.slot as DepthSlot] = placePinned(slots[p.slot as DepthSlot], p.id, p.index, gen.depthPerSlot);
   return { teamId, slots };
 }
 
