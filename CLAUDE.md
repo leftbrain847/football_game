@@ -64,13 +64,14 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 
 ## App-specific notes
 
-### North star: "Find your Cartavious" (J, 2026-12-02)
-Cartavious Jeffrey: J got curious whether giant running backs who truck could work, drafted him in the 6th round as a TE, moved him to RB and built a whole franchise around him. That is the model: the game lets a player follow their own curiosity, test their own ideas, and slip deeply into a world they made, over months.
-- **Nobody is the main character.** The game never picks or promotes a hero. The league is full of generated, ordinary players, each with a body, ratings, hidden traits, history and growth.
-- **You choose your own nobody.** The explorer, depth chart and trades exist so a player can find the one worth investing in (the tallest, strongest, fastest TE who can truck) and make him theirs (move him to HB, build around him).
-- **Nothing is written.** His rise or fall comes from the simulation, from chance and from the player's nudges, never from a scripted arc.
-- **Two levels.** Manage from above (franchise, depth chart, trades) or drop in and play his snaps on the field.
-- **The attachment comes from the player.** It's earned through choice and investment over seasons, so every player's Cartavious is different. Faces, career history and memory exist to hold that attachment; when in doubt, build what lets a player invest in one ordinary person over time.
+### North star: "Any rabbit hole you want" (J, 2026-12-04; replaces "Find your Cartavious", 2026-12-02)
+The game lets a player chase whatever they're curious about, as small or as deep as they like, and it is a great game to play while they do.
+- **Momentary rabbit holes.** A quick idea tried in minutes: add a real-life roster (the coming nfl_roster_grader port), draft a giant TE and move him to RB, see how one change plays.
+- **Deep, historical ones.** Change a rule or which bodies are allowed, sim decades, and read back what happened: the last 50 seasons' trends since the change, which plays and bodies won, what the league became. Answers come from the simulation's own record (the almanac, the long-run verdict), counted, never invented.
+- **Cartavious is one example, not the frame** (J drafted a 6th-round TE, moved him to RB and built a franchise around him). Following one ordinary player is still fully supported: nobody is the main character, nothing is scripted, faces, careers and memory hold the attachment.
+- **Two levels still.** Manage from above (franchise, commissioner, sims) or drop in and play the snaps on the field.
+- **A great game first.** Good football on the field matters as much as the depth behind it.
+- **When in doubt,** build what makes a question easy to ask (change something) and easy to answer (see what it did).
 
 (Add this app's own decisions here as they're made.)
 
