@@ -14,6 +14,7 @@ import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Root2 } from './players';
 import { Contacts } from './contact';
+import type { FigureBody } from '../../franchise/bridge';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -193,7 +194,7 @@ export class FieldPlay {
   ) {
     scene.add(this.group);
     this.teams = this.makeTeams();
-    this.contacts = new Contacts(kit);
+    this.contacts = this.newContacts(kit);
     const b = m.ball;
     const ballGeo = new THREE.SphereGeometry(1, 16, 10).scale(b.radiusM, b.radiusM, b.halfLengthM);
     this.ball = new THREE.Group();
@@ -237,30 +238,40 @@ export class FieldPlay {
     this.group.add(this.cueRing);
   }
 
+  private newContacts(kit: PlayerKit): Contacts {
+    const c = new Contacts(kit);
+    c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
+    return c;
+  }
+
   private makeTeams(): [unknown, unknown] {
     const look = (i: 0 | 1) => ({ uniform: resolveUniform(this.sides[i], this.sets[i]), team: this.sides[i] });
     return [this.kit.team(look(0)), this.kit.team(look(1))];
   }
 
-  private last: { view: RenderView; offense: Team; numbers: Record<string, number> } | null = null;
+  private last: { view: RenderView; offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody> } | null = null;
 
   /** Swap the players' kit (the real gear once it has loaded): the current play's players are rebuilt in it. */
   useKit(kit: PlayerKit): void {
     if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
     this.kit = kit;
-    this.contacts = new Contacts(kit);
+    this.contacts = this.newContacts(kit);
     this.teams = this.makeTeams();
-    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers);
+    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
   }
 
   private w(p: Vec, hYds = 0) {
     return toWorld(p, hYds, this.offense, this.size, this.yardM);
   }
 
-  /** A new play: the players for its two sides (offense = `offense`'s uniform). `numbers`: jersey per player id (franchise rosters); others get a made-up one. */
-  setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}): void {
+  /**
+   * A new play: the players for its two sides (offense = `offense`'s uniform). `numbers`: jersey per player id (franchise
+   * rosters); others get a made-up one. `bodies`: each player's body (`figureBodiesOf`: what the engine plays this snap
+   * with); others keep their role's neutral build.
+   */
+  setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}): void {
     this.offense = offense;
-    this.last = { view, offense, numbers };
+    this.last = { view, offense, numbers, bodies };
     for (const f of this.figures.values()) {
       f.fig.dispose();
       f.shadow.removeFromParent();
@@ -275,6 +286,7 @@ export class FieldPlay {
         number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
         skin: SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
         bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
+        ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
       });
       this.group.add(fig.root);
       const shadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: this.m.shadow.opacity, depthWrite: false, color: 0x000000 }));
@@ -416,13 +428,15 @@ export class FieldPlay {
       const root = fig.fig.root;
       const yaw = root.rotation.y;
       const c = this.m.carry;
-      const hx = root.position.x + Math.sin(yaw) * c.fwd + Math.cos(yaw) * c.side;
-      const hz = root.position.z + Math.cos(yaw) * c.fwd - Math.sin(yaw) * c.side;
+      // The carry spot is the neutral body's: a bigger or smaller body carries it higher or lower, further out or in.
+      const k = fig.fig.scale ?? 1, up = c.up * k;
+      const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * c.side) * k;
+      const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * c.side) * k;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
-        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, c.up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
-      } else this.ball.position.set(hx, c.up, hz);
+        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
+      } else this.ball.position.set(hx, up, hz);
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }

@@ -3,6 +3,7 @@
  * Text always goes in as text; no inline styles (the CSP allows none): sizes and colours are classes.
  */
 import { mount } from '../teams/svg';
+import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
 import { compareCells, deltaTone, fmtDelta, nextSort, sortOrder, sparkline, type Cell, type SortState } from './data';
 
@@ -189,6 +190,8 @@ export interface TableOptions {
   caption?: string;
   /** Show only the first n rows, with a "Show all" button. */
   limit?: number;
+  /** Its key among the page's kept parts (default `table`; order tells several apart). */
+  keep?: string;
 }
 
 /** A data table: sticky header and first column, tabular numbers, tap a header to sort. */
@@ -220,10 +223,23 @@ export function dataTable(o: TableOptions): HTMLElement {
     table.appendChild(el('thead', {}, [head]));
     table.appendChild(body);
     const more = !all && o.rows.length > (o.limit ?? 0) ? el('button', { className: 'ds-link ds-table-more', text: `Show all ${o.rows.length}`, onClick: () => { all = true; draw(); } }) : null;
-    wrap.replaceChildren(...kids([el('div', { className: 'ds-table-scroll' }, [table]), more]));
+    scroller = el('div', { className: 'ds-table-scroll' }, [table]);
+    wrap.replaceChildren(...kids([scroller, more]));
   };
+  let scroller: HTMLElement | null = null;
   draw();
-  return wrap;
+  // Its sort, "show all" and sideways scroll come back with the page (src/client/nav/keep.ts).
+  return keepState(wrap, o.keep ?? 'table', {
+    get: () => ({ sort, all, x: scroller?.scrollLeft ?? 0 }),
+    set: (v) => {
+      const t = v as { sort?: SortState | null; all?: boolean; x?: number } | null;
+      if (!t || typeof t !== 'object') return true;
+      const next = { sort: t.sort ?? null, all: !!t.all || !o.limit };
+      if (!sameState(next, { sort, all })) { sort = next.sort; all = next.all; draw(); }
+      if (scroller && t.x) scroller.scrollLeft = t.x;
+      return true;
+    },
+  });
 }
 export { compareCells };
 

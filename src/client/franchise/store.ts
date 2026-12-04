@@ -98,14 +98,21 @@ export function freeSlot(list: SlotEntry[], cfg: SaveConfig = DEFAULT_SAVE_CONFI
 }
 
 /**
+ * The name a save goes under: a slot that has one keeps it (a file named when it was made, a rewound one say, isn't
+ * renamed to its team by the saves that follow); a new slot takes `name`.
+ */
+export const slotName = (list: readonly SlotEntry[], slot: string, name: string): string => list.find((e) => e.slot === slot)?.meta.name || name;
+
+/**
  * Save a franchise into a slot (a new slot if `slot` is null and one is free). Returns the slot. Throws with a
- * readable message if storage is full or the written save doesn't read back.
+ * readable message if storage is full or the written save doesn't read back. An existing slot keeps its name
+ * (`slotName`); `name` names a new one.
  */
 export async function saveFranchise(b: SaveBackend, slot: string | null, state: FranchiseState, name: string, savedAt: string, cfg: SaveConfig = DEFAULT_SAVE_CONFIG): Promise<string> {
   const list = await listSlots(b);
   const id = slot ?? freeSlot(list, cfg);
   if (!id) throw new Error(`All ${cfg.maxSlots} save slots are full: delete one first.`);
-  const text = writeSave(state, name, savedAt, cfg);
+  const text = writeSave(state, slotName(list, id, name), savedAt, cfg);
   try {
     await b.set(keyOf(id, 'next'), text);
     const check = readSave((await b.get(keyOf(id, 'next'))) ?? '', cfg);

@@ -108,7 +108,15 @@ function showHome(state: FranchiseState, slot: string | null, onExit: () => void
     openDraftRoom(state, { save, onLeave: () => void showFranchises(onExit), onDone: (s) => showHome(s, at, onExit, ['Draft complete.']) });
     return;
   }
-  showHub(state, slot, { onBack: () => void showFranchises(onExit), onExport: (s, back) => showExport(writeText(s, team), back), notes });
+  showHub(state, slot, {
+    onBack: () => void showFranchises(onExit), onExport: (s, back) => showExport(writeText(s, team), back), notes,
+    // A new file from Go back in time: opened like any saved file.
+    openSlot: (to) => void (async () => {
+      await loading('Opening the new file', 'Reading the save: rosters, history and the league.');
+      const r = await loadFranchise(await saves(), to);
+      if (r.ok) showHome(r.state, to, onExit, r.notes); else { await showFranchises(onExit); toast(r.error, 'bad', 5000); }
+    })(),
+  });
 }
 
 /** The franchise as save text: exactly what a slot would hold. */

@@ -8,12 +8,12 @@ import { el } from '../ui';
 import { callPage, comparePage, decadePage, eraPage, familyPageView, rulePageView, seasonPage, snapPage, teamPageView } from './drill';
 import { explore } from './explore';
 import { peopleTab, playPage, playerPage } from './people';
-import { mountSection, type InsightCtx, type Nav, type Route } from './shell';
+import { mountSection, type InsightCtx, type Nav, type NavMemo, type Route } from './shell';
 import { story } from './story';
 import { trends } from './trends';
 import { whatIfPage } from './whatif';
 
-export type { InsightCtx, Nav, Route } from './shell';
+export type { InsightCtx, Nav, NavMemo, Route } from './shell';
 export { leagueSource, storeSource } from './store_source';
 export { originalSource } from './original';
 
@@ -50,8 +50,8 @@ function draw(nav: Nav, r: Route): HTMLElement {
   }
 }
 
-/** The section at its front page, in `root`. */
-export const mountLeague = (root: HTMLElement, ctx: InsightCtx): Nav => mountSection(root, ctx, { k: 'story' }, draw);
+/** The section at its front page in `root`, or back where it was left (`at`, from `nav.memo()`). */
+export const mountLeague = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'story' }, draw);
 /** The section at Explore, in `root`. */
 export const mountExplore = (root: HTMLElement, ctx: InsightCtx): Nav => mountSection(root, ctx, { k: 'explore' }, draw);
 /** The section at any page (a deep link). */

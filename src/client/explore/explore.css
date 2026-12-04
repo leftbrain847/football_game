@@ -37,7 +37,8 @@
 .xp-notes { margin: 0; padding: 0 10px; font-size: 12px; }
 
 /* The table. */
-.xg-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--x-line); font-variant-numeric: tabular-nums; }
+/* A virtual list: rows come and go as it scrolls, so the browser must not shift the scroll to keep a row in place (scroll anchoring would drift a restored position). */
+.xg-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; border-top: 1px solid var(--x-line); font-variant-numeric: tabular-nums; }
 .xg-body { width: max-content; min-width: 100%; }
 .xg-spacer { display: block; }
 .xg-head { position: sticky; top: 0; z-index: 2; display: flex; background: var(--x-head); border-bottom: 1px solid var(--x-line); }

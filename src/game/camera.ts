@@ -166,6 +166,59 @@ export function cameraInput(
   return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
 }
 
+/** The player's camera choice: Auto is J's rule as above; Tight closer on the ball or carrier; Wide the pass shot all play. */
+export const CAMERA_MODES = ['tight', 'wide', 'auto'] as const;
+export type CameraMode = (typeof CAMERA_MODES)[number];
+/** A shot for the rig; `frameTight` (metres) narrows the rig's tightest strip for this shot (absent: the rig's own). */
+export type CameraShot = ReturnType<typeof cameraInput> & { frameTight?: number };
+
+/** The box before the snap: the line, the QB and the backs and TEs near the ball (the offense's frame, yards). */
+export function boxOf(view: Pick<RenderView, 'players' | 'ball'>, cfg: CameraConfig): Vec[] {
+  const t = cfg.modes.tight;
+  const ball = view.ball.pos;
+  return view.players
+    .filter((p) => p.side === 'offense' && (p.role === 'OL' || p.role === 'QB' || p.role === 'RB' || p.role === 'TE')
+      && Math.abs(p.pos.x - ball.x) <= t.boxYds && p.pos.y >= ball.y - t.boxDeepYds)
+    .map((p) => p.pos);
+}
+
+/**
+ * A shot from `cameraInput` (Auto) for the player's camera choice (`cfg.modes`). Tight: the box filling the screen
+ * before the snap, the carrier and his nearest defenders on a carry, from low and close (never nearer the play than
+ * `minClearM`); other shots zoomed up. Wide: zoom held at the pass shot's, every player kept, the rig's own placement.
+ * Auto returns the shot unchanged.
+ */
+export function withCameraMode(shot: CameraShot, mode: CameraMode, i: FramingInput, cfg: CameraConfig): CameraShot {
+  if (mode === 'auto') return shot;
+  const world = (p: Vec, h = 1) => {
+    const q = toWorld(p, h, i.offense, i.size, i.yardM);
+    return { x: q.x, y: q.y, z: q.z };
+  };
+  if (mode === 'wide') {
+    const keep = [...shot.keep, ...i.view.players.map((p) => world(p.pos))];
+    return { ...shot, zoom: Math.min(shot.zoom, cfg.modes.wide.zoom), keep, behind: behindFor(false, cfg) };
+  }
+  const t = cfg.modes.tight;
+  const place = (s: { backM: number; heightM: number }) => ({ back: Math.max(t.minClearM, s.backM), height: Math.max(t.minClearM / 2, s.heightM) });
+  const pts = i.view.phase === 'presnap' ? boxOf(i.view, cfg) : [];
+  if (pts.length) {
+    // The box, `padYds` wider either side, with the look on its middle.
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const minX = Math.min(...xs) - t.padYds, maxX = Math.max(...xs) + t.padYds, minY = Math.min(...ys), maxY = Math.max(...ys);
+    const keep = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: minX, y: maxY }, { x: maxX, y: maxY }, ...pts].map((p) => world(p));
+    const mid = world({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 }, 0);
+    return { ...shot, focus: { x: mid.x, z: mid.z }, keep, zoom: 1, ahead: t.presnap.aheadM, behind: place(t.presnap), frameTight: t.frameTightM };
+  }
+  const carrier = isCarry(i.view) ? i.view.players.find((p) => p.id === i.view.ball.carrierId) : undefined;
+  if (carrier) {
+    // The carrier and his nearest defenders, from low behind him.
+    const threats = carryThreats(i.view, carrier, { ...cfg, carry: { ...cfg.carry, threats: t.carry.threats } });
+    const keep = [world(carrier.pos), ...threats.map((p) => world(p))];
+    return { ...shot, keep, zoom: 1, ahead: t.carry.aheadM, behind: place(t.carry), frameTight: t.frameTightM };
+  }
+  return { ...shot, zoom: Math.min(1, shot.zoom + t.zoomUp) };
+}
+
 /** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */
 export function rigConfig<T extends Record<string, unknown>>(base: T, over: RigOverrides): T {
   const out: Record<string, unknown> = { ...base };

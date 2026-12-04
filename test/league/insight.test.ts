@@ -90,6 +90,10 @@ describe('insight: what a league became', () => {
     const t = teamPage(rs, lines, 'T1');
     expect(t.titles.length).toBe(20);
     expect(t.seasons[0]!.record).toBe('9–3');
+    // The all-time record is summed from the records (the words use an en dash: parsing them back gave NaN–NaN).
+    const sum = lines.reduce((a, h) => ({ w: a.w + (h.records['T1']?.w ?? 0), l: a.l + (h.records['T1']?.l ?? 0) }), { w: 0, l: 0 });
+    expect({ w: t.allTime.w, l: t.allTime.l }).toEqual(sum);
+    expect(t.allTime.w).toBeGreaterThan(0);
     expect(t.seasons.every((s) => s.offEpa !== null)).toBe(true);
     const id = teamDetail(idx, source.dictionary(), 'T1')!;
     expect(id.identity.find((x) => x.season === 2045)!.family).toBe(SWEEP);

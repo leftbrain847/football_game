@@ -8,6 +8,8 @@
 //       -> { a: { x, z, heading }, b: { x, z, heading } }: set each figure's root there (src/motion.js createMotion with
 //          { facing: false }, or the pair's actions, which never turn: turn: false)
 //   when it ends and he gets up: restAt(pc, 'a', meta) -> { x, z, heading, action: 'down' | 'down_back' }
+//   bodies of their own size (bodies.js bodyOf: each figure scaled by its `scale`): pass { scale: { a, b } } and the
+//   pair's offset, a clip's own travel and where the hips rest all scale with the bodies (see `scaled` below)
 //
 // Kinds: 'tackle' (the variant by where the tackler comes from: head-on, his left, his right, from behind; o.dive for a
 // shoestring dive at his feet), 'truck' (the carrier runs the defender over: a is the defender), 'broken' (a broken
@@ -79,7 +81,9 @@ export function alignedRoot(align, b) {
  * The pair two players play. kind: 'tackle' | 'truck' | 'broken' | 'block'. a: the tackler (the trucked defender, the
  * diving or missing tackler, a blocker), b: the carrier (the other blocker); each { x, z, heading }. o: { angle (the hit's
  * angle on b; default from the positions), speed (m/s: b's speed into the hit, for the skid), dive (a shoestring tackle),
- * winner ('a' | 'b': a block's shove), meta (motions.json, for the clip lengths), cfg }.
+ * winner ('a' | 'b': a block's shove), meta (motions.json, for the clip lengths), scale ({ a, b }: each body's overall
+ * scale, bodies.js bodyOf; default 1: the pair's offset scales by the mean of the two, and each body's own travel and
+ * rest by his own), cfg }.
  * -> { pair, kind, side, angle, a: { action, x, z, heading }, b: { action, x, z, heading, delay }, align, contactAt,
  *      duration, carry, speed, start: { a, b } } where a and b are each player's place in the pair (b where he is).
  */
@@ -92,9 +96,11 @@ export function pairedContact(kind, a, b, o = {}) {
     : kind === 'block' ? (o.winner ? cfg.pairs.shove : cfg.pairs.block) : cfg.pairs[kind];
   const p = CONTACT_PAIRS[pair]; if (!p) throw new Error(`no contact pair for "${kind}" (${pair})`);
   const len = (clip) => { const c = o.meta?.clips?.[clip]; return c ? c.frames / c.fps : cfg.fallbackDuration; };
-  const placedA = alignedRoot(p.align, B);
+  const sc = scalesOf(o.scale, swap), k0 = (sc.a + sc.b) / 2;
+  const align = k0 === 1 ? p.align : { ...p.align, x: p.align.x * k0, z: p.align.z * k0 };
+  const placedA = alignedRoot(align, B);
   const out = {
-    pair, kind, side, angle, swapped: swap, align: p.align, contactAt: p.contact, loop: !!p.loop,
+    pair, kind, side, angle, swapped: swap, align, scale: sc, contactAt: p.contact, loop: !!p.loop,
     duration: Math.max(len(p.a), len(p.b) + (p.delay ?? 0)), carry: cfg.carry[pair] ?? 'none', speed: o.speed ?? 0,
     a: { action: pairAction(p.a, cfg), ...placedA }, b: { action: pairAction(p.b, cfg), x: B.x, z: B.z, heading: B.heading ?? 0, delay: p.delay ?? 0 },
     start: { a: { x: A.x, z: A.z, heading: A.heading ?? placedA.heading }, b: { x: B.x, z: B.z, heading: B.heading ?? 0 } },
@@ -104,7 +110,7 @@ export function pairedContact(kind, a, b, o = {}) {
   out.travel = {};
   for (const who of ['a', 'b']) {
     const c = o.meta?.clips?.[who === 'a' ? p.a : p.b];
-    if (c?.travel && (out.carry === 'both' || out.carry === who)) out.travel[who] = { fps: c.fps, path: c.travel };
+    if (c?.travel && (out.carry === 'both' || out.carry === who)) out.travel[who] = { fps: c.fps, path: sc[who] === 1 ? c.travel : c.travel.map(([x, z]) => [x * sc[who], z * sc[who]]) };
   }
   // where the two meet: the anchor splits the slide between them (0: b stays put)
   const k = cfg.anchor;
@@ -113,6 +119,12 @@ export function pairedContact(kind, a, b, o = {}) {
     out.a.x += dx; out.a.z += dz; out.b.x += dx; out.b.z += dz;
   }
   return out;
+}
+
+/** The pair's body scales as { a, b } in the pair's own order (a block's winner swaps them); each defaults to 1. */
+function scalesOf(scale, swap) {
+  const ok = (v) => (Number.isFinite(v) && v > 0 ? v : 1), a = ok(scale?.a), b = ok(scale?.b);
+  return swap ? { a: b, b: a } : { a, b };
 }
 
 /** How far (m) the pair's skid has carried it along b's heading at time t: full speed to contact, then slowing. */
@@ -156,6 +168,6 @@ export function travelAt(tr, t, cfg = CONTACT) {
 export function restAt(pc, who, meta, t = pc.duration) {
   const root = placeAt(pc, t)[who], p = CONTACT_PAIRS[pc.pair], clip = who === 'a' ? p.a : p.b, end = meta?.clips?.[clip]?.end;
   if (!end) return { ...root, action: null };
-  const [x, z] = end.hips, c = Math.cos(root.heading), s = Math.sin(root.heading);
+  const k = pc.scale?.[who] ?? 1, x = end.hips[0] * k, z = end.hips[1] * k, c = Math.cos(root.heading), s = Math.sin(root.heading);
   return { x: root.x + c * x + s * z, z: root.z - s * x + c * z, heading: root.heading, action: end.lying === 'back' ? 'down_back' : end.lying ? 'down' : null };
 }
