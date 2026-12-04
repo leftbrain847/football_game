@@ -49,7 +49,7 @@ Existing helpers in `src/client/kit.ts` (`page`, `appBar`, tiles, empty states, 
 - `setShellFranchise({ label, team, league, explore, design })`: the hub registers its own openers when a franchise opens (`null` when it closes). Without a franchise, every tab but Play opens the franchise list.
 - `markRoute(route)`: a screen marks which tab it belongs to.
 
-Full-screen tools hide the nav (`.game`, `.intro`, `.xp`, `.dc`, `.te` as the root of `#app`). **Mount points for the insight screens:** when `src/client/insight/index.ts` exports `mountLeague(root, ctx)` / `mountExplore(root, ctx)`, point the hub's `league` / `explore` openers (passed to `setShellFranchise` in `src/client/franchise/hub.ts`) at them; the shell itself needs no change.
+Full-screen tools hide the nav (`.game`, `.intro`, `.xp`, `.dc`, `.te` as the root of `#app`). **Insight:** League opens the League section, whose Story tab is `mountLeague` (src/client/insight); Explore opens `mountExplore` over this league's plays on this device (`insightExplore` in `src/client/franchise/hub.ts`, the source built with `storeSource`). The player table stays on the hub as the League explorer tile.
 
 ## Rules
 
@@ -66,3 +66,7 @@ Full-screen tools hide the nav (`.game`, `.intro`, `.xp`, `.dc`, `.te` as the ro
 - **Targets:** 44 px (`--tap`) for anything you tap. Compact chips and tabs draw at 36 px and take a 44 px tap through an invisible band (`::after`).
 - **Motion:** `prefers-reduced-motion: reduce` turns animations and transitions off (held by a test).
 - **States:** `emptyState(...)` (kit) for nothing yet, `skeleton(...)` for loading (the franchise list shows one while a franchise is built or read), toasts (`role="status"`) for errors after an action.
+
+## The game screen on a phone held sideways
+
+From 280 to 560 px tall in landscape the field fills the screen: one row along the top (leave, Controls, the score bug with its situation beside it, sound, settings); the pickers and route chips dock as a panel on the right while the 3D canvas and its overlay narrow to the space beside it (`viewport()` in `src/client/game/screen.ts` reads the canvas's box, so the camera frames the play there); the dial sits under the left thumb (`dialLandscape`), Hike and the defender's button under the right; sheets open as a centred card. Below 280 px it asks to turn the phone upright.

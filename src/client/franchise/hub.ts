@@ -28,6 +28,10 @@ import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
+import { mountExplore, storeSource } from '../insight';
+import { playsStore } from '../plays/store';
+import { worldKey } from '../../league/store/chunks';
+import { pageHeader, skeleton } from '../ds/components';
 import { openDesigner } from '../designer/designer';
 import { leagueOf } from '../../league/saved';
 import { bookDesigns } from '../../league/designs';
@@ -111,6 +115,26 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
   }); };
+
+  // The shell's Explore tab: the insight section's explorer (src/client/insight) over this league's plays on this
+  // device. The player explorer (League explorer tile) stays a tile on the hub.
+  const insightExplore = (): void => {
+    markRoute('explore');
+    const l = leagueOf(state);
+    const host = el('div', { className: 'fr-insight' }, [skeleton(4, 'Reading the league')]);
+    sub('Explore', pageHeader({ kicker: teamName(team), title: 'Explore the league', sub: 'Every play the league has run on this device: slice it, compare it, follow it back to the snap.' }), host);
+    if (!l || !l.history.length) {
+      host.replaceChildren(emptyState('◎', 'No seasons yet', 'Sim a season in League and its plays land here to explore.'));
+      return;
+    }
+    const almanac = { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt };
+    void playsStore().then((store) => storeSource(store, worldKey(state), almanac, { label: state.league.name })).then((source) => {
+      if (!host.isConnected) return;
+      if (!source.seasons().length) { host.replaceChildren(emptyState('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here.')); return; }
+      host.replaceChildren();
+      mountExplore(host, { source });
+    }, (e: unknown) => { if (host.isConnected) host.replaceChildren(emptyState('!', 'Couldn’t read the plays', e instanceof Error ? e.message : String(e))); });
+  };
 
   // The play designer: designs and the books they go in are saved with the franchise.
   const designer = (back: () => void = home): void => { markRoute('design'); openDesigner({
@@ -216,6 +240,6 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }
 
   // The shell's tabs open this franchise's places while it's open.
-  setShellFranchise({ label: team.abbreviation, team: home, league, explore: () => explorer(), design: () => designer() });
+  setShellFranchise({ label: team.abbreviation, team: home, league, explore: insightExplore, design: () => designer() });
   home();
 }
