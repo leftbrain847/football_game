@@ -305,6 +305,8 @@ export function runGame(
   // Play-testing (dev server): their next call, forced.
   let forcedPlay: string | null = null;
   let devPaused = false;
+  let camScale = 1;
+  let camOn: { id: string; dist: number; yaw: number; height: number } | null = null;
   let snapMs: number | null = null;
   let selectedId: string | null = null;
   let whistledAt: number | null = null;
@@ -897,10 +899,18 @@ export function runGame(
       faceCam.classList.toggle('on', !!carrier);
     }
     const shot = rig.update(shotIn, dtS);
-    venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
+    // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
+    const k = camScale;
+    venue.camera.position.set(shot.look.x + (shot.pos.x - shot.look.x) * k, shot.look.y + (shot.pos.y - shot.look.y) * k, shot.look.z + (shot.pos.z - shot.look.z) * k);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    // Play-testing (dev only): a close look at one player from a set angle.
+    const on = camOn ? field.rootOf(camOn.id) : null;
+    if (camOn && on) {
+      venue.camera.position.set(on.x + Math.sin(camOn.yaw) * camOn.dist, camOn.height, on.z + Math.cos(camOn.yaw) * camOn.dist);
+      venue.camera.lookAt(on.x, 0.8, on.z);
+    }
     venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: grab it to scramble.
@@ -1300,6 +1310,8 @@ export function runGame(
       takeDefender(id);
     };
     hooks['pause'] = (on: boolean) => (devPaused = on);
+    hooks['camScale'] = (k: number) => (camScale = k);
+    hooks['camOn'] = (o: typeof camOn) => (camOn = o);
     hooks['ffTo'] = (cond: string, max = 400) => {
       const f = new Function('s', `return (${cond})`) as (s: PlayState) => boolean;
       for (let i = 0; i < max && running() && !f(curr); i++) tick(performance.now());

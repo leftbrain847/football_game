@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { DiskRole, SimEvent } from '../../../engine/src';
 import type { TeamSpec, Uniform } from '../../teams';
 import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
+import type { Contact } from '../../game/motion_pick';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
@@ -24,9 +25,37 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   timeMs?: number;
   tick?: number;
   backward?: boolean;
+  /** The whistle has gone. */
+  dead?: boolean;
   events?: readonly SimEvent[];
   eye?: { x: number; y: number; z: number };
+  /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
+  force?: { action: string; rate?: number } | null;
 };
+
+/** Two players' halves of one collision (3d_engine's paired contact), placed in world metres (heading = rotation.y). */
+export interface ContactPair {
+  /** Seconds the pair plays (its longer half). */
+  duration: number;
+  /** A loop (two blockers locked up): it lasts while the engagement does. */
+  loop: boolean;
+  /** a's root in b's body space. */
+  align: { x: number; z: number; yaw: number };
+  action: { a: string; b: string };
+  /** b starts his half this long after a (the shoestring: the dive lands first), s. */
+  delayB: number;
+  /** Where each root goes `t` s in, eased in from `from` (where each was shown when it began). */
+  place(t: number, from: { a: Root2; b: Root2 }): { a: Root2; b: Root2 };
+  /** Where a body ends up and how he lies ('down' face down, 'down_back'; null on his feet), and his get-up. */
+  rest(who: 'a' | 'b'): Root2 & { action: string | null; getUp: string | null; getUpS: number };
+}
+
+/** A root on the turf, world metres. */
+export interface Root2 {
+  x: number;
+  z: number;
+  heading: number;
+}
 
 export interface PlayerOptions {
   role: DiskRole;
@@ -41,6 +70,8 @@ export interface PlayerOptions {
 export interface PlayerFigure {
   root: any;
   animate(input: FigureInput, movedM: number, dtS: number): void;
+  /** Where his ball hand is (world metres), when the kit knows its bones. */
+  hand?(): { x: number; y: number; z: number } | null;
   dispose(): void;
 }
 
@@ -51,6 +82,8 @@ export interface PlayerKit {
   player(team: unknown, opts: PlayerOptions): PlayerFigure;
   /** Free a team's resources. */
   disposeTeam(team: unknown): void;
+  /** The paired clips for a collision (kits with contact animation): a and b where each is shown now. */
+  contact?(c: Contact, a: Root2, b: Root2): ContactPair | null;
 }
 
 /** Body measurements of the stand-in, metres. */

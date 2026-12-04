@@ -12,7 +12,8 @@ import type { MoveShown } from '../../game/moves';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
-import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit } from './players';
+import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Root2 } from './players';
+import { Contacts } from './contact';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -45,6 +46,10 @@ export interface MarksConfig {
   ballShadow: { radiusM: number; perM: number; opacity: number };
   /** The ball carried: forward, to the side and up from the carrier's feet, metres. */
   carry: { fwd: number; side: number; up: number };
+  /** A body a contact moves is shown moving no faster than this (m/s): a one-frame jump is not a sprint. */
+  maxShownMps: number;
+  /** After the whistle, a runner's shown speed winds down with this time constant, s. */
+  whistleStopS: number;
 }
 
 export const DEFAULT_MARKS: MarksConfig = {
@@ -66,6 +71,8 @@ export const DEFAULT_MARKS: MarksConfig = {
   shadow: { radiusM: 0.55, opacity: 0.35 },
   ballShadow: { radiusM: 0.32, perM: 0.03, opacity: 0.55 },
   carry: { fwd: 0.22, side: -0.2, up: 1.02 },
+  maxShownMps: 11,
+  whistleStopS: 0.3,
 };
 
 /** Extras drawn this frame, in the offense's frame (yards). */
@@ -145,6 +152,8 @@ interface Figure {
   fig: PlayerFigure;
   shadow: any;
   last: { x: number; z: number } | null;
+  /** The speed he was last shown at, m/s. */
+  speed: number;
 }
 
 export class FieldPlay {
@@ -152,6 +161,7 @@ export class FieldPlay {
   private figures = new Map<string, Figure>();
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
+  private contacts: Contacts;
   private readonly ball: any;
   private readonly ballShadow: any;
   private readonly los: any;
@@ -183,6 +193,7 @@ export class FieldPlay {
   ) {
     scene.add(this.group);
     this.teams = this.makeTeams();
+    this.contacts = new Contacts(kit);
     const b = m.ball;
     const ballGeo = new THREE.SphereGeometry(1, 16, 10).scale(b.radiusM, b.radiusM, b.halfLengthM);
     this.ball = new THREE.Group();
@@ -237,6 +248,7 @@ export class FieldPlay {
   useKit(kit: PlayerKit): void {
     if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
     this.kit = kit;
+    this.contacts = new Contacts(kit);
     this.teams = this.makeTeams();
     if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers);
   }
@@ -254,6 +266,7 @@ export class FieldPlay {
       f.shadow.removeFromParent();
     }
     this.figures.clear();
+    this.contacts.reset();
     if (!this.teams) return;
     view.players.forEach((p, i) => {
       const team: Team = p.side === 'offense' ? offense : offense === 0 ? 1 : 0;
@@ -267,7 +280,7 @@ export class FieldPlay {
       const shadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: this.m.shadow.opacity, depthWrite: false, color: 0x000000 }));
       shadow.scale.setScalar(this.m.shadow.radiusM * 2);
       this.group.add(shadow);
-      this.figures.set(p.id, { fig, shadow, last: null });
+      this.figures.set(p.id, { fig, shadow, last: null, speed: 0 });
     });
     this.routeKey = '';
   }
@@ -307,29 +320,47 @@ export class FieldPlay {
   frame(prev: RenderView, curr: RenderView, alpha: number, dtS: number, o: Overlay): void {
     const byId = new Map(prev.players.map((p) => [p.id, p]));
     const live = curr.phase !== 'presnap';
+    // Where the sim has each body this frame, and where each was shown last frame (a contact starts from what you saw).
+    const sim = new Map<string, Root2>();
+    const shown = new Map<string, Root2>();
     for (const p of curr.players) {
       const f = this.figures.get(p.id);
       if (!f) continue;
       const a = byId.get(p.id) ?? p;
-      const pos = { x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) };
-      const q = this.w(pos);
-      f.fig.root.position.set(q.x, 0, q.z);
-      f.fig.root.rotation.y = yawOf(lerpAngle(a.facing, p.facing, alpha), this.offense);
-      const moved = f.last ? Math.hypot(q.x - f.last.x, q.z - f.last.z) : 0;
-      f.last = { x: q.x, z: q.z };
-      const speed = Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
+      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(a.facing, p.facing, alpha), this.offense) });
+      shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
+    }
+    const held = live ? this.contacts.update(curr, dtS, shown, sim) : new Map();
+    for (const p of curr.players) {
+      const f = this.figures.get(p.id);
+      const s = sim.get(p.id);
+      if (!f || !s) continue;
+      const h = held.get(p.id);
+      const r = h ? h.root : s;
+      f.fig.root.position.set(r.x, 0, r.z);
+      f.fig.root.rotation.y = r.heading;
+      const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
+      f.last = { x: r.x, z: r.z };
+      // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
+      let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
+      const dead = curr.phase === 'resolved';
+      if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
+      f.speed = speed;
       const move = o.move && o.move.carrierId === p.id ? o.move : null;
       const along = Math.cos(p.facing) * p.vel.x + Math.sin(p.facing) * p.vel.y;
       f.fig.animate(
         {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
-          backward: along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera,
+          dead,
+          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
         },
         moved,
         dtS,
       );
-      f.shadow.position.set(q.x + 0.15, this.m.lift, q.z + 0.1);
+      f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
     this.placeBall(prev, curr, alpha, o.snapMs);
     // Lines across the field.
@@ -358,6 +389,14 @@ export class FieldPlay {
     const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
     const fig = carrier ? this.figures.get(carrier.id) : undefined;
     this.ballShadow.visible = b.status === 'inFlight';
+    // A carrier taken down in a pair: the ball goes down in his hand.
+    const downed = this.contacts.downedCarrier();
+    const hand = downed && (b.status === 'dead' || b.carrierId === downed) ? this.figures.get(downed)?.fig.hand?.() : null;
+    if (hand && curr.phase !== 'presnap') {
+      this.ballShadow.visible = false;
+      this.ball.position.set(hand.x, Math.max(this.m.ball.radiusM, hand.y), hand.z);
+      return;
+    }
     if (curr.phase === 'presnap') {
       // On the ball, at the line, until the snap.
       const q = this.w({ x: curr.spotX, y: curr.losY - 0.15 }, this.m.ball.radiusM / this.yardM);
@@ -485,6 +524,12 @@ export class FieldPlay {
       this.cueRing.position.set(cue.fig.root.position.x, this.m.lift * 3, cue.fig.root.position.z);
       this.cueRing.scale.setScalar(1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
     }
+  }
+
+  /** Where a player's figure stands (world metres), if he's on the field. */
+  rootOf(id: string): { x: number; z: number } | null {
+    const f = this.figures.get(id);
+    return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z } : null;
   }
 
   /** The ball's world position (for the camera, sounds). */
