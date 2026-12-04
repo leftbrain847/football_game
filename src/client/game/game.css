@@ -219,6 +219,8 @@
 .game .sheet-done { min-height: 40px; padding: 0 20px; border: 0; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
 .sheet-foot { margin: 16px 0 0; font-size: 13px; color: var(--g-dim); }
 .sheet .diff-speed { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--g-line); }
+.game .hud-cam { flex: 0 0 auto; width: 44px; height: 32px; min-height: 32px; padding: 0; background: var(--g-glass); color: var(--g-ink);
+  font-size: 11px; font-weight: var(--fw-heavy); line-height: 1; border: 1px solid var(--g-line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .tutorial .hud-gear { display: none; }
 .try-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .game .try-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 72px; border-radius: 14px; }

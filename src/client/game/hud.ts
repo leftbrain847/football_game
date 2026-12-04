@@ -50,6 +50,8 @@ export class Hud {
   private readonly helpBtn: HTMLButtonElement;
   private help: HTMLElement | null = null;
   private onSettings: () => void = () => {};
+  private readonly camBtn: HTMLButtonElement;
+  private onCamera: () => void = () => {};
   private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
   private readonly popEl: HTMLElement;
@@ -69,8 +71,10 @@ export class Hud {
     // U+FE0E keeps the gear a text glyph (not an emoji) so it takes the HUD's colour.
     const gear = el('button', { className: 'hud-gear', text: '\u2699\uFE0E', onClick: () => this.onSettings() });
     gear.setAttribute('aria-label', 'Difficulty');
+    // The camera choice (Tight, Wide, Auto): a tap goes to the next.
+    this.camBtn = el('button', { className: 'hud-cam', text: 'Auto', onClick: () => this.onCamera() });
     // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug stays centred between them.
-    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-bug' }, [this.bug, this.situation]), el('div', { className: 'hud-side' }, [this.muteBtn, gear])]);
+    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-bug' }, [this.bug, this.situation]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -143,6 +147,14 @@ export class Hud {
   hideHelp(): void {
     this.help?.remove();
     this.help = null;
+  }
+
+  /** The camera button: shows the current choice; `onPress` moves to the next. */
+  setCamera(label: string, onPress?: () => void): void {
+    if (onPress) this.onCamera = onPress;
+    this.camBtn.textContent = label;
+    this.camBtn.setAttribute('aria-label', `Camera: ${label}`);
+    this.camBtn.title = `Camera: ${label} (C)`;
   }
 
   /** What the gear button does (open the difficulty sheet). */
