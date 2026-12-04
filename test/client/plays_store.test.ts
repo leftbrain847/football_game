@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise, type FranchiseState } from '../../src/franchise';
-import { handleSim, newSimWorker, regenerateSeason, type PackedWarehouse, type SeasonSnapshot, type SimReply } from '../../src/league';
+import { handleSim, newSimWorker, regenerateSeason, worldOf, type PackedWarehouse, type SeasonSnapshot, type SimReply } from '../../src/league';
 import { STORE_CONFIG, worldKey } from '../../src/league/store/chunks';
 import { BUDGET_KEY, canGzip, memoryChunks, openPlaysStore } from '../../src/client/plays/store';
 import { exportSeason, importSeason, playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { remakeSeason, rewindChoices, startNewFile } from '../../src/client/plays/rewind';
 import { storeParts } from '../../src/client/plays/source';
-import { loadFranchise, memoryBackend, saveFranchise, SAVE_KEYS } from '../../src/client/franchise/store';
+import { getBooks, getSnapshot } from '../../src/client/plays/snapshots';
+import { listSlots, loadFranchise, memoryBackend, saveFranchise, SAVE_KEYS } from '../../src/client/franchise/store';
 import { openPool, type WorkerLike } from '../../src/client/league/pool';
 import { SMALL } from '../league/fixtures';
 
@@ -91,13 +92,13 @@ describe('league sims fill the play log', () => {
     expect(ca.map((c) => `${c.kind}${c.season}`).sort()).toEqual((await b.st.list(b.world)).map((c) => `${c.kind}${c.season}`).sort());
     expect(ca.filter((c) => c.kind === 'rows').length).toBe(2);
     // Each season's digest is stored, the league's dict once, and no week parts are left behind.
-    for (const k of ['index', 'rollup', 'keep', 'lines', 'weeks', 'snapshot'] as const) expect(ca.filter((c) => c.kind === k).length).toBe(2);
+    for (const k of ['index', 'rollup', 'keep', 'lines', 'weeks', 'snapshot', 'books'] as const) expect(ca.filter((c) => c.kind === k).length).toBe(2);
     expect(ca.filter((c) => c.kind === 'dict').length).toBe(1);
     expect(ca.filter((c) => c.kind === 'part').length).toBe(0);
     const year = ca.find((c) => c.kind === 'rows')!.season;
     const rows = await a.st.get<PackedWarehouse>({ world: a.world, kind: 'rows', season: year });
     expect(JSON.stringify(await b.st.get({ world: b.world, kind: 'rows', season: year }))).toBe(JSON.stringify(rows));
-    const snap = await a.st.get<SeasonSnapshot>({ world: a.world, kind: 'snapshot', season: year });
+    const snap = await getSnapshot(a.st, { world: a.world }, year);
     expect(JSON.stringify(regenerateSeason(snap!))).toBe(JSON.stringify(rows));
 
     // Out to a file and into another device's store.
@@ -146,7 +147,7 @@ describe('league sims fill the play log', () => {
     const branch = (loaded as { state: FranchiseState }).state;
     expect(worldKey(branch)).toBe(r.lineage.world);
     expect((await st.list(r.lineage.world)).filter((c) => c.kind === 'part').length).toBe(2);
-    expect((await rewindChoices(st, r.lineage)).map((c) => c.season)).toEqual([y2, y2 - 1]);
+    expect((await rewindChoices(st, branch)).map((c) => c.season)).toEqual([y2, y2 - 1]);
 
     // Played on, the branch's season is the original's: same franchise, same rows and lines.
     let next: FranchiseState | null = null;
@@ -166,5 +167,36 @@ describe('league sims fill the play log', () => {
     await st.delete({ world, kind: 'snapshot', season: y2 });
     await remakeSeason(st, after2, y2, { sim: { workers: 0 } });
     expect(JSON.stringify(await st.get({ world, kind: 'rows', season: y2 }))).toBe(rows1);
+  }, 600_000);
+
+  it('with later snapshots thinned away, a new file from any season and week chains on from the nearest earlier one and equals the league simmed straight there; books stay for every season', async () => {
+    const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+    const states: FranchiseState[] = [];
+    await simSeasons(f, 3, () => {}, async (x) => { states.push(x); }, { config: TINY, workers: 0, sink: playsSink(st, world) }).done;
+    const y1 = f.clock.year, y3 = y1 + 2, last = states[2]!;
+    // Every season's playbooks, even with its snapshot gone; equal to the world's books as that season began.
+    const booksAt = (s: FranchiseState) => Object.fromEntries(Object.entries(worldOf(s).adapt!.staffs).map(([t, x]) => [t, x.book]));
+    expect(JSON.stringify(await getBooks(st, { world }, y1 + 1))).toBe(JSON.stringify(booksAt(states[0]!)));
+    await st.delete({ world, kind: 'snapshot', season: y1 + 1 });
+    await st.delete({ world, kind: 'snapshot', season: y3 });
+    expect(JSON.stringify(await getBooks(st, { world }, y3))).toBe(JSON.stringify(booksAt(states[1]!)));
+    expect((await rewindChoices(st, last)).map((c) => c.season)).toEqual([y3 + 1, y3, y1 + 1, y1]);
+
+    const saves = memoryBackend(), shares: number[] = [];
+    const r = await startNewFile(st, saves, last, { season: y3, week: 1, name: 'Chained', savedAt: '2026-12-04T00:00:00Z', pool: () => null, sim: { workers: 0 }, onProgress: (p) => shares.push(p.share) });
+    expect(shares.length).toBeGreaterThan(1);
+    expect(shares[shares.length - 1]).toBe(1);
+    const branch = (await loadFranchise(saves, r.slot) as { state: FranchiseState }).state;
+    let next: FranchiseState | null = null;
+    await simSeasons(branch, 1, () => {}, async (x) => { next = x; }, { config: TINY, workers: 0, sink: playsSink(st, r.lineage.world) }).done;
+    const strip = (x: FranchiseState): unknown => ({ ...x, extra: { ...x.extra, plays: null } });
+    expect(JSON.stringify(strip(next!))).toBe(JSON.stringify(strip(last)));
+    for (const kind of ['rows', 'lines'] as const) expect(JSON.stringify(await st.get({ world: r.lineage.world, kind, season: y3 }))).toBe(JSON.stringify(await st.get({ world, kind, season: y3 })));
+
+    // Stopped part way: nothing saved, the original untouched.
+    const ctl = new AbortController();
+    const slotsBefore = (await listSlots(saves)).length;
+    await expect(startNewFile(st, saves, last, { season: y3, week: 0, name: 'Stopped', savedAt: '2026-12-04T00:00:00Z', sim: { workers: 0 }, signal: ctl.signal, onProgress: () => ctl.abort() })).rejects.toThrow(/Stopped/);
+    expect((await listSlots(saves)).length).toBe(slotsBefore);
   }, 600_000);
 });

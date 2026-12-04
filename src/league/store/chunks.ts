@@ -5,7 +5,17 @@
  * A chunk is one blob keyed by (world, kind, season). Kinds:
  * - `rows`: a season's play log (`packWarehouse` of every game), the big one. The only kind that is ever evicted:
  *   it can always be made again, exactly, by re-simming the season from its `snapshot` (./season_log.ts).
- * - `snapshot`: the league world as the season began, plus the sim settings. Kept forever (about 250 KB gzipped).
+ * - `snapshot`: the league world as the season began, plus the sim settings, its adaptive programs as references into
+ *   `programs`. Written every season; thinned with age by `STORE_CONFIG.retention` (`snapshotKept`): a snapshot past
+ *   its tier may be evicted after every evictable row, and any season still comes back by simming on from an earlier
+ *   one (rewind and Make again chain forward).
+ * - `programs`: adaptive play programs by content hash (a season's chunk holds the ones first stored that season), so a
+ *   program that lives for decades is stored once; every version is kept. Kept forever.
+ * - `books`: each team's playbook that season (program references, mastery, origin, lineage). Kept forever, so any
+ *   season's playbooks come back even when its snapshot has been thinned.
+ * - `people`, `blobs`: what a snapshot shares with others (a player's fixed details; any big part by content hash),
+ *   in the chunk of the season that first stored it (./snapcodec.ts). Kept forever.
+ * - `codec`: what the store already holds, for the next snapshot's encoder (one chunk at season 0, rewritten).
  * - `index`, `rollup`: narrow per-season tables and season rollups built from `rows` (built elsewhere). Kept forever.
  * - `keep`: flagged plays kept forever even when their season's rows go (a family's first snap, records).
  * - `lines`: player season lines (`player_season`, src/league/warehouse/lines.ts). Kept forever.
@@ -16,7 +26,9 @@
  * A chunk's value is JSON, or bytes as they are (`ChunkMeta.bin`).
  */
 
-export const CHUNK_KINDS = ['rows', 'snapshot', 'index', 'rollup', 'keep', 'lines', 'weeks', 'dict', 'part'] as const;
+export const CHUNK_KINDS = ['rows', 'snapshot', 'index', 'rollup', 'keep', 'lines', 'weeks', 'dict', 'part', 'programs', 'books', 'people', 'blobs', 'codec'] as const;
+/** Kinds that aren't a season of their own in the Data panel (parts of other seasons, or the league's). */
+export const SIDE_KINDS: readonly ChunkKind[] = ['part', 'dict', 'programs', 'people', 'blobs', 'codec'];
 export type ChunkKind = (typeof CHUNK_KINDS)[number];
 
 export const STORE_CONFIG = {
@@ -33,8 +45,33 @@ export const STORE_CONFIG = {
   minBudget: 50 * 1024 * 1024,
   /** Kinds that may be evicted, oldest season first. */
   evictable: ['rows', 'weeks'] as readonly ChunkKind[],
+  /** Which snapshots are kept for good as they age; the rest may go after the rows (`snapshotKept`). */
+  retention: [{ newest: 50, every: 1 }, { newest: 250, every: 5 }, { newest: null, every: 25 }] as readonly RetentionTier[],
 };
 export type StoreConfig = typeof STORE_CONFIG;
+
+/**
+ * A retention tier: snapshots fewer than `newest` seasons older than the league's latest one (null: any age) keep
+ * every `every`th season, counted from the league's first. Tiers are read in order; the first that fits applies.
+ */
+export interface RetentionTier { newest: number | null; every: number }
+
+/** Whether a season's snapshot is kept for good: the first season always; after that, by its age's tier. */
+export function snapshotKept(season: number, first: number, latest: number, tiers: readonly RetentionTier[] = STORE_CONFIG.retention): boolean {
+  const age = latest - season, t = tiers.find((x) => x.newest === null || age < x.newest);
+  return !t || (season - first) % Math.max(1, t.every) === 0;
+}
+
+/** Snapshots past their tier, per world (oldest first): what may go once no rows are left to evict. */
+export function thinnedSnapshots(chunks: readonly ChunkMeta[], tiers: readonly RetentionTier[] = STORE_CONFIG.retention): ChunkMeta[] {
+  const span = new Map<string, { first: number; latest: number }>();
+  for (const c of chunks) {
+    if (c.kind !== 'snapshot') continue;
+    const s = span.get(c.world);
+    span.set(c.world, s ? { first: Math.min(s.first, c.season), latest: Math.max(s.latest, c.season) } : { first: c.season, latest: c.season });
+  }
+  return chunks.filter((c) => c.kind === 'snapshot' && !snapshotKept(c.season, span.get(c.world)!.first, span.get(c.world)!.latest, tiers)).sort((a, b) => a.season - b.season || a.written - b.written);
+}
 
 /** Where a chunk lives. `world`: the franchise's league (see `worldKey`). Season: the league year. */
 export interface ChunkKey { world: string; kind: ChunkKind; season: number }
@@ -122,7 +159,10 @@ export function budgetFor(setting: number, quota: number | null, cfg: StoreConfi
 export function planEviction(chunks: readonly ChunkMeta[], budget: number, incoming = 0, protect: readonly string[] = [], cfg: StoreConfig = STORE_CONFIG): { evict: ChunkMeta[]; over: number } {
   let used = chunks.reduce((n, c) => n + c.bytes, 0) + incoming;
   const keep = new Set(protect);
-  const order = chunks.filter((c) => cfg.evictable.includes(c.kind) && !keep.has(chunkId(c))).sort((a, b) => a.season - b.season || a.written - b.written);
+  const order = [
+    ...chunks.filter((c) => cfg.evictable.includes(c.kind) && !keep.has(chunkId(c))).sort((a, b) => a.season - b.season || a.written - b.written),
+    ...thinnedSnapshots(chunks, cfg.retention).filter((c) => !keep.has(chunkId(c))),
+  ];
   const evict: ChunkMeta[] = [];
   for (const c of order) {
     if (used <= budget) break;
@@ -138,7 +178,7 @@ export interface SeasonStatus { season: number; rows: boolean; snapshot: boolean
 export function seasonsOf(chunks: readonly ChunkMeta[], world: string): SeasonStatus[] {
   const by = new Map<number, SeasonStatus>();
   for (const c of chunks) {
-    if (c.world !== world || c.kind === 'part' || c.kind === 'dict') continue;
+    if (c.world !== world || SIDE_KINDS.includes(c.kind)) continue;
     const s = by.get(c.season) ?? { season: c.season, rows: false, snapshot: false, bytes: 0 };
     if (c.kind === 'rows') s.rows = true;
     if (c.kind === 'snapshot') s.snapshot = true;
