@@ -111,6 +111,8 @@ describe('people: inside a long era', () => {
     expect(s.leader.low).toEqual({ season: 2043, share: 0.4 });
     expect(s.challenger).toMatchObject({ key: 'ch', rise: 2041, peak: { season: 2043, share: 0.35 }, fall: 2044, seasonsSecond: 5 });
     expect(s.shifts.map((x) => x.season)).toEqual([2043, 2044]);
+    expect(s.trend).toHaveLength(6);
+    expect(s.movers.length).toBeGreaterThan(0);
     expect(subEra(rs.slice(0, 3), { from: 2040, to: 2042, family: 'lead', kind: 'reign' })).toBeNull();
   });
 });

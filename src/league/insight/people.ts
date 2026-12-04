@@ -28,6 +28,8 @@ export const PEOPLE_CONFIG = {
   subEraRatio: 0.5,
   /** The leader's share moving this much (of all snaps) from one season to the next is a shift worth naming. */
   shiftShare: 0.06,
+  /** Inside a reign, another concept's share moving this much (first third to last) is named. */
+  moverShare: 0.02,
 };
 export type PeopleConfig = typeof PEOPLE_CONFIG;
 
@@ -332,6 +334,10 @@ export interface SubEra {
   challenger: { key: string; seasonsSecond: number; rise: number; peak: { season: number; share: number }; fall: number | null } | null;
   /** Seasons the leader's share moved by `shiftShare` or more from the season before. */
   shifts: { season: number; from: number; to: number }[];
+  /** Each season's share of the leader and the challenger (for the chart). */
+  trend: { season: number; leader: number; challenger: number | null }[];
+  /** The other concepts whose share moved most from the reign's first third to its last (up first, then down). */
+  movers: { key: string; from: number; to: number }[];
 }
 
 /** Inside a long reign: the leader's share over it, the #2 concept's rise and fall, and the sharp shifts. */
@@ -356,7 +362,17 @@ export function subEra(rollups: readonly SeasonRollup[], era: Pick<Era, 'from' |
     challenger = { key: ch[0], seasonsSecond: ch[1], rise, peak: cp, fall };
   }
   const shifts = sh.slice(1).flatMap((x, i) => (Math.abs(x.share - sh[i]!.share) >= cfg.shiftShare ? [{ season: x.season, from: sh[i]!.share, to: x.share }] : []));
-  return { from: era.from, to: era.to, family: fam, leader: { start: sh[0]!.share, peak, low, end: sh[sh.length - 1]!.share }, challenger, shifts };
+  const third = Math.max(1, Math.floor(sub.length / 3)), pool = (rs: SeasonRollup[]): Map<string, number> => {
+    const m = new Map<string, number>(), n = rs.reduce((x, r) => x + r.total[0], 0) || 1;
+    for (const r of rs) for (const [k, l] of Object.entries(r.cubes.family)) if (k !== fam) m.set(k, (m.get(k) ?? 0) + l[0] / n);
+    return m;
+  };
+  const a = pool(sub.slice(0, third)), b = pool(sub.slice(-third));
+  const moved = [...new Set([...a.keys(), ...b.keys()])].map((k) => ({ key: k, from: r3(a.get(k) ?? 0), to: r3(b.get(k) ?? 0) })).filter((m) => Math.abs(m.to - m.from) >= cfg.moverShare);
+  const movers = [...moved.filter((m) => m.to > m.from).sort((x, y) => y.to - y.from - (x.to - x.from) || (x.key < y.key ? -1 : 1)).slice(0, cfg.eraTop),
+    ...moved.filter((m) => m.to < m.from).sort((x, y) => x.to - x.from - (y.to - y.from) || (x.key < y.key ? -1 : 1)).slice(0, cfg.eraTop)];
+  const trend = sub.map((r, i) => ({ season: r.season, leader: sh[i]!.share, challenger: ch ? r3(shareIn(r, 'family', ch[0])) : null }));
+  return { from: era.from, to: era.to, family: fam, leader: { start: sh[0]!.share, peak, low, end: sh[sh.length - 1]!.share }, challenger, shifts, trend, movers };
 }
 
 /** The copy graph and the lore together, from what a source has (no lore: an empty map). */

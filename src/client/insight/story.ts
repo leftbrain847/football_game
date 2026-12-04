@@ -129,12 +129,14 @@ function insideEras(nav: Nav, eras: readonly Era[]): HTMLElement | null {
   return section('Inside the long eras', subs.map(({ e, s }) => {
     const ch = s.challenger;
     const lines: (HTMLElement | null)[] = [
-      el('p', { text: `${e.label} held ${pct(s.leader.start)} of snaps in ${s.from}, peaked at ${pct(s.leader.peak.share)} in ${s.leader.peak.season}, fell as low as ${pct(s.leader.low.share)} in ${s.leader.low.season} and ended at ${pct(s.leader.end)} in ${s.to}.` }),
+      el('p', { text: leaderWords(e.label, s) }),
+      chartBox((w) => lineChart({ seasons: s.trend.map((x) => x.season), series: [{ label: e.label, slot: e.slot || 1, values: s.trend.map((x) => x.leader) }, ...(ch ? [{ label: v.family(ch.key), slot: nav.famSlots.get(ch.key) || 2, values: s.trend.map((x) => x.challenger) }] : [])], fmt: (x) => pct(x), label: `${e.label} and its challenger, share of snaps`, min: 0 }, w, 130), { onPick: (i) => nav.go({ k: 'season', season: s.trend[i]!.season }) }),
       ch ? el('p', {}, [
         document.createTextNode('The challenger: '),
         link(v.family(ch.key), () => nav.go({ k: 'family', key: ch.key }), 'ins-inline'),
         document.createTextNode(`, second in ${ch.seasonsSecond} of its ${s.to - s.from + 1} seasons. It rose in ${ch.rise}, peaked at ${pct(ch.peak.share)} in ${ch.peak.season}${ch.fall !== null ? ` and fell back by ${ch.fall}` : ' and was still up at the end'}.`),
       ]) : null,
+      s.movers.length ? el('p', {}, [document.createTextNode(`From its first ${Math.max(1, Math.floor((s.to - s.from + 1) / 3))} seasons to its last: `), ...s.movers.flatMap((m, i) => [...(i ? [document.createTextNode(', ')] : []), link(v.family(m.key), () => nav.go({ k: 'family', key: m.key }), 'ins-inline'), document.createTextNode(` ${pct(m.from, 1)} → ${pct(m.to, 1)}`)]), document.createTextNode('.')]) : null,
       s.shifts.length ? el('div', { className: 'ins-chiprow' }, s.shifts.slice(0, 6).map((x) => link(`${x.season}: ${sign(x.from, x.to)}`, () => nav.go({ k: 'season', season: x.season }), 'ins-pill'))) : null,
     ];
     return el('article', { className: 'ins-sub-era' }, [
@@ -163,4 +165,11 @@ function rulesAnswered(nav: Nav, rc: readonly RuleChange[]): HTMLElement | null 
       el('span', { className: 'ins-chev', text: '›' }),
     ]);
   }), { note: 'The five seasons each side of each change: the concept and the call whose share moved most.' });
+}
+
+/** The leader's share over a reign in words; its low is named only when it isn't the first or last season. */
+function leaderWords(label: string, s: NonNullable<ReturnType<typeof subEra>>): string {
+  const low = s.leader.low.season !== s.from && s.leader.low.season !== s.to ? `, fell to ${pct(s.leader.low.share)} in ${s.leader.low.season}` : '';
+  const peak = s.leader.peak.season !== s.from && s.leader.peak.season !== s.to ? `, peaked at ${pct(s.leader.peak.share)} in ${s.leader.peak.season}` : '';
+  return `${label} held ${pct(s.leader.start)} of snaps in ${s.from}${peak}${low} and ${s.leader.end >= s.leader.start ? 'ended at' : 'was down to'} ${pct(s.leader.end)} in ${s.to}.`;
 }
