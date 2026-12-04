@@ -76,6 +76,54 @@ export interface MovesConfig {
    */
   giveWay: MoveKind[];
   moves: Record<MoveKind, MoveSpec>;
+  /** The engine's own carriers (`yac.carrier.control: 'auto'`): when and which move they try (`sim/aiMoves.ts`). */
+  ai: AiMovesConfig;
+}
+
+/** The kinds the AI chooser picks from (moves aimed at a tackler). */
+export const AI_MOVE_KINDS = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const satisfies readonly MoveKind[];
+export type AiMoveKind = (typeof AI_MOVE_KINDS)[number];
+
+/** One kind's pull in the AI's choice: a log-weight, summed and turned into odds with `exp` (0 everywhere = even odds). */
+export interface AiMoveLean {
+  /** The kind's own log-weight (how often it's the call, all else even). */
+  prior: number;
+  /** Times the chance the move beats this tackler, timed perfectly (`moveChance`): carriers lean to what works. */
+  perChance: number;
+  /** Times the two men's real weights, carrier minus tackler, in `body.lbPerUnit` units (clamped to `body.maxUnits`). */
+  perWeightUnit: number;
+  /** Times the carrier's height against his role's usual, per inch (clamped to `body.height.maxInches`). */
+  perInch: number;
+  /** Times the carrier's rating deltas (−1 at 0, +1 at 100). */
+  ratings: Partial<Record<RatingKey, number>>;
+  /** Times the cosine of the tackler's angle off his heading (+1 square in front, 0 from the side). */
+  perSquare: number;
+}
+
+/**
+ * The AI chooser. Each tick an engine-run carrier sees the free tackler who reaches him soonest (`threatOf`). The
+ * first time a tackler comes inside `seeMs` (and is closing at `minClosingYdsPerS` or more) the carrier decides once,
+ * on a seeded roll, whether to try a move on him (`attempt`), which one (`lean`, by body, ratings and the angle), and
+ * when (the move's window, missed by a timing error that shrinks with his `awareness`). He then sends it through the
+ * same path a person's input takes (`startMove`: same cooldowns, stamina and odds) once the tackler is that close.
+ */
+export interface AiMovesConfig {
+  /** Off: engine carriers never make moves (sims play as before this chooser). */
+  enabled: boolean;
+  /** He decides on a tackler when contact is this close, in ms (and never twice on the same man in one carry). */
+  seeMs: number;
+  /** ...and only if the tackler is closing at least this fast (yd/s): nobody jukes a man trailing him. */
+  minClosingYdsPerS: number;
+  /** The chance he tries a move on a tackler: `base` + weights × his rating deltas, clamped to [`min`, `max`]. */
+  attempt: { base: number; ratings: Partial<Record<RatingKey, number>>; min: number; max: number };
+  /** Which move, by kind. */
+  lean: Record<AiMoveKind, AiMoveLean>;
+  /**
+   * When he goes: aiming at the middle of the move's window plus `biasMs`, missed by a normal error of `sdMs`, which
+   * shrinks with his `awareness` (× (1 − `perAwareness` × delta), never below `minSdMs`). The error lands relative to
+   * the window, so a wide miss fades the move's chance (`timingShare`) exactly as a person's would.
+   */
+  timing: { biasMs: number; sdMs: number; perAwareness: number; minSdMs: number };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -98,6 +146,27 @@ const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
   tackleFactor: 1,
   fumbleFactor: 1,
   endsPlay: false,
+};
+
+/**
+ * AI chooser defaults, tuned on seeded league games (`test/league/ai_moves.test.ts`): a team's carriers try a few
+ * moves a game; big backs lean to the truck and the stiff-arm, small shifty ones to the juke and the spin; the hurdle
+ * is rare. Win rates follow the same odds as a person's moves, so a 235 lb back runs over corners and a 190 lb one
+ * bounces off linebackers.
+ */
+export const DEFAULT_AI_MOVES: AiMovesConfig = {
+  enabled: true,
+  seeMs: 900,
+  minClosingYdsPerS: 2,
+  attempt: { base: 0.15, ratings: { elusiveness: 0.08, agility: 0.04, strength: 0.04 }, min: 0.03, max: 0.4 },
+  lean: {
+    juke: { prior: 0, perChance: 3, perWeightUnit: -0.8, perInch: -0.05, ratings: { agility: 0.8, elusiveness: 0.8 }, perSquare: -0.8 },
+    spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },
+    stiffArm: { prior: -0.3, perChance: 3, perWeightUnit: 0.6, perInch: 0.08, ratings: { strength: 0.7 }, perSquare: 0.3 },
+    truck: { prior: -0.1, perChance: 3, perWeightUnit: 1.2, perInch: 0, ratings: { strength: 0.9 }, perSquare: 1 },
+    hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perInch: 0.05, ratings: { agility: 0.6 }, perSquare: 0.5 },
+  },
+  timing: { biasMs: 0, sdMs: 220, perAwareness: 0.5, minSdMs: 40 },
 };
 
 /**
@@ -221,4 +290,5 @@ export const DEFAULT_MOVES: MovesConfig = {
     protect: { ...NEUTRAL, durationMs: 1500, cooldownMs: 400, cost: 0.05, speedScale: 0.92, fumbleFactor: 0.2 },
     slide: { ...NEUTRAL, durationMs: 300, cooldownMs: 0, cost: 0, speedScale: 0.3, fumbleFactor: 0, endsPlay: true },
   },
+  ai: DEFAULT_AI_MOVES,
 };

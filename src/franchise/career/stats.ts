@@ -16,9 +16,9 @@ import type { PlayerId } from '../types';
 /**
  * Stat keys in storage order (a stored line is an array in this order, so never reorder; add new keys at the end).
  * pa/pc/py/pt/pi passing attempts, completions, yards, touchdowns, interceptions thrown; ra/ry/rt rushing; rc/cy/ct
- * receiving; tk tackles; sk sacks; ik interceptions made; bt broken tackles; mv moves that beat a defender.
+ * receiving; tk tackles; sk sacks; ik interceptions made; bt broken tackles; mv moves that beat a defender; ma moves tried on a defender (won or not).
  */
-export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv'] as const;
+export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv', 'ma'] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type StatLine = Partial<Record<StatKey, number>>;
 
@@ -68,7 +68,7 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
       case 'interception': add(e.defenderId, 'ik'); add(qb, 'pi'); carrier = e.defenderId; turnover = true; break;
       // Each defender counts once a carry (he may whiff, recover and whiff again).
       case 'brokenTackle': if (carrier && !beaten.has(`${carrier}|${e.defenderId}`)) { beaten.add(`${carrier}|${e.defenderId}`); add(carrier, 'bt'); broke.set(carrier, (broke.get(carrier) ?? 0) + 1); } break;
-      case 'move': if (e.outcome === 'beat') add(e.carrierId, 'mv'); break;
+      case 'move': if (e.defenderId) add(e.carrierId, 'ma'); if (e.outcome === 'beat') add(e.carrierId, 'mv'); break;
       default: break;
     }
   }

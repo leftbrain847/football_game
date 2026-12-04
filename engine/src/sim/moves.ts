@@ -20,7 +20,7 @@ import { carrierDown } from './yac';
  * tackle for `beatMs`. Held: the carrier is exposed (tackles and fumbles likelier for a while).
  *
  * The rest of the sim reads moves through three hooks: `moveSteer` (moveDisks), `moveTackleFactor` and
- * `moveFumbleFactor` (yac). Nothing happens without a move input, so AI v AI play is unchanged.
+ * `moveFumbleFactor` (yac). A person sends moves as inputs; an engine-run carrier sends them through `sim/aiMoves.ts`.
  */
 
 /** The nearest tackler: who, how far (yards, centre to centre), when he gets there (ms; 0 = in reach now) and from what angle. */

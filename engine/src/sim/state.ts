@@ -184,6 +184,15 @@ export interface CarrierMoves {
   exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number } | null;
 }
 
+/** The AI chooser's memory for one carrier: the tacklers he has decided on, and the move he's waiting to send. */
+export interface AiMoveMemory {
+  carrierId: string;
+  /** Tacklers he has decided on this carry (a move or not): each man once. */
+  seen: string[];
+  /** The move he'll send once `defenderId` is `fireAtMs` (or less) from contact. */
+  plan: { defenderId: string; move: MoveKind; dir: -1 | 1 | undefined; fireAtMs: number } | null;
+}
+
 /** What the defense can see: the offense and the ball at one moment. */
 export interface Observation {
   timeMs: number;
@@ -322,6 +331,8 @@ export interface PlayState {
   line: LineState | null;
   /** The carrier's moves, from his first one (absent until then). */
   moves?: CarrierMoves;
+  /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
+  aiMove?: AiMoveMemory;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }
