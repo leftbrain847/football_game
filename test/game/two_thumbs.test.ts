@@ -15,7 +15,7 @@ import { svgLabels, twoThumbsSvg } from '../../src/client/game/thumbs';
 import { walk } from '../../src/client/teams/svg';
 
 const G = DEFAULT_MOVE_CONTROLS.gestures;
-const T = DEFAULT_CONTROLS;
+const T = DEFAULT_CONTROLS.touch;
 
 describe('two thumbs: the drawing matches the controls', () => {
   it('each drawn flick is the move classifyGesture reads off the dial', () => {
