@@ -9,20 +9,19 @@ import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
 import { bodyOf } from '3d_engine/kits/football/bodies.js';
-import { CONTACT, pairedContact, placeAt, restAt } from '3d_engine/kits/football/contact.js';
+import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
-import type { Contact } from '../../game';
-import type { ContactPair, FigureInput, PlayerFigure, PlayerKit, PlayerOptions, Root2, TeamLook } from './players';
+import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
 
 export const ENGINE_KIT_UI = {
   /** Detail level for the phone (0 nearest); figures pick their own from the camera when it's known. */
   level: 1,
   /** The get-up each way of lying plays (FOOTBALL_ACTIONS), and the clip whose length it takes. */
-  getUp: { down: { action: 'get_up', clip: 'getup' }, down_back: { action: 'get_up_back', clip: 'getup_back' } } as Record<string, { action: string; clip: string }>,
+  getUp: GET_UP,
   /** The bone the ball sits in when a contact takes the carrier off his feet (the carry tucks it left). */
   ballBone: 'LeftHand',
   /** The game's positions in 3d_engine's POSITION_BODY names where they differ (the rest pass as they are). */
@@ -118,21 +117,6 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     },
     player,
     disposeTeam() {},
-    contact(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }): ContactPair | null {
-      const pc = pairedContact(c.kind, a, b, { angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, cfg: { ...CONTACT, front: c.frontRad } });
-      return {
-        duration: pc.duration,
-        loop: pc.loop,
-        align: pc.align,
-        action: { a: pc.a.action, b: pc.b.action },
-        delayB: pc.b.delay,
-        place: (t, from) => placeAt(pc, t, from),
-        rest(who) {
-          const r = restAt(pc, who, meta);
-          const up = r.action ? ENGINE_KIT_UI.getUp[r.action] : undefined;
-          return { x: r.x, z: r.z, heading: r.heading, action: r.action, getUp: up?.action ?? null, getUpS: up ? (table.clips[up.clip]?.duration ?? 0) : 0 };
-        },
-      };
-    },
+    contact: kitContact(meta, cfg.clipSec),
   };
 }

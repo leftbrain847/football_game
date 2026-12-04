@@ -19,6 +19,11 @@
 //                   time), until, out (it lets go after `until` over `out`), width (m: each hand's offset from `at` when both reach) }
 //   events          { name: fraction } fired once as the clip passes them (a throw's release)
 //   turn            false: hold the facing (a spin turns itself)
+//
+// requestAction params: speed, heading, target, rate (times the action's), fade, restart (start it again even if it is
+// playing), from (a one-shot starts this many seconds into its clip: a move cut to where its sim effect begins). A game
+// that asks each frame for a one-shot that has finished and handed over to its `next` keeps the next (asking again
+// replays it only with restart); asking for anything else first ends that.
 
 export const MOTION = {
   /** Cross-fade (s) when an action does not give its own. */
@@ -67,12 +72,15 @@ export function requestAction(st, name, params = {}) {
   const a = st.table.actions[name]; if (!a) throw new Error(`no motion action "${name}"`);
   st.params = { ...params };
   const top = st.entries[st.entries.length - 1];
-  if (top && top.name === name && !params.restart) return st;
+  if (top && top.name === name && !params.restart) { top.after = null; return st; }
+  // the one-shot this action took over from, asked for again: it has played; the next stays (no replay, no flicker)
+  if (top && top.after === name && !params.restart) return st;
   const fade = params.fade ?? a.fade ?? MOTION.fade;
   for (const e of st.entries) { e.fading = true; e.fadeFrom = e.weight; e.fadeT = 0; e.fadeLen = fade; }
   // a locomotion blend that follows another keeps its phase (no stutter when a jog becomes a sprint)
   const phase = top && a.blend && st.table.actions[top.name]?.blend ? top.phase : 0;
-  st.entries.push({ name, t: 0, phase, weight: st.entries.length ? 0 : 1, fadeIn: fade, fired: new Set(), done: false });
+  const t = a.once && params.from > 0 ? params.from : 0;
+  st.entries.push({ name, t, phase, weight: st.entries.length ? 0 : 1, fadeIn: fade, fired: new Set(), done: false, after: null });
   return st;
 }
 
@@ -141,7 +149,12 @@ export function stepMotion(st, dt) {
   if (now) {
     const a = st.table.actions[now.name];
     // a one-shot, or a one-shot upper layer over locomotion (a swim move on the run), hands over to `next` when done
-    if ((now.done || now.upper?.done) && a.next && !now.handed) { now.handed = true; requestAction(st, a.next, { ...st.params, restart: true }); }
+    if ((now.done || now.upper?.done) && a.next && !now.handed) {
+      now.handed = true;
+      const { from: _from, ...params } = st.params; void _from;
+      requestAction(st, a.next, { ...params, restart: true });
+      st.entries[st.entries.length - 1].after = now.name;
+    }
   }
   // facing
   const cur = st.table.actions[currentAction(st)] || {};

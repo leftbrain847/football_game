@@ -170,6 +170,8 @@ export interface ActiveMove {
   untilMs: number;
   /** His heading when it started (unit vector; the juke steps across it). */
   axis: Vec;
+  /** A beaten man's shove still to come (it lands when they meet, `moveTick`). */
+  shove?: true;
 }
 
 /** The ball carrier's moves: stamina, cooldown, the move under way and any exposure after a failed one. */

@@ -149,13 +149,33 @@ describe('carrier moves', () => {
     expect(moveChance(truck, back({ strength: 95 }), back({ strength: 20 }), headOn, cfg)).toBeGreaterThan(moveChance(truck, back({ strength: 20 }), back({ strength: 95 }), headOn, cfg));
   });
 
-  it('a stiff-arm that wins shoves the tackler away', () => {
+  it('a stiff-arm that wins shoves the tackler aside (across the carrier\'s line) when the arm lands, once', () => {
     const cfg = cfgWith({ moves: { moves: { stiffArm: { base: 1, minChance: 1, maxChance: 1 } } } });
+    const none = cfgWith({ moves: { moves: { stiffArm: { base: 1, minChance: 1, maxChance: 1, shoveYds: 0 } } } });
     const s = oneOnOne(cfg, 1.6);
-    const before = disk(s, TACKLER).pos.y;
-    const after = step(s, [move('stiffArm')], cfg);
-    expect(moveEvents(after)[0]).toMatchObject({ outcome: 'beat' });
-    expect(disk(after, TACKLER).pos.y - before).toBeGreaterThan(cfg.moves.moves.stiffArm.shoveYds - 0.6);
+    let a = step(s, [move('stiffArm')], cfg), b = step(s, [move('stiffArm')], none);
+    expect(moveEvents(a)[0]).toMatchObject({ outcome: 'beat' });
+    for (let k = 0; k < 10 && a.moves?.active?.shove; k++) {
+      a = step(a, [], cfg);
+      b = step(b, [], none);
+    }
+    expect(a.moves?.active?.shove).toBeUndefined();
+    const ta = disk(a, TACKLER).pos, tb = disk(b, TACKLER).pos;
+    expect(Math.abs(ta.x - tb.x)).toBeCloseTo(cfg.moves.moves.stiffArm.shoveYds, 5);
+    expect(Math.abs(ta.y - tb.y)).toBeLessThan(1e-9);
+  });
+
+  it('a truck that wins knocks the man straight back from the carrier when they meet', () => {
+    const cfg = cfgWith({ moves: { moves: { truck: { base: 1, minChance: 1, maxChance: 1 } } } });
+    const none = cfgWith({ moves: { moves: { truck: { base: 1, minChance: 1, maxChance: 1, shoveYds: 0 } } } });
+    let a = step(oneOnOne(cfg, 1.6), [move('truck')], cfg), b = step(oneOnOne(none, 1.6), [move('truck')], none);
+    expect(moveEvents(a)[0]).toMatchObject({ outcome: 'beat' });
+    for (let k = 0; k < 10 && a.moves?.active?.shove; k++) {
+      a = step(a, [], cfg);
+      b = step(b, [], none);
+    }
+    const c = disk(a, CARRIER).pos, ta = disk(a, TACKLER).pos, tb = disk(b, TACKLER).pos;
+    expect(Math.hypot(ta.x - c.x, ta.y - c.y)).toBeGreaterThan(Math.hypot(tb.x - c.x, tb.y - c.y) + cfg.moves.moves.truck.shoveYds * 0.9);
   });
 
   it('burst: faster for a while', () => {

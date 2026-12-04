@@ -80,6 +80,11 @@ export class Contacts {
     this.tick = -1;
   }
 
+  /** The pairs playing now (kind, who, seconds in): for the move harness and debugging. */
+  playing(): { kind: Contact['kind']; aId: string; bId: string; t: number; held: string[] }[] {
+    return this.runs.map((r) => ({ kind: r.c.kind, aId: r.c.aId, bId: r.c.bId, t: r.t, held: r.members.map((m) => m.id) }));
+  }
+
   /** The ball carrier a whistle-ending pair holds (the ball goes down in his hand), if any. */
   downedCarrier(): string | null {
     const r = this.runs.find((x) => x.c.holds === 'both');
