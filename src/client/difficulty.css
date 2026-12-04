@@ -1,19 +1,22 @@
-/* Difficulty (difficulty.ts): two segmented rows, on the Settings screen and in the game's sheet. Classes only (the
-   CSP forbids inline styles). Phone first: each choice is a 44 px tap target, four to a row at 390 px. */
-.diff-panel { display: flex; flex-direction: column; gap: 18px; }
-.diff-note { margin: 0; font-size: 15px; color: var(--diff-dim, var(--muted)); }
-.diff-row { display: flex; flex-direction: column; gap: 8px; }
-.diff-label { margin: 0; font-size: 16px; font-weight: 700; color: var(--diff-ink, var(--fg)); }
-.diff-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 3px; border-radius: 12px;
-  border: 1px solid var(--diff-line, var(--muted)); background: var(--diff-track, rgba(127, 127, 127, 0.12)); }
-.diff-seg button.diff-opt { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 9px; background: transparent;
-  color: var(--diff-ink, var(--fg)); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.diff-seg button.diff-opt.on { background: var(--diff-on, var(--accent)); color: var(--diff-on-ink, var(--accent-ink)); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-.diff-blurb { margin: 0; min-height: 1.4em; font-size: 14px; color: var(--diff-dim, var(--muted)); }
-.diff-scope { margin: 22px 0 0; }
-.settings h2 { margin: 18px 0 10px; }
+/* Difficulty, tries and speed (difficulty.ts, tries.ts, game_speed.ts): segmented rows on the Settings screen and in
+   the game's sheet. Classes only (the CSP forbids inline styles). Labels wrap rather than cut off; 44 px targets. */
+.diff-panel { display: flex; flex-direction: column; gap: var(--sp-5); }
+.diff-note { margin: 0; font-size: var(--fs-sm); color: var(--diff-dim, var(--c-ink-3)); }
+.diff-row { display: flex; flex-direction: column; gap: var(--sp-2); }
+.diff-label { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semi); letter-spacing: var(--tracking-body); text-transform: none; color: var(--diff-ink, var(--c-ink)); }
+.diff-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: var(--r-md);
+  border: 1px solid var(--diff-line, var(--c-line)); background: var(--diff-track, var(--c-bg-2)); }
+.diff-seg button.diff-opt { min-width: 0; min-height: 44px; padding: 0 var(--sp-2); border: 0; border-radius: calc(var(--r-md) - 3px); background: transparent;
+  color: var(--diff-off, var(--c-ink-2)); font-size: var(--fs-sm); font-weight: var(--fw-semi); line-height: 1.15; white-space: normal; text-wrap: balance; }
+.diff-seg button.diff-opt.on { background: var(--diff-on, var(--c-surface-3)); color: var(--diff-on-ink, var(--c-ink)); box-shadow: var(--e-1), 0 0 0 1px var(--diff-on-line, var(--c-line-2)) inset; }
+@media (hover: hover) { .diff-seg button.diff-opt:not(.on):hover { color: var(--diff-ink, var(--c-ink)); filter: none; } }
+.diff-blurb { margin: 0; min-height: 1.3em; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--diff-dim, var(--c-ink-3)); }
+.diff-scope { margin: var(--sp-5) 0 0; }
 
-/* In the game: the same rows on the dark glass sheet. */
-.game .diff-panel { --diff-ink: var(--g-ink); --diff-dim: var(--g-dim); --diff-line: var(--g-line); --diff-track: rgba(255, 255, 255, 0.06);
-  --diff-on: var(--g-gold); --diff-on-ink: #10151c; }
-.game .diff-seg button.diff-opt { border-radius: 9px; }
+/* Settings screen: each choice in a card under its section's title (the speed panel's own label is the section's). */
+.settings .ds-card.settings-card { padding: var(--sp-4); }
+.settings .diff-speed > .diff-label { display: none; }
+
+/* In the game: the same rows on the dark glass sheet, the choice in gold. */
+.game .diff-panel, .game .diff-row { --diff-ink: var(--g-ink); --diff-dim: var(--g-dim); --diff-off: var(--g-dim); --diff-line: var(--g-line); --diff-track: rgba(255, 255, 255, 0.06);
+  --diff-on: var(--g-gold); --diff-on-ink: #10151c; --diff-on-line: transparent; }

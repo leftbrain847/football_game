@@ -30,7 +30,7 @@ export function appBar(o: AppBarOptions): HTMLElement {
     b.classList.add('ui-back');
     bar.appendChild(b);
   }
-  add(bar, el('div', { className: 'ui-appbar-title' }, [...(o.kicker ? [el('span', { className: 'ui-kicker', text: o.kicker })] : []), el('b', { text: o.title })]));
+  add(bar, el('div', { className: 'ui-appbar-title' }, [...(o.kicker ? [el('span', { className: 'ui-kicker', text: o.kicker })] : []), ...(o.title ? [el('b', { text: o.title })] : [])]));
   if (o.actions?.length) bar.appendChild(el('div', { className: 'ui-appbar-actions' }, o.actions));
   return bar;
 }
@@ -47,6 +47,12 @@ export function iconButton(glyph: string, label: string, onClick: () => void): H
 export function page(bar: HTMLElement | null, children: (Node | null | undefined | false)[], className = ''): HTMLElement {
   const m = el('main', { className: `menu ui-page${className ? ` ${className}` : ''}` });
   add(m, bar, ...children);
+  // A page with a big title: the bar's small title waits until the big one scrolls away (no title said twice).
+  const big = m.querySelector(':scope > .ui-hero, :scope > .ds-pagehead');
+  if (bar && big && typeof IntersectionObserver !== 'undefined') {
+    bar.classList.add('ui-appbar-quiet');
+    new IntersectionObserver(([e]) => bar.classList.toggle('ui-appbar-scrolled', !!e && !e.isIntersecting), { rootMargin: '-64px 0px 0px 0px' }).observe(big);
+  }
   return m;
 }
 

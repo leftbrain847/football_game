@@ -6,6 +6,8 @@ import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, parseDifficulty, type DifficultyAx
 import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
+import { appBar, page } from './kit';
+import { card, pageHeader, section } from './ds/components';
 import { el, render } from './ui';
 import './difficulty.css';
 
@@ -103,23 +105,14 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
 export function showSettings(onBack: () => void): void {
   const store = storage();
   render(
-    el('main', { className: 'menu settings' }, [
-      el('div', { className: 'row' }, [el('button', { text: DIFFICULTY_COPY.back, className: 'ghost', onClick: onBack })]),
-      el('h1', { text: DIFFICULTY_COPY.settings }),
-      el('section', { className: 'settings-section' }, [
-        el('h2', { text: DIFFICULTY_COPY.heading }),
-        difficultyPanel(loadDifficulty(store), (s) => saveDifficulty(store, s)),
-        el('p', { className: 'muted diff-scope', text: DIFFICULTY_COPY.scope }),
+    page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onBack } }), [
+      pageHeader({ kicker: 'Game', title: DIFFICULTY_COPY.settings, sub: 'How games you play feel. Your league and its sims never change with these.' }),
+      section({ title: DIFFICULTY_COPY.heading, sub: DIFFICULTY_COPY.scope }, [
+        card([difficultyPanel(loadDifficulty(store), (s) => saveDifficulty(store, s))], { className: 'settings-card' }),
       ]),
-      el('section', { className: 'settings-section' }, [
-        el('h2', { text: TRIES.heading }),
-        triesPanel(loadTries(store), (t) => saveTries(store, t)),
-      ]),
-      el('section', { className: 'settings-section' }, [
-        el('h2', { text: GAME_SPEED.heading }),
-        speedPanel(loadSpeed(store), (s) => saveSpeed(store, s)),
-      ]),
-    ]),
+      section({ title: TRIES.heading }, [card([triesPanel(loadTries(store), (t) => saveTries(store, t))], { className: 'settings-card' })]),
+      section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
+    ], 'settings'),
   );
   window.scrollTo(0, 0);
 }
