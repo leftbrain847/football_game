@@ -3,10 +3,28 @@
  * noise and a pentatonic melody, plus a crowd bed (looped noise, low-passed, with a slow murmur) that swells on big
  * plays. Generated in code; nothing is fetched. Silent until a gesture unlocks audio; the mute choice is remembered.
  */
-import { applySoundMode, loadSoundMode } from '../sound_mode';
 import { noteHz, swellEnvelope, type Cue, type NoiseSpec, type SoundConfig, type ToneSpec } from '../../game/sound';
 
 const MUTE_KEY = 'football-game.muted';
+
+/**
+ * The audio session (navigator.audioSession, Safari only) for sound on and muted. On iPhone, "playback" plays through
+ * the silent switch but pauses other audio; "ambient" mixes with it. So muting hands the phone back to your music or
+ * podcast, and unmuting takes it again.
+ */
+export const AUDIO_SESSION = { on: 'playback', muted: 'ambient' } as const;
+
+/** Ask for the session that fits; no-op where the browser has none. */
+export function applySession(nav: unknown, muted: boolean): boolean {
+  const s = (nav as { audioSession?: { type: string } } | undefined)?.audioSession;
+  if (!s) return false;
+  try {
+    s.type = muted ? AUDIO_SESSION.muted : AUDIO_SESSION.on;
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** Attack of every envelope, in s (avoids clicks). */
 const ATTACK_S = 0.006;
 /** Envelopes decay to this (exponential ramps can't reach 0). */
@@ -27,8 +45,8 @@ export class Sound {
   unlock(): void {
     if (!this.cfg.enabled) return;
     if (!this.ctx) {
-      // Before the context starts: iPhone picks the session (silent switch or not) from this.
-      applySoundMode(navigator as Parameters<typeof applySoundMode>[0], loadSoundMode(storage()));
+      // Before the context starts: iPhone picks the session (silent switch, other audio) from this.
+      applySession(navigator, this.muted);
       const Ctor = (window as { AudioContext?: typeof AudioContext }).AudioContext;
       if (!Ctor) return;
       this.ctx = new Ctor();
@@ -38,7 +56,7 @@ export class Sound {
       this.startCrowd(this.ctx, this.master);
     }
     // No gesture yet (the tutorial opens on load): resume waits, and a close before then is fine.
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'suspended' && !this.muted) this.ctx.resume().catch(() => {});
   }
 
   get isMuted(): boolean {
@@ -49,6 +67,9 @@ export class Sound {
     this.muted = !this.muted;
     write(MUTE_KEY, this.muted ? '1' : '0');
     if (this.master) this.master.gain.value = this.muted ? 0 : this.cfg.volume;
+    applySession(navigator, this.muted);
+    // Muted: stop the context too, so the phone lets other audio play again.
+    if (this.ctx) (this.muted ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
     return this.muted;
   }
 
@@ -161,14 +182,6 @@ function whiteNoise(ctx: AudioContext): AudioBuffer {
     data[i] = ((x >>> 0) / 0xffffffff) * 2 - 1;
   }
   return buf;
-}
-
-function storage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 function read(key: string): string | null {
