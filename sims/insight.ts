@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { generateFranchise } from '../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newWorld, type LeagueSimConfig, type LeagueWorld } from '../src/league';
 import { withRules } from '../src/league/rulebook';
-import { pendingJobs, startYear, stepYear, yearLog } from '../src/league/runner';
+import { pendingJobs, startYear, stepYear, yearInfo, yearLog } from '../src/league/runner';
+import { playerSeasonsOf, withFantasy } from '../src/league/warehouse/lines';
 import { packWarehouse } from '../src/league/playlog';
 import { parseArgs } from './args';
 
@@ -41,6 +42,8 @@ const f = generateFranchise(seed, small ? { league: { conferences: 1, divisionsP
 let world: LeagueWorld = newWorld(f, { adaptive: true });
 mkdirSync(out, { recursive: true });
 const logs: unknown[] = [];
+/** Each season's player-season rows (regular season and playoffs), named as the insight screens read them. */
+const lines: unknown[][] = [];
 const t0 = Date.now();
 for (let s = 0; s < seasons; s++) {
   const edits = RULE_CHANGES[s];
@@ -48,10 +51,12 @@ for (let s = 0; s < seasons; s++) {
   let j = startYear(world, cfg, { log: true });
   while (pendingJobs(j).length) j = stepYear(j);
   const log = yearLog(j)!;
+  const weeks = (j.logs ?? []).flatMap((p) => p.rows ?? []);
+  lines.push(playerSeasonsOf(weeks, yearInfo(j)).map((r) => ({ ...withFantasy(r), player_name: r.player_display_name })));
   j = stepYear(j);
   world = j.world!;
   logs.push(packWarehouse(log));
   console.log(`season ${s + 1}/${seasons} (${world.franchise.clock.year - 1}): ${log.plays.length} plays, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-writeFileSync(join(out, 'insight.json'), JSON.stringify({ kind: 'insight-fixture', world, logs }));
+writeFileSync(join(out, 'insight.json'), JSON.stringify({ kind: 'insight-fixture', world, logs, lines }));
 console.log(`wrote ${join(out, 'insight.json')}`);

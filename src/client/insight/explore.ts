@@ -136,7 +136,7 @@ async function run(nav: Nav, st: ExploreState, out: HTMLElement): Promise<void> 
   out.replaceChildren(status);
   const a = await ask(src, q, (share) => { status.textContent = `Reading seasons… ${Math.round(share * 100)}%`; });
   const dict = src.dictionary(), r = a.result, m = MEASURE_WORDS[st.measure], mi = r.measures.indexOf(st.measure);
-  status.textContent = `${r.via === 'scan' ? `Scanned ${r.scanned.toLocaleString('en-US')} snaps in ${a.seasons} seasons` : `Answered from the season summaries (${a.seasons} seasons)`}: ${r.matched.toLocaleString('en-US')} matched, ${a.ms < 1 ? '<1' : Math.round(a.ms)} ms.`;
+  status.textContent = `${r.via === 'scan' ? `Scanned ${r.scanned.toLocaleString('en-US')} snaps in ${a.seasons} seasons${a.via === 'worker' ? ' (in the background)' : ''}` : `Answered from the season summaries (${a.seasons} seasons)`}: ${r.matched.toLocaleString('en-US')} matched, ${a.ms < 1 ? '<1' : Math.round(a.ms)} ms.`;
   if (!r.rows.length) { out.appendChild(el('p', { className: 'ins-note', text: 'Nothing matched. Loosen a filter.' })); return; }
   const g = st.group, words = (k: number): string => valueWords(g, k, dict, v);
   if (r.groupBy.length === 2) {

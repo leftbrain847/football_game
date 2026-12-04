@@ -6,7 +6,7 @@
  */
 import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
-  situationWords, snapFacts, snapFilm, teamDetail, teamPage, type Era, type RuleChange,
+  situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
 } from '../../league/insight';
 import { copyGraph, epaPerPlay, findId, whatChanged, type SeasonRollup } from '../../league/warehouse';
 import { filmPlayer, playViews } from '../league/playview';
@@ -15,6 +15,8 @@ import { barList, lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
 import { indexesFor, ask } from './data';
 import '../league/league.css';
+import type { DeepPartial, GameConfig } from '../../../engine/src';
+import { staffSection } from './people';
 import { factRow, grid, head, kpi, legend, link, section, table, later, type Nav, type Route } from './shell';
 import { ruleMarkers } from './story';
 import { delta, epa, int, lb, one, pct, span, unitWords } from './words';
@@ -115,7 +117,8 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
     ], 'ins-kpis'),
     section('Concepts', [chartBox((w) => barList(s.families.map((f) => ({ key: f.key, label: f.label, value: f.share, slot: f.slot, note: `${epa(f.epa)} a play` })), w, { fmt: (x) => pct(x, 1), label: 'Concepts by share' }), { onMark: (k) => nav.go({ k: 'family', key: s.families[k]!.key }) })], { note: 'Share of the season\'s snaps. Tap one for its story.' }),
     section('Defenses', [chartBox((w) => barList(s.calls.map((f) => ({ key: f.key, label: f.label, value: f.share, slot: nav.callSlots.get(f.key) ?? 0, note: `${epa(f.epa)} a play allowed` })), w, { fmt: (x) => pct(x, 1), label: 'Calls by share' }), { onMark: (k) => nav.go({ k: 'call', key: s.calls[k]!.key }) })]),
-    s.facts.length ? section('What changed this season', s.facts.map((f) => factRow(nav, f))) : null,
+    seasonRules(nav, r.season),
+    s.facts.some((f) => f.influence !== 'rules') ? section('What changed this season', s.facts.filter((f) => f.influence !== 'rules').map((f) => factRow(nav, f))) : null,
     rec.longest || rec.biggestEpa || s.firsts.length ? section('Records and firsts', [
       ...(rec.longest ? [snapLine(nav, rec.longest.season, rec.longest.row, `Longest play: ${rec.longest.yards} yards`, v.team(rec.longest.team).name)] : []),
       ...(rec.biggestEpa ? [snapLine(nav, rec.biggestEpa.season, rec.biggestEpa.row, `Biggest play: ${epa(rec.biggestEpa.epa / 100)} points added`, v.team(rec.biggestEpa.team).name)] : []),
@@ -126,6 +129,18 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
       standings.map(([t, x]) => ({ cells: [`${v.team(t).name}${line?.champion === t ? ' ★' : ''}`, `${x.w}-${x.l}${x.t ? `-${x.t}` : ''}`, String(x.pf), String(x.pa)], go: () => nav.go({ k: 'team', team: t }) })),
     )]) : null,
   ]);
+}
+
+/** A season's rules in the rulebook's words: the change that took effect that season, and the house rules in force. */
+function seasonRules(nav: Nav, season: number): HTMLElement | null {
+  const lines = nav.src.seasonLines(), line = lines.find((l) => l.season === season);
+  const change = ruleChanges(lines).find((c) => c.season === season);
+  const inForce = line ? ruleEdits({}, line.rules as DeepPartial<GameConfig>) : [];
+  if (!change && !inForce.length) return null;
+  return section('Rules', [
+    ...(change ? [el('button', { className: 'ins-snapline', onClick: () => nav.go({ k: 'rule', season }) }, [el('b', { text: `Changed this season: ${ruleChangeWords(change)}` }), el('span', { text: 'Before and after' }), el('span', { className: 'ins-chev', text: '›' })])] : []),
+    ...(inForce.length ? [el('div', { className: 'ins-chiprow' }, inForce.map((e) => el('span', { className: 'ins-pill static', text: `${e.label}: ${e.after}` })))] : []),
+  ], { note: inForce.length ? 'House rules in force (the standard game\'s other rules stand).' : undefined });
 }
 
 /** A snap worth seeing: what it was, and its film when the rows are kept. */
@@ -236,6 +251,7 @@ export function teamPageView(nav: Nav, r: Extract<Route, { k: 'team' }>): HTMLEl
       return section('Identity', [table([{ label: 'Season' }, { label: 'Concept run most' }, { label: 'Share', num: true }, { label: 'Runs', num: true }],
         [...d.identity].reverse().map((x) => ({ cells: [String(x.season), x.label, pct(x.share), pct(x.runShare)], go: () => nav.go({ k: 'family', key: x.family }) })))]);
     }, 'Reading its plays…'),
+    staffSection(nav, r.team, r.season),
     section('Season by season', [table([{ label: 'Season' }, { label: 'Record', num: true }, { label: 'PF', num: true }, { label: 'PA', num: true }, { label: 'Off', num: true }, { label: 'Def', num: true }],
       [...ss].reverse().map((x) => ({ cells: [`${x.season}${x.champion ? ' ★' : ''}`, x.record ?? '–', x.pf === null ? '–' : String(x.pf), x.pa === null ? '–' : String(x.pa), epa(x.offEpa), epa(x.defEpa)], go: () => nav.go({ k: 'season', season: x.season }) })))]),
   ]);
@@ -253,7 +269,9 @@ export function rulePageView(nav: Nav, r: Extract<Route, { k: 'rule' }>): HTMLEl
     section('Before and after', [table([{ label: '' }, { label: span(p.before.from, p.before.to), num: true }, { label: span(p.after.from, p.after.to), num: true }, { label: 'Change', num: true }],
       p.rows.map((x) => ({ cells: [x.label, unitWords(x.before, x.unit), unitWords(x.after, x.unit), delta(x.before, x.after, x.unit) ?? '–'] })))], { note: 'Averages of the seasons each side, as many as there are up to five.' }),
     p.movers.length ? section('Concepts that moved', [chartBox((w) => barList(p.movers.map((m) => ({ key: m.key, label: m.label, value: m.after - m.before, slot: nav.famSlots.get(m.key) ?? 0, note: `${pct(m.before, 1)} → ${pct(m.after, 1)}` })), w, { fmt: (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(1)}`, label: 'Change in share, points', signed: true }), { onMark: (i) => nav.go({ k: 'family', key: p.movers[i]!.key }), caption: 'Change in share of snaps, in points, after against before.' })]) : null,
+    p.callMovers.length ? section('How the defenses answered', [chartBox((w) => barList(p.callMovers.map((m) => ({ key: m.key, label: m.label, value: m.after - m.before, slot: nav.callSlots.get(m.key) ?? 0, note: `${pct(m.before, 1)} → ${pct(m.after, 1)}` })), w, { fmt: (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(1)}`, label: 'Change in share of calls, points', signed: true }), { onMark: (i) => nav.go({ k: 'call', key: p.callMovers[i]!.key }), caption: 'Change in share of defensive calls, in points, after against before.' })]) : null,
     spanStream(nav, within(rs, p.before.from, p.after.to), 'family', 'Concepts around the change'),
+    spanStream(nav, within(rs, p.before.from, p.after.to), 'call', 'Calls around the change'),
     section('Points a game', [chartBox((w) => lineChart({ seasons: lines.map((x) => x.season).filter((y) => y >= p.before.from && y <= p.after.to), series: [{ label: 'Points a game', slot: 2, values: lines.filter((x) => x.season >= p.before.from && x.season <= p.after.to).map((x) => x.pointsPerGame) }], fmt: one, label: 'Points a game', markers: [{ x: r.season, label: `${r.season}: the change` }] }, w, 160), { onPick: (i) => { const y = ll.filter((s) => s >= p.before.from && s <= p.after.to)[i]; if (y !== undefined) nav.go({ k: 'season', season: y }); } })]),
     el('p', { className: 'ins-foot' }, [link('Compare the two spans in full ›', () => nav.go({ k: 'compare', a: [p.before.from, p.before.to], b: [p.after.from, p.after.to] }))]),
   ]);

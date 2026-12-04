@@ -7,28 +7,30 @@
 import { el } from '../ui';
 import { callPage, comparePage, decadePage, eraPage, familyPageView, rulePageView, seasonPage, snapPage, teamPageView } from './drill';
 import { explore } from './explore';
+import { peopleTab, playPage, playerPage } from './people';
 import { mountSection, type InsightCtx, type Nav, type Route } from './shell';
 import { story } from './story';
 import { trends } from './trends';
 
 export type { InsightCtx, Nav, Route } from './shell';
-export { storeSource } from './store_source';
+export { leagueSource, storeSource } from './store_source';
 
-const TOP: { k: 'story' | 'trends' | 'explore'; label: string }[] = [
+const TOP: { k: 'story' | 'trends' | 'people' | 'explore'; label: string }[] = [
   { k: 'story', label: 'Story' },
   { k: 'trends', label: 'Trends' },
+  { k: 'people', label: 'People' },
   { k: 'explore', label: 'Explore' },
 ];
 
 function draw(nav: Nav, r: Route): HTMLElement {
   switch (r.k) {
-    case 'story': case 'trends': case 'explore': {
+    case 'story': case 'trends': case 'people': case 'explore': {
       const top = el('div', { className: 'ins-top' }, TOP.map((t) => {
         const b = el('button', { className: `ins-top-tab${t.k === r.k ? ' on' : ''}`, text: t.label, onClick: () => { if (t.k !== r.k) nav.swap({ k: t.k }); } });
         b.setAttribute('aria-pressed', String(t.k === r.k));
         return b;
       }));
-      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : explore(nav);
+      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : r.k === 'people' ? peopleTab(nav, r) : explore(nav);
       return el('div', {}, [top, body]);
     }
     case 'era': return eraPage(nav, r);
@@ -40,6 +42,8 @@ function draw(nav: Nav, r: Route): HTMLElement {
     case 'rule': return rulePageView(nav, r);
     case 'snap': return snapPage(nav, r);
     case 'compare': return comparePage(nav, r);
+    case 'player': return playerPage(nav, r);
+    case 'play': return playPage(nav, r);
   }
 }
 

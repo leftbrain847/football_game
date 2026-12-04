@@ -18,7 +18,7 @@ export const VIZ = {
   /** `charPx`: a label character's width (12 px text), to cut labels to their segment. */
   ribbon: { h: 44, labelMin: 64, charPx: 6.9 },
   /** Bars: row height, label column share. */
-  bars: { row: 30, labelShare: 0.42, charPx: 6.4 },
+  bars: { row: 30, stackedRow: 38, labelShare: 0.42, charPx: 6.4 },
 };
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
@@ -192,6 +192,22 @@ export function fit(text: string, px: number, charPx: number): string {
   return n < 4 ? '' : `${text.slice(0, n - 1).trimEnd()}…`;
 }
 
+/**
+ * A label's shorter forms, longest first: as it is, without its parenthetical ("Cover 3 (Nickel)" → "Cover 3"), its
+ * blitzers as "+2", then only its first part ("Slant · medium · quick" → "Slant"). Whole words only, never cut.
+ */
+export function shortForms(label: string): string[] {
+  const noParen = label.replace(/\s*\([^)]*\)\s*$/, '');
+  const blitz = noParen.replace(/, (\d+) blitzing$/, ' +$1');
+  const first = blitz.split(' · ')[0]!;
+  return [...new Set([label, noParen, blitz, first].filter((x) => x.length))];
+}
+
+/** The longest short form of `label` that fits whole in `px`, or '' (the legend and the tap carry it then). */
+export function fitWhole(label: string, px: number, charPx: number): string {
+  return shortForms(label).find((x) => x.length * charPx <= px) ?? '';
+}
+
 export interface RibbonSeg { from: number; to: number; slot: number; label: string; sub?: string }
 
 /** The eras as one ribbon across the seasons: a segment per era in its family's colour, labelled where it fits. */
@@ -204,8 +220,8 @@ export function eraRibbon(segs: readonly RibbonSeg[], seasons: readonly number[]
     return h('g', { class: `vz-era ${g.slot ? `s${g.slot}` : 'open'}`, 'data-i': k }, [
       h('rect', { class: 'vz-era-bar', x: x0, y: pad.t, width: wd, height: VIZ.ribbon.h, rx: 4 }),
       ...(wd >= VIZ.ribbon.labelMin ? [
-        t('text', { class: 'vz-era-label', x: r1(x0 + 8), y: pad.t + 18 }, fit(g.label, wd - 14, VIZ.ribbon.charPx)),
-        ...(g.sub ? [t('text', { class: 'vz-era-sub', x: r1(x0 + 8), y: pad.t + 34 }, fit(g.sub, wd - 14, VIZ.ribbon.charPx))] : []),
+        t('text', { class: 'vz-era-label', x: r1(x0 + 8), y: pad.t + 18 }, fitWhole(g.label, wd - 14, VIZ.ribbon.charPx)),
+        ...(g.sub ? [t('text', { class: 'vz-era-sub', x: r1(x0 + 8), y: pad.t + 34 }, fitWhole(g.sub, wd - 14, VIZ.ribbon.charPx))] : []),
       ] : []),
       t('title', {}, `${g.label}${g.sub ? `, ${g.sub}` : ''}`),
     ]);
@@ -223,7 +239,10 @@ export interface BarItem { key: string; label: string; value: number; slot?: num
 
 /** Horizontal bars, one row each, label left, value at the bar's end. `signed`: bars grow either way from a centre. */
 export function barList(items: readonly BarItem[], w: number, o: { fmt: (v: number) => string; label: string; signed?: boolean; max?: number }): Chart {
-  const row = VIZ.bars.row, hh = Math.max(row, items.length * row) + 4, lw = Math.round(w * VIZ.bars.labelShare), vw = 52;
+  const side = Math.round(w * VIZ.bars.labelShare), vw = 52;
+  // Labels go beside the bars when every one fits whole there; else each sits on its own line above its bar.
+  const stacked = items.some((i) => fitWhole(i.label, side - 4, VIZ.bars.charPx) !== i.label);
+  const row = stacked ? VIZ.bars.stackedRow : VIZ.bars.row, hh = Math.max(row, items.length * row) + 4, lw = stacked ? -8 : side;
   const x0 = lw + 8, x1 = w - vw;
   const hi = o.max ?? Math.max(1e-9, ...items.map((i) => Math.abs(i.value)));
   const mid = o.signed ? r1((x0 + x1) / 2) : x0;
@@ -233,9 +252,9 @@ export function barList(items: readonly BarItem[], w: number, o: { fmt: (v: numb
     const cls = it.slot ? `s${it.slot}` : o.signed ? (it.value >= 0 ? 'up' : 'down') : 'plain';
     return h('g', { class: 'vz-bar-row', 'data-i': k }, [
       h('rect', { class: 'vz-hit', x: 0, y, width: w, height: row }),
-      t('text', { class: 'vz-bar-label', x: 0, y: y + row / 2 + 4 }, fit(it.label, lw - 4, VIZ.bars.charPx)),
-      h('rect', { class: `vz-bar ${cls}`, x: a, y: y + 8, width: Math.max(2, r1(b - a)), height: row - 16, rx: 3 }),
-      t('text', { class: 'vz-bar-value', x: w, y: y + row / 2 + 4, 'text-anchor': 'end' }, o.fmt(it.value)),
+      t('text', { class: 'vz-bar-label', x: 0, y: stacked ? y + 13 : y + row / 2 + 4 }, stacked ? fitWhole(it.label, w - 4, VIZ.bars.charPx) || fit(it.label, w - 4, VIZ.bars.charPx) : it.label),
+      h('rect', { class: `vz-bar ${cls}`, x: a, y: stacked ? y + 20 : y + 8, width: Math.max(2, r1(b - a)), height: stacked ? 10 : row - 16, rx: 3 }),
+      t('text', { class: 'vz-bar-value', x: w, y: stacked ? y + 29 : y + row / 2 + 4, 'text-anchor': 'end' }, o.fmt(it.value)),
       t('title', {}, `${it.label}: ${o.fmt(it.value)}${it.note ? ` (${it.note})` : ''}`),
     ]);
   });
