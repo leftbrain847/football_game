@@ -5,7 +5,7 @@
  */
 import {
   autoFill, candidatesFor, gapsLine, isRoleSlot, moveOutlook, outlookLine, repsOf, chartIssues, compareAt, CHART_SLOTS, isLocked, PACKAGE_IDS, PACKAGES, packageRating, placePlayer, previewMove,
-  removeFromSlot, slotFit, swapStarters, teamChart, toggleLock, unitRatings, DEFAULT_CHART_CONFIG,
+  removeFromSlot, slotFit, swapStarters, teamChart, toggleLock, unitRatings, DEFAULT_CHART_CONFIG, pinOf, pinPlayer, unpinPlayer,
   type CandidateFilter, type ChartSlot, type FranchiseState, type PackageId, type TeamId, type UnitId,
 } from '../../franchise';
 import type { Side } from '../../franchise';
@@ -25,6 +25,11 @@ export interface DepthScreenConfig {
   units: Record<Side, readonly UnitId[]>;
   /** The strip's short labels, so five tiles fit a phone (the full name is the tile's tooltip). */
   short: Record<UnitId | 'team' | 'offense' | 'defense', string>;
+  /** The 📌 button's words (pins.ts): off, then on. */
+  pin: string;
+  pinned: string;
+  /** The line under a slot's list for each player pinned there. */
+  pinNote: string;
 }
 
 export const DEPTH_SCREEN: DepthScreenConfig = {
@@ -32,6 +37,9 @@ export const DEPTH_SCREEN: DepthScreenConfig = {
   undoLimit: 60,
   units: { offense: ['passing', 'rushing', 'protection'], defense: ['passRush', 'runDefense', 'coverage'], special: ['special'] },
   short: { team: 'Team', offense: 'Off', defense: 'Def', passing: 'Pass', rushing: 'Run', protection: 'Block', passRush: 'Rush', runDefense: 'Run D', coverage: 'Cover', special: 'Special' },
+  pin: 'Pin him here: the coach keeps him at this spot through every rebuild',
+  pinned: 'Pinned here: the coach keeps him at this spot (tap to unpin)',
+  pinNote: 'pinned to this spot. Rebuilds and the coach keep him here; hurt, he sits until healed, then returns here.',
 };
 
 const UNIT_LABEL = (u: UnitId): string => DEFAULT_CHART_CONFIG.units[u].label;
@@ -178,7 +186,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       const id = pc[slot]?.[0], p = id ? state.players[id] : undefined, f = id ? slotFit(state, id, slot) : null;
       return el('button', { className: `dc-line${slot === selected ? ' on' : ''}`, onClick: () => select(slot) }, kids([
         el('span', { className: 'dc-ls', text: CHART_SLOTS[slot].short }),
-        el('span', { className: 'dc-who' }, kids([p && o.face ? o.face(p.id) : null, el('span', { className: 'dc-ln', text: p ? `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}` : 'Empty' })])),
+        el('span', { className: 'dc-who' }, kids([p && o.face ? o.face(p.id) : null, el('span', { className: 'dc-ln', text: p ? `#${p.jersey} ${p.firstName.slice(0, 1)}. ${p.lastName}` : 'Empty' }), id && pinOf(state, teamId, id)?.slot === slot ? el('span', { className: 'dc-pin', text: '📌' }) : null])),
         p && f && !f.natural && !isRoleSlot(slot) ? el('span', { className: 'dc-pos', text: p.position }) : null,
         el('b', { className: 'dc-lf', text: f ? String(f.overall) : '–' }),
       ]));
@@ -199,6 +207,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
         el('span', { className: 'dc-who' }, kids([o.face ? o.face(id) : null, el('span', { className: 'dc-ln', text: `${p.firstName} ${p.lastName}` })])),
         el('b', { text: String(f.overall) }),
         o.follow ? followStar(id) : null,
+        pinButton(id, slot, i),
         i > 0 ? el('button', { className: 'dc-sm', text: '↑', onClick: () => commit(placePlayer(state, teamId, pkg, slot, id, i - 1)) }) : null,
         el('button', { className: 'dc-sm', text: '×', onClick: () => commit(removeFromSlot(state, teamId, pkg, slot, id)) }),
       ]));
@@ -236,6 +245,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
         el('button', { className: 'dc-sm', text: '✕', onClick: () => select(null) }),
       ]),
       ...depth,
+      ...list.filter((id) => pinOf(state, teamId, id)?.slot === slot).map((id) => el('p', { className: 'dc-why', text: `📌 ${state.players[id]!.lastName}: ${C.pinNote}` })),
       cmp,
       el('div', { className: 'dc-chips' }, [chip('best', 'Best fit (anyone)'), chip('position', `${spec.position}s only`)]),
       ...cands,
@@ -249,6 +259,15 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const o = p && !isRoleSlot(slot) ? moveOutlook(p, CHART_SLOTS[slot].position, repsOf(state, id)) : null;
     if (!o || o.repsLeft <= 0) return null;
     return el('span', { className: 'dc-learn' }, [el('b', { text: outlookLine(o) }), el('span', { text: gapsLine(o) })]);
+  }
+
+  /** 📌 Pin him to this spot: rebuilds, auto-fill and the coach keep him here (pins.ts). */
+  function pinButton(id: string, slot: ChartSlot, index: number): HTMLElement {
+    const on = pinOf(state, teamId, id)?.slot === slot;
+    const b = el('button', { className: `dc-sm${on ? ' on' : ''}`, text: '📌', onClick: () => commit(on ? unpinPlayer(state, teamId, id) : pinPlayer(state, teamId, id, slot, index)) });
+    b.setAttribute('aria-label', on ? C.pinned : C.pin);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    return b;
   }
 
   function followStar(id: string): HTMLElement {

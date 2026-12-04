@@ -94,3 +94,4 @@
 .dc-cr.head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 700px) { .dc { max-width: 520px; margin: 0 auto; border-left: 1px solid var(--dc-line); border-right: 1px solid var(--dc-line); } }
 @media (prefers-reduced-motion: reduce) { .dc-sheet.enter { animation: none; } }
+.dc-pin { font-size: 12px; }

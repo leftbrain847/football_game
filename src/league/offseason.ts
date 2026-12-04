@@ -15,6 +15,7 @@
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
 import { DEFAULT_DRAFT_CONFIG, bodyKey, finishDraft, simRest, startDraft, type DraftConfig } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
+import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
 import { ageOf, careerAges, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
@@ -83,7 +84,7 @@ export function removePlayers(state: FranchiseState, gone: ReadonlySet<PlayerId>
   }
   // Their career moments go with them, so a long league's save stays small; the hall of fame's stay (his legacy page
   // tells them, and a follow on him stays too).
-  let out: FranchiseState = { ...state, players, rosters, depthCharts };
+  let out: FranchiseState = dropPins({ ...state, players, rosters, depthCharts }, gone);
   if (state.extra?.['career']) {
     const c = careerOf(state), cp = { ...c.players }, lost = (id: PlayerId): boolean => gone.has(id) && !remember.has(id);
     for (const id of gone) if (lost(id)) delete cp[id];
@@ -204,7 +205,8 @@ export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: L
     }
     return out.sort((x, y) => x[1] - y[1]);
   };
-  const traded = new Set<PlayerId>();
+  // Pinned players (the user's, franchise/pins.ts) are never in an AI trade: the AI isn't moving a man the user pinned.
+  const traded = new Set<PlayerId>(Object.values(pinTable(state)).flat().map((p) => p.id));
   for (let n = 0; n < cfg.trades.attemptsPerTeam; n++) for (const t of order) {
     const [need, gap] = gapOf(t)[0]!;
     if (gap >= 0) continue;

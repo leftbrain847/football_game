@@ -4,6 +4,7 @@
  */
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from './config';
 import { canPlaySlot, DEPTH_SLOTS, emptySlots, type DepthSlot } from './depth';
+import { dropPins } from './pins';
 import { POSITIONS } from './positions';
 import type { DepthChart, FranchiseState, PlayerId, Roster, TeamId } from './types';
 
@@ -25,9 +26,11 @@ export function whereIs(state: FranchiseState, id: PlayerId): { teamId: TeamId; 
   return null;
 }
 
-function without(state: FranchiseState, id: PlayerId): FranchiseState {
-  const at = whereIs(state, id);
-  if (!at) return state;
+function without(state0: FranchiseState, id: PlayerId): FranchiseState {
+  const at = whereIs(state0, id);
+  if (!at) return state0;
+  // Off the team's active roster, his pin (pins.ts) goes too.
+  const state = dropPins(state0, new Set([id]));
   const r = state.rosters[at.teamId]!, chart = state.depthCharts[at.teamId];
   const rosters = { ...state.rosters, [at.teamId]: { ...r, [at.list]: r[at.list].filter((p) => p !== id) } };
   if (!chart) return { ...state, rosters };

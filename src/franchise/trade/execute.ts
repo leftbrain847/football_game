@@ -6,6 +6,7 @@
 import { autoFillChart, depthDataOf, PACKAGE_IDS, PACKAGES, writeChart, type TeamChart } from '../chart';
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../config';
 import { overall } from '../player';
+import { pinsOf } from '../pins';
 import { assignPlayer, releasePlayer } from '../roster';
 import type { FranchiseState, PlayerId, TeamId } from '../types';
 import { holderOf, ledgerOf, pickId, type Asset } from './assets';
@@ -34,7 +35,9 @@ export function cutsFor(state: FranchiseState, teamId: TeamId, incoming: readonl
   const active = state.rosters[teamId]?.active ?? [], over = active.length - roster.activeMax;
   if (over <= 0) return [];
   const own = active.filter((id) => !incoming.includes(id));
-  const rest = own.filter((id) => !prefer.includes(id)).sort((a, b) => overall(state.players[a]!) - overall(state.players[b]!) || (a < b ? -1 : 1));
+  // A pinned player (📌) is cut only when nobody else is left to cut.
+  const pinned = new Set(pinsOf(state, teamId).map((p) => p.id));
+  const rest = own.filter((id) => !prefer.includes(id)).sort((a, b) => Number(pinned.has(a)) - Number(pinned.has(b)) || overall(state.players[a]!) - overall(state.players[b]!) || (a < b ? -1 : 1));
   return [...prefer.filter((id) => own.includes(id)), ...rest].slice(0, over);
 }
 
