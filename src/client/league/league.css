@@ -146,3 +146,10 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-rule-status { font-size: var(--fs-xs); color: var(--c-ink-3); }
 .lg-rule-status.new { color: var(--c-info); font-weight: var(--fw-bold); }
 .lg-rule-status.pending { color: var(--c-accent); font-weight: var(--fw-bold); }
+
+/* Data tab (src/client/plays/panel.ts): the play log on this device. */
+.lg-data-used { font-size: var(--fs-lg); font-weight: var(--fw-heavy); margin: 0 0 var(--sp-2); }
+.ui-row.lg-data-row { gap: var(--sp-3); flex-wrap: wrap; }
+.lg-data-what { flex: 1 1 10rem; min-width: 0; color: var(--c-ink-2); font-size: var(--fs-sm); }
+.lg-data-btns { display: flex; gap: var(--sp-2); flex: 0 0 auto; }
+.lg-file { max-width: 100%; }

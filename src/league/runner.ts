@@ -9,6 +9,7 @@
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { GameResult } from './match';
+import { mergeWarehouses, type Warehouse } from './playlog';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { afterSeason, coachingOf, type LeagueWorld } from './world';
 
@@ -29,14 +30,43 @@ export interface YearJob {
   playoffs: { jobs: Generator<GameJob, LeagueSeason, GameResult>; next: GameJob; played: number } | null;
   /** The finished world (stage `done`). */
   world: LeagueWorld | null;
+  /**
+   * The year's play logs as games come in (`startYear(..., { log: true })` only), each with its place in the season
+   * (`order`), so the merged log is the same whichever order the games finished in. Null: no log is kept.
+   */
+  logs?: { order: number; log: Warehouse }[] | null;
 }
 
+export interface YearOptions {
+  /** Keep every game's play log (./playlog.ts); `yearLog` merges them. The world comes out the same either way. */
+  log?: boolean;
+}
+
+/** Where a game sits in the season's log: regular-season week and schedule slot, then the playoffs in order. */
+const LOG_ORDER = { week: 1000, playoffs: 1_000_000 };
+
 /** A year ready to play. */
-export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): YearJob {
+export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, o: YearOptions = {}): YearJob {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const season = newSeason(w.franchise, ruled), coaching = coachingOf(w);
-  const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}) }, season);
-  return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null });
+  const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), ...(o.log ? { log: true } : {}) }, season);
+  return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null, ...(o.log ? { logs: [] } : {}) });
+}
+
+/** A result's log kept aside (the season never holds it), at its place in the season. */
+function keepLog(j: YearJob, r: GameResult, order: number): { j: YearJob; r: GameResult } {
+  if (!r.log) return { j, r };
+  const { log, ...rest } = r;
+  if (!j.logs) return { j, r: rest };
+  // Hosts that don't label jobs with their season still get it on the game row.
+  const games = log.games.map((g) => (g.season === undefined ? { ...g, season: j.season.year } : g));
+  return { j: { ...j, logs: [...j.logs, { order, log: { ...log, games } }] }, r: rest };
+}
+
+/** The year's play log so far, games in season order (null when the year keeps none). */
+export function yearLog(j: YearJob): Warehouse | null {
+  if (!j.logs) return null;
+  return mergeWarehouses([...j.logs].sort((a, b) => a.order - b.order).map((x) => x.log));
 }
 
 /** Past the regular season: the postseason starts (its first game is due), or the offseason when it has none. */
@@ -59,15 +89,20 @@ export function pendingJobs(j: YearJob): GameJob[] {
  */
 export function withResults(j: YearJob, results: readonly GameResult[]): YearJob {
   let cur = j;
-  for (const r of results) {
+  for (const res of results) {
+    let r = res;
     if (cur.stage === 'season') {
+      const slot = nextWeekGames(cur.season).findIndex((g) => g.home === res.home && g.away === res.away);
+      ({ j: cur, r } = keepLog(cur, res, (cur.season.week + 1) * LOG_ORDER.week + slot));
       const week = [...cur.week, r];
       if (week.length < nextWeekGames(cur.season).length) { cur = { ...cur, week }; continue; }
       const season = applyWeek(cur.start.franchise, cur.season, week);
       // The week's film goes to the staffs before the next week is played (a new context: workers get it again).
       cur = afterWeek({ ...cur, season, week: [], context: withFilm(cur.context, season) });
     } else if (cur.stage === 'playoffs' && cur.playoffs) {
-      const { jobs, played } = cur.playoffs, n = jobs.next(r);
+      const { jobs, played } = cur.playoffs;
+      ({ j: cur, r } = keepLog(cur, res, LOG_ORDER.playoffs + played));
+      const n = jobs.next(r);
       cur = n.done ? { ...cur, season: n.value, playoffs: null, stage: 'offseason' } : { ...cur, playoffs: { jobs, next: n.value, played: played + 1 } };
     } else throw new Error(`no game is due (${cur.stage})`);
   }

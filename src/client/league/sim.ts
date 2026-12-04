@@ -5,7 +5,7 @@
  * steps. Either way the same world comes out. Each finished season goes to `onSeason` (the hub saves it) before the
  * next starts, so stopping, closing the tab or a crash loses at most the season in progress.
  */
-import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, franchiseOf, pendingJobs, startYear, stepYear, withResults, worldOf, yearProgress, type LeagueSimConfig, type YearJob, type YearStage } from '../../league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, franchiseOf, packWarehouse, pendingJobs, snapshotOf, startYear, stepYear, withResults, worldOf, yearLog, yearProgress, type LeagueSimConfig, type PackedWarehouse, type SeasonSnapshot, type YearJob, type YearStage } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { openPool, poolSize, type SimPool } from './pool';
 
@@ -45,6 +45,11 @@ export interface SimOptions {
   pool?: (size: number) => SimPool | null;
   /** League settings (tests: a small league). */
   config?: LeagueSimConfig;
+  /**
+   * Keep every game's play log: each finished season's rows and the snapshot it can be re-simmed from go here
+   * (awaited, before `onSeason`). The seasons come out the same with or without it.
+   */
+  log?: (season: { snapshot: SeasonSnapshot; rows: PackedWarehouse }) => Promise<void>;
 }
 
 /** Context keys a year may use (one per week of film, the playoffs included): keys never repeat across years. */
@@ -83,7 +88,8 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
     };
     try {
       for (let n = 0; n < seasons; n++) {
-        let j = startYear(worldOf(cur), o.config ?? DEFAULT_LEAGUE_SIM_CONFIG);
+        const cfg = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG, w = worldOf(cur);
+        let j = startYear(w, cfg, { log: !!o.log });
         if (pool) {
           try { j = await inWorkers(n, pool, j); } catch (e) {
             if (stopped) return { seasons: played, stopped: true };
@@ -99,6 +105,10 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           if (stopped) return { seasons: played, stopped: true };
           j = pendingJobs(j).length ? stepYear(j) : finishYear(j);
           report(n, j);
+        }
+        if (o.log) {
+          // A store that fails (full, private mode) loses the rows, never the season.
+          try { await o.log({ snapshot: snapshotOf(w, cfg), rows: packWarehouse(yearLog(j)!) }); } catch (e) { console.warn('Play log not stored.', e); }
         }
         cur = franchiseOf(j.world!, user);
         played++;
