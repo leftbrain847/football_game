@@ -93,7 +93,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
   };
-  const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string }, back: () => void = home): void => openDepthChart({
+  const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => openDepthChart({
     state, teamId: team.id, ...(focus ? { focus } : {}),
     // The chart screen holds its own copy of the franchise; careers (follows made from its rows) stay the hub's.
     onChange: (next) => { chartFrom ??= state; change(withCareer(next, careerOf(state)), false); },
@@ -101,7 +101,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
       if (dirty) void persist().then(back); else back();
     },
-    openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg })); },
+    // The explorer's Back lands on the chart as it was: package, stat scope, sorts and scroll (src/client/nav/keep.ts).
+    openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg, sheet: at.sheet }, back)); },
     face,
     follow,
   });
