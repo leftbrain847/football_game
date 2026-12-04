@@ -22,7 +22,6 @@ import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { markRoute, setShellFranchise } from '../shell/shell';
-import { section, statTile, statRow } from '../ds/components';
 import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
@@ -31,8 +30,9 @@ import { openLeague } from '../league/screen';
 import { mountExplore, storeSource } from '../insight';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
-import { pageHeader, skeleton } from '../ds/components';
+import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openNflData } from '../nfldata';
+import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
@@ -183,6 +183,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         lineups: matchLineups(state, team.id, t.id),
         // Plays you designed and gave your team: cards in your play picker.
         designs: bookDesigns(state, team.id),
+        // The league's own sandbox (never the device's exhibition settings): the game is recorded into it.
+        layer: sandboxEngine(sandboxOf(state)),
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
         onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
       })))),

@@ -138,3 +138,15 @@ describe('the picker lists', () => {
     expect(filterItems(CONDITION_ITEMS, '  ').length).toBe(CONDITION_ITEMS.length);
   });
 });
+
+// The device's exhibition settings belong to quick play only: a franchise game is recorded into its league (which has
+// its own sandbox) and the tutorial is scripted on the standard game.
+describe('exhibition settings stay out of league games and the tutorial', () => {
+  it('only quick play passes the exhibition layer', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = (p: string): string => readFileSync(`src/client/${p}`, 'utf8');
+    expect(src('game/pick.ts')).toContain('layer: exhibitionLayer(storage())');
+    for (const p of ['franchise/hub.ts', 'tutorial.ts', 'daily.ts', 'game/screen.ts']) expect(src(p), p).not.toMatch(/exhibitionLayer\(|import[^;]*exhibitionLayer/);
+    expect(src('franchise/hub.ts')).toContain('layer: sandboxEngine(sandboxOf(state))');
+  });
+});

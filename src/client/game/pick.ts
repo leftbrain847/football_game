@@ -11,6 +11,7 @@ import { appBar, hero, page, teamBandEl } from '../kit';
 import { el, render } from '../ui';
 import { setFaceSource } from '../faces';
 import { runGame } from './screen';
+import { exhibitionLayer } from '../sandbox/store';
 
 const storage = (): KeyValue | null => {
   try {
@@ -75,7 +76,7 @@ export function startGameFlow(onExit: () => void): void {
     pickScreen('Step 2 of 2', 'Pick the opponent', 'Any team but yours. Kickoff follows.', home, (away) => {
       // Quick play has no portraits: clear a franchise's face source, whose player ids would name other people here.
       setFaceSource(null);
-      runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id) });
+      runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), layer: exhibitionLayer(storage()) });
     }, () => startGameFlow(onExit));
   }, onExit);
 }

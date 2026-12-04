@@ -16,10 +16,11 @@ export interface ReplayedPlay {
   events: SimEvent[];
 }
 
-/** Play row `i` of `wh` again. Throws if the game was recorded under another engine version (it would not match). */
 /**
- * `observe` sees every state of the replay (before each step, then the final one): tracking measures read positions
- * from it (src/league/nfldata/tracking.ts). It only watches: the replay is the same with or without it.
+ * Play row `i` of `wh` again. Throws if the game was recorded under another engine version (it would not match).
+ * `each` (with the resolved config) and `observe` see every state of the replay (before each step, then the final one):
+ * the snap film and tracking measures (src/league/nfldata/tracking.ts) read positions from them. They only watch: the
+ * replay is the same with or without them.
  */
 export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean; each?: (s: PlayState, config: ResolvedConfig) => void; observe?: (s: PlayState) => void } = {}): ReplayedPlay {
   const r = wh.plays[i];
