@@ -27,6 +27,7 @@ import {
 } from '../../engine/src';
 import { emptyBox, lineupFor, shortName, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { FlowConfig } from './config';
+import type { LiveLog } from './live_log';
 
 /** One play in the game log. */
 export interface PlayRecord {
@@ -65,6 +66,9 @@ export interface NextPlay {
   config: ResolvedConfig;
   /** With franchise lineups: who plays each spot (`o0`, `d3`…). Empty in quick play. */
   onField: Record<string, LineupPlayer>;
+  /** The defense's call, and the layers after its layer (you as the passer, then `extra`): what the play log keeps. */
+  call?: DefenseCall;
+  layers?: DeepPartial<LayeredConfig>[];
 }
 
 /** Franchise lineups for team 0 and team 1, or null for quick play (every player neutral, as before). */
@@ -82,13 +86,15 @@ export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall |
   const offense = g.series.drive.offense;
   const call = offense === 1 && yourCall ? yourCall : callDefense(setup, base, seed);
   // Watching (AI v AI on the game screen): your side is the AI's too, so no player control of the QB or carrier.
-  const layers = [defenseLayer(call), ...(offense === 0 && !watch ? [YOU_PLAY] : []), ...extra];
-  const config = resolveConfig(base, ...layers);
-  if (!lineups) return { offense, setup, config, onField: {} };
+  const after = [...(offense === 0 && !watch ? [YOU_PLAY] : []), ...extra];
+  const config = resolveConfig(base, defenseLayer(call), ...after);
+  // The log keeps the layers that change something (Pro's empty difficulty layer doesn't).
+  const kept = after.filter((l) => Object.keys(l).length > 0);
+  if (!lineups) return { offense, setup, config, onField: {}, call, layers: kept };
   // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).
   const pkg = config.formation.defensePackageId;
   const p = withPersonnel(config, setup, lineupFor(lineups[offense], 'offense', setup, pkg), lineupFor(lineups[offense === 0 ? 1 : 0], 'defense', setup, pkg));
-  return { offense, setup: p.setup, config, onField: p.onField };
+  return { offense, setup: p.setup, config, onField: p.onField, call, layers: kept };
 }
 
 /** The AI's call when it has the ball. */
@@ -181,21 +187,23 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
 }
 
 /** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
-export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null): { game: GameState; record: PlayRecord } {
+export function simTheirPlay(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord } {
   const n = nextPlay(g, base, null, lineups);
   const playId = theirCall(g, base);
   // inputsAt sees the state after each step: it collects that step's events for the box score (the last step's are on r.state).
   const events: SimEvent[] = [];
   const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
-  return finishPlay(g, r.state, playId, n.config, flow, { events: [...events, ...r.state.events], onField: n.onField });
+  const tape = { events: [...events, ...r.state.events], onField: n.onField }, done = finishPlay(g, r.state, playId, n.config, flow, tape);
+  log?.snap(g, n, playId, r.state, tape.events, done.game);
+  return done;
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null): { game: GameState; records: PlayRecord[] } {
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && game.series.drive.offense === 1; i++) {
-    const r = simTheirPlay(game, base, flow, lineups);
+    const r = simTheirPlay(game, base, flow, lineups, log);
     game = r.game;
     records.push(r.record);
   }
