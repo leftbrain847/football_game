@@ -103,6 +103,19 @@ export interface RatingsConfig {
   neutral: number;
   /** Top of the scale. */
   max: number;
+  /**
+   * How far past `max` a rating may still count, in spans of `max − neutral` (1, the standard: nothing above `max`
+   * counts; 3: a 200 counts as three times a 100's edge over neutral). Only the sandbox raises it.
+   */
+  overdrive?: number;
+  /**
+   * How far below 0 a rating may still count, in spans of `neutral` (1, the standard: nothing below 0 counts; 2: a −50
+   * counts as twice a 0's deficit). Only the sandbox lowers ratings past 0. With it set, every rating multiplier is held
+   * at `minFactor` or more.
+   */
+  underdrive?: number;
+  /** The smallest a rating multiplier may be when `underdrive` is set. */
+  minFactor?: number;
   effects: RatingEffects;
 }
 

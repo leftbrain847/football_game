@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../config/game';
 import { arriveBall } from './ballFlight';
 import { lateral } from './lateral';
+import { aiLateralTick } from '../rules/aiLateral';
 import { endPlay } from './endPlay';
 import type { PlayerInput } from './inputs';
 import { moveDisks } from './moveDisks';
@@ -61,6 +62,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'throwAway') s = throwAway(s, config);
       else if (input.type === 'scramble') s = startScramble(s, config);
     }
+    if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }

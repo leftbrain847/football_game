@@ -60,6 +60,14 @@ export interface Style {
    * present, `scheme` is the named scheme it's nearest to.
    */
   schemeMix?: Partial<Record<CoverageType, number>>;
+  /** The sandbox's coaches (`src/league/sandbox/coaches.ts`); each absent = 1, today's. How big its ideas' edits are. */
+  mutation?: number;
+  /** How far its scheme drifts on taste each offseason (× the scheme's jitter). */
+  drift?: number;
+  /** How much of every defensive call it keeps on the menu (× `exploreShare`). */
+  explore?: number;
+  /** Its appetite for going for it on fourth down (× the go chart's distances). */
+  risk?: number;
 }
 
 /** `[snaps, EPA summed]`. */
@@ -249,7 +257,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   // Nothing falls off the menu: each call keeps `exploreShare` of the weight (spread over its pressures).
   const sum = options.reduce((a, o) => a + o.w, 0), per = new Map<CoverageType, number>();
   for (const o of options) per.set(o.coverage, (per.get(o.coverage) ?? 0) + 1);
-  for (const o of options) o.w = Math.max(o.w, (cfg.exploreShare * sum) / per.get(o.coverage)!);
+  for (const o of options) o.w = Math.max(o.w, (cfg.exploreShare * (staff.style.explore ?? 1) * sum) / per.get(o.coverage)!);
   const pick = options[pickIndex(options.map((o) => o.w), unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }

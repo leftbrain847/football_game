@@ -105,6 +105,15 @@ export function filmSpan(film: PlayFilm, pad = 3, minBehind = 10, minPast = 20):
   return { minY: Math.floor(minY), maxY: Math.ceil(maxY) };
 }
 
+/** One snap, called and snapped with no other input, as frames (deterministic: same config and setup, same film). */
+export function snapFilm(config: ResolvedConfig, setup: PlaySetup, playId: string, defense = ''): { film: PlayFilm; state: PlayState } {
+  const frames: Frame[] = [];
+  const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { frames.push(frameOf(s, config)); return []; }, log: false });
+  frames.push(frameOf(r.state, config));
+  const v0 = renderView(r.state, config), res = r.state.result;
+  return { state: r.state, film: { playId, type: v0.playType, losY: v0.losY, firstDownY: v0.firstDownY, spotX: v0.spotX, tickMs: config.sim.tickMs, widthYds: config.sport.field.widthYds, frames, outcome: res?.outcome ?? 'none', yards: r2(res?.yards ?? 0), defense } };
+}
+
 /** One snap of the play as frames (deterministic: same play and base, same film). */
 export function playFilm(play: PlayProgram | string, base: GameConfig = leagueBase()): PlayFilm {
   let film: PlayFilm | null = null;
@@ -112,11 +121,9 @@ export function playFilm(play: PlayProgram | string, base: GameConfig = leagueBa
     const setup: PlaySetup = { ...PLAY_VIEW.situation, seed };
     const dcall = callDefense(setup, base, seed * 7);
     const { config, playId } = playConfig(play, base, [defenseLayer(dcall) as DeepPartial<GameConfig>]);
-    const frames: Frame[] = [];
-    const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { frames.push(frameOf(s, config)); return []; }, log: false });
-    frames.push(frameOf(r.state, config));
-    const v0 = renderView(r.state, config), res = r.state.result;
-    film = { playId, type: v0.playType, losY: v0.losY, firstDownY: v0.firstDownY, spotX: v0.spotX, tickMs: config.sim.tickMs, widthYds: config.sport.field.widthYds, frames, outcome: res?.outcome ?? 'none', yards: r2(res?.yards ?? 0), defense: `${dcall.coverage}+${dcall.blitzers}` };
+    const shot = snapFilm(config, setup, playId, `${dcall.coverage}+${dcall.blitzers}`);
+    film = shot.film;
+    const res = shot.state.result;
     const reason = (res as { reason?: string } | null)?.reason ?? '';
     if (res && !PLAY_VIEW.hides.includes(res.outcome) && !PLAY_VIEW.hides.includes(reason)) return film;
   }

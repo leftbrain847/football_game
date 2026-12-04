@@ -34,6 +34,7 @@ import { worldKey } from '../../league/store/chunks';
 import { pageHeader, skeleton } from '../ds/components';
 import { openNflData } from '../nfldata';
 import { openDesigner } from '../designer/designer';
+import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { bookDesigns } from '../../league/designs';
 
@@ -143,6 +144,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onBack: () => { if (dirty) void persist().then(back); else back(); },
   }); };
 
+  // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
+  const sandbox = (back: () => void = home): void => { openSandbox({
+    state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: back, backLabel: 'Back to the hub',
+  }); };
+
   /** A page under the hub: app bar with the team as kicker, back to the hub. */
   function sub(title: string, ...children: (Node | null)[]): void {
     render(page(appBar({ kicker: teamName(team), title, back: { label: 'Back to the hub', onClick: home } }), children, 'fr'));
@@ -233,6 +239,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: home })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
+        tile('Sandbox', 'Bend bodies, rules, physics and coaches, from next season', () => sandbox()),
       ])]),
       followed(),
     ], 'fr'));

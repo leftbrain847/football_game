@@ -314,7 +314,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     if (over()) break;
     const offense = series.drive.offense, ctx = callContext(clock, cfg);
     if (series.drive.down >= cfg.sport.series.downsPerSeries) {
-      const call = fourthDownCall(series, cfg, ctx);
+      const call = fourthDownCall(series, cfg, ctx, undefined, o.staffs?.[offense].staff.style.risk);
       if (call !== 'go') {
         const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
         logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k);
@@ -349,7 +349,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
     calls[offense][play.call.type === 'run' ? 'run' : 'pass']++;
-    const after = applyPlay(series, play, pc);
+    const after = applyPlay(series, play, pc, events);
     const last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     box = tallyPlay(box, play, events, onField, last.outcome, last.yards);
     {

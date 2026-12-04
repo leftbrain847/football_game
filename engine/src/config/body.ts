@@ -1,4 +1,5 @@
 import type { DiskRole } from './disk';
+import { DEFAULT_HEIGHT, type HeightConfig } from './height';
 
 /** A player's body. */
 export interface Body {
@@ -25,6 +26,8 @@ export interface BodyConfig {
   fallPerUnitYds: number;
   /** Contact moves' chance per unit of (carrier mass − tackler mass) (with momentum for the carrier). */
   moves: { truck: number; stiffArm: number };
+  /** Height in play (`config/height.ts`): every strength 0 by default. */
+  height: HeightConfig;
 }
 
 export const DEFAULT_BODY: BodyConfig = {
@@ -46,4 +49,5 @@ export const DEFAULT_BODY: BodyConfig = {
   tackle: { tacklerMass: 0.012, carrierMass: 0.006, carrierMomentum: 0.012 },
   fallPerUnitYds: 0.35,
   moves: { truck: 0.12, stiffArm: 0.06 },
+  height: DEFAULT_HEIGHT,
 };

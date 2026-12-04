@@ -205,7 +205,7 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
     const record: PlayRecord = { offense, playId, outcome: 'continue', yards: 0, headline: pts ? `Try good · +${pts}` : 'Try no good', detail: `${t.option!.points}-point try from the ${t.option!.yardsToGoal}` };
     return { game: possession({ ...g, try: null, log: [...g.log, record], box: tryBox(g.box, play, tape) }, t.team, r.series, flow), record };
   }
-  const series = applyPlay(g.series, play, cfg);
+  const series = applyPlay(g.series, play, cfg, tape?.events);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
   const words = describePlay(result, last.outcome, last.yards);
   const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };

@@ -103,6 +103,13 @@ export interface FranchiseConfig {
   weightLb: { min: number; max: number };
 }
 
+/**
+ * The widest a player's numbers may be in a league whose sandbox (`extra.sandbox`, `src/league/sandbox`) has been
+ * used: what its tripled extremes allow (a test holds the sandbox's limits inside these). Outside such a league the
+ * standard ranges hold.
+ */
+export const SANDBOX_PLAYER_BOUNDS = { rating: [-50, 250], heightIn: [6, 200], weightLb: [20, 2000] } as const;
+
 export const DEFAULT_FRANCHISE_CONFIG: FranchiseConfig = {
   roster: DEFAULT_ROSTER_CONFIG,
   calendar: DEFAULT_CALENDAR,

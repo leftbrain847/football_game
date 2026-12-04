@@ -20,6 +20,8 @@ export interface RatingMapConfig {
   neutral: number;
   /** Top of both scales. */
   max: number;
+  /** Bottom of both (0 when absent; the sandbox lowers it). */
+  min?: number;
 }
 
 export const DEFAULT_RATING_MAP: RatingMapConfig = { scale: 1, neutral: DEFAULT_RATINGS.neutral, max: DEFAULT_RATINGS.max };
@@ -37,12 +39,12 @@ export function baselineRatings(pos: Position): Ratings {
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** One rating clamped to the scale and rounded to a whole number. */
-export const clampRating = (v: number, max = DEFAULT_RATING_MAP.max): number => clamp(Math.round(Number.isFinite(v) ? v : 0), 0, max);
+export const clampRating = (v: number, max = DEFAULT_RATING_MAP.max, min = 0): number => clamp(Math.round(Number.isFinite(v) ? v : 0), min, max);
 
 /** A player's ratings as the engine reads them (`PlaySetup.ratings[playerId]`). */
 export function toEngineRatings(pos: Position, ratings: Ratings, map: RatingMapConfig = DEFAULT_RATING_MAP): Ratings {
   const out = {} as Ratings;
-  for (const k of RATING_KEYS) out[k] = clampRating(map.neutral + (ratings[k] - baselineOf(pos, k)) * map.scale, map.max);
+  for (const k of RATING_KEYS) out[k] = clampRating(map.neutral + (ratings[k] - baselineOf(pos, k)) * map.scale, map.max, map.min ?? 0);
   return out;
 }
 
