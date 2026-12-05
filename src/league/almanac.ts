@@ -153,6 +153,8 @@ export interface SeasonPage {
   injuries: { league: InjuryTally; hardest: { team: TeamTag; injuries: number; gamesLost: number; seasonEnding: number }[] } | null;
   /** The season's notes, in words. */
   notes: string[];
+  /** Plays the staffs drew up after this season that the lore still has (the notes name the first few): each links to its page. */
+  newPlays: PlayTag[];
   averages: SeasonSummary['averages'];
 }
 
@@ -249,12 +251,16 @@ export function seasonPage(src: AlmanacSource, year: number, cfg: AlmanacConfig 
     hardest: Object.entries(h.injuries.teams).sort((a, b) => b[1][3] - a[1][3] || b[1][0] - a[1][0] || (a[0] < b[0] ? -1 : 1)).slice(0, cfg.hurtTeams)
       .map(([id, x]) => ({ team: teamTag(src, id), injuries: x[0], gamesLost: x[3], seasonEnding: x[2] })),
   } : null;
-  return { year, champion: h.champion ? teamTag(src, h.champion) : null, final: finalText(src, h), standings, bracket, boards, injuries, notes: seasonNotes(src, year, cfg), averages: h.averages };
+  const newPlays = (h.adapt?.born ?? []).flatMap((id) => { const l = src.adapt?.lore[id]; return l ? [{ id, name: l.program.name }] : []; });
+  return { year, champion: h.champion ? teamTag(src, h.champion) : null, final: finalText(src, h), standings, bracket, boards, injuries, notes: seasonNotes(src, year, cfg), newPlays, averages: h.averages };
 }
 
 // --- the playbook lore ----------------------------------------------------------------------------------------------
 
 export interface TrendPoint { year: number; teams: number; snaps: number; epa: number | null }
+
+/** A play named somewhere (play of the year, a staff's signature, a season's new plays): its lore id, for its page. */
+export interface PlayTag { id: string; name: string }
 
 export interface LoreRow {
   id: string;
@@ -274,6 +280,8 @@ export interface LoreRow {
   user: boolean;
   /** The play it grew from (`PlayLore.parent`), by name, if the lore still has it. */
   from: string | null;
+  /** That play's id (its page), when the lore still has it. */
+  fromId: string | null;
 }
 
 /** Teams that ran a play in a season (from the season's film). */
@@ -290,15 +298,24 @@ export function playTrend(history: readonly SeasonSummary[], id: string, cfg: Al
 /** Every play the league remembers, most widely run first (then most snaps). */
 export function loreRows(src: AlmanacSource, cfg: AlmanacConfig = DEFAULT_ALMANAC_CONFIG): LoreRow[] {
   if (!src.adapt) return [];
-  return Object.entries(src.adapt.lore).map(([id, l]) => {
-    const trend = playTrend(src.history, id, cfg), snaps = trend.reduce((a, p) => a + p.snaps, 0);
-    const pts = src.history.reduce((a, h) => a + (h.tape.plays[id]?.[5] ?? 0), 0);
-    return {
-      id, name: l.program.name, kind: l.program.kind, by: l.by ? teamTag(src, l.by) : null, born: l.born, died: l.died, teams: l.teams, peakTeams: l.peakTeams,
-      snaps, epa: snaps >= cfg.trendSnaps ? pts / 100 / snaps : null, trend,
-      user: !!l.user, from: l.parent ? (src.adapt!.lore[l.parent]?.program.name ?? null) : null,
-    };
-  }).sort((a, b) => b.peakTeams - a.peakTeams || b.snaps - a.snaps || (a.id < b.id ? -1 : 1)).slice(0, cfg.loreShown);
+  return Object.keys(src.adapt.lore).map((id) => loreRow(src, id, cfg)!).sort((a, b) => b.peakTeams - a.peakTeams || b.snaps - a.snaps || (a.id < b.id ? -1 : 1)).slice(0, cfg.loreShown);
+}
+
+/**
+ * One play's row, whatever its rank (the lore list shows the top `loreShown`; a play's page opens from anywhere a
+ * play is named). Null when the lore doesn't have it (a play since forgotten, the standard league with no staffs).
+ */
+export function loreRow(src: AlmanacSource, id: string, cfg: AlmanacConfig = DEFAULT_ALMANAC_CONFIG): LoreRow | null {
+  const l = src.adapt?.lore[id];
+  if (!l) return null;
+  const trend = playTrend(src.history, id, cfg), snaps = trend.reduce((a, p) => a + p.snaps, 0);
+  const pts = src.history.reduce((a, h) => a + (h.tape.plays[id]?.[5] ?? 0), 0);
+  const parent = l.parent ? src.adapt!.lore[l.parent] : undefined;
+  return {
+    id, name: l.program.name, kind: l.program.kind, by: l.by ? teamTag(src, l.by) : null, born: l.born, died: l.died, teams: l.teams, peakTeams: l.peakTeams,
+    snaps, epa: snaps >= cfg.trendSnaps ? pts / 100 / snaps : null, trend,
+    user: !!l.user, from: parent ? parent.program.name : null, fromId: parent ? l.parent! : null,
+  };
 }
 
 export interface PlayOfYear { year: number; id: string; name: string; epa: number; snaps: number; teams: number }
@@ -320,7 +337,7 @@ export interface CopycatSummary {
   spread: number;
   /** Seasons from a play's first snap to its widest reach, on average (null: none has spread yet). */
   meanYears: number | null;
-  fastest: { name: string; years: number; teams: number; by: TeamTag | null } | null;
+  fastest: { id: string; name: string; years: number; teams: number; by: TeamTag | null } | null;
 }
 
 /** How fast copycats spread an invented play: from its first season on film to the season most teams ran it. */
@@ -332,7 +349,7 @@ export function copycats(src: AlmanacSource): CopycatSummary {
     const peak = Math.max(...t.map((p) => p.teams));
     if (peak < 2) return [];
     const at = t.find((p) => p.teams === peak)!;
-    return [{ name: l.program.name, years: at.year - t[0]!.year, teams: peak, by: l.by ? teamTag(src, l.by) : null }];
+    return [{ id, name: l.program.name, years: at.year - t[0]!.year, teams: peak, by: l.by ? teamTag(src, l.by) : null }];
   });
   if (!runs.length) return { spread: 0, meanYears: null, fastest: null };
   const fastest = [...runs].sort((a, b) => b.teams / (a.years + 1) - a.teams / (b.years + 1) || b.teams - a.teams)[0]!;
@@ -351,6 +368,8 @@ export interface StyleRow {
   copied: number;
   /** The play it ran most last season. */
   signature: string | null;
+  /** Its id (its page opens when the lore has it). */
+  signatureId: string | null;
 }
 
 const tier = (v: number, [lo, hi]: [number, number]): 0 | 1 | 2 => (v < lo ? 0 : v > hi ? 2 : 1);
@@ -373,6 +392,7 @@ export function styleRows(src: AlmanacSource, cfg: AlmanacConfig = DEFAULT_ALMAN
       words: [STYLE_WORDS.runLean[tier(s.runLean, cfg.style.runLean)], STYLE_WORDS.trust[tier(s.trust, cfg.style.trust)], STYLE_WORDS.curiosity[tier(s.curiosity, cfg.style.curiosity)], STYLE_WORDS.copycat[tier(s.copycat, cfg.style.copycat)]],
       book: st.book.length, invented: st.book.filter((e) => e.origin === 'invented').length, copied: st.book.filter((e) => e.origin === 'copied').length,
       signature: sig ? (src.adapt!.lore[sig]?.program.name ?? st.book.find((e) => e.program.id === sig)?.program.name ?? null) : null,
+      signatureId: sig ?? null,
     };
   }).sort((a, b) => (a.team.name < b.team.name ? -1 : 1));
 }

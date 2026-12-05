@@ -142,3 +142,4 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 /* The film's own caption assumes first and ten; the card's situation line is the snap's own. */
 .fr-potw-film .lg-film-cap { display: none; }
 .fr-potw-film .lg-film-svg { max-height: 280px; margin: 0 auto; }
+.fr-potw-play { margin: 0; font-size: var(--fs-sm); }

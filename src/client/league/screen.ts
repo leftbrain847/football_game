@@ -14,6 +14,8 @@ import { el, render } from '../ui';
 import { returnTo } from '../nav/keep';
 import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
+import { playName, playRowOf, type OpenPlay } from './play_link';
+import { stackGo, stackOf } from '../nav/view_state';
 import { loadPlayRecord } from './play_record';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
@@ -21,7 +23,7 @@ import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { lineageOf, worldKey } from '../../league/store/chunks';
 import { simSeasons, timeLeftWords, type SimProgress, type SimRun } from './sim';
-import { leagueSource, mountLeague, originalSource, type NavMemo } from '../insight';
+import { leagueSource, mountLeague, originalSource, type NavMemo, type Route } from '../insight';
 import { branchOf } from '../../league/insight';
 import type { InsightSource } from '../../league/insight';
 import { canWake, holdWake, setWakeWanted, wakeWanted, type WakeHold } from '../wake_lock';
@@ -41,6 +43,8 @@ export interface LeagueScreenOptions {
   designer?: (back: () => void) => void;
   /** Go back in time (src/client/plays/rewind_screen.ts), on `season` if given, coming back to `back`. */
   rewind?: (season: number | null, back: () => void, busy: () => boolean) => void;
+  /** Open straight on a play's page (a play named outside the section: the hub, the designer); its Back runs `back`. */
+  play?: { id: string; back: () => void; backLabel?: string };
 }
 
 type Tab = 'story' | 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
@@ -193,6 +197,14 @@ export function openLeague(o: LeagueScreenOptions): void {
     return h ? () => hallPage(h, back) : null;
   };
 
+  /** Where a play's name leads: its page (Back runs `back`), or nowhere when the league doesn't remember it. */
+  const openPlay = (id: string, back: () => void, backLabel = 'Back'): (() => void) | null => {
+    const r = playRowOf(o.state(), id);
+    return r ? () => play(r, back, backLabel) : null;
+  };
+  /** A play's name in this section: opens its page, coming back to the page it was named on as it was left. */
+  const named = (p: { id: string; name: string }, back: () => void): HTMLElement => playName(p.name, openPlay(p.id, returnTo(back)));
+
   function home(): void {
     const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
@@ -235,6 +247,11 @@ export function openLeague(o: LeagueScreenOptions): void {
         face: (id, size) => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
         // A player still in the league: his franchise page, coming back to the League section where he was opened.
         openPlayer: (id) => (o.state().players[id] ? () => { insightAt = nav.memo(); o.openPlayer(id, () => { tab = 'story'; home(); }); } : null),
+        // A play's page (diagram, film, history), coming back to the insight page it was named on, as it was.
+        openPlay: ((id) => {
+          if (!playRowOf(o.state(), id)) return null;
+          return () => { const memo = nav.memo(); play(playRowOf(o.state(), id)!, () => { insightAt = memo; tab = 'story'; home(); }, 'Back', memo); };
+        }) satisfies OpenPlay,
         // "Rewind to here" on a season's page: back lands on that page as it was.
         ...(o.rewind ? { rewindTo: (season: number) => { insightAt = nav.memo(); goBack(season, () => { tab = 'story'; home(); }); } } : {}),
         // A rewound file: "Compare with the original" (its seasons along the plays store's lineage).
@@ -278,7 +295,8 @@ export function openLeague(o: LeagueScreenOptions): void {
         el('div', { className: 'lg-champ-txt' }, [el('span', { className: 'ui-kicker', text: `${year} champions` }), el('b', { text: p.champion.name }), el('span', { text: `${cap(p.final)} in the final` })]),
       ]) : hero(`${year} season`),
       ...(o.rewind ? [el('button', { className: 'ghost lg-small-btn lg-rewind-here', text: '⟲ Rewind to here', onClick: () => goBack(year, returnTo(back)) })] : []),
-      section('Story of the season', el('ul', { className: 'lg-notes' }, p.notes.map((n) => el('li', { text: n })))),
+      section('Story of the season', el('ul', { className: 'lg-notes' }, p.notes.map((n) => el('li', { text: n }))),
+        ...(p.newPlays.length ? [el('p', { className: 'lg-sub-label', text: 'Plays drawn up after the season' }), el('div', { className: 'lg-new-plays' }, p.newPlays.map((x) => named(x, back)))] : [])),
       bare('Standings', ...p.standings.map((g) => el('div', { className: 'lg-div' }, [
         el('p', { className: 'lg-div-name', text: `${g.conference} · ${g.division}` }),
         el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table lg-table' }, [
@@ -346,11 +364,14 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('p', { className: 'ui-note lg-intro', text: 'Every play has a history: who drew it up, how far it spread and when the last team dropped it. Points added per play is how much a snap raised the offense\'s expected points, on average. Above zero helps.' }),
       section('Play of the year', el('ol', { className: 'cr-memory' }, poy.map((p) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(p.year) }),
-        el('span', {}, [el('b', { text: p.name }), el('span', { className: 'lg-dim', text: ` ${pts(p.epa)} points a play over ${plural(p.snaps, 'snap')}, ${plural(p.teams, 'team')}` })]),
+        el('span', {}, [named(p, toHome('plays')), el('span', { className: 'lg-dim', text: ` ${pts(p.epa)} points a play over ${plural(p.snaps, 'snap')}, ${plural(p.teams, 'team')}` })]),
       ])))),
-      section('Copycats', el('p', { text: cc.meanYears === null ? 'No new play has caught on with a second team yet.'
-        : `${plural(cc.spread, 'new play')} caught on with other teams. On average they took ${cc.meanYears.toFixed(1)} seasons to reach their widest spread.${cc.fastest ? ` Fastest: ${cc.fastest.name}${cc.fastest.by ? ` (${cc.fastest.by.abbr})` : ''}, ${plural(cc.fastest.teams, 'team')} in ${plural(cc.fastest.years, 'season')}.` : ''}` })),
-      bare('The plays', list(lore.map((r) => el('button', { className: 'ui-row lg-play', onClick: () => play(r, returnTo(toHome('plays'))) }, [
+      section('Copycats', cc.meanYears === null ? el('p', { text: 'No new play has caught on with a second team yet.' })
+        : el('p', {}, [
+          document.createTextNode(`${plural(cc.spread, 'new play')} caught on with other teams. On average they took ${cc.meanYears.toFixed(1)} seasons to reach their widest spread.`),
+          ...(cc.fastest ? [document.createTextNode(' Fastest: '), named(cc.fastest, toHome('plays')), document.createTextNode(`${cc.fastest.by ? ` (${cc.fastest.by.abbr})` : ''}, ${plural(cc.fastest.teams, 'team')} in ${plural(cc.fastest.years, 'season')}.`)] : []),
+        ])),
+      bare('The plays', list(lore.map((r) => el('button', { className: 'ui-row lg-play', onClick: () => play(r, returnTo(toHome('plays')), 'Back to the plays') }, [
         el('span', { className: 'ui-row-main' }, [
           el('span', { className: 'ui-row-title' }, [kindBadge(r.kind), el('span', { text: ` ${r.name}` })]),
           el('span', { className: 'ui-row-sub', text: loreLine(r) }),
@@ -366,12 +387,24 @@ export function openLeague(o: LeagueScreenOptions): void {
     return el('div', { className: 'lg-design' }, o.designer ? [el('button', { text: 'Design a play ✎', onClick: () => o.designer!(() => { tab = 'plays'; home(); }) })] : []);
   }
 
-  /** A play's page; `out` leads back to the Plays tab as it was left. */
-  function play(r: LoreRow, out: () => void): void {
+  /**
+   * A play's page, from the Plays tab or wherever the play is named; `out` leads back there as it was left. `from`: the
+   * insight pages it was opened from (its family tree link goes on from there).
+   */
+  function play(r: LoreRow, out: () => void, backLabel: string, from: NavMemo | null = null): void {
     const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
     const views = program ? playViews(program, l?.rules ?? {}, loadPlayRecord(o.state(), program).catch(() => null)) : null;
-    page(out, 'Back to the plays', 'Playbook', r.name,
+    const here = (): void => play(r, out, backLabel, from);
+    // Its lineage and copies in the Story tab: on from the insight pages it came from, or fresh from Story.
+    const tree = (): void => {
+      const top = from?.stack[from.stack.length - 1];
+      insightAt = top?.k === 'play' && top.id === r.id ? from : stackGo(from ?? stackOf<Route>({ k: 'story' }), { k: 'play', id: r.id }, null);
+      tab = 'story';
+      home();
+    };
+    page(out, backLabel, 'Playbook', r.name,
       hero(r.name, loreLine(r), r.kind === 'run' ? 'Run play' : 'Pass play'),
+      ...(r.fromId ? [el('p', { className: 'ui-note' }, [document.createTextNode('Grew from '), playName(r.from ?? r.fromId, openPlay(r.fromId, returnTo(here), 'Back')), document.createTextNode('.')])] : []),
       el('div', { className: 'ui-stats lg-head-stats' }, [
         stat('Snaps', num(r.snaps)), stat('Per play', r.epa !== null ? pts(r.epa) : '–'), stat('Teams now', r.died !== null ? '0' : num(r.teams)),
       ]),
@@ -383,6 +416,7 @@ export function openLeague(o: LeagueScreenOptions): void {
       section('Points added per play', r.trend.some((p) => p.epa !== null)
         ? mount(lineChart(r.trend.filter((p) => p.epa !== null).map((p) => ({ x: p.year, y: p.epa! })), { label: `Points added per play by ${r.name} each season`, fmt: pts, zero: true }))
         : el('p', { className: 'ui-note', text: 'Too few snaps in any one season to say.' })),
+      el('p', { className: 'lg-foot' }, [el('button', { className: 'ghost lg-small-btn', text: 'Its family tree and who copied it ›', onClick: tree })]),
     );
   }
 
@@ -399,7 +433,7 @@ export function openLeague(o: LeagueScreenOptions): void {
         el('span', { className: 'ui-row-title', text: r.team.name }),
         el('span', { className: 'lg-chips' }, r.words.map((w) => el('span', { className: 'lg-chip', text: w }))),
         el('span', { className: 'ui-row-sub', text: [r.runShare !== null ? `${r.runShare}% runs last season` : '', `${plural(r.book, 'play')} in the book${r.invented || r.copied ? ` (${[r.invented ? `${r.invented} drawn up` : '', r.copied ? `${r.copied} copied` : ''].filter(Boolean).join(', ')})` : ''}`].filter(Boolean).join(' · ') }),
-        ...(r.signature ? [el('span', { className: 'ui-row-sub', text: `Ran most: ${r.signature}` })] : []),
+        ...(r.signature ? [el('span', { className: 'ui-row-sub' }, [document.createTextNode('Ran most: '), r.signatureId ? named({ id: r.signatureId, name: r.signature }, toHome('styles')) : el('span', { text: r.signature })])] : []),
       ])])))),
     ]);
   }
@@ -449,5 +483,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     );
   }
 
-  home();
+  // A play named outside the section opens straight on its page; else the section's front page.
+  const opening = o.play ? openPlay(o.play.id, o.play.back, o.play.backLabel) : null;
+  if (opening) opening(); else home();
 }
