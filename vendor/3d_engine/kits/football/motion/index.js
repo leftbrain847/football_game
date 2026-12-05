@@ -30,14 +30,24 @@ export const ALIGN = { to: 'sprint', clips: ['walk', 'jog', 'run'] };
 /** Clips whose feet leave the ground for the body (lying, diving, sliding, leaping): the bake gives them no contact windows. */
 export const NO_CONTACT = ['fall', 'getup', 'getup_back', 'dive', 'slide', 'hurdle'];
 
+/**
+ * Keyed clips baked as another keyed clip mirrored left for right ({ name, mirrorOf }; src/motion_author.js mirrorKeyed),
+ * so a game plays a move the way its runner goes. The keyed spin turns him to his right (clockwise from above, planted
+ * on the left foot); spin_l turns him to his left. The keyed stiff-arm shoots the right arm with the ball in the left;
+ * stiff_arm_l shoots the left with the ball in the right. The keyed rip clears with the right arm; rush_rip_l with the
+ * left (a man ripping through a stiff-arm on his left side).
+ */
+export const KEYED_MIRRORS = [{ name: 'spin_l', mirrorOf: 'spin' }, { name: 'stiff_arm_l', mirrorOf: 'stiff_arm' }, { name: 'rush_rip_l', mirrorOf: 'rush_rip' }];
+
 /** Keyed clips the set bakes (those a capture replaces are left out). */
-export const KEYED_CLIPS = [...KEYED.filter((k) => !CAPTURED.includes(k.name)), ...CONTACT_KEYED];
+export const KEYED_CLIPS = [...KEYED.filter((k) => !CAPTURED.includes(k.name)), ...KEYED_MIRRORS, ...CONTACT_KEYED];
 
 /**
- * Clips baked as another clip reflected left for right: { name: source }. The captured juke plants the right foot and
+ * Captured clips baked as another reflected left for right: { name: source }. The captured juke plants the right foot and
  * breaks to his left; juke_r plants the left and breaks right, so a game plays the cut the way its runner really goes.
+ * The captured stumble staggers off to his right; stumble_l to his left (its recorded travel mirrored with it).
  */
-export const MIRRORED_CLIPS = { juke_r: 'juke' };
+export const MIRRORED_CLIPS = { juke_r: 'juke', stumble_l: 'stumble' };
 
 /** Every clip name the set holds. */
 export const FOOTBALL_CLIP_NAMES = [...GAIT_CLIPS.map((c) => c.name), ...KEYED_CLIPS.map((k) => k.name), ...CAPTURED, ...Object.keys(MIRRORED_CLIPS)];

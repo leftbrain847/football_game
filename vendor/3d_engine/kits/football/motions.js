@@ -13,6 +13,8 @@ export { CONTACT_PAIRS };
 export const MOTION_POINTS = {
   tuck: HOLD.tuckL,                  // the ball tucked high and tight: left hand at its front point, forearm along it
   tuckPole: HOLD.tuckPoleL,          // the left elbow in against the ribs
+  tuckR: [-HOLD.tuckL[0], HOLD.tuckL[1], HOLD.tuckL[2]],             // the same tucked in the right arm (a mirrored move: the left arm works)
+  tuckPoleR: [-HOLD.tuckPoleL[0], HOLD.tuckPoleL[1], HOLD.tuckPoleL[2]],
   chest: [0, 1.31, 0.27],            // the ball at the chest in both hands (a QB's drop)
   handoff: [-0.42, 1.04, 0.2],       // the QB's right hand meets the runner's belly
   catchHigh: [0, 2.15, 0.33], catchChest: [0, 1.37, 0.46], catchLow: [0, 0.6, 0.55],
@@ -24,6 +26,8 @@ export const MOTION_POINTS = {
 
 const RUN = ['walk', 'jog', 'run', 'sprint'];
 const tuck = { hand: 'left', at: MOTION_POINTS.tuck, pole: MOTION_POINTS.tuckPole, from: 0, to: 0.05 };
+// a mirrored move's ball: in the right arm, so the left arm is free to work (FOOTBALL_BALL_HAND tells a game which hand)
+const tuckR = { hand: 'right', at: MOTION_POINTS.tuckR, pole: MOTION_POINTS.tuckPoleR, from: 0, to: 0.05 };
 export const FOOTBALL_ACTIONS = {
   idle: { clip: 'idle', fade: 0.3 },
   stance2: { clip: 'stance2', once: true, fade: 0.3, turn: false },
@@ -44,9 +48,12 @@ export const FOOTBALL_ACTIONS = {
   // the carrier's moves (the ball stays tucked in the left arm); upper-body ones ride on the run's legs
   juke: { clip: 'juke', once: true, next: 'carry', fade: 0.1, ik: tuck },          // plant the right foot, break left
   juke_r: { clip: 'juke_r', once: true, next: 'carry', fade: 0.1, ik: tuck },      // the same mirrored: plant left, break right
-  spin: { clip: 'spin', once: true, next: 'carry', fade: 0.1, turn: false, ik: tuck },
-  stiff_arm: { blend: RUN, upper: 'stiff_arm_arms', fade: 0.12, ik: tuck },
+  spin: { clip: 'spin', once: true, next: 'carry', fade: 0.1, turn: false, ik: tuck },          // plant the left foot, round to his right
+  spin_l: { clip: 'spin_l', once: true, next: 'carry', fade: 0.1, turn: false, ik: tuckR },     // the same mirrored: plant right, round to his left
+  stiff_arm: { blend: RUN, upper: 'stiff_arm_arms', fade: 0.12, ik: tuck },                     // the right arm out, the ball in the left
   stiff_arm_arms: { clip: 'stiff_arm', once: true },
+  stiff_arm_l: { blend: RUN, upper: 'stiff_arm_l_arms', fade: 0.12, ik: tuckR },                // the same mirrored: the left arm out, the ball in the right
+  stiff_arm_l_arms: { clip: 'stiff_arm_l', once: true },
   protect: { blend: RUN, upper: 'protect_arms', fade: 0.15 },
   protect_arms: { clip: 'protect', once: true },
   truck: { clip: 'truck', once: true, next: 'carry', fade: 0.1, ik: tuck },
@@ -70,6 +77,8 @@ export const FOOTBALL_ACTIONS = {
   rush_swim_arms: { clip: 'rush_swim', once: true },
   rush_rip: { blend: RUN, upper: 'rush_rip_arms', next: 'pass_rush', fade: 0.1 },
   rush_rip_arms: { clip: 'rush_rip', once: true },
+  rush_rip_l: { blend: RUN, upper: 'rush_rip_l_arms', next: 'pass_rush', fade: 0.1 },           // the rip mirrored: through with the left arm
+  rush_rip_l_arms: { clip: 'rush_rip_l', once: true },
   bull_rush: { blend: ['drive', 'block'], upper: 'block_engage', fade: 0.15 },
   tackle_wrap: { blend: RUN, upper: 'wrap_arms', fade: 0.1 },
   wrap_arms: { clip: 'wrap', once: true },
@@ -88,7 +97,8 @@ export const FOOTBALL_ACTIONS = {
   fall_right: { clip: 'fall_right', once: true, fade: 0.06, turn: false },     // from his left: away to the right
   fall_left: { clip: 'fall_left', once: true, fade: 0.06, turn: false },       // from his right: away to the left
   knocked_back: { clip: 'knocked_back', once: true, fade: 0.06, turn: false }, // trucked: driven back, sits down hard, onto the back
-  stumble: { clip: 'stumble', once: true, next: 'carry', fade: 0.08, turn: false, ik: { ...tuck, to: 0.15 } }, // a broken tackle: stumble and run on
+  stumble: { clip: 'stumble', once: true, next: 'carry', fade: 0.08, turn: false, ik: { ...tuck, to: 0.15 } }, // a broken tackle: stumble (off to his right) and run on
+  stumble_l: { clip: 'stumble_l', once: true, next: 'carry', fade: 0.08, turn: false, ik: { ...tuckR, to: 0.15 } }, // the same mirrored: off to his left
   block_lock: { clip: 'block_lock', fade: 0.15, turn: false },
   block_shove: { clip: 'block_shove', once: true, next: 'block_drive', fade: 0.08, turn: false },
   block_shoved: { clip: 'block_shoved', once: true, next: 'block', fade: 0.08, turn: false },
@@ -103,19 +113,25 @@ export const FOOTBALL_ACTIONS = {
 export const FOOTBALL_ACTION_LABELS = {
   idle: 'Idle', stance2: 'Two-point stance', stance3: 'Three-point stance', stance_qb_center: 'QB under center', stance_qb_gun: 'QB in the shotgun',
   run: 'Run (walk to sprint by speed)', jog: 'Jog', sprint: 'Sprint', backpedal: 'Backpedal', qb_drop: 'QB drop', shuffle_left: 'Shuffle left',
-  shuffle_right: 'Shuffle right', carry: 'Carry (ball tucked)', burst: 'Burst', cut: 'Cut', juke: 'Juke (break left)', juke_r: 'Juke (break right)', spin: 'Spin move', stiff_arm: 'Stiff-arm',
-  stiff_arm_arms: 'Stiff-arm (arms only)', protect: 'Protect the ball', protect_arms: 'Protect the ball (arms only)', truck: 'Truck', hurdle: 'Hurdle',
+  shuffle_right: 'Shuffle right', carry: 'Carry (ball tucked)', burst: 'Burst', cut: 'Cut', juke: 'Juke (break left)', juke_r: 'Juke (break right)', spin: 'Spin move (to his right)', spin_l: 'Spin move (to his left)', stiff_arm: 'Stiff-arm (right arm)',
+  stiff_arm_arms: 'Stiff-arm (arms only)', stiff_arm_l: 'Stiff-arm (left arm)', stiff_arm_l_arms: 'Stiff-arm, left arm (arms only)', protect: 'Protect the ball', protect_arms: 'Protect the ball (arms only)', truck: 'Truck', hurdle: 'Hurdle',
   slide: 'Slide (feet first)', throw: 'Throw', handoff: 'Handoff', handoff_take: 'Take the handoff', handoff_take_arms: 'Take the handoff (arms only)',
   catch: 'Catch (at the ball)', catch_high: 'Catch high', catch_low: 'Catch low', catch_over: 'Catch over the shoulder', catch_over_arms: 'Catch over the shoulder (arms only)',
   block: 'Block (hold)', block_engage: 'Block: engage', block_drive: 'Block: drive', pass_set: 'Pass set', pass_rush: 'Pass rush', rush_swim: 'Rush: swim',
-  rush_swim_arms: 'Rush: swim (arms only)', rush_rip: 'Rush: rip', rush_rip_arms: 'Rush: rip (arms only)', bull_rush: 'Rush: bull', tackle_wrap: 'Tackle: wrap',
+  rush_swim_arms: 'Rush: swim (arms only)', rush_rip: 'Rush: rip', rush_rip_arms: 'Rush: rip (arms only)', rush_rip_l: 'Rush: rip (left arm)', rush_rip_l_arms: 'Rush: rip, left arm (arms only)', bull_rush: 'Rush: bull', tackle_wrap: 'Tackle: wrap',
   wrap_arms: 'Tackle: wrap (arms only)', tackle_dive: 'Tackle: dive', fall: 'Fall', down: 'On the ground', down_back: 'On the back', get_up: 'Get up',
   get_up_back: 'Get up (from the back)', celebrate: 'Celebrate',
   tk_front: 'Tackle head-on (paired)', tk_side_l: 'Tackle from his left (paired)', tk_side_r: 'Tackle from his right (paired)', tk_behind: 'Drag down from behind (paired)',
   tk_dive: 'Shoestring dive (paired)', tk_miss: 'Missed tackle (paired)', fall_back: 'Hit: fall on the back', fall_forward: 'Hit: fall forward', fall_right: 'Hit: fall to the right',
-  fall_left: 'Hit: fall to the left', knocked_back: 'Trucked onto the back', stumble: 'Stumble and recover', block_lock: 'Block: locked up', block_shove: 'Block: shove',
+  fall_left: 'Hit: fall to the left', knocked_back: 'Trucked onto the back', stumble: 'Stumble and recover', stumble_l: 'Stumble and recover (to his left)', block_lock: 'Block: locked up', block_shove: 'Block: shove',
   block_shoved: 'Block: shoved back',
 };
+
+/**
+ * The hand an action carries the ball in, for a game that draws the ball itself: 'right' for the mirrored moves (their
+ * tuck is the right arm's), else 'left' (the carry's tuck). From each action's own tuck, so it never drifts from them.
+ */
+export const FOOTBALL_BALL_HAND = Object.fromEntries(Object.entries(FOOTBALL_ACTIONS).filter(([, a]) => a.ik?.at === MOTION_POINTS.tuck || a.ik?.at === MOTION_POINTS.tuckR).map(([n, a]) => [n, a.ik.hand]));
 
 /** The motion table for src/motion_state.js, given the clip facts from motions.json ({ clips: { name: { frames, fps, speed, loop, contact } } }; contact: the feet's windows, for planting). */
 export function footballMotionTable(meta) {

@@ -553,10 +553,15 @@ export function mirrorKeyed(k, name) {
 /**
  * Any clip definition mirrored left for right as it samples, under a new name (a solved pair clip's other side). A
  * captured clip samples bone rotations (`_frame`), not channels: give `poser` (the rig) and each frame is reflected
- * through the body's midplane (mirrorFrame).
+ * through the body's midplane (mirrorFrame). A recorded travel (info.travel) is mirrored too.
  */
 export function mirrorClip(def, name, poser) {
-  return { ...def, name, sample: (t) => { const ch = def.sample(t); return ch._frame && poser ? { _frame: mirrorFrame(poser, ch._frame) } : mirrorChannels(ch); } };
+  // a recorded travel (info.travel: [[x, z]] per frame, body space; the stumble) goes the other way across
+  // (and a capture's own `mirror` flag says the other thing: a clip reflected at capture, reflected again, is the take as shot)
+  let info = def.info;
+  if (info?.travel) info = { ...info, travel: info.travel.map(([x, z]) => [-x, z]) };
+  if (info && 'mirror' in info) info = { ...info, mirror: !info.mirror };
+  return { ...def, name, ...(info ? { info } : {}), sample: (t) => { const ch = def.sample(t); return ch._frame && poser ? { _frame: mirrorFrame(poser, ch._frame) } : mirrorChannels(ch); } };
 }
 
 /**
