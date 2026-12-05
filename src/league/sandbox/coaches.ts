@@ -38,7 +38,7 @@ export const COACH_PARAMS: readonly CoachParamSpec[] = [
   { id: 'film', field: 'trust', label: 'Film weight', help: 'How hard it leans on what the film says works (0 = calls evenly).', planned: [0, 5] },
   { id: 'risk', field: 'risk', label: 'Risk appetite', help: 'How far it goes for it on fourth down (× today’s go chart).', planned: [0, 4] },
   { id: 'drift', field: 'drift', label: 'Scheme drift', help: 'How far its defensive scheme wanders on taste each offseason (× today’s).', planned: [0, 5] },
-  { id: 'explore', field: 'explore', label: 'Exploration share', help: 'How much of every defensive call it keeps on the menu (× today’s).', planned: [0, 10] },
+  { id: 'explore', field: 'explore', label: 'Exploration share', help: 'How much of every call it leaves to habit, to keep trying what the film has turned it off (× today’s).', planned: [0, 10] },
 ];
 
 export const coachSpec = (id: CoachParam): CoachParamSpec => COACH_PARAMS.find((p) => p.id === id)!;

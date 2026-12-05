@@ -11,7 +11,7 @@
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../franchise/config';
 import {
   DEFAULT_CONTRACT_CONFIG, addDead, apyOf, capBookOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, fillContracts, lastYearOf, marketOf, marketValue,
-  payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig,
+  payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type WorthFn,
 } from '../franchise/contracts';
 import { pinTable } from '../franchise/pins';
 import { ageOf, overall } from '../franchise/player';
@@ -65,8 +65,8 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * Deals that ended before `year`: each team, best first, keeps the players it values (percentile ≥ `resignPct`, age ≤
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): { state: FranchiseState; moves: Transaction[] } {
-  const market = marketOf(state), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn): { state: FranchiseState; moves: Transaction[] } {
+  const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
   const s0: FranchiseState = { ...state, players };
   for (const [t, r] of Object.entries(state.rosters)) {
@@ -76,7 +76,8 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     // Room from the deals that carry on.
     let room = cfg.cap * (1 - cfg.resignRoom) - payroll({ ...s0, rosters: { ...state.rosters, [t]: { ...r, active: r.active.filter((id) => !ending.includes(id)), practice: r.practice.filter((id) => !ending.includes(id)), reserve: r.reserve.filter((id) => !ending.includes(id)) } } }, t, year);
     const practice = new Set(r.practice);
-    const order = [...ending].sort((a, b) => overall(players[b]!) - overall(players[a]!) || (a < b ? -1 : 1));
+    const value = worth ?? overall;
+    const order = [...ending].sort((a, b) => value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
     for (const id of order) {
       const p = players[id]!, pct = percentileOf(market, p);
       if (!practice.has(id) && pct >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {

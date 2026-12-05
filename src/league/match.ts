@@ -58,10 +58,13 @@ import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
-import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { decisionKey } from './adapt/choose';
+import { callFourth, callTry, FOURTH_DECISION, kickEpa, TRY_DECISION } from './adapt/decisions';
 import { familyOf } from './adapt/family';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
+import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
 export interface GameResult {
@@ -114,6 +117,17 @@ export interface Tape {
    * `<move>|<carrier position>:<weight bin>|<tackler position>`. Absent on tapes from before the AI chooser.
    */
   moves?: Record<string, MoveLine>;
+  /**
+   * Adaptive staffs' situational decisions (`adapt/decisions.ts`, `adapt/choose.ts`): `<decision>@<situation>|<option>`
+   * (`decisionKey`) — fourth down and the package by the EPA of what came of them, the try by its points. Only games
+   * with staffs write it (absent otherwise).
+   */
+  decisions?: Record<string, TapeLine>;
+  /**
+   * Who played where (src/league/usage/record.ts): each man's snaps and EPA by depth chart slot, each side's, and each
+   * rotating slot's with its starter on and resting. Adaptive leagues' games only (`PlayGameOptions.usage`).
+   */
+  usage?: UsageTape;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -156,11 +170,18 @@ export function mergeTape(a: Tape, b: Tape): Tape {
   const out: Tape = { ...emptyTape(), plays: { ...a.plays }, defense: { ...a.defense }, carriers: { ...a.carriers }, teams: { ...a.teams }, matchups: { ...a.matchups }, sits: { ...a.sits }, defSits: { ...a.defSits }, ep: { ...a.ep } };
   for (const k of TAPE_LINES) for (const [key, l] of Object.entries(b[k] ?? {})) addTapeLine(out[k], key, l);
   for (const [key, v] of Object.entries(b.ep ?? {})) { const o = out.ep[key] ?? [0, 0]; out.ep[key] = [o[0] + v[0], o[1] + v[1]]; }
+  if (a.decisions || b.decisions) {
+    const d: Record<string, TapeLine> = { ...(a.decisions ?? {}) };
+    for (const [key, l] of Object.entries(b.decisions ?? {})) addTapeLine(d, key, l);
+    out.decisions = d;
+  }
   if (a.moves || b.moves) {
     const m: Record<string, MoveLine> = { ...(a.moves ?? {}) };
     for (const [key, v] of Object.entries(b.moves ?? {})) { const o = m[key] ?? [0, 0]; m[key] = [o[0] + v[0], o[1] + v[1]]; }
     out.moves = m;
   }
+  const u = mergeUsage(a.usage, b.usage);
+  if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
     const into = { ...(out.teams[t] ?? {}) };
     for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
@@ -245,6 +266,10 @@ export interface PlayGameOptions {
    * (`PlaySetup.tendencies`), so what has worked for him leans what he picks. Absent: the engine's model alone.
    */
   tendencies?: Readonly<Record<PlayerId, Tendencies>>;
+  /** Film who played where (`Tape.usage`): an adaptive league's staffs learn usage from it. Off: the result is as before. */
+  usage?: boolean;
+  /** Each team's rotation shares (home, away), learned by its staff (src/league/usage); absent: `config.rotation`. */
+  rotation?: readonly [RotationConfig, RotationConfig];
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
@@ -347,11 +372,18 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   let box = emptyBox(), plays = 0;
   const over = (): boolean => clock.phase === 'final';
   const step = (after: SeriesState, ev: ReturnType<typeof clockEventOfKick>): void => { clock = afterPlay(series, after, clock, ev, cfg); series = after; };
+  // Who played where (adaptive leagues): the snap's two sides as the rotation left them.
+  const uses: SideUse[] = [];
+  if (o.usage) tape.usage = emptyUsage();
   const personnel = (pc: ResolvedConfig, setup: PlaySetup, offense: Team, s: number) => {
     const pkg = pc.formation.defensePackageId, defense: Team = offense === 0 ? 1 : 0;
+    uses.length = 0;
     const side = (t: Team, as: 'offense' | 'defense'): TeamLineup => {
-      const l = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(l, cfgSim.rotation, deriveSeed(s, t));
-      return subs.size ? withSubstitutes(l, subs) : l;
+      const rotation = o.rotation?.[t] ?? cfgSim.rotation;
+      const pre = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(pre, rotation, deriveSeed(s, t));
+      const l = subs.size ? withSubstitutes(pre, subs) : pre;
+      if (o.usage) uses.push({ team: teamIds[t], side: as, pre, lineup: l, subs, rotation });
+      return l;
     };
     return withPersonnel(pc, setup, side(offense, 'offense'), side(defense, 'defense'));
   };
@@ -364,10 +396,22 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     ({ series, clock } = beforeSnap(series, clock, aiSnapSeconds(series, clock, cfg), cfg));
     if (over()) break;
     const offense = series.drive.offense, ctx = callContext(clock, cfg);
+    // An adaptive staff's go, punt or field goal goes through its chooser (the engine's chart is the prior); its film
+    // line waits for what came of it.
+    let fourthKey: string | null = null;
     if (series.drive.down >= cfg.sport.series.downsPerSeries) {
-      const call = fourthDownCall(series, cfg, ctx, undefined, o.staffs?.[offense].staff.style.risk);
+      let call: ReturnType<typeof fourthDownCall>;
+      if (o.staffs) {
+        const f = callFourth(o.staffs[offense].staff, series, cfg, ctx, s);
+        call = f.call;
+        fourthKey = decisionKey(FOURTH_DECISION, f.sit, call);
+      } else call = fourthDownCall(series, cfg, ctx);
       if (call !== 'go') {
         const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
+        if (fourthKey) {
+          const d = series.drive, e = kickEpa(ep, d, offense, k);
+          addTapeLine((tape.decisions ??= {}), fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]);
+        }
         logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k);
         step(k.series, clockEventOfKick(k.kick, cfg));
         if (k.kick.good && call === 'fieldGoal' && !over()) {
@@ -381,12 +425,13 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     const raw = playSetupOf(series, s), sit = series.drive;
     const team = offense === 0 ? home : away;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
+    const pkgNote: { packageSituation?: string } = {};
     if (o.staffs) {
       const off = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       const call = callProgram(off.staff, sit, base, s * 13);
       playId = call.entry.program.id;
       entry = call.entry;
-      dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0]);
+      dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
       pc = resolveConfig(base, call.layer, defenseLayer(dcall), familiarityLayer(def.staff, playId, teams, base, fam));
     } else {
       dcall = callDefense(raw, base, s * 7);
@@ -418,11 +463,17 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       addTapeLine(tape.sits, `${playId}@${sk}`, line);
       addTapeLine(tape.defSits, `${dk}@${sk}`, line);
       addTapeLine((tape.teams[team] ??= {}), playId, line);
+      if (o.staffs) {
+        const dec = (tape.decisions ??= {});
+        if (fourthKey) addTapeLine(dec, fourthKey, line);
+        if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
+      }
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
       tapeMoves(tape, counted, onField, cfgSim.weightBinLb);
+      if (tape.usage) { const thrown = counted.find((e) => e.type === 'throw'); recordSnap(tape.usage, uses, onField, tapeEpa(epa), spot ?? (thrown?.type === 'throw' ? thrown.receiverId : null)); }
       // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
       for (const [spot, decision, option] of play.decisions ?? []) {
         const who = onField[spot];
@@ -436,15 +487,20 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     const out = series.last?.outcome;
     if (out === 'touchdown' && !over()) {
       const scorer = offense;
-      // XFL tries (`specialTeams.tries.mode`): no kick, the scorer runs one snap from its option's spot.
-      const opt = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg)[xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
-      if (opt || conversionCall(series, cfg, callContext(clock, cfg)) === 'two') {
+      // XFL tries (`specialTeams.tries.mode`): no kick, the scorer runs one snap from its option's spot. An adaptive
+      // staff decides through its chooser (the engine's call is the prior); its film is the points the try scored.
+      const xfl = cfg.specialTeams.tries.mode === 'xfl';
+      const staffTry = o.staffs ? callTry(o.staffs[scorer].staff, series, cfg, callContext(clock, cfg), s) : null;
+      const tryKey = staffTry ? decisionKey(TRY_DECISION, staffTry.sit, staffTry.option) : null;
+      const opt = xfl ? tryOptions(cfg)[staffTry ? staffTry.index : xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
+      if (opt || (staffTry ? staffTry.option === 'two' : conversionCall(series, cfg, callContext(clock, cfg)) === 'two')) {
         const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
         let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null;
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
-          const call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29);
-          const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0]);
+          // The try's call has its own situation (scored in points, not by a down).
+          const call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29, DEFAULT_CALLER_CONFIG, TRY_SITUATION);
+          const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0], TRY_SITUATION);
           cfg2 = resolveConfig(base, call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam));
           id2 = call.entry.program.id;
           d2c = d2;
@@ -459,10 +515,17 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points);
+        if (tryKey && e2) {
+          const pts: TapeLine = [1, 0, r2.kick.good ? 1 : 0, r2.kick.good ? 1 : 0, 0, tapeEpa(r2.kick.points)];
+          addTapeLine((tape.decisions ??= {}), tryKey, pts);
+          addTapeLine(tape.sits, `${id2}@${TRY_SITUATION}`, pts);
+          addTapeLine(tape.defSits, `${callKey(d2c)}@${TRY_SITUATION}`, pts);
+        }
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
         const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
+        if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }

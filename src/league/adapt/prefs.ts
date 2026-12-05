@@ -45,6 +45,20 @@ export function prefsOf(staff: TeamStaff, tape: Tape | null, cfg: PrefsConfig = 
   return out;
 }
 
+/**
+ * Carrier preferences widened by the field film (src/league/usage: every position's bodies, by EPA on the field past
+ * what ratings expect, so blockers, receivers and defenders too): summed per body, held to ±`max`.
+ */
+export function withFieldPrefs(carriers: Record<TeamId, Record<string, number>>, field: Record<TeamId, Record<string, number>>, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG): Record<TeamId, Record<string, number>> {
+  const out: Record<TeamId, Record<string, number>> = {};
+  for (const t of [...new Set([...Object.keys(carriers), ...Object.keys(field)])].sort()) {
+    const m: Record<string, number> = { ...(carriers[t] ?? {}) };
+    for (const [k, v] of Object.entries(field[t] ?? {})) m[k] = Math.round(Math.max(-cfg.max, Math.min(cfg.max, (m[k] ?? 0) + v)) * 1000) / 1000;
+    out[t] = m;
+  }
+  return out;
+}
+
 /** Every staff's preferences, for the draft and free agency. */
 export function leaguePrefs(staffs: Record<TeamId, TeamStaff>, tape: Tape | null, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG): Record<TeamId, Record<string, number>> {
   const out: Record<TeamId, Record<string, number>> = {};

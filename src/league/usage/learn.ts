@@ -1,0 +1,196 @@
+/**
+ * What a season's film says about who played where (pure). After every season of an adaptive league the usage film
+ * (`Tape.usage`, ./record.ts) is folded into the league's `UsageState` (career evidence, older seasons decayed by
+ * `UsageConfig.decay`):
+ * - each player's evidence at each slot he played: on/off (his side's EPA a snap with him on the field against the
+ *   team's snaps without him, weighted by the harmonic snaps) and touches (his carries and targets against his role
+ *   position's league average, per snap of his role);
+ * - each role position's regression of on-field EPA a snap (centred on the league's side) on the man's overall there:
+ *   what a better player at that position is worth, the way the rules lab measures it, but from real seasons;
+ * - bodies: each player-season's evidence past what his ratings expect, by role position and weight bin;
+ * - each team's rotating slots with the starter on and resting;
+ * - how many men each position really used a team-season.
+ * Everything is counted from real snaps; nothing is told what should work.
+ */
+import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
+import type { Position } from '../../franchise/positions';
+import { overallOf } from '../../franchise/ratings';
+import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
+import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
+import { useKeyOf, type RotLine, type UsageTape } from './record';
+
+/** A player's evidence at a slot: on/off weight and its summed edge (hundredths × weight), touches and their edge, snaps. */
+export type Evidence = [number, number, number, number, number];
+/**
+ * A position's regression sums (snap-weighted): weight, Σx, Σy, Σxx, Σxy, player-seasons, Σyy, Σw² (the last two give
+ * the slope's standard error; a six-long line from an older state has none, so it never moves a weight).
+ */
+export type PosStats = [number, number, number, number, number, number, number?, number?];
+
+/** One AI depth chart move: who, from where (his position), to which slot, a trial or on the evidence. */
+export interface UsageMove { year: number; team: TeamId; id: PlayerId; from: Position; to: ChartSlot; trial: boolean; weightLb: number; gain: number }
+
+/** A season's numbers for reports: the league's learned position weights, mean rotation shares, roster targets, moves. */
+export interface UsageSeasonLog {
+  year: number;
+  weights: Partial<Record<Position, number>>;
+  rotation: Partial<Record<ChartSlot, number>>;
+  targets: Partial<Record<Position, number>>;
+  moves: UsageMove[];
+}
+
+export interface UsageState {
+  version: 1;
+  /** Seasons of film folded in. */
+  seasons: number;
+  /** Player → slot → evidence (decayed). Players who left the league are dropped. */
+  players: Record<PlayerId, Partial<Record<ChartSlot, Evidence>>>;
+  /** `<role position>:<weight bin>` → [weight, Σ residual EPA a snap × weight (hundredths)]. */
+  bodies: Record<string, [number, number]>;
+  /** Role position → regression sums. */
+  pos: Partial<Record<Position, PosStats>>;
+  /** Role position → [touches, Σ EPA (hundredths), on-field snaps]: the league's touches there. */
+  touch: Partial<Record<Position, [number, number, number]>>;
+  /** Team → rotating slot → [on snaps, on EPA, resting snaps, resting EPA] (hundredths, decayed). */
+  rot: Record<TeamId, Partial<Record<ChartSlot, RotLine>>>;
+  /** Role position → [team-seasons, men used]. */
+  used: Partial<Record<Position, [number, number]>>;
+  /** The newest seasons' report lines (`keepLog`). */
+  log: UsageSeasonLog[];
+}
+
+export const USAGE_KEEP_LOG = 12;
+
+export const newUsageState = (): UsageState => ({ version: 1, seasons: 0, players: {}, bodies: {}, pos: {}, touch: {}, rot: {}, used: {}, log: [] });
+
+const r2 = (x: number): number => Math.round(x * 100) / 100;
+const scale = <T extends number[]>(l: Readonly<T>, k: number): T => l.map((x) => r2(x * k)) as T;
+const posOfSlot = (slot: string): Position | null => (slot in CHART_SLOTS ? CHART_SLOTS[slot as ChartSlot].position : null);
+export const bodyKeyAt = (pos: Position, weightLb: number, binLb: number): string => `${pos}:${Math.floor(weightLb / binLb) * binLb}`;
+
+/**
+ * A regression's slope (EPA a snap per overall point) and mean overall: `slope` shrunk toward no slope by
+ * `priorPlayers` (what production converts EPA to overall points with), `raw` unshrunk with its standard error `se`
+ * (residual spread over the effective number of player-seasons; Infinity when the sums can't give one).
+ */
+export function slopeOf(s: PosStats | undefined, priorPlayers: number): { slope: number; meanX: number; sd: number; n: number; raw: number; se: number } {
+  if (!s || s[0] <= 0) return { slope: 0, meanX: 0, sd: 0, n: 0, raw: 0, se: Infinity };
+  const [w, sx, sy, sxx, sxy, n] = s, mx = sx / w, my = sy / w;
+  const vx = Math.max(0, sxx / w - mx * mx), cxy = sxy / w - mx * my;
+  const raw = vx > 1e-9 ? cxy / vx : 0;
+  let se = Infinity;
+  const syy = s[6], ww = s[7];
+  if (syy !== undefined && ww !== undefined && ww > 0 && vx > 1e-9) {
+    const ne = (w * w) / ww, res = Math.max(0, syy / w - my * my - raw * cxy);
+    if (ne > 2) se = Math.max(SE_FLOOR, Math.sqrt(res / (ne - 2) / vx));
+  }
+  return { slope: (raw * n) / (n + priorPlayers), meanX: mx, sd: Math.sqrt(vx), n, raw, se };
+}
+/** The smallest standard error a slope is given (a perfect line still has some doubt). */
+const SE_FLOOR = 1e-6;
+
+/**
+ * Fold a season's usage film into the state. `played`: the franchise the season was played with (its ratings say
+ * what each man was expected to do). Players no longer in `now` are dropped.
+ */
+export function learnUsage(prev: UsageState | undefined, film: UsageTape | undefined, played: FranchiseState, now: FranchiseState, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageState {
+  const base = prev ?? newUsageState(), d = cfg.decay;
+  const out: UsageState = { ...newUsageState(), seasons: base.seasons, log: base.log };
+  for (const [id, slots] of Object.entries(base.players)) {
+    if (!now.players[id]) continue;
+    const o: Partial<Record<ChartSlot, Evidence>> = {};
+    for (const [s, e] of Object.entries(slots) as [ChartSlot, Evidence][]) { const x = scale(e, d); if (x[0] + x[2] >= 0.5 || x[4] >= 1) o[s] = x; }
+    if (Object.keys(o).length) out.players[id] = o;
+  }
+  for (const [k, b] of Object.entries(base.bodies)) out.bodies[k] = scale(b, d);
+  for (const [p, s] of Object.entries(base.pos) as [Position, PosStats][]) out.pos[p] = scale(s as number[], d) as PosStats;
+  for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) out.touch[p] = scale(s, d);
+  for (const [t, slots] of Object.entries(base.rot)) { const o: Partial<Record<ChartSlot, RotLine>> = {}; for (const [s, l] of Object.entries(slots) as [ChartSlot, RotLine][]) o[s] = scale(l, d); out.rot[t] = o; }
+  for (const [p, u] of Object.entries(base.used) as [Position, [number, number]][]) out.used[p] = scale(u, d);
+  if (!film) return out;
+  out.seasons = base.seasons + 1;
+
+  // The league's side averages (EPA a snap, hundredths) and each team's side lines.
+  const side = (pre: 'o' | 'd'): [number, number] => {
+    let n = 0, e = 0;
+    for (const [k, l] of Object.entries(film.side)) if (k.endsWith(`|${pre}`)) { n += l[0]; e += l[1]; }
+    return [n, e];
+  };
+  const lo = side('o'), ld = side('d');
+  const leagueMean = { offense: lo[0] ? lo[1] / lo[0] : 0, defense: ld[0] ? ld[1] / ld[0] : 0 };
+
+  // Touches by role position (this season), and on-field snaps there.
+  const touchNow: Partial<Record<Position, [number, number, number]>> = {};
+  for (const [k, l] of Object.entries(film.p)) { const pos = posOfSlot(useKeyOf(k).slot); if (pos) { const t = (touchNow[pos] ??= [0, 0, 0]); t[2] += l[0]; } }
+  for (const [k, l] of Object.entries(film.t ?? {})) { const pos = posOfSlot(useKeyOf(k).slot); if (pos) { const t = (touchNow[pos] ??= [0, 0, 0]); t[0] += l[0]; t[1] += l[1]; } }
+  for (const [p, t] of Object.entries(touchNow) as [Position, [number, number, number]][]) { const o = out.touch[p] ?? [0, 0, 0]; out.touch[p] = [r2(o[0] + t[0]), r2(o[1] + t[1]), r2(o[2] + t[2])]; }
+
+  // Position regressions: x = his overall at the role position, y = his side's EPA a snap with him on, centred on the league's.
+  const lines = Object.entries(film.p).map(([k, l]) => ({ ...useKeyOf(k), l })).sort((a, b) => (a.team + a.id + a.slot < b.team + b.id + b.slot ? -1 : 1));
+  const ovrAt = (id: PlayerId, pos: Position): number | null => { const p = played.players[id]; return p ? overallOf(pos, p.ratings) : null; };
+  for (const { id, slot, l } of lines) {
+    const pos = posOfSlot(slot), x = pos ? ovrAt(id, pos) : null;
+    if (!pos || x === null || l[0] < cfg.value.minSnaps) continue;
+    const sideName = CHART_SLOTS[slot as ChartSlot].side === 'defense' ? 'defense' : 'offense';
+    const y = (l[1] / l[0] - leagueMean[sideName]) / 100, w = l[0];
+    // A line without Σyy and Σw² (an older state) starts over, so its standard error is never half-counted.
+    const o = out.pos[pos], s = o && o.length === 8 ? o : [0, 0, 0, 0, 0, 0, 0, 0];
+    out.pos[pos] = [s[0] + w, s[1] + w * x, s[2] + w * y, s[3] + w * x * x, s[4] + w * x * y, s[5] + 1, (s[6] ?? 0) + w * y * y, (s[7] ?? 0) + w * w].map((v) => Math.round(v * 1e4) / 1e4) as PosStats;
+  }
+
+  // Each player's evidence, his body's residual, and the men each position used.
+  const usedNow: Record<string, Partial<Record<Position, number>>> = {};
+  const snapsByRole = new Map<string, number>();
+  for (const { team, id, slot, l } of lines) {
+    const pos = posOfSlot(slot);
+    if (!pos) continue;
+    const sideName = CHART_SLOTS[slot as ChartSlot].side === 'defense' ? 'd' : 'o';
+    const all = film.side[`${team}|${sideName}`] ?? [0, 0];
+    const off: [number, number] = [all[0] - l[0], all[1] - l[1]];
+    const nEff = l[0] > 0 && off[0] > 0 ? (l[0] * off[0]) / (l[0] + off[0]) : 0;
+    const e1 = nEff ? l[1] / l[0] - off[1] / off[0] : 0;
+    const t = film.t?.[`${team}|${id}|${slot}`], tl = out.touch[pos];
+    const tMean = tl && tl[0] ? tl[1] / tl[0] : 0, tRate = tl && tl[2] ? tl[0] / tl[2] : 0;
+    const tn = t ? t[0] : 0, e2 = t && t[0] ? (t[1] / t[0] - tMean) * tRate : 0;
+    const ev = (out.players[id] ??= {})[slot as ChartSlot] ?? [0, 0, 0, 0, 0];
+    out.players[id]![slot as ChartSlot] = [r2(ev[0] + nEff), r2(ev[1] + nEff * e1), r2(ev[2] + tn), r2(ev[3] + tn * e2), r2(ev[4] + l[0])];
+    const k = `${team}|${id}|${pos}`;
+    snapsByRole.set(k, (snapsByRole.get(k) ?? 0) + l[0]);
+    // His residual: what he did past what his ratings expect at the role (the slope so far, this season in).
+    const wRes = nEff + tn, p = played.players[id];
+    if (wRes > 0 && p) {
+      const { slope, meanX } = slopeOf(out.pos[pos], cfg.value.priorPlayers);
+      const obs = (nEff * e1 + tn * e2) / wRes / 100, exp = slope * (overallOf(pos, p.ratings) - meanX);
+      const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb), b = out.bodies[bk] ?? [0, 0];
+      out.bodies[bk] = [r2(b[0] + wRes), r2(b[1] + wRes * (obs - exp) * 100)];
+    }
+  }
+  for (const [k, n] of snapsByRole) {
+    if (n < cfg.targets.usedSnaps) continue;
+    const [team, , pos] = k.split('|') as [TeamId, string, Position];
+    const m = (usedNow[team] ??= {});
+    m[pos] = (m[pos] ?? 0) + 1;
+  }
+  const teams = Object.keys(usedNow).sort(), positions = new Set<Position>();
+  for (const t of teams) for (const p of Object.keys(usedNow[t]!) as Position[]) positions.add(p);
+  for (const p of positions) {
+    const o = out.used[p] ?? [0, 0];
+    out.used[p] = [r2(o[0] + teams.length), r2(o[1] + teams.reduce((a, t) => a + (usedNow[t]![p] ?? 0), 0))];
+  }
+  for (const [k, l] of Object.entries(film.rot)) {
+    const [team = '', slot = ''] = k.split('|');
+    const r = (out.rot[team] ??= {}), o = r[slot as ChartSlot] ?? [0, 0, 0, 0];
+    r[slot as ChartSlot] = [r2(o[0] + l[0]), r2(o[1] + l[1]), r2(o[2] + l[2]), r2(o[3] + l[3])];
+  }
+  return out;
+}
+
+/** Add a season's report line, keeping the newest `keep`. */
+export const withUsageLog = (s: UsageState, line: UsageSeasonLog, keep = USAGE_KEEP_LOG): UsageState => ({ ...s, log: [...s.log, line].slice(-keep) });
+
+/** The state without players who left the league. */
+export function pruneUsage(s: UsageState, players: Readonly<Record<PlayerId, unknown>>): UsageState {
+  const kept: UsageState['players'] = {};
+  for (const id of Object.keys(s.players).sort()) if (players[id]) kept[id] = s.players[id]!;
+  return { ...s, players: kept };
+}

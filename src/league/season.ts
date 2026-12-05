@@ -18,9 +18,20 @@ import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
 import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
 import { outOf } from './transactions';
+import type { ChartSlot } from '../franchise/chart/config';
+import type { RotationConfig } from './config';
+import type { RotLine } from './usage/record';
+import { learnedRotation } from './usage/model';
 
-/** An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points model. */
-export interface Coaching { staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel }
+/**
+ * An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points
+ * model; `usage` films who played where (src/league/usage), `rot` is each team's rotation film so far (its shares).
+ */
+export interface Coaching {
+  staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel;
+  usage?: boolean;
+  rot?: Record<TeamId, Partial<Record<ChartSlot, RotLine>>>;
+}
 
 /**
  * The two staffs of one game (home, away), each preparing for the other's mix. `film` is the season's games so far: staffs
@@ -87,7 +98,7 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
   const { home, away } = job;
-  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) });
+  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) });
 }
 
 /** The jobs of a regular-season week. */
@@ -248,7 +259,13 @@ export function pairings(seeded: readonly TeamId[], byes: number): { games: [Tea
 }
 
 /** One playoff game: the higher seed at home, overtime until someone wins (past the cap, the higher seed goes through). */
-const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape) => { const st = staffsOf(c, home, away, film); return st && c ? { staffs: st, ep: c.ep } : {}; };
+const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape, base: RotationConfig) => {
+  const st = staffsOf(c, home, away, film);
+  if (!st || !c) return {};
+  // Each staff's rotation shares, learned from its film (src/league/usage); none yet: the league's.
+  const rot = (t: TeamId): RotationConfig => learnedRotation(c.rot?.[t], base, c.staffs[t]?.style.trust ?? 1);
+  return { staffs: st, ep: c.ep, ...(c.usage ? { usage: true, rotation: [rot(home), rot(away)] as const } : {}) };
+};
 
 /** A playoff game's week in the play log: 100 + its round (regular-season weeks stay below). */
 export const PLAYOFF_WEEK = 100;

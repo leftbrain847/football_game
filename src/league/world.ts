@@ -12,7 +12,7 @@ import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, ty
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
 import type { Tendencies } from '../../engine/src';
-import { leaguePrefs } from './adapt/prefs';
+import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
 import { addMoments } from '../franchise/career/record';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
@@ -21,6 +21,12 @@ import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
+import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
+import type { UsageAdvice } from './offseason';
+import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
+import { learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
+import { usageLine, usageModel, type UsageModel } from './usage/model';
+import { usageDepthCharts } from './usage/depth';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -58,6 +64,12 @@ export interface LeagueWorld {
    * what has worked for him leans what he picks. Absent in a world from before it: everyone starts from the model.
    */
   tendencies?: Record<PlayerId, Tendencies>;
+  /**
+   * An adaptive league's film of who played where (src/league/usage): each player's evidence by slot, bodies, each
+   * position's worth, rotation lines, the men each position used, and the newest seasons' moves and learned numbers.
+   * Absent (a new league, or one from before it): depth charts, rotation and value are today's rules.
+   */
+  usage?: UsageState;
 }
 
 export const LEAGUE_WORLD_VERSION = 1;
@@ -72,12 +84,18 @@ export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean } = 
 export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld =>
   ({ ...w, adapt: on ? (w.adapt ?? newAdaptState(w.franchise, acfg)) : null });
 
-export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: w.adapt.staffs, mix: w.adapt.mix, ep: w.adapt.ep } : undefined);
+export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: w.adapt.staffs, mix: w.adapt.mix, ep: w.adapt.ep, ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
+
+/** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
+export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
+  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), franchise: w.franchise }, ucfg);
 
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
-export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): { world: LeagueWorld; moves: SeasonSummary['moves'] } {
+export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
-  const prefs = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
+  // With the usage film (src/league/usage), every position's bodies too, not only the carriers'.
+  const carried = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
+  const prefs = carried && model && model.seasons > 0 ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : carried;
   const year = season.year + 1;
   let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
   // The offseason heals: most injuries are gone by camp; the longest carry into the new season.
@@ -103,24 +121,36 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
   }
   // Deals that ended: re-signed if he's valued and fits, else he walks into free agency.
-  if (C) { const e = expireContracts(f, year, C); f = e.state; moves.push(...e.moves); }
+  // An adaptive league's staffs value players by production as well as ratings, positions by what the film says
+  // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
+  const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
+  const advice: UsageAdvice | undefined = model && model.seasons > 0 ? {
+    worth: model.worth,
+    posPoints: (t, pos) => model.cfg.value.faPoints * (model.weights(t)[pos] / prior[pos] - 1),
+    targets: model.targets(),
+    positionWeight: model.leagueWeights(),
+  } : undefined;
+  if (C) { const e = expireContracts(f, year, C, advice?.worth); f = e.state; moves.push(...e.moves); }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb), 'draft');
+  const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints), 'freeAgency');
-  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined);
+  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');
+  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.
   if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster), 'cuts');
-  f = rebuildDepthCharts(f);
+  let usageMoves: UsageMove[] | undefined;
+  if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
+  else f = rebuildDepthCharts(f);
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length } };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -138,9 +168,13 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   // The season's weekly depth charts and injury moves go into the ledger.
   const keep = cfg.history.ledgerSeasons ?? 3, out = season.out ?? [];
   const ledger = withMoves(addToLedger(w.ledger ?? emptyLedger(), null, { year: season.year, charts: openingCharts(w.franchise), out }, keep), season.year, injuryMoves(season.injuries, season.year, out), keep);
-  const withCareers = { ...w, franchise, careers: addCareers(w.careers, season), ledger };
-  const o = offseason(withCareers, season, cfg, fcfg, acfg);
+  // An adaptive league's staffs study who played where (src/league/usage) before the offseason's moves.
+  const usage = w.adapt && DEFAULT_USAGE_CONFIG.enabled ? learnUsage(w.usage, season.tape.usage, w.franchise, w.franchise) : undefined;
+  const withCareers: LeagueWorld = { ...w, franchise, careers: addCareers(w.careers, season), ledger, ...(usage ? { usage } : {}) };
+  const model = usage ? usageModelOf(withCareers) : undefined;
+  const o = offseason(withCareers, season, cfg, fcfg, acfg, model);
   let world = o.world, adapt: SeasonSummary['adapt'];
+  if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
     const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg);
     // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).

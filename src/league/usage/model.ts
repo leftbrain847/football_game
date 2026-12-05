@@ -1,0 +1,222 @@
+/**
+ * What the staffs make of the usage film (pure): the same shape as a player's learned decisions (engine
+ * `Tendencies`): today's rule is the prior, the film moves it by shrunk evidence times the staff's trust, bounded.
+ * With no film (a new league, a non-adaptive one) every answer here is today's rule exactly:
+ * - `prodPoints`: overall points a player's own evidence at a slot adds (shrunk toward what his ratings expect there);
+ * - `bodyPoints`: overall points the league's film gives his build at a slot's position (residual past ratings);
+ * - `weights`: each team's value per position (the trade model's `positionWeight`, or the rules lab's for a new
+ *   league's first season, as the prior), moved by the EPA a one-sd better man there swings (shrunk by its standard
+ *   error, so noise moves nothing) and by how often the ball goes to the position against the standard game;
+ * - `targets`: roster counts by position (the plan's, moved by learned value and by how many men each position used);
+ * - `rotation`: each team's rotation shares (`DEFAULT_ROTATION` moved by each slot's starter-on vs resting EPA);
+ * - `worth`: a player's overall plus his production (re-signing, free agency, trades, the market price).
+ */
+import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
+import { DEFAULT_GEN } from '../../franchise/genconfig';
+import { POSITIONS, type Position } from '../../franchise/positions';
+import { overallOf } from '../../franchise/ratings';
+import { DEFAULT_TRADE_CONFIG } from '../../franchise/trade';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/types';
+import { DEFAULT_ROTATION, type RotationConfig } from '../config';
+import { labOf, labPrefs } from '../lab';
+import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
+import { bodyKeyAt, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
+import type { RotLine } from './record';
+
+export interface UsageModel {
+  cfg: UsageConfig;
+  /** Seasons of film behind it (0: everything is the prior). */
+  seasons: number;
+  trust(team: TeamId): number;
+  prodPoints(id: PlayerId, slot: ChartSlot, p: Pick<Player, 'ratings'>): number;
+  /** His own snaps at a slot (the film's). */
+  ownSnaps(id: PlayerId, slot: ChartSlot): number;
+  bodyPoints(team: TeamId, pos: Position, weightLb: number): number;
+  bodySnaps(pos: Position, weightLb: number): number;
+  /** A team's value per position (multiplier on the trade model's starter value). */
+  weights(team: TeamId): Record<Position, number>;
+  /** The league's (trust 1, no lab): what reports and the trade model read. */
+  leagueWeights(): Record<Position, number>;
+  /** Learned / prior − 1 per position for a team (the draft board's `posPrefs`). */
+  posPrefs(team: TeamId): Partial<Record<Position, number>>;
+  targets(): Record<Position, number>;
+  /** A team's rotation shares: `base` (the league's) moved by its film. */
+  rotation(team: TeamId, base?: RotationConfig): RotationConfig;
+  /**
+   * A team's body preferences from the field film (every position, not only carriers), keyed as the draft's
+   * (`<position>:<weight bin of binLb>`): `bodyPoints` over `bodies.prefPoints`. Empty with no film.
+   */
+  bodyPrefs(team: TeamId, binLb: number): Record<string, number>;
+  /** His overall plus his production at the slot he played most (overall points). */
+  worth(p: Pick<Player, 'position' | 'ratings'> & { id?: PlayerId }): number;
+}
+
+const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
+const logit = (p: number): number => Math.log(p / (1 - p));
+const sigmoid = (x: number): number => 1 / (1 + Math.exp(-x));
+const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+
+/**
+ * A team's rotation shares: each share in `base` moved on the logit by its slot's starter-on against resting EPA a snap
+ * (shrunk by the harmonic snaps), times trust, bounded. No lines: `base` exactly.
+ */
+export function learnedRotation(lines: Readonly<Partial<Record<ChartSlot, RotLine>>> | undefined, base: RotationConfig, trust = 1, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): RotationConfig {
+  if (!lines) return base;
+  const out: RotationConfig = {};
+  for (const [slot, share] of Object.entries(base) as [ChartSlot, number][]) {
+    const l = lines[slot];
+    if (!l || !l[0] || !l[2] || share <= 0 || share >= 1) { out[slot] = share; continue; }
+    const nEff = (l[0] * l[2]) / (l[0] + l[2]), edge = (l[1] / l[0] - l[3] / l[2]) / 100;
+    const shift = clamp(cfg.rotation.perEpa * clamp(trust, 0, 2) * edge * (nEff / (nEff + cfg.rotation.priorSnaps)), -cfg.rotation.maxShift, cfg.rotation.maxShift);
+    out[slot] = r3(clamp(sigmoid(logit(share) + shift), Math.min(share, cfg.rotation.floor), Math.max(share, cfg.rotation.ceiling)));
+  }
+  return out;
+}
+
+/** The model of a league's usage film. `staffs`: each team's trust (absent: 1). `franchise`: the lab's record (season-1 prior). */
+export function usageModel(state: UsageState | null | undefined, o: { trust?: Readonly<Record<TeamId, number>>; franchise?: FranchiseState } = {}, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel {
+  const s = state ?? null, seasons = s?.seasons ?? 0;
+  const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
+  const lab = o.franchise ? labOf(o.franchise) : null;
+  const labP = lab && o.franchise ? labPrefs(lab, o.franchise.league.teams.map((t) => t.id), o.franchise.seed) : {};
+  const trust = (t: TeamId): number => o.trust?.[t] ?? 1;
+  const slopes = new Map<Position, ReturnType<typeof slopeOf>>();
+  const slope = (p: Position) => { let v = slopes.get(p); if (!v) slopes.set(p, (v = slopeOf(s?.pos[p], cfg.value.priorPlayers))); return v; };
+
+  // Each measured position's swing (EPA a snap a one-sd better man swings) and its standard error.
+  const measured = POSITIONS.filter((p) => (s?.pos[p]?.[5] ?? 0) > 0 && Number.isFinite(slope(p).se));
+  const hat = (p: Position): number => slope(p).raw * slope(p).sd, seOf = (p: Position): number => slope(p).se * slope(p).sd;
+  // The ball: touches a snap per man at the role, shrunk toward the standard game's rate.
+  const touchRatio = (p: Position): number => {
+    const std = (cfg.value.touchRate as Partial<Record<Position, number>>)[p], t = s?.touch[p];
+    if (std === undefined || !t || t[2] <= 0) return 1;
+    const k = cfg.value.touchPriorSnaps, rate = (t[0] + std * k) / (t[2] + k);
+    return Math.pow(rate / std, cfg.value.touchExp);
+  };
+  const ratioCache = new Map<string, number>();
+  /** Learned / prior for a position at a trust, against a prior (per-team weights: the lab's for a new league). */
+  const ratio = (p: Position, tr: number, pri: Record<Position, number>): number => {
+    const k = `${p}|${tr}|${pri === prior ? 0 : JSON.stringify(pri)}`;
+    let v = ratioCache.get(k);
+    if (v !== undefined) return v;
+    let swing = 1;
+    if (measured.includes(p)) {
+      // The league's swing per unit of prior (a precision-weighted fit of every measured position's swing on its prior
+      // share), then this position's swing shrunk toward its share of it by both spreads.
+      const meanPrior = measured.reduce((a, q) => a + pri[q], 0) / measured.length, share = (q: Position): number => pri[q] / meanPrior;
+      let num = 0, den = 0;
+      for (const q of measured) { const w = 1 / seOf(q) ** 2; num += share(q) * hat(q) * w; den += share(q) ** 2 * w; }
+      const scale = den > 0 ? num / den : 0, scaleSe = den > 0 ? 1 / Math.sqrt(den) : Infinity;
+      if (scale > cfg.value.minScaleZ * scaleSe) {
+        const ps = scale * share(p), tau = cfg.value.priorCv * ps, se = seOf(p);
+        const post = (ps / tau ** 2 + hat(p) / se ** 2) / (1 / tau ** 2 + 1 / se ** 2);
+        swing = Math.max(0, post) / ps;
+      }
+    }
+    v = clamp(Math.pow(Math.max(1e-9, swing * touchRatio(p)), clamp(tr, 0, 2)), 1 / cfg.value.maxRatio, cfg.value.maxRatio);
+    ratioCache.set(k, v);
+    return v;
+  };
+  const priorOf = (team: TeamId): Record<Position, number> => {
+    const lp = labP[team];
+    if (!lp) return prior;
+    const out = { ...prior };
+    for (const p of POSITIONS) out[p] = prior[p] * Math.max(0.05, 1 + (lp[p] ?? 0));
+    return out;
+  };
+  const weightMemo = new Map<TeamId | null, Record<Position, number>>();
+  const weightsOf = (team: TeamId | null): Record<Position, number> => {
+    let m = weightMemo.get(team);
+    if (!m) weightMemo.set(team, (m = weightsFresh(team)));
+    return m;
+  };
+  const weightsFresh = (team: TeamId | null): Record<Position, number> => {
+    const pri = team === null ? prior : priorOf(team), tr = team === null ? 1 : trust(team), out = { ...pri };
+    for (const p of POSITIONS) out[p] = r3(pri[p] * ratio(p, tr, pri));
+    return out;
+  };
+  /** Overall points a point of EPA a snap is worth at a position: 1 / the film's slope, held to [floor, maxPointsPerEpa]. */
+  const perEpa = (pos: Position, floor: number): number => {
+    const v = slope(pos).slope;
+    return v > 0 ? clamp(1 / v, floor, cfg.production.maxPointsPerEpa) : floor;
+  };
+  const evidenceEdge = (e: Evidence | undefined, p: Pick<Player, 'ratings'>, pos: Position): number => {
+    if (!e) return 0;
+    const n = e[0] + e[2];
+    if (n <= 0) return 0;
+    const v = slope(pos), obs = (e[1] + e[3]) / n / 100, exp = v.n ? v.slope * (overallOf(pos, p.ratings) - v.meanX) : 0;
+    return (n / (n + cfg.production.priorSnaps)) * (obs - exp);
+  };
+  const prodPoints = (id: PlayerId, slot: ChartSlot, p: Pick<Player, 'ratings'>): number => {
+    const e = s?.players[id]?.[slot];
+    const pos = CHART_SLOTS[slot].position;
+    return e ? r3(clamp(perEpa(pos, cfg.production.pointsPerEpa) * evidenceEdge(e, p, pos), -cfg.production.maxPoints, cfg.production.maxPoints)) : 0;
+  };
+  const bodyLine = (pos: Position, weightLb: number): [number, number] => {
+    const bin = cfg.bodies.binLb, at = (w: number) => s?.bodies[bodyKeyAt(pos, w, bin)];
+    // His bin, and half of each neighbour's: a body a few pounds off still reads the film.
+    let w = 0, e = 0;
+    for (const [dw, k] of [[0, 1], [-bin, 0.5], [bin, 0.5]] as const) { const b = at(weightLb + dw); if (b) { w += k * b[0]; e += k * b[1]; } }
+    return [w, e];
+  };
+  const bodyPoints = (team: TeamId, pos: Position, weightLb: number): number => {
+    const [w, e] = bodyLine(pos, weightLb);
+    if (w <= 0) return 0;
+    return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
+  };
+  return {
+    cfg, seasons, trust, prodPoints,
+    ownSnaps: (id, slot) => s?.players[id]?.[slot]?.[4] ?? 0,
+    bodyPoints,
+    bodySnaps: (pos, weightLb) => bodyLine(pos, weightLb)[0],
+    bodyPrefs(team, binLb) {
+      const out: Record<string, number> = {};
+      for (const k of Object.keys(s?.bodies ?? {})) {
+        const [pos, w] = k.split(':') as [Position, string];
+        for (let lb = Number(w); lb < Number(w) + cfg.bodies.binLb; lb += binLb) {
+          const key = `${pos}:${Math.floor(lb / binLb) * binLb}`;
+          if (key in out) continue;
+          const v = r3(bodyPoints(team, pos, lb + binLb / 2) / cfg.bodies.prefPoints);
+          if (Math.abs(v) >= 0.005) out[key] = v;
+        }
+      }
+      return out;
+    },
+    weights: (team) => ({ ...weightsOf(team) }),
+    leagueWeights: () => ({ ...weightsOf(null) }),
+    posPrefs(team) {
+      const w = weightsOf(team), out: Partial<Record<Position, number>> = {};
+      for (const p of POSITIONS) { const v = r3(w[p] / prior[p] - 1); if (Math.abs(v) >= 0.005) out[p] = v; }
+      return out;
+    },
+    targets() {
+      const plan = DEFAULT_GEN.plan, lw = weightsOf(null), out = {} as Record<Position, number>;
+      for (const p of POSITIONS) {
+        const scaled = plan[p].count * Math.pow(lw[p] / prior[p], cfg.targets.valueExp);
+        const u = s?.used[p], used = u && u[0] > 0 ? u[1] / u[0] + cfg.targets.cushion : null;
+        out[p] = used === null ? scaled : scaled + cfg.targets.usedWeight * (used - scaled);
+      }
+      // Whole men, at least the plan's starters, the sum held to the plan's total (the roster's size).
+      const total = POSITIONS.reduce((a, p) => a + plan[p].count, 0), raw = POSITIONS.reduce((a, p) => a + out[p], 0) || 1;
+      for (const p of POSITIONS) out[p] = Math.max(plan[p].starters, Math.round((out[p] * total) / raw));
+      return out;
+    },
+    rotation: (team, base = DEFAULT_ROTATION) => learnedRotation(s?.rot[team], base, trust(team), cfg),
+    worth(p) {
+      const base = overallOf(p.position, p.ratings);
+      const ev = p.id ? s?.players[p.id] : undefined;
+      if (!ev) return base;
+      // His production where he played most.
+      let best: ChartSlot | null = null, n = -1;
+      for (const [slot, e] of Object.entries(ev) as [ChartSlot, Evidence][]) if (e[4] > n) { n = e[4]; best = slot; }
+      return best ? base + prodPoints(p.id!, best, p) : base;
+    },
+  };
+}
+
+/** A season's report line: the league's learned weights, the mean rotation shares, the roster targets and the moves. */
+export function usageLine(model: UsageModel, year: number, moves: UsageMove[], base: RotationConfig, teams: readonly TeamId[]): UsageSeasonLog {
+  const rotation: Partial<Record<ChartSlot, number>> = {};
+  for (const slot of Object.keys(base) as ChartSlot[]) rotation[slot] = r3(teams.reduce((a, t) => a + (model.rotation(t, base)[slot] ?? 0), 0) / Math.max(1, teams.length));
+  return { year, weights: model.leagueWeights(), rotation, targets: model.targets(), moves };
+}
