@@ -103,32 +103,42 @@ export const DEFAULT_FLICK_PAD: FlickPadConfig = {
   },
 };
 
-/** The look shared by the steering stick (bottom right), so the two controls read as one set. */
+/** A glass tint: top to bottom, and its lit rim. */
+export interface GlassTint {
+  top: string;
+  bottom: string;
+  rim: string;
+}
+
+/**
+ * The steering stick (bottom right), drawn as the flick pad's twin: its base a disc of the same glass (the pad's tint,
+ * grain, rim, shade and glare: `DEFAULT_FLICK_PAD`), the knob a lighter glass disc (`knob`; brighter held, brightest in
+ * the sprint zone). The two-speed stick's inner ring is a quiet hairline (`inner`, `innerWidth` px): clearly there, never
+ * louder than the glass.
+ */
 export interface StickLookConfig {
-  ring: string;
-  fill: string;
-  knob: string;
-  knobHeld: string;
   knobR: number;
   dimAlpha: number;
   label: string;
-  /** The two-speed stick (src/game/pace.ts): the inner ring, and the outer ring and knob once the thumb is past it. */
+  knob: GlassTint;
+  knobHeld: GlassTint;
+  knobSprint: GlassTint;
+  /** The two-speed stick (src/game/pace.ts): the inner ring, and the base's rim once the thumb is past it. */
   inner: string;
+  innerWidth: number;
   sprintRing: string;
-  knobSprint: string;
 }
 
 export const DEFAULT_STICK_LOOK: StickLookConfig = {
-  ring: 'rgba(255,255,255,0.18)',
-  fill: 'rgba(8,11,16,0.55)',
-  knob: 'rgba(255,255,255,0.55)',
-  knobHeld: 'rgba(255,255,255,0.9)',
   knobR: 16,
   dimAlpha: 0.4,
   label: 'Steer',
-  inner: 'rgba(255,255,255,0.22)',
-  sprintRing: 'rgba(255,255,255,0.5)',
-  knobSprint: 'rgba(255,255,255,1)',
+  knob: { top: 'rgba(255,255,255,0.5)', bottom: 'rgba(255,255,255,0.22)', rim: 'rgba(255,255,255,0.75)' },
+  knobHeld: { top: 'rgba(255,255,255,0.72)', bottom: 'rgba(255,255,255,0.38)', rim: 'rgba(255,255,255,0.9)' },
+  knobSprint: { top: 'rgba(255,255,255,0.92)', bottom: 'rgba(255,255,255,0.6)', rim: 'rgba(255,255,255,1)' },
+  inner: 'rgba(255,255,255,0.42)',
+  innerWidth: 0.75,
+  sprintRing: 'rgba(255,255,255,0.85)',
 };
 
 /** Where each mark sits for the default rings: plain flicks near the middle of their bar, diagonals in the corners between the bars, out and back near the end of the upright bar. */

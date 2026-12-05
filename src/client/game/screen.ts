@@ -156,7 +156,7 @@ import {
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
-import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
+import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
@@ -1515,7 +1515,7 @@ export function runGame(
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
-    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null);
+    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, DEFAULT_STICK_LOOK, C.pad);
     if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);

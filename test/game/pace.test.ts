@@ -7,6 +7,7 @@ import { createPlay, type DeepPartial, type GameConfig, DEFAULT_GAME_CONFIG, dee
 import { autoPatient, paceFactor } from '../../engine/src/sim/moves';
 import { DEFAULT_PACE_CHOICE, DEFAULT_STICK_PACE, autoPaceLayer, crossedRing, paceStep, paceZone, zoneShare, type PaceZone } from '../../src/game/pace';
 import { DEFAULT_CONTROLS } from '../../src/game/controls';
+import { DEFAULT_STICK_LOOK } from '../../src/game/flick_pad';
 import { controlsHelp } from '../../src/game/help';
 import { LogWriter, inputOf, packWarehouse, unpackWarehouse } from '../../src/league';
 import { parsePace } from '../../src/client/pace';
@@ -55,6 +56,19 @@ describe('the two-speed stick', () => {
     expect(zoneShare('jog')).toBe(DEFAULT_STICK_PACE.jogShare);
     expect(zoneShare('sprint')).toBe(1);
     expect(zoneShare('free')).toBe(1);
+  });
+
+  it('the inner ring is roomy: about 0.7 of the dial (~31 px at 44), well wider than the knob, the sprint zone past it', () => {
+    expect(DEFAULT_STICK_PACE.innerShare).toBe(0.7);
+    const r = dial.radiusPx;
+    const ring = r * DEFAULT_STICK_PACE.innerShare;
+    expect(ring).toBeCloseTo(30.8, 1);
+    // Room to move the knob inside it, and room past it (to the knob's full reach) to sprint.
+    expect(ring - DEFAULT_STICK_LOOK.knobR).toBeGreaterThanOrEqual(12);
+    expect(r - ring).toBeGreaterThanOrEqual(12);
+    // The old boundary (0.55, ~24 px) is a jog now; just past the new one, a sprint.
+    expect(paceZone(r * 0.55 + 1, dial)).toBe('jog');
+    expect(paceZone(ring + 1, dial)).toBe('sprint');
   });
 
   it('buzzes once per crossing of the ring, and sends a pace only when the share changes', () => {

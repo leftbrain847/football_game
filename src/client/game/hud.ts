@@ -5,7 +5,7 @@
  */
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
-import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, type FlickPadConfig, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
+import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -437,8 +437,8 @@ export class Hud {
     ]);
   }
 
-  /** The steering stick (bottom right), the flick pad's twin (`DEFAULT_STICK_LOOK`). `active`: it steers now; otherwise dimmed. */
-  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, pace: { innerR: number; sprint: boolean } | null = null, look: StickLookConfig = DEFAULT_STICK_LOOK, text: FlickPadConfig['colors'] = DEFAULT_FLICK_PAD.colors, font = DEFAULT_FLICK_PAD.font): void {
+  /** The steering stick (bottom right), the flick pad's twin (`DEFAULT_STICK_LOOK`): a glass disc and a lighter glass knob. `active`: it steers now; otherwise dimmed. */
+  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, pace: { innerR: number; sprint: boolean } | null = null, look: StickLookConfig = DEFAULT_STICK_LOOK, pad: FlickPadConfig = DEFAULT_FLICK_PAD): void {
     const c = this.overlay;
     const w = Math.round(c.clientWidth * dpr);
     const h = Math.round(c.clientHeight * dpr);
@@ -451,37 +451,85 @@ export class Hud {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, c.clientWidth, c.clientHeight);
     if (!centre) return;
+    const C = pad.colors;
+    const R = radiusPx + 14;
+    const disc = (r: number) => () => {
+      x.beginPath();
+      x.arc(0, 0, r, 0, Math.PI * 2);
+    };
     x.save();
+    x.translate(centre.x, centre.y);
     x.globalAlpha = active ? 1 : look.dimAlpha;
-    x.lineWidth = 1;
-    x.strokeStyle = look.ring;
-    x.fillStyle = look.fill;
-    x.beginPath();
-    x.arc(centre.x, centre.y, radiusPx + 14, 0, Math.PI * 2);
-    x.fill();
-    if (pace?.sprint) x.strokeStyle = look.sprintRing;
-    x.stroke();
-    // The two-speed stick: the inner ring (jog inside, sprint past it), the outer ring brighter in the sprint zone.
+    // Base: the pad's glass, its rim brighter in the sprint zone.
+    this.glass(x, disc(R), R, { top: C.glassTop, bottom: C.glassBottom, rim: pace?.sprint ? look.sprintRing : C.rim }, pad);
+    // The two-speed stick: the inner ring (jog inside, sprint past it), a quiet hairline.
     if (pace) {
       x.strokeStyle = look.inner;
-      x.beginPath();
-      x.arc(centre.x, centre.y, pace.innerR, 0, Math.PI * 2);
+      x.lineWidth = look.innerWidth;
+      disc(pace.innerR)();
       x.stroke();
     }
+    // Knob: a lighter glass disc, lifted by a soft shadow.
     const k = knob ?? { x: 0, y: 0 };
-    x.shadowColor = text.shadow;
+    x.save();
+    x.translate(k.x, k.y);
+    x.save();
+    x.shadowColor = C.shadow;
     x.shadowBlur = pace?.sprint ? 10 : 6;
-    x.fillStyle = knob ? (pace?.sprint ? look.knobSprint : look.knobHeld) : look.knob;
-    x.beginPath();
-    x.arc(centre.x + k.x, centre.y + k.y, look.knobR, 0, Math.PI * 2);
+    x.fillStyle = 'rgba(0,0,0,0.01)';
+    disc(look.knobR)();
     x.fill();
+    x.restore();
+    this.glass(x, disc(look.knobR), look.knobR, knob ? (pace?.sprint ? look.knobSprint : look.knobHeld) : look.knob, pad);
+    x.restore();
+    x.shadowColor = C.shadow;
     x.shadowBlur = 3;
-    x.fillStyle = text.text;
-    x.font = font;
+    x.fillStyle = C.text;
+    x.font = pad.font;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
-    x.fillText(look.label, centre.x, centre.y - radiusPx - 24);
+    x.fillText(look.label, 0, -radiusPx - 24);
     x.restore();
+  }
+
+  /**
+   * A shape of glass about the origin (`trace` makes its path; `L` its reach, px), as the flick pad draws it: a tint top
+   * to bottom on screen, a fine grain, a soft glare band across the upper left, the lower edge shaded and a lit hairline
+   * rim. `tiltRad`: the frame's turn, so the light still comes from above.
+   */
+  private glass(x: CanvasRenderingContext2D, trace: () => void, L: number, tint: GlassTint, c: FlickPadConfig, tiltRad = 0): void {
+    const C = c.colors;
+    trace();
+    const body = x.createLinearGradient(-L * Math.sin(tiltRad), -L * Math.cos(tiltRad), L * Math.sin(tiltRad), L * Math.cos(tiltRad));
+    body.addColorStop(0, tint.top);
+    body.addColorStop(1, tint.bottom);
+    x.fillStyle = body;
+    x.fill();
+    x.save();
+    x.clip();
+    const grain = this.grainOf(x, c.grainAlpha);
+    if (grain) {
+      x.fillStyle = grain;
+      x.fillRect(-L, -L, 2 * L, 2 * L);
+    }
+    x.rotate(-tiltRad);
+    const glare = x.createLinearGradient(-L, -L, L * 0.2, L * 0.2);
+    glare.addColorStop(0, 'rgba(255,255,255,0)');
+    glare.addColorStop(0.42, C.glare);
+    glare.addColorStop(0.55, 'rgba(255,255,255,0.04)');
+    glare.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = glare;
+    x.fillRect(-L * 1.5, -L * 1.5, 3 * L, 3 * L);
+    const shade = x.createLinearGradient(0, 0, 0, L);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, C.edgeShade);
+    x.fillStyle = shade;
+    x.fillRect(-L * 1.5, 0, 3 * L, 1.5 * L);
+    x.restore();
+    trace();
+    x.lineWidth = 1;
+    x.strokeStyle = tint.rim;
+    x.stroke();
   }
 
   /** A fine grain tile for the glass (made once; a fixed hash, no randomness). */
@@ -537,43 +585,8 @@ export class Hud {
     x.globalAlpha = active ? 1 : c.dimAlpha;
     x.save();
     x.rotate((c.tiltDeg * Math.PI) / 180);
-    // Body: tint top to bottom (in screen terms, so the light comes from above whatever the tilt).
-    this.crossPath(x, L, B, c.cornerPx);
-    const t = (c.tiltDeg * Math.PI) / 180;
-    // Screen-down in the cross's turned frame, so the tint runs top to bottom on screen.
-    const body = x.createLinearGradient(-L * Math.sin(t), -L * Math.cos(t), L * Math.sin(t), L * Math.cos(t));
-    body.addColorStop(0, C.glassTop);
-    body.addColorStop(1, C.glassBottom);
-    x.fillStyle = body;
-    x.fill();
-    x.save();
-    x.clip();
-    const grain = this.grainOf(x, c.grainAlpha);
-    if (grain) {
-      x.fillStyle = grain;
-      x.fillRect(-L, -L, 2 * L, 2 * L);
-    }
-    // Glare: a soft band across the upper left, in screen terms.
-    x.rotate((-c.tiltDeg * Math.PI) / 180);
-    const glare = x.createLinearGradient(-L, -L, L * 0.2, L * 0.2);
-    glare.addColorStop(0, 'rgba(255,255,255,0)');
-    glare.addColorStop(0.42, C.glare);
-    glare.addColorStop(0.55, 'rgba(255,255,255,0.04)');
-    glare.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = glare;
-    x.fillRect(-L * 1.5, -L * 1.5, 3 * L, 3 * L);
-    // Shade: the lower edge darker.
-    const shade = x.createLinearGradient(0, 0, 0, L);
-    shade.addColorStop(0, 'rgba(0,0,0,0)');
-    shade.addColorStop(1, C.edgeShade);
-    x.fillStyle = shade;
-    x.fillRect(-L * 1.5, 0, 3 * L, 1.5 * L);
-    x.restore();
-    // Rim: a hairline, lit.
-    this.crossPath(x, L, B, c.cornerPx);
-    x.lineWidth = 1;
-    x.strokeStyle = C.rim;
-    x.stroke();
+    // Glass: tint, grain, glare, shade and a lit rim, the light from above on screen whatever the tilt.
+    this.glass(x, () => this.crossPath(x, L, B, c.cornerPx), L, { top: C.glassTop, bottom: C.glassBottom, rim: C.rim }, c, (c.tiltDeg * Math.PI) / 180);
     // Glyphs, turned with the cross.
     const s = c.chevronPx;
     const chevron = (tx: number, ty: number, ang: number, size: number) => {

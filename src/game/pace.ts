@@ -24,7 +24,11 @@ export interface PaceChoice {
 export const DEFAULT_PACE_CHOICE: PaceChoice = { stick: false, auto: false };
 
 export interface StickPaceConfig {
-  /** The inner ring's radius, as a share of the dial's radius (where the knob is drawn out to). */
+  /**
+   * The inner ring's radius, as a share of the dial's radius (where the knob is drawn out to). One value for the drawn ring
+   * and the jog/sprint line (J, 2026-12-05: "the inner circle feels a little too small": 0.55 → 0.7, about 31 px at the
+   * 44 px dial, clearly wider than the 16 px knob, with the sprint zone still out past it).
+   */
   innerShare: number;
   /** Inside the inner ring: this share of his speed. */
   jogShare: number;
@@ -32,7 +36,7 @@ export interface StickPaceConfig {
   vibrateMs: number;
 }
 
-export const DEFAULT_STICK_PACE: StickPaceConfig = { innerShare: 0.55, jogShare: 0.6, vibrateMs: 12 };
+export const DEFAULT_STICK_PACE: StickPaceConfig = { innerShare: 0.7, jogShare: 0.6, vibrateMs: 12 };
 
 /** Where the steering thumb is: off the dial or in the dead zone (`free`: he runs as ever), the inner ring, or past it. */
 export type PaceZone = 'free' | 'jog' | 'sprint';
