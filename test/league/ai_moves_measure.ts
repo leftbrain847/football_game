@@ -9,6 +9,10 @@ export interface MoveReport {
   ppg: number;
   ypc: number;
   carries: number;
+  /** Passing: completion share, yards an attempt, interceptions an attempt (the box's `pa`/`pc`/`py`/`pi`). */
+  cmp: number;
+  ypa: number;
+  intRate: number;
   /** Move attempts a game, per team. */
   movesPerTeamGame: number;
   /** By move kind: [attempts, wins]. */
@@ -33,7 +37,7 @@ export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesCon
   const list = [];
   for (let w = 1; w <= s.schedule.weeks && list.length < games; w++) list.push(...weekGames(s.schedule, w));
   list.length = Math.min(list.length, games);
-  let pts = 0, ry = 0, ra = 0, attempts = 0;
+  let pts = 0, ry = 0, ra = 0, attempts = 0, pa = 0, pc = 0, py = 0, pi = 0;
   const byKind: Record<string, MoveLine> = {}, contact: Record<string, MoveLine> = {};
   const byBody: MoveReport['byBody'] = { big: {}, mid: {}, small: {} };
   for (const g of list) {
@@ -42,6 +46,10 @@ export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesCon
     for (const l of Object.values(r.box.lines)) {
       ry += l.ry ?? 0;
       ra += l.ra ?? 0;
+      pa += l.pa ?? 0;
+      pc += l.pc ?? 0;
+      py += l.py ?? 0;
+      pi += l.pi ?? 0;
     }
     for (const [k, v] of Object.entries(r.tape.moves ?? {})) {
       const m = moveKeyOf(k);
@@ -51,5 +59,5 @@ export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesCon
       if (m.move === 'truck' || m.move === 'stiffArm') add(contact, `${m.carrier === 'RB' ? bodyClass(m.weightBin) : m.carrier}>${m.tackler}`, v);
     }
   }
-  return { games: list.length, ppg: pts / (2 * list.length), ypc: ra ? ry / ra : 0, carries: ra, movesPerTeamGame: attempts / (2 * list.length), byKind, byBody, contact };
+  return { games: list.length, ppg: pts / (2 * list.length), ypc: ra ? ry / ra : 0, carries: ra, cmp: pa ? pc / pa : 0, ypa: pa ? py / pa : 0, intRate: pa ? pi / pa : 0, movesPerTeamGame: attempts / (2 * list.length), byKind, byBody, contact };
 }

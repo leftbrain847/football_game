@@ -45,14 +45,18 @@ describe('box score (AI v AI, neutral ratings)', () => {
     }
   });
 
-  it('ratings still matter: receivers who win (speed, burst, route running) against corners who don’t gain more a throw than the reverse', { timeout: 60_000 }, () => {
+  it('ratings still matter: receivers who win (speed, burst, route running) against corners who don’t gain more a throw than the reverse', { timeout: 180_000 }, () => {
     const good = { speed: 90, acceleration: 90, routeRunning: 90 };
     const poor = { speed: 40, acceleration: 40, routeRunning: 40 };
     // 1200 plays each (was 600): since zones match routes and defenders plant (coverage PR), the gap is about 1.45 yards
     // an attempt over four seed sets (was about 2.4), so 600 plays' noise could put one seed set under the 1-yard bar.
-    const win = rates(simGame({ plays: 1200, ratings: ratingsByRole({ WR: good, CB: { ...poor, coverage: 40 } }) }));
-    const lose = rates(simGame({ plays: 1200, ratings: ratingsByRole({ WR: poor, CB: { speed: 90, acceleration: 90, coverage: 90 } }) }));
-    expect(win.ypa).toBeGreaterThan(lose.ypa + 1);
+    // Three seed sets, averaged (2026-12-05): one set's gap has about 0.45 yd of noise, and the player-learning rolls
+    // (touch or bullet, ball or man) moved the first set to a 0.3 yd gap; over six sets the gap is 1.9 yd (1.2 with
+    // those rolls off), so the bar is about the average, not one draw.
+    const ypa = (r: Parameters<typeof ratingsByRole>[0]): number => [0, 10000, 20000].reduce((a, seedBase) => a + rates(simGame({ plays: 1200, seedBase, ratings: ratingsByRole(r) })).ypa, 0) / 3;
+    const win = ypa({ WR: good, CB: { ...poor, coverage: 40 } });
+    const lose = ypa({ WR: poor, CB: { speed: 90, acceleration: 90, coverage: 90 } });
+    expect(win).toBeGreaterThan(lose + 1);
   });
 
   it('ratings still matter: a strong line against a weak front runs better and gives up fewer sacks', { timeout: 60_000 }, () => {

@@ -1,10 +1,10 @@
 import type { ResolvedConfig } from '../config/game';
 import { distance } from '../math/vec';
-import { resolveContest } from './contest';
+import { catchPointCalls, resolveContest, type Flight } from './contest';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
-import { contestBoost } from './human';
+import { contestBoost, humanOf } from './human';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -23,7 +23,15 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const lat = ball.lateral;
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
-  const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, { from: ball.from, style: ball.style, boost: contestBoost(state, config), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) });
+  const boost = contestBoost(state, config);
+  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
+  // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`).
+  if (!lat) {
+    const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null);
+    state = calls.state;
+    if (calls.playMan.length) flight = { ...flight, playMan: calls.playMan };
+  }
+  const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
   const caught = kind === 'receiverWins';
   if (lat) {
     // A lateral: caught, the carry goes on; picked off, it's a turnover; dropped, the ball is dead where it lands.

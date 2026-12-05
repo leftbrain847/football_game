@@ -231,7 +231,7 @@ export interface QbState {
    * hand at `releaseAtMs` (absolute), landing `arriveMs`; until then he can
    * still be sacked (`away`: he's throwing it away). `null` when he isn't throwing.
    */
-  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number; away?: boolean } | null;
+  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number; away?: boolean; style?: ThrowStyle } | null;
   /** His progression, receiver ids in read order (set at the snap; empty when he reads everyone at once). */
   progression: string[];
   /** Index into `progression` of the receiver he's reading now (`progression.length` = past his last read: anyone open). */

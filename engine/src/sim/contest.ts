@@ -7,6 +7,8 @@ import { diskParams } from './diskParams';
 import { highPoint } from './height';
 import type { PlayState, Side } from './state';
 import * as det from '../math/det';
+import { noteDecision, shrunkEpaEdges, softmax } from './learning';
+import type { Tendencies } from '../config/learning';
 
 export interface Contestant {
   id: string;
@@ -32,6 +34,8 @@ export interface Flight {
   targetBonus?: number;
   /** The person's defender went up for this ball (`sim/human.ts`). */
   boost?: ContestBoost | null;
+  /** Defenders playing the man at the catch point (`defense.catchPoint`): their bonus, and their own interception chance. */
+  playMan?: readonly string[];
 }
 
 /** One contestant's edge from the person's timing: added score, reach multiplier, and his own interception chance (`null` = the usual). */
@@ -102,7 +106,8 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     const dist = distance(d.pos, target);
     if (dist > reach) continue;
     const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
-    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config);
+    const man = flight?.playMan?.includes(d.id) ? config.defense.catchPoint.manBonus : 0;
+    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man;
     out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1), bonus });
   }
   return out;
@@ -158,7 +163,7 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
   const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
-  const interceptChance = boost?.interceptChance ?? config.resolution.interceptChance;
+  const interceptChance = boost?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
   if (winner.side === 'defense' && interceptChance < 1) {
     // He got there first: does he hold on, or knock it away?
     const pick = nextFloat(draw.state);
@@ -167,4 +172,35 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   }
   const kind = winner.side === 'offense' ? 'receiverWins' : 'defenderWins';
   return { kind, winnerId: winner.id, odds: probabilities[w] ?? null, rng: draw.state };
+}
+
+/**
+ * The catch-point odds for one defender (`defense.catchPoint`, decision `catchPoint` order: ball, man) from the model's
+ * call (the ball), the man's prior and his record.
+ */
+export function catchPointOdds(config: ResolvedConfig, record?: Tendencies): number[] {
+  const C = config.defense.catchPoint;
+  const e = shrunkEpaEdges(record, 'catchPoint', C);
+  return softmax([C.modelWeight, C.manPrior].map((x, i) => x + Math.max(-C.maxShift, Math.min(C.maxShift, C.leanPerEpa * (e[i] ?? 0)))));
+}
+
+/**
+ * Each engine-run defender in reach of a thrown ball at its target calls ball or man (a seeded roll each, in contest
+ * order, written down as his `catchPoint` decision). The state with the rolls spent and the decisions, and who plays
+ * the man. Off, `nearest` resolution or nobody in reach: the state as it was, nobody.
+ */
+export function catchPointCalls(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight, humanId: string | null): { state: PlayState; playMan: string[] } {
+  const C = config.defense.catchPoint;
+  if (!C.enabled || config.resolution.winner === 'nearest') return { state, playMan: [] };
+  let s = state;
+  const playMan: string[] = [];
+  for (const c of contestantsAt(state, target, config, excludeId, flight)) {
+    if (c.side !== 'defense' || c.id === humanId) continue;
+    const odds = catchPointOdds(config, state.tendencies?.[c.id]);
+    const roll = nextFloat(s.rng);
+    const option = roll.value < (odds[0] ?? 1) ? 0 : 1;
+    if (option === 1) playMan.push(c.id);
+    s = noteDecision({ ...s, rng: roll.state }, [c.id, 'catchPoint', option]);
+  }
+  return { state: s, playMan };
 }
