@@ -19,6 +19,8 @@ import { COL, KICK_FLAGS, PLAY_KINDS, type Warehouse } from '../playlog';
 import { PLAY_TYPES, playTypeOf } from './season_index';
 import { SERIES_OUTCOMES } from '../../../engine/src/series/series';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson } from './bits';
+import { gameRole, mostPlayed, type ChartRole } from '../production/role';
+import { POSITION_SPECS, type Position } from '../../franchise/positions';
 
 /** Each stored stat: its column (nflverse's name where there is one) and the box-score key it is counted from. */
 export const STAT_FIELDS = [
@@ -71,7 +73,10 @@ export interface PlayerWeek extends StatColumns {
   season_type: SeasonType;
   player_id: string;
   player_display_name: string;
+  /** The role he played this game (src/league/production: his depth chart slot on the side he took most snaps). */
   position: string;
+  /** His listed position (the roster's), kept alongside the role played. */
+  listed_position: string;
   recent_team: string;
   opponent_team: string;
   offense_snaps: number;
@@ -85,7 +90,10 @@ export interface PlayerSeason extends StatColumns {
   season_type: SeasonType;
   player_id: string;
   player_display_name: string;
+  /** The role he played most this season (snaps by role played). */
   position: string;
+  /** His listed position. */
+  listed_position: string;
   recent_team: string;
   age: number;
   games: number;
@@ -93,8 +101,11 @@ export interface PlayerSeason extends StatColumns {
   defense_snaps: number;
 }
 
-/** Who a player is, as the season began (retired players drop out of the franchise, so the season keeps it). */
-export interface PlayerInfo { name: string; pos: string; born: number }
+/**
+ * Who a player is, as the season began (retired players drop out of the franchise, so the season keeps it): `pos` his
+ * listed position, `chart` where the season's depth chart uses him on each side (src/league/production `chartRoles`).
+ */
+export interface PlayerInfo { name: string; pos: string; born: number; chart?: ChartRole }
 
 /** Every row's `source`: the sim is the only one (export tables keep the column so consumers can tell sim data apart). */
 export const LINES_SOURCE = 'sim' as const;
@@ -181,9 +192,12 @@ export function playerWeeksOf(g: { season: number; week: number; home: string; a
   }
   const ids = [...new Set([...Object.keys(g.box.lines), ...Object.keys(off), ...Object.keys(def), ...Object.keys(logged.stats)])].sort();
   return ids.map((id) => {
-    const t = team[id] ?? '', p = info[id];
+    const t = team[id] ?? '', p = info[id], l = g.box.lines[id];
+    // The role he played (src/league/production): the chart's slot on the side he took most snaps.
+    const listed = p?.pos && p.pos in POSITION_SPECS ? (p.pos as Position) : undefined;
+    const role = gameRole(listed, p?.chart, { off: off[id] ?? 0, def: def[id] ?? 0 }, { pass: l?.pa ?? 0, carry: l?.ra ?? 0, catch: l?.rc ?? 0 }).main;
     return {
-      source: LINES_SOURCE, season: g.season, week: g.week, season_type: g.week >= POST_WEEK ? 'POST' : 'REG', player_id: id, player_display_name: p?.name ?? '', position: p?.pos ?? '',
+      source: LINES_SOURCE, season: g.season, week: g.week, season_type: g.week >= POST_WEEK ? 'POST' : 'REG', player_id: id, player_display_name: p?.name ?? '', position: role ?? p?.pos ?? '', listed_position: p?.pos ?? '',
       recent_team: t, opponent_team: t === g.home ? g.away : t === g.away ? g.home : '', offense_snaps: off[id] ?? 0, defense_snaps: def[id] ?? 0, ...statsOf(g.box.lines[id], logged.stats[id]),
     };
   });
@@ -200,24 +214,32 @@ function passerOf(log: Warehouse, side: number): string | undefined {
   return [...n].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
 }
 
-/** A season's lines from its weeks (one row per player and season type), in player order. */
+/** The snaps a week's row took at its role played (the snaps on that role's side). */
+const roleSnaps = (w: Pick<PlayerWeek, 'position' | 'offense_snaps' | 'defense_snaps'>): number => {
+  const side = POSITION_SPECS[w.position as Position]?.side;
+  return side === 'offense' ? w.offense_snaps : side === 'defense' ? w.defense_snaps : w.offense_snaps + w.defense_snaps;
+};
+
+/** A season's lines from its weeks (one row per player and season type), in player order; `position` the role he played most. */
 export function playerSeasonsOf(weeks: readonly PlayerWeek[], info: Record<string, PlayerInfo> = {}): PlayerSeason[] {
-  const by = new Map<string, PlayerSeason>();
+  const by = new Map<string, PlayerSeason>(), roles = new Map<string, { role: string; snaps: number }[]>();
   const sorted = [...weeks].sort((a, b) => a.week - b.week);
   for (const w of sorted) {
     const k = `${w.player_id}|${w.season_type}`;
     let s = by.get(k);
     if (!s) {
       const born = info[w.player_id]?.born;
-      s = { source: w.source, season: w.season, season_type: w.season_type, player_id: w.player_id, player_display_name: w.player_display_name, position: w.position, recent_team: w.recent_team, age: born ? w.season - born : 0, games: 0, offense_snaps: 0, defense_snaps: 0, ...statsOf(undefined) };
+      s = { source: w.source, season: w.season, season_type: w.season_type, player_id: w.player_id, player_display_name: w.player_display_name, position: w.position, listed_position: w.listed_position ?? w.position, recent_team: w.recent_team, age: born ? w.season - born : 0, games: 0, offense_snaps: 0, defense_snaps: 0, ...statsOf(undefined) };
       by.set(k, s);
     }
     s.games++;
+    (roles.get(k) ?? roles.set(k, []).get(k)!).push({ role: w.position, snaps: roleSnaps(w) });
     s.offense_snaps += w.offense_snaps;
     s.defense_snaps += w.defense_snaps;
     if (w.recent_team) s.recent_team = w.recent_team;
     for (const c of STAT_COLUMNS) s[c] = MAX_COLUMNS.has(c) ? Math.max(s[c], w[c] ?? 0) : s[c] + (w[c] ?? 0);
   }
+  for (const [k, s] of by) s.position = mostPlayed(roles.get(k) ?? [], s.listed_position) ?? s.position;
   return [...by.values()].sort((a, b) => (a.player_id < b.player_id ? -1 : a.player_id > b.player_id ? 1 : a.season_type < b.season_type ? 1 : -1));
 }
 
@@ -229,9 +251,11 @@ const BASE_NUM = ['season', 'week', 'post', 'age', 'games', 'offense_snaps', 'de
 const NUM: readonly string[] = [...BASE_NUM, ...STAT_COLUMNS];
 /** Format 1 stored the box columns only, without naming them. */
 const NUM_V1: readonly string[] = [...BASE_NUM, ...STAT_FIELDS.map((f) => f.col)];
-const TEXT = ['player_id', 'player_display_name', 'position', 'recent_team', 'opponent_team'] as const;
+const TEXT = ['player_id', 'player_display_name', 'position', 'recent_team', 'opponent_team', 'listed_position'] as const;
 type Text = (typeof TEXT)[number];
-const LINES_FORMAT = 2;
+/** Formats 1 and 2 had no `listed_position` (read back as the position). */
+const TEXT_V2 = TEXT.slice(0, 5);
+const LINES_FORMAT = 3;
 
 type AnyRow = Partial<PlayerWeek & PlayerSeason>;
 
@@ -241,7 +265,7 @@ export function packLines(kind: 'weeks' | 'seasons', rows: readonly AnyRow[]): U
   w.byte(LINES_FORMAT);
   w.byte(kind === 'weeks' ? 0 : 1);
   w.uvarint(rows.length);
-  const lists: Record<Text, string[]> = { player_id: [], player_display_name: [], position: [], recent_team: [], opponent_team: [] };
+  const lists: Record<Text, string[]> = { player_id: [], player_display_name: [], position: [], recent_team: [], opponent_team: [], listed_position: [] };
   const ids: Record<Text, Uint32Array> = Object.fromEntries(TEXT.map((t) => [t, new Uint32Array(rows.length)])) as Record<Text, Uint32Array>;
   for (const t of TEXT) {
     const m = new Map<string, number>(), list = lists[t];
@@ -256,16 +280,17 @@ export function packLines(kind: 'weeks' | 'seasons', rows: readonly AnyRow[]): U
 export function unpackLines(b: Uint8Array): { kind: 'weeks'; rows: PlayerWeek[] } | { kind: 'seasons'; rows: PlayerSeason[] } {
   const r = new ByteReader(b);
   const v = r.byte();
-  if (v !== 1 && v !== LINES_FORMAT) throw new Error(`warehouse: lines format ${v} unknown`);
+  if (v !== 1 && v !== 2 && v !== LINES_FORMAT) throw new Error(`warehouse: lines format ${v} unknown`);
   const kind = r.byte() === 0 ? 'weeks' : 'seasons', n = r.uvarint();
   const head = readJson<{ source: string; lists: Record<Text, string[]>; cols?: string[] }>(r);
-  const cols = v === 1 ? NUM_V1 : (head.cols ?? NUM);
+  const cols = v === 1 ? NUM_V1 : (head.cols ?? NUM), texts: readonly Text[] = v < LINES_FORMAT ? TEXT_V2 : TEXT;
   const text = {} as Record<Text, Int32Array>, num: Record<string, Int32Array> = {};
-  for (const t of TEXT) { text[t] = new Int32Array(n); readColumn(r, text[t]); }
+  for (const t of texts) { text[t] = new Int32Array(n); readColumn(r, text[t]); }
   for (const c of cols) { num[c] = new Int32Array(n); readColumn(r, num[c]); }
   const rows = Array.from({ length: n }, (_, i) => {
     const o: Record<string, unknown> = { source: head.source };
-    for (const t of TEXT) o[t] = head.lists[t][text[t][i]!];
+    for (const t of texts) o[t] = head.lists[t][text[t][i]!];
+    o['listed_position'] ??= o['position'];
     for (const c of STAT_COLUMNS) o[c] = 0;
     for (const c of cols) if (c !== 'post') o[c] = num[c]![i];
     o['season_type'] = num['post']?.[i] ? 'POST' : 'REG';

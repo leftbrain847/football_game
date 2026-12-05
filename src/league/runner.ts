@@ -11,6 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { GameResult } from './match';
 import { mergeWarehouses, type Warehouse } from './playlog';
 import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
+import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { afterSeason, coachingOf, type LeagueWorld } from './world';
 
@@ -85,15 +86,22 @@ function keepLog(j: YearJob, r: GameResult, order: number): { j: YearJob; r: Gam
   const games = log.games.map((g) => (g.season === undefined ? { ...g, season: j.season.year } : g));
   // The job's week (playoffs: PLAYOFF_WEEK + round) is on the game row; from the log order if a host left it off.
   const week = games[0]?.week ?? (order >= LOG_ORDER.playoffs ? PLAYOFF_WEEK : Math.floor(order / LOG_ORDER.week));
-  const rows = playerWeeksOf({ season: j.season.year, week, home: r.home, away: r.away, box: r.box }, log, infoOf(j.start.franchise));
+  const rows = playerWeeksOf({ season: j.season.year, week, home: r.home, away: r.away, box: r.box }, log, playerInfoOf(j.start.franchise));
   return { j: { ...j, logs: [...j.logs, { order, log: { ...log, games }, rows }] }, r: rest };
 }
 
 /** Who each player is as the year began (the player rows keep it: retired players leave the franchise). */
-const infos = new WeakMap<object, Record<string, PlayerInfo>>();
-function infoOf(f: LeagueWorld['franchise']): Record<string, PlayerInfo> {
-  let m = infos.get(f.players);
-  if (!m) { m = Object.fromEntries(Object.values(f.players).map((p) => [p.id, { name: `${p.firstName} ${p.lastName}`, pos: p.position, born: p.birthYear }])); infos.set(f.players, m); }
+const infos = new WeakMap<object, WeakMap<object, Record<string, PlayerInfo>>>();
+export function playerInfoOf(f: LeagueWorld['franchise']): Record<string, PlayerInfo> {
+  const byCharts = infos.get(f.players) ?? new WeakMap<object, Record<string, PlayerInfo>>();
+  infos.set(f.players, byCharts);
+  let m = byCharts.get(f.depthCharts);
+  if (!m) {
+    // Where the year's opening depth charts use each player (the role he plays: src/league/production).
+    const charts = chartRoles(Object.values(f.depthCharts).map((c) => c.slots));
+    m = Object.fromEntries(Object.values(f.players).map((p) => { const chart = charts.get(p.id); return [p.id, { name: `${p.firstName} ${p.lastName}`, pos: p.position, born: p.birthYear, ...(chart ? { chart } : {}) }]; }));
+    byCharts.set(f.depthCharts, m);
+  }
   return m;
 }
 
@@ -101,7 +109,7 @@ function infoOf(f: LeagueWorld['franchise']): Record<string, PlayerInfo> {
 export const yearWeeks = (j: YearJob): PlayerWeek[] => [...(j.logs ?? [])].sort((a, b) => a.order - b.order).flatMap((x) => x.rows ?? []);
 
 /** Who each player is, as the year began. */
-export const yearInfo = (j: YearJob): Record<string, PlayerInfo> => infoOf(j.start.franchise);
+export const yearInfo = (j: YearJob): Record<string, PlayerInfo> => playerInfoOf(j.start.franchise);
 
 /** The year's play log so far, games in season order (null when the year keeps none). */
 export function yearLog(j: YearJob): Warehouse | null {
