@@ -4,7 +4,8 @@
  * (or the row, ~¼ s) to lift him, drag up or down to reorder, or onto another spot's list (or its disc on the small
  * field at the top) to move him there; the other rows open a gap where he'd land and a tag on the lifted row says
  * what it does to the ratings. Tap a row (or the ≡) for its sheet: ▲ / ▼, Move to…, 📌, player card, follow, remove.
- * Arrow keys on the ≡ move him one place. The field is an overview: tap a disc to jump to that spot's list.
+ * Arrow keys on the ≡ move him one place. The sheet's Player card (and a candidate's ⓘ) opens the shared card over
+ * the chart; it swipes through that list. The field is an overview: tap a disc to jump to that spot's list.
  * Undo/redo, auto-fill, Lock and 📌 pins as before. Logic is in src/franchise/chart (pure: order.ts moves); this
  * file only draws.
  */
@@ -13,6 +14,8 @@ import {
   removeFromSlot, slotFit, teamChart, toggleLock, unitRatings, DEFAULT_CHART_CONFIG, pinOf, pinPlayer, unpinPlayer,
   type CandidateFilter, type ChartSlot, type FitKey, type FranchiseState, type PackageId, type PlayerId, type TeamId, type UnitId,
 } from '../../franchise';
+import { buildTable, sourceFromFranchise, type Table } from '../../franchise/explore';
+import { openCard } from '../explore/card';
 import type { Side } from '../../franchise';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
@@ -86,8 +89,6 @@ export interface DepthScreenOptions {
   config?: DepthScreenConfig;
   /** Open on this slot's candidates sheet (in its first package, or `pkg`), with this player's row picked out; `sheet: false` opens the package at that spot's list. */
   focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean };
-  /** A link from a candidate row or a depth row to the player's card (the league explorer); `sheet`: the candidates sheet was open. */
-  openPlayer?: (id: string, at: { pkg: PackageId; slot: ChartSlot; sheet: boolean }) => void;
   /** A player's face for the depth rows (src/client/faces' row size); absent: names only. */
   face?: (id: string) => Node | null;
   /** Follow a player's career from his row's sheet (careers); absent: no star. */
@@ -107,6 +108,11 @@ export function openDepthChart(o: DepthScreenOptions): void {
   let menu: { slot: ChartSlot; id: PlayerId; moveTo: boolean } | null = null, focusAfter: { slot: ChartSlot; id: PlayerId } | null = null, said = '';
   let landed: { slot: ChartSlot; id: PlayerId } | null = null, jumpTo: ChartSlot | null = f && f.sheet === false ? f.slot : null;
   let coach = !stored(C.coachKey);
+  /** Each spot's rows as shown (depth order or the reading sort), and the candidates as listed: what a card swipes through. */
+  const shownIn: Partial<Record<ChartSlot, PlayerId[]>> = {};
+  let candidatesShown: PlayerId[] = [];
+  /** The card's table (the team's players as the user knows them), rebuilt when the franchise changes. */
+  let cardTable: { of: FranchiseState; t: Table } | null = null;
 
   const commit = (next: FranchiseState): void => {
     menu = null;
@@ -233,6 +239,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     lock.setAttribute('aria-pressed', String(locked));
     const add = el('button', { className: 'dc-sm wide', text: '+ Add', onClick: () => select(slot) });
     add.setAttribute('aria-label', `Add a player at ${spec.label}`);
+    shownIn[slot] = [...ids];
     const rows = el('ol', { className: 'dc-rows' }, ids.length ? ids.map((id, i) => depthRow(slot, id, i, keys)) : [el('li', { className: 'dc-none', text: 'Nobody here yet: drag a player here, or + Add' })]);
     rows.dataset['list'] = slot;
     rows.setAttribute('aria-label', `${spec.label} depth`);
@@ -528,7 +535,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       ...targets,
       item(pinned ? '📌 Unpin' : `📌 Pin him here (${depthPlace(i).toLowerCase()})`, () => commit(pinned ? unpinPlayer(state, teamId, m.id) : pinPlayer(state, teamId, m.id, m.slot, i))),
       pinned ? el('p', { className: 'dc-why', text: `📌 ${p.lastName}: ${C.pinNote}` }) : null,
-      o.openPlayer ? item('Player card', () => { menu = null; o.openPlayer?.(m.id, { pkg, slot: m.slot, sheet: false }); }) : null,
+      item('Player card', () => { menu = null; draw(); card(m.id, () => shownIn[m.slot] ?? []); }),
       o.follow ? item(o.follow.is(m.id) ? '★ Following (tap to stop)' : '☆ Follow his career', () => { o.follow?.toggle(m.id); draw(); }) : null,
       item(`Remove from ${CHART_SLOTS[m.slot].short}`, () => commit(removeFromSlot(state, teamId, pkg, m.slot, m.id))),
       item('Cancel', close),
@@ -546,6 +553,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const starter = list[0] ?? null, at = picked ? rows.findIndex((r) => r.id === picked) : -1;
     if (at >= shown) shown = at + 1;
     if (picked && picked !== starter && compare === null && at >= 0) compare = picked;
+    candidatesShown = rows.slice(0, shown).map((r) => r.id);
     const cands = rows.slice(0, shown).map((r) => {
       const pv = r.depth === 0 ? null : previewMove(state, teamId, pkg, slot, r.id);
       const tag = r.natural ? null : el('span', { className: 'dc-pos', text: `${r.position} · ${Math.round(r.familiarity * 100)}%` });
@@ -563,7 +571,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
         el('div', { className: 'dc-cact' }, kids([
           r.depth < 0 ? addButton(r.id, slot, list.length) : null,
           starter && r.id !== starter ? el('button', { className: `dc-sm${compare === r.id ? ' on' : ''}`, text: '⇄', onClick: () => { compare = compare === r.id ? null : r.id; draw(); } }) : null,
-          o.openPlayer ? cardLink(r.id, slot, true) : null,
+          cardLink(r.id),
         ])),
       ]);
     });
@@ -604,10 +612,34 @@ export function openDepthChart(o: DepthScreenOptions): void {
     return b;
   }
 
-  function cardLink(id: string, slot: ChartSlot, sheetOpen: boolean): HTMLElement {
-    const b = el('button', { className: 'dc-sm', text: 'ⓘ', onClick: () => o.openPlayer?.(id, { pkg, slot, sheet: sheetOpen }) });
+  function followStar(id: string): HTMLElement {
+    const on = o.follow?.is(id) ?? false;
+    const b = el('button', { className: `dc-sm${on ? ' on' : ''}`, text: on ? '★' : '☆', onClick: () => { o.follow?.toggle(id); draw(); } });
+    b.setAttribute('aria-label', on ? 'Following: tap to unfollow' : 'Follow');
+    return b;
+  }
+
+  function cardLink(id: string): HTMLElement {
+    const b = el('button', { className: 'dc-sm', text: 'ⓘ', onClick: () => card(id, () => candidatesShown) });
     b.setAttribute('aria-label', 'Player card');
     return b;
+  }
+
+  /**
+   * The shared player card over the chart (on the page body: the chart redraws under it), stepping through `list`
+   * (ids as shown). Everyone on the team's books is in its table; a candidate from elsewhere is left out of the steps.
+   */
+  function card(id: PlayerId, list: () => readonly PlayerId[]): void {
+    if (cardTable?.of !== state) {
+      const r = state.rosters[teamId];
+      const ids = new Set([...(r ? [...r.active, ...r.practice, ...r.reserve] : []), ...list(), id]);
+      cardTable = { of: state, t: buildTable({ ...sourceFromFranchise(state), players: [...ids].filter((x) => state.players[x]).map((x) => state.players[x]!) }) };
+    }
+    const t = cardTable.t, row = t.rowOf.get(id);
+    if (row === undefined) return;
+    const rows = (): number[] => list().map((x) => t.rowOf.get(x)).filter((x): x is number => x !== undefined);
+    const open = (r: number): void => openCard({ table: t, host: document.body, open, inCompare: () => false, toggleCompare: () => undefined, list: rows }, r);
+    open(row);
   }
 
   function compareView(slot: ChartSlot, a: string, b: string): HTMLElement {

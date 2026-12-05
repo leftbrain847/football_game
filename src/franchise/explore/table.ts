@@ -6,8 +6,9 @@
 import { RATING_KEYS, type Ratings, type RatingKey } from '../../../engine/src';
 import { DEV_CURVES, PERSONALITY_KEYS, TRAITS, type PersonalityKey } from '../config';
 import { POSITIONS, type Position } from '../positions';
-import { overallOf } from '../ratings';
+import { baselineOf, overallOf } from '../ratings';
 import type { Player, PlayerId } from '../types';
+import { rangeText } from './columns';
 import { DEFAULT_EXPLORE_CONFIG, type ExploreConfig } from './config';
 import { FIT_POSITIONS, learnedReps, modelFit, type Estimate, type ExploreSource, type Known } from './source';
 
@@ -138,7 +139,10 @@ function textCol(b: Builder, n: number, def: Omit<ColumnDef, 'kind' | 'better' |
   return a;
 }
 
-/** Fill an estimated column: the middle as the value, the range kept only if some row isn't exact. */
+/**
+ * Fill an estimated column: the middle as the value, the range kept only if some row isn't exact. An estimate with
+ * NaN ends is unknown (a prospect's rating nobody has looked at): the cell is NaN and shows blank.
+ */
 function estimated(b: Builder, id: string, arr: Float64Array, row: number, truth: number, est: Estimate | undefined): void {
   if (!est) { arr[row] = truth; return; }
   arr[row] = (est.lo + est.hi) / 2;
@@ -221,12 +225,15 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
     for (const key of RATING_KEYS) {
       const arr = rating.get(key)!;
       estimated(b, key, arr, i, p.ratings[key], k?.ratings?.[key]);
-      kr[key] = arr[i]!;
+      // Unknown: what anyone assumes, the position's typical player (fits and overall need a number).
+      kr[key] = Number.isNaN(arr[i]!) ? baselineOf(p.position, key) : arr[i]!;
     }
     knownRatings[i] = kr;
     estimated(b, 'pot', pot, i, p.potential, k?.potential);
-    const o = overallOf(p.position, kr);
-    ovr[i] = o;
+    // Overall: from the known ratings, or the knowledge's own estimate when it has one (a prospect's, as a range).
+    if (k?.overall) estimated(b, 'ovr', ovr, i, overallOf(p.position, kr), k.overall);
+    else ovr[i] = overallOf(p.position, kr);
+    const o = ovr[i]!;
     upside[i] = pot[i]! - o;
     for (const [key, arr] of pers) { const e = k?.personality?.[key]; if (e) estimated(b, key, arr, i, (e.lo + e.hi) / 2, e); }
     const c = p.contract;
@@ -306,11 +313,25 @@ export function cell(t: Table, colId: string, row: number): number | string | un
   return t.text.get(colId)?.[row];
 }
 
-/** A cell as shown: estimated columns as a range ("62–74") when not known exactly. */
+/**
+ * A cell as shown: estimated columns as a range ("62–74") when not known exactly, one number when known, blank when
+ * unknown (an estimated column's NaN).
+ */
 export function display(t: Table, colId: string, row: number): string {
   const c = t.col.get(colId);
   if (!c) return '';
   const lo = t.lo.get(colId)?.[row], hi = t.hi.get(colId)?.[row];
-  if (lo !== undefined && hi !== undefined && !Number.isNaN(lo) && lo !== hi) return `${formatValue(c, lo, t.cfg)}–${formatValue(c, hi, t.cfg)}`;
+  if (lo !== undefined && hi !== undefined) {
+    const v = cell(t, colId, row);
+    if (typeof v === 'number' && Number.isNaN(v)) return '';
+    if (!Number.isNaN(lo) && lo !== hi) return rangeText(lo, hi, (x) => formatValue(c, x, t.cfg));
+  }
   return formatValue(c, cell(t, colId, row), t.cfg);
+}
+
+/** His ratings as the user knows them (the middle of each range; an unknown one as his position's typical player). */
+export function knownRatings(t: Table, row: number): Ratings {
+  const p = t.players[row]!, r = {} as Ratings;
+  for (const k of RATING_KEYS) { const v = t.num.get(k)![row]!; r[k] = Number.isNaN(v) ? baselineOf(p.position, k) : v; }
+  return r;
 }

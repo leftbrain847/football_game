@@ -1,21 +1,24 @@
 /**
  * The draft room (phone first): who is on the clock, the latest picks, sim controls usable at any moment (to my pick,
  * one round, N picks, the rest), and the players still available in the league explorer's table with its search and
- * position chips. Tap a player to select him; Draft takes him when you're on the clock, Card opens his explorer card.
- * The "My team" chip puts your roster and this draft's picks in the same table (marked as yours, same columns and
- * sort), so each prospect sits next to the players he would compete with. ☆ puts the selected prospect on your
- * watchlist (src/franchise/draft/watch.ts, kept in the save); the Watchlist chip shows only them, and the Watchlist
- * sheet lists every watched player with where he went.
+ * position chips. The table lists every attribute (sticky names, scroll sideways, tap a header to sort): for a
+ * rookie class what the league knows of each prospect (src/franchise/draft/known.ts: the scouting model's ranges,
+ * blank where unknown), never the truth. One tap on a player selects him and opens his card; the card swipes through
+ * the table as sorted and filtered, and carries Draft and ☆. The "Show mine" chip puts your roster and this draft's
+ * picks in the same table (marked as yours, same columns and sort), so each prospect sits next to the players he
+ * would compete with; the My team sheet lists your roster by position with this draft's picks and what is short
+ * (src/franchise/draft/needs.ts). ☆ puts a prospect on your watchlist (src/franchise/draft/watch.ts, kept in the
+ * save); the Watchlist chip shows only them, and the Watchlist sheet lists every watched player with where he went.
  *
  * Every pick and sim is saved at once (the draft lives in the franchise save), so leaving and coming back resumes at
  * the same pick. When the last pick is in, the draft is finished (rosters, cuts, depth charts) and the hub opens.
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, DEFAULT_DRAFT_CONFIG, draftOf, finishDraft, fullName, isDraftDone, isWatched, makePick, onTheClock, picksLeft, picksOf, simPicks, simRest,
-  simRound, simToUserPick, suggestPick, toggleWatch, watchlistOf, type FranchiseState, type PlayerId,
+  availablePlayers, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
+  simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId,
 } from '../../franchise';
-import { buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
+import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
 import { teamName } from '../../teams';
 import { openCard } from '../explore/card';
 import { add, chip, input, openSheet } from '../explore/dom';
@@ -30,8 +33,6 @@ import './franchise.css';
 
 /** Draft room settings. */
 export const DRAFT_UI = {
-  /** Columns of the available-players table. */
-  columns: ['pos', 'age', 'ovr', 'pot', 'height', 'weight', 'speed', 'strength', 'bestPos'],
   /** Default for "Sim N picks". */
   simN: 10,
   /** Most picks one "Sim N" may ask for. */
@@ -49,10 +50,8 @@ export interface DraftRoomOptions {
   onDone: (state: FranchiseState) => void;
 }
 
-const BASE_VIEW: View = { ...PRESETS[0]!.view, name: 'Available', columns: DRAFT_UI.columns, filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
-
 export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): void {
-  let state = initial, view = BASE_VIEW, selected: PlayerId | null = null, busy = false, note = '', showMine = DRAFT_UI.showMine, watchOnly = false;
+  let state = initial, selected: PlayerId | null = null, busy = false, note = '', showMine = DRAFT_UI.showMine, watchOnly = false;
   const d0 = draftOf(state);
   if (!d0) { o.onDone(state); return; }
   const me = state.userTeamId;
@@ -60,11 +59,18 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   const nameOf = new Map(state.league.teams.map((t) => [t.id, teamName(t)] as const));
 
   // One table over the pool and the user's roster, built once; drafted players are filtered out of its rows (the
-  // user's own picks stay, shown with the roster).
+  // user's own picks stay, shown with the roster). A rookie class shows what the league knows (ranges, blanks),
+  // never the truth: src/franchise/draft/known.ts.
   const r0 = me ? state.rosters[me] : undefined;
   const rosterIds = new Set(r0 ? [...r0.active, ...r0.practice, ...r0.reserve] : []);
-  const table = buildTable({ ...sourceFromFranchise(state), players: [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))].map((id) => state.players[id]!) });
+  const table = buildTable({ ...sourceFromFranchise(state, { knowledge: draftKnowledge(state) }), players: [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))].map((id) => state.players[id]!) });
   const rowOf = new Map(table.players.map((p, r) => [p.id, r] as const));
+  // Every attribute as a column, best first.
+  let view: View = { ...PRESETS[0]!.view, name: 'Available', columns: attributeColumns(table), filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
+  /** The rows as shown (sort, filters, chips): what a card opened from the table swipes through. */
+  let shown = new Uint32Array(0);
+  /** Draws the open card again (after a pick, a sim or a watch); null while no card is open. */
+  let cardRedraw: (() => void) | null = null;
   setFaceSource(state);
   registerExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, moveTo: undefined });
 
@@ -82,7 +88,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   nInput.setAttribute('aria-label', 'Picks to sim');
   const selBox = el('div', { className: 'dr-sel' });
   const grid = createGrid({
-    open: (r) => { selected = table.players[r]?.id ?? null; drawSelection(); },
+    open: (r) => openPlayer(r, () => shown),
     sort: (c) => apply({ ...view, sort: { by: 'col', ...nextSort(view.sort?.by === 'col' ? view.sort : null, c) } }),
     filter: () => undefined,
     face: (r) => { const p = table.players[r]; return p ? facePortrait(p.id, 'row') : null; },
@@ -122,6 +128,31 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     }, 0);
   }
 
+  /** One tap: select him and open his card, which steps through `list` (the table as shown, or the My team sheet). */
+  function openPlayer(row: number, list: () => ArrayLike<number>): void {
+    openCard({
+      table, host: root, open: (r) => openPlayer(r, list), inCompare: () => false, toggleCompare: () => undefined, list,
+      onShow: (r) => { selected = table.players[r]?.id ?? null; drawSelection(); },
+      actions: (r, redraw) => { cardRedraw = redraw; return cardActions(r); },
+      onClose: () => { cardRedraw = null; },
+    }, row);
+  }
+
+  /** Draft and ☆ on a card. */
+  function cardActions(row: number): Node[] {
+    const p = table.players[row]!, d = draft(), c = onTheClock(d), mine = c?.teamId === me;
+    const ours = !availablePlayers(d).includes(p.id);
+    const label = ours ? (isMine(p.id) ? 'Your team' : 'Taken') : mine ? `Draft ${p.lastName}` : 'Draft';
+    const b = chip(label, false, () => act((s) => makePick(s, p.id), `Drafting ${fullName(p)}…`), 'dr-cdraft');
+    b.disabled = !mine || ours || busy;
+    if (!ours && !mine) b.title = 'Wait for your pick, or sim to it.';
+    if (ours) return [b];
+    const on = watching.has(p.id);
+    const w = chip(on ? '★ Watching' : '☆ Watch', on, () => watch(p.id), 'watch');
+    w.setAttribute('aria-label', on ? 'Remove from watchlist' : 'Add to watchlist');
+    return [b, w];
+  }
+
   function drawClock(): void {
     const d = draft(), c = onTheClock(d)!, mine = c.teamId === me;
     title.textContent = `${d.year} ${d.kind === 'full' ? 'full draft' : 'draft'} · Round ${c.round}`;
@@ -138,7 +169,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawChips(): void {
     const picked = pickedPositions(view);
     chips.replaceChildren(
-      chip('My team', showMine, () => { showMine = !showMine; drawChips(); drawRows(); }, 'mine'),
+      chip('Show mine', showMine, () => { showMine = !showMine; drawChips(); drawRows(); }, 'mine'),
       chip(`★ Watchlist${watching.size ? ` ${watching.size}` : ''}`, watchOnly, () => { watchOnly = !watchOnly; drawChips(); drawRows(); }, 'watch'),
       chip('All', picked.length === 0, () => apply({ ...view, filters: view.filters.filter((f) => f.col !== 'pos') })),
       ...EXPLORE_UI.quickPositions.map((p) => chip(p, picked.includes(p), () => apply(togglePosition(view, p)))),
@@ -151,19 +182,20 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     if (selected && !avail.has(selected) && !(showMine && isMine(selected))) selected = null;
     if (!selected && mine) selected = suggestPick(state);
     const p = selected ? state.players[selected] : undefined;
-    if (!p) { selBox.replaceChildren(el('span', { className: 'muted', text: 'Tap a player to select him.' })); return; }
+    if (!p) { selBox.replaceChildren(el('span', { className: 'muted', text: 'Tap a player for his card.' })); return; }
     const row = rowOf.get(p.id), ours = !avail.has(p.id);
     const draftBtn = el('button', { className: 'dr-draft', text: mine ? `Draft ${p.lastName}` : 'Draft', onClick: () => act((s) => makePick(s, p.id), `Drafting ${fullName(p)}…`) });
     draftBtn.disabled = !mine || ours;
     if (ours) draftBtn.textContent = 'Your team';
     else if (!mine) draftBtn.title = 'Wait for your pick, or sim to it.';
+    const txt = el('button', { className: 'dr-sel-txt', onClick: () => { if (row !== undefined) openPlayer(row, () => shown); } }, [
+      el('b', { text: `${p.position} ${fullName(p)}` }),
+      el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
+    ]);
+    txt.setAttribute('aria-label', `${fullName(p)}: open his card`);
     selBox.replaceChildren(
-      el('div', { className: 'dr-sel-txt' }, [
-        el('b', { text: `${p.position} ${fullName(p)}` }),
-        el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
-      ]),
+      txt,
       ...(ours ? [] : [el('button', { className: `dr-ghost dr-watch${watching.has(p.id) ? ' on' : ''}`, text: watching.has(p.id) ? '★' : '☆', onClick: () => watch(p.id) })]).map((b) => { b.setAttribute('aria-label', watching.has(p.id) ? 'Remove from watchlist' : 'Add to watchlist'); return b; }),
-      el('button', { className: 'dr-ghost', text: 'Card', onClick: () => { if (row !== undefined) openCard({ table, host: root, open: () => undefined, inCompare: () => false, toggleCompare: () => undefined }, row); } }),
       draftBtn,
     );
   }
@@ -179,11 +211,11 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawRows(): void {
     const r: ViewResult = runView(table, view), avail = new Set(availablePlayers(draft()));
     myTaken = new Set(me ? picksOf(draft(), me).map((p) => p.playerId) : []);
-    const rows = Uint32Array.from([...r.rows].filter((i) => {
+    shown = Uint32Array.from([...r.rows].filter((i) => {
       const id = table.players[i]!.id;
       return watchOnly ? watching.has(id) && avail.has(id) : avail.has(id) || (showMine && isMine(id));
     }));
-    grid.show({ ...r, rows }, view.sort?.by === 'col' ? view.sort : null, view.scope);
+    grid.show({ ...r, rows: shown }, view.sort?.by === 'col' ? view.sort : null, view.scope);
   }
 
   /** Watch or unwatch a prospect; saved at once. */
@@ -198,6 +230,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     drawRows();
     drawSelection();
     drawStatus();
+    cardRedraw?.();
   }
 
   /** Every watched player: still available, or the pick that took him. */
@@ -210,7 +243,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
         const where = pick ? `#${pick.no} ${pick.teamId === me ? 'you' : abbr.get(pick.teamId) ?? pick.teamId}` : d.pool.includes(id) ? 'available' : 'not in this draft';
         return el('li', { className: pick?.teamId === me ? 'mine' : '', text: `${p.position} ${fullName(p)} · ${where}` });
       }))
-      : el('p', { className: 'muted', text: 'Nobody yet. Select a prospect and tap ☆.' }));
+      : el('p', { className: 'muted', text: 'Nobody yet. Open a prospect\'s card and tap ☆ Watch.' }));
   }
 
   function myPicks(): void {
@@ -221,11 +254,45 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
       : el('p', { className: 'muted', text: 'No picks yet.' }));
   }
 
+  /**
+   * Your team: the active roster by position with this draft's picks, and what is short (the same need marks the AI
+   * boards use). Tap a player for his card; it swipes through this list.
+   */
+  function myTeam(): void {
+    const s = openSheet(root, 'My team');
+    if (!me) { add(s.body, el('p', { className: 'muted', text: 'You have no team in this league.' })); return; }
+    const picked = picksOf(draft(), me).map((p) => p.playerId), needs = teamNeeds(state, me, picked);
+    const order: number[] = [];
+    const who = (id: PlayerId, pick: boolean): HTMLElement => {
+      const p = state.players[id]!, row = rowOf.get(id);
+      if (row !== undefined) order.push(row);
+      return el('button', { className: `dr-tm-p${pick ? ' pick' : ''}`, onClick: () => { if (row !== undefined) openPlayer(row, () => order); } }, [
+        facePortrait(id, 'row'), el('span', { className: 'dr-tm-n', text: `${p.firstName[0] ?? ''}. ${p.lastName}` }),
+        el('span', { className: 'dr-tm-t', text: pick ? 'Drafted' : `${state.clock.year - p.birthYear} yrs` }),
+        el('b', { text: row !== undefined ? display(table, 'ovr', row) : '' }),
+      ]);
+    };
+    const line = needsLine(needs);
+    add(s.body,
+      el('p', { className: 'dr-tm-sum', text: `${state.rosters[me]?.active.length ?? 0} on the roster, ${picked.length} drafted. ${line || 'No position short.'}` }),
+      el('div', { className: 'dr-tm' }, needs.map((n) => el('section', { className: `dr-tm-g ${n.level}` }, [
+        el('header', {}, [
+          el('b', { text: n.position }),
+          el('span', { text: `${n.count}${n.picks.length ? ` (${n.picks.length} new)` : ''} of ${n.target}${Number.isNaN(n.starters) ? '' : ` · starters ${Math.round(n.starters)}, ${rankText(n.rank, n.teams)}`}` }),
+          el('em', { text: NEED_WORDS[n.level] }),
+        ]),
+        ...n.picks.map((id) => who(id, true)),
+        ...n.roster.map((id) => who(id, false)),
+      ]))),
+    );
+  }
+
   function draw(): void {
     drawClock();
     drawRows();
     drawSelection();
     drawStatus();
+    cardRedraw?.();
   }
 
   const simN = (): number => Math.max(1, Math.min(DRAFT_UI.simNMax, Math.floor(Number(nInput.value) || 1)));
@@ -236,10 +303,12 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     el('header', { className: 'xp-top' }, [
       el('button', { className: 'x-ib', text: '‹', onClick: () => { if (!busy) o.onLeave(); } }),
       el('div', { className: 'xp-title' }, [el('span', { className: 'muted', text: 'Draft room' }), title]),
-      el('div', { className: 'dr-top-btns' }, [
-        ((b: HTMLButtonElement) => { b.setAttribute('aria-label', 'Watchlist'); return b; })(el('button', { className: 'dr-ghost dr-watch', text: '★', onClick: watchSheet })),
-        el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
-      ]),
+    ]),
+    // Your side of the room: the roster with its needs, your picks, your watchlist (each a sheet).
+    el('div', { className: 'dr-mybar' }, [
+      el('button', { className: 'dr-ghost', text: 'My team', onClick: myTeam }),
+      el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
+      el('button', { className: 'dr-ghost dr-watch', text: '★ Watchlist', onClick: watchSheet }),
     ]),
     clock,
     recent,

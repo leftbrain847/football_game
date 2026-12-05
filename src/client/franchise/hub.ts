@@ -6,7 +6,7 @@
  * chart or accepting a trade writes the moments those changes made. Followed players' latest moments show here.
  */
 import {
-  ageOf, careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, overall, POSITIONS, recordGame,
+  careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, recordGame,
   slotForPosition, toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
@@ -44,6 +44,7 @@ import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
+import { openRoster } from './roster';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
@@ -109,11 +110,6 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     else followEdits.set(id, !isFollowed(state, id));
     change(toggleFollow(state, id), !simming());
   } };
-  const star = (id: PlayerId, redraw: () => void): HTMLElement => {
-    const b = el('button', { className: `fr-star${follow.is(id) ? ' on' : ''}`, text: follow.is(id) ? '★' : '☆', onClick: () => { follow.toggle(id); redraw(); } });
-    b.setAttribute('aria-label', follow.is(id) ? 'Following: tap to unfollow' : 'Follow');
-    return b;
-  };
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
@@ -140,8 +136,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
       if (dirty) void persist().then(back); else back();
     },
-    // The explorer's Back lands on the chart as it was: package, stat scope, sorts and scroll (src/client/nav/keep.ts).
-    openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg, sheet: at.sheet }, back)); },
+    // A player's card opens over the chart itself (src/client/depth/screen.ts `card`).
     face,
     follow,
   }));
@@ -222,26 +217,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     window.scrollTo(0, 0);
   }
 
+  /** The roster: every attribute as a column; one tap opens a player's card, which swipes through the roster. */
   function roster(back: () => void = returnTo(home)): void {
-    const r = state.rosters[team.id]!;
-    // Following from a row redraws in place: same scroll, same way back.
-    const redraw = (): void => { const at = captureView(); roster(back); restoreView(at); };
-    const rows = r.active.map((id) => state.players[id]!)
-      .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
-      .map((p) => el('tr', {}, [
-        el('td', { className: 'fr-who' }, [face(p.id), el('span', { className: 'fr-who-name', text: fullName(p) })]),
-        el('td', { className: 'fr-pos', text: p.position }), el('td', { className: 'n', text: String(p.jersey) }),
-        el('td', { className: 'n', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'n fr-ovr', text: String(overall(p)) }),
-        el('td', { className: 'fr-star-cell' }, [star(p.id, redraw)]),
-      ]));
-    const head = (h: string, n = false): HTMLElement => el('th', { className: n ? 'n' : '', text: h });
-    sub('Roster', back,
-      hero('Roster', `${r.active.length} players, by position, best first. Tap ☆ to follow a player.`),
-      el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table fr-roster' }, [
-        el('thead', {}, [el('tr', {}, [head('Player'), head('Pos'), head('#', true), head('Age', true), head('Ovr', true), el('th', { className: 'fr-star-cell' })])]),
-        el('tbody', {}, rows),
-      ])]),
-    );
+    openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back });
   }
 
   function play(): void {
