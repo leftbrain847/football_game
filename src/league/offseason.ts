@@ -212,11 +212,32 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     const short = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0));
     const need = short ?? POSITIONS.find((p) => countAt(s, r.active, p) < target(p));
     if (r.active.length < R.activeMax) {
-      const id = (need && best(t, need)) || best(t);
-      if (id) sign(t, id, 'active');
-      // Short at a position and nobody there fits: the best there signs for the minimum.
-      else if (C?.minimumOverCap && short) { const m = best(t, short, true); if (m) sign(t, m, 'active', true); }
+      const id = need ? best(t, need) : null;
+      // Short at a position and nobody there fits: the best there signs for the minimum (before anyone elsewhere:
+      // a team that spent its rounds on other positions stayed short).
+      if (!id && short && C?.minimumOverCap) { const m = best(t, short, true); if (m) { sign(t, m, 'active', true); continue; } }
+      const any = id ?? best(t);
+      if (any) sign(t, any, 'active');
       continue;
+    }
+    // Full but short at a position (the draft can fill a roster past a retired punter): the weakest man at a position
+    // above its minimum makes room for the best free agent there (within the cap with what the cut saves, else the
+    // minimum). A pinned player is never the one cut.
+    if (short) {
+      const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
+      const spare = r.active.filter((id) => { const pos = s.players[id]!.position; return !pinned.has(id) && countAt(s, r.active, pos) > (R.positionMins[pos] ?? 0); });
+      if (spare.length) {
+        const cut = spare.reduce((a, b) => (worth(t, b) < worth(t, a) || (worth(t, b) === worth(t, a) && b < a) ? b : a));
+        const freed = C ? cutSavings(players[cut]!.contract, year) : 0;
+        if (C) space[t] = space[t]! + freed;
+        const fa = best(t, short) ?? (C?.minimumOverCap ? best(t, short, true) : null);
+        if (fa) {
+          r.active = r.active.filter((id) => id !== cut); pool.add(cut);
+          sign(t, fa, 'active', !fits(t, fa));
+          continue;
+        }
+        if (C) space[t] = space[t]! - freed;
+      }
     }
     // Full: upgrade the weakest spot where a free agent clearly beats the worst player there.
     let swap: [PlayerId, PlayerId, number] | null = null;
@@ -255,7 +276,8 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
 /**
  * 5. AI trades: each team looks at its weakest starting spot (its best player there against the league's best-per-team
  * median), finds a team whose backup there beats its starter, and offers its own backup at the spot that team is
- * weakest. Both sides must accept by the trade model (`evaluateTrade`).
+ * weakest. Neither side gives a man from a position it would leave under its roster minimum. Both sides must accept
+ * by the trade model (`evaluateTrade`).
  */
 export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice): { state: FranchiseState; trades: TradeSides[] } {
   let s = state;
@@ -281,14 +303,15 @@ export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: L
     if (gap >= 0) continue;
     const worst = at(t, need).slice(0, starters[need]).pop();
     const bar = worst ? value(worst) : 0;
-    // Partners: a backup at the spot who'd start here.
-    const partners = order.filter((o) => o !== t && at(o, need).slice(starters[need]).some((id) => value(id) > bar && !traded.has(id)));
+    // Partners: a backup at the spot who'd start here, from a team that stays at its roster minimum there without him.
+    const spare = (o: TeamId, p: Position): boolean => at(o, p).length > (fcfg.roster.positionMins[p] ?? 0);
+    const partners = order.filter((o) => o !== t && spare(o, need) && at(o, need).slice(starters[need]).some((id) => value(id) > bar && !traded.has(id)));
     if (!partners.length) continue;
     const other = partners[Math.floor(hashUnit(state.seed, 'trade-partner', year, n, t) * partners.length)]!;
     const get = at(other, need).slice(starters[need]).find((id) => value(id) > bar && !traded.has(id))!;
     const theirNeed = gapOf(other).map(([p]) => p).filter((p) => p !== need);
     let give: PlayerId | undefined;
-    for (const p of theirNeed) { give = at(t, p).slice(starters[p]).find((id) => !traded.has(id)); if (give) break; }
+    for (const p of theirNeed) { if (!spare(t, p)) continue; give = at(t, p).slice(starters[p]).find((id) => !traded.has(id)); if (give) break; }
     if (!give) continue;
     const sides: TradeSides = { teamId: t, otherTeamId: other, gives: [playerAsset(give)], gets: [playerAsset(get)] };
     const ctx = tradeContext(s, tcfg);

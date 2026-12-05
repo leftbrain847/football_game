@@ -124,7 +124,8 @@ export const overallPick = (d: NonNullable<Player['draft']>, teams: number): num
 export function rookieContract(p: Player, startYear: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, teams = 32): Contract {
   const min = minSalary({ experience: 0 }, cfg), n = cfg.rookieYears;
   if (!p.draft) return makeContract(min, n, startYear, { min, bonusShare: 0, guaranteed: 0 }, cfg);
-  const no = overallPick(p.draft, teams);
+  // His pick as it would be in a league of `rookieScaleTeams` (the same pick in a 32-team league).
+  const no = 1 + ((overallPick(p.draft, teams) - 1) * cfg.rookieScaleTeams) / teams;
   const apy = money(min + (cfg.rookieTop * cfg.cap - min) * exp(-(no - 1) / cfg.rookieDecay));
   const full = no <= cfg.rookieFullyGuaranteedPicks;
   const c = makeContract(apy, n, startYear, { min, bonusShare: cfg.rookieBonusShare, guaranteed: 0 }, { ...cfg, bonusFrom: 0 });
