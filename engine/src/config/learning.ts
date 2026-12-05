@@ -7,14 +7,22 @@
  * (`shrunkEpaEdges`) and leans toward what has worked for him. The engine writes down each decision it makes for a
  * player (`PlayState.decisions`), so the host can add the play's EPA to his record afterwards.
  *
- * Wired today: the carrier's move on a closing tackler (`move`: no move, or which). See docs/player-learning.md for
- * the other decisions and the order they plug in.
+ * Wired today: the carrier's move on a closing tackler (`move`: no move, or which), the QB's scramble (`scramble`:
+ * stay or go) and what he does under pressure with nobody worth a throw (`throwaway`: throw it away, hold on, force
+ * it). See docs/player-learning.md for the other decisions and the order they plug in.
  */
 
 /** Each decision a player's record can hold, and its options in a fixed order (records index by it: never reorder, only append). */
 export const DECISIONS = {
   /** The carrier's choice on a closing tackler (sim/aiMoves.ts): no move, or one aimed move. */
   move: ['none', 'juke', 'spin', 'stiffArm', 'truck', 'hurdle'],
+  /** The QB with room to run and a reason to go (sim/qbTick.ts `tryScramble`): stay in the pocket, or tuck it and run. One a play: the last call stands. */
+  scramble: ['stay', 'scramble'],
+  /**
+   * The QB under pressure with nobody worth a throw (policies/heuristicQb.ts): throw it away, hold on (buy time, maybe
+   * take the sack), or force it to his best option anyway. One a play: the last call stands.
+   */
+  throwaway: ['throwaway', 'hold', 'force'],
 } as const satisfies Record<string, readonly string[]>;
 export type DecisionId = keyof typeof DECISIONS;
 export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
@@ -22,7 +30,7 @@ export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
 /**
  * One player's record: per decision, `[tries, EPA]` per option in `DECISIONS` order, flattened (`[tries₀, epa₀,
  * tries₁, epa₁, …]`), EPA summed in hundredths of a point (integers; the league's tape unit). Trailing zeros may be
- * left off. Small: the carrier's move record is at most 12 numbers.
+ * left off. Small: the carrier's move record is at most 12 numbers, the QB's two at most 4 and 6.
  */
 export type Tendencies = Partial<Record<DecisionId, readonly number[]>>;
 

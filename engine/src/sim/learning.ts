@@ -3,6 +3,7 @@
  * him than his average, in EPA a play, shrunk toward that average by `priorTries`. Pure; no rolls.
  */
 import { DECISIONS, type DecisionId, type DecisionRecord, type LearnPrior, type Tendencies } from '../config/learning';
+import * as det from '../math/det';
 import type { PlayState } from './state';
 
 /**
@@ -28,6 +29,26 @@ export function shrunkEpaEdges(t: Tendencies | undefined, decision: DecisionId, 
 
 /** The state with one more decision written down (the host adds the play's EPA to his record afterwards). */
 export const noteDecision = (state: PlayState, d: DecisionRecord): PlayState => ({ ...state, decisions: [...(state.decisions ?? []), d] });
+
+/**
+ * The state with this player's call on this decision set to `d`'s option: a decision made more than once a play (the QB
+ * looks again every tick) is one decision, and the last call stands.
+ */
+export function setDecision(state: PlayState, d: DecisionRecord): PlayState {
+  const list = state.decisions ?? [];
+  const i = list.findIndex((x) => x[0] === d[0] && x[1] === d[1]);
+  if (i < 0) return { ...state, decisions: [...list, d] };
+  if (list[i]![2] === d[2]) return state;
+  return { ...state, decisions: list.map((x, j) => (j === i ? d : x)) };
+}
+
+/** Odds from log-weights (softmax). */
+export function softmax(w: readonly number[]): number[] {
+  const top = Math.max(...w);
+  const e = w.map((x) => det.exp(x - top));
+  const sum = e.reduce((a, b) => a + b, 0);
+  return e.map((x) => x / sum);
+}
 
 /** `[tries, EPA hundredths]` of one option in a record (zeros when it isn't there). */
 export function tendencyOf(t: Tendencies | undefined, decision: DecisionId, option: number): [number, number] {

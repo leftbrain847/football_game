@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI_MOVE_KINDS, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
 import { measureMoves } from './ai_moves_measure';
+import { measureMoveValues, summarize } from './move_value_measure';
 import { generateFranchise } from '../../src/franchise';
 import { MOVE_STAT_KEYS } from '../../src/franchise/career/stats';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, moveKeyOf, packWarehouse, playGame, unpackWarehouse } from '../../src/league';
@@ -120,11 +121,11 @@ describe('AI carrier moves: one on one', () => {
 });
 
 describe('AI carrier moves: league games', () => {
-  it('carriers make a few moves a game per team, every kind on the tape with its wins', { timeout: 120_000 }, () => {
+  it('carriers make moves every game, every kind on the tape with its wins', { timeout: 120_000 }, () => {
     const r = measureMoves(12, true);
     if (REPORT) console.log(JSON.stringify(r));
     expect(r.movesPerTeamGame).toBeGreaterThanOrEqual(2);
-    expect(r.movesPerTeamGame).toBeLessThanOrEqual(10);
+    expect(r.movesPerTeamGame).toBeLessThanOrEqual(30);
     const kinds = Object.keys(r.byKind);
     for (const k of ['truck', 'juke']) expect(kinds).toContain(k);
     for (const [, [att, won]] of Object.entries(r.byKind)) expect(won).toBeLessThanOrEqual(att);
@@ -160,10 +161,25 @@ describe('AI carrier moves: league games', () => {
     for (const m of wh.moves) if (m[MCOL.tackled]) expect(m[MCOL.defender]).toBeGreaterThanOrEqual(0);
   });
 
-  it.runIf(LONG)('scoring and yards a carry stay within 10% of the league without the chooser (40 games)', { timeout: 600_000 }, () => {
+  it.runIf(LONG)('moves pay: yards a carry and scoring at or above the league without the chooser, within 10% (40 games)', { timeout: 600_000 }, () => {
     const off = measureMoves(40, false), on = measureMoves(40, true);
     console.log(`ppg ${off.ppg.toFixed(2)} -> ${on.ppg.toFixed(2)}, ypc ${off.ypc.toFixed(2)} -> ${on.ypc.toFixed(2)}, moves/team/game ${on.movesPerTeamGame.toFixed(2)}`);
     expect(Math.abs(on.ppg / off.ppg - 1)).toBeLessThan(0.1);
     expect(Math.abs(on.ypc / off.ypc - 1)).toBeLessThan(0.1);
+    // Tried by what they're worth (`moves.ai.value`), moves add yards and points on net.
+    expect(on.ypc).toBeGreaterThanOrEqual(off.ypc);
+    expect(on.ppg).toBeGreaterThanOrEqual(off.ppg);
+  });
+
+  it.runIf(LONG)('what each kind is worth (`moves.ai.value`) is what the engine\'s own moves earn (12 games, every decision forked)', { timeout: 600_000 }, () => {
+    const got = summarize(measureMoveValues(12));
+    const cfg = DEFAULT_GAME_CONFIG.moves.ai.value;
+    for (const k of AI_MOVE_KINDS) {
+      const g = got[k];
+      console.log(k, `n ${g.n} est ${g.est.toFixed(3)} win ${g.win.toFixed(3)} hit ${g.hit.toFixed(3)} gain ${g.gain.toFixed(3)} (${g.gainYds.toFixed(2)} yd) cost ${g.cost.toFixed(3)} (${g.costYds.toFixed(2)} yd) net ${g.net.toFixed(3)}`);
+      expect(Math.abs(g.hit - cfg[k].hit)).toBeLessThan(0.1);
+      expect(Math.abs(g.gain - cfg[k].gain)).toBeLessThan(0.1);
+      expect(Math.abs(g.cost - cfg[k].cost)).toBeLessThan(0.08);
+    }
   });
 });

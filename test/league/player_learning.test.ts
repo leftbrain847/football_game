@@ -5,7 +5,7 @@
  * league game writes what each decision earned; the record replays exactly from the play log; a season keeps it.
  */
 import { describe, expect, it } from 'vitest';
-import { addTendency, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, mergeTendencies, resolveConfig, shrunkEpaEdges, step, type Body, type DiskRole, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
+import { addTendency, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, type Body, type DiskRole, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { measureMoves } from './ai_moves_measure';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, moveKeyOf, newWorld, packWarehouse, playGame, replayPlay, simYear, stateCheck, unpackWarehouse } from '../../src/league';
@@ -107,6 +107,58 @@ describe('carriers lean into what has worked for them', () => {
     const r = tries(SMALL, 'LB', BACKER);
     if (process.env.REPORT) console.log(`190 lb back v backer: trucks ${r.trucks}, moves ${r.moved}`);
     expect(r.trucks).toBeLessThan(0.05);
+  });
+});
+
+/** Over `games` league games, the share of a QB decision's calls that went to `option`, with every player carrying `rec`. */
+function qbShare(decision: 'scramble' | 'throwaway', option: number, rec?: Tendencies, games = 6): { share: number; n: number } {
+  const f = generateFranchise(2027), teams = f.league.teams;
+  const recs = rec ? Object.fromEntries(Object.keys(f.players).map((id) => [id, rec])) : undefined;
+  let hit = 0, n = 0;
+  for (let g = 0; g < games; g++) {
+    const r = playGame(f, teams[2 * g]!.id, teams[2 * g + 1]!.id, 500 + g, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(recs ? { tendencies: recs } : {}) });
+    for (const t of Object.values(r.learned ?? {})) {
+      const x = t[decision] ?? [];
+      for (let i = 0; 2 * i < x.length; i++) { n += x[2 * i]!; if (i === option) hit += x[2 * i]!; }
+    }
+  }
+  return { share: hit / Math.max(1, n), n };
+}
+const qbRecord = (decision: 'scramble' | 'throwaway', ...xs: [number, number, number][]): Tendencies => {
+  let t: Tendencies = {};
+  for (const [o, n, epa] of xs) t = addTendency(t, decision, o, n, Math.round(n * epa * 100));
+  return t;
+};
+
+describe('quarterbacks lean into what has worked for them', () => {
+  it('the record moves the scramble roll and the pressure call, and nothing without one', () => {
+    const qb = { id: 'o0', ratings: {} } as unknown as Stone;
+    const none = scrambleChance(qb, CFG);
+    expect(scrambleChance(qb, CFG, qbRecord('scramble', [0, 60, -0.2], [1, 60, 0.4]))).toBeGreaterThan(none + 0.2);
+    expect(scrambleChance(qb, CFG, qbRecord('scramble', [0, 60, 0.2], [1, 60, -0.6]))).toBeLessThan(none - 0.2);
+    const model = pressureOdds(0, CFG);
+    expect(model[0]).toBeGreaterThan(0.8);
+    expect(model[2]).toBeGreaterThan(0.02);
+    const costly = pressureOdds(0, CFG, qbRecord('throwaway', [0, 60, -0.3], [2, 30, -1.5]));
+    expect(costly[2]).toBeLessThan(model[2]! / 3);
+    const paying = pressureOdds(0, CFG, qbRecord('throwaway', [0, 60, -0.6], [2, 30, 0.4]));
+    expect(paying[2]).toBeGreaterThan(model[2]! * 3);
+  });
+
+  it('a QB whose scrambles pay scrambles more', { timeout: 120_000 }, () => {
+    const none = qbShare('scramble', 1), paid = qbShare('scramble', 1, qbRecord('scramble', [0, 80, -0.3], [1, 60, 0.5]));
+    if (process.env.REPORT) console.log(`scrambles: ${none.share.toFixed(2)} of ${none.n} chances with no record, ${paid.share.toFixed(2)} of ${paid.n} when they've paid`);
+    expect(none.n).toBeGreaterThan(10);
+    expect(paid.share).toBeGreaterThan(none.share + 0.15);
+  });
+
+  it('a QB whose forced throws cost throws it away more', { timeout: 120_000 }, () => {
+    const burnedRec = qbRecord('throwaway', [0, 80, -0.4], [1, 20, -0.5], [2, 40, -1.6]);
+    const none = qbShare('throwaway', 0), burned = qbShare('throwaway', 0, burnedRec), forced = qbShare('throwaway', 2, burnedRec);
+    if (process.env.REPORT) console.log(`throwaways: ${none.share.toFixed(2)} of ${none.n} with no record, ${burned.share.toFixed(2)} of ${burned.n} after forced throws cost (forced ${forced.share.toFixed(2)})`);
+    expect(none.n).toBeGreaterThan(10);
+    expect(burned.share).toBeGreaterThan(none.share);
+    expect(forced.share).toBeLessThan(0.03);
   });
 });
 
