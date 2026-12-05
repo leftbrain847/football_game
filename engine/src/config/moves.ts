@@ -33,6 +33,14 @@ export interface MoveSpec {
   turnScale: number;
   /** Juke: the sideways step, as a heading this many yards across for every yard on (0 = none). */
   sideStep: number;
+  /**
+   * Juke: the lateral hop. He plants for `hopFromMs`, then jumps `hopYds` across his heading (to `dir`) over `hopMs`,
+   * eased in and out, while still running on along his line; then he carries on from where he landed. Times a tired
+   * carrier's stamina share, like the rest of the move. 0 = no hop.
+   */
+  hopYds: number;
+  hopFromMs: number;
+  hopMs: number;
   /** Works against the nearest tackler in this window; `null` = needs no tackler (burst, protect, slide). */
   window: MoveWindow | null;
   /** Chance it beats the tackler, for neutral players at perfect timing, head on, nobody closing… */
@@ -135,6 +143,9 @@ const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
   speedScale: 1,
   turnScale: 1,
   sideStep: 0,
+  hopYds: 0,
+  hopFromMs: 0,
+  hopMs: 0,
   window: null,
   base: 0,
   carrier: {},
@@ -192,7 +203,13 @@ export const DEFAULT_MOVES: MovesConfig = {
       cost: 0.22,
       speedKeep: 0.85,
       turnScale: 3,
-      sideStep: 1.6,
+      // A quick sideways hop (J, 2026-12-04: "more of a lateral jump"): one 50 ms tick planted, then 1.75 yd across in
+      // 200 ms, still running on along his line. It replaced a 350 ms diagonal cut (`sideStep` 1.6) that drifted about
+      // 1.4 yd across and turned him off his line.
+      sideStep: 0,
+      hopYds: 1.75,
+      hopFromMs: 50,
+      hopMs: 200,
       window: { fromMs: 150, toMs: 500, slackMs: 300 },
       base: 0.5,
       carrier: { agility: 0.25, elusiveness: 0.2 },
