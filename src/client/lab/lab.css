@@ -1,0 +1,20 @@
+/* League setup before the first draft and the rules lab's report (src/client/lab). Tokens only. */
+.lab-report { display: grid; gap: var(--sp-4); }
+.lab-legend { display: flex; gap: var(--sp-4); margin: 0 0 var(--sp-2); color: var(--c-ink-2); font-size: var(--fs-xs); }
+.lab-key { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.lab-key::before { content: ''; width: 10px; height: 10px; border-radius: var(--r-xs); background: var(--viz-1); }
+.lab-key.s2::before { background: var(--viz-2); }
+.lab-heads { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-2); color: var(--c-ink); line-height: 1.45; }
+.lab-note { color: var(--c-ink-3); font-size: var(--fs-xs); line-height: 1.5; margin: 0; }
+.lab-prefs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); }
+.lab-prefs li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-ink-2); font-size: var(--fs-sm); }
+.lab-prefs li.up b { color: var(--c-good); }
+.lab-prefs li.down b { color: var(--c-bad); }
+
+.setup-rules { margin: 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); color: var(--c-ink-2); font-size: var(--fs-sm); }
+.setup-steps { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.setup-step { display: grid; gap: var(--sp-2); align-content: start; }
+.setup-step h3 { margin: 0; font-size: var(--fs-md); }
+.setup-step p { margin: 0; color: var(--c-ink-2); font-size: var(--fs-sm); line-height: 1.45; }
+.setup-status { color: var(--c-ink-3); font-size: var(--fs-xs); margin: 0; }
+.setup-progress { width: 100%; height: 6px; accent-color: var(--c-accent); }

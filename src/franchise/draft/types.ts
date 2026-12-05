@@ -33,4 +33,9 @@ export interface DraftState {
    */
   prefs?: Record<TeamId, Record<string, number>>;
   prefBinLb?: number;
+  /**
+   * Teams' position preferences (the rules lab before a new league's first draft, src/league/lab): a value multiplier
+   * on top of 1 per position. Absent: every position is valued as the trade model values it.
+   */
+  posPrefs?: Record<TeamId, Partial<Record<string, number>>>;
 }

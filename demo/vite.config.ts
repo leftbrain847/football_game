@@ -12,12 +12,13 @@ export default defineConfig({
   base: './',
   mode: 'demo',
   plugins: [THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
-  // One page, no files beside it: no League sim, Explore scan or Roster Grader worker files (all run on the page).
+  // One page, no files beside it: no League sim, Explore scan, rules lab or Roster Grader worker files (all run on the page).
   resolve: {
     alias: [
       ENGINE_3D,
       { find: /^\.\/sim_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/league/sim_worker_url.none.ts', import.meta.url).pathname) },
       { find: /^\.\/scan_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/insight/scan_worker_url.none.ts', import.meta.url).pathname) },
+      { find: /^\.\/lab_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/lab/lab_worker_url.none.ts', import.meta.url).pathname) },
       { find: /^\.\/nfldata_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/nfldata/nfldata_worker_url.none.ts', import.meta.url).pathname) },
     ],
   },

@@ -48,6 +48,8 @@ export interface DraftRoomOptions {
   onLeave: () => void;
   /** The draft is over and finished: open the hub. */
   onDone: (state: FranchiseState) => void;
+  /** "What's working": the rules lab's report for this league (src/client/lab), leaving the room as it stands. */
+  report?: (state: FranchiseState) => void;
 }
 
 export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): void {
@@ -309,6 +311,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
       el('button', { className: 'dr-ghost', text: 'My team', onClick: myTeam }),
       el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
       el('button', { className: 'dr-ghost dr-watch', text: '★ Watchlist', onClick: watchSheet }),
+      ...(o.report ? [el('button', { className: 'dr-ghost', text: 'What’s working', onClick: () => { if (!busy) o.report!(state); } })] : []),
     ]),
     clock,
     recent,
