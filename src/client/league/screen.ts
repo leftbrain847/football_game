@@ -14,6 +14,7 @@ import { el, render } from '../ui';
 import { returnTo } from '../nav/keep';
 import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
+import { loadPlayRecord } from './play_record';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
 import { playsSink } from '../plays/seasons';
@@ -368,7 +369,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   /** A play's page; `out` leads back to the Plays tab as it was left. */
   function play(r: LoreRow, out: () => void): void {
     const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
-    const views = program ? playViews(program, l?.rules ?? {}) : null;
+    const views = program ? playViews(program, l?.rules ?? {}, loadPlayRecord(o.state(), program).catch(() => null)) : null;
     page(out, 'Back to the plays', 'Playbook', r.name,
       hero(r.name, loreLine(r), r.kind === 'run' ? 'Run play' : 'Pass play'),
       el('div', { className: 'ui-stats lg-head-stats' }, [
