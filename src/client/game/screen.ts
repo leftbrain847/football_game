@@ -168,6 +168,8 @@ import { STAND_IN_KIT, type PlayerKit } from './players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
+import { toyColour } from '../../game/toy';
+import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -392,6 +394,12 @@ export function runGame(
         radarOn = on;
         saveRadar(diffStore, on);
       }),
+      // Play rep: the toy colours or the uniforms, at once.
+      ...(repRun ? [toyLookPanel(toyLook, (l) => {
+        toyLook = l;
+        saveToyLook(diffStore, l);
+        field.setSolid(toyColours());
+      })] : []),
       // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
       ...(opts.tutorial || opts.rep ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
@@ -437,6 +445,11 @@ export function runGame(
   let repCallIx = 0;
   let repDefId: string | null = null;
   let repTest = repRun ? loadTestSetup(diffStore, REP_TEST_SETUP) : EMPTY_TEST_SETUP;
+  // Play rep's look (src/game/toy.ts): each side one solid colour, like toy soldiers (brought-in players too), unless
+  // the gear's Players row puts the uniforms back. Only reps are painted.
+  let toyLook = loadToyLook(diffStore);
+  const toyColours = () => ({ offense: toyColour(toyLook, 'offense'), defense: toyColour(toyLook, 'defense') });
+  if (repRun) field.setSolid(toyColours());
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
