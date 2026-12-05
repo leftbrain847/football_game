@@ -25,3 +25,4 @@ export * from './daily';
 export * from './live_log';
 export * from './two_thumbs';
 export * from './flick_pad';
+export * from './throw_demo';

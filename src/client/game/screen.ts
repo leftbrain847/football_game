@@ -114,6 +114,11 @@ import {
   type SoundConfig,
   type Stage,
   lessonBase,
+  ballAt,
+  demoAim,
+  demoFrame,
+  demoStart,
+  pullFor,
   lessonKeep,
   lessonPlay,
   type ScreenBand,
@@ -154,7 +159,7 @@ import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
-import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
+import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -391,7 +396,7 @@ export function runGame(
       // Game speed applies at once (the next frame), unlike difficulty.
       speedPanel(gameSpeed, (s) => {
         gameSpeed = s;
-        saveSpeed(diffStore, s);
+        if (opening.saves) saveSpeed(diffStore, s);
       }),
       // Pace: the stick from the next touch, auto patience from the next snap.
       pacePanel(pace, (p) => {
@@ -443,8 +448,10 @@ export function runGame(
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
   const diffStore = storage();
   let difficulty = loadDifficulty(diffStore);
-  // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
-  let gameSpeed = loadSpeed(diffStore);
+  // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time. The
+  // tutorial opens at its own (0.5×) whatever is saved; changed in its gear sheet, it holds for that run, never saved.
+  const opening = openingSpeed(diffStore, opts.tutorial ? opts.tutorial.config.speed : null);
+  let gameSpeed = opening.speed;
   // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
   // zone and the share last sent to the engine (a new snap starts at full speed).
   let pace = loadPace(diffStore);
@@ -577,8 +584,16 @@ export function runGame(
   let missed = false;
   let ranIt = false;
   let juked = false;
-  // The ghost finger shows on a ghost lesson until your first attempt at the throw.
+  // The ghost thumb shows on a ghost lesson until your first attempt at the throw.
   let attempted = false;
+  // The demo throws (src/game/throw_demo.ts): once a run of the tutorial, the first ghost lesson's field holds while a
+  // ghost thumb throws to the glowing dot (`demoMs`: how far into it, null when it isn't playing). Then the live ghost
+  // (`ghostMs`, its own clock) repeats the gesture until your first attempt.
+  const DEMO = opts.tutorial?.config.demo ?? null;
+  let demoShown = false;
+  let demoMs: number | null = null;
+  let demoCaption = '';
+  let ghostMs = 0;
   // The lessons whose two-thumbs card has shown this run of the tutorial.
   const thumbsSeen = new Set<number>();
   // The coaching note: this snap's facts (src/game/coach.ts) and how open each receiver has been.
@@ -1414,7 +1429,7 @@ export function runGame(
     venue.resize(w, h);
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
-    const aim = aimTarget();
+    const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
     field.frame(prevV, currV, alpha, dtS, {
       routes: shown.routes ? routeView : defMarks,
@@ -1504,7 +1519,7 @@ export function runGame(
     if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
-    drawGhost(w, h);
+    drawGhost(w, h, dtS);
   }
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
@@ -1530,17 +1545,85 @@ export function runGame(
     if (id) pending.push({ type: 'throw', receiverId: id, style: 'touch' });
   }
 
-  /** The ghost finger (a ghost lesson, until your first attempt): from your QB toward the glowing dot's receiver. */
-  function drawGhost(w: number, h: number): void {
+  /** The demo throw's target: the ghost lesson's glowing dot, with the QB (null when there's none to throw to). */
+  function ghostTarget(): { qb: Vec; dot: CatchDot } | null {
     const l = lesson();
-    const target = l?.onlyDot ?? dots.curr[0]?.receiverId ?? null;
+    const id = l?.onlyDot ?? dots.curr[0]?.receiverId ?? null;
     const qb = qbOf();
-    const on = !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow() && !!target && dots.curr.some((d) => d.receiverId === target);
-    if (!on || !qb || !target) return hud.ghost(null, null, 0);
-    const dot = dots.curr.find((d) => d.receiverId === target);
-    const from = field.screenOf(venue.camera, currV, [qb.id], w, h)[0]?.at ?? null;
-    const to = dot ? field.screenAt(venue.camera, dot.at, w, h) : null;
-    hud.ghost(from, to, tut ? tut.config.ghost.insetPx : 0);
+    const dot = id ? dots.curr.find((d) => d.receiverId === id) : undefined;
+    return qb && dot ? { qb: qb.pos, dot } : null;
+  }
+
+  /** Start the demo throws when the first ghost lesson's receiver has settled (once a run), run its clocks, end it. */
+  function demoStep(dtMs: number): void {
+    if (!DEMO || !tut) return;
+    if (demoMs === null) {
+      const go = !demoShown && DEMO.loops > 0 && !!lesson()?.ghost && !attempted && sling === null && curr.phase === 'live' && curr.timeMs >= DEMO.atMs && canThrow() && ghostTarget() !== null;
+      if (!go) return;
+      demoShown = true;
+      demoMs = 0;
+      demoCaption = '';
+    } else demoMs += dtMs;
+    const f = demoFrame(demoMs, DEMO);
+    if (f.done) return endDemo();
+    if (f.caption !== demoCaption) {
+      demoCaption = f.caption;
+      hint(f.caption);
+    }
+  }
+
+  /** The demo is over (played out, or tapped away): the lesson's own words, and the play goes on from where it held. */
+  function endDemo(): void {
+    if (demoMs === null) return;
+    demoMs = null;
+    acc = 0;
+    const l = lesson();
+    if (l) hint(say(l.hint));
+  }
+
+  /** While the demo pulls: where its pull lands the ball (`slingSpot`, the real aim shadow) and the dot it snaps to. */
+  function demoAimNow(): { spot: Vec; dot: CatchDot | null } | null {
+    if (!DEMO || demoMs === null) return null;
+    const f = demoFrame(demoMs, DEMO);
+    const g = ghostTarget();
+    const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
+    if (!g || !pull || !f.down || f.pull <= 0) return null;
+    const spot = demoAim(g.qb, pull, f.pull, T);
+    return spot ? { spot, dot: snapToDot(spot, g.qb, dots.curr, snapRule()) } : null;
+  }
+
+  /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
+  function drawGhost(w: number, h: number, dtS: number): void {
+    const l = lesson();
+    const demo = demoMs !== null;
+    const live = !demo && !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow();
+    const g = demo || live ? ghostTarget() : null;
+    const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
+    const qbAt = g ? field.screenOf(venue.camera, currV, [qbOf()?.id ?? ''], w, h)[0]?.at ?? null : null;
+    if (!DEMO || !g || !pull || !qbAt) {
+      ghostMs = 0;
+      return hud.ghost(null);
+    }
+    if (live) ghostMs += dtS * 1000;
+    const f = demoFrame(demo ? (demoMs ?? 0) : ghostMs, DEMO, !demo);
+    const dotAt = field.screenAt(venue.camera, g.dot.at, w, h);
+    const dial = dialCentre();
+    const start = demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
+    const aimSpot = f.down && f.pull > 0 ? demoAim(g.qb, pull, f.pull, T) : null;
+    hud.ghost({
+      demo,
+      start,
+      ring: f.down,
+      ringPx: DEMO.ringPx,
+      thumb: { x: start.x + pull.x * f.pull, y: start.y + pull.y * f.pull },
+      down: f.down,
+      aimFrom: aimSpot ? qbAt : null,
+      aimTo: aimSpot ? field.screenAt(venue.camera, aimSpot, w, h) : null,
+      ball: demo && f.ball !== null ? ballAt(qbAt, dotAt, f.ball, DEMO.arcPx) : null,
+      flash: demo && f.phase === 'rest' ? dotAt : null,
+      skip: demo ? (touchFirst ? DEMO.words.skip : DEMO.words.skipKeys) : null,
+      skipAt: { x: w / 2, y: dial.y - T.dial.grabRadiusPx - 12 },
+    });
   }
 
   let last = performance.now();
@@ -1551,7 +1634,8 @@ export function runGame(
     last = now;
     if (!paused()) update(now);
     const tickMs = cfg().sim.tickMs;
-    if (running() && !devPaused && !paused()) {
+    if (!paused()) demoStep(dtS * 1000);
+    if (running() && !devPaused && !paused() && demoMs === null) {
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -1652,6 +1736,13 @@ export function runGame(
   function down(e: PointerEvent): void {
     sound.unlock();
     if (onControl(e)) return;
+    // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
+    // pulls a throw); one on the dial is only the skip (it would grab the dial: a scramble).
+    if (demoMs !== null) {
+      endDemo();
+      const at = local(e), c = dialCentre();
+      if (Math.hypot(at.x - c.x, at.y - c.y) <= T.dial.grabRadiusPx) return;
+    }
     if (watching) {
       if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) goOn();
       return;
@@ -1821,6 +1912,14 @@ export function runGame(
     // The difficulty sheet takes the keys while it's open; Escape closes it.
     if (sheetAt !== null) {
       if (e.key === 'Escape') closeSheet();
+      return;
+    }
+    // The demo throws: Enter, Space or Esc skips them; other keys wait.
+    if (demoMs !== null) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        endDemo();
+      }
       return;
     }
     // The two-thumbs card: Enter, Space or Esc does what a tap on it does (snaps the play).
