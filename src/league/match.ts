@@ -64,6 +64,7 @@ import { callFourth, callTry, FOURTH_DECISION, kickEpa, TRY_DECISION } from './a
 import { familyOf } from './adapt/family';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
+import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
 export interface GameResult {
@@ -122,6 +123,11 @@ export interface Tape {
    * with staffs write it (absent otherwise).
    */
   decisions?: Record<string, TapeLine>;
+  /**
+   * Who played where (src/league/usage/record.ts): each man's snaps and EPA by depth chart slot, each side's, and each
+   * rotating slot's with its starter on and resting. Adaptive leagues' games only (`PlayGameOptions.usage`).
+   */
+  usage?: UsageTape;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -174,6 +180,8 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     for (const [key, v] of Object.entries(b.moves ?? {})) { const o = m[key] ?? [0, 0]; m[key] = [o[0] + v[0], o[1] + v[1]]; }
     out.moves = m;
   }
+  const u = mergeUsage(a.usage, b.usage);
+  if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
     const into = { ...(out.teams[t] ?? {}) };
     for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
@@ -258,6 +266,10 @@ export interface PlayGameOptions {
    * (`PlaySetup.tendencies`), so what has worked for him leans what he picks. Absent: the engine's model alone.
    */
   tendencies?: Readonly<Record<PlayerId, Tendencies>>;
+  /** Film who played where (`Tape.usage`): an adaptive league's staffs learn usage from it. Off: the result is as before. */
+  usage?: boolean;
+  /** Each team's rotation shares (home, away), learned by its staff (src/league/usage); absent: `config.rotation`. */
+  rotation?: readonly [RotationConfig, RotationConfig];
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
@@ -360,11 +372,18 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   let box = emptyBox(), plays = 0;
   const over = (): boolean => clock.phase === 'final';
   const step = (after: SeriesState, ev: ReturnType<typeof clockEventOfKick>): void => { clock = afterPlay(series, after, clock, ev, cfg); series = after; };
+  // Who played where (adaptive leagues): the snap's two sides as the rotation left them.
+  const uses: SideUse[] = [];
+  if (o.usage) tape.usage = emptyUsage();
   const personnel = (pc: ResolvedConfig, setup: PlaySetup, offense: Team, s: number) => {
     const pkg = pc.formation.defensePackageId, defense: Team = offense === 0 ? 1 : 0;
+    uses.length = 0;
     const side = (t: Team, as: 'offense' | 'defense'): TeamLineup => {
-      const l = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(l, cfgSim.rotation, deriveSeed(s, t));
-      return subs.size ? withSubstitutes(l, subs) : l;
+      const rotation = o.rotation?.[t] ?? cfgSim.rotation;
+      const pre = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(pre, rotation, deriveSeed(s, t));
+      const l = subs.size ? withSubstitutes(pre, subs) : pre;
+      if (o.usage) uses.push({ team: teamIds[t], side: as, pre, lineup: l, subs, rotation });
+      return l;
     };
     return withPersonnel(pc, setup, side(offense, 'offense'), side(defense, 'defense'));
   };
@@ -454,6 +473,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
       tapeMoves(tape, counted, onField, cfgSim.weightBinLb);
+      if (tape.usage) { const thrown = counted.find((e) => e.type === 'throw'); recordSnap(tape.usage, uses, onField, tapeEpa(epa), spot ?? (thrown?.type === 'throw' ? thrown.receiverId : null)); }
       // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
       for (const [spot, decision, option] of play.decisions ?? []) {
         const who = onField[spot];

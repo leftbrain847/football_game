@@ -42,8 +42,10 @@ const EXPECTED = {
   plays: '71abea0d2a6a11f614e64cd891bc6c04',
   inputs: '4c356c6e719a9f84f01833abdc253384',
   games: '3eb6dcb927aefd42bfc80f20a7ec15e9',
-  // long: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: 'a0e9848dbb4d16a32f029afa86147d2d',
+  // long: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
+  // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
+  // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
+  long: 'f10d6be9eb7bad5f187d121cb035bf10',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
