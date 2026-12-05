@@ -19,6 +19,9 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // inputs only (J, 2026-12-05, the flick map): a person's stiff-arm and spin keep the side he asked for (the arm, the
+  // way) on the move and its event, for the renderer; odds, physics and every AI path unchanged, so PLAY_LOG.engineVersion
+  // stands (the automatic burst and patience never fire here: these bots' carriers are engine-run). Before that,
   // games (and PLAY_LOG.engineVersion's second half) only: adaptive coordinators learn run or pass from their film
   // (`runPassSplit`, src/league/adapt/staff.ts); plays and inputs unchanged. Before that, plays, inputs, games: three more player decisions (docs/player-learning.md), each a
   // side draw that spends none of the play's rolls: an engine-run pass rusher's move when first engaged (power, speed,
@@ -37,7 +40,7 @@ const EXPECTED = {
   // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
   plays: '71abea0d2a6a11f614e64cd891bc6c04',
-  inputs: '4c356c6e719a9f84f01833abdc253384',
+  inputs: 'cf746fea52eb0e8a8c2c449474515c01',
   games: '4227aaedb1815ba98a203818483c8162',
   // long: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
   long: '0eea034de6ca009758a09aa8fc7f00e1',

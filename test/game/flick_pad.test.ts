@@ -1,5 +1,5 @@
-// J (2026-12-05): the stick bottom right, a d-pad of the flicks bottom left, both always on screen, small and big
-// up-flicks visibly different. The pad is a legend: every arm is a flick `classifyGesture` reads as that arm's move.
+// J (2026-12-05): the stick bottom right, a d-pad of the flicks bottom left, both always on screen. The pad is a
+// legend: every mark is a flick `classifyGesture` reads as that mark's move (the map of 2026-12-05).
 import { describe, expect, it } from 'vitest';
 import {
   classifyGesture,
@@ -19,54 +19,50 @@ const T = DEFAULT_CONTROLS.touch;
 const P = DEFAULT_FLICK_PAD;
 
 describe('the flick pad shows the flicks as the game reads them', () => {
-  it('one arm per flick the two-thumbs drawing shows, plus the hold (burst)', () => {
-    expect(PAD_ARMS.filter((a) => a.arm !== 'hold').map((a) => a.arm)).toEqual(THUMB_FLICKS.map((f) => f.way));
-    expect(PAD_ARMS.find((a) => a.arm === 'hold')?.move).toBe('burst');
+  it('one mark per flick the two-thumbs drawing shows: the eight ways and ↑ ↓ out and back, no hold or circle', () => {
+    expect(PAD_ARMS.map((a) => a.arm)).toEqual(THUMB_FLICKS.map((f) => f.way));
     const label = (arm: string) => PAD_ARMS.find((a) => a.arm === arm)!.label;
-    expect([label('left'), label('right'), label('up'), label('longUp'), label('down'), label('longDown'), label('circle')]).toEqual(['Juke', 'Juke', 'Truck · stiff', 'Hurdle', 'Protect', 'Slide', 'Spin']);
+    expect(['left', 'right', 'up', 'upLeft', 'upRight', 'down', 'downLeft', 'downRight', 'upBack', 'downBack'].map(label)).toEqual(['Juke', 'Juke', 'Truck', 'Stiff-arm', 'Stiff-arm', 'Protect', 'Spin', 'Spin', 'Hurdle', 'Slide']);
+    expect(PAD_ARMS.some((a) => a.move === 'burst')).toBe(false);
   });
 
-  it("each arm's flick, drawn the way the arm points, is its move", () => {
+  it("each mark's flick, drawn the way the mark points, is its move (both sides for the diagonals)", () => {
     for (const a of PAD_ARMS) {
-      if (a.arm === 'hold') continue;
       const path = flickPath(a.arm, G);
       const g = classifyGesture(path, T.tapMaxMs, T.tapMaxMovePx, G);
-      expect(g?.kind, a.arm).toBe('move');
-      if (g?.kind !== 'move') continue;
-      expect(g.move, a.arm).toBe(a.move);
-      if (a.arm === 'circle') continue;
-      // The arrow points the way the finger goes.
-      const last = path[path.length - 1]!;
+      expect(g, a.arm).toEqual({ kind: 'move', move: a.move, ...(a.dir ? { dir: a.dir } : {}) });
+      // The chevron points the way the finger goes out.
+      const peak = path.reduce((b, p) => (Math.hypot(p.x, p.y) > Math.hypot(b.x, b.y) ? p : b));
       const [dx, dy] = [a.to[0] - a.from[0], a.to[1] - a.from[1]];
-      expect(Math.sign(dx), a.arm).toBe(Math.sign(Math.round(last.x)));
-      expect(Math.sign(dy), a.arm).toBe(Math.sign(Math.round(last.y)));
+      expect(Math.sign(dx), a.arm).toBe(Math.sign(Math.round(peak.x)));
+      expect(Math.sign(dy), a.arm).toBe(Math.sign(Math.round(peak.y)));
     }
   });
 
-  it('small and big flicks are different arms: short ones inside the inner ring, long ones (past longFlickPx) beyond it', () => {
+  it('marks: plain flicks on the bars inside the inner ring, diagonals in the corners off the bars, out and back past it on the upright bar', () => {
     for (const a of PAD_ARMS) {
-      if (a.arm === 'hold' || a.arm === 'circle') continue;
-      const path = flickPath(a.arm, G);
-      const last = path[path.length - 1]!;
-      expect(a.long, a.arm).toBe(Math.hypot(last.x, last.y) >= G.longFlickPx);
       const reach = Math.hypot(...a.to);
-      const start = Math.hypot(...a.from);
-      if (a.long) {
-        expect(start, a.arm).toBeGreaterThan(P.innerR);
-        expect(reach, a.arm).toBeGreaterThanOrEqual(P.outerR);
-      } else expect(reach, a.arm).toBeLessThanOrEqual(P.innerR);
+      const onBar = Math.abs(a.to[0]) <= P.barHalfW || Math.abs(a.to[1]) <= P.barHalfW;
+      if (a.glyph === 'flick') {
+        expect(reach, a.arm).toBeLessThanOrEqual(P.innerR);
+        expect(onBar, a.arm).toBe(true);
+      } else if (a.glyph === 'diagonal') {
+        expect(onBar, a.arm).toBe(false);
+        expect(reach, a.arm).toBeLessThan(P.outerR);
+      } else {
+        expect(a.to[0], a.arm).toBe(0);
+        expect(reach, a.arm).toBeGreaterThan(P.innerR);
+        expect(reach, a.arm).toBeLessThanOrEqual(P.outerR);
+      }
     }
-    expect(PAD_ARMS.filter((a) => a.long).map((a) => a.move)).toEqual(['hurdle', 'slide']);
+    expect(PAD_ARMS.filter((a) => a.glyph === 'back').map((a) => a.move)).toEqual(['hurdle', 'slide']);
+    expect(PAD_ARMS.filter((a) => a.glyph === 'diagonal').map((a) => a.move)).toEqual(['stiffArm', 'stiffArm', 'spin', 'spin']);
   });
 
-  it('the move that fired lights its arm, for litMs', () => {
-    for (const a of PAD_ARMS) {
-      if (a.move === 'power') {
-        expect(padArmOf('truck')).toBe(a.arm);
-        expect(padArmOf('stiffArm')).toBe(a.arm);
-      } else if (a.move === 'juke') expect(padArmOf('juke', a.arm === 'left' ? -1 : 1)).toBe(a.arm);
-      else expect(padArmOf(a.move)).toBe(a.arm);
-    }
+  it('the move that fired lights its mark (by side), for litMs; the automatic burst lights none', () => {
+    for (const a of PAD_ARMS) expect(padArmOf(a.move, a.dir), a.arm).toBe(a.arm);
+    expect(padArmOf('burst')).toBeNull();
+    expect(padArmOf('stiffArm')).toBe('upRight');
     expect(padLit({ arm: 'up', at: 1000 }, 1000 + P.litMs - 1)).toBe('up');
     expect(padLit({ arm: 'up', at: 1000 }, 1000 + P.litMs)).toBeNull();
     expect(padLit(null, 5)).toBeNull();

@@ -1,56 +1,57 @@
 /**
  * The flick pad and where the controls sit (J, 2026-12-05: "the stick … should perhaps be moved to the right. Also, add
  * a clear d-pad type logo on the left for players to know where to flick … keep these both visible for all gameplay
- * modes … The small up-flick vs big up-flick needs to be visibly different").
+ * modes").
  *
  * The steering stick sits bottom right and the pad bottom left, portrait and sideways alike, so the carrier runs up the
- * middle between them (`controlSpots`). The pad is a legend drawn as a d-pad, one arm per flick the left thumb makes
- * anywhere off the stick, exactly as `classifyGesture` reads them (`THUMB_FLICKS`, two_thumbs.ts): ◀ ▶ juke, a short
- * ▲ the power move (truck if he's head-on, else stiff-arm), a long ▲ hurdle, a short ▼ protect, a long ▼ slide, a circle
- * spin, press and hold burst. Short and long are different arms: the short ones end inside the pad's inner ring, white;
- * the long ones run on past it to the outer ring, gold, two chevrons (`PAD_ARMS[].long`; a test holds `long` to
- * `classifyGesture`'s `longFlickPx`). The pad is lit while you carry and dimmed otherwise; the arm of the move that just
- * fired lights up (`padArmOf`, `padLit`), whichever way it came (a flick, the stick or a key).
+ * middle between them (`controlSpots`). The pad is a legend drawn as a glass plus, one mark per flick the left thumb
+ * makes anywhere off the stick, exactly as `classifyGesture` reads them (`THUMB_FLICKS`, two_thumbs.ts; J, 2026-12-05):
+ * a chevron on each bar for ◀ ▶ juke, ▲ truck and ▼ protect; a smaller chevron in each corner between the bars for the
+ * diagonals (↖ ↗ stiff-arm with that arm, ↙ ↘ spin that way); and further out on the upright bar an out-and-back mark
+ * (a chevron with a small return tick) for ▲ and back (hurdle) and ▼ and back (slide). No words on it: the move that
+ * just fired lights its mark (`padArmOf`, `padLit`), whichever way it came (a flick, the stick or a key), and its word
+ * shows briefly over the pad. The pad is lit while you carry and dimmed otherwise.
  *
  * Pure: no DOM. Offsets are CSS px from the pad's centre, y down.
  */
 import type { MoveKind } from '../../engine/src';
 import { THUMB_FLICKS, type FlickWay } from './two_thumbs';
 
-export type PadArm = FlickWay | 'hold';
+export type PadArm = FlickWay;
 
 export interface PadArmSpec {
   arm: PadArm;
-  /** The word on the pad. */
+  /** The word shown over the pad when its move fires. */
   label: string;
-  /** What it asks for ('power': truck if he's head-on, else stiff-arm). */
-  move: MoveKind | 'power';
-  /** A long flick (past `longFlickPx`): drawn past the inner ring, gold, two chevrons. */
-  long: boolean;
-  /** The arrow, from → to, and the label's spot and anchor. The circle (spin) and the hold have no line. */
+  /** What it asks for, and its screen side (−1 left, +1 right) if it has one. */
+  move: MoveKind;
+  dir?: -1 | 1;
+  /** How it's drawn: a chevron on a bar, a smaller one in a corner between the bars, or a chevron with a return tick (out and back). */
+  glyph: 'flick' | 'diagonal' | 'back';
+  /** The chevron points from → to; it sits at `to`. */
   from: [number, number];
   to: [number, number];
-  labelAt: [number, number];
-  anchor: 'start' | 'middle' | 'end';
 }
 
 export interface FlickPadConfig {
-  /** The pad's rings (px): short flicks end inside `innerR` (not drawn), long ones reach `outerR` (the pad's edge). */
+  /** The pad's rings (px): the plain flicks' chevrons sit inside `innerR`, the out-and-back marks between it and `outerR` (the pad's edge). */
   innerR: number;
   outerR: number;
   /** An arm stays lit this long after its move fires, ms. */
   litMs: number;
   /** How bright the pad is when it can't be used (0..1). */
   dimAlpha: number;
-  /** Chevron half-size and the gap between a long flick's two chevrons (px). */
+  /** Chevron half-size (px), a corner (diagonal) chevron's share of it, and the out-and-back mark's return tick (its share, and its gap behind the chevron, px). */
   chevronPx: number;
-  chevronGapPx: number;
+  diagonalScale: number;
+  backTickScale: number;
+  backGapPx: number;
   /** Label type, for the word a fired move shows. */
   font: string;
   /**
    * The glass cross (J, 2026-12-05: "transparent rectangles that cross … texture to add shading and glare like
    * glass"): two bars `barHalfW` px half-wide reaching `outerR`, corners `cornerPx`, turned `tiltDeg` (0 a plus, 45 an X;
-   * the chevrons turn with it). Body: a top-to-bottom tint (`glassTop` → `glassBottom`), a fine grain (`grainAlpha`),
+   * the marks turn with it). Body: a top-to-bottom tint (`glassTop` → `glassBottom`), a fine grain (`grainAlpha`),
    * a lit rim (`rim`) and a shaded lower edge (`edgeShade`), and a soft diagonal glare band (`glare`).
    */
   barHalfW: number;
@@ -63,8 +64,9 @@ export interface FlickPadConfig {
     rim: string;
     edgeShade: string;
     glare: string;
+    /** A mark on a bar, and one in a corner (off the glass, so a touch softer). */
     short: string;
-    long: string;
+    diagonal: string;
     lit: string;
     glow: string;
     text: string;
@@ -78,7 +80,9 @@ export const DEFAULT_FLICK_PAD: FlickPadConfig = {
   litMs: 450,
   dimAlpha: 0.35,
   chevronPx: 6,
-  chevronGapPx: 6,
+  diagonalScale: 0.8,
+  backTickScale: 0.6,
+  backGapPx: 5,
   font: '600 11px Inter, system-ui, sans-serif',
   barHalfW: 17,
   cornerPx: 9,
@@ -91,7 +95,7 @@ export const DEFAULT_FLICK_PAD: FlickPadConfig = {
     edgeShade: 'rgba(0,0,0,0.12)',
     glare: 'rgba(255,255,255,0.38)',
     short: 'rgba(255,255,255,0.9)',
-    long: 'rgba(245,198,68,0.95)',
+    diagonal: 'rgba(255,255,255,0.75)',
     lit: '#ffffff',
     glow: 'rgba(245,198,68,0.9)',
     text: 'rgba(255,255,255,0.9)',
@@ -120,48 +124,41 @@ export const DEFAULT_STICK_LOOK: StickLookConfig = {
   label: 'Steer',
 };
 
-const words: Record<FlickWay, string> = { left: 'Juke', right: 'Juke', up: 'Truck · stiff', longUp: 'Hurdle', down: 'Protect', longDown: 'Slide', circle: 'Spin' };
+/** Where each mark sits for the default rings: plain flicks near the middle of their bar, diagonals in the corners between the bars, out and back near the end of the upright bar. */
+const SPOTS: Record<FlickWay, Pick<PadArmSpec, 'from' | 'to' | 'glyph'>> = {
+  left: { from: [-12, 0], to: [-24, 0], glyph: 'flick' },
+  right: { from: [12, 0], to: [24, 0], glyph: 'flick' },
+  up: { from: [0, -12], to: [0, -24], glyph: 'flick' },
+  down: { from: [0, 12], to: [0, 24], glyph: 'flick' },
+  upLeft: { from: [-19, -19], to: [-26, -26], glyph: 'diagonal' },
+  upRight: { from: [19, -19], to: [26, -26], glyph: 'diagonal' },
+  downLeft: { from: [-19, 19], to: [-26, 26], glyph: 'diagonal' },
+  downRight: { from: [19, 19], to: [26, 26], glyph: 'diagonal' },
+  upBack: { from: [0, -36], to: [0, -46], glyph: 'back' },
+  downBack: { from: [0, 36], to: [0, 46], glyph: 'back' },
+};
 
-/**
- * The pad's arms: every flick `THUMB_FLICKS` draws, plus the hold (burst). Geometry for the default rings: `to` is
- * where the arm's chevron sits (pointing from `from`), short ones near the middle, long ones at the edge with a
- * second chevron behind; labels sit beside their chevrons, the long ones' just outside the ring.
- */
-export const PAD_ARMS: readonly PadArmSpec[] = [
-  ...THUMB_FLICKS.map((f): PadArmSpec => {
-    const long = f.way === 'longUp' || f.way === 'longDown';
-    const g: Record<FlickWay, Pick<PadArmSpec, 'from' | 'to' | 'labelAt' | 'anchor'>> = {
-      left: { from: [-12, 0], to: [-24, 0], labelAt: [-37, 0], anchor: 'middle' },
-      right: { from: [12, 0], to: [24, 0], labelAt: [37, 0], anchor: 'middle' },
-      up: { from: [0, -12], to: [0, -24], labelAt: [0, -27], anchor: 'middle' },
-      longUp: { from: [0, -36], to: [0, -54], labelAt: [0, -65], anchor: 'middle' },
-      down: { from: [0, 12], to: [0, 24], labelAt: [0, 27], anchor: 'middle' },
-      longDown: { from: [0, 36], to: [0, 54], labelAt: [0, 65], anchor: 'middle' },
-      circle: { from: [0, 0], to: [0, 0], labelAt: [46, -54], anchor: 'start' },
-    };
-    return { arm: f.way, label: words[f.way], move: f.move, long, ...g[f.way] };
-  }),
-  { arm: 'hold', label: 'Hold · burst', move: 'burst', long: false, from: [0, 0], to: [0, 0], labelAt: [46, 54], anchor: 'start' },
-];
+/** The pad's marks: every flick `THUMB_FLICKS` draws, with its word (shown over the pad when it fires). */
+export const PAD_ARMS: readonly PadArmSpec[] = THUMB_FLICKS.map((f): PadArmSpec => ({ arm: f.way, label: f.label, move: f.move, ...(f.dir ? { dir: f.dir } : {}), ...SPOTS[f.way] }));
 
-/** The arm a move lit (a juke by the screen side it went: −1 left, +1 right). */
+/** The mark a move lit (a sided move by the screen side it went: −1 left, +1 right; none given, the right). Burst (automatic) has none. */
 export function padArmOf(move: MoveKind, screenDir?: -1 | 1): PadArm | null {
+  const left = screenDir === -1;
   switch (move) {
     case 'juke':
-      return screenDir === -1 ? 'left' : 'right';
+      return left ? 'left' : 'right';
     case 'truck':
-    case 'stiffArm':
       return 'up';
+    case 'stiffArm':
+      return left ? 'upLeft' : 'upRight';
+    case 'spin':
+      return left ? 'downLeft' : 'downRight';
     case 'hurdle':
-      return 'longUp';
+      return 'upBack';
     case 'protect':
       return 'down';
     case 'slide':
-      return 'longDown';
-    case 'spin':
-      return 'circle';
-    case 'burst':
-      return 'hold';
+      return 'downBack';
     default:
       return null;
   }

@@ -33,13 +33,31 @@ describe('carrier move gestures', () => {
     expect(classify(line(3, 2, 120))).toEqual({ kind: 'tap' });
   });
 
-  it('flick sideways = juke that way; up = power move, long up = hurdle; down = protect, long down = slide', () => {
+  it('the map (J, 2026-12-05): ← → juke, ↑ truck, ↖ ↗ stiff-arm, ↓ protect, ↙ ↘ spin, ↑ and back hurdle, ↓ and back slide', () => {
     expect(classify(line(-80, 10, 150))).toEqual({ kind: 'move', move: 'juke', dir: -1 });
     expect(classify(line(80, -5, 150))).toEqual({ kind: 'move', move: 'juke', dir: 1 });
-    expect(classify(line(5, -70, 150))).toEqual({ kind: 'move', move: 'power' });
-    expect(classify(line(5, -170, 200))).toEqual({ kind: 'move', move: 'hurdle' });
+    expect(classify(line(5, -70, 150))).toEqual({ kind: 'move', move: 'truck' });
+    expect(classify(line(-50, -50, 150))).toEqual({ kind: 'move', move: 'stiffArm', dir: -1 });
+    expect(classify(line(50, -50, 150))).toEqual({ kind: 'move', move: 'stiffArm', dir: 1 });
     expect(classify(line(0, 70, 150))).toEqual({ kind: 'move', move: 'protect' });
-    expect(classify(line(0, 170, 200))).toEqual({ kind: 'move', move: 'slide' });
+    expect(classify(line(-50, 50, 150))).toEqual({ kind: 'move', move: 'spin', dir: -1 });
+    expect(classify(line(50, 50, 150))).toEqual({ kind: 'move', move: 'spin', dir: 1 });
+    expect(classify([...line(0, -70, 150), ...line(0, 70, 150).map((p) => ({ ...p, y: p.y - 70, at: p.at + 160 }))])).toEqual({ kind: 'move', move: 'hurdle' });
+    expect(classify([...line(0, 70, 150), ...line(0, -70, 150).map((p) => ({ ...p, y: p.y + 70, at: p.at + 160 }))])).toEqual({ kind: 'move', move: 'slide' });
+  });
+
+  it('length is no longer a move: a long flick up is a truck and a long one down protects', () => {
+    expect(classify(line(5, -170, 200))).toEqual({ kind: 'move', move: 'truck' });
+    expect(classify(line(0, 170, 200))).toEqual({ kind: 'move', move: 'protect' });
+  });
+
+  it('out and back needs the finger to come back: most of the way is a hurdle, a little is still a truck', () => {
+    const out = line(0, -80, 150);
+    const back = (share: number) => [...out, ...line(0, 80 * share, 120).map((p) => ({ ...p, y: p.y - 80, at: p.at + 160 }))];
+    expect(classify(back(0.9))).toEqual({ kind: 'move', move: 'hurdle' });
+    expect(classify(back(0.2))).toEqual({ kind: 'move', move: 'truck' });
+    // A sideways flick out and back is still the juke (only ↑ and ↓ have an out-and-back move).
+    expect(classify([...line(80, 0, 150), ...line(-80, 0, 120).map((p) => ({ ...p, x: p.x + 80, at: p.at + 160 }))])).toEqual({ kind: 'move', move: 'juke', dir: 1 });
   });
 
   it('a slow drag is nothing (the dial steers; a drag elsewhere does no move)', () => {
@@ -48,15 +66,17 @@ describe('carrier move gestures', () => {
 
   it('a quick circle either way = spin; a half circle is not', () => {
     expect(pathTurn(circle(500))).toBeGreaterThan(5);
-    expect(classify(circle(500))).toEqual({ kind: 'move', move: 'spin' });
-    expect(classify(circle(500).map((p) => ({ ...p, x: 400 - p.x })))).toEqual({ kind: 'move', move: 'spin' });
+    expect(classify(circle(500))).toEqual({ kind: 'move', move: 'spin', dir: 1 });
+    expect(classify(circle(500).map((p) => ({ ...p, x: 400 - p.x })))).toEqual({ kind: 'move', move: 'spin', dir: -1 });
     expect(classify(circle(300, 0.5))?.kind === 'move' && classify(circle(300, 0.5))).not.toMatchObject({ move: 'spin' });
   });
 
   it('every key is a move and none clashes with the receivers, throw-away, steering or next', () => {
     for (const k of Object.keys(DEFAULT_MOVE_CONTROLS.keys)) expect(['a', 's', 'd', 'f', 'g', 'x', 'backspace', 'enter', 'escape', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']).not.toContain(k);
     const moves = new Set(Object.values(DEFAULT_MOVE_CONTROLS.keys).map((k) => k.move));
-    expect([...moves].sort()).toEqual(['burst', 'hurdle', 'juke', 'protect', 'slide', 'spin', 'stiffArm', 'truck']);
+    // Burst is automatic now: no key; the hold key holds him back instead.
+    expect([...moves].sort()).toEqual(['hurdle', 'juke', 'protect', 'slide', 'spin', 'stiffArm', 'truck']);
+    expect(Object.keys(DEFAULT_MOVE_CONTROLS.keys)).not.toContain(DEFAULT_MOVE_CONTROLS.holdKey);
   });
 });
 
@@ -67,13 +87,24 @@ describe('carrier moves on the screen', () => {
     expect(jukeSide(1, { x: 0, y: -1 })).toBe(-1);
   });
 
-  it('flick up trucks a man square in front, stiff-arms one from the side', () => {
-    expect(moveInput(carry(3), cfg, { move: 'power' }, G)).toEqual({ type: 'move', move: 'truck' });
-    expect(moveInput(carry(1, 3), cfg, { move: 'power' }, G)).toEqual({ type: 'move', move: 'stiffArm' });
+  it('flick up always trucks; a stiff-arm and a spin keep the screen side as his side', () => {
+    expect(moveInput(carry(3), cfg, { move: 'truck' })).toEqual({ type: 'move', move: 'truck' });
+    expect(moveInput(carry(1, 3), cfg, { move: 'truck' })).toEqual({ type: 'move', move: 'truck' });
+    // Running upfield: screen right is his right.
+    expect(moveInput(carry(3), cfg, { move: 'stiffArm', dir: 1 })).toEqual({ type: 'move', move: 'stiffArm', dir: 1 });
+    expect(moveInput(carry(3), cfg, { move: 'stiffArm', dir: -1 })).toEqual({ type: 'move', move: 'stiffArm', dir: -1 });
+    expect(moveInput(carry(3), cfg, { move: 'spin', dir: -1 })).toEqual({ type: 'move', move: 'spin', dir: -1 });
+    expect(moveInput(carry(3), cfg, { move: 'stiffArm' })).toEqual({ type: 'move', move: 'stiffArm' });
+    // The engine keeps the side on the move (for the renderer) and the odds are the same either arm.
+    const l = step(carry(3), [{ type: 'move', move: 'stiffArm', dir: -1 }], cfg);
+    const r = step(carry(3), [{ type: 'move', move: 'stiffArm', dir: 1 }], cfg);
+    expect(l.moves?.active?.dir).toBe(-1);
+    expect(r.moves?.active?.dir).toBe(1);
+    expect({ ...l.events.find((e) => e.type === 'move'), dir: 0 }).toEqual({ ...r.events.find((e) => e.type === 'move'), dir: 0 });
   });
 
   it('no move without a carrier', () => {
-    expect(moveInput(createPlay(cfg, { seed: 1, down: 1, distance: 10, yardsToGoal: 70 }), cfg, { move: 'spin' }, G)).toBeNull();
+    expect(moveInput(createPlay(cfg, { seed: 1, down: 1, distance: 10, yardsToGoal: 70 }), cfg, { move: 'spin' })).toBeNull();
   });
 
   it('the cue lights the tackler a move would land on, brighter as the timing gets right', () => {

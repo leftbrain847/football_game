@@ -127,6 +127,55 @@ export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKin
   return !!last && kind !== undefined && kind !== last && (config.moves.giveWay ?? []).includes(last);
 }
 
+/** The moves that take a side from the input besides the juke: the stiff-arm's arm, the spin's way (recorded for the renderer). */
+const SIDED: readonly MoveKind[] = ['stiffArm', 'spin'];
+
+/** The automatic burst's fields of a carrier's moves (kept when a move starts). */
+const burstOf = (m: CarrierMoves): Pick<CarrierMoves, 'burstUntilMs' | 'burstUsed'> => ({
+  ...(m.burstUntilMs !== undefined ? { burstUntilMs: m.burstUntilMs } : {}),
+  ...(m.burstUsed ? { burstUsed: true as const } : {}),
+});
+
+/** The `patience` input: the person holds his carrier back, or lets him go (`moves.patience`). */
+export function setPatience(state: PlayState, hold: boolean): PlayState {
+  if (hold) return state.patience ? state : { ...state, patience: true };
+  if (!state.patience) return state;
+  const { patience: _off, ...rest } = state;
+  void _off;
+  return rest;
+}
+
+/**
+ * The automatic burst (`moves.autoBurst`), once a carry, for a carrier a person drives: past the line by
+ * `pastLosYds`, nobody reaching him inside `openMs`, no move under way and not held back. Costs no stamina, starts no
+ * cooldown and leaves any move's odds alone; a `move` event (`burst`, outcome `clear`) records it.
+ */
+export function autoBurstTick(state: PlayState, config: ResolvedConfig): PlayState {
+  const A = config.moves.autoBurst;
+  if (!A.enabled || !config.moves.enabled || config.yac.carrier.control !== 'player' || state.patience || state.phase !== 'live') return state;
+  const c = carrierOf(state);
+  if (!c || c.side !== 'offense') return state;
+  if (state.moves?.carrierId === c.id && state.moves.burstUsed) return state;
+  if (c.pos.y < state.losY + A.pastLosYds || activeMove(state)) return state;
+  const t = threatOf(state, config);
+  if (t && t.contactMs < A.openMs) return state;
+  const now = state.timeMs;
+  const moves: CarrierMoves = { ...movesOf(state, c.id, config), burstUntilMs: now + config.moves.moves.burst.durationMs, burstUsed: true };
+  return { ...state, moves, events: [...state.events, { type: 'move', carrierId: c.id, move: 'burst', dir: 0, outcome: 'clear', defenderId: null, timing: 1, timeMs: now }] };
+}
+
+/** The carrier's automatic burst's speed factor now (1 when none is running). */
+function burstFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
+  const m = state.moves;
+  return m && m.carrierId === carrierId && m.burstUntilMs !== undefined && m.burstUntilMs > state.timeMs ? config.moves.moves.burst.speedScale : 1;
+}
+
+/** Hook for moveDisks: the person holding his carrier back (`moves.patience`) slows him to this share; 1 for anyone else, or during a move. */
+export function patienceFactor(state: PlayState, d: Stone, config: ResolvedConfig): number {
+  if (!state.patience || d.id !== state.yac?.carrierId || config.yac.carrier.control !== 'player' || activeMove(state)) return 1;
+  return config.moves.patience.speedShare;
+}
+
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
   if (!canMove(state, config, kind)) return state;
@@ -138,7 +187,8 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   const stamina = staminaAt(prior, carrier.id, now, config);
   const fresh = spec.cost > 0 ? Math.min(1, stamina / spec.cost) : 1;
   const axis = headingOf(carrier);
-  const side: -1 | 0 | 1 = kind === 'juke' ? (dir ?? 1) : 0;
+  // A juke always goes a way (his right unless told); a stiff-arm's arm and a spin's way only when one was asked for.
+  const side: -1 | 0 | 1 = kind === 'juke' ? (dir ?? 1) : SIDED.includes(kind) ? (dir ?? 0) : 0;
 
   let rng = state.rng;
   let outcome: MoveOutcome = 'clear';
@@ -166,7 +216,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
   const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
   const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...hop };
-  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
+  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed, ...burstOf(prior) };
   return {
     ...state,
     rng,
@@ -190,7 +240,8 @@ export function activeMove(state: Pick<PlayState, 'moves' | 'yac' | 'timeMs'>): 
 export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): { speed: number; turn: number; cmd: SteerCommand | null } | null {
   if (d.id !== state.yac?.carrierId) return null;
   const a = activeMove(state);
-  if (!a) return null;
+  const burst = burstFactor(state, d.id, config);
+  if (!a) return burst !== 1 ? { speed: burst, turn: 1, cmd: null } : null;
   const spec = config.moves.moves[a.kind];
   let cmd: SteerCommand | null = null;
   if ((spec.sideStep > 0 || a.hop) && a.dir !== 0) {
@@ -204,7 +255,7 @@ export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): {
       arrive: false,
     };
   }
-  return { speed: spec.speedScale, turn: spec.turnScale, cmd };
+  return { speed: spec.speedScale * burst, turn: spec.turnScale, cmd };
 }
 
 /** Hook for tackles: how much likelier a tackle on the carrier is now (a move's own factor, or exposure after a failed one). */

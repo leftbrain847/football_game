@@ -45,7 +45,7 @@ function truckRun(s: PlayState, lag: number): { state: PlayState; sent: boolean 
     if (lit !== null && k >= lit + lag && !sent) {
       const g = classifyGesture(flickUp, 220, 14, G);
       if (g?.kind === 'move') {
-        const input = moveInput(s, cfg, g, G);
+        const input = moveInput(s, cfg, g);
         if (input) {
           inputs.push(input);
           sent = true;
@@ -107,25 +107,26 @@ describe('trucking', () => {
     expect(small.beat).toBeLessThanOrEqual(0.25);
   });
 
-  it('a finger resting on the glass, then flicking, still trucks, even after the rest turned into a burst', () => {
-    // Found on the game screen: a press held past `holdMs` became a burst, whose cooldown then refused the flick.
+  it('a finger resting on the glass, then flicking, still trucks; a burst gives way to the truck', () => {
+    // Found on the game screen: a press held past `holdMs` became a burst, whose cooldown then refused the flick. A
+    // resting finger now holds the carrier back (patience) and the burst is automatic, but a burst still gives way.
     const rest: Sample[] = [{ x: 200, y: 500, at: 0 }, { x: 201, y: 501, at: 200 }, { x: 200, y: 500, at: 420 }];
     const flick = flickUp.map((q) => ({ ...q, at: q.at + 440 }));
     const all = [...rest, ...flick];
     expect(classifyGesture(all, 220, 14, G)).toBeNull();
-    expect(classifyGesture(motionOf(all, 14), 220, 14, G)).toEqual({ kind: 'move', move: 'power' });
+    expect(classifyGesture(motionOf(all, 14), 220, 14, G)).toEqual({ kind: 'move', move: 'truck' });
     let s = oneOnOne(7, BIG, 'CB', CORNER);
-    s = step(s, [moveInput(s, cfg, { move: 'burst' }, G)!], cfg);
+    s = step(s, [moveInput(s, cfg, { move: 'burst' })!], cfg);
     expect(s.moves?.active?.kind).toBe('burst');
     s = step(s, [], cfg);
     // Mid-burst, the truck still goes in (burst gives way); a second burst waits for its cooldown.
-    expect(moveInput(s, cfg, { move: 'burst' }, G)).toBeNull();
-    const truck = moveInput(s, cfg, { move: 'truck' }, G);
+    expect(moveInput(s, cfg, { move: 'burst' })).toBeNull();
+    const truck = moveInput(s, cfg, { move: 'truck' });
     expect(truck).toEqual({ type: 'move', move: 'truck' });
     s = step(s, [truck!], cfg);
     expect(s.events.find((e) => e.type === 'move')).toMatchObject({ move: 'truck' });
     // The same move still waits for its own cooldown.
-    expect(moveInput(s, cfg, { move: 'truck' }, G)).toBeNull();
+    expect(moveInput(s, cfg, { move: 'truck' })).toBeNull();
   });
 
   it('is seeded: the same snap and flick give the same result', () => {

@@ -182,7 +182,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       id: 'run',
       title: 'Oklahoma drill',
       step: 'Run through four tacklers',
-      hint: { touch: 'Beat four men. One thumb steers, the other flicks: ◀ ▶ juke, ▲ truck, circle to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
+      hint: { touch: 'Beat four men. One thumb steers, the other flicks: ← → juke, ↑ truck, ↖ ↗ stiff-arm, ↙ ↘ spin', keys: 'Beat four men. Q or E to juke, T to truck, W to stiff-arm, R to spin' },
       retry: 'Again. Make your move as he closes',
       carryHint: null,
       playId: 'insideZone',

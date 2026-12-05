@@ -187,10 +187,10 @@ type MoveEvent = Extract<SimEvent, { type: 'move' }>;
 export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
-export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction'] as const satisfies readonly PlayerInput['type'][];
+export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'patience'] as const satisfies readonly PlayerInput['type'][];
 
 /**
- * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at), s and
+ * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x 1/0 a patience hold or let go), s and
  * t (keys into `strings`: ids, moves, routes, styles; -1 null, -2 absent), e (a direction: -1/+1, 0 absent).
  */
 export const INPUT_COLUMNS = [
@@ -343,6 +343,7 @@ export class LogWriter {
       case 'steer': case 'defSteer': r.x = i.x; r.y = i.y; break;
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
+      case 'patience': r.x = i.hold ? 1 : 0; break;
       case 'setRoute': r.s = this.string(i.diskId); r.t = this.string(i.routeId); break;
       case 'setMotion': r.s = this.string(i.diskId); r.t = this.string(i.motionId); break;
       case 'setQbSlide': r.s = this.string(i.slideId); break;
@@ -374,6 +375,7 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
     case 'steer': case 'defSteer': input = { type, x, y }; break;
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
+    case 'patience': input = { type, hold: x !== 0 }; break;
     case 'setRoute': input = { type, diskId: str(s)!, routeId: str(t) ?? null }; break;
     case 'setMotion': input = { type, diskId: str(s)!, motionId: str(t) ?? null }; break;
     case 'setQbSlide': input = { type, slideId: str(s) ?? null }; break;

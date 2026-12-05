@@ -111,7 +111,7 @@ describe('coach facts from real snaps', () => {
       if (t && !sent) sent = true;
       events.push(...s.events);
       inputs.push(...coachFacts(before, s, cfg, {}, null));
-      if (events.some((e) => e.type === 'move')) break;
+      if (events.some((e) => e.type === 'move' && e.move !== 'burst')) break;
     }
     const m = inputs.find((i) => i.kind === 'move');
     expect(m && m.kind === 'move' && m.contactMs !== null).toBe(true);

@@ -13,29 +13,46 @@
  */
 import type { MoveKind } from '../../engine/src';
 import type { Sample } from './controls';
-import type { GestureConfig } from './moves';
+import type { FlickDir, GestureConfig } from './moves';
 
-export type FlickWay = 'left' | 'right' | 'up' | 'longUp' | 'down' | 'longDown' | 'circle';
+/** The eight plain flicks, and ↑ / ↓ out and back. */
+export type FlickWay = FlickDir | 'upBack' | 'downBack';
 export type ThumbSide = 'left' | 'right';
 
 export interface ThumbFlick {
   way: FlickWay;
   /** The word on the drawing. */
   label: string;
-  /** What `classifyGesture` makes of it ('power': truck if he's head-on, else stiff-arm: `powerMove`). */
-  move: MoveKind | 'power';
+  /** What `classifyGesture` makes of it, and the screen side it carries (−1 left, +1 right) if any. */
+  move: MoveKind;
+  dir?: -1 | 1;
 }
 
-/** The flicks the drawing shows, in the order the ghost thumb plays them. */
+/** The flicks the drawing shows (the whole map, J 2026-12-05), in the order the ghost thumb plays them. */
 export const THUMB_FLICKS: readonly ThumbFlick[] = [
-  { way: 'left', label: 'Juke', move: 'juke' },
-  { way: 'right', label: 'Juke', move: 'juke' },
-  { way: 'up', label: 'Truck / Stiff-arm', move: 'power' },
-  { way: 'longUp', label: 'Hurdle', move: 'hurdle' },
+  { way: 'left', label: 'Juke', move: 'juke', dir: -1 },
+  { way: 'right', label: 'Juke', move: 'juke', dir: 1 },
+  { way: 'up', label: 'Truck', move: 'truck' },
+  { way: 'upLeft', label: 'Stiff-arm', move: 'stiffArm', dir: -1 },
+  { way: 'upRight', label: 'Stiff-arm', move: 'stiffArm', dir: 1 },
   { way: 'down', label: 'Protect', move: 'protect' },
-  { way: 'longDown', label: 'Slide', move: 'slide' },
-  { way: 'circle', label: 'Spin', move: 'spin' },
+  { way: 'downLeft', label: 'Spin', move: 'spin', dir: -1 },
+  { way: 'downRight', label: 'Spin', move: 'spin', dir: 1 },
+  { way: 'upBack', label: 'Hurdle', move: 'hurdle' },
+  { way: 'downBack', label: 'Slide', move: 'slide' },
 ];
+
+/** Each way as a unit step on screen (y down). */
+export const FLICK_UNIT: Readonly<Record<FlickDir, [number, number]>> = {
+  left: [-1, 0],
+  right: [1, 0],
+  up: [0, -1],
+  down: [0, 1],
+  upLeft: [-Math.SQRT1_2, -Math.SQRT1_2],
+  upRight: [Math.SQRT1_2, -Math.SQRT1_2],
+  downLeft: [-Math.SQRT1_2, Math.SQRT1_2],
+  downRight: [Math.SQRT1_2, Math.SQRT1_2],
+};
 
 export interface TwoThumbsConfig {
   /** The card's title and the dial's label. */
@@ -58,10 +75,10 @@ export const DEFAULT_TWO_THUMBS: TwoThumbsConfig = {
   steer: 'Steer',
   steerLine: '{steer} thumb steers.',
   flickLine: '{flick} thumb flicks a move.',
-  more: 'Flick anywhere off the stick: the pad bottom left shows how. Short and long up (or down) are different moves.',
+  more: 'Flick anywhere off the stick: the pad bottom left shows how. Up and back hurdles, down and back slides. Hold to wait for your blocks. In the open you burst by yourself.',
   go: 'Tap to go',
   helpAction: 'Two thumbs',
-  helpHow: 'One thumb steers on the dial, the other flicks a move anywhere off it (drawn above). Or make every move on the stick itself:',
+  helpHow: 'One thumb steers on the dial, the other flicks a move anywhere off it (drawn above):',
 };
 
 /** Which thumb is on the dial: the screen's rule (`controlSpots`: the stick bottom right, the flick pad bottom left, either way up). */
@@ -77,38 +94,18 @@ export function thumbsLine(sides: { steer: ThumbSide; flick: ThumbSide }, c: Two
 }
 
 /**
- * A flick as the finger draws it (screen px, y down, from 0,0), sized from the gesture's own thresholds: a short flick
- * well past `flickMinPx` and under `longFlickPx`, a long one past `longFlickPx`, a circle past `circleTurnRad` and
- * `circleMinPx`, each inside its time limit. The drawing's arrows follow these paths; the test classifies them.
+ * A flick as the finger draws it (screen px, y down, from 0,0), sized from the gesture's own thresholds: out twice
+ * `flickMinPx` inside its time limit; out and back returns to where it started, inside `backMaxMs`. The drawing's
+ * arrows follow these ways; the test classifies them.
  */
 export function flickPath(way: FlickWay, g: GestureConfig, steps = 8): Sample[] {
-  const short = (g.flickMinPx + g.longFlickPx) / 2;
-  const long = g.longFlickPx * 1.25;
-  const line = (dx: number, dy: number, ms: number): Sample[] =>
-    Array.from({ length: steps + 1 }, (_, i) => ({ x: (dx * i) / steps, y: (dy * i) / steps, at: (ms * i) / steps }));
-  const flickMs = g.flickMaxMs * 0.6;
-  switch (way) {
-    case 'left':
-      return line(-short, 0, flickMs);
-    case 'right':
-      return line(short, 0, flickMs);
-    case 'up':
-      return line(0, -short, flickMs);
-    case 'longUp':
-      return line(0, -long, flickMs);
-    case 'down':
-      return line(0, short, flickMs);
-    case 'longDown':
-      return line(0, long, flickMs);
-    case 'circle': {
-      // Most of a turn and a bit more, big enough to be well past circleMinPx, from the top of the circle.
-      const turn = g.circleTurnRad * 1.2;
-      const r = Math.max(28, (g.circleMinPx * 1.3) / turn);
-      const n = Math.max(steps, 24);
-      return Array.from({ length: n + 1 }, (_, i) => {
-        const a = -Math.PI / 2 + (turn * i) / n;
-        return { x: r * Math.cos(a), y: r + r * Math.sin(a), at: (g.circleMaxMs * 0.6 * i) / n };
-      });
-    }
-  }
+  const reach = g.flickMinPx * 2;
+  const back = way === 'upBack' || way === 'downBack';
+  const [ux, uy] = FLICK_UNIT[way === 'upBack' ? 'up' : way === 'downBack' ? 'down' : way];
+  const ms = (back ? g.backMaxMs : g.flickMaxMs) * 0.6;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const u = i / steps;
+    const k = back ? 1 - Math.abs(2 * u - 1) : u;
+    return { x: ux * reach * k, y: uy * reach * k, at: ms * u };
+  });
 }

@@ -1,23 +1,30 @@
 /**
  * The two-thumbs drawing (src/game/two_thumbs.ts): one ghost thumb steering on the dial, the other flicking each move
  * in turn, every arrow labelled with its move. SVG as data (mounted by teams/svg.ts); the motion is game.css's
- * keyframes on classes (CSP 'self': no inline styles or scripts). The flick side's arrows lie along `flickPath`'s
- * directions, short and long as the gesture reads them; the words are `THUMB_FLICKS`' labels (a test holds them).
+ * keyframes on classes (CSP 'self': no inline styles or scripts). The flick side's arrows lie along the ways
+ * `flickPath` draws (the eight flicks from the thumb's tip; ↑ and ↓ out and back as hairpins beside them); the words
+ * are `THUMB_FLICKS`' labels (a test holds them).
  */
-import { THUMB_FLICKS, type FlickWay, type ThumbSide, type TwoThumbsConfig, DEFAULT_TWO_THUMBS } from '../../game/two_thumbs';
+import { FLICK_UNIT, THUMB_FLICKS, type FlickWay, type ThumbSide, type TwoThumbsConfig, DEFAULT_TWO_THUMBS } from '../../game/two_thumbs';
 import { h, t, type SvgNode } from '../teams/svg';
 
-export const THUMBS_VIEW = { w: 360, h: 244, flickW: 230 } as const;
+export const THUMBS_VIEW = { w: 380, h: 260, flickW: 260 } as const;
 
-/** Where each flick's arrow goes, from the thumb's tip (drawing units): its end, a side step so short and long don't overlap, and its label's spot. */
-const ARROWS: Record<Exclude<FlickWay, 'circle'>, { from: [number, number]; to: [number, number]; label: [number, number]; anchor: 'start' | 'middle' | 'end' }> = {
-  left: { from: [-20, 0], to: [-66, 0], label: [-44, -11], anchor: 'middle' },
-  right: { from: [20, 0], to: [66, 0], label: [44, -11], anchor: 'middle' },
-  up: { from: [-14, -18], to: [-14, -50], label: [-22, -44], anchor: 'end' },
-  longUp: { from: [14, -18], to: [14, -92], label: [22, -84], anchor: 'start' },
-  down: { from: [-14, 18], to: [-14, 50], label: [-22, 52], anchor: 'end' },
-  longDown: { from: [14, 18], to: [14, 92], label: [22, 94], anchor: 'start' },
+/** A plain flick's arrow from the thumb's tip (drawing units): it starts `ARROW.from` out along its way and ends `ARROW.to` out. */
+const ARROW = { from: 20, to: 56, diagFrom: 21, diagTo: 57 } as const;
+/** Each plain flick's label spot (from the tip) and anchor. */
+const LABELS: Record<Exclude<FlickWay, 'upBack' | 'downBack'>, { at: [number, number]; anchor: 'start' | 'middle' | 'end' }> = {
+  left: { at: [-40, -9], anchor: 'middle' },
+  right: { at: [40, -9], anchor: 'middle' },
+  up: { at: [0, -62], anchor: 'middle' },
+  down: { at: [0, 68], anchor: 'middle' },
+  upLeft: { at: [-44, -44], anchor: 'end' },
+  upRight: { at: [44, -44], anchor: 'start' },
+  downLeft: { at: [-44, 52], anchor: 'end' },
+  downRight: { at: [44, 52], anchor: 'start' },
 };
+/** Out and back, drawn as a hairpin off to the side: out along `x0`, round, home along `x1`, between `near` and `far` from the tip (up: negative). */
+const HAIRPIN = { x0: -118, x1: -106, near: 24, far: 84, labelGap: 12 } as const;
 
 /** An arrowhead with its point at `p`, pointing along `ang` (radians). */
 function headAt(p: { x: number; y: number }, ang: number): string {
@@ -40,35 +47,38 @@ export function twoThumbsSvg(sides: { steer: ThumbSide; flick: ThumbSide }, c: T
   const fx = sides.flick === 'left' ? 0 : V.w - V.flickW;
   const sx = sides.flick === 'left' ? V.flickW : 0;
   const steerW = V.w - V.flickW;
-  const tip = { x: fx + 130, y: 124 };
-  const dial = { x: sx + steerW / 2, y: 156 };
+  const tip = { x: fx + 140, y: 132 };
+  const dial = { x: sx + steerW / 2, y: 166 };
 
   const flicks = THUMB_FLICKS.map((f, k) => {
-    if (f.way === 'circle') {
-      // Spin: draw a circle (off to the side, so it doesn't sit on the other arrows).
-      const o = { x: fx + 34, y: 206 };
-      // Clockwise from the top round to END (radians, screen y down); the head points along the way it's going.
-      const R = 15, END = (-160 * Math.PI) / 180;
-      const end = { x: o.x + R * Math.cos(END), y: o.y + R * Math.sin(END) };
+    if (f.way === 'upBack' || f.way === 'downBack') {
+      // Out and back: a hairpin, out along one side and home along the other, the head pointing home.
+      const sgn = f.way === 'upBack' ? -1 : 1;
+      const H = HAIRPIN, r = (H.x1 - H.x0) / 2;
+      const X0 = tip.x + H.x0, X1 = tip.x + H.x1, Yn = tip.y + sgn * H.near, Yf = tip.y + sgn * H.far;
+      const sweep = sgn < 0 ? 1 : 0;
       return h('g', { class: `tt-flick tt-k${k}`, 'data-way': f.way }, [
-        h('path', { class: 'tt-arrow', d: `M ${o.x} ${o.y - R} A ${R} ${R} 0 1 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}` }),
-        h('path', { class: 'tt-head', d: headAt(end, Math.atan2(Math.cos(END), -Math.sin(END))) }),
-        t('text', { class: 'tt-label', x: o.x + 22, y: o.y + 4, 'text-anchor': 'start' }, f.label),
+        h('path', { class: 'tt-arrow', d: `M ${X0} ${Yn} L ${X0} ${Yf} A ${r} ${r} 0 0 ${sweep} ${X1} ${Yf} L ${X1} ${Yn}` }),
+        h('path', { class: 'tt-head', d: headAt({ x: X1, y: Yn }, sgn < 0 ? Math.PI / 2 : -Math.PI / 2) }),
+        t('text', { class: 'tt-label', x: (X0 + X1) / 2, y: Yf + sgn * H.labelGap + (sgn > 0 ? 4 : 0), 'text-anchor': 'middle' }, f.label),
       ]);
     }
-    const a = ARROWS[f.way];
-    const x1 = tip.x + a.from[0], y1 = tip.y + a.from[1], x2 = tip.x + a.to[0], y2 = tip.y + a.to[1];
+    const [ux, uy] = FLICK_UNIT[f.way];
+    const diag = ux !== 0 && uy !== 0;
+    const a = diag ? ARROW.diagFrom : ARROW.from, b = diag ? ARROW.diagTo : ARROW.to;
+    const x1 = tip.x + ux * a, y1 = tip.y + uy * a, x2 = tip.x + ux * b, y2 = tip.y + uy * b;
+    const L = LABELS[f.way];
     return h('g', { class: `tt-flick tt-k${k}`, 'data-way': f.way }, [
-      h('line', { class: 'tt-arrow', x1, y1, x2, y2 }),
+      h('line', { class: 'tt-arrow', x1: +x1.toFixed(1), y1: +y1.toFixed(1), x2: +x2.toFixed(1), y2: +y2.toFixed(1) }),
       h('path', { class: 'tt-head', d: headAt({ x: x2, y: y2 }, Math.atan2(y2 - y1, x2 - x1)) }),
-      t('text', { class: 'tt-label', x: tip.x + a.label[0], y: tip.y + a.label[1], 'text-anchor': a.anchor }, f.label),
+      t('text', { class: 'tt-label', x: tip.x + L.at[0], y: tip.y + L.at[1], 'text-anchor': L.anchor }, f.label),
     ]);
   });
 
   return h('svg', { class: `two-thumbs flick-${sides.flick}`, viewBox: `0 0 ${V.w} ${V.h}`, role: 'img', 'aria-label': 'Two thumbs: one steers on the dial, the other flicks a move' }, [
     h('line', { class: 'tt-divider', x1: sx === 0 ? steerW : V.flickW, y1: 24, x2: sx === 0 ? steerW : V.flickW, y2: V.h - 24 }),
     // The dial and the steering thumb: the knob and the thumb wander round it together.
-    t('text', { class: 'tt-label tt-steer-label', x: dial.x, y: 96, 'text-anchor': 'middle' }, c.steer),
+    t('text', { class: 'tt-label tt-steer-label', x: dial.x, y: dial.y - 64, 'text-anchor': 'middle' }, c.steer),
     h('circle', { class: 'tt-dial', cx: dial.x, cy: dial.y, r: 46 }),
     h('g', { transform: `translate(${dial.x} ${dial.y})` }, [
       h('g', { class: 'tt-steer-hand' }, [h('circle', { class: 'tt-knob', cx: 0, cy: 0, r: 15 }), thumbShape(sides.steer)]),

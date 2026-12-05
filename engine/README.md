@@ -42,6 +42,9 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Timing:** a move that works on a tackler is aimed at the nearest threat (`threatOf`: the free defender who reaches the carrier first). Each has a window of time-to-contact where it works fully, fading to nothing over `slackMs` either side.
 - **Success:** one seeded roll at the start: `base` + the carrier's rating weights − the tackler's (pursuit is `awareness`) + `headOn` × the angle + `perClosingYdsPerS` × closing speed, clamped, times timing and stamina. Beaten: the tackler is stunned for `beatMs` (the missed-tackle rule; a stiff-arm also shoves him). Held: tackles (and fumbles) on the carrier are likelier for a while.
 - **Costs:** a cooldown, stamina (comes back over time; a tired move does less), and momentum (`speedKeep`). Burst is a speed boost, protect cuts the fumble chance (fumbles stay behind `yac.fumbles.enabled`), slide gives himself up where he goes down.
+- **Sides:** `dir` on a stiff-arm (the arm) or a spin (the way) is kept on the move and its event for the renderer; it changes no odds.
+- **Automatic burst** (`moves.autoBurst`): a carrier a person drives (`yac.carrier.control: 'player'`) bursts by himself once a carry, past the line in the open; no stamina, no cooldown, alongside any move. Engine-run carriers never.
+- **Patience** (`{ type: 'patience', hold }`, `moves.patience`): held, a person's carrier runs at `speedShare` of his speed (not during a move); no move's odds read it.
 - Every move is a `move` event; the PlayLog records the inputs and events. Without move inputs nothing changes, so AI v AI play and the box score are untouched.
 
 ## Playbook, series, coordinators, renderer

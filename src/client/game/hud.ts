@@ -529,11 +529,11 @@ export class Hud {
     x.stroke();
     // Glyphs, turned with the cross.
     const s = c.chevronPx;
-    const chevron = (tx: number, ty: number, ang: number) => {
+    const chevron = (tx: number, ty: number, ang: number, size: number) => {
       x.beginPath();
-      x.moveTo(tx - s * Math.cos(ang - 0.8), ty - s * Math.sin(ang - 0.8));
+      x.moveTo(tx - size * Math.cos(ang - 0.8), ty - size * Math.sin(ang - 0.8));
       x.lineTo(tx, ty);
-      x.lineTo(tx - s * Math.cos(ang + 0.8), ty - s * Math.sin(ang + 0.8));
+      x.lineTo(tx - size * Math.cos(ang + 0.8), ty - size * Math.sin(ang + 0.8));
       x.stroke();
     };
     x.lineCap = 'round';
@@ -542,22 +542,16 @@ export class Hud {
     for (const a of arms) {
       const on = lit === a.arm;
       if (on) word = a.label;
-      const colour = on ? C.lit : a.long ? C.long : C.short;
+      const colour = on ? C.lit : a.glyph === 'diagonal' ? C.diagonal : C.short;
       x.strokeStyle = colour;
-      x.fillStyle = colour;
-      x.lineWidth = on ? 2.5 : 2;
+      x.lineWidth = on ? 2.5 : a.glyph === 'diagonal' ? 1.6 : 2;
       x.shadowColor = on ? C.glow : C.shadow;
       x.shadowBlur = on ? 10 : 2;
-      if (a.arm === 'hold') {
-        x.beginPath();
-        x.arc(0, 0, on ? 3.5 : 2.5, 0, Math.PI * 2);
-        x.fill();
-      } else if (a.arm !== 'circle') {
-        const [tx, ty] = a.long ? [a.to[0] * 0.93, a.to[1] * 0.93] : a.to;
-        const ang = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
-        chevron(tx, ty, ang);
-        if (a.long) chevron(tx - c.chevronGapPx * Math.cos(ang), ty - c.chevronGapPx * Math.sin(ang), ang);
-      }
+      const [tx, ty] = a.to;
+      const ang = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
+      chevron(tx, ty, ang, a.glyph === 'diagonal' ? s * c.diagonalScale : s);
+      // Out and back: a small return tick behind the chevron, pointing home.
+      if (a.glyph === 'back') chevron(tx - c.backGapPx * Math.cos(ang), ty - c.backGapPx * Math.sin(ang), ang + Math.PI, s * c.backTickScale);
     }
     x.restore();
     if (word) {
