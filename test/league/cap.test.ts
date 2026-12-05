@@ -34,9 +34,10 @@ describe('the cap in the offseason', () => {
     for (const t of f.league.teams) expect(deadMoney(f, t.id, year), t.id).toBe(charged.get(t.id) ?? 0);
     // Every signing names his deal.
     for (const t of tx) if (t.kind === 'sign' || t.kind === 'draft' || t.kind === 'resign') expect(t.apy, t.player).toBeGreaterThan(0);
-    // A trade keeps the deal: the player's contract is the one he had.
+    // A trade keeps the deal: the player's contract is the one he had (or the one he signed earlier this offseason:
+    // a man whose deal expired can sign in free agency and then be traded).
     for (const t of tx.filter((x) => x.kind === 'trade')) {
-      const resigned = tx.some((x) => x.kind === 'resign' && x.player === t.player);
+      const resigned = tx.some((x) => (x.kind === 'resign' || x.kind === 'sign') && x.player === t.player);
       if (!resigned) expect(f.players[t.player]!.contract).toEqual(w.franchise.players[t.player]!.contract);
     }
   });

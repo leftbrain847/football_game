@@ -113,7 +113,7 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
     injuries: { league: inj.league, teams },
     year: s.year, champion: s.champion, runnerUp, records,
     playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
-    averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...s.tape, matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,
+    averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...withoutUsage(s.tape), matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,
   };
 }
 
@@ -137,4 +137,11 @@ export function addCareers(careers: Record<PlayerId, CareerTotals>, s: LeagueSea
 export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
   if (c.gp >= cfg.history.notableGames) return true;
   return Object.entries(cfg.history.notableTotals).some(([k, v]) => (c.line[k as StatKey] ?? 0) >= (v ?? Infinity));
+}
+
+/** The season's film without who played where (`Tape.usage`): the staffs read it once, after the season; the history keeps the rest. */
+function withoutUsage(t: Tape): Tape {
+  if (!t.usage) return t;
+  const { usage: _u, ...rest } = t;
+  return rest;
 }

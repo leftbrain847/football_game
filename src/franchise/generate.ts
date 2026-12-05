@@ -155,18 +155,30 @@ export function slotScore(slot: DepthSlot, p: Pick<Player, 'position' | 'ratings
 }
 
 /**
+ * What a staff adds to the ratings when it builds a chart (an adaptive league's usage film, src/league/usage):
+ * `adjust` overall points on a player's `slotScore` at a slot (his production, his body); `placements` starters a staff
+ * moved there (any position: a tackle at back), placed after the user's pins and before anyone else. Absent: ratings.
+ */
+export interface ChartAdvice {
+  adjust?: (slot: DepthSlot, id: string) => number;
+  placements?: readonly { id: string; slot: DepthSlot }[];
+}
+
+/**
  * The best depth chart for a team's active roster: each slot ranked by `slotScore`. Starters are picked in
  * `fillOrder`, one start per player per side, natural positions first (a linebacker who could rush from the end
  * still starts at linebacker); only slots with no natural player left take someone out of position.
  */
-export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenConfig = DEFAULT_GEN): DepthChart {
+export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenConfig = DEFAULT_GEN, advice: ChartAdvice = {}): DepthChart {
   const roster = state.rosters[teamId];
   if (!roster) throw new Error(`no team ${teamId}`);
   const slots = emptySlots(), starting: Record<string, Set<string>> = { offense: new Set(), defense: new Set(), special: new Set() };
   // The hurt (out this week) rank behind every healthy player: the next man up starts, the hurt man keeps a place.
   const out = (id: string): number => ((state.players[id]!.injury?.weeksOut ?? 0) > 0 ? 1 : 0);
+  const adj = advice.adjust;
+  const score = (slot: DepthSlot, id: string): number => { const v = slotScore(slot, state.players[id]!, gen); return adj && v > -Infinity ? v + adj(slot, id) : v; };
   const ranked = (slot: DepthSlot): string[] => roster.active
-    .map((id) => ({ id, score: slotScore(slot, state.players[id]!, gen) }))
+    .map((id) => ({ id, score: score(slot, id) }))
     .filter((x) => x.score > -Infinity)
     .sort((a, b) => out(a.id) - out(b.id) || b.score - a.score || (a.id < b.id ? -1 : 1))
     .map((x) => x.id);
@@ -179,6 +191,14 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
     starters.set(slot, p.id);
     if (slot !== 'KR' && slot !== 'PR') starting[spec.side]!.add(p.id);
   }
+  // A staff's moves: each starts where it put him (unless a pin holds the slot or him), and nowhere else.
+  const pinnedIds = new Set(pins.map((p) => p.id)), moved = new Set<string>();
+  for (const m of advice.placements ?? []) {
+    if (starters.has(m.slot) || pinnedIds.has(m.id) || moved.has(m.id) || !roster.active.includes(m.id) || !gen.fillOrder.includes(m.slot)) continue;
+    starters.set(m.slot, m.id);
+    moved.add(m.id);
+    starting['offense']!.add(m.id); starting['defense']!.add(m.id);
+  }
   for (const natural of [true, false]) for (const slot of gen.fillOrder) {
     if (starters.has(slot)) continue;
     const spec = DEPTH_SLOT_SPECS[slot], returner = slot === 'KR' || slot === 'PR';
@@ -190,7 +210,7 @@ export function autoDepthChart(state: FranchiseState, teamId: TeamId, gen: GenCo
   }
   for (const slot of gen.fillOrder) {
     const starter = starters.get(slot);
-    if (starter !== undefined) slots[slot] = [starter, ...ranked(slot).filter((id) => id !== starter)].slice(0, gen.depthPerSlot);
+    if (starter !== undefined) slots[slot] = [starter, ...ranked(slot).filter((id) => id !== starter && !(moved.has(id) && slot !== 'KR' && slot !== 'PR'))].slice(0, gen.depthPerSlot);
   }
   for (const p of pins) slots[p.slot as DepthSlot] = placePinned(slots[p.slot as DepthSlot], p.id, p.index, gen.depthPerSlot);
   return { teamId, slots };

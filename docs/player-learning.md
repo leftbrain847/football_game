@@ -233,6 +233,10 @@ Ordered by how much a player's own results should matter and how cleanly a decis
 
 Done: touch vs bullet, the back's lane, AI laterals, ball or man, rush moves, tackle styles, releases (above).
 
+Staffs learn the same way (`src/league/adapt/choose.ts`, the one adaptive chooser): today's rule as the prior, film
+EPA shrunk toward the decision's mean as the pull, an exploration floor. Plays (runs and passes from one book),
+defensive calls and packages, fourth down and the try all go through it; see CLAUDE.md, "One adaptive chooser".
+
 Defensive decisions credit the negated snap EPA. Decisions that need options the engine doesn't have yet add those
 options first, each with the engine's model as the no-record behaviour, so the golden fingerprint moves once per
 decision.

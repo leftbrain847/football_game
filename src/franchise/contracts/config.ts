@@ -32,11 +32,17 @@ export interface ContractConfig {
   /** Guaranteed share of a veteran deal: `guaranteeBase + guaranteeTop × pct` (never less than the bonus). */
   guaranteeBase: number;
   guaranteeTop: number;
-  /** Rookie scale: pick 1's yearly value is `rookieTop × cap`, falling as exp(−(pick − 1) / rookieDecay) to the minimum. */
+  /**
+   * Rookie scale: pick 1's yearly value is `rookieTop × cap`, falling as exp(−(pick − 1) / rookieDecay) to the minimum.
+   * Picks are counted as in a league of `rookieScaleTeams` (a league of n teams: pick k is pick 1 + (k − 1) × that / n),
+   * so a team's draft class costs the same share of the cap in any size of league. Without it an 8-team league's whole
+   * class is priced as the top 56 picks: about 3.4× the rookie money a team, until its cap squeezed rosters below 45.
+   */
   rookieTop: number;
   rookieDecay: number;
+  rookieScaleTeams: number;
   rookieYears: number;
-  /** Picks up to this one get fully guaranteed rookie deals; later ones guarantee only the bonus. */
+  /** Picks up to this one (counted as in a league of `rookieScaleTeams`) get fully guaranteed rookie deals; later ones guarantee only the bonus. */
   rookieFullyGuaranteedPicks: number;
   rookieBonusShare: number;
   /** Re-signing: a team keeps an expiring player at or above this percentile at his position, no older than `resignMaxAge`, if he fits. */
@@ -76,6 +82,7 @@ export const DEFAULT_CONTRACT_CONFIG: ContractConfig = {
   guaranteeTop: 0.45,
   rookieTop: 0.043,
   rookieDecay: 22,
+  rookieScaleTeams: 32,
   rookieYears: 4,
   rookieFullyGuaranteedPicks: 32,
   rookieBonusShare: 0.15,

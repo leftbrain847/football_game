@@ -34,7 +34,7 @@ import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { baseBook, compileProgram, type PlayProgram } from './program';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
-import { DEFAULT_CALLER_CONFIG, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
+import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
 export interface AdaptConfig {
   /** Share of last year's beliefs kept before this season's film is added (old film fades). */
@@ -89,10 +89,14 @@ export interface AdaptConfig {
     keepMargin: number;
   };
   book: {
-    /** Most plays a staff keeps; the worst go first. */
+    /**
+     * Most plays a staff keeps; the worst by the same film scores it calls them by (`scoreOf`) go first, runs and
+     * passes alike. The only floor: the last `keepKind` plays of a kind are never dropped, because the chooser's
+     * exploration floor can only explore what is in the book (a league that stopped passing must keep a pass to find
+     * passing again when the rules change back).
+     */
     max: number;
-    minRuns: number;
-    minPasses: number;
+    keepKind: number;
   };
   /** Staff leanings drawn per team (uniform ranges). */
   style: { runLeanSd: number; trust: [number, number]; curiosity: [number, number]; copycat: [number, number] };
@@ -116,7 +120,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   mastery: { practice: 0.15, perShare: 1.5, copied: 0.35, invented: 0.5 },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2, speedFit: 4 },
   invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, keepMargin: 0.1 },
-  book: { max: 20, minRuns: 5, minPasses: 6 },
+  book: { max: 20, keepKind: 2 },
   style: { runLeanSd: 0.06, trust: [0.5, 2], curiosity: [0.2, 1], copycat: [0.2, 0.9] },
   caller: DEFAULT_CALLER_CONFIG,
   scheme: DEFAULT_SCHEME_CONFIG,
@@ -197,7 +201,13 @@ export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Ta
   for (const [k, b] of Object.entries(staff.bodies ?? {})) if (b[0] * keep >= cfg.forgetSnaps) bodies[k] = fade(b, keep) as Belief;
   for (const [k, l] of Object.entries(tape.carriers)) bodies[k] = add(bodies[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
   for (const src of [tape.matchups, tape.defSits ?? {}]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
-  return { ...staff, beliefs: tidy(beliefs, cfg), defense: tidy(defense, cfg), bodies: tidy(bodies, cfg) };
+  // The situational decisions' film (fourth down, the try, the package): faded and added the same way.
+  const decisions: Record<string, Belief> = {};
+  for (const [k, b] of Object.entries(staff.decisions ?? {})) if (b[0] * keep >= cfg.forgetSnaps) decisions[k] = fade(b, keep) as Belief;
+  for (const [k, l] of Object.entries(tape.decisions ?? {})) decisions[k] = add(decisions[k] ?? [0, 0], [l[0], l[5] / 100]) as Belief;
+  const out: TeamStaff = { ...staff, beliefs: tidy(beliefs, cfg), defense: tidy(defense, cfg), bodies: tidy(bodies, cfg) };
+  if (Object.keys(decisions).length) out.decisions = tidy(decisions, cfg);
+  return out;
 }
 
 /** Stored film is rounded (snaps to `round.snaps`, EPA sums to `round.epa` places): long float tails only bloat a save. */
@@ -229,11 +239,14 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
  */
 export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
   const w = cfg.inSeasonFilm;
-  if (w <= 0 || !Object.keys(film.plays).length) return staff;
+  if (w <= 0 || (!Object.keys(film.plays).length && !film.decisions)) return staff;
   const beliefs: TeamStaff['beliefs'] = { ...staff.beliefs }, defense: TeamStaff['defense'] = { ...staff.defense };
   for (const src of [film.plays, film.sits]) for (const [k, l] of Object.entries(src)) beliefs[k] = add(beliefs[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
   for (const src of [film.matchups, film.defSits]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
-  return { ...staff, beliefs, defense };
+  if (!film.decisions) return { ...staff, beliefs, defense };
+  const decisions: Record<string, Belief> = { ...(staff.decisions ?? {}) };
+  for (const [k, l] of Object.entries(film.decisions)) decisions[k] = add(decisions[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+  return { ...staff, beliefs, defense, decisions };
 }
 
 /** An opponent's tendencies as a staff knows them in season: last season's mix plus every snap he has shown this season. */
@@ -312,7 +325,9 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     const own = tape.teams[t] ?? {}, ownTotal = Object.values(own).reduce((x, l) => x + l[0], 0) || 1;
     // Mastery: practice plus reps.
     let book: BookEntry[] = st.book.map((e) => ({ ...e, mastery: Math.min(1, e.mastery + cfg.mastery.practice + cfg.mastery.perShare * ((own[e.program.id]?.[0] ?? 0) / ownTotal)) }));
-    const score = (pid: string): number => scoreOf(st, pid, null, cfg.caller);
+    // Plays are scored as the chooser scores them: each one's film shrunk toward the book's mean (`bookMean`).
+    const bm = bookMean(st, cfg.caller);
+    const score = (pid: string): number => scoreOf(st, pid, null, cfg.caller, bm);
     const median = (kind: 'run' | 'pass'): number => { const s = book.filter((e) => e.program.kind === kind).map((e) => score(e.program.id)).sort((x, y) => x - y); return s[Math.floor(s.length / 2)] ?? 0; };
     // Copy: proven plays from the film this staff doesn't have, that its roster fits.
     const have = new Set(book.map((e) => e.program.id));
@@ -363,10 +378,11 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       // A new play is believed in as much as its practice showed: a little film of its own.
       st = { ...st, beliefs: { ...st.beliefs, [id]: [cfg.invent.snaps, mine * cfg.invent.snaps] } };
     }
-    // Trim the book: the worst go first, keeping enough runs and passes. A play the user gave the team stays until the user takes it back.
+    // Trim the book: the worst by the film go first, runs and passes alike, but never a kind's last `keepKind` (what
+    // the exploration floor needs). A play the user gave the team stays until the user takes it back.
     while (book.length > cfg.book.max) {
       const runs = book.filter((e) => e.program.kind === 'run').length, passes = book.length - runs;
-      const droppable = book.filter((e) => (e.program.kind === 'run' ? runs > cfg.book.minRuns : passes > cfg.book.minPasses) && e.since < year && e.origin !== 'user');
+      const droppable = book.filter((e) => (e.program.kind === 'run' ? runs : passes) > cfg.book.keepKind && e.since < year && e.origin !== 'user');
       if (!droppable.length) break;
       const worst = droppable.sort((x, y) => score(x.program.id) - score(y.program.id) || (x.program.id < y.program.id ? -1 : 1))[0]!;
       book = book.filter((e) => e !== worst);
