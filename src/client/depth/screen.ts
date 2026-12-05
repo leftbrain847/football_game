@@ -321,26 +321,25 @@ export function openDepthChart(o: DepthScreenOptions): void {
       clearDisc();
       d = null;
     };
-    /** Label each shown row by where it now stands, the gap counted (the tag under the lifted row has the exact place). */
+    /** Label each shown row of a list by where the drop would leave him (pins included). */
     const relabel = (list: Element | null): void => {
-      let k = 0;
-      for (const c of list ? [...list.children] : []) {
-        if (c.classList.contains('dc-gap')) { k++; continue; }
-        if (!c.classList.contains('dc-row') || c.classList.contains('gone')) continue;
-        const pl = c.querySelector('.dc-place');
-        if (pl) pl.textContent = depthPlace(k);
+      const slot = (list as HTMLElement | null)?.dataset['list'] as ChartSlot | undefined;
+      if (!slot || !d) return;
+      const order = listOf(slot, d.next);
+      for (const c of list!.querySelectorAll<HTMLElement>('.dc-row:not(.gone)')) {
+        const k = order.indexOf(c.dataset['id']!), pl = c.querySelector('.dc-place');
+        if (k < 0 || !pl) continue;
+        pl.textContent = depthPlace(k);
         c.classList.toggle('first', k === 0);
-        k++;
       }
     };
-    /** Slide the rows of the lists a change touches from where they were (FLIP), then relabel them. */
+    /** Slide the rows of the lists a change touches from where they were (FLIP). */
     const slide = (lists: (Element | null)[], change: () => void): void => {
       const rows = lists.flatMap((l) => (l ? [...l.querySelectorAll<HTMLElement>('.dc-row:not(.gone)')] : []));
       const was = new Map(rows.map((r) => [r, r.getBoundingClientRect().top]));
       change();
       // Away from his own list his old row keeps its space (dimmed), so the lists under the finger never jump.
       if (d) d.row.classList.toggle('away', !!d.gap && d.gap.parentElement !== d.row.parentElement);
-      for (const l of new Set(lists)) relabel(l);
       if (reduced()) return;
       for (const [r, top] of was) {
         const dy = top - r.getBoundingClientRect().top;
@@ -405,6 +404,8 @@ export function openDepthChart(o: DepthScreenOptions): void {
         d.to = null; d.next = state;
         if (place) place.textContent = depthPlace(d.fi);
         if (gap.nextElementSibling !== d.row) slide([oldList, d.row.parentElement], () => { d!.row.parentElement?.insertBefore(gap, d!.row); });
+        relabel(d.row.parentElement);
+        if (oldList !== d.row.parentElement) relabel(oldList);
         d.tag!.replaceChildren(el('span', { className: 'dc-du', text: 'Drop on a position to move him' }));
         return;
       }
@@ -417,10 +418,16 @@ export function openDepthChart(o: DepthScreenOptions): void {
         const grp = root.querySelector<HTMLElement>(`[data-grp="${t.to}"]`), list = grp?.querySelector('.dc-rows') ?? null;
         if (t.to !== d.from) grp?.classList.add('over');
         if (list) {
-          const before = [...list.querySelectorAll<HTMLElement>('.dc-row:not(.gone)')].find((r) => Number(r.dataset['i']) >= t.at) ?? null;
-          if (gap.nextElementSibling !== before || gap.parentElement !== list) slide([oldList, list], () => { list.insertBefore(gap, before); });
+          // The gap goes where he'd really land: a pinned player keeps his place, so that can be a row off the finger.
+          let host: Element | null = list, before: Element | null = null;
+          if (d.next === state) { host = d.row.parentElement; before = d.row; }
+          else { const order = listOf(t.to, d.next), after = order[order.indexOf(d.id) + 1]; before = after ? list.querySelector(`.dc-row:not(.gone)[data-id="${after}"]`) : null; }
+          if (host && (gap.parentElement !== host || gap.nextElementSibling !== before)) slide([oldList, host], () => { host!.insertBefore(gap, before); });
         }
       }
+      relabel(d.row.parentElement);
+      if (!t.disc) relabel(root.querySelector(`.dc-rows[data-list="${t.to}"]`));
+      if (oldList && oldList !== d.row.parentElement) relabel(oldList);
       if (place) place.textContent = depthPlace(d.next === state ? d.fi : listOf(t.to, d.next).indexOf(d.id));
       d.tag!.replaceChildren(...previewNodes(d.id, d.from, t.to, d.next));
     };
