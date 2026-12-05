@@ -5,6 +5,8 @@ import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
 import { playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { buildNflData, seasonsWithRows } from '../../src/client/nfldata';
+import { playerGrade } from '../../src/client/nfldata/grade';
+import { gradeOf } from '../../src/league/production/grade';
 import type { PackedWarehouse } from '../../src/league/playlog';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league';
 import { SMALL } from '../league/fixtures';
@@ -34,5 +36,11 @@ describe('NFL Data in the game, from a simmed season in the plays store', () => 
     for (const g of ['QB', 'RB', 'WR', 'CB']) expect(groups.has(g as never), g).toBe(true);
     expect(out.value.players.length).toBeGreaterThan(0);
     expect(out.moves.length).toBeGreaterThan(0);
+
+    // A player's page reads his production out of the same model: the grader's grade and log, never another count.
+    const graded = out.players.find((p) => p.group === 'RB')!;
+    const g = await playerGrade(f, graded.id, st, true);
+    expect(g).toEqual(gradeOf(out, graded.id, f.players[graded.id]!.position));
+    expect(g!.grade!.production).toBe(graded.scores.production);
   });
 });

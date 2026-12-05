@@ -21,6 +21,8 @@ import { config as PKG, type DraftPick, type DraftValueTable, type DepthRow, typ
 import { NFL_DATA_CONFIG, type NflDataConfig } from './config';
 import { fitModels, type FittedModels } from './models';
 import { isRegularWeek, simPlays, type SimPlay } from './plays';
+import { chartRoles, gameRole, mostPlayed, rosterRole, sideRole, type GameRole, type Touches } from '../production/role';
+import type { Position } from '../../franchise/positions';
 
 export interface NflDataSource {
   world: LeagueWorld;
@@ -97,7 +99,19 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   const abbr = (t: TeamId): string => f.league.teams.find((x) => x.id === t)?.abbreviation ?? t;
   const abbrOf = new Map(f.league.teams.map((t) => [t.id, t.abbreviation] as const));
   const A = (t: TeamId): string => abbrOf.get(t) ?? abbr(t);
-  const posOf = (id: string): string => { const p = players[id]; return p ? cfg.depthOf[p.position] : ''; };
+  // Roles played (src/league/production): the season's depth chart (its opening chart from the ledger, or today's
+  // while it's on) names the position a player filled on each side; his place on a roster is today's chart slot.
+  const ledgerDepth = live ? null : (world.ledger?.depth.find((d) => d.year === season) ?? null);
+  const nowCharts = Object.values(f.depthCharts).map((c) => c.slots);
+  const seasonRoles = chartRoles(ledgerDepth ? Object.values(ledgerDepth.charts) : nowCharts), nowRoles = chartRoles(nowCharts);
+  // Charted on both sides: the side he took more snaps on this season (filled in once the snaps are counted).
+  const sideSnaps = new Map<string, { off: number; def: number }>();
+  const rosterPos = (id: string): string => {
+    const p = players[id], c = nowRoles.get(id), n = sideSnaps.get(id);
+    if (!p) return '';
+    const both = c?.offense && c.defense && n && n.off !== n.def ? (n.off > n.def ? c.offense : c.defense) : null;
+    return cfg.depthOf[both ?? rosterRole(p.position, c)];
+  };
   const d0 = Date.UTC(season, cfg.calendar.month - 1, cfg.calendar.day);
   const day = (wk: number): string => new Date(d0 + 7 * 86400000 * (wk - 1)).toISOString().slice(0, 10);
 
@@ -223,34 +237,72 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
     D(x.ffBy, (q, b) => { add(q, 'ff', 1); add(b, 'def_fumbles_forced', 1); if (x.fumbleLost) add(q, 'big', -x.epa); });
     D(x.missBy, (_q, _b, d) => { d.missed++; });
   }
-  // Personnel and snaps: from each snap's 11 a side.
-  const snapC = new Map<string, SnapRow>();
+  // Snaps: from each snap's 11 a side.
+  const snapC = new Map<string, SnapRow>(), offIds = new Map<SimPlay, string[]>();
   for (const x of plays) {
     const g = gameId.get(x.game)!, row = wh.plays[x.row]!;
     for (const side of [0, 1] as const) {
-      const u = wh.units[row[side === 0 ? COL.unitO : COL.unitD]!] ?? [];
-      let rb = 0, te = 0;
+      const u = wh.units[row[side === 0 ? COL.unitO : COL.unitD]!] ?? [], ids: string[] = [];
       for (const k of u) {
         const id = k >= 0 ? wh.players[k]?.id : undefined;
         if (!id) continue;
-        const team = A(side === 0 ? x.off : x.def), s = snapC.get(key(id, g)) ?? { p: id, g, t: team, off: 0, def: 0, n: nameOf(players[id], id), pos: posOf(id) };
+        const team = A(side === 0 ? x.off : x.def), s = snapC.get(key(id, g)) ?? { p: id, g, t: team, off: 0, def: 0, n: nameOf(players[id], id), pos: '' };
         if (side === 0) s.off++; else s.def++;
         snapC.set(key(id, g), s);
-        if (side === 0) { const pos = players[id]?.position; if (pos === 'RB') rb++; else if (pos === 'TE') te++; }
+        ids.push(id);
       }
-      if (side === 0 && x.qb) (part[g] ??= []).push([x.n, A(x.off), `${rb}${te}`]);
+      if (side === 0) offIds.set(x, ids);
     }
   }
+  // Each player's role in each game: the chart's position on each side he took snaps, the main one by snaps.
+  const roles = new Map<string, GameRole>();
+  const touchesOf = (k: string): Touches => { const b = box.get(k); return { pass: (b?.['attempts'] ?? 0) + (b?.['sacks_suffered'] ?? 0), carry: b?.['carries'] ?? 0, catch: b?.['targets'] ?? 0 }; };
+  const listedOf = (id: string): Position | undefined => players[id]?.position;
+  const roleOf = (id: string, g: string): GameRole => {
+    const k = key(id, g);
+    let r = roles.get(k);
+    if (!r) { const s = snapC.get(k); r = gameRole(listedOf(id), seasonRoles.get(id), { off: s?.off ?? 0, def: s?.def ?? 0 }, touchesOf(k), cfg.roles); roles.set(k, r); }
+    return r;
+  };
+  for (const s of snapC.values()) {
+    const r = roleOf(s.p, s.g), n = sideSnaps.get(s.p) ?? { off: 0, def: 0 };
+    s.pos = r.main ? cfg.depthOf[r.main] : '';
+    n.off += s.off; n.def += s.def; sideSnaps.set(s.p, n);
+  }
+  // Personnel by the roles played: backs and tight ends on the field for each snap.
+  for (const x of plays) {
+    if (!x.qb) continue;
+    const g = gameId.get(x.game)!;
+    let rb = 0, te = 0;
+    for (const id of offIds.get(x) ?? []) { const pos = roleOf(id, g).offense; if (pos === 'RB') rb++; else if (pos === 'TE') te++; }
+    (part[g] ??= []).push([x.n, A(x.off), `${rb}${te}`]);
+  }
+  // A player's season role: snaps by role played (each game's role on each side); his game logs follow it.
+  const seasonRole = new Map<string, string>();
+  {
+    const by = new Map<string, { role: string | null; snaps: number }[]>();
+    for (const s of snapC.values()) { const r = roleOf(s.p, s.g), l = by.get(s.p) ?? []; l.push({ role: r.offense, snaps: s.off }, { role: r.defense, snaps: s.def }); by.set(s.p, l); }
+    for (const [id, l] of by) { const r = mostPlayed(l, listedOf(id)); if (r) seasonRole.set(id, r); }
+  }
 
-  // ---- the box score as the package's game log, and fantasy points (PPR).
+  // ---- the box score as the package's game log (by role played), and fantasy points (PPR). Offense columns read
+  // only offensive keys and DEF only defensive ones, so a player who played both sides gets a line in each kind and
+  // every stat lands once; his season role's kind goes last in a game, so his page shows that log.
   const playerWeeks: PlayerWeek[] = [];
   for (const [k, b] of box) {
-    const id = k.slice(0, k.indexOf('|')), p = players[id], kind = p ? cfg.logKind[p.position] : undefined;
-    if (!p || !kind) continue;
+    const id = k.slice(0, k.indexOf('|')), p = players[id];
+    if (!p) continue;
     const v = (n: string): number => b[n] ?? 0;
     b['fantasy_points_ppr'] = v('passing_yards') / 25 + 4 * v('passing_tds') - 2 * v('passing_interceptions') + (v('rushing_yards') + v('receiving_yards')) / 10 + 6 * (v('rushing_tds') + v('receiving_tds')) + v('receptions');
-    const cols = PKG.GAME_LOG.columns[kind];
-    playerWeeks.push({ p: id, name: nameOf(p, id), pos: cfg.depthOf[p.position], kind, t: b._t as unknown as string, opp: b._opp as unknown as string, g: b._g as unknown as string, wk: b._wk, v: cols.map((c) => r3((cfg.gameLog[kind][c.title] ?? []).reduce((a, s) => a + (b[s] ?? 0), 0))) });
+    const g = b._g as unknown as string, r = roleOf(id, g), touches = touchesOf(k), chart = seasonRoles.get(id);
+    const offRole = r.offense ?? sideRole('offense', p.position, chart, touches, cfg.roles), defRole = r.defense ?? sideRole('defense', p.position, chart, undefined, cfg.roles);
+    const sides = ([[offRole, cfg.logKind[offRole] ?? cfg.logKind[sideRole('offense', undefined, undefined, touches, cfg.roles)]], [defRole, cfg.logKind[defRole]]] as const)
+      .flatMap(([role, kind]) => (kind ? [{ role, kind, v: PKG.GAME_LOG.columns[kind].map((c) => r3((cfg.gameLog[kind][c.title] ?? []).reduce((a, s) => a + (b[s] ?? 0), 0))) }] : []));
+    const main = seasonRole.get(id) ?? r.main ?? p.position, mainKind = cfg.logKind[main as Position];
+    let lines = sides.filter((x) => x.v.some((n) => n !== 0));
+    if (!lines.length) lines = sides.filter((x) => x.role === r.main).slice(0, 1);
+    lines.sort((a, c) => (a.kind === mainKind ? 1 : 0) - (c.kind === mainKind ? 1 : 0));
+    for (const x of lines) playerWeeks.push({ p: id, name: nameOf(p, id), pos: cfg.depthOf[x.role], kind: x.kind, t: b._t as unknown as string, opp: b._opp as unknown as string, g, wk: b._wk, v: x.v });
   }
 
   // Passer rating allowed per defender: the rating of the throws at him, times their number.
@@ -267,7 +319,7 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   for (const [t, r] of Object.entries(f.rosters)) {
     for (const [list, status] of [['active', 'ACT'], ['practice', 'DEV'], ['reserve', 'RES']] as const) for (const id of r[list]) {
       const p = players[id];
-      if (p) roster.push({ gsis: id, pfr: id, name: nameOf(p, id), team: A(t), depth: cfg.depthOf[p.position], week, status });
+      if (p) roster.push({ gsis: id, pfr: id, name: nameOf(p, id), team: A(t), depth: rosterPos(id), week, status });
     }
   }
   const contracts: NflContract[] = [];
@@ -286,7 +338,7 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   // Moves: the season's transactions as roster history (offseason moves are week 0; the week before them, -1).
   const tx = world.ledger ? transactionsOf(world.ledger, season) : [];
   const hist = new Map<string, RosterHistory>();
-  const H = (id: string): RosterHistory => { let h = hist.get(id); if (!h) { const p = players[id]; h = { p: id, f: id, n: nameOf(p, id), pos: p ? cfg.depthOf[p.position] : '', h: [] }; hist.set(id, h); } return h; };
+  const H = (id: string): RosterHistory => { let h = hist.get(id); if (!h) { const p = players[id]; h = { p: id, f: id, n: nameOf(p, id), pos: rosterPos(id), h: [] }; hist.set(id, h); } return h; };
   const trades: TradeRow[] = [];
   const tradeDay = `${season}-${cfg.draft.monthDay}`;
   let tradeNo = 0, lastTrade = '';
@@ -311,7 +363,7 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
   // Depth charts: this week's (the season's opening chart without who's out) against last week's.
   const depthSeason: DepthSeason | null = live
     ? { year: season, charts: Object.fromEntries(Object.entries(f.depthCharts).map(([t, c]) => [t, c.slots])), out: live.out ?? [] }
-    : (world.ledger?.depth.find((d) => d.year === season) ?? null);
+    : ledgerDepth;
   const depthCharts: DepthSnapshot[] = [];
   if (depthSeason) {
     const rowsOf = (team: TeamId, wk: number): DepthRow[] => {
@@ -339,7 +391,7 @@ export function contractOf(src: NflDataSource, cfg: NflDataConfig = NFL_DATA_CON
     for (const id of ids) {
       const p = players[id];
       if (!p) continue;
-      injuries.push({ p: id, t: teamNow.get(id) ?? '', wk: wi + 1, name: nameOf(p, id), pos: cfg.depthOf[p.position], report: 'Out', practice: '', injury: kindOf.get(id) ?? '' });
+      injuries.push({ p: id, t: teamNow.get(id) ?? '', wk: wi + 1, name: nameOf(p, id), pos: rosterPos(id), report: 'Out', practice: '', injury: kindOf.get(id) ?? '' });
     }
   });
 

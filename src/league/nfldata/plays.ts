@@ -58,8 +58,8 @@ export interface SimPlay {
   tklBy: string | null;
 }
 
-/** The scrimmage snaps of a warehouse (tries and kicks left out), decoded; `positions` names each player's position. */
-export function simPlays(wh: Warehouse, state: Pick<FranchiseState, 'players'>): SimPlay[] {
+/** The scrimmage snaps of a warehouse (tries and kicks left out), decoded (`_state` is no longer read: the passer is the QB spot). */
+export function simPlays(wh: Warehouse, _state?: Pick<FranchiseState, 'players'>): SimPlay[] {
   const out: SimPlay[] = [];
   const idAt = (unit: number, slot: number): string | null => {
     if (slot < 0 || unit < 0) return null;
@@ -74,9 +74,8 @@ export function simPlays(wh: Warehouse, state: Pick<FranchiseState, 'players'>):
     const type = playTypeOf(wh.families[r[COL.family]!] ?? '');
     if (type === 0) continue;
     const g = wh.games[r[COL.game]!]!, offHome = r[COL.offense] === 0;
-    const unitO = wh.units[r[COL.unitO]!] ?? [];
-    let qb: string | null = null;
-    for (const k of unitO) { const id = k >= 0 ? wh.players[k]?.id : undefined; if (id && state.players[id]?.position === 'QB') { qb = id; break; } }
+    // The passer is whoever lined up at the QB spot (slot o0 in every formation), whatever his listed position.
+    const qb = idAt(r[COL.unitO]!, 0);
     const pass = type === 2, carrier = who(r, r[COL.carrier]!), target = who(r, r[COL.target]!), outcome = outcomeOf(r[COL.outcome]!);
     out.push({
       row: i, game: r[COL.game]!, week: g.week ?? 0, n: r[COL.n]!,
