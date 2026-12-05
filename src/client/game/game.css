@@ -263,7 +263,7 @@
 .hud-hint.lesson:empty { display: none; }
 .hud-hint.lesson.show { opacity: 1; }
 .game.tutorial .hud-hint.lesson { top: calc(var(--g-top) + 142px); }
-/* While the ball is live the card fades out of the way (it said what to do before the snap; the coach's note follows the whistle). */
+/* Once someone carries the ball the card fades out of the way (it said what to do before; the coach's note follows the whistle). */
 .game.tutorial.live .hud-hint.lesson { opacity: 0; transition: opacity 0.15s; }
 
 /* ---------- The Controls sheet ("?"): a bottom sheet over a dim scrim; the game holds still while it's open ---------- */
