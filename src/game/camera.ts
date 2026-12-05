@@ -296,6 +296,37 @@ export function fitBand(shot: CameraShot, i: FramingInput, cfg: CameraConfig, ba
   return { ...shot, focus, keep, ahead, margin };
 }
 
+/**
+ * Your carry shot placed so the carrier stands `cfg.band.carryAt` of the way down `band` (J: the steering thumb blocked
+ * him): the rig's look-ahead is searched so his screen height lands there; the shot's frame and keep are left as they are.
+ */
+export function fitCarry(shot: CameraShot, i: FramingInput, cfg: CameraConfig, band: ScreenBand): CameraShot {
+  const c = isCarry(i.view) ? i.view.players.find((p) => p.id === i.view.ball.carrierId) : undefined;
+  if (!c || i.defense) return shot;
+  const carrier = toWorld(c.pos, 1, i.offense, i.size, i.yardM);
+  const variant = cfg.variant === 'auto' ? (shot.aspect < 1 ? 'behind' : 'sideline') : cfg.variant;
+  if (variant !== 'behind') return shot;
+  const B = cfg.band;
+  const target = band.top + (band.bottom - band.top) * B.carryAt;
+  const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
+  const yAt = (ahead: number): number | null => {
+    const rig = createBroadcast({
+      variant: 'behind',
+      cfg: { ...base, behind: { ...base['behind'], ahead, ...(shot.behind ? { back: shot.behind.back, height: shot.behind.height } : {}) }, frame: { ...base['frame'], ...(shot.frameTight !== undefined ? { tight: shot.frameTight } : {}), ...(shot.margin !== undefined ? { margin: shot.margin } : {}) } },
+    });
+    return screenHeights(rig.update({ focus: shot.focus, keep: shot.keep, zoom: shot.zoom, dir: shot.dir, aspect: shot.aspect }), [carrier])[0] ?? null;
+  };
+  // Look further ahead and he slides down the screen.
+  let lo = B.minAheadM, hi = B.maxAheadM;
+  for (let j = 0; j < B.carrySteps; j++) {
+    const a = (lo + hi) / 2, y = yAt(a);
+    if (y === null) return shot;
+    if (y < target) lo = a;
+    else hi = a;
+  }
+  return { ...shot, ahead: (lo + hi) / 2 };
+}
+
 const boxMiddle = (pts: readonly Vec[]): Vec => {
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
