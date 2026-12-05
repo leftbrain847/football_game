@@ -54,6 +54,10 @@ export interface FramingInput {
   /** The part of the screen left free for the play (the tutorial: under its card, over the dial). Given, the wide and
    *  box shots centre on the ball across and fit their points into it (`fitBand`); absent, the rig's own framing. */
   band?: ScreenBand;
+  /** Your pass before the throw: the catch dots (where a throw now would be caught, the offense's frame, yards). The
+   *  wide shot keeps them, `frame.catchPadYds` round each, so a dot never sits off the screen (J: "the throw target
+   *  spots go off camera" on short slants). */
+  catchPoints?: readonly Vec[];
 }
 
 /** A band of the screen, as fractions of its height (0 = the top edge). */
@@ -214,8 +218,12 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
   }
   if (kind === 'formation' || kind === 'routes') {
     // The 22 and their routes (none on defense: that would give the call away) and the pads, `marginYds` round them.
-    const pts = [...i.view.players.map((p) => p.pos), ...(i.defense ? [] : i.routePoints)];
-    const keep = [...i.view.players.map((p) => world(p.pos)), ...(i.keep ?? []).map((p) => world(p)), ...(play.route_ends ?? []), ...boxCorners(pts, F.marginYds).map((p) => world(p, 0))];
+    const dots = i.defense ? [] : (i.catchPoints ?? []);
+    const pts = [...i.view.players.map((p) => p.pos), ...(i.defense ? [] : i.routePoints), ...dots];
+    const keep = [
+      ...i.view.players.map((p) => world(p.pos)), ...(i.keep ?? []).map((p) => world(p)), ...(play.route_ends ?? []), ...boxCorners(pts, F.marginYds).map((p) => world(p, 0)),
+      ...dots.flatMap((d) => boxCorners([d], F.catchPadYds)).map((p) => world(p, 0)),
+    ];
     const xs = keep.map((p) => p.x), zs = keep.map((p) => p.z);
     const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
     return banded({ focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: behindFor(false, cfg) }, i, cfg);
@@ -296,18 +304,30 @@ export function fitBand(shot: CameraShot, i: FramingInput, cfg: CameraConfig, ba
   return { ...shot, focus, keep, ahead, margin };
 }
 
+/** Where your carry shot puts the carrier on the screen (0 = top): `band.carryAt` of the way down the free band, never
+ *  lower than `band.carryMaxY` (J, 2026-12-05: the lower middle, the field ahead of him in view, clear of both thumbs). */
+export function carryTarget(cfg: CameraConfig, band: ScreenBand): number {
+  return Math.min(cfg.band.carryMaxY, band.top + (band.bottom - band.top) * cfg.band.carryAt);
+}
+
 /**
- * Your carry shot placed so the carrier stands `cfg.band.carryAt` of the way down `band` (J: the steering thumb blocked
- * him): the rig's look-ahead is searched so his screen height lands there; the shot's frame and keep are left as they are.
+ * Your carry shot placed so the carrier stands at `carryTarget` (J: the steering thumb blocked him; then "the ball
+ * carrier spends the whole game in the top 1/4 of the screen"): the rig's look-ahead is searched so his screen height
+ * lands there with the rig at rest, plus `trimM` (`carryTrimStep`: what the moving rig's springs and dead zone need on
+ * top, so he stays there while he runs); the shot's frame and keep are left as they are.
  */
-export function fitCarry(shot: CameraShot, i: FramingInput, cfg: CameraConfig, band: ScreenBand): CameraShot {
+export function fitCarry(shot: CameraShot, i: FramingInput, cfg: CameraConfig, band: ScreenBand, trimM = 0): CameraShot {
   const c = isCarry(i.view) ? i.view.players.find((p) => p.id === i.view.ball.carrierId) : undefined;
   if (!c || i.defense) return shot;
   const carrier = toWorld(c.pos, 1, i.offense, i.size, i.yardM);
   const variant = cfg.variant === 'auto' ? (shot.aspect < 1 ? 'behind' : 'sideline') : cfg.variant;
+  // How fast he runs upfield (m/s): the rig trails a running man (springs and a dead zone), so the shot leads him more.
+  const before = i.prev?.players.find((p) => p.id === c.id);
+  const upfield = Math.max(0, (before ? (c.pos.y - before.pos.y) * (1000 / i.tickMs) : c.vel.y) * i.yardM);
+  if (variant === 'sideline') return fitCarrySideline(shot, carrier, cfg, upfield);
   if (variant !== 'behind') return shot;
   const B = cfg.band;
-  const target = band.top + (band.bottom - band.top) * B.carryAt;
+  const target = carryTarget(cfg, band);
   const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
   const yAt = (ahead: number): number | null => {
     const rig = createBroadcast({
@@ -324,7 +344,64 @@ export function fitCarry(shot: CameraShot, i: FramingInput, cfg: CameraConfig, b
     if (y < target) lo = a;
     else hi = a;
   }
-  return { ...shot, ahead: (lo + hi) / 2 };
+  // Look further ahead the faster he goes upfield (the rig's lag), plus what the closing loop has found.
+  return { ...shot, ahead: (lo + hi) / 2 + upfield * B.leadPerMps + trimM };
+}
+
+/**
+ * Held sideways (the sideline camera, running across the screen): the shot's focus slid along the run so the carrier
+ * stands `band.carryAtX` of the way across from the side he runs from (with the rig at rest; `sideLeadPerMps` metres
+ * more per m/s he runs, for the rig's lag), the field ahead of him in view and clear of the
+ * flick pad (bottom left) and the stick (bottom right). The rig's own lead put him at the screen's edge, over the pad.
+ */
+function fitCarrySideline(shot: CameraShot, carrier: { x: number; y: number; z: number }, cfg: CameraConfig, upfield: number): CameraShot {
+  const B = cfg.band;
+  if (B.carryAtX === null) return shot;
+  const atX = B.carryAtX;
+  const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
+  const rigCfg = { ...base, frame: { ...base['frame'], ...(shot.frameTight !== undefined ? { tight: shot.frameTight } : {}), ...(shot.margin !== undefined ? { margin: shot.margin } : {}) } };
+  // How far across he stands (0 = the side he runs from), for the focus slid `dz` metres along the run.
+  const across = (dz: number): number | null => {
+    const focus = { x: shot.focus.x, z: shot.focus.z + shot.dir * dz };
+    const rig = createBroadcast({ variant: 'sideline', cfg: rigCfg });
+    const r = rig.update({ focus, keep: shot.keep, zoom: shot.zoom, dir: shot.dir, aspect: shot.aspect });
+    const x = screenAcross(r, carrier, shot.aspect);
+    if (x === null) return null;
+    // Which way the run goes on the screen: where a point a few metres further along lands.
+    const ahead = screenAcross(r, { ...carrier, z: carrier.z + shot.dir * 5 }, shot.aspect);
+    return ahead === null ? null : ahead >= x ? x : 1 - x;
+  };
+  // Slide the focus further along the run and he moves back toward the side he came from.
+  let lo = -B.maxAheadM, hi = B.maxAheadM;
+  for (let j = 0; j < B.carrySteps; j++) {
+    const m = (lo + hi) / 2, x = across(m);
+    if (x === null) return shot;
+    if (x > atX) lo = m;
+    else hi = m;
+  }
+  const dz = (lo + hi) / 2 + upfield * B.sideLeadPerMps;
+  return { ...shot, focus: { x: shot.focus.x, z: shot.focus.z + shot.dir * dz } };
+}
+
+/** Where a point lands across the screen (0 = left, 1 = right) from a camera at `pos` looking at `look` with vertical `fov`; null behind it. */
+export function screenAcross(shot: { pos: P3; look: P3; fov: number }, p: { x: number; y?: number; z: number }, aspect: number): number | null {
+  const f = norm3(sub3(shot.look, shot.pos));
+  const r = norm3({ x: -f.z, y: 0, z: f.x });
+  const t = Math.tan((shot.fov * Math.PI) / 360);
+  const d = sub3({ x: p.x, y: p.y ?? 1, z: p.z }, shot.pos);
+  const z = dot3(d, f);
+  return z > 0.5 ? 0.5 + (dot3(d, r) / z / (t * aspect)) * 0.5 : null;
+}
+
+/**
+ * The carry fit's closing loop, one frame: the rig is springs and a dead zone, so a running carrier pulls ahead of a
+ * shot fitted at rest and climbs the screen. Where he really is (`y`, the frame just drawn) against `carryTarget` moves
+ * the extra look-ahead by `band.trimGain` metres per screen height per second, within ±`band.maxTrimM`. Pure.
+ */
+export function carryTrimStep(trimM: number, y: number, target: number, dtS: number, cfg: CameraConfig): number {
+  const B = cfg.band;
+  const next = trimM + B.trimGain * (target - y) * dtS;
+  return Math.max(-B.maxTrimM, Math.min(B.maxTrimM, next));
 }
 
 const boxMiddle = (pts: readonly Vec[]): Vec => {

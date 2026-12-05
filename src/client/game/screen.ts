@@ -56,6 +56,8 @@ import {
   blendDots,
   cameraInput,
   fitCarry,
+  carryTarget,
+  carryTrimStep,
   withCameraMode,
   controlsHelp,
   catchDots,
@@ -150,6 +152,7 @@ import {
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
+import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
@@ -185,11 +188,10 @@ export interface GameScreenConfig {
   theirPresnapMs: number;
   /** Hints show for your first this many plays. */
   hintPlays: number;
-  /** The dial sits this far above the bottom of the screen, px. */
-  dialFromBottomPx: number;
-  /** On a wide screen (a phone held sideways) the dial moves to the left thumb: its centre this far in from the left
-   *  edge and up from the bottom, px. */
-  dialLandscape: { fromSidePx: number; fromBottomPx: number };
+  /** Where the steering stick (bottom right) and the flick pad (bottom left) sit (src/game/flick_pad.ts `controlSpots`). */
+  layout: ControlsLayout;
+  /** The flick pad: its rings, how long a move's arm stays lit, its colours. */
+  pad: FlickPadConfig;
   /** Turn the crowd up for this long after a big play, ms. */
   cheerMs: number;
   /** RedZone's cues and the crowd bed (src/game/sound.ts). */
@@ -213,8 +215,8 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   tints: ['#ff8a5c', '#5cc8ff', '#c38bff', '#7be08a', '#ffd166'],
   theirPresnapMs: 2600,
   hintPlays: 3,
-  dialFromBottomPx: 92,
-  dialLandscape: { fromSidePx: 112, fromBottomPx: 104 },
+  layout: DEFAULT_CONTROLS_LAYOUT,
+  pad: DEFAULT_FLICK_PAD,
   cheerMs: 2600,
   sound: DEFAULT_SOUND,
   moves: DEFAULT_MOVE_CONTROLS,
@@ -523,6 +525,8 @@ export function runGame(
   const rigEase = { ...rigCfg.ease };
   let quickUntil = 0;
   let wasQuick = false;
+  // The carry fit's extra look-ahead (m), from where the carrier was really drawn (`carryTrimStep`).
+  let carryTrim = 0;
   const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
@@ -587,21 +591,30 @@ export function runGame(
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
   const viewport = () => ({ w: hud.canvas.clientWidth || hud.phone.clientWidth, h: hud.canvas.clientHeight || hud.phone.clientHeight });
-  /** A phone held sideways (the dial moves under the left thumb: `dialCentre`). */
+  /** A phone held sideways (the controls sit a little further in: `controlSpots`). */
   const landscape = () => {
     const v = viewport();
     return v.w > v.h;
   };
+  /** The steering stick, bottom right (`controlSpots`). */
   const dialCentre = () => {
     const v = viewport();
-    return v.w > v.h ? { x: C.dialLandscape.fromSidePx, y: v.h - C.dialLandscape.fromBottomPx } : { x: v.w / 2, y: v.h - C.dialFromBottomPx };
+    return controlSpots(v.w, v.h, C.layout).stick;
   };
-  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the dial. */
-  const freeBand = (h: number): ScreenBand => {
+  /** The flick pad, bottom left. */
+  const padCentre = () => {
+    const v = viewport();
+    return controlSpots(v.w, v.h, C.layout).pad;
+  };
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the
+   *  pad. A carry (`carry`): the carrier runs up the middle between them, so his band runs to the bottom edge. */
+  const freeBand = (h: number, carry = false): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
-    const bottom = dialCentre().y - T.dial.radiusPx;
+    const bottom = carry ? h : Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
     return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
+  // The pad's arm of the last move that fired, and when (`padLit`).
+  let padLast: { arm: PadArm; at: number } | null = null;
   const qbOf = () => curr.disks.find((d) => d.role === 'QB');
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
   const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
@@ -1346,7 +1359,12 @@ export function runGame(
       coachIn.push({ kind: 'press', move, timeMs: curr.timeMs, ready: canMove(curr, cfg(), move) });
     }
     const input = moveInput(curr, cfg(), pick, MV.gestures);
-    if (input) pending.push(input);
+    if (input) {
+      pending.push(input);
+      // Light the pad's arm for it, whichever way it came (a flick, the stick or a key).
+      const arm = input.type === 'move' ? padArmOf(input.move, pick.dir ?? 1) : null;
+      if (arm) padLast = { arm, at: performance.now() };
+    }
   }
 
   function update(now: number): void {
@@ -1417,13 +1435,18 @@ export function runGame(
     const framing = {
       view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
       ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
-      // A lesson: its players and the catch dots, fitted between the card and the dial.
-      ...(lessonNow ? { keep: [...lessonKeep(lessonNow, currV), ...dots.curr.map((d) => d.at)], band: freeBand(h) } : {}),
+      // Your pass before the throw: the catch dots stay on the screen (every mode, the tutorial too).
+      ...(yours() && dots.curr.length ? { catchPoints: dots.curr.map((d) => d.at) } : {}),
+      // A lesson: its players, fitted between the card and the controls.
+      ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
     };
     // The player's camera choice scales J's shot (Auto: unchanged).
     const moded = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
-    // Your carry: the carrier up the screen, clear of the steering thumb on the dial (src/game/camera.ts `fitCarry`).
-    const shotIn = stage.kind !== 'theirs' && curr.yac ? fitCarry(moded, framing, C.screen.camera, freeBand(h)) : moded;
+    // Your carry: the carrier in the lower middle, the field ahead of him in view, clear of both thumbs (src/game/camera.ts
+    // `fitCarry`; `carryTrim` closes the loop on where the moving rig really drew him last frame).
+    const carryFit = stage.kind !== 'theirs' && !!curr.yac;
+    const band = freeBand(h, true);
+    const shotIn = carryFit ? fitCarry(moded, framing, C.screen.camera, band, carryTrim) : moded;
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
@@ -1452,6 +1475,12 @@ export function runGame(
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    const carried = carryFit && curr.yac ? curr.disks.find((d) => d.id === curr.yac!.carrierId) : undefined;
+    if (carried && !landscape()) {
+      venue.camera.updateMatrixWorld();
+      const on = field.screenPoint(venue.camera, carried.pos, 1, w, h);
+      carryTrim = on.behind ? carryTrim : carryTrimStep(carryTrim, on.at.y / h, carryTarget(C.screen.camera, band), dtS, C.screen.camera);
+    } else carryTrim = 0;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
@@ -1462,7 +1491,12 @@ export function runGame(
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: grab it to scramble.
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
-    hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
+    // The stick (bottom right) and the flick pad (bottom left) stay on screen through every snap you play, dimmed when
+    // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
+    const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
+    const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
+    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying);
+    if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
     drawGhost(w, h);

@@ -5,6 +5,7 @@
  */
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
+import type { FlickPadConfig, PadArm, PadArmSpec } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -398,7 +399,8 @@ export class Hud {
   }
 
   /** Draw the dial (bottom centre) on the overlay, with its knob pushed by `knob` px; `null` hides it. */
-  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number): void {
+  /** The steering stick (bottom right). `active`: it steers now; otherwise drawn dimmed. */
+  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true): void {
     const c = this.overlay;
     const w = Math.round(c.clientWidth * dpr);
     const h = Math.round(c.clientHeight * dpr);
@@ -411,6 +413,8 @@ export class Hud {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, c.clientWidth, c.clientHeight);
     if (!centre) return;
+    x.save();
+    x.globalAlpha = active ? 1 : 0.4;
     x.lineWidth = 2;
     x.strokeStyle = 'rgba(255,255,255,0.55)';
     x.fillStyle = 'rgba(10,14,20,0.35)';
@@ -423,6 +427,81 @@ export class Hud {
     x.beginPath();
     x.arc(centre.x + k.x, centre.y + k.y, 18, 0, Math.PI * 2);
     x.fill();
+    x.fillStyle = 'rgba(255,255,255,0.85)';
+    x.font = '600 9px Inter, system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.fillText('STEER', centre.x, centre.y - radiusPx - 20);
+    x.restore();
+  }
+
+  /**
+   * The flick pad (bottom left; src/game/flick_pad.ts): a d-pad of the flicks the other thumb makes anywhere off the
+   * stick. Short arms white inside the inner ring, long ones gold past it with two chevrons; the arm of the move that
+   * just fired (`lit`) glows. Dimmed while it can't be used (`active` false).
+   */
+  drawPad(centre: { x: number; y: number }, arms: readonly PadArmSpec[], c: FlickPadConfig, active: boolean, lit: PadArm | null): void {
+    const x = this.overlay.getContext('2d');
+    if (!x) return;
+    const C = c.colors;
+    x.save();
+    x.translate(centre.x, centre.y);
+    x.globalAlpha = active ? 1 : c.dimAlpha;
+    x.fillStyle = C.fill;
+    x.strokeStyle = C.ring;
+    x.lineWidth = 1.5;
+    x.beginPath();
+    x.arc(0, 0, c.outerR, 0, Math.PI * 2);
+    x.fill();
+    x.stroke();
+    x.setLineDash([3, 4]);
+    x.beginPath();
+    x.arc(0, 0, c.innerR, 0, Math.PI * 2);
+    x.stroke();
+    x.setLineDash([]);
+    const head = (tx: number, ty: number, ang: number, size: number) => {
+      x.beginPath();
+      x.moveTo(tx - size * Math.cos(ang - 0.55), ty - size * Math.sin(ang - 0.55));
+      x.lineTo(tx, ty);
+      x.lineTo(tx - size * Math.cos(ang + 0.55), ty - size * Math.sin(ang + 0.55));
+      x.stroke();
+    };
+    x.lineCap = 'round';
+    x.lineJoin = 'round';
+    x.textBaseline = 'middle';
+    for (const a of arms) {
+      const on = lit === a.arm;
+      const colour = on ? C.lit : a.long ? C.long : C.short;
+      x.strokeStyle = colour;
+      x.fillStyle = colour;
+      x.lineWidth = on ? 4 : a.long ? 3 : 2.5;
+      if (a.arm === 'hold') {
+        // The middle: press and hold anywhere off the stick.
+        x.beginPath();
+        x.arc(0, 0, on ? 7 : 5, 0, Math.PI * 2);
+        x.fill();
+      } else if (a.arm === 'circle') {
+        const [cx, cy] = a.from, R = 9, end = -Math.PI * 0.85;
+        x.beginPath();
+        x.arc(cx, cy, R, -Math.PI / 2, end + Math.PI * 2);
+        x.stroke();
+        const ex = cx + R * Math.cos(end), ey = cy + R * Math.sin(end);
+        head(ex, ey, end + Math.PI / 2, 5);
+      } else {
+        const [x1, y1] = a.from, [x2, y2] = a.to, ang = Math.atan2(y2 - y1, x2 - x1);
+        x.beginPath();
+        x.moveTo(x1, y1);
+        x.lineTo(x2, y2);
+        x.stroke();
+        head(x2, y2, ang, 7);
+        // A long flick: a second chevron behind the first.
+        if (a.long) head(x2 - 7 * Math.cos(ang), y2 - 7 * Math.sin(ang), ang, 7);
+      }
+      x.fillStyle = on ? C.lit : C.text;
+      x.font = `${on ? 800 : 700} 9px Inter, system-ui, sans-serif`;
+      x.textAlign = a.anchor === 'middle' ? 'center' : a.anchor === 'start' ? 'left' : 'right';
+      x.fillText(a.label, a.labelAt[0], a.labelAt[1]);
+    }
+    x.restore();
   }
 
   /** Edge pointers: an arrow at the screen's edge for each receiver off the screen, gold while his catch dot is lit. */

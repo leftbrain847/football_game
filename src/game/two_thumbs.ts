@@ -4,9 +4,8 @@
  * flicks a move anywhere off it (`classifyGesture` in moves.ts reads those touches; the stick's own flicks,
  * stick_moves.ts, still work too).
  *
- * Which thumb is which comes from where the screen puts the dial (`dialCentre` in src/client/game/screen.ts): in
- * portrait it sits at the bottom centre, in reach of either thumb, so the card shows the right thumb on it (J's way);
- * held sideways it moves under the left thumb, so the right thumb flicks.
+ * Which thumb is which comes from where the screen puts the stick (`controlSpots` in flick_pad.ts, J 2026-12-05): bottom
+ * right in portrait and sideways alike, so the right thumb steers and the left flicks, over the flick pad bottom left.
  *
  * Every flick here is one `classifyGesture` reads as that move: `flickPath` draws it as the gesture's own samples, and
  * a test runs each through `classifyGesture` (and the drawing's labels against this list), so the picture can't drift
@@ -59,15 +58,15 @@ export const DEFAULT_TWO_THUMBS: TwoThumbsConfig = {
   steer: 'Steer',
   steerLine: '{steer} thumb steers.',
   flickLine: '{flick} thumb flicks a move.',
-  more: 'Flick anywhere off the dial. Short or long up and down are different moves.',
+  more: 'Flick anywhere off the stick: the pad bottom left shows how. Short and long up (or down) are different moves.',
   go: 'Tap to go',
   helpAction: 'Two thumbs',
   helpHow: 'One thumb steers on the dial, the other flicks a move anywhere off it (drawn above). Or make every move on the stick itself:',
 };
 
-/** Which thumb is on the dial: the screen's rule (portrait: bottom centre, drawn under the right thumb; sideways: left). */
-export function thumbSides(landscape: boolean): { steer: ThumbSide; flick: ThumbSide } {
-  return landscape ? { steer: 'left', flick: 'right' } : { steer: 'right', flick: 'left' };
+/** Which thumb is on the dial: the screen's rule (`controlSpots`: the stick bottom right, the flick pad bottom left, either way up). */
+export function thumbSides(_landscape: boolean): { steer: ThumbSide; flick: ThumbSide } {
+  return { steer: 'right', flick: 'left' };
 }
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
