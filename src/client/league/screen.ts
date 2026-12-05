@@ -16,6 +16,7 @@ import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { playName, playRowOf, type OpenPlay } from './play_link';
 import { stackGo, stackOf } from '../nav/view_state';
+import { loadPlayRecord } from './play_record';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
 import { playsSink } from '../plays/seasons';
@@ -392,7 +393,7 @@ export function openLeague(o: LeagueScreenOptions): void {
    */
   function play(r: LoreRow, out: () => void, backLabel: string, from: NavMemo | null = null): void {
     const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
-    const views = program ? playViews(program, l?.rules ?? {}) : null;
+    const views = program ? playViews(program, l?.rules ?? {}, loadPlayRecord(o.state(), program).catch(() => null)) : null;
     const here = (): void => play(r, out, backLabel, from);
     // Its lineage and copies in the Story tab: on from the insight pages it came from, or fresh from Story.
     const tree = (): void => {
