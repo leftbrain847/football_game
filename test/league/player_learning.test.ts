@@ -339,7 +339,9 @@ describe('league games keep the record', () => {
     for (const [id] of recs) expect(w.franchise.players[id]).toBeDefined();
     const bytes = JSON.stringify(w.tendencies).length / recs.length;
     if (process.env.REPORT) console.log(`tendencies: ${recs.length} players, ${bytes.toFixed(1)} B each (JSON)`);
-    expect(bytes).toBeLessThan(80);
+    // 100 B (was 80, 2026-12-05): rush moves, tackle styles and releases give the defenders and receivers records too
+    // (876 players after a season, 81 B each on average); still ~70–90 KB a league save.
+    expect(bytes).toBeLessThan(100);
   });
 
   it.runIf(!!process.env.LONG)('after a season: 40 games of the next with each player\'s record vs the model alone', { timeout: 900_000 }, () => {
