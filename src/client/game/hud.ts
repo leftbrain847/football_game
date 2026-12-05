@@ -5,7 +5,7 @@
  */
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
-import type { FlickPadConfig, PadArm, PadArmSpec } from '../../game/flick_pad';
+import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, type FlickPadConfig, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -398,9 +398,8 @@ export class Hud {
     ]);
   }
 
-  /** Draw the dial (bottom centre) on the overlay, with its knob pushed by `knob` px; `null` hides it. */
-  /** The steering stick (bottom right). `active`: it steers now; otherwise drawn dimmed. */
-  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true): void {
+  /** The steering stick (bottom right), the flick pad's twin (`DEFAULT_STICK_LOOK`). `active`: it steers now; otherwise dimmed. */
+  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, look: StickLookConfig = DEFAULT_STICK_LOOK, text: FlickPadConfig['colors'] = DEFAULT_FLICK_PAD.colors, font = DEFAULT_FLICK_PAD.font): void {
     const c = this.overlay;
     const w = Math.round(c.clientWidth * dpr);
     const h = Math.round(c.clientHeight * dpr);
@@ -414,92 +413,161 @@ export class Hud {
     x.clearRect(0, 0, c.clientWidth, c.clientHeight);
     if (!centre) return;
     x.save();
-    x.globalAlpha = active ? 1 : 0.4;
-    x.lineWidth = 2;
-    x.strokeStyle = 'rgba(255,255,255,0.55)';
-    x.fillStyle = 'rgba(10,14,20,0.35)';
+    x.globalAlpha = active ? 1 : look.dimAlpha;
+    x.lineWidth = 1;
+    x.strokeStyle = look.ring;
+    x.fillStyle = look.fill;
     x.beginPath();
     x.arc(centre.x, centre.y, radiusPx + 14, 0, Math.PI * 2);
     x.fill();
     x.stroke();
     const k = knob ?? { x: 0, y: 0 };
-    x.fillStyle = knob ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.6)';
+    x.shadowColor = text.shadow;
+    x.shadowBlur = 6;
+    x.fillStyle = knob ? look.knobHeld : look.knob;
     x.beginPath();
-    x.arc(centre.x + k.x, centre.y + k.y, 18, 0, Math.PI * 2);
+    x.arc(centre.x + k.x, centre.y + k.y, look.knobR, 0, Math.PI * 2);
     x.fill();
-    x.fillStyle = 'rgba(255,255,255,0.85)';
-    x.font = '600 9px Inter, system-ui, sans-serif';
+    x.shadowBlur = 3;
+    x.fillStyle = text.text;
+    x.font = font;
     x.textAlign = 'center';
-    x.fillText('STEER', centre.x, centre.y - radiusPx - 20);
+    x.textBaseline = 'middle';
+    x.fillText(look.label, centre.x, centre.y - radiusPx - 24);
     x.restore();
   }
 
+  /** A fine grain tile for the glass (made once; a fixed hash, no randomness). */
+  private grain: CanvasPattern | null | undefined;
+  private grainOf(x: CanvasRenderingContext2D, alpha: number): CanvasPattern | null {
+    if (this.grain !== undefined) return this.grain;
+    const t = document.createElement('canvas');
+    t.width = t.height = 64;
+    const g = t.getContext('2d');
+    if (!g) return (this.grain = null);
+    const img = g.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i++) {
+      const h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+      // Light specks only: glass catches light, it doesn't darken.
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255;
+      img.data[i * 4 + 3] = Math.round(((h >>> 16) & 255) * alpha);
+    }
+    g.putImageData(img, 0, 0);
+    return (this.grain = x.createPattern(t, 'repeat'));
+  }
+
+  /** The outline of two crossed bars (a plus before the tilt), one path, rounded at the ends. */
+  private crossPath(x: CanvasRenderingContext2D, L: number, B: number, r: number): void {
+    const pts: [number, number][] = [
+      [-B, -L], [B, -L], [B, -B], [L, -B], [L, B], [B, B], [B, L], [-B, L], [-B, B], [-L, B], [-L, -B], [-B, -B],
+    ];
+    const outer = new Set([0, 1, 3, 4, 6, 7, 9, 10]);
+    x.beginPath();
+    const n = pts.length;
+    const mid = (i: number) => [(pts[i]![0] + pts[(i + 1) % n]![0]) / 2, (pts[i]![1] + pts[(i + 1) % n]![1]) / 2] as const;
+    const s0 = mid(n - 1);
+    x.moveTo(s0[0], s0[1]);
+    for (let i = 0; i < n; i++) {
+      const [px, py] = pts[i]!;
+      const [nx, ny] = pts[(i + 1) % n]!;
+      x.arcTo(px, py, (px + nx) / 2, (py + ny) / 2, outer.has(i) ? r : r * 0.6);
+    }
+    x.closePath();
+  }
+
   /**
-   * The flick pad (bottom left; src/game/flick_pad.ts): a d-pad of the flicks the other thumb makes anywhere off the
-   * stick. Short arms white inside the inner ring, long ones gold past it with two chevrons; the arm of the move that
-   * just fired (`lit`) glows. Dimmed while it can't be used (`active` false).
+   * The flick pad (bottom left; src/game/flick_pad.ts): two crossed bars of glass (tinted, grained, a lit rim, a shaded
+   * lower edge and a glare), a white chevron per short flick near the middle, two gold ones per long flick at the ends,
+   * a dot in the middle for the hold. The fired arm glows and its word shows over the pad. Dimmed while it can't be used.
    */
   drawPad(centre: { x: number; y: number }, arms: readonly PadArmSpec[], c: FlickPadConfig, active: boolean, lit: PadArm | null): void {
     const x = this.overlay.getContext('2d');
     if (!x) return;
     const C = c.colors;
+    const L = c.outerR + 4, B = c.barHalfW;
     x.save();
     x.translate(centre.x, centre.y);
     x.globalAlpha = active ? 1 : c.dimAlpha;
-    x.fillStyle = C.fill;
-    x.strokeStyle = C.ring;
-    x.lineWidth = 1.5;
-    x.beginPath();
-    x.arc(0, 0, c.outerR, 0, Math.PI * 2);
+    x.save();
+    x.rotate((c.tiltDeg * Math.PI) / 180);
+    // Body: tint top to bottom (in screen terms, so the light comes from above whatever the tilt).
+    this.crossPath(x, L, B, c.cornerPx);
+    const t = (c.tiltDeg * Math.PI) / 180;
+    // Screen-down in the cross's turned frame, so the tint runs top to bottom on screen.
+    const body = x.createLinearGradient(-L * Math.sin(t), -L * Math.cos(t), L * Math.sin(t), L * Math.cos(t));
+    body.addColorStop(0, C.glassTop);
+    body.addColorStop(1, C.glassBottom);
+    x.fillStyle = body;
     x.fill();
+    x.save();
+    x.clip();
+    const grain = this.grainOf(x, c.grainAlpha);
+    if (grain) {
+      x.fillStyle = grain;
+      x.fillRect(-L, -L, 2 * L, 2 * L);
+    }
+    // Glare: a soft band across the upper left, in screen terms.
+    x.rotate((-c.tiltDeg * Math.PI) / 180);
+    const glare = x.createLinearGradient(-L, -L, L * 0.2, L * 0.2);
+    glare.addColorStop(0, 'rgba(255,255,255,0)');
+    glare.addColorStop(0.42, C.glare);
+    glare.addColorStop(0.55, 'rgba(255,255,255,0.04)');
+    glare.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = glare;
+    x.fillRect(-L * 1.5, -L * 1.5, 3 * L, 3 * L);
+    // Shade: the lower edge darker.
+    const shade = x.createLinearGradient(0, 0, 0, L);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, C.edgeShade);
+    x.fillStyle = shade;
+    x.fillRect(-L * 1.5, 0, 3 * L, 1.5 * L);
+    x.restore();
+    // Rim: a hairline, lit.
+    this.crossPath(x, L, B, c.cornerPx);
+    x.lineWidth = 1;
+    x.strokeStyle = C.rim;
     x.stroke();
-    x.setLineDash([3, 4]);
-    x.beginPath();
-    x.arc(0, 0, c.innerR, 0, Math.PI * 2);
-    x.stroke();
-    x.setLineDash([]);
-    const head = (tx: number, ty: number, ang: number, size: number) => {
+    // Glyphs, turned with the cross.
+    const s = c.chevronPx;
+    const chevron = (tx: number, ty: number, ang: number) => {
       x.beginPath();
-      x.moveTo(tx - size * Math.cos(ang - 0.55), ty - size * Math.sin(ang - 0.55));
+      x.moveTo(tx - s * Math.cos(ang - 0.8), ty - s * Math.sin(ang - 0.8));
       x.lineTo(tx, ty);
-      x.lineTo(tx - size * Math.cos(ang + 0.55), ty - size * Math.sin(ang + 0.55));
+      x.lineTo(tx - s * Math.cos(ang + 0.8), ty - s * Math.sin(ang + 0.8));
       x.stroke();
     };
     x.lineCap = 'round';
     x.lineJoin = 'round';
-    x.textBaseline = 'middle';
+    let word: string | null = null;
     for (const a of arms) {
       const on = lit === a.arm;
+      if (on) word = a.label;
       const colour = on ? C.lit : a.long ? C.long : C.short;
       x.strokeStyle = colour;
       x.fillStyle = colour;
-      x.lineWidth = on ? 4 : a.long ? 3 : 2.5;
+      x.lineWidth = on ? 2.5 : 2;
+      x.shadowColor = on ? C.glow : C.shadow;
+      x.shadowBlur = on ? 10 : 2;
       if (a.arm === 'hold') {
-        // The middle: press and hold anywhere off the stick.
         x.beginPath();
-        x.arc(0, 0, on ? 7 : 5, 0, Math.PI * 2);
+        x.arc(0, 0, on ? 3.5 : 2.5, 0, Math.PI * 2);
         x.fill();
-      } else if (a.arm === 'circle') {
-        const [cx, cy] = a.from, R = 9, end = -Math.PI * 0.85;
-        x.beginPath();
-        x.arc(cx, cy, R, -Math.PI / 2, end + Math.PI * 2);
-        x.stroke();
-        const ex = cx + R * Math.cos(end), ey = cy + R * Math.sin(end);
-        head(ex, ey, end + Math.PI / 2, 5);
-      } else {
-        const [x1, y1] = a.from, [x2, y2] = a.to, ang = Math.atan2(y2 - y1, x2 - x1);
-        x.beginPath();
-        x.moveTo(x1, y1);
-        x.lineTo(x2, y2);
-        x.stroke();
-        head(x2, y2, ang, 7);
-        // A long flick: a second chevron behind the first.
-        if (a.long) head(x2 - 7 * Math.cos(ang), y2 - 7 * Math.sin(ang), ang, 7);
+      } else if (a.arm !== 'circle') {
+        const [tx, ty] = a.long ? [a.to[0] * 0.93, a.to[1] * 0.93] : a.to;
+        const ang = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
+        chevron(tx, ty, ang);
+        if (a.long) chevron(tx - c.chevronGapPx * Math.cos(ang), ty - c.chevronGapPx * Math.sin(ang), ang);
       }
-      x.fillStyle = on ? C.lit : C.text;
-      x.font = `${on ? 800 : 700} 9px Inter, system-ui, sans-serif`;
-      x.textAlign = a.anchor === 'middle' ? 'center' : a.anchor === 'start' ? 'left' : 'right';
-      x.fillText(a.label, a.labelAt[0], a.labelAt[1]);
+    }
+    x.restore();
+    if (word) {
+      x.shadowColor = C.shadow;
+      x.shadowBlur = 4;
+      x.fillStyle = C.text;
+      x.font = c.font;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(word, 0, -L - 14);
     }
     x.restore();
   }

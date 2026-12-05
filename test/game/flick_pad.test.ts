@@ -23,7 +23,7 @@ describe('the flick pad shows the flicks as the game reads them', () => {
     expect(PAD_ARMS.filter((a) => a.arm !== 'hold').map((a) => a.arm)).toEqual(THUMB_FLICKS.map((f) => f.way));
     expect(PAD_ARMS.find((a) => a.arm === 'hold')?.move).toBe('burst');
     const label = (arm: string) => PAD_ARMS.find((a) => a.arm === arm)!.label;
-    expect([label('left'), label('right'), label('up'), label('longUp'), label('down'), label('longDown'), label('circle')]).toEqual(['JUKE', 'JUKE', 'TRUCK/STIFF', 'HURDLE', 'PROTECT', 'SLIDE', 'SPIN']);
+    expect([label('left'), label('right'), label('up'), label('longUp'), label('down'), label('longDown'), label('circle')]).toEqual(['Juke', 'Juke', 'Truck · stiff', 'Hurdle', 'Protect', 'Slide', 'Spin']);
   });
 
   it("each arm's flick, drawn the way the arm points, is its move", () => {

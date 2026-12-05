@@ -35,45 +35,113 @@ export interface PadArmSpec {
 }
 
 export interface FlickPadConfig {
-  /** The pad's rings (px): short flicks end inside `innerR`, long ones reach `outerR`. */
+  /** The pad's rings (px): short flicks end inside `innerR` (not drawn), long ones reach `outerR` (the pad's edge). */
   innerR: number;
   outerR: number;
   /** An arm stays lit this long after its move fires, ms. */
   litMs: number;
   /** How bright the pad is when it can't be used (0..1). */
   dimAlpha: number;
-  /** The pad's title over it. */
-  title: string;
-  colors: { ring: string; fill: string; short: string; long: string; lit: string; text: string };
+  /** Chevron half-size and the gap between a long flick's two chevrons (px). */
+  chevronPx: number;
+  chevronGapPx: number;
+  /** Label type, for the word a fired move shows. */
+  font: string;
+  /**
+   * The glass cross (J, 2026-12-05: "transparent rectangles that cross … texture to add shading and glare like
+   * glass"): two bars `barHalfW` px half-wide reaching `outerR`, corners `cornerPx`, turned `tiltDeg` (0 a plus, 45 an X;
+   * the chevrons turn with it). Body: a top-to-bottom tint (`glassTop` → `glassBottom`), a fine grain (`grainAlpha`),
+   * a lit rim (`rim`) and a shaded lower edge (`edgeShade`), and a soft diagonal glare band (`glare`).
+   */
+  barHalfW: number;
+  cornerPx: number;
+  tiltDeg: number;
+  grainAlpha: number;
+  colors: {
+    glassTop: string;
+    glassBottom: string;
+    rim: string;
+    edgeShade: string;
+    glare: string;
+    short: string;
+    long: string;
+    lit: string;
+    glow: string;
+    text: string;
+    shadow: string;
+  };
 }
 
 export const DEFAULT_FLICK_PAD: FlickPadConfig = {
-  innerR: 34,
-  outerR: 62,
+  innerR: 32,
+  outerR: 54,
   litMs: 450,
   dimAlpha: 0.35,
-  title: 'FLICK',
-  colors: { ring: 'rgba(255,255,255,0.5)', fill: 'rgba(10,14,20,0.42)', short: 'rgba(255,255,255,0.92)', long: '#f2c14e', lit: '#7cf29a', text: 'rgba(255,255,255,0.95)' },
+  chevronPx: 6,
+  chevronGapPx: 6,
+  font: '600 11px Inter, system-ui, sans-serif',
+  barHalfW: 17,
+  cornerPx: 9,
+  tiltDeg: 0,
+  grainAlpha: 0.12,
+  colors: {
+    glassTop: 'rgba(255,255,255,0.2)',
+    glassBottom: 'rgba(255,255,255,0.05)',
+    rim: 'rgba(255,255,255,0.55)',
+    edgeShade: 'rgba(0,0,0,0.12)',
+    glare: 'rgba(255,255,255,0.38)',
+    short: 'rgba(255,255,255,0.9)',
+    long: 'rgba(245,198,68,0.95)',
+    lit: '#ffffff',
+    glow: 'rgba(245,198,68,0.9)',
+    text: 'rgba(255,255,255,0.9)',
+    shadow: 'rgba(0,0,0,0.55)',
+  },
 };
 
-const words: Record<FlickWay, string> = { left: 'JUKE', right: 'JUKE', up: 'TRUCK/STIFF', longUp: 'HURDLE', down: 'PROTECT', longDown: 'SLIDE', circle: 'SPIN' };
+/** The look shared by the steering stick (bottom right), so the two controls read as one set. */
+export interface StickLookConfig {
+  ring: string;
+  fill: string;
+  knob: string;
+  knobHeld: string;
+  knobR: number;
+  dimAlpha: number;
+  label: string;
+}
 
-/** The pad's arms: every flick `THUMB_FLICKS` draws, plus the hold (burst). Geometry for the default rings. */
+export const DEFAULT_STICK_LOOK: StickLookConfig = {
+  ring: 'rgba(255,255,255,0.18)',
+  fill: 'rgba(8,11,16,0.55)',
+  knob: 'rgba(255,255,255,0.55)',
+  knobHeld: 'rgba(255,255,255,0.9)',
+  knobR: 16,
+  dimAlpha: 0.4,
+  label: 'Steer',
+};
+
+const words: Record<FlickWay, string> = { left: 'Juke', right: 'Juke', up: 'Truck · stiff', longUp: 'Hurdle', down: 'Protect', longDown: 'Slide', circle: 'Spin' };
+
+/**
+ * The pad's arms: every flick `THUMB_FLICKS` draws, plus the hold (burst). Geometry for the default rings: `to` is
+ * where the arm's chevron sits (pointing from `from`), short ones near the middle, long ones at the edge with a
+ * second chevron behind; labels sit beside their chevrons, the long ones' just outside the ring.
+ */
 export const PAD_ARMS: readonly PadArmSpec[] = [
   ...THUMB_FLICKS.map((f): PadArmSpec => {
     const long = f.way === 'longUp' || f.way === 'longDown';
     const g: Record<FlickWay, Pick<PadArmSpec, 'from' | 'to' | 'labelAt' | 'anchor'>> = {
-      left: { from: [-10, 0], to: [-30, 0], labelAt: [-21, 11], anchor: 'middle' },
-      right: { from: [10, 0], to: [30, 0], labelAt: [21, 11], anchor: 'middle' },
-      up: { from: [0, -10], to: [0, -30], labelAt: [7, -20], anchor: 'start' },
-      longUp: { from: [0, -38], to: [0, -64], labelAt: [8, -54], anchor: 'start' },
-      down: { from: [0, 10], to: [0, 30], labelAt: [7, 24], anchor: 'start' },
-      longDown: { from: [0, 38], to: [0, 62], labelAt: [8, 56], anchor: 'start' },
-      circle: { from: [-46, -44], to: [-46, -44], labelAt: [-46, -60], anchor: 'middle' },
+      left: { from: [-12, 0], to: [-24, 0], labelAt: [-37, 0], anchor: 'middle' },
+      right: { from: [12, 0], to: [24, 0], labelAt: [37, 0], anchor: 'middle' },
+      up: { from: [0, -12], to: [0, -24], labelAt: [0, -27], anchor: 'middle' },
+      longUp: { from: [0, -36], to: [0, -54], labelAt: [0, -65], anchor: 'middle' },
+      down: { from: [0, 12], to: [0, 24], labelAt: [0, 27], anchor: 'middle' },
+      longDown: { from: [0, 36], to: [0, 54], labelAt: [0, 65], anchor: 'middle' },
+      circle: { from: [0, 0], to: [0, 0], labelAt: [46, -54], anchor: 'start' },
     };
     return { arm: f.way, label: words[f.way], move: f.move, long, ...g[f.way] };
   }),
-  { arm: 'hold', label: 'HOLD: BURST', move: 'burst', long: false, from: [0, 0], to: [0, 0], labelAt: [0, 78], anchor: 'middle' },
+  { arm: 'hold', label: 'Hold · burst', move: 'burst', long: false, from: [0, 0], to: [0, 0], labelAt: [46, 54], anchor: 'start' },
 ];
 
 /** The arm a move lit (a juke by the screen side it went: −1 left, +1 right). */
