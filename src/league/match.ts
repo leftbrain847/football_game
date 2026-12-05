@@ -47,6 +47,7 @@ import {
   type Team,
   type Tendencies,
   addTendency,
+  creditOf,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
 import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
@@ -418,10 +419,10 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
       tapeMoves(tape, events, onField, cfgSim.weightBinLb);
-      // Each AI decision made for a player this snap earns the snap's EPA in his record.
+      // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
       for (const [spot, decision, option] of play.decisions ?? []) {
         const who = onField[spot];
-        if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(epa));
+        if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
       }
       if (logW) {
         logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, ...(tracker ? { tracker } : {}) });

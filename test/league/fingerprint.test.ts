@@ -19,7 +19,10 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
-  // plays, inputs, games (and PLAY_LOG.engineVersion): AI carriers try a move by what it's worth in expected points
+  // plays, inputs, games (and PLAY_LOG.engineVersion): four more player decisions (docs/player-learning.md): the auto
+  // QB's touch or bullet (a seeded pick each throw, 95% touch with no record), each engine-run defender in reach of a
+  // thrown ball plays the ball or the man (a seeded pick each, 95% ball), the back's lane leans on his record and is
+  // written down, AI laterals lean on theirs. Before that: AI carriers try a move by what it's worth in expected points
   // over no move (`moves.ai.value`, measured per kind); QBs' scramble and pressure calls are decisions their records
   // lean (the pressure call is now a seeded pick among throw it away, hold, force). Before that: AI carriers try a move
   // by the move's own odds (`moves.ai.attempt`), not by their elusiveness; they write down each decision (player learning,
@@ -29,11 +32,11 @@ const EXPECTED = {
   // again, as shown); stiff-armed and spun men are out 1.1 s like a
   // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
-  plays: 'af6bb1077230c24aef4a2764f1eacc86',
-  inputs: '137842c3def98b69898652af36cc7bfa',
-  games: 'b52db6119b2d6c027f1d37cf8dfd1a6d',
-  // long: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: 'fe29658a18425395a461fd2d791b95c9',
+  plays: '9b0a5f3ba82c8283728fe1955315c19b',
+  inputs: '9cf788b27c61515af2975552548bdcd2',
+  games: '178d4d816385f1277687b09cf60059b4',
+  // long: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
+  long: '683bf8309fbf13b4b96f01c43e536b52',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

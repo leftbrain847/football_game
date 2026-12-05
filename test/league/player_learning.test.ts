@@ -5,7 +5,8 @@
  * league game writes what each decision earned; the record replays exactly from the play log; a season keeps it.
  */
 import { describe, expect, it } from 'vitest';
-import { addTendency, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, type Body, type DiskRole, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
+import { addTendency, catchPointOdds, createPlay, creditOf, DECISIONS, DEFAULT_GAME_CONFIG, laneLean, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, throwStyleOdds, type Body, type DecisionId, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
+import { lateralChance } from '../../engine/src/rules/aiLateral';
 import { generateFranchise } from '../../src/franchise';
 import { measureMoves } from './ai_moves_measure';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, moveKeyOf, newWorld, packWarehouse, playGame, replayPlay, simYear, stateCheck, unpackWarehouse } from '../../src/league';
@@ -110,13 +111,13 @@ describe('carriers lean into what has worked for them', () => {
   });
 });
 
-/** Over `games` league games, the share of a QB decision's calls that went to `option`, with every player carrying `rec`. */
-function qbShare(decision: 'scramble' | 'throwaway', option: number, rec?: Tendencies, games = 6): { share: number; n: number } {
+/** Over `games` league games, the share of a decision's calls that went to `option`, with every player carrying `rec`. */
+function qbShare(decision: DecisionId, option: number, rec?: Tendencies, games = 6, engine?: DeepPartial<GameConfig>): { share: number; n: number } {
   const f = generateFranchise(2027), teams = f.league.teams;
   const recs = rec ? Object.fromEntries(Object.keys(f.players).map((id) => [id, rec])) : undefined;
   let hit = 0, n = 0;
   for (let g = 0; g < games; g++) {
-    const r = playGame(f, teams[2 * g]!.id, teams[2 * g + 1]!.id, 500 + g, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(recs ? { tendencies: recs } : {}) });
+    const r = playGame(f, teams[2 * g]!.id, teams[2 * g + 1]!.id, 500 + g, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(engine ? { engine } : {}), ...(recs ? { tendencies: recs } : {}) });
     for (const t of Object.values(r.learned ?? {})) {
       const x = t[decision] ?? [];
       for (let i = 0; 2 * i < x.length; i++) { n += x[2 * i]!; if (i === option) hit += x[2 * i]!; }
@@ -124,7 +125,7 @@ function qbShare(decision: 'scramble' | 'throwaway', option: number, rec?: Tende
   }
   return { share: hit / Math.max(1, n), n };
 }
-const qbRecord = (decision: 'scramble' | 'throwaway', ...xs: [number, number, number][]): Tendencies => {
+const qbRecord = (decision: DecisionId, ...xs: [number, number, number][]): Tendencies => {
   let t: Tendencies = {};
   for (const [o, n, epa] of xs) t = addTendency(t, decision, o, n, Math.round(n * epa * 100));
   return t;
@@ -145,11 +146,14 @@ describe('quarterbacks lean into what has worked for them', () => {
     expect(paying[2]).toBeGreaterThan(model[2]! * 3);
   });
 
-  it('a QB whose scrambles pay scrambles more', { timeout: 120_000 }, () => {
-    const none = qbShare('scramble', 1), paid = qbShare('scramble', 1, qbRecord('scramble', [0, 80, -0.3], [1, 60, 0.5]));
-    if (process.env.REPORT) console.log(`scrambles: ${none.share.toFixed(2)} of ${none.n} chances with no record, ${paid.share.toFixed(2)} of ${paid.n} when they've paid`);
-    expect(none.n).toBeGreaterThan(10);
-    expect(paid.share).toBeGreaterThan(none.share + 0.15);
+  it('a QB whose scrambles pay scrambles more; one whose scrambles cost stays more', { timeout: 300_000 }, () => {
+    const none = qbShare('scramble', 1, undefined, 12), paid = qbShare('scramble', 1, qbRecord('scramble', [0, 80, -0.3], [1, 60, 0.5]), 12);
+    const cost = qbShare('scramble', 1, qbRecord('scramble', [0, 80, 0.2], [1, 60, -0.6]), 12);
+    if (process.env.REPORT) console.log(`scrambles: ${none.share.toFixed(2)} of ${none.n} chances with no record, ${paid.share.toFixed(2)} of ${paid.n} when they've paid, ${cost.share.toFixed(2)} of ${cost.n} when they've cost`);
+    expect(none.n).toBeGreaterThan(20);
+    expect(paid.share).toBeGreaterThanOrEqual(none.share);
+    expect(paid.share).toBeGreaterThan(0.95);
+    expect(cost.share).toBeLessThan(none.share - 0.2);
   });
 
   it('a QB whose forced throws cost throws it away more', { timeout: 120_000 }, () => {
@@ -159,6 +163,83 @@ describe('quarterbacks lean into what has worked for them', () => {
     expect(none.n).toBeGreaterThan(10);
     expect(burned.share).toBeGreaterThan(none.share);
     expect(forced.share).toBeLessThan(0.03);
+  });
+});
+
+describe('the next decisions lean the same way (touch or bullet, the back\'s lane, laterals, ball or man)', () => {
+  it('each reads the record, and nothing moves without one', () => {
+    // Touch or bullet: the model's touch with no record, a little bullet to learn from.
+    const none = throwStyleOdds(false, CFG);
+    expect(none[0]).toBeGreaterThan(0.9);
+    expect(none[1]).toBeGreaterThan(0.02);
+    expect(throwStyleOdds(false, CFG, qbRecord('styleShort', [0, 80, 0], [1, 40, 0.5]))[1]).toBeGreaterThan(3 * none[1]!);
+    expect(throwStyleOdds(true, CFG, qbRecord('styleDeep', [0, 80, 0.2], [1, 40, -0.8]))[1]).toBeLessThan(none[1]! / 3);
+    // Deep and short are separate records.
+    expect(throwStyleOdds(true, CFG, qbRecord('styleShort', [0, 80, 0], [1, 40, 0.5]))).toEqual(none);
+    // Ball or man: the same shape, the man playing the little part.
+    const ball = catchPointOdds(CFG);
+    expect(ball[0]).toBeGreaterThan(0.9);
+    expect(catchPointOdds(CFG, qbRecord('catchPoint', [0, 80, -0.1], [1, 40, 0.4]))[1]).toBeGreaterThan(3 * ball[1]!);
+    // A defender's decisions earn the snap's EPA from his side.
+    expect(creditOf('catchPoint', 0.5)).toBe(-0.5);
+    expect(creditOf('styleShort', 0.5)).toBe(0.5);
+    // Laterals: the chance alone with no record, and none at all while AI laterals are off.
+    expect(lateralChance(CFG)).toBe(0);
+    const lat = resolveConfig(DEFAULT_GAME_CONFIG, { yac: { lateral: { aiChancePerTick: 0.01 } } } as never);
+    expect(lateralChance(lat)).toBe(0.01);
+    expect(lateralChance(lat, qbRecord('lateral', [0, 60, 0], [1, 30, 0.5]))).toBeGreaterThan(0.03);
+    expect(lateralChance(lat, qbRecord('lateral', [0, 60, 0], [1, 30, -0.5]))).toBeLessThan(0.004);
+    // The back's lane: no lean with no record; a lean toward the cutback when it has paid.
+    const s = { tendencies: {} } as unknown as PlayState;
+    expect(laneLean(s, 'o5', CFG)).toBeNull();
+    const lean = laneLean({ tendencies: { o5: qbRecord('runLane', [0, 80, 0], [1, 40, 0.4], [2, 40, -0.2]) } } as unknown as PlayState, 'o5', CFG)!;
+    expect(lean[1]).toBeGreaterThan(0);
+    expect(lean[2]).toBeLessThan(0);
+    expect(laneLean({ tendencies: { o5: qbRecord('runLane', [1, 40, 0.4]) } } as unknown as PlayState, 'o5', resolveConfig(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' } } } as never))).toBeNull();
+  });
+
+  it('a QB whose bullets pay throws more of them; one whose bullets cost throws fewer', { timeout: 180_000 }, () => {
+    const none = qbShare('styleShort', 1, undefined, 4);
+    const paid = qbShare('styleShort', 1, qbRecord('styleShort', [0, 120, 0], [1, 60, 0.5]), 4);
+    const cost = qbShare('styleShort', 1, qbRecord('styleShort', [0, 120, 0.1], [1, 60, -0.8]), 4);
+    if (process.env.REPORT) console.log(`short bullets: ${none.share.toFixed(3)} of ${none.n} throws with no record, ${paid.share.toFixed(3)} when they've paid, ${cost.share.toFixed(3)} when they've cost`);
+    expect(none.n).toBeGreaterThan(100);
+    expect(paid.share).toBeGreaterThan(none.share + 0.1);
+    expect(cost.share).toBeLessThan(none.share / 2);
+  });
+
+  it('a back whose cutbacks pay cuts back more; one whose cutbacks cost cuts back less', { timeout: 180_000 }, () => {
+    const none = qbShare('runLane', 1, undefined, 4);
+    const paid = qbShare('runLane', 1, qbRecord('runLane', [0, 120, 0], [1, 60, 0.4], [2, 60, 0]), 4);
+    const cost = qbShare('runLane', 1, qbRecord('runLane', [0, 120, 0.1], [1, 60, -0.5], [2, 60, 0.1]), 4);
+    if (process.env.REPORT) console.log(`cutbacks: ${none.share.toFixed(3)} of ${none.n} runs with no record, ${paid.share.toFixed(3)} when they've paid, ${cost.share.toFixed(3)} when they've cost`);
+    expect(none.n).toBeGreaterThan(50);
+    expect(paid.share).toBeGreaterThan(none.share + 0.05);
+    expect(cost.share).toBeLessThan(none.share - 0.05);
+  });
+
+  it('with AI laterals on, a carrier whose tosses pay tosses more; one whose tosses cost tosses less', { timeout: 180_000 }, () => {
+    const on: DeepPartial<GameConfig> = { yac: { lateral: { aiChancePerTick: 0.01 } } };
+    const none = qbShare('lateral', 1, undefined, 4, on);
+    const paid = qbShare('lateral', 1, qbRecord('lateral', [0, 120, 0], [1, 40, 0.5]), 4, on);
+    const cost = qbShare('lateral', 1, qbRecord('lateral', [0, 120, 0], [1, 40, -0.5]), 4, on);
+    if (process.env.REPORT) console.log(`laterals: ${none.share.toFixed(3)} of ${none.n} carries with no record, ${paid.share.toFixed(3)} when they've paid, ${cost.share.toFixed(3)} when they've cost`);
+    expect(none.n).toBeGreaterThan(50);
+    expect(paid.share).toBeGreaterThan(1.5 * none.share);
+    expect(cost.share).toBeLessThan(none.share / 2);
+    // Off (the standard): no roll, no decision.
+    expect(qbShare('lateral', 1, undefined, 1).n).toBe(0);
+  });
+
+  it('a defender whose man play pays plays the man more; one whose man play costs plays it less', { timeout: 300_000 }, () => {
+    // Few balls are contested at the catch point (about a dozen calls a game), so more games.
+    const none = qbShare('catchPoint', 1, undefined, 12);
+    const paid = qbShare('catchPoint', 1, qbRecord('catchPoint', [0, 120, 0], [1, 60, 0.5]), 12);
+    const cost = qbShare('catchPoint', 1, qbRecord('catchPoint', [0, 120, 0.1], [1, 60, -0.8]), 12);
+    if (process.env.REPORT) console.log(`man at the catch point: ${none.share.toFixed(3)} of ${none.n} with no record, ${paid.share.toFixed(3)} when it's paid, ${cost.share.toFixed(3)} when it's cost`);
+    expect(none.n).toBeGreaterThan(50);
+    expect(paid.share).toBeGreaterThan(none.share + 0.1);
+    expect(cost.share).toBeLessThan(none.share / 2);
   });
 });
 

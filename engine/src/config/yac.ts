@@ -1,3 +1,5 @@
+import type { LearnPrior } from './learning';
+
 export const CARRIER_CONTROLS = ['auto', 'player'] as const;
 export type CarrierControl = (typeof CARRIER_CONTROLS)[number];
 
@@ -102,6 +104,12 @@ export interface YacConfig {
     aiChancePerTick: number;
     /** The farthest teammate (level or behind) that carrier will toss to, in yards. */
     aiMaxYds: number;
+    /**
+     * His own record (decision `lateral`, config/learning.ts: keep or toss) moves that chance's logit `perEpa` per
+     * point his tosses have earned over his keeps (shrunk by `priorTries`), held to ±`maxShift`. Only while
+     * `aiChancePerTick` > 0; no record: the chance alone.
+     */
+    learn: LearnPrior & { perEpa: number; maxShift: number };
   };
   /** A tackle may knock the ball loose (lost fumbles end drives). */
   fumbles: {
@@ -154,7 +162,7 @@ export const DEFAULT_YAC: YacConfig = {
     stunSlow: 0.4,
   },
   fumbles: { enabled: true, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
-  lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5, aiChancePerTick: 0, aiMaxYds: 12 },
+  lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5, aiChancePerTick: 0, aiMaxYds: 12, learn: { enabled: true, priorTries: 12, perEpa: 4, maxShift: 2.5 } },
   maxMs: 15000,
   stallMs: 0,
   sidelineEndsPlay: true,

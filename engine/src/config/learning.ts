@@ -8,8 +8,9 @@
  * player (`PlayState.decisions`), so the host can add the play's EPA to his record afterwards.
  *
  * Wired today: the carrier's move on a closing tackler (`move`: no move, or which), the QB's scramble (`scramble`:
- * stay or go) and what he does under pressure with nobody worth a throw (`throwaway`: throw it away, hold on, force
- * it). See docs/player-learning.md for the other decisions and the order they plug in.
+ * stay or go), what he does under pressure with nobody worth a throw (`throwaway`: throw it away, hold on, force
+ * it), his throw style short and deep (`styleShort`, `styleDeep`), the back's lane (`runLane`), an AI carrier's
+ * lateral (`lateral`) and a defender's play at the catch point (`catchPoint`, credited the negated EPA). See docs/player-learning.md for the other decisions and the order they plug in.
  */
 
 /** Each decision a player's record can hold, and its options in a fixed order (records index by it: never reorder, only append). */
@@ -23,14 +24,44 @@ export const DECISIONS = {
    * take the sack), or force it to his best option anyway. One a play: the last call stands.
    */
   throwaway: ['throwaway', 'hold', 'force'],
+  /**
+   * The auto QB's throw style on a throw short of `qb.style.deepAirYds` in the air (sim/qbTick.ts `pickThrowStyle`): a
+   * touch ball or a bullet (`THROW_STYLES` order). One a play.
+   */
+  styleShort: ['touch', 'bullet'],
+  /** The same on a throw at least `qb.style.deepAirYds` downfield. Kept apart: a bullet is a different bet deep. */
+  styleDeep: ['touch', 'bullet'],
+  /**
+   * The engine-run back's lane at the handoff (sim/run.ts `readLane`, re-read until he's through the line): the
+   * designed hole, a cut back against the flow (a read left of the hole), or a bounce wider (right of it). The last
+   * read stands.
+   */
+  runLane: ['straight', 'cutback', 'bounce'],
+  /**
+   * An engine-run carrier's chance to lateral (rules/aiLateral.ts; only while `yac.lateral.aiChancePerTick` > 0): keep
+   * it, or toss it. One a play: the last call stands (a toss ends his carry).
+   */
+  lateral: ['keep', 'lateral'],
+  /**
+   * A defender in reach of a thrown ball at the catch point (sim/contest.ts, `defense.catchPoint`): play the ball (go
+   * for the pick) or play the man (through his hands: easier to knock away, never a pick). Defensive: his record
+   * earns the snap's EPA negated (`DEFENSE_DECISIONS`).
+   */
+  catchPoint: ['ball', 'man'],
 } as const satisfies Record<string, readonly string[]>;
 export type DecisionId = keyof typeof DECISIONS;
 export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
 
+/** Decisions a defender makes: what they earned is the snap's EPA from the defense's side (negated). */
+export const DEFENSE_DECISIONS: ReadonlySet<DecisionId> = new Set<DecisionId>(['catchPoint']);
+
+/** What a decision made on a snap worth `epa` to the offense earns its maker: the defense's decisions earn it negated. */
+export const creditOf = (decision: DecisionId, epa: number): number => (DEFENSE_DECISIONS.has(decision) ? -epa : epa);
+
 /**
  * One player's record: per decision, `[tries, EPA]` per option in `DECISIONS` order, flattened (`[tries₀, epa₀,
  * tries₁, epa₁, …]`), EPA summed in hundredths of a point (integers; the league's tape unit). Trailing zeros may be
- * left off. Small: the carrier's move record is at most 12 numbers, the QB's two at most 4 and 6.
+ * left off. Small: the carrier's move record is at most 12 numbers, the others 4 or 6.
  */
 export type Tendencies = Partial<Record<DecisionId, readonly number[]>>;
 
