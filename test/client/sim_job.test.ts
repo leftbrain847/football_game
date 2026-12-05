@@ -9,13 +9,15 @@ import {
 import { mine, standIn, TINY } from './sim_fixtures';
 
 const progress = (o: Partial<SimProgress> = {}): SimProgress => ({ season: 1, seasons: 1, year: 2031, stage: 'season', week: 7, weeks: 18, share: 0.4, secondsLeft: null, ...o });
-const watch = (o: Partial<WatchState> = {}): WatchState => ({ running: true, visible: true, hiddenAt: null, hiddenSteps: 0, checkFrom: null, lastProgressAt: 0, ...o });
+const watch = (o: Partial<WatchState> = {}): WatchState => ({ running: true, visible: true, hiddenAt: null, hiddenStepAt: null, checkFrom: null, lastProgressAt: 0, ...o });
 
 describe('league sim job: the clock rules', () => {
   it('hidden long enough with no progress was a pause; progress while hidden (a desktop tab) was not', () => {
     expect(pausedWhileHidden(watch({ hiddenAt: 0 }), SIM_JOB.minHiddenMs)).toBe(true);
     expect(pausedWhileHidden(watch({ hiddenAt: 0 }), SIM_JOB.minHiddenMs - 1)).toBe(false);
-    expect(pausedWhileHidden(watch({ hiddenAt: 0, hiddenSteps: 3 }), 60_000)).toBe(false);
+    expect(pausedWhileHidden(watch({ hiddenAt: 0, hiddenStepAt: 1_000 }), 60_000)).toBe(false);
+    // A frozen page wakes to its workers' queued answers all at once: that burst isn't running in the background.
+    expect(pausedWhileHidden(watch({ hiddenAt: 0, hiddenStepAt: 60_000 - SIM_JOB.burstMs }), 60_000)).toBe(true);
     expect(pausedWhileHidden(watch({ hiddenAt: 0, running: false }), 60_000)).toBe(false);
   });
 

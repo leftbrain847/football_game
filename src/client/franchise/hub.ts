@@ -97,7 +97,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** True (and a toast) when the sim owns the franchise right now. */
   const waitForSim = (): boolean => {
     if (!simming()) return false;
-    toast('The league is simming. Stop it in League (or let it finish) to change your team.', 'bad', 3600);
+    toast('The league is simming: stop it in League to change your team.', 'bad', 3600);
     return true;
   };
   /** A change from a screen: refused while the sim runs (it would be overwritten by the next week it saves). */

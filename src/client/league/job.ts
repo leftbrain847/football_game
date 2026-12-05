@@ -22,6 +22,11 @@ import type { SimOptions, SimProgress, SimRun } from './sim';
 export const SIM_JOB = {
   /** Hidden at least this long with no progress: the run was paused in the background. */
   minHiddenMs: 2_000,
+  /**
+   * Progress that only came in this close to the page showing again doesn't count as running in the background: a
+   * frozen page gets its workers' queued answers all at once as it wakes.
+   */
+  burstMs: 1_500,
   /** Back from a pause: wait this long for the run to carry on by itself before starting it again from the last saved week. */
   resumeCheckMs: 4_000,
   /** Showing, running, and nothing for this long: start again from the last saved week (a worker the OS dropped). */
@@ -93,16 +98,16 @@ export interface WatchState {
   visible: boolean;
   /** When the page hid (null: showing). */
   hiddenAt: number | null;
-  /** Progress reports since it hid. */
-  hiddenSteps: number;
+  /** When the first progress report came in after it hid (null: none yet). */
+  hiddenStepAt: number | null;
   /** Back from a pause, waiting since (null: not waiting). */
   checkFrom: number | null;
   lastProgressAt: number;
 }
 
-/** The page shows again: was the run paused while it was hidden? */
+/** The page shows again: was the run paused while it was hidden (no progress, or only the burst as it woke)? */
 export const pausedWhileHidden = (w: WatchState, now: number, cfg = SIM_JOB): boolean =>
-  w.running && w.hiddenAt !== null && now - w.hiddenAt >= cfg.minHiddenMs && w.hiddenSteps === 0;
+  w.running && w.hiddenAt !== null && now - w.hiddenAt >= cfg.minHiddenMs && (w.hiddenStepAt === null || now - w.hiddenStepAt <= cfg.burstMs);
 
 /**
  * Every tick: 'restart' (start a new leg from the last saved week), 'resumed' (back from a pause and it carried on by
@@ -179,7 +184,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
   let host: SimHost | null = null, leg: SimRun | null = null, running = false;
   let until = 0, seasons = 0, played = 0, progress: SimProgress | null = null, note = '';
   let restarting: 'background' | 'stall' | null = null, userStop = false, ended: Promise<void> = Promise.resolve();
-  const w: WatchState = { running: false, visible: true, hiddenAt: null, hiddenSteps: 0, checkFrom: null, lastProgressAt: env.now() };
+  const w: WatchState = { running: false, visible: true, hiddenAt: null, hiddenStepAt: null, checkFrom: null, lastProgressAt: env.now() };
   const listeners = new Set<(e: JobEvent) => void>();
   const emit = (e: JobEvent): void => { for (const f of [...listeners]) { try { f(e); } catch (x) { console.warn('League sim listener failed.', x); } } };
 
@@ -201,7 +206,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
         leg = env.sim(s, left, (p) => {
           progress = runProgress(p, before, seasons);
           w.lastProgressAt = env.now();
-          if (w.hiddenAt !== null) w.hiddenSteps++;
+          if (w.hiddenAt !== null) w.hiddenStepAt ??= w.lastProgressAt;
           emit({ type: 'progress' });
         }, async (next) => {
           await host!.save(next);
@@ -230,7 +235,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
     if (target <= len) return false;
     host = h; until = target; seasons = target - len; played = 0; progress = null; note = '';
     restarting = null; userStop = false; running = true;
-    Object.assign(w, { running: true, hiddenAt: null, hiddenSteps: 0, checkFrom: null, lastProgressAt: env.now() });
+    Object.assign(w, { running: true, hiddenAt: null, hiddenStepAt: null, checkFrom: null, lastProgressAt: env.now() });
     writePending(env.storage, { world: h.world, until });
     emit({ type: 'start' });
     if (why) say(why);
@@ -258,11 +263,11 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
       return begin(h, p.until, 'reopened');
     },
     restart,
-    hidden() { w.visible = false; if (w.hiddenAt === null) { w.hiddenAt = env.now(); w.hiddenSteps = 0; } },
+    hidden() { w.visible = false; if (w.hiddenAt === null) { w.hiddenAt = env.now(); w.hiddenStepAt = null; } },
     shown() {
       const now = env.now();
       if (pausedWhileHidden(w, now, cfg)) w.checkFrom = now;
-      w.visible = true; w.hiddenAt = null; w.hiddenSteps = 0;
+      w.visible = true; w.hiddenAt = null; w.hiddenStepAt = null;
     },
     tick() {
       const s = watchStep(w, env.now(), cfg);
