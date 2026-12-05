@@ -97,6 +97,34 @@ describe('carrier moves', () => {
     expect(j.phase === 'live' || j.result?.reason !== 'tackle').toBe(true);
   });
 
+  it('a juke is a lateral hop: planted a tick, then hopYds across in hopMs, still running on along his line', () => {
+    const cfg = sure(1);
+    const spec = cfg.moves.moves.juke;
+    const s = oneOnOne(cfg, 4);
+    const x0 = disk(s, CARRIER).pos.x;
+    let j = step(s, [move('juke', 1)], cfg);
+    const start = j.moves!.active!.startMs;
+    const xs: number[] = [];
+    while (j.phase === 'live' && j.timeMs - start < spec.hopFromMs + spec.hopMs) {
+      j = step(j, [], cfg);
+      xs.push(disk(j, CARRIER).pos.x - x0);
+      // He keeps running up the field while he hops: no sideways velocity of his own.
+      expect(Math.abs(disk(j, CARRIER).vel.x)).toBeLessThan(0.05);
+    }
+    expect(xs.at(-1)).toBeCloseTo(spec.hopYds, 6);
+    expect(j.moves?.active?.hop).toBeUndefined();
+    // Eased: the middle of the hop covers the most ground.
+    const steps = xs.map((x, i) => x - (xs[i - 1] ?? 0));
+    expect(Math.max(...steps)).toBe(steps[Math.floor(steps.length / 2)]);
+    // To his left it goes the other way, the same length.
+    let l = step(s, [move('juke', -1)], cfg);
+    while (l.phase === 'live' && l.timeMs - start < spec.hopFromMs + spec.hopMs) l = step(l, [], cfg);
+    expect(disk(l, CARRIER).pos.x - x0).toBeCloseTo(-spec.hopYds, 6);
+    // A tired carrier hops his stamina share.
+    const tired = { ...s, moves: { carrierId: CARRIER, stamina: spec.cost / 2, staminaMs: s.timeMs, cooldownUntilMs: 0, active: null, exposed: null } };
+    expect(step(tired, [move('juke', 1)], cfg).moves?.active?.hop?.yds).toBeCloseTo(spec.hopYds / 2, 6);
+  });
+
   it('a juke to the left goes left; one that loses leaves the carrier exposed', () => {
     const cfg = sure(0);
     const s = oneOnOne(cfg, 4);

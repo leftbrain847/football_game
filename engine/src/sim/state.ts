@@ -172,6 +172,8 @@ export interface ActiveMove {
   axis: Vec;
   /** A beaten man's shove still to come (it lands when they meet, `moveTick`). */
   shove?: true;
+  /** Juke: the lateral hop (`MoveSpec.hopYds`): its full length for this carrier (yards) and how much of it is done. */
+  hop?: { yds: number; done: number };
 }
 
 /** The ball carrier's moves: stamina, cooldown, the move under way and any exposure after a failed one. */
