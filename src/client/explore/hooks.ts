@@ -5,6 +5,7 @@
  * - `moveTo`: put a player at another position (depth chart).
  * - `tradeFor`: open the trade screen for a player (trades).
  * - `follow`: follow a player's career (careers); any player in the league.
+ * - `production`: the Roster Grader's read of his production (src/client/nfldata/grade.ts).
  * `null` from a hook means "not available for this player" (e.g. trading for your own player).
  */
 import { generateFranchise, type FranchiseState, type Player, type Position } from '../../franchise';
@@ -22,6 +23,8 @@ export interface ExploreHooks {
   /** Open the trade sheet over `host` (the explorer). */
   tradeFor?: (p: Player, host: HTMLElement) => void;
   follow?: FollowHook;
+  /** The player's production as the Roster Grader reads it (by the role he played); null: none to show. */
+  production?: (p: Player) => Node | null;
 }
 
 /** Seed of the stand-in league shown until a saved franchise can be loaded. */

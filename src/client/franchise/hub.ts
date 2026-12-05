@@ -34,6 +34,7 @@ import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openNflData } from '../nfldata';
+import { graderSection } from '../nfldata/grade';
 import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
@@ -144,6 +145,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     follow,
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
+    // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
+    production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),
     // Moving a player from the explorer: the chart's Back lands on the explorer as it was (sort, filters, scroll).
     moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined, returnTo(() => explorer())); },
     tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } })),

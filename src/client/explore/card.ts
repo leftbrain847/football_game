@@ -145,6 +145,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
     allRatings(t, row),
+    ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
