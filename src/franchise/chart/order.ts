@@ -75,3 +75,27 @@ export function moveBetween(state: FranchiseState, teamId: TeamId, pkg: PackageI
   const into = arrange(dst, pinnedIn(state, teamId, to, id), { id, at: index });
   return writeChart(state, teamId, { ...chart, packages: { ...chart.packages, [pkg]: { ...pc, [from]: left, [to]: into } } });
 }
+
+/** A place in a slot's list in words: 0 → "Starter", then "2nd", "3rd", "4th" … "11th", "21st" (the screen's row labels). */
+export function depthPlace(i: number): string {
+  if (i <= 0) return 'Starter';
+  const n = i + 1, teen = n % 100 >= 11 && n % 100 <= 13, last = n % 10;
+  return `${n}${teen ? 'th' : last === 1 ? 'st' : last === 2 ? 'nd' : last === 3 ? 'rd' : 'th'}`;
+}
+
+/**
+ * Where a dragged row lands, as the place to hand `reorderSlot` / `moveBetween`. `at` is the gap he's held over in
+ * the target list as drawn (0 = above the first row, the list's length = after the last) with his own row still
+ * counted; within his own slot the rows below his old place move up one when he leaves it, so a gap below him is
+ * one less.
+ */
+export function dropPlace(from: ChartSlot, fromIndex: number, to: ChartSlot, at: number): number {
+  const i = Math.max(0, at);
+  return to === from && i > fromIndex ? i - 1 : i;
+}
+
+/** The new state for a drop (or "Move to…"): a reorder in his own slot, else a move into `to` at `at` (see `dropPlace`). */
+export function dropMove(state: FranchiseState, teamId: TeamId, pkg: PackageId, from: ChartSlot, fromIndex: number, to: ChartSlot, at: number, id: PlayerId, cfg: ChartConfig = DEFAULT_CHART_CONFIG): FranchiseState {
+  const place = dropPlace(from, fromIndex, to, at);
+  return to === from ? reorderSlot(state, teamId, pkg, from, id, place, cfg) : moveBetween(state, teamId, pkg, from, to, id, place, cfg);
+}
