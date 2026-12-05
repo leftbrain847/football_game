@@ -28,6 +28,14 @@ export function loadSpeed(store: KeyValue | null): GameSpeed {
   try { return parseSpeed(store?.getItem(GAME_SPEED.key) ?? null); } catch { return GAME_SPEED.default as GameSpeed; }
 }
 
+/**
+ * The speed a game screen opens at: `fixed` when the screen sets its own (the tutorial always opens at 0.5×, J
+ * 2026-12-05), else the saved one. A screen with its own speed never saves a change (`saves`), so games keep theirs.
+ */
+export function openingSpeed(store: KeyValue | null, fixed: number | null): { speed: GameSpeed; saves: boolean } {
+  return fixed === null ? { speed: loadSpeed(store), saves: true } : { speed: parseSpeed(fixed), saves: false };
+}
+
 export function saveSpeed(store: KeyValue | null, s: GameSpeed): void {
   try { store?.setItem(GAME_SPEED.key, String(s)); } catch { /* storage full or blocked: the speed holds for this game */ }
 }

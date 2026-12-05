@@ -39,6 +39,27 @@ const add = (parent: Node, ...children: (Node | null)[]): void => {
   for (const c of children) if (c) parent.appendChild(c);
 };
 
+/** One frame of the ghost thumb (`Hud.ghost`), screen px. */
+export interface GhostView {
+  /** The demo throws (the field held) rather than the live ghost. */
+  demo: boolean;
+  /** Where the thumb goes down, and whether its ring shows. */
+  start: { x: number; y: number };
+  ring: boolean;
+  ringPx: number;
+  thumb: { x: number; y: number };
+  /** The thumb is on the glass (pulling); lifted, it fades. */
+  down: boolean;
+  /** The aim line from the QB to the dot, while pulling. */
+  aimFrom: { x: number; y: number } | null;
+  aimTo: { x: number; y: number } | null;
+  ball: { x: number; y: number } | null;
+  /** The dot flashes as the ball gets there. */
+  flash: { x: number; y: number } | null;
+  skip: string | null;
+  skipAt: { x: number; y: number };
+}
+
 export class Hud {
   readonly root: HTMLElement;
   readonly phone: HTMLElement;
@@ -70,7 +91,7 @@ export class Hud {
   private noteTimer = 0;
   private helpCallout: HTMLElement | null = null;
   private thumbsEl: HTMLElement | null = null;
-  private ghostEl: { root: SVGSVGElement; at: SVGGElement; line: SVGLineElement; dot: SVGCircleElement } | null = null;
+  private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
 
   constructor(onQuit: () => void) {
     this.canvas = el('canvas', { className: 'game-3d' });
@@ -295,38 +316,56 @@ export class Hud {
   }
 
   /**
-   * The ghost finger: the throw gesture played over the field (CSS animation on classes), from `from` (the QB, screen
-   * px) pulling back away from `to` (the glowing dot) and letting go toward it. Call each frame with the two points;
-   * null hides it. `insetPx`: the aim line stops this short of the dot. How far the finger pulls and the timing are the
-   * animation's, in game.css.
+   * The ghost thumb (src/game/throw_demo.ts): the throw gesture drawn over the field, each frame, in screen px. A ring
+   * where the thumb goes down (`start`), the thumb (`thumb`, down or lifted), the pull's band from the ring to it, the
+   * aim line from the QB to the dot, the ghost ball and the dot's flash. `demo`: the demo throws (the field held, the
+   * skip line); otherwise the lighter live ghost. Null hides it.
    */
-  ghost(from: { x: number; y: number } | null, to: { x: number; y: number } | null, insetPx: number): void {
-    if (!from || !to) {
+  ghost(v: GhostView | null): void {
+    if (!v) {
       this.ghostEl?.root.remove();
       this.ghostEl = null;
       return;
     }
     if (!this.ghostEl) {
-      // The finger moves in its own frame: down the pull (local +y), then lets go (game.css). The band is a unit line
-      // the CSS stretches down the pull with the finger.
       const root = mount(h('svg', { class: 'ghost-finger', 'aria-hidden': 'true' }, [
-        h('g', { class: 'ghost-at' }, [
-          h('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: -100, pathLength: 1 }),
-          h('circle', { class: 'ghost-target', cx: 0, cy: -100, r: 16 }),
-          h('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 1 }),
-          h('g', { class: 'ghost-track' }, [h('g', { class: 'ghost-hand' }, [h('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 }), h('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 })])]),
-        ]),
+        h('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: 0 }),
+        h('circle', { class: 'ghost-target', cx: 0, cy: 0, r: 18 }),
+        h('circle', { class: 'ghost-start', cx: 0, cy: 0, r: 26 }),
+        h('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 0 }),
+        h('circle', { class: 'ghost-ball', cx: 0, cy: 0, r: 6 }),
+        h('g', { class: 'ghost-hand' }, [h('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 }), h('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 })]),
+        h('text', { class: 'ghost-skip', x: 0, y: 0, 'text-anchor': 'middle' }, []),
       ])) as SVGSVGElement;
       this.phone.insertBefore(root, this.pad);
-      this.ghostEl = { root, at: root.querySelector('.ghost-at') as SVGGElement, line: root.querySelector('.ghost-aim') as SVGLineElement, dot: root.querySelector('.ghost-target') as SVGCircleElement };
+      const q = <T extends Element>(c: string) => root.querySelector(`.${c}`) as T;
+      this.ghostEl = { root, aim: q('ghost-aim'), target: q('ghost-target'), start: q('ghost-start'), band: q('ghost-band'), ball: q('ghost-ball'), hand: q('ghost-hand'), skip: q('ghost-skip') };
     }
-    const dx = to.x - from.x, dy = to.y - from.y;
-    const dist = Math.max(0, Math.hypot(dx, dy) - insetPx);
-    // Local −y points at the dot.
-    const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-    this.ghostEl.at.setAttribute('transform', `translate(${from.x.toFixed(1)} ${from.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
-    this.ghostEl.line.setAttribute('y2', (-dist).toFixed(1));
-    this.ghostEl.dot.setAttribute('cy', (-(dist + insetPx)).toFixed(1));
+    const g = this.ghostEl;
+    const f = (n: number) => n.toFixed(1);
+    const line = (l: SVGLineElement, a: { x: number; y: number } | null, b: { x: number; y: number } | null) => {
+      l.classList.toggle('off', !a || !b);
+      if (a && b) { l.setAttribute('x1', f(a.x)); l.setAttribute('y1', f(a.y)); l.setAttribute('x2', f(b.x)); l.setAttribute('y2', f(b.y)); }
+    };
+    const dot = (c: SVGCircleElement, at: { x: number; y: number } | null) => {
+      c.classList.toggle('off', !at);
+      if (at) { c.setAttribute('cx', f(at.x)); c.setAttribute('cy', f(at.y)); }
+    };
+    g.root.classList.toggle('demo', v.demo);
+    dot(g.start, v.ring ? v.start : null);
+    g.start.setAttribute('r', f(v.ringPx));
+    line(g.band, v.down ? v.start : null, v.down ? v.thumb : null);
+    line(g.aim, v.aimFrom, v.aimTo);
+    dot(g.ball, v.ball);
+    dot(g.target, v.flash ? v.flash : null);
+    g.hand.classList.toggle('lifted', !v.down);
+    g.hand.setAttribute('transform', `translate(${f(v.thumb.x)} ${f(v.thumb.y)})`);
+    g.skip.classList.toggle('off', !v.skip);
+    if (v.skip) {
+      if (g.skip.textContent !== v.skip) g.skip.textContent = v.skip;
+      g.skip.setAttribute('x', f(v.skipAt.x));
+      g.skip.setAttribute('y', f(v.skipAt.y));
+    }
   }
 
   /** The lowest edge (page px) of what covers the top of the field: the top row of buttons and, while it shows, the hint. */
