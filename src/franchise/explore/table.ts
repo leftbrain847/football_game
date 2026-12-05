@@ -230,8 +230,10 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
     }
     knownRatings[i] = kr;
     estimated(b, 'pot', pot, i, p.potential, k?.potential);
-    const o = overallOf(p.position, kr);
-    ovr[i] = o;
+    // Overall: from the known ratings, or the knowledge's own estimate when it has one (a prospect's, as a range).
+    if (k?.overall) estimated(b, 'ovr', ovr, i, overallOf(p.position, kr), k.overall);
+    else ovr[i] = overallOf(p.position, kr);
+    const o = ovr[i]!;
     upside[i] = pot[i]! - o;
     for (const [key, arr] of pers) { const e = k?.personality?.[key]; if (e) estimated(b, key, arr, i, (e.lo + e.hi) / 2, e); }
     const c = p.contract;

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { RATING_KEYS } from '../../engine/src';
 import {
-  DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftKnowledge, draftOf, generateFranchise, needLevel, needsLine, picksOf, POSITIONS, simPicks, startFranchise,
+  DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftKnowledge, draftOf, generateFranchise, needLevel, needsLine, picksOf, POSITIONS, rankText, simPicks, startFranchise,
   teamNeeds, type FranchiseState, type Player,
 } from '../../src/franchise';
 import { buildTable, display, sourceFromFranchise } from '../../src/franchise/explore';
@@ -32,6 +32,8 @@ describe('draft knowledge', () => {
         else { expect(Number.isNaN(e.lo)).toBe(true); expect(Number.isNaN(e.hi)).toBe(true); }
       }
       expect(k.potential!.lo).toBeLessThanOrEqual(k.potential!.hi);
+      expect(k.overall!.lo).toBeLessThan(k.overall!.hi);
+      expect(k.potential!.hi).toBeGreaterThanOrEqual(k.overall!.hi);
       expect(k.personality).toBeUndefined();
     }
   });
@@ -71,6 +73,7 @@ describe('draft knowledge', () => {
         else if (shown.includes('–')) ranges++;
       }
       expect(display(t, 'pot', row)).toMatch(/^\d+(–\d+)?$/);
+      expect(display(t, 'ovr', row)).toMatch(/^\d+–\d+$/);
     });
     expect(ranges).toBeGreaterThan(players.length * 5);
     expect(blanks).toBeGreaterThan(0);
@@ -83,6 +86,21 @@ describe('my team: needs', () => {
     expect(needLevel(2, 2, 3)).toBe('thin');
     expect(needLevel(3, 2, 3)).toBe('set');
     expect(needLevel(5, 2, 3)).toBe('deep');
+    expect(needLevel(5, 2, 3, 30, 32)).toBe('weak');
+    expect(needLevel(5, 2, 3, 24, 32)).toBe('deep');
+    expect(needLevel(1, 2, 3, 32, 32)).toBe('need');
+    expect(rankText(1, 32)).toBe('1st of 32');
+    expect(rankText(12, 32)).toBe('12th of 32');
+    expect(rankText(23, 32)).toBe('23rd of 32');
+  });
+
+  it('ranks each position\'s starters against the league', () => {
+    const needs = teamNeeds(PRE, ME);
+    for (const n of needs) { expect(n.teams).toBe(PRE.league.teams.length); expect(n.rank).toBeGreaterThanOrEqual(1); expect(n.rank).toBeLessThanOrEqual(n.teams); }
+    // Across the league, every position has a best and a worst team.
+    const qbRanks = PRE.league.teams.map((t) => teamNeeds(PRE, t.id).find((n) => n.position === 'QB')!.rank);
+    expect(Math.min(...qbRanks)).toBe(1);
+    expect(needsLine(needs.map((n) => ({ ...n, level: n.position === 'OT' ? 'weak' as const : 'set' as const })))).toBe('Weak: OT');
   });
 
   it('counts the roster and this draft\'s picks by position', () => {

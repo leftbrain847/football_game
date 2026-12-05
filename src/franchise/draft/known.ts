@@ -14,7 +14,8 @@ import { RATING_KEYS, type Ratings } from '../../../engine/src';
 import type { Estimate as KnownRange, Known, KnowledgeProvider } from '../explore/source';
 import { PERSONALITY_KEYS } from '../config';
 import { DEFAULT_SCOUTING_CONFIG, PHYSICAL_KEYS, type FacetKey, type ScoutingConfig } from '../scouting/config';
-import { knowledgeOf, rangeOf } from '../scouting/estimate';
+import { knowledgeOf, overallEstimate, rangeOf } from '../scouting/estimate';
+import type { Position } from '../positions';
 import { facetsFor } from '../scouting/facets';
 import { observe } from '../scouting/observe';
 import { measurablesOf } from '../scouting/prospects';
@@ -54,8 +55,8 @@ export function prospectRecord(seed: number, year: number, p: Player, school: Sc
   };
 }
 
-/** Knowledge as the explorer's ranges: scouted ratings and potential as their shown band, the rest unknown. */
-export function knownFromKnowledge(k: Knowledge, cfg: ScoutingConfig = DEFAULT_SCOUTING_CONFIG): Known {
+/** Knowledge as the explorer's ranges: scouted ratings, overall and potential as their shown band, the rest unknown. */
+export function knownFromKnowledge(pos: Position, k: Knowledge, cfg: ScoutingConfig = DEFAULT_SCOUTING_CONFIG): Known {
   const ratings: NonNullable<Known['ratings']> = {};
   for (const key of RATING_KEYS) {
     const e = k.facets[key as FacetKey];
@@ -63,8 +64,8 @@ export function knownFromKnowledge(k: Knowledge, cfg: ScoutingConfig = DEFAULT_S
     const [lo, hi] = rangeOf(e, cfg);
     ratings[key] = { lo, hi };
   }
-  const [plo, phi] = rangeOf(k.facets.potential, cfg);
-  return { ratings, potential: { lo: plo, hi: phi } };
+  const [plo, phi] = rangeOf(k.facets.potential, cfg), [olo, ohi] = rangeOf(overallEstimate(pos, k, cfg), cfg);
+  return { ratings, overall: { lo: olo, hi: ohi }, potential: { lo: Math.max(plo, olo), hi: Math.max(phi, ohi) } };
 }
 
 /**
@@ -84,7 +85,7 @@ export function draftKnowledge(state: FranchiseState, cfg: ScoutingConfig = DEFA
       const school = byName.get(p.origin) ?? { id: 'sc00', name: p.origin, region: schools[0]?.region ?? 'east', tier: DRAFT_KNOWN.fallbackTier };
       const pr = prospectRecord(state.seed, d.year, p, school, cfg);
       const reports = DRAFT_KNOWN.testing ? [observe({ seed: state.seed, year: d.year, week: 0 }, pr, school, null, 'testing', cfg)] : [];
-      k = knownFromKnowledge(knowledgeOf(pr, reports, school, cfg), cfg);
+      k = knownFromKnowledge(p.position, knowledgeOf(pr, reports, school, cfg), cfg);
       memo.set(p.id, k);
     }
     return k;

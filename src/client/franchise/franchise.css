@@ -170,3 +170,9 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 /* Roster (roster.ts), inside the explorer's full-screen layout (.xp). */
 .ro .ro-title { font-size: var(--fs-lg); font-weight: var(--fw-heavy); }
 .ro-hint { margin: 0; padding: 0 var(--sp-3) var(--sp-1); font-size: var(--fs-xs); color: var(--c-ink-3); }
+.dr-mybar { flex: 0 0 auto; display: flex; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-1); }
+.dr .dr-mybar .dr-ghost { flex: 1 1 0; min-height: 38px; }
+/* A narrower name column on a phone: more of every attribute in view. */
+.dr .w-name, .ro .w-name { width: 136px; }
+.dr .dr-mybar .dr-watch { font-size: var(--fs-sm); }
+.dr-tm-g.weak > header em { background: var(--c-accent-soft); color: var(--c-accent); }

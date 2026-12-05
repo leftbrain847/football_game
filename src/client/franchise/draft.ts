@@ -4,7 +4,7 @@
  * position chips. The table lists every attribute (sticky names, scroll sideways, tap a header to sort): for a
  * rookie class what the league knows of each prospect (src/franchise/draft/known.ts: the scouting model's ranges,
  * blank where unknown), never the truth. One tap on a player selects him and opens his card; the card swipes through
- * the table as sorted and filtered, and carries Draft and ☆. The "My team" chip puts your roster and this draft's
+ * the table as sorted and filtered, and carries Draft and ☆. The "Show mine" chip puts your roster and this draft's
  * picks in the same table (marked as yours, same columns and sort), so each prospect sits next to the players he
  * would compete with; the My team sheet lists your roster by position with this draft's picks and what is short
  * (src/franchise/draft/needs.ts). ☆ puts a prospect on your watchlist (src/franchise/draft/watch.ts, kept in the
@@ -15,7 +15,7 @@
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, picksLeft, picksOf,
+  availablePlayers, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
@@ -169,7 +169,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawChips(): void {
     const picked = pickedPositions(view);
     chips.replaceChildren(
-      chip('My team', showMine, () => { showMine = !showMine; drawChips(); drawRows(); }, 'mine'),
+      chip('Show mine', showMine, () => { showMine = !showMine; drawChips(); drawRows(); }, 'mine'),
       chip(`★ Watchlist${watching.size ? ` ${watching.size}` : ''}`, watchOnly, () => { watchOnly = !watchOnly; drawChips(); drawRows(); }, 'watch'),
       chip('All', picked.length === 0, () => apply({ ...view, filters: view.filters.filter((f) => f.col !== 'pos') })),
       ...EXPLORE_UI.quickPositions.map((p) => chip(p, picked.includes(p), () => apply(togglePosition(view, p)))),
@@ -278,7 +278,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
       el('div', { className: 'dr-tm' }, needs.map((n) => el('section', { className: `dr-tm-g ${n.level}` }, [
         el('header', {}, [
           el('b', { text: n.position }),
-          el('span', { text: `${n.count}${n.picks.length ? ` (${n.picks.length} drafted)` : ''} · want ${n.target}` }),
+          el('span', { text: `${n.count}${n.picks.length ? ` (${n.picks.length} new)` : ''} of ${n.target}${Number.isNaN(n.starters) ? '' : ` · starters ${Math.round(n.starters)}, ${rankText(n.rank, n.teams)}`}` }),
           el('em', { text: NEED_WORDS[n.level] }),
         ]),
         ...n.picks.map((id) => who(id, true)),
@@ -303,11 +303,12 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
     el('header', { className: 'xp-top' }, [
       el('button', { className: 'x-ib', text: '‹', onClick: () => { if (!busy) o.onLeave(); } }),
       el('div', { className: 'xp-title' }, [el('span', { className: 'muted', text: 'Draft room' }), title]),
-      el('div', { className: 'dr-top-btns' }, [
-        ((b: HTMLButtonElement) => { b.setAttribute('aria-label', 'Watchlist'); return b; })(el('button', { className: 'dr-ghost dr-watch', text: '★', onClick: watchSheet })),
-        el('button', { className: 'dr-ghost', text: 'My team', onClick: myTeam }),
-        el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
-      ]),
+    ]),
+    // Your side of the room: the roster with its needs, your picks, your watchlist (each a sheet).
+    el('div', { className: 'dr-mybar' }, [
+      el('button', { className: 'dr-ghost', text: 'My team', onClick: myTeam }),
+      el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
+      el('button', { className: 'dr-ghost dr-watch', text: '★ Watchlist', onClick: watchSheet }),
     ]),
     clock,
     recent,
