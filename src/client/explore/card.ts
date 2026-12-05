@@ -1,13 +1,19 @@
 /**
- * The player card: face slot, the facts, a ratings radar, fit at every position (tap one for the reasons), players
- * like him, and the Move to… / Trade for him seams. Everything shown is what the user knows (estimates as ranges).
+ * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), a ratings
+ * radar, fit at every position (tap one for the reasons), players like him, and the Move to… / Trade for him seams.
+ * Everything shown is what the user knows (estimates as ranges).
+ *
+ * Opened from a list (`CardContext.list`), the card steps through that list in its order as shown: swipe left or
+ * right, the arrow keys, or the ‹ › buttons, with "12 of 240" between them.
  */
-import { RATING_KEYS, type Ratings } from '../../../engine/src';
 import { fitAt, gapsLine, moveOutlook, outlookLine, POSITION_SPECS, POSITIONS, repsOf, type Player, type Position } from '../../franchise';
-import { display, fitColumnId, similarTo, type Table } from '../../franchise/explore';
+import {
+  bucketOf, display, fitColumnId, indexIn, keyStep, knownRatings, percentiles, positionText, RATING_LABELS, RATING_ORDER, similarTo, stepIn, swipeStep,
+  type Table,
+} from '../../franchise/explore';
 import { h, mount, t as svgText } from '../teams/svg';
 import { el } from '../ui';
-import { add, chip, openSheet } from './dom';
+import { chip, openSheet, type Sheet } from './dom';
 import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
@@ -19,13 +25,19 @@ export interface CardContext {
   open: (row: number) => void;
   inCompare: (row: number) => boolean;
   toggleCompare: (row: number) => void;
+  /** The rows of the list the card was opened from, in its order now (sort and filters as shown): the card steps through them. */
+  list?: () => ArrayLike<number>;
+  /** The card shows this row now (opened, or stepped to). */
+  onShow?: (row: number) => void;
+  /** Extra buttons for the card's action row (the draft room's Draft and ☆); `redraw` draws the card again. */
+  actions?: (row: number, redraw: () => void) => Node[];
+  /** The card was closed. */
+  onClose?: () => void;
 }
 
-/** The player as the user knows him: ratings from the table (the middle of any range). */
+/** The player as the user knows him: ratings from the table (the middle of any range; unknown ones as his position's typical player). */
 export function knownPlayer(t: Table, row: number): Player {
-  const p = t.players[row]!, ratings = {} as Ratings;
-  for (const k of RATING_KEYS) ratings[k] = t.num.get(k)![row]!;
-  return { ...p, ratings };
+  return { ...t.players[row]!, ratings: knownRatings(t, row) };
 }
 
 const FIT_BAR = { w: 200, h: 14, max: 99 };
@@ -90,9 +102,22 @@ function followChip(id: string, f: FollowHook): HTMLButtonElement {
   return b;
 }
 
-export function openCard(c: CardContext, row: number): void {
+/** Every rating, in a scout's order: estimated ones as ranges, unknown ones blank, coloured by league percentile. */
+function allRatings(t: Table, row: number): HTMLElement {
+  return el('section', {}, [
+    el('h3', { text: 'Ratings' }),
+    el('div', { className: 'xc-all' }, RATING_ORDER.map((k) => {
+      const v = t.num.get(k)![row]!, b = Number.isNaN(v) ? -1 : bucketOf(percentiles(t, k)[row]!, t.cfg.colourBuckets);
+      const cell = el('div', { className: `xc-rt${b >= 0 ? ` b${b}` : ''}` }, [el('span', { text: RATING_LABELS[k][1] }), el('b', { text: display(t, k, row) })]);
+      cell.title = RATING_LABELS[k][0];
+      return cell;
+    })),
+  ]);
+}
+
+/** The card's content for one row. */
+function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): Node[] {
   const t = c.table, p = t.players[row]!, hooks = exploreHooks();
-  const s = openSheet(c.host, `${p.firstName} ${p.lastName}`);
   const face = el('div', { className: 'xc-face' });
   const custom = hooks.face?.(p, 'thumb');
   face.appendChild(custom ?? mount(h('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' }, [
@@ -111,16 +136,89 @@ export function openCard(c: CardContext, row: number): void {
   moveBtn.disabled = !mine;
   if (!mine) moveBtn.title = 'Only your own players.';
   movePanel.appendChild(moveTo(knownPlayer(t, row), () => s.close()));
-  add(s.body, 
+  const known = knownRatings(t, row);
+  return [
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label} · ${display(t, 'team', row)} · #${p.jersey}` }),
       el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
     ])]),
-    el('div', { className: 'xc-actions' }, [compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
+    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
-    el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => t.num.get(k)![row]!))]),
+    allRatings(t, row),
+    ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
+    el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
     el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row], t.text.get('traits')![row]].filter(Boolean).join(' · ') }),
-  );
+  ];
+}
+
+/** Is this sheet the top one (a lookalike's card can open over another card)? */
+const onTop = (s: Sheet): boolean => { const all = document.querySelectorAll('.xs'); return all[all.length - 1] === s.root; };
+
+/** Keys typed into a field, and gestures that start in one, are the field's. */
+const inField = (e: Event): boolean => e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable="true"]');
+
+export function openCard(c: CardContext, row: number): void {
+  const t = c.table, nameOf = (r: number): string => `${t.players[r]!.firstName} ${t.players[r]!.lastName}`;
+  let cur = row;
+  // Keys go to the card now, not to whatever under it had focus (a depth chart's drag handle moves its row on arrows).
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.defaultPrevented || inField(e) || !onTop(s)) return;
+    const d = keyStep(e.key);
+    if (d) { e.preventDefault(); step(d); }
+  };
+  const s = openSheet(c.host, nameOf(row), () => { document.removeEventListener('keydown', onKey); c.onClose?.(); });
+  s.root.classList.add('xc-sheet');
+  const prev = el('button', { className: 'xc-step', text: '‹', onClick: () => step(-1) });
+  const next = el('button', { className: 'xc-step', text: '›', onClick: () => step(1) });
+  prev.setAttribute('aria-label', 'Previous player');
+  next.setAttribute('aria-label', 'Next player');
+  const where = el('span', { className: 'xc-where' });
+  where.setAttribute('aria-live', 'polite');
+  const nav = c.list ? el('div', { className: 'xc-nav' }, [prev, where, next]) : null;
+
+  function show(r: number, dir: -1 | 0 | 1 = 0): void {
+    cur = r;
+    s.setTitle(nameOf(r));
+    const page = el('div', { className: `xc-page${dir > 0 ? ' from-right' : dir < 0 ? ' from-left' : ''}` }, cardBody(c, r, s, () => show(cur)));
+    s.body.replaceChildren(...(nav ? [nav] : []), page);
+    if (dir) s.body.scrollTop = 0;
+    if (nav && c.list) {
+      const l = c.list(), i = indexIn(l, r);
+      where.textContent = positionText(i, l.length);
+      prev.disabled = stepIn(l, r, -1) === null;
+      next.disabled = stepIn(l, r, 1) === null;
+    }
+    c.onShow?.(r);
+  }
+  function step(dir: -1 | 1): void {
+    const l = c.list?.();
+    if (!l) return;
+    const n = stepIn(l, cur, dir);
+    if (n !== null) show(n, dir);
+  }
+
+  if (c.list) {
+    // Swipe: a quick sideways pointer gesture over the card (touch, pen or mouse); taps and vertical scrolls pass.
+    s.body.classList.add('xc-swipe');
+    let x0 = 0, y0 = 0, t0 = 0, id = -1, swiped = false;
+    s.body.addEventListener('pointerdown', (e) => {
+      swiped = false;
+      if (!e.isPrimary || inField(e) || (e.target instanceof Element && e.target.closest('.xc-noswipe'))) { id = -1; return; }
+      id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp;
+    });
+    s.body.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      const d = swipeStep(e.clientX - x0, e.clientY - y0, e.timeStamp - t0);
+      if (d) { swiped = true; step(d); }
+    });
+    // A swipe that began on a button is not a press of it.
+    s.body.addEventListener('click', (e) => { if (swiped) { swiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    s.body.addEventListener('pointercancel', () => { id = -1; });
+    document.addEventListener('keydown', onKey);
+  }
+  show(cur);
 }

@@ -1,4 +1,4 @@
-import type { LearnPrior } from './learning';
+import type { LearnedChoice, LearnPrior } from './learning';
 
 export const CARRIER_CONTROLS = ['auto', 'player'] as const;
 export type CarrierControl = (typeof CARRIER_CONTROLS)[number];
@@ -86,6 +86,21 @@ export interface YacConfig {
     /** A stunned defender's speed multiplier. */
     stunSlow: number;
   };
+  /**
+   * Tackle styles (decision `tackle`, config/learning.ts): an engine-run defender not tied up in a block calls one the
+   * first time the carrier comes within his reach (a dive's reach included) and keeps it for the play (a
+   * `LearnedChoice`: the model's `wrap` at `modelWeight`, `hit` and `dive` at `otherPrior`, leaned by his record, which
+   * earns the snap's EPA negated). The pick is a side draw (`sideDraw`): a `wrap` call spends none of the play's rolls
+   * and tackles exactly as before. `hit`: his chance × `chanceFactor`; a made tackle stops the carrier `stopYds` shorter
+   * and the fumble chance × `fumbleFactor`. `dive`: he tries from `reachYds` further out, chance × `chanceFactor`, a
+   * miss stuns him × `missStunFactor` (on the ground), a made one lets the carrier fall `fallYds` further forward.
+   * `enabled: false`: no call, every tackle a wrap.
+   */
+  tackleStyle: LearnedChoice & {
+    enabled: boolean;
+    hit: { chanceFactor: number; stopYds: number; fumbleFactor: number };
+    dive: { reachYds: number; chanceFactor: number; missStunFactor: number; fallYds: number };
+  };
   /** Tossing it to a teammate after the catch. */
   lateral: {
     enabled: boolean;
@@ -160,6 +175,14 @@ export const DEFAULT_YAC: YacConfig = {
     blockedFactor: 0.5,
     missStunMs: 350,
     stunSlow: 0.4,
+  },
+  // A hit holds 0.85 as often (about four misses for every one a wrap gives up at the standard 0.95 a tick), for a
+  // yard less and twice the fumbles; a dive gets there 0.6 yd sooner at 0.8 of the chance and stays down 2.5 times as
+  // long when it misses. 3 vs 0: 91% wrap with no record.
+  tackleStyle: {
+    enabled: true, priorTries: 12, modelWeight: 3, otherPrior: 0, leanPerEpa: 4, maxShift: 2.5,
+    hit: { chanceFactor: 0.85, stopYds: 1, fumbleFactor: 2 },
+    dive: { reachYds: 0.6, chanceFactor: 0.8, missStunFactor: 2.5, fallYds: 0.5 },
   },
   fumbles: { enabled: true, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
   lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5, aiChancePerTick: 0, aiMaxYds: 12, learn: { enabled: true, priorTries: 12, perEpa: 4, maxShift: 2.5 } },

@@ -24,6 +24,8 @@ export interface Estimate { lo: number; hi: number }
 export interface Known {
   ratings?: Partial<Record<RatingKey, Estimate>>;
   potential?: Estimate;
+  /** His overall as known, when the knowledge has its own estimate (absent: from the known ratings). */
+  overall?: Estimate;
   personality?: Partial<Record<PersonalityKey, Estimate>>;
 }
 

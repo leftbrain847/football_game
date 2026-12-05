@@ -71,6 +71,26 @@ function draw(): void {
   );
 }
 
+let chip: HTMLButtonElement | null = null;
+
+/**
+ * A small chip above the bar for a job that runs while you use the rest of the app (the league sim, ../league/job.ts):
+ * its words and where a tap goes; null takes it away. Hidden by CSS under full-screen tools and where the job's own
+ * panel shows (shell.css).
+ */
+export function setShellChip(c: { text: string; label?: string; onOpen: () => void } | null): void {
+  if (!c) { chip?.remove(); chip = null; return; }
+  if (!chip) {
+    chip = el('button', { className: 'shell-chip' });
+    chip.setAttribute('aria-live', 'polite');
+    document.body.appendChild(chip);
+  }
+  const b = chip;
+  b.replaceChildren(el('span', { className: 'shell-chip-dot' }), el('span', { className: 'shell-chip-text', text: c.text }), el('span', { className: 'shell-chip-go', text: '▸' }));
+  b.setAttribute('aria-label', c.label ?? c.text);
+  b.onclick = c.onOpen;
+}
+
 /** Put the navigation on the page (once; main.ts). */
 export function installShell(): void {
   if (bar) return;

@@ -1304,6 +1304,9 @@ export function runGame(
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
     if (tut) hud.root.classList.toggle('live', curr.phase === 'live' && !!curr.yac);
+    // While the ball is live the down-and-distance bar steps aside and the score bug dims (J: they sat over the field
+    // downfield); both are back at the whistle.
+    hud.root.classList.toggle('snap-live', curr.phase === 'live');
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;

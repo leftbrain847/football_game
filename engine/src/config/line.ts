@@ -1,4 +1,6 @@
 import type { OffenseRole } from './disk';
+import type { LearnedChoice } from './learning';
+import type { RatingKey } from './ratings';
 
 /**
  * The trenches on a pass play: linemen block rushers, rushers try to get to
@@ -54,6 +56,16 @@ export interface LineConfig {
     /** He comes off the block already running at the passer at this speed, in yd/s (0 = from where the block left him). */
     burstYdsPerS: number;
   };
+  /**
+   * Rush moves (decision `rush`, config/learning.ts): when a blocker first engages an engine-run rusher in pass
+   * protection he calls one for the play (a `LearnedChoice`: the model's `power` at `modelWeight`, `speed` and `bull` at
+   * `otherPrior`, leaned by his record, which earns the snap's EPA negated). The pick is a side draw (`sideDraw`): it
+   * spends none of the play's rolls, so a `power` call plays exactly as every rush did before. Each move, while he's
+   * engaged: `ratingWeight` × (his `rating` Δ − the first blocker's Δ) is added to the matchup (`diff`, so to the shed
+   * and the push alike), the shed rate is multiplied by `shedFactor` and the pocket push by `pushFactor` (when it
+   * moves toward the passer). `enabled: false`: no call, every rush is `power`.
+   */
+  rushMoves: LearnedChoice & { enabled: boolean; moves: Record<'power' | 'speed' | 'bull', RushMove> };
   /** A free rusher reaching the passer. */
   sack: {
     /** He can bring the passer down within (both radii + this), in yards. */
@@ -73,6 +85,15 @@ export interface LineConfig {
   };
 }
 
+/** One rush move's effect on his block (`LineConfig.rushMoves`). */
+export interface RushMove {
+  shedFactor: number;
+  pushFactor: number;
+  /** The rating this move is won with (`null` = none beyond the matchup), his against the blocker's. */
+  rating: RatingKey | null;
+  ratingWeight: number;
+}
+
 export const DEFAULT_LINE: LineConfig = {
   power: { passRush: 0.7, passBlock: 0.7, strength: 0.3 },
   protectors: ['OL'],
@@ -83,5 +104,16 @@ export const DEFAULT_LINE: LineConfig = {
   // growthPerS2 0.03 (was 0.02): with the quicker ball (qb.ballSpeed 22) the QB got it out before the rush got home
   // (1.9 sacks a game in the realism batch, test/realism); 0.03 puts it back at about 2.2.
   shed: { basePerS: 0.01, growthPerS2: 0.03, perPower: 1.5, minFactor: 0.1, doubleTeamFactor: 0.35, freeMs: 600, burstYdsPerS: 5 },
+  // `power` is the rush as it was. `speed` gets off more (×1.25) but around the man, so the pocket gives less (×0.6);
+  // `bull` gets off less (×0.75) but walks the man back into the passer (×1.5). Their rating terms (0.3 a point of Δ)
+  // let a fast rusher's speed rush and a strong one's bull rush win more. 3 vs 0: 91% power with no record.
+  rushMoves: {
+    enabled: true, priorTries: 12, modelWeight: 3, otherPrior: 0, leanPerEpa: 4, maxShift: 2.5,
+    moves: {
+      power: { shedFactor: 1, pushFactor: 1, rating: null, ratingWeight: 0 },
+      speed: { shedFactor: 1.25, pushFactor: 0.6, rating: 'speed', ratingWeight: 0.3 },
+      bull: { shedFactor: 0.75, pushFactor: 1.5, rating: 'strength', ratingWeight: 0.3 },
+    },
+  },
   sack: { marginYds: 0.2, chancePerTick: 0.6, perTackling: 0.3, perElusiveness: 0.3, missStunMs: 400, engagedReachYds: 1.6, engagedFactor: 0.1 },
 };

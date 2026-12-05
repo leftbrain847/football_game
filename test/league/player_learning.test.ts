@@ -5,7 +5,7 @@
  * league game writes what each decision earned; the record replays exactly from the play log; a season keeps it.
  */
 import { describe, expect, it } from 'vitest';
-import { addTendency, catchPointOdds, createPlay, creditOf, DECISIONS, DEFAULT_GAME_CONFIG, laneLean, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, throwStyleOdds, type Body, type DecisionId, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
+import { addTendency, catchPointOdds, releaseOdds, rushMoveOdds, tackleStyleOdds, createPlay, creditOf, DECISIONS, DEFAULT_GAME_CONFIG, laneLean, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, throwStyleOdds, type Body, type DecisionId, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
 import { lateralChance } from '../../engine/src/rules/aiLateral';
 import { generateFranchise } from '../../src/franchise';
 import { measureMoves } from './ai_moves_measure';
@@ -243,6 +243,60 @@ describe('the next decisions lean the same way (touch or bullet, the back\'s lan
   });
 });
 
+describe('the defense and the receivers lean the same way (rush moves, tackle styles, releases)', () => {
+  it('each reads the record, and the model\'s option alone plays exactly as before there was a call', { timeout: 120_000 }, () => {
+    const rush = rushMoveOdds(CFG), tackle = tackleStyleOdds(CFG), release = releaseOdds(CFG);
+    for (const o of [rush, tackle, release]) { expect(o[0]).toBeGreaterThan(0.9); expect(o[1]).toBeGreaterThan(0.02); }
+    expect(rushMoveOdds(CFG, qbRecord('rush', [0, 120, 0], [1, 40, 0.4]))[1]).toBeGreaterThan(3 * rush[1]!);
+    expect(rushMoveOdds(CFG, qbRecord('rush', [0, 120, 0], [2, 40, -0.6]))[2]).toBeLessThan(rush[2]! / 3);
+    expect(tackleStyleOdds(CFG, qbRecord('tackle', [0, 120, 0], [1, 40, 0.4]))[1]).toBeGreaterThan(3 * tackle[1]!);
+    expect(releaseOdds(CFG, qbRecord('release', [0, 120, 0], [1, 40, -0.6]))[1]).toBeLessThan(release[1]! / 3);
+    // The defense's decisions earn the snap's EPA from their side; a receiver's, the offense's.
+    expect(creditOf('rush', 0.5)).toBe(-0.5);
+    expect(creditOf('tackle', 0.5)).toBe(-0.5);
+    expect(creditOf('release', 0.5)).toBe(0.5);
+    // Every call the model's option: the same game as with the calls off (the calls spend none of the play's rolls).
+    const f = generateFranchise(2027), [home, away] = f.league.teams;
+    const only: DeepPartial<GameConfig> = { line: { rushMoves: { otherPrior: -50 } }, yac: { tackleStyle: { otherPrior: -50 } }, routes: { release: { otherPrior: -50 } } };
+    const off: DeepPartial<GameConfig> = { line: { rushMoves: { enabled: false } }, yac: { tackleStyle: { enabled: false } }, routes: { release: { enabled: false } } };
+    const a = playGame(f, home!.id, away!.id, 77, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: only });
+    const b = playGame(f, home!.id, away!.id, 77, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: off });
+    expect(a.score).toEqual(b.score);
+    expect(a.box).toEqual(b.box);
+    const calls = (d: DecisionId): number => Object.values(a.learned ?? {}).reduce((n, t) => n + (t[d]?.[0] ?? 0), 0);
+    expect(calls('rush')).toBeGreaterThan(50);
+    expect(calls('tackle')).toBeGreaterThan(50);
+    expect(calls('release')).toBeGreaterThan(50);
+  });
+
+  it('a rusher whose speed rush pays speed-rushes more; one whose bull rush costs bull-rushes less', { timeout: 180_000 }, () => {
+    const none = qbShare('rush', 1, undefined, 3), paid = qbShare('rush', 1, qbRecord('rush', [0, 120, 0], [1, 60, 0.6], [2, 40, 0]), 3);
+    const bullNone = qbShare('rush', 2, undefined, 3), bullCost = qbShare('rush', 2, qbRecord('rush', [0, 120, 0.05], [1, 40, 0.05], [2, 40, -0.5]), 3);
+    if (process.env.REPORT) console.log(`speed rushes: ${none.share.toFixed(3)} of ${none.n} with no record, ${paid.share.toFixed(3)} when they've paid; bull rushes ${bullNone.share.toFixed(3)} -> ${bullCost.share.toFixed(3)} when they've cost`);
+    expect(none.n).toBeGreaterThan(200);
+    expect(paid.share).toBeGreaterThan(2.5 * none.share);
+    expect(bullCost.share).toBeLessThan(bullNone.share / 2);
+  });
+
+  it('a tackler whose big hits pay hits more; one whose dives cost dives less', { timeout: 180_000 }, () => {
+    const none = qbShare('tackle', 1, undefined, 3), paid = qbShare('tackle', 1, qbRecord('tackle', [0, 120, 0], [1, 60, 0.6], [2, 40, 0]), 3);
+    const diveNone = qbShare('tackle', 2, undefined, 3), diveCost = qbShare('tackle', 2, qbRecord('tackle', [0, 120, 0.05], [1, 40, 0.05], [2, 40, -0.5]), 3);
+    if (process.env.REPORT) console.log(`big hits: ${none.share.toFixed(3)} of ${none.n} with no record, ${paid.share.toFixed(3)} when they've paid; dives ${diveNone.share.toFixed(3)} -> ${diveCost.share.toFixed(3)} when they've cost`);
+    expect(none.n).toBeGreaterThan(200);
+    expect(paid.share).toBeGreaterThan(2.5 * none.share);
+    expect(diveCost.share).toBeLessThan(diveNone.share / 2);
+  });
+
+  it('a receiver whose stutter pays stutters more; one whose stutter costs stutters less', { timeout: 180_000 }, () => {
+    const none = qbShare('release', 1, undefined, 3), paid = qbShare('release', 1, qbRecord('release', [0, 120, 0], [1, 40, 0.5]), 3);
+    const cost = qbShare('release', 1, qbRecord('release', [0, 120, 0.1], [1, 40, -0.6]), 3);
+    if (process.env.REPORT) console.log(`stutters: ${none.share.toFixed(3)} of ${none.n} releases with no record, ${paid.share.toFixed(3)} when they've paid, ${cost.share.toFixed(3)} when they've cost`);
+    expect(none.n).toBeGreaterThan(200);
+    expect(paid.share).toBeGreaterThan(none.share + 0.1);
+    expect(cost.share).toBeLessThan(none.share / 2);
+  });
+});
+
 describe('league games keep the record', () => {
   it('a game writes what each decision earned; aimed moves on the tape are among the decisions', { timeout: 60_000 }, () => {
     const f = generateFranchise(2027), [home, away] = f.league.teams;
@@ -285,13 +339,16 @@ describe('league games keep the record', () => {
     for (const [id] of recs) expect(w.franchise.players[id]).toBeDefined();
     const bytes = JSON.stringify(w.tendencies).length / recs.length;
     if (process.env.REPORT) console.log(`tendencies: ${recs.length} players, ${bytes.toFixed(1)} B each (JSON)`);
-    expect(bytes).toBeLessThan(80);
+    // 100 B (was 80, 2026-12-05): rush moves, tackle styles and releases give the defenders and receivers records too
+    // (876 players after a season, 81 B each on average); still ~70–90 KB a league save.
+    expect(bytes).toBeLessThan(100);
   });
 
   it.runIf(!!process.env.LONG)('after a season: 40 games of the next with each player\'s record vs the model alone', { timeout: 900_000 }, () => {
     const w = simYear(newWorld(generateFranchise(2027)));
     const off = measureMoves(40, true, 2027, { franchise: w.franchise, learn: false }), on = measureMoves(40, true, 2027, { franchise: w.franchise, tendencies: w.tendencies ?? {}, learn: true });
     console.log(`records off -> on: moves/team/game ${off.movesPerTeamGame.toFixed(2)} -> ${on.movesPerTeamGame.toFixed(2)}, ppg ${off.ppg.toFixed(2)} -> ${on.ppg.toFixed(2)}, ypc ${off.ypc.toFixed(2)} -> ${on.ypc.toFixed(2)}`);
+    for (const [k, r] of [['off', off], ['on', on]] as const) console.log(`records ${k}: completion ${(100 * r.cmp).toFixed(1)}%, ypa ${r.ypa.toFixed(2)}, int ${(100 * r.intRate).toFixed(2)}%, sacks ${(100 * r.sackRate).toFixed(2)}% of dropbacks`);
     console.log('off', JSON.stringify(off.byKind), 'on', JSON.stringify(on.byKind));
     expect(Math.abs(on.ppg / off.ppg - 1)).toBeLessThan(0.1);
   });

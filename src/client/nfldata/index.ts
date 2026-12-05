@@ -16,6 +16,7 @@ import { appBar, emptyState, page } from '../kit';
 import { el, render } from '../ui';
 import { playsStore, type PlaysStore } from '../plays/store';
 import { makeNflDataWorker } from './nfldata_worker_url';
+import { rememberModel } from './grade';
 
 export interface NflDataContext {
   /** The franchise as it is now (its league world is the source). */
@@ -71,6 +72,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
     const r = await buildNflData({ franchise: ctx.state(), season, rows }, ctx.noWorker);
     if (gone) return;
     if (!r.ok) { status('The Roster Grader could not read this season', r.error); return; }
+    rememberModel(ctx.state(), season, r.out);
     draw(r.out, season);
   };
 

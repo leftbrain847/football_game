@@ -11,6 +11,7 @@ import type { AlmanacSource } from '../almanac';
 import { copyGraph, epaPerPlay, shareIn, type CopyEdge, type ProgramSpread, type SeasonRollup } from '../warehouse';
 import { simVocabulary, type PlayerSeasonRow, type SeasonLine, type Vocabulary } from './source';
 import type { Era } from './model';
+import { roleLabel } from '../production/role';
 
 const SIM = simVocabulary(null);
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
@@ -95,7 +96,9 @@ export interface CareerLine {
 export interface Career {
   player_id: string;
   name: string;
+  /** The role he played in his last season, and "RB (DE)" with his listed position alongside when they differ. */
   position: string;
+  label: string;
   group: PositionGroup | null;
   seasons: CareerLine[];
   /** The group's columns summed over the career. */
@@ -125,7 +128,7 @@ export function careerOf(seasons: readonly { season: number; rows: readonly Play
   const best = out.reduce<CareerLine | null>((b, l) => (l.values[0] !== undefined && l.values[0] > 0 && (!b || l.values[0] > b.values[0]!) ? l : b), null);
   const teams: string[] = [];
   for (const l of out) if (teams[teams.length - 1] !== l.team) teams.push(l.team);
-  return { player_id: id, name: last.player_name, position: last.position, group, seasons: out, totals, led: out.filter((l) => l.rank === 1).map((l) => l.season), best, teams };
+  return { player_id: id, name: last.player_name, position: last.position, label: roleLabel(last.position, last.listed_position), group, seasons: out, totals, led: out.filter((l) => l.rank === 1).map((l) => l.season), best, teams };
 }
 
 // --- plays and staffs ----------------------------------------------------------------------------------------------

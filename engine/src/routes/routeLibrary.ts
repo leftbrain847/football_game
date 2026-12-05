@@ -1,9 +1,20 @@
 import type { PathDef } from '../config/path';
+import type { LearnedChoice } from '../config/learning';
 
 export interface RouteLibrary {
   /** Route used at the snap by a receiver with none selected (`null` = settle in place). */
   defaultRouteId: string | null;
   entries: PathDef[];
+  /**
+   * Releases (decision `release`, config/learning.ts; sim/release.ts): on a pass the engine's QB throws, each receiver
+   * running a route calls his release at the snap (a `LearnedChoice`: the model's `stem` at `modelWeight`, `stutter` at
+   * `otherPrior`, leaned by his own record). The pick is a side draw (`sideDraw`): a `stem` call spends none of the
+   * play's rolls and runs the route exactly as before. `stutter`: he holds at the line `holdMs` (the route and its break
+   * times start that much later), and when he goes each man defender on him bites with chance `bite.chance` +
+   * `bite.perRouteRunning` × his route-running Δ − `bite.perCoverage` × the defender's coverage Δ (0…1, a side draw),
+   * stumbling `bite.stumbleMs` (the missed-tackle stun's speed). `enabled: false`: every release a stem, no call.
+   */
+  release: LearnedChoice & { enabled: boolean; holdMs: number; bite: { chance: number; perRouteRunning: number; perCoverage: number; stumbleMs: number } };
 }
 
 /** Receiver routes. `dx > 0` = toward the receiver's sideline, `dy > 0` = downfield. */
@@ -34,4 +45,7 @@ export const DEFAULT_ROUTES: RouteLibrary = {
       waypoints: [{ dx: 4, dy: 1 }, { dx: 6, dy: 4 }, { dx: 6, dy: 25 }],
     },
   ],
+  // 250 ms at the line (about a yard and a half of route) against a man defender who bites half the time and loses
+  // 400 ms at the stun's 0.4 speed (about two yards of separation); zone defenders don't bite. 3 vs 0: 95% stem.
+  release: { enabled: true, priorTries: 12, modelWeight: 3, otherPrior: 0, leanPerEpa: 4, maxShift: 2.5, holdMs: 250, bite: { chance: 0.5, perRouteRunning: 0.3, perCoverage: 0.3, stumbleMs: 400 } },
 };

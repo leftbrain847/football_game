@@ -73,3 +73,35 @@ body:has(.tut, .game) .shell-nav { display: none; }
   body.shell .ui-toast { bottom: calc(var(--sp-6) + var(--safe-b)); margin-left: calc(var(--rail-w) / 2); }
   body:has(#app > :is(.game, .intro, .xp, .dc, .te)) #app { padding-left: 0; }
 }
+
+/* A job running behind the screens (setShellChip: the league sim). Above the bar on a phone, top right on a rail. */
+.shell-chip {
+  position: fixed;
+  right: max(var(--sp-3), var(--safe-r));
+  bottom: calc(var(--nav-h) + var(--safe-b) + var(--sp-3));
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--c-line-2);
+  border-radius: var(--r-pill);
+  background: rgba(9, 11, 15, 0.9);
+  color: var(--c-ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semi);
+  font-variant-numeric: tabular-nums;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.shell-chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-accent); animation: shell-chip-pulse 1.6s ease-in-out infinite; }
+.shell-chip-go { color: var(--c-accent); }
+@keyframes shell-chip-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .shell-chip-dot { animation: none; } }
+/* Under full-screen tools, and where the sim's own panel already shows it. */
+body:has(#app > :is(.game, .intro, .xp, .dc, .te)) .shell-chip,
+body:has(.tut, .game, .lg-sim.live) .shell-chip { display: none; }
+@media (min-width: 900px) {
+  .shell-chip { top: max(var(--sp-3), var(--safe-t)); bottom: auto; }
+}

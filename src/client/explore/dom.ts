@@ -9,13 +9,14 @@ export function spacer(): SVGElement {
   return s;
 }
 
-export interface Sheet { root: HTMLElement; body: HTMLElement; close: () => void }
+export interface Sheet { root: HTMLElement; body: HTMLElement; close: () => void; setTitle: (title: string) => void }
 
 /** A bottom sheet over the screen: title, a close button, a scrolling body. Escape and the backdrop close it. */
 export function openSheet(host: HTMLElement, title: string, onClose?: () => void): Sheet {
   const body = el('div', { className: 'xs-body' });
+  const heading = el('h2', { text: title });
   const panel = el('div', { className: 'xs-panel' }, [
-    el('div', { className: 'xs-top' }, [el('h2', { text: title }), el('button', { className: 'x-ib', text: '✕', onClick: () => close() })]),
+    el('div', { className: 'xs-top' }, [heading, el('button', { className: 'x-ib', text: '✕', onClick: () => close() })]),
     body,
   ]);
   panel.setAttribute('role', 'dialog');
@@ -33,7 +34,8 @@ export function openSheet(host: HTMLElement, title: string, onClose?: () => void
     onClose?.();
   }
   host.appendChild(root);
-  return { root, body, close };
+  const setTitle = (t: string): void => { heading.textContent = t; panel.setAttribute('aria-label', t); };
+  return { root, body, close, setTitle };
 }
 
 /** A pill button that can be on or off. */

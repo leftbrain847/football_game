@@ -7,6 +7,7 @@ import {
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
 import { leagueOf } from '../../league/saved';
+import { graderSection } from '../nfldata/grade';
 import { facePortrait } from '../faces';
 import { dataTable } from '../ds/components';
 import { appBar, page, teamBandEl } from '../kit';
@@ -102,6 +103,8 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
         ...bio.slice(1).map((t) => el('p', { text: t })),
       ]),
     ]),
+    // His production as the Roster Grader grades it (the role he played), when a season's plays are on this device.
+    ...(league ? [graderSection(state, id)] : []),
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
     ...(totals.games || !league ? [section('Career',

@@ -33,6 +33,14 @@ export function draftOf(state: FranchiseState): DraftState | null {
 
 const withDraft = (state: FranchiseState, d: DraftState | null): FranchiseState => ({ ...state, extra: { ...state.extra, draft: d } });
 
+/** The draft in progress with teams' position preferences set (`undefined`: none). No draft: the franchise as is. */
+export function withPosPrefs(state: FranchiseState, posPrefs: DraftState['posPrefs']): FranchiseState {
+  const d = draftOf(state);
+  if (!d) return state;
+  const { posPrefs: _old, ...rest } = d;
+  return withDraft(state, posPrefs && Object.keys(posPrefs).length ? { ...rest, posPrefs } : rest);
+}
+
 export const isDraftDone = (d: DraftState): boolean => d.picks.length >= d.order.length;
 export const teamsPerRound = (d: DraftState): number => d.order.length / d.rounds;
 export const roundOf = (d: DraftState, no: number): number => Math.floor((no - 1) / teamsPerRound(d)) + 1;
