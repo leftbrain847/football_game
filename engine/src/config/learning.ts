@@ -10,7 +10,9 @@
  * Wired today: the carrier's move on a closing tackler (`move`: no move, or which), the QB's scramble (`scramble`:
  * stay or go), what he does under pressure with nobody worth a throw (`throwaway`: throw it away, hold on, force
  * it), his throw style short and deep (`styleShort`, `styleDeep`), the back's lane (`runLane`), an AI carrier's
- * lateral (`lateral`) and a defender's play at the catch point (`catchPoint`, credited the negated EPA). See docs/player-learning.md for the other decisions and the order they plug in.
+ * lateral (`lateral`), a defender's play at the catch point (`catchPoint`), a pass rusher's move (`rush`), a
+ * tackler's style (`tackle`) (the defense's three credited the negated EPA) and a receiver's release (`release`). See
+ * docs/player-learning.md for the other decisions and the order they plug in.
  */
 
 /** Each decision a player's record can hold, and its options in a fixed order (records index by it: never reorder, only append). */
@@ -48,12 +50,33 @@ export const DECISIONS = {
    * earns the snap's EPA negated (`DEFENSE_DECISIONS`).
    */
   catchPoint: ['ball', 'man'],
+  /**
+   * An engine-run pass rusher's move when a blocker first engages him in pass protection (sim/trenches.ts,
+   * `line.rushMoves`): `power` (through the man on pass rush and strength: every rusher's rush before there were
+   * moves), `speed` (around the edge: sheds more, drives the pocket back less, his speed against the blocker's counts)
+   * or `bull` (straight back into the passer: sheds less, drives the pocket back more, strength counts). One a play:
+   * his first call stands. Defensive.
+   */
+  rush: ['power', 'speed', 'bull'],
+  /**
+   * An engine-run defender's tackle style on a carrier (sim/yac.ts, `yac.tackleStyle`), called the first time the
+   * carrier comes within his reach: `wrap` (as every tackle was), `hit` (a big hit: holds less often, stops him dead
+   * and jars the ball loose more) or `dive` (leaves his feet from further out: reaches him sooner, holds less often,
+   * and a miss leaves him on the ground longer). One a play: his first call stands. Defensive.
+   */
+  tackle: ['wrap', 'hit', 'dive'],
+  /**
+   * An engine-run receiver's release off the line on a pass the engine's QB throws (sim/release.ts, `routes.release`):
+   * `stem` (straight into the route, as every route was run) or `stutter` (a hesitation at the line: the route starts
+   * `holdMs` late, and a man defender on him may bite and stumble). One a play.
+   */
+  release: ['stem', 'stutter'],
 } as const satisfies Record<string, readonly string[]>;
 export type DecisionId = keyof typeof DECISIONS;
 export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
 
 /** Decisions a defender makes: what they earned is the snap's EPA from the defense's side (negated). */
-export const DEFENSE_DECISIONS: ReadonlySet<DecisionId> = new Set<DecisionId>(['catchPoint']);
+export const DEFENSE_DECISIONS: ReadonlySet<DecisionId> = new Set<DecisionId>(['catchPoint', 'rush', 'tackle']);
 
 /** What a decision made on a snap worth `epa` to the offense earns its maker: the defense's decisions earn it negated. */
 export const creditOf = (decision: DecisionId, epa: number): number => (DEFENSE_DECISIONS.has(decision) ? -epa : epa);
@@ -78,4 +101,17 @@ export interface LearnPrior {
    * plays move him a little; a career's worth moves him a lot.
    */
   priorTries: number;
+}
+
+/**
+ * A decision picked among its options by the model and his record (`learnedOdds`): log-weights `modelWeight` for the
+ * model's option, `otherPrior` for every other one, plus `leanPerEpa` per point of each option's shrunk edge in his
+ * record (`priorTries`), held to ±`maxShift`. With no record the others get a small share (with 3 vs 0 and two
+ * options, 5% for the other; with three, 4.5% each): without some tries no record could learn whether they pay.
+ */
+export interface LearnedChoice extends LearnPrior {
+  modelWeight: number;
+  otherPrior: number;
+  leanPerEpa: number;
+  maxShift: number;
 }

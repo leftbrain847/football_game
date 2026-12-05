@@ -13,6 +13,16 @@ import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
+import { DECISIONS, type Tendencies } from '../config/learning';
+import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+
+/** A tackle style (`DECISIONS.tackle`): wrap, hit or dive. */
+export type TackleStyle = (typeof DECISIONS.tackle)[number];
+
+/** The tackle style odds for one defender (`yac.tackleStyle`, decision `tackle` order) from the model's wrap and his record. */
+export function tackleStyleOdds(config: ResolvedConfig, record?: Tendencies): number[] {
+  return learnedOdds('tackle', config.yac.tackleStyle, record);
+}
 
 /** Float slack when testing the sideline, in yards. */
 const EDGE_EPS_YDS = 1e-6;
@@ -159,6 +169,8 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
 
   // Tackles first (a man already on him gets his try before anyone can block him): defenders in reach each get one try per tick; one tied up in a block gets a weaker one.
   let rng = state.rng;
+  const TS = y.tackleStyle;
+  let decisions = state.decisions;
   for (let i = 0; i < disks.length; i++) {
     const d = disks[i];
     if (!d || d.side !== 'defense' || active(d.stunUntilMs, now)) continue;
@@ -166,11 +178,24 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const held = engagementOf(trenches, d.id);
     const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;
     if (heldFactor <= 0) continue;
-    if (distance(d.pos, carrier.pos) > r + diskParams(config, d).radiusYds + y.tackle.marginYds) continue;
+    const dist = distance(d.pos, carrier.pos), reach = r + diskParams(config, d).radiusYds + y.tackle.marginYds;
+    // A free defender the engine plays calls his tackle style once the carrier is in his reach, a dive's included (a side draw: no roll).
+    let style: TackleStyle = 'wrap';
+    if (!held && TS.enabled && d.id !== state.human?.id) {
+      let o = decisionOf({ decisions }, d.id, 'tackle');
+      if (o < 0) {
+        if (dist > reach + TS.dive.reachYds) continue;
+        o = pickOption(tackleStyleOdds(config, state.tendencies?.[d.id]), sideDraw(rng, d.id, 'tackle'));
+        decisions = [...(decisions ?? []), [d.id, 'tackle', o]];
+      }
+      style = DECISIONS.tackle[o]!;
+    }
+    if (dist > reach + (style === 'dive' ? TS.dive.reachYds : 0)) continue;
     const roll = nextFloat(rng);
     rng = roll.state;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config)) return tackled({ ...state, disks, rng, events }, carrier, d, config);
-    disks[i] = { ...d, stunUntilMs: now + y.tackle.missStunMs };
+    const styleFactor = style === 'hit' ? TS.hit.chanceFactor : style === 'dive' ? TS.dive.chanceFactor : 1;
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor) return tackled({ ...state, disks, rng, events, ...(decisions ? { decisions } : {}) }, carrier, d, config, style);
+    disks[i] = { ...d, stunUntilMs: now + (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs };
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
     if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
   }
@@ -201,7 +226,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   // Forward progress: the whistle blows after `maxMs` in all, or `stallMs` without gaining ground.
   const gained = carrier.pos.y > yac.bestY;
   const carry = gained ? { ...yac, bestY: carrier.pos.y, bestMs: now } : yac;
-  const next = { ...state, disks, rng, events, yac: carry };
+  const next = { ...state, disks, rng, events, yac: carry, ...(decisions ? { decisions } : {}) };
   const stalled = y.stallMs > 0 && now - carry.bestMs >= y.stallMs;
   return now - yac.catchMs >= y.maxMs || stalled ? down(next, carrier, 'whistle', config) : next;
 }
@@ -211,14 +236,17 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
  * if it breaks the plane). With fumbles on, the hit may knock it loose
  * (seeded): the defense recovering ends the play as a turnover.
  */
-export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig): PlayState {
+export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle = 'wrap'): PlayState {
   const goal = goalLineY(config.sport);
-  const spotY = carrier.pos.y + fallForward(tackler, carrier, config);
+  // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
+  const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
+  const fall = fallForward(tackler, carrier, config);
+  const spotY = carrier.pos.y + (style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall);
   const f = config.yac.fumbles;
   let s = state;
   if (f.enabled && spotY < goal) {
     const r = config.ratings;
-    const chance = moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+    const chance = (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {

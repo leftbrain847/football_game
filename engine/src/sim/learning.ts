@@ -2,8 +2,9 @@
  * Reading a player's own record (`Tendencies`, config/learning.ts): how much better or worse each option has gone for
  * him than his average, in EPA a play, shrunk toward that average by `priorTries`. Pure; no rolls.
  */
-import { DECISIONS, type DecisionId, type DecisionRecord, type LearnPrior, type Tendencies } from '../config/learning';
+import { DECISIONS, type DecisionId, type DecisionRecord, type LearnedChoice, type LearnPrior, type Tendencies } from '../config/learning';
 import * as det from '../math/det';
+import { nextFloat } from '../math/rng';
 import type { PlayState } from './state';
 
 /**
@@ -74,4 +75,38 @@ export function mergeTendencies(a: Tendencies | undefined, b: Tendencies | undef
     for (let i = 0; 2 * i < rec.length; i++) if (rec[2 * i] || rec[2 * i + 1]) out = addTendency(out, d, i, rec[2 * i] ?? 0, rec[2 * i + 1] ?? 0);
   }
   return out;
+}
+
+/** His call on `decision` this play (the option's index), or -1 if he hasn't made one. */
+export function decisionOf(state: Pick<PlayState, 'decisions'>, playerId: string, decision: DecisionId): number {
+  for (const d of state.decisions ?? []) if (d[0] === playerId && d[1] === decision) return d[2];
+  return -1;
+}
+
+/**
+ * The odds of each option of `decision` (a `LearnedChoice`): the model's option (`model`, an index) at `modelWeight`,
+ * the rest at `otherPrior`, each leaned by his record.
+ */
+export function learnedOdds(decision: DecisionId, c: LearnedChoice, record?: Tendencies, model = 0): number[] {
+  const e = shrunkEpaEdges(record, decision, c);
+  return softmax(DECISIONS[decision].map((_, i) => (i === model ? c.modelWeight : c.otherPrior) + Math.max(-c.maxShift, Math.min(c.maxShift, c.leanPerEpa * (e[i] ?? 0)))));
+}
+
+/** The option a uniform draw `u` (0…1) picks from `odds`. */
+export function pickOption(odds: readonly number[], u: number): number {
+  let acc = 0;
+  for (let i = 0; i < odds.length; i++) { acc += odds[i] ?? 0; if (u < acc) return i; }
+  return odds.length - 1;
+}
+
+/**
+ * A seeded draw (0…1) for a player's call that leaves the play's own rolls alone: it is mixed from the play's rng
+ * state, his id and the decision, and the state is not advanced. A call of the model's option then plays exactly as
+ * before there was a call; only a call of another option changes the snap.
+ */
+export function sideDraw(rng: number, playerId: string, decision: DecisionId): number {
+  let h = 0x811c9dc5;
+  const key = `${playerId}|${decision}`;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+  return nextFloat(nextFloat((rng ^ h) >>> 0).state ^ 0x9e3779b9).value;
 }

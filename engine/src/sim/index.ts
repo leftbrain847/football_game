@@ -28,6 +28,7 @@ export * from './playbook';
 export * from './moves';
 export * from './aiMoves';
 export * from './learning';
+export * from './release';
 export * from './human';
 export * from './progression';
 export * from './moveDisks';
