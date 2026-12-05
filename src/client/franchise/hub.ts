@@ -6,7 +6,7 @@
  * chart or accepting a trade writes the moments those changes made. Followed players' latest moments show here.
  */
 import {
-  ageOf, careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, overall, POSITIONS, recordGame,
+  careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, recordGame,
   slotForPosition, toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
@@ -34,6 +34,7 @@ import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openNflData } from '../nfldata';
+import { graderSection } from '../nfldata/grade';
 import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
@@ -42,6 +43,9 @@ import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
+import { leagueSim } from '../league/job_app';
+import type { SimHost } from '../league/job';
+import { openRoster } from './roster';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
@@ -74,13 +78,39 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   setFaceSource(state);
   const change = (next: FranchiseState, now: boolean): void => { state = next; setFaceSource(state); dirty = true; if (now) void persist(); };
   const face = (id: string): Node => facePortrait(id, 'row');
-  // Following: any player in the league. The toggle saves at once.
-  const follow = { is: (id: PlayerId): boolean => isFollowed(state, id), toggle: (id: PlayerId): void => change(toggleFollow(state, id), true) };
-  const star = (id: PlayerId, redraw: () => void): HTMLElement => {
-    const b = el('button', { className: `fr-star${follow.is(id) ? ' on' : ''}`, text: follow.is(id) ? '★' : '☆', onClick: () => { follow.toggle(id); redraw(); } });
-    b.setAttribute('aria-label', follow.is(id) ? 'Following: tap to unfollow' : 'Follow');
-    return b;
+
+  // The league sim is an app-level job (../league/job.ts): it keeps going on every other screen and saves this file
+  // after every week. While it runs it owns the franchise, so screens that would change it wait (a toast says so);
+  // follows are the exception: they're kept on top of every week the sim saves.
+  const sim = leagueSim(), world = worldKey(state);
+  const simming = (): boolean => sim.busy(world);
+  const followEdits = new Map<PlayerId, boolean>();
+  const withFollowEdits = (s: FranchiseState): FranchiseState => {
+    let out = s;
+    for (const [id, on] of followEdits) if (isFollowed(out, id) !== on) out = toggleFollow(out, id);
+    return out;
   };
+  const simHost: SimHost = {
+    world,
+    state: () => state,
+    save: async (next) => { change(withFollowEdits(next), false); await persist(); },
+    open: () => { setShellFranchise(routes); league(); },
+  };
+  /** True (and a toast) when the sim owns the franchise right now. */
+  const waitForSim = (): boolean => {
+    if (!simming()) return false;
+    toast('The league is simming: stop it in League to change your team.', 'bad', 3600);
+    return true;
+  };
+  /** A change from a screen: refused while the sim runs (it would be overwritten by the next week it saves). */
+  const edit = (next: FranchiseState, now: boolean): void => { if (!waitForSim()) change(next, now); };
+
+  // Following: any player in the league. The toggle saves at once.
+  const follow = { is: (id: PlayerId): boolean => isFollowed(state, id), toggle: (id: PlayerId): void => {
+    if (!simming()) followEdits.clear();
+    else followEdits.set(id, !isFollowed(state, id));
+    change(toggleFollow(state, id), !simming());
+  } };
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
@@ -88,9 +118,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onClose: returnTo(back), tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
     views: {
       load: () => savedViewsOf(state),
-      save: (v) => { change(storeSavedView(state, v), true); return savedViewsOf(state); },
-      remove: (name) => { change(deleteSavedView(state, name), true); return savedViewsOf(state); },
-      put: (list) => { change(setSavedViews(state, list), true); return savedViewsOf(state); },
+      save: (v) => { edit(storeSavedView(state, v), true); return savedViewsOf(state); },
+      remove: (name) => { edit(deleteSavedView(state, name), true); return savedViewsOf(state); },
+      put: (list) => { edit(setSavedViews(state, list), true); return savedViewsOf(state); },
     },
   }); };
   const player = (id: PlayerId, backTo: () => void, backLabel: string): void => {
@@ -99,7 +129,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
   };
-  const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => openDepthChart({
+  const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
     state, teamId: team.id, ...(focus ? { focus } : {}),
     // The chart screen holds its own copy of the franchise; careers (follows made from its rows) stay the hub's.
     onChange: (next) => { chartFrom ??= state; change(withCareer(next, careerOf(state)), false); },
@@ -107,18 +137,19 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
       if (dirty) void persist().then(back); else back();
     },
-    // The explorer's Back lands on the chart as it was: package, stat scope, sorts and scroll (src/client/nav/keep.ts).
-    openPlayer: (id, at) => { if (dirty) void persist(); explorer(id, () => depth({ slot: at.slot, pkg: at.pkg, sheet: at.sheet }, back)); },
+    // A player's card opens over the chart itself (src/client/depth/screen.ts `card`).
     face,
     follow,
-  });
+  }));
   registerExploreHooks({
     follow,
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
+    // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
+    production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),
     // Moving a player from the explorer: the chart's Back lands on the explorer as it was (sort, filters, scroll).
     moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined, returnTo(() => explorer())); },
-    tradeFor: (p, host) => openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } }),
+    tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } })),
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
@@ -128,6 +159,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
     rewind: (season, back, busy) => rewind(season, back, busy),
+    sim: simHost,
   });
   const league = (): void => { markRoute('league'); openLeague(leagueOptions()); };
   /** A play named anywhere off the League section (play of the week, Explore, the designer): its page, Back to `back`. */
@@ -136,9 +168,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     : null);
 
   // Go back in time (src/client/plays/rewind_screen.ts): a new file from any season or week; this one stays as it is.
-  const rewind = (season: number | null = null, back: () => void = returnTo(home), busy?: () => boolean): void => openRewind({
+  const rewind = (season: number | null = null, back: () => void = returnTo(home), busy: () => boolean = simming): void => openRewind({
     state: () => state, season, onBack: back, backLabel: 'Back',
-    ...(busy ? { busy } : {}),
+    busy,
     ...(o.openSlot ? { openFile: (s: string) => { const go = (): void => o.openSlot!(s); if (dirty) void persist().then(go); else go(); } } : {}),
   });
 
@@ -171,14 +203,14 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
 
   // The play designer: designs and the books they go in are saved with the franchise.
-  const designer = (back: () => void = home): void => { markRoute('design'); openDesigner({
+  const designer = (back: () => void = home): void => { if (waitForSim()) return; markRoute('design'); openDesigner({
     state: () => state, save: (next) => change(next, false), backLabel: back === home ? 'Back to the hub' : 'Back to the league',
     openPlay: (id, ret) => openPlay(id, () => { markRoute('design'); ret(); }),
     onBack: ((ret) => () => { if (dirty) void persist().then(ret); else ret(); })(returnTo(back)),
   }); };
 
   // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
-  const sandbox = (back: () => void = home): void => { openSandbox({
+  const sandbox = (back: () => void = home): void => { if (waitForSim()) return; openSandbox({
     state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
   }); };
 
@@ -188,29 +220,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     window.scrollTo(0, 0);
   }
 
+  /** The roster: every attribute as a column; one tap opens a player's card, which swipes through the roster. */
   function roster(back: () => void = returnTo(home)): void {
-    const r = state.rosters[team.id]!;
-    // Following from a row redraws in place: same scroll, same way back.
-    const redraw = (): void => { const at = captureView(); roster(back); restoreView(at); };
-    const rows = r.active.map((id) => state.players[id]!)
-      .sort((a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || overall(b) - overall(a))
-      .map((p) => el('tr', {}, [
-        el('td', { className: 'fr-who' }, [face(p.id), el('span', { className: 'fr-who-name', text: fullName(p) })]),
-        el('td', { className: 'fr-pos', text: p.position }), el('td', { className: 'n', text: String(p.jersey) }),
-        el('td', { className: 'n', text: String(ageOf(p, state.clock.year)) }), el('td', { className: 'n fr-ovr', text: String(overall(p)) }),
-        el('td', { className: 'fr-star-cell' }, [star(p.id, redraw)]),
-      ]));
-    const head = (h: string, n = false): HTMLElement => el('th', { className: n ? 'n' : '', text: h });
-    sub('Roster', back,
-      hero('Roster', `${r.active.length} players, by position, best first. Tap ☆ to follow a player.`),
-      el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table fr-roster' }, [
-        el('thead', {}, [el('tr', {}, [head('Player'), head('Pos'), head('#', true), head('Age', true), head('Ovr', true), el('th', { className: 'fr-star-cell' })])]),
-        el('tbody', {}, rows),
-      ])]),
-    );
+    openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back });
   }
 
   function play(): void {
+    if (waitForSim()) return;
     const others = state.league.teams.filter((t) => t.id !== team.id);
     sub('Play a game', returnTo(home),
       hero('Pick the opponent', 'Both teams play their saved depth charts. The result goes into your franchise.'),
@@ -294,6 +310,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }
 
   // The shell's tabs open this franchise's places while it's open.
-  setShellFranchise({ label: team.abbreviation, team: home, league, explore: insightExplore, design: () => designer() });
+  const routes = { label: team.abbreviation, team: home, league, explore: insightExplore, design: () => designer() };
+  setShellFranchise(routes);
   home();
+  // A run for this league goes on saving through this hub (the file opened again); one its page lost is picked up.
+  sim.adopt(simHost);
+  sim.resumePending(simHost);
 }

@@ -170,7 +170,7 @@ export function playerPage(nav: Nav, r: Extract<Route, { k: 'player' }>): HTMLEl
       return el('div', {}, [
         el('div', { className: `ins-player-head${face ? ' has-face' : ''}` }, [
           ...(face ? [el('div', { className: 'ins-face' }, [face])] : []),
-          head(`${c.position}${c.seasons[c.seasons.length - 1]!.age !== null ? ` · ${c.seasons[c.seasons.length - 1]!.age} in ${c.seasons[c.seasons.length - 1]!.season}` : ''}`, c.name, lede),
+          head(`${c.label}${c.seasons[c.seasons.length - 1]!.age !== null ? ` · ${c.seasons[c.seasons.length - 1]!.age} in ${c.seasons[c.seasons.length - 1]!.season}` : ''}`, c.name, lede),
         ]),
         g ? grid(cols.map((k, i) => kpi(STAT_WORDS[k].long, int(c.totals[i]!), { sub: i === 0 && c.best ? `career · best ${int(c.best.values[0]!)} in ${c.best.season}` : 'career' })), 'ins-kpis') : null,
         arc,

@@ -19,6 +19,8 @@ const breakReady = (path: ActivePath, i: number, timeMs: number): boolean => {
  * current one. Until a waypoint's break time the disk keeps its heading.
  */
 export function followPath(path: ActivePath, pos: Vec, timeMs: number, params: DiskParams, sim: SimConfig): PathStep {
+  // A stutter release: he holds at the line first.
+  if (path.holdUntilMs !== undefined && timeMs < path.holdUntilMs) return { path, command: { type: 'stop' } };
   let index = path.index;
   while (index < path.waypoints.length && breakReady(path, index, timeMs)) {
     const wp = path.waypoints[index];

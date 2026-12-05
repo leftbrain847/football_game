@@ -24,8 +24,9 @@ Deterministic: the record is data the host hands in; the engine adds no clock an
 tutorial, quick play, a franchise game on the game screen today) means the engine's model alone.
 
 Cost: the carrier's move record is at most 12 integers a player, every other record 4 or 6. After one 32-team season
-about 600–1,000 players have one (56 B of JSON each on average with all seven decisions wired); the test holds it under 80 bytes of JSON a player (`test/league/player_learning.test.ts`), so ~70 KB a league
-save, growing only as records pick up more options.
+876 players have one (81 B of JSON each on average with all ten decisions wired: rush moves, tackle styles and
+releases gave the defenders and receivers records too); the test holds it under 100 bytes of JSON a player
+(`test/league/player_learning.test.ts`), so ~70–90 KB a league save, growing only as records pick up more options.
 
 Shrinkage: an option's EPA a play is `(priorTries × his average + EPA summed) / (priorTries + tries)`. A few lucky
 plays barely move him; a career of them does. Each decision documents how the edge moves it, with a cap.
@@ -131,6 +132,52 @@ In league games (`REPORT=1`, 4 games each, 12 for the catch point): short bullet
 cost; with AI laterals on at 1% a tick, tosses on 8.0% of 451 carries → 27.1% / 1.5%; the man at the catch point 3.4% of
 207 calls → 18.0% / 0%.
 
+## Picked without spending the play's rolls (`sideDraw`)
+
+The three below pick their option with a side draw (`sim/learning.ts` `sideDraw`): a uniform number mixed from the
+play's rng state, the player's id and the decision, without advancing the play's rng. A call of the model's option
+then plays exactly as the snap did before the decision existed; only a call of another option changes the snap (held
+by a test: every call forced to the model's option gives the same game as the calls switched off). The odds are a
+`LearnedChoice` (`config/learning.ts`, `learnedOdds`): `modelWeight` 3 for the model's option, `otherPrior` 0 for each
+other, plus `leanPerEpa` 4 a point of each option's shrunk edge (`priorTries` 12), held to ±`maxShift` 2.5. With no
+record that is 91% the model's option and 4.5% each other (95/5 with two): **not today's behaviour exactly**, because
+without some tries no record could learn whether an option pays. `enabled: false` on each is the old behaviour exactly.
+
+## Wired: the pass rusher's move (`rush`)
+
+Options: `power`, `speed`, `bull` (`line.rushMoves`). When a blocker first engages an engine-run rusher in pass
+protection (`sim/trenches.ts` `trenchTick`; not the person's defender), he calls his move for the play (one a play, the
+first call stands). `power` is the rush as it was (pass rush and strength against the block). While engaged, a move
+adds `ratingWeight` 0.3 × (his `rating` Δ − the first blocker's) to the matchup and multiplies the shed rate
+(`shedFactor`) and the pocket push toward the passer (`pushFactor`): `speed` (speed; ×1.25 shed, ×0.6 push: around the
+man) and `bull` (strength; ×0.75 shed, ×1.5 push: walks him back into the passer). Defensive: his record earns the
+snap's EPA negated.
+
+## Wired: the tackler's style (`tackle`)
+
+Options: `wrap`, `hit`, `dive` (`yac.tackleStyle`). An engine-run defender not tied up in a block (`sim/yac.ts`
+`yacTick`; not the person's) calls his style the first time the carrier comes within his reach, a dive's reach
+included, and keeps it for the play. `wrap` is every tackle as it was. `hit`: his chance × 0.85 (about four misses for
+every one a wrap gives up at the standard 0.95 a tick), a made tackle stops the carrier 1 yard shorter (`stopYds`) and
+the fumble chance doubles (`fumbleFactor`). `dive`: he tries from 0.6 yd further out (`reachYds`) at 0.8 of the chance,
+a miss keeps him down 2.5 times as long, a made one lets the carrier fall 0.5 yd further. Defensive. The person's dive
+(`sim/human.ts`) is his own button and is not this decision.
+
+## Wired: the receiver's release (`release`)
+
+Options: `stem`, `stutter` (`routes.release`, `sim/release.ts`). On a pass the engine's QB throws (not a person's:
+the routes he reads stay as drawn), each receiver running a route calls his release at the snap, before the QB's
+progression reads the routes' timing. `stem` is the route as it was. `stutter`: he holds at the line `holdMs` 250 (the
+route and its break times start that much later; `ActivePath.holdUntilMs`, read by `followPath`, so the QB's look-ahead
+sees it too), and when he goes each man defender on him (`defense.assignments`, not the person's) bites with chance
+`bite.chance` 0.5 + `perRouteRunning` 0.3 × his route-running Δ − `perCoverage` 0.3 × the defender's coverage Δ (a side
+draw), stumbling `stumbleMs` 400 at the missed-tackle stun's speed. Zone defenders don't bite: a stutter against zone
+only costs time, so his record learns what his stutters earn against the defenses he meets.
+
+In league games (`REPORT=1`, 3 games each): speed rushes 4.8% of 997 calls with no record, 27.2% when they've paid;
+bull rushes 3.8% → 1.1% when they've cost; big hits 6.4% of 374 → 32.2% when they've paid; dives 4.5% → 1.1% when
+they've cost; stutters 5.3% of 1,055 releases → 22.6% when they've paid, 0.6% when they've cost.
+
 ## What it did to the league (2026-12-05)
 
 The same 40 league games (`measureMoves`: the first 40 of a 32-team league's first season, and after one simmed season
@@ -150,6 +197,26 @@ are not the same rosters: the season before them played differently (injuries, t
 (+1.7 ppg with records off) is mostly a different league, not the decisions. Records on vs off within a row is the clean
 comparison: +0.88 ppg before, +1.37 after (within the 10% the LONG test holds).
 
+Rush moves, tackle styles and releases (2026-12-05), the same 40 games before and after (sacks over dropbacks: attempts
+plus sacks):
+
+| | ppg | yards a carry | completion | yards an attempt | INT rate | sack rate |
+| --- | --- | --- | --- | --- | --- | --- |
+| 40 games, before | 24.56 | 4.53 | 69.2% | 7.96 | 1.72% | 4.29% |
+| 40 games, after | 25.36 | 4.52 | 68.6% | 8.13 | 1.68% | 5.21% |
+| after a season, records off, before | 25.51 | 4.41 | 69.6% | 8.22 | 2.16% | 3.97% |
+| after a season, records off, after | 25.98 | 4.52 | 68.5% | 8.48 | 2.04% | 5.34% |
+| after a season, records on, before | 26.88 | 4.80 | 69.1% | 8.45 | 2.45% | 5.54% |
+| after a season, records on, after | 26.82 | 4.67 | 67.5% | 8.53 | 1.97% | 6.08% |
+
+How much of that is the draw: with all three calls off the 40 games are bit for bit the "before" row (24.56, 4.29%
+sacks); with one call on at a time they give 23.95 ppg / 5.26% sacks (rush), 24.20 / 5.25% (tackle; it can't touch a
+sack), 23.81 / 4.84% (release). A call that differs on one snap changes every snap after it in that game, so 40 games
+swing about a point of ppg and a point of sack rate on the draw alone. Off the league, 1,500 neutral snaps
+(`engine/test/boxScore.test.ts`'s seed set) give 4.0% sacks off, 5.4% with rush moves alone, 4.8% with all three:
+inside the 3.5–8.5% band, and the likeliest real move is rush moves adding sacks (the speed rush sheds more). Records on
+vs off after a season: +0.84 ppg (+3.2%).
+
 ## Next, in order (each a small follow-up PR)
 
 Ordered by how much a player's own results should matter and how cleanly a decision maps to one snap's EPA.
@@ -157,17 +224,15 @@ Ordered by how much a player's own results should matter and how cleanly a decis
 1. **QB: read / target choice** (`throwOptions`, `progressionLook`, `requiredValue`). The QB already scores options by
    EPA; his own record per route family (or per target slot) would shift the score. Options are open-ended, so the
    decision needs a small fixed key set (route family × depth band) before it fits `DECISIONS`.
-2. **Pass rusher: rush move** (`sim/trenches.ts` `engagementDiff`, sheds). Today a shed is one rated roll; to learn,
-   the rush needs named moves (speed, bull, swim, spin) as options first. Credit: the snap's EPA from the defense's
-   side (negated, as `catchPoint`).
-3. **Tackler: wrap vs hit vs dive** (`sim/yac.ts` `tackleChance`, `approachFactor`; the person's dive in
-   `sim/human.ts`). The AI tackler has one approach today; options come first.
-4. **Receiver release** (press release vs stem): needs release options in routes before it can learn.
-5. **Blockers: who to block** (`sim/trenches.ts` `assign`): assignment is a matching, not a personal choice; leave to
+2. **Pass rusher: more moves** (swim, spin) once the engine models hands and leverage at the block; append them to
+   `DECISIONS.rush` (never reorder).
+3. **Receiver release against press**: the engine has no press alignment or jam yet; once it does, a release that
+   beats the jam (and a corner's press-or-off call) plug in beside `stem`/`stutter`.
+4. **Blockers: who to block** (`sim/trenches.ts` `assign`): assignment is a matching, not a personal choice; leave to
    the staff level (the adaptive league already learns schemes).
 
-Done: touch vs bullet, the back's lane, AI laterals, ball or man (above).
+Done: touch vs bullet, the back's lane, AI laterals, ball or man, rush moves, tackle styles, releases (above).
 
-Defensive decisions credit the negated snap EPA. Decisions that need options the engine doesn't have yet (2, 3, 4)
-add those options first, each with the engine's model as the no-record behaviour, so the golden fingerprint moves
-once per decision.
+Defensive decisions credit the negated snap EPA. Decisions that need options the engine doesn't have yet add those
+options first, each with the engine's model as the no-record behaviour, so the golden fingerprint moves once per
+decision.

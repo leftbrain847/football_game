@@ -47,6 +47,8 @@ import {
   type Team,
   type Tendencies,
   addTendency,
+  houseRuling,
+  ruledEvents,
   creditOf,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
@@ -293,11 +295,11 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const tag = typeof o.log === 'object' ? o.log : {};
   if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here, and what came of it. */
-  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; tracker?: Tracker }): void => {
+  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker }): void => {
     if (!logW) return;
     const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
     const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}), ...(p.tendencies ? { tendencies: p.tendencies } : {}) }, p) : -1; };
-    const first = r.events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
+    const first = (r.counted ?? r.events).find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
     const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
     const thrown = r.events.find((e) => e.type === 'throw');
     const row = {
@@ -311,7 +313,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
       ...trackCols(r.tracker ? r.tracker.row(endOf(r.events)) : NO_TRACK),
     } as Record<PlayColumn, number>;
-    logW.carrierMoves(logW.play(row), r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
+    logW.carrierMoves(logW.play(row), r.counted ?? r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
   };
   /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
   const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
@@ -400,7 +402,9 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     calls[offense][play.call.type === 'run' ? 'run' : 'pass']++;
     const after = applyPlay(series, play, pc, events);
     const last = after.last ?? { outcome: 'continue' as const, yards: 0 };
-    box = tallyPlay(box, play, events, onField, last.outcome, last.yards);
+    // A house rule that called the pass incomplete: the throw counts, nothing after it (box, tape's carrier, log).
+    const counted = ruledEvents(events, houseRuling(after.last, pc));
+    box = tallyPlay(box, play, counted, onField, last.outcome, last.yards);
     {
       const d = series.drive, ok = succeeded(d.down, d.distance, last.yards, last.outcome, cfgSim.success);
       const to = last.outcome === 'interception' || last.outcome === 'fumbleLost' ? 1 : 0;
@@ -414,18 +418,18 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       addTapeLine(tape.sits, `${playId}@${sk}`, line);
       addTapeLine(tape.defSits, `${dk}@${sk}`, line);
       addTapeLine((tape.teams[team] ??= {}), playId, line);
-      const first = events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
+      const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
-      tapeMoves(tape, events, onField, cfgSim.weightBinLb);
+      tapeMoves(tape, counted, onField, cfgSim.weightBinLb);
       // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
       for (const [spot, decision, option] of play.decisions ?? []) {
         const who = onField[spot];
         if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
       }
       if (logW) {
-        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, ...(tracker ? { tracker } : {}) });
+        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, ...(tracker ? { tracker } : {}) });
       }
     }
     step(after, clockEventOfPlay(series, after, play, pc));

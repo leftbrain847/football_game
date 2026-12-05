@@ -38,6 +38,8 @@ export interface ActivePath {
   end: PathEnd;
   /** The runner's job after a teammate's catch (from the library entry; `block` by default). */
   afterCatch: AfterCatch;
+  /** A stutter release (`routes.release`): he stands until this absolute time, then runs the route; cleared once he goes. */
+  holdUntilMs?: number;
 }
 
 /** A player. */

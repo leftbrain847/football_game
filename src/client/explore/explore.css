@@ -1,10 +1,13 @@
 /* The league explorer (screen.ts). Phone first (360–390 px): one column, a full-height table, 44 px targets.
    Classes only (the CSP forbids inline styles); column widths here match layout.ts widthClass and EXPLORE_UI.rowH. */
-.xp { --x-line: color-mix(in srgb, var(--muted) 26%, transparent); --x-fill: color-mix(in srgb, var(--muted) 10%, transparent);
+.xp, .xs { --x-line: color-mix(in srgb, var(--muted) 26%, transparent); --x-fill: color-mix(in srgb, var(--muted) 10%, transparent);
   --x-head: color-mix(in srgb, var(--bg) 92%, var(--fg));
-  /* Percentile scale, worst → best: warm, neutral, cool green. Transparent so it sits on light and dark. */
-  --b0: rgba(214, 69, 65, 0.42); --b1: rgba(214, 69, 65, 0.3); --b2: rgba(214, 120, 65, 0.2); --b3: rgba(214, 160, 65, 0.1); --b4: transparent;
-  --b5: rgba(64, 168, 110, 0.12); --b6: rgba(64, 168, 110, 0.22); --b7: rgba(46, 160, 100, 0.34); --b8: rgba(30, 150, 90, 0.5);
+  /* Percentile scale, worst → best, from the design tokens' bad and good: see-through so it sits on any surface. */
+  --b0: color-mix(in srgb, var(--c-bad) 42%, transparent); --b1: color-mix(in srgb, var(--c-bad) 30%, transparent);
+  --b2: color-mix(in srgb, var(--c-bad) 18%, transparent); --b3: color-mix(in srgb, var(--c-bad) 8%, transparent); --b4: transparent;
+  --b5: color-mix(in srgb, var(--c-good) 10%, transparent); --b6: color-mix(in srgb, var(--c-good) 20%, transparent);
+  --b7: color-mix(in srgb, var(--c-good) 32%, transparent); --b8: color-mix(in srgb, var(--c-good) 46%, transparent); }
+.xp {
   position: fixed; inset: 0; display: flex; flex-direction: column; max-width: none; padding: 0; background: var(--bg); color: var(--fg);
   font: 14px/1.3 var(--font); -webkit-tap-highlight-color: transparent; }
 .xp button { min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: none; color: inherit; font: inherit; }
@@ -54,6 +57,8 @@
 .xg-c .face-row { flex: 0 0 auto; width: 28px; height: 28px; margin-right: 6px; }
 .xg-nm { overflow: hidden; text-overflow: ellipsis; }
 .w-num { width: 44px; }
+/* An estimated column (prospects): room for a range, "62–74". */
+.w-rng { width: 58px; font-size: 12.5px; letter-spacing: -0.01em; }
 .w-mid { width: 62px; }
 .w-wide { width: 140px; }
 .b0 { background: var(--b0); } .b1 { background: var(--b1); } .b2 { background: var(--b2); } .b3 { background: var(--b3); } .b4 { background: var(--b4); }
@@ -109,6 +114,9 @@
 .xc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
 .xc-move { display: flex; flex-wrap: wrap; gap: 6px; }
 .xc-radar { display: flex; justify-content: center; }
+.xc-sec { margin: 12px 0 4px; }
+.xc-sec h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.xc-sec p { margin: 3px 0; font-size: 14px; }
 .xr { width: min(100%, 300px); height: auto; }
 .xr-ring { fill: none; stroke: rgba(127, 127, 127, 0.28); stroke-width: 1; }
 .xr-avg { fill: rgba(127, 127, 127, 0.14); stroke: rgba(127, 127, 127, 0.6); stroke-dasharray: 3 3; }
@@ -136,3 +144,21 @@
 .xs .xk-name { font-weight: var(--fw-bold); text-align: right; white-space: normal; max-width: 90px; }
 .xs .xk-x { width: 28px; height: 28px; font-size: 12px; margin-left: auto; }
 .xk td.best { background: var(--b7, rgba(46, 160, 100, 0.34)); font-weight: var(--fw-bold); }
+
+/* Card navigation (card.ts): ‹ 12 of 240 › at the top of the card, swipe left or right, or the arrow keys. */
+.xc-swipe { touch-action: pan-y; }
+.xc-nav { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
+  margin: 0 calc(-1 * var(--sp-3)) var(--sp-2); padding: var(--sp-1) var(--sp-3); background: var(--c-surface-1); border-bottom: 1px solid var(--c-line); }
+.xs .xc-step { width: var(--tap); height: var(--tap); border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface-2); font-size: var(--fs-xl); line-height: 1; display: flex; align-items: center; justify-content: center; }
+.xs .xc-step:disabled { opacity: 0.3; }
+.xc-where { font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
+.xc-page.from-right { animation: xc-from-right var(--dur) var(--ease-out); }
+.xc-page.from-left { animation: xc-from-left var(--dur) var(--ease-out); }
+@keyframes xc-from-right { from { transform: translateX(24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes xc-from-left { from { transform: translateX(-24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .xc-page.from-right, .xc-page.from-left { animation: none; } }
+/* Every rating on the card: 4 across on a phone, a range where only estimated, blank where unknown. */
+.xc-all { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.xc-rt { display: flex; flex-direction: column; align-items: center; padding: 3px 2px; border-radius: var(--r-xs); border: 1px solid var(--c-line); font-variant-numeric: tabular-nums; min-height: 38px; box-sizing: border-box; }
+.xc-rt span { font-size: var(--fs-2xs); color: var(--c-ink-3); letter-spacing: 0.03em; }
+.xc-rt b { font-size: var(--fs-sm); white-space: nowrap; }

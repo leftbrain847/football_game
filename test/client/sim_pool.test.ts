@@ -1,38 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { generateFranchise, type FranchiseState } from '../../src/franchise';
-import { handleSim, newSimWorker, type SimReply, type SimRequest } from '../../src/league';
-import { openPool, poolSize, type WorkerLike } from '../../src/client/league/pool';
+import type { FranchiseState } from '../../src/franchise';
+import type { SimRequest } from '../../src/league';
+import { openPool, poolSize } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions } from '../../src/client/league/sim';
-import { SMALL } from '../league/fixtures';
-
-const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
-const mine = (): FranchiseState => {
-  const f = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
-  return { ...f, userTeamId: f.league.teams[0]!.id };
-};
-
-/** A worker without a thread: the real handler, messages cloned both ways, answers on a later task. `breakOn`: the nth game errors. */
-function standIn(log: SimRequest['type'][], breakOn = Infinity): () => WorkerLike {
-  let games = 0;
-  return () => {
-    let st = newSimWorker();
-    const w: WorkerLike = {
-      onmessage: null, onerror: null,
-      postMessage(m) {
-        log.push(m.type);
-        const c = structuredClone(m);
-        setTimeout(() => {
-          if (c.type === 'game' && ++games >= breakOn) { w.onerror?.(new Event('error')); return; }
-          const r = handleSim(st, c);
-          st = r.state;
-          if (r.reply) w.onmessage?.({ data: structuredClone(r.reply) } as MessageEvent<SimReply>);
-        }, 0);
-      },
-      terminate() {},
-    };
-    return w;
-  };
-}
+import { mine, standIn, TINY } from './sim_fixtures';
 
 const run = async (o: SimOptions, seasons = 1): Promise<{ saved: FranchiseState[]; result: Awaited<ReturnType<typeof simSeasons>['done']> }> => {
   const saved: FranchiseState[] = [];

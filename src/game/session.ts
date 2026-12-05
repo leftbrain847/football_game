@@ -5,6 +5,7 @@
  */
 import {
   applyPlay,
+  houseRuling,
   applyTwoPoint,
   tryOptions,
   xflTryCall,
@@ -209,7 +210,7 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
   const words = describePlay(result, last.outcome, last.yards);
   const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
-  const tallied = tape && Object.keys(tape.onField).length ? tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards) : g.box;
+  const tallied = tape && Object.keys(tape.onField).length ? tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg)) : g.box;
   const g2: GameState = { ...g, log: [...g.log, record], box: tallied };
   // XFL: a touchdown is followed by a try; the possession changes once it's run.
   if (last.outcome === 'touchdown' && cfg.specialTeams.tries.mode === 'xfl' && tryOptions(cfg).length) return { game: { ...g2, series, try: { team: offense, after: series, option: null } }, record };

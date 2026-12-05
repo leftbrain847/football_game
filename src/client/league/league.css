@@ -44,6 +44,9 @@ button.lg-more { width: 100%; margin-top: var(--sp-3); }
 .lg-progress::-webkit-progress-value { background: var(--c-ink-2); border-radius: var(--r-pill); transition: width var(--dur) var(--ease-out); }
 .lg-progress::-moz-progress-bar { background: var(--c-ink-2); border-radius: var(--r-pill); }
 .lg-sim-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+/* A long run offers to keep the screen on (screen.ts wakeOffer). */
+.lg-sim-wake.ui-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); margin: 0; padding: var(--sp-4); border-color: var(--c-accent-soft); }
+.lg-sim-wake p { margin: 0; color: var(--c-ink-2); font-size: var(--fs-sm); }
 .lg-sim-eta { font-size: var(--fs-sm); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
 button.lg-sim-stop { min-width: 96px; }
 @keyframes lg-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

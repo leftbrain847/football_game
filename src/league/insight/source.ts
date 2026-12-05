@@ -52,7 +52,9 @@ export interface PlayerSeasonRow {
   season: number;
   player_id: string;
   player_name: string;
+  /** The role he played most that season (src/league/production); `listed_position` his listed one (absent in older lines). */
   position: string;
+  listed_position?: string;
   /** The team he ended the season with. */
   recent_team: string;
   games: number;

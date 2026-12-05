@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  arrange, keyRatingsFor, moveBetween, passerRating, pinOf, pinPlayer, productionOf, recordGame, reorderSlot, setSlot, statColumnsFor, teamChart, POSITION_STATS, STAT_COLUMNS,
+  arrange, depthPlace, dropMove, dropPlace, keyRatingsFor, moveBetween, passerRating, pinOf, pinPlayer, productionOf, recordGame, reorderSlot, setSlot, statColumnsFor, teamChart, POSITION_STATS, STAT_COLUMNS,
   type FranchiseState, type Production,
 } from '../../src/franchise';
 import { smallFranchise } from '../league/fixtures';
@@ -74,6 +74,41 @@ describe('reorder and move on the depth chart', () => {
     const r = moveBetween(p, t, 'off_base', 'X', 'Z', b, 3);
     expect(list(r, t, 'Z')).toEqual([d, e, b]);
     expect(pinOf(r, t, b)).toBeUndefined();
+  });
+});
+
+describe('the screen\'s words and drops', () => {
+  it('places read Starter, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st, 22nd', () => {
+    expect([0, 1, 2, 3, 4].map(depthPlace)).toEqual(['Starter', '2nd', '3rd', '4th', '5th']);
+    expect([10, 11, 12, 20, 21, 22, 110].map(depthPlace)).toEqual(['11th', '12th', '13th', '21st', '22nd', '23rd', '111th']);
+  });
+
+  it('a gap below his own row is one less in his own slot, as drawn in another', () => {
+    expect(dropPlace('X', 1, 'X', 0)).toBe(0);
+    expect(dropPlace('X', 1, 'X', 1)).toBe(1); // just above himself: no move
+    expect(dropPlace('X', 1, 'X', 2)).toBe(1); // just below himself: no move
+    expect(dropPlace('X', 1, 'X', 3)).toBe(2);
+    expect(dropPlace('X', 1, 'Z', 3)).toBe(3);
+    expect(dropPlace('X', 1, 'Z', -2)).toBe(0);
+  });
+
+  it('dropMove: every gap in his own list lands him where the gap was; onto another list moves him there', () => {
+    const f0 = smallFranchise(31), t = f0.league.teams[0]!.id, x0 = list(f0, t, 'X');
+    const n = x0.length;
+    for (let fi = 0; fi < n; fi++) for (let at = 0; at <= n; at++) {
+      const s = dropMove(f0, t, 'off_base', 'X', fi, 'X', at, x0[fi]!);
+      // As drawn: the list with him lifted out and put back in the gap.
+      const want = [...x0.slice(0, at), x0[fi]!, ...x0.slice(at)].filter((x, i, a) => x !== x0[fi] || i === at);
+      expect(list(s, t, 'X')).toEqual(want);
+      if (at === fi || at === fi + 1) expect(s).toBe(f0);
+    }
+    const z0 = list(f0, t, 'Z');
+    const m = dropMove(f0, t, 'off_base', 'X', 0, 'Z', 0, x0[0]!);
+    expect(list(m, t, 'Z')[0]).toBe(x0[0]);
+    expect(list(m, t, 'Z').slice(1)).toEqual(z0.filter((x) => x !== x0[0]));
+    // A pin holds against a drop too.
+    const p = pinPlayer(f0, t, x0[0]!, 'X', 0);
+    expect(list(dropMove(p, t, 'off_base', 'X', 2, 'X', 0, x0[2]!), t, 'X').slice(0, 2)).toEqual([x0[0], x0[2]]);
   });
 });
 
