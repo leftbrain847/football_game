@@ -52,7 +52,7 @@ function draw(nav: Nav, r: Route): HTMLElement {
 
 /** The section at its front page in `root`, or back where it was left (`at`, from `nav.memo()`). */
 export const mountLeague = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'story' }, draw);
-/** The section at Explore, in `root`. */
-export const mountExplore = (root: HTMLElement, ctx: InsightCtx): Nav => mountSection(root, ctx, { k: 'explore' }, draw);
+/** The section at Explore, in `root`, or back where it was left (`at`, from `nav.memo()`). */
+export const mountExplore = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'explore' }, draw);
 /** The section at any page (a deep link). */
 export const mountAt = (root: HTMLElement, ctx: InsightCtx, at: Route): Nav => mountSection(root, ctx, at, draw);

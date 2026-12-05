@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateFranchise, migrateFranchise, readSave, writeSave, type FranchiseState } from '../../src/franchise';
 import {
-  copycats, diversity, franchiseOf, hallRows, honoursOf, leagueFor, leagueOf, loreRows, playsOfTheYear, rankRecords, recordText, roundLabel, seasonNotes,
+  DEFAULT_ALMANAC_CONFIG, copycats, diversity, franchiseOf, hallRows, honoursOf, leagueFor, leagueOf, loreRows, playsOfTheYear, rankRecords, recordText, roundLabel, seasonNotes,
   seasonPage, seasonRows, simYear, startYear, stepYear, styleRows, worldOf, yearProgress, type LeagueWorld, type SeasonSummary,
 } from '../../src/league';
 import { SMALL } from './fixtures';
+import { loreRow } from '../../src/league';
+import { playRowOf } from '../../src/client/league/play_link';
 
 // The tiniest league that still has divisions: 4 teams, 3 games, 2 make the playoffs.
 const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
@@ -102,6 +104,32 @@ describe('the almanac', () => {
     expect(poy.length).toBe(w.history.length);
     for (const p of poy) expect(p.name).not.toBe('');
     expect(copycats(w).spread).toBeGreaterThanOrEqual(0);
+  });
+
+  it('play links: every play named on a page carries the id its page opens by, and the id resolves to that play', () => {
+    const f = franchiseOf(w, null);
+    // Every play the lore has resolves, top of the list or not, to the same row the Plays tab shows.
+    const lore = loreRows(w, { ...DEFAULT_ALMANAC_CONFIG, loreShown: 1e9 });
+    expect(lore.length).toBe(Object.keys(w.adapt!.lore).length);
+    for (const r of lore) {
+      expect(loreRow(w, r.id)).toEqual(r);
+      expect(playRowOf(f, r.id)).toEqual(r);
+      if (r.fromId) expect(loreRow(w, r.fromId)!.name).toBe(r.from);
+    }
+    expect(loreRow(w, 'no-such-play')).toBeNull();
+    expect(playRowOf(f, 'no-such-play')).toBeNull();
+    expect(playRowOf(f, lore[0]!.id)).not.toBeNull();
+    expect(loreRow({ ...w, adapt: null }, lore[0]!.id)).toBeNull();
+    // Plays of the year, the fastest copycat, each staff's signature and a season's new plays name plays by id.
+    for (const p of playsOfTheYear(w)) if (w.adapt!.lore[p.id]) expect(playRowOf(f, p.id)!.name).toBe(p.name);
+    const fast = copycats(w).fastest;
+    if (fast) expect(playRowOf(f, fast.id)!.name).toBe(fast.name);
+    for (const s of styleRows(w)) if (s.signatureId && w.adapt!.lore[s.signatureId]) expect(playRowOf(f, s.signatureId)!.name).toBe(s.signature);
+    for (const h of w.history) {
+      const np = seasonPage(w, h.year)!.newPlays;
+      expect(np.map((x) => x.id)).toEqual((h.adapt?.born ?? []).filter((id) => w.adapt!.lore[id]));
+      for (const x of np) expect(playRowOf(f, x.id)!.name).toBe(x.name);
+    }
   });
 
   it('styles: every staff in words, and the league variety each season', () => {

@@ -25,20 +25,23 @@
  * (columnar, zigzag varints, deltas where a column moves slowly, float64 only where a value isn't an integer).
  * Pure: no DOM, no clock.
  */
-import { MOVE_KINDS, SERIES_OUTCOMES, type Body, type DeepPartial, type SimEvent, type GameConfig, type PlayerInput, type PlayState, type Ratings } from '../../engine/src';
+import { MOVE_KINDS, SERIES_OUTCOMES, type Body, type Tendencies, type DeepPartial, type SimEvent, type GameConfig, type PlayerInput, type PlayState, type Ratings } from '../../engine/src';
 import type { PlayProgram } from './adapt/program';
 import type { FamiliarityConfig } from './adapt/staff';
 
 export const PLAY_LOG = {
   /** This file's format. */
-  /** 4: ball-carrier moves (`fact_move`, and the `moves` count on `fact_play`). 5: `fact_move.after`. */
-  schema: 5,
+  /**
+   * 4: ball-carrier moves (`fact_move`, and the `moves` count on `fact_play`). 5: `fact_move.after`. 6: a player's own
+   * decision record on `dim_player` (`tendencies`: what the engine's AI decisions read, so a snap replays exactly).
+   */
+  schema: 6,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: '73e07c5e-cce9bef9',
+  engineVersion: '9b0a5f3b-178d4d81',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
@@ -212,8 +215,11 @@ export interface DimGame {
   final?: [number, number];
 }
 
-/** A player as he was on the field: the ratings at the slot he filled and his body. */
-export interface DimPlayer { id: string; ratings: Ratings; body?: Body }
+/**
+ * A player as he was on the field: the ratings at the slot he filled, his body, and (schema 6) his own record of his AI
+ * decisions as that game began (engine `Tendencies`; a new version each time it changes, at most once a week).
+ */
+export interface DimPlayer { id: string; ratings: Ratings; body?: Body; tendencies?: Tendencies }
 
 export type DimProgram = { kind: 'engine'; id: string } | { kind: 'program'; program: PlayProgram; inventor: string | null };
 
@@ -283,7 +289,7 @@ export function kickCheck(kick: object, after: { score: readonly number[]; drive
 /** The team that invented a program (`<team>.<n>` ids), or null (the standard book). */
 export const inventorOf = (p: PlayProgram): string | null => (p.id.startsWith('base.') ? null : p.id.slice(0, Math.max(0, p.id.lastIndexOf('.'))) || null);
 
-const playerKey = (p: DimPlayer): string => JSON.stringify([p.id, p.ratings, p.body ?? null]);
+const playerKey = (p: DimPlayer): string => JSON.stringify([p.id, p.ratings, p.body ?? null, p.tendencies ?? null]);
 const programKey = (p: DimProgram): string => (p.kind === 'engine' ? `e:${p.id}` : `p:${p.program.id}`);
 
 /** Writes a warehouse: dimensions deduplicated on first use (players by content, so a changed player is a new version). */
@@ -413,34 +419,39 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 
 /** A warehouse as one storable value: dimensions as JSON, the two fact tables column by column, base64. */
 export interface PackedWarehouse {
-  /** The pack format: 2 since kick rows (three more fact_play columns). */
-  v: 2 | 3 | 4 | 5;
+  /** The pack format: 2 since kick rows (three more fact_play columns). 6: a packed player may carry his `tendencies`. */
+  v: 2 | 3 | 4 | 5 | 6;
   /** v4: `fact_move` (v5: with `after`). */
   moves?: string;
-  /** The dimensions, but players as `[id, ratings in ratingKeys order, height, weight]` (or the object, if its keys differ). */
+  /**
+   * The dimensions, but players as `[id, ratings in ratingKeys order, height, weight]` and (v6) his `tendencies` when he
+   * has a record (or the object, if its keys differ).
+   */
   dims: Omit<Warehouse, 'plays' | 'inputs' | 'moves' | 'players'> & { ratingKeys: string[]; players: (PackedPlayer | DimPlayer)[] };
   rows: { plays: number; inputs: number; moves?: number };
   plays: string;
   inputs: string;
 }
 
-type PackedPlayer = [string, number[], number, number];
+type PackedPlayer = [string, number[], number, number] | [string, number[], number, number, Tendencies];
 
 function packPlayers(ps: readonly DimPlayer[]): { ratingKeys: string[]; players: (PackedPlayer | DimPlayer)[] } {
   const ratingKeys = ps[0] ? Object.keys(ps[0].ratings) : [], sig = ratingKeys.join(',');
   return {
     ratingKeys,
     players: ps.map((p) => (Object.keys(p.ratings).join(',') === sig && (!p.body || Object.keys(p.body).join(',') === 'heightIn,weightLb')
-      ? [p.id, ratingKeys.map((k) => (p.ratings as unknown as Record<string, number>)[k]!), p.body ? p.body.heightIn : -1, p.body ? p.body.weightLb : -1] : p)),
+      ? packed(p.id, ratingKeys.map((k) => (p.ratings as unknown as Record<string, number>)[k]!), p.body ? p.body.heightIn : -1, p.body ? p.body.weightLb : -1, p.tendencies) : p)),
   };
 }
+
+const packed = (id: string, vals: number[], h: number, w: number, t: Tendencies | undefined): PackedPlayer => (t ? [id, vals, h, w, t] : [id, vals, h, w]);
 
 function unpackPlayers(keys: readonly string[], ps: readonly (PackedPlayer | DimPlayer)[]): DimPlayer[] {
   return ps.map((p) => {
     if (!Array.isArray(p)) return p;
-    const [id, vals, h, w] = p;
+    const [id, vals, h, w] = p, t = p[4];
     const ratings = Object.fromEntries(keys.map((k, i) => [k, vals[i]!])) as unknown as Ratings;
-    return { id, ratings, ...(h >= 0 ? { body: { heightIn: h, weightLb: w } } : {}) };
+    return { id, ratings, ...(h >= 0 ? { body: { heightIn: h, weightLb: w } } : {}), ...(t ? { tendencies: t } : {}) };
   });
 }
 
@@ -532,11 +543,11 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, moves, players, ...rest } = wh;
-  return { v: 5, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
+  return { v: 6, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
-  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v5`);
+  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5 && p.v !== 6) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v6`);
   const { ratingKeys, players, ...d } = p.dims;
   // v2 has no target or tracking columns, v3 no move columns: those rows read 'none' (not recorded).
   const upTo = p.v === 2 ? COL.target : p.v === 3 ? COL.moves : PLAY_COLUMNS.length;

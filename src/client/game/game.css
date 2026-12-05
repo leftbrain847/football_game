@@ -263,7 +263,7 @@
 .hud-hint.lesson:empty { display: none; }
 .hud-hint.lesson.show { opacity: 1; }
 .game.tutorial .hud-hint.lesson { top: calc(var(--g-top) + 142px); }
-/* While the ball is live the card fades out of the way (it said what to do before the snap; the coach's note follows the whistle). */
+/* Once someone carries the ball the card fades out of the way (it said what to do before; the coach's note follows the whistle). */
 .game.tutorial.live .hud-hint.lesson { opacity: 0; transition: opacity 0.15s; }
 
 /* ---------- The Controls sheet ("?"): a bottom sheet over a dim scrim; the game holds still while it's open ---------- */
@@ -344,3 +344,70 @@
 /* Tutorial Skip: this drill, the whole tutorial, or keep going. */
 .skip-choices { display: flex; flex-direction: column; gap: var(--sp-3); }
 .skip-choices button { min-height: 48px; }
+
+/* ---------- Two thumbs (the run lesson's card and the Controls sheet; src/client/game/thumbs.ts) ----------
+   One ghost thumb wanders the dial (Steer); the other plays each flick in turn (10.5 s: seven flicks of 1.5 s, in
+   THUMB_FLICKS' order) while that flick's arrow and word light. The k-th arrow's delay is k × 1.5 s. */
+.thumbs-scrim { position: absolute; inset: 0; z-index: 18; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box;
+  background: rgba(4, 6, 10, 0.72); animation: ui-fade var(--dur) var(--ease-out); cursor: pointer; }
+.thumbs-card { box-sizing: border-box; width: min(400px, 100%); max-height: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 16px 14px 14px; border-radius: var(--r-xl); background: var(--c-surface-1); border: 1px solid var(--g-line); box-shadow: var(--e-3); text-align: center; }
+.thumbs-title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-heavy); color: var(--g-ink); }
+.thumbs-card .two-thumbs { width: 100%; height: auto; min-height: 0; flex: 0 1 auto; }
+.thumbs-line { margin: 0; font-size: 17px; font-weight: var(--fw-heavy); color: var(--g-gold); text-wrap: balance; }
+.thumbs-more { margin: 0; font-size: 13px; color: var(--g-dim); text-wrap: balance; }
+.game .thumbs-go { margin-top: 4px; min-height: 48px; width: 100%; border: 0; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
+.help-figure { margin: 0 0 10px; }
+.help-figure .two-thumbs { display: block; width: 100%; max-width: 380px; height: auto; margin: 0 auto; }
+
+.two-thumbs { overflow: hidden; }
+.two-thumbs .tt-divider { stroke: var(--g-line); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.two-thumbs .tt-dial { fill: rgba(10, 14, 20, 0.55); stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; }
+.two-thumbs .tt-knob { fill: rgba(255, 255, 255, 0.9); }
+.two-thumbs .tt-skin { fill: rgba(236, 200, 170, 0.3); stroke: rgba(255, 255, 255, 0.4); stroke-width: 1.5; }
+.two-thumbs .tt-nail { fill: rgba(255, 255, 255, 0.28); }
+.two-thumbs .tt-touch { fill: var(--g-gold); }
+.two-thumbs .tt-arrow { fill: none; stroke: var(--g-gold); stroke-width: 3; stroke-linecap: round; }
+.two-thumbs .tt-head { fill: none; stroke: var(--g-gold); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.two-thumbs .tt-label { fill: var(--g-ink); font: 700 12.5px/1 var(--font-sans); paint-order: stroke; stroke: rgba(7, 10, 15, 0.9); stroke-width: 3px; }
+.two-thumbs .tt-steer-label { font-size: 15px; fill: var(--g-gold); }
+.two-thumbs .tt-flick { opacity: 0.45; animation: tt-lit 10.5s linear infinite; }
+.two-thumbs .tt-k1 { animation-delay: 1.5s; }
+.two-thumbs .tt-k2 { animation-delay: 3s; }
+.two-thumbs .tt-k3 { animation-delay: 4.5s; }
+.two-thumbs .tt-k4 { animation-delay: 6s; }
+.two-thumbs .tt-k5 { animation-delay: 7.5s; }
+.two-thumbs .tt-k6 { animation-delay: 9s; }
+@keyframes tt-lit { 0%, 1% { opacity: 0.45; } 3%, 11% { opacity: 1; } 13.5%, 100% { opacity: 0.45; } }
+.two-thumbs .tt-flick-hand { animation: tt-flick 10.5s ease-in-out infinite; }
+@keyframes tt-flick { 0% { transform: translate(0, 0); } 1.5% { transform: translate(0px, 0px); } 4.5% { transform: translate(-46px, 0px); } 7.0% { transform: translate(-46px, 0px); } 9.5% { transform: translate(0px, 0px); } 15.8% { transform: translate(0px, 0px); } 18.8% { transform: translate(46px, 0px); } 21.3% { transform: translate(46px, 0px); } 23.8% { transform: translate(0px, 0px); } 30.1% { transform: translate(0px, 0px); } 33.1% { transform: translate(0px, -40px); } 35.6% { transform: translate(0px, -40px); } 38.1% { transform: translate(0px, 0px); } 44.4% { transform: translate(0px, 0px); } 47.4% { transform: translate(0px, -82px); } 49.9% { transform: translate(0px, -82px); } 52.4% { transform: translate(0px, 0px); } 58.6% { transform: translate(0px, 0px); } 61.6% { transform: translate(0px, 40px); } 64.1% { transform: translate(0px, 40px); } 66.6% { transform: translate(0px, 0px); } 72.9% { transform: translate(0px, 0px); } 75.9% { transform: translate(0px, 82px); } 78.4% { transform: translate(0px, 82px); } 80.9% { transform: translate(0px, 0px); } 87.2% { transform: translate(0px, 0px); } 88.2% { transform: translate(14px, -10px); } 89.8% { transform: translate(18px, 6px); } 91.4% { transform: translate(4px, 18px); } 93.0% { transform: translate(-14px, 10px); } 94.6% { transform: translate(-14px, -8px); } 96.7% { transform: translate(0px, 0px); } 100% { transform: translate(0, 0); } }
+.two-thumbs .tt-steer-hand { animation: tt-steer 4s ease-in-out infinite; }
+@keyframes tt-steer { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(20px, -16px); } 40% { transform: translate(-6px, -26px); } 60% { transform: translate(-24px, -4px); } 80% { transform: translate(-8px, 18px); } }
+@media (prefers-reduced-motion: reduce) {
+  .two-thumbs .tt-flick-hand, .two-thumbs .tt-steer-hand, .two-thumbs .tt-flick { animation: none; }
+  .two-thumbs .tt-flick { opacity: 1; }
+}
+/* Sideways (short screens): the drawing gives up height so the card and its button fit. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .thumbs-card { width: min(520px, 100%); gap: 4px; padding: 10px 14px; }
+  .thumbs-card .two-thumbs { max-height: calc(100dvh - 190px); }
+  .thumbs-title { font-size: var(--fs-lg, 18px); }
+  .game .thumbs-go { min-height: 40px; }
+}
+
+/* ---------- Play rep: no score bug (no game), the rep's line on top, the reps so far at the whistle ---------- */
+.game.rep .scorebug { display: none; }
+.game.rep .situation { border-radius: var(--r-pill); padding: 6px 14px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game.rep .facecam { display: none; }
+.game .rep-call { max-width: calc(50% - 60px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-end { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-bottom: 8px; border-radius: var(--r-lg); border: 1px solid var(--g-line);
+  background: linear-gradient(180deg, rgba(20, 26, 36, 0.92), rgba(7, 10, 15, 0.95)); }
+.rep-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.rep-mark { min-width: 34px; padding: 3px 6px; border-radius: var(--r-pill); text-align: center; font-size: 12px; font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums;
+  border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.05); }
+.rep-mark.good { border-color: var(--g-good); color: var(--g-good); }
+.rep-mark.bad { color: var(--g-dim); }
+.rep-sum { font-size: 13px; color: var(--g-dim); font-variant-numeric: tabular-nums; }
+.rep-actions { display: flex; align-items: center; gap: 8px; }
+.rep-actions .next { margin-left: auto; }
+.ts-sub { margin: 6px 0 0; font-size: 12px; font-weight: var(--fw-heavy); letter-spacing: 0.12em; text-transform: uppercase; color: var(--g-dim); }

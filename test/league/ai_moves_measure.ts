@@ -1,5 +1,6 @@
 /** Shared by the AI moves acceptance test: N full league games on fixed seeds, with the chooser on or off. */
-import { generateFranchise } from '../../src/franchise';
+import { generateFranchise, type FranchiseState } from '../../src/franchise';
+import type { AiMovesConfig, DeepPartial, Tendencies } from '../../engine/src';
 import { weekGames } from '../../src/franchise/season';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, moveKeyOf, newSeason, playGame, type MoveLine } from '../../src/league';
 
@@ -8,6 +9,10 @@ export interface MoveReport {
   ppg: number;
   ypc: number;
   carries: number;
+  /** Passing: completion share, yards an attempt, interceptions an attempt (the box's `pa`/`pc`/`py`/`pi`). */
+  cmp: number;
+  ypa: number;
+  intRate: number;
   /** Move attempts a game, per team. */
   movesPerTeamGame: number;
   /** By move kind: [attempts, wins]. */
@@ -26,21 +31,25 @@ const add = (into: Record<string, MoveLine>, k: string, v: MoveLine): void => {
 export const bodyClass = (lb: number): 'big' | 'mid' | 'small' => (lb >= 225 ? 'big' : lb < 205 ? 'small' : 'mid');
 
 /** The first `games` games of a 32-team league's first season, standard play (no staffs). */
-export function measureMoves(games: number, ai: boolean, seed = 2027): MoveReport {
-  const f = generateFranchise(seed);
+export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesConfig>, seed = 2027, from?: { franchise: FranchiseState; tendencies?: Record<string, Tendencies>; learn: boolean }): MoveReport {
+  const f = from?.franchise ?? generateFranchise(seed);
   const s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG);
   const list = [];
   for (let w = 1; w <= s.schedule.weeks && list.length < games; w++) list.push(...weekGames(s.schedule, w));
   list.length = Math.min(list.length, games);
-  let pts = 0, ry = 0, ra = 0, attempts = 0;
+  let pts = 0, ry = 0, ra = 0, attempts = 0, pa = 0, pc = 0, py = 0, pi = 0;
   const byKind: Record<string, MoveLine> = {}, contact: Record<string, MoveLine> = {};
   const byBody: MoveReport['byBody'] = { big: {}, mid: {}, small: {} };
   for (const g of list) {
-    const r = playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { moves: { ai: { enabled: ai } } } });
+    const r = playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { moves: { ai: { ...(typeof ai === 'boolean' ? { enabled: ai } : ai), ...(from ? { learn: { enabled: from.learn } } : {}) } } }, ...(from?.tendencies ? { tendencies: from.tendencies } : {}) });
     pts += r.score[0] + r.score[1];
     for (const l of Object.values(r.box.lines)) {
       ry += l.ry ?? 0;
       ra += l.ra ?? 0;
+      pa += l.pa ?? 0;
+      pc += l.pc ?? 0;
+      py += l.py ?? 0;
+      pi += l.pi ?? 0;
     }
     for (const [k, v] of Object.entries(r.tape.moves ?? {})) {
       const m = moveKeyOf(k);
@@ -50,5 +59,5 @@ export function measureMoves(games: number, ai: boolean, seed = 2027): MoveRepor
       if (m.move === 'truck' || m.move === 'stiffArm') add(contact, `${m.carrier === 'RB' ? bodyClass(m.weightBin) : m.carrier}>${m.tackler}`, v);
     }
   }
-  return { games: list.length, ppg: pts / (2 * list.length), ypc: ra ? ry / ra : 0, carries: ra, movesPerTeamGame: attempts / (2 * list.length), byKind, byBody, contact };
+  return { games: list.length, ppg: pts / (2 * list.length), ypc: ra ? ry / ra : 0, carries: ra, cmp: pa ? pc / pa : 0, ypa: pa ? py / pa : 0, intRate: pa ? pi / pa : 0, movesPerTeamGame: attempts / (2 * list.length), byKind, byBody, contact };
 }

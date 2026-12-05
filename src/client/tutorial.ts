@@ -1,5 +1,5 @@
 /**
- * The first-run tutorial ("Your first snap"): three lessons on the game screen (src/game/tutorial.ts holds the rules).
+ * The first-run tutorial ("Your first snap"): four lessons on the game screen (src/game/tutorial.ts holds the rules).
  * The first open goes straight into it; finishing or skipping it marks it done; "Learn to play" on the title screen
  * replays it any time.
  */
@@ -11,21 +11,29 @@ import { EDITOR } from './teams/editor';
 import { stadiumBackdrop } from './stadium';
 import { el, render } from './ui';
 import { leagueRosters } from './game/pick';
-import type { FranchiseState } from '../franchise';
+import { lineupOf, ratingMapOf, type FranchiseState } from '../franchise';
 import type { PlayerSource } from './test_setup';
 
-/** A franchise's teams and their active players, for the Test setup's picker (the person's own team first). */
-function sourceOf(label: string, f: FranchiseState): PlayerSource {
+/**
+ * A franchise's teams and their active players, for the Test setup's picker (the person's own team first); a team
+ * with a depth chart can also be brought in whole (`lineup`: its players by chart slot, rated where they play).
+ */
+export function sourceOf(label: string, f: FranchiseState): PlayerSource {
   const teams = [...f.league.teams].sort((a, b) => (a.id === f.userTeamId ? -1 : b.id === f.userTeamId ? 1 : 0));
   return {
     label,
-    teams: teams.map((t) => ({ id: t.id, abbr: t.abbreviation, name: t.nickname, players: (f.rosters[t.id]?.active ?? []).map((id) => f.players[id]).filter((p) => !!p) })),
+    teams: teams.map((t) => ({
+      id: t.id, abbr: t.abbreviation, name: t.nickname,
+      players: (f.rosters[t.id]?.active ?? []).map((id) => f.players[id]).filter((p) => !!p),
+      ...(f.rosters[t.id] && f.depthCharts[t.id] ? { lineup: () => lineupOf(f, t.id, ratingMapOf(f)) } : {}),
+    })),
   };
 }
 
-/** Who the Test setup can pick: your newest saved franchise's league (if any), and the quick-play league. */
-async function testPlayers(): Promise<PlayerSource[]> {
-  const out: PlayerSource[] = [];
+/** Who the Test setup can pick: `first` (the franchise on screen, if any), your newest saved franchise's league (if any), and the quick-play league. */
+export async function testPlayers(first?: PlayerSource): Promise<PlayerSource[]> {
+  const out: PlayerSource[] = first ? [first] : [];
+  if (first) { out.push(sourceOf('League', leagueRosters())); return out; }
   try {
     const store = await import('./franchise/store');
     const b = await store.openSaves();
@@ -56,7 +64,7 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
     seed: config.setup.seed,
     tutorial: {
       config,
-      players: testPlayers,
+      players: () => testPlayers(),
       onFinish: () => markTutorialDone(storage(), config),
       onDone: (then) => {
         markTutorialDone(storage(), config);
@@ -85,9 +93,9 @@ function showIntro(showMenu: () => void, play: () => void): void {
       el('header', { className: 'title-head' }, [
         el('span', { className: 'title-kicker', text: 'Welcome' }),
         el('h1', { className: 'title-name', text: DEFAULT_TUTORIAL.words.heading }),
-        el('p', { className: 'intro-copy', text: 'Three quick plays and you’re ready for a game.' }),
+        el('p', { className: 'intro-copy', text: DEFAULT_TUTORIAL.words.intro }),
       ]),
-      el('ol', { className: 'intro-steps' }, [el('li', { text: 'Make a throw' }), el('li', { text: 'Read the defense' }), el('li', { text: 'Run through four tacklers' })]),
+      el('ol', { className: 'intro-steps' }, DEFAULT_TUTORIAL.lessons.map((l) => el('li', { text: l.step }))),
       el('button', { className: 'intro-start', text: 'Start', onClick: () => startTutorial(showMenu, play) }),
       el('button', {
         className: 'intro-skip',

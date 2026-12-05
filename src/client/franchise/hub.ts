@@ -28,7 +28,8 @@ import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
-import { mountExplore, storeSource } from '../insight';
+import { playRowOf } from '../league/play_link';
+import { mountExplore, storeSource, type NavMemo } from '../insight';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
@@ -121,13 +122,18 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
-  const league = (): void => { markRoute('league'); openLeague({
+  const leagueOptions = (): Parameters<typeof openLeague>[0] => ({
     state: () => state, backLabel: team.abbreviation, onBack: returnTo(home),
     onChange: async (next) => { change(next, false); await persist(); },
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
     rewind: (season, back, busy) => rewind(season, back, busy),
-  }); };
+  });
+  const league = (): void => { markRoute('league'); openLeague(leagueOptions()); };
+  /** A play named anywhere off the League section (play of the week, Explore, the designer): its page, Back to `back`. */
+  const openPlay = (id: string, back: () => void): (() => void) | null => (playRowOf(state, id)
+    ? () => { markRoute('league'); openLeague({ ...leagueOptions(), play: { id, back } }); }
+    : null);
 
   // Go back in time (src/client/plays/rewind_screen.ts): a new file from any season or week; this one stays as it is.
   const rewind = (season: number | null = null, back: () => void = returnTo(home), busy?: () => boolean): void => openRewind({
@@ -138,6 +144,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   // The shell's Explore tab: the insight section's explorer (src/client/insight) over this league's plays on this
   // device. The player explorer (League explorer tile) stays a tile on the hub.
+  /** Where Explore was when a play's page opened from it (the way back lands there). */
+  let exploreAt: NavMemo | null = null;
   const insightExplore = (): void => {
     markRoute('explore');
     const l = leagueOf(state);
@@ -152,13 +160,20 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       if (!host.isConnected) return;
       if (!source.seasons().length) { host.replaceChildren(emptyState('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here.')); return; }
       host.replaceChildren();
-      mountExplore(host, { source, rewindTo: (season) => rewind(season, returnTo(insightExplore)) });
+      // Back from a play's page lands on the Explore page it was named on, as it was left.
+      const at = exploreAt;
+      exploreAt = null;
+      const nav = mountExplore(host, {
+        source, rewindTo: (season) => rewind(season, returnTo(insightExplore)),
+        openPlay: (id) => (playRowOf(state, id) ? () => { const memo = nav.memo(); openPlay(id, () => { exploreAt = memo; insightExplore(); })?.(); } : null),
+      }, at);
     }, (e: unknown) => { if (host.isConnected) host.replaceChildren(emptyState('!', 'Couldn’t read the plays', e instanceof Error ? e.message : String(e))); });
   };
 
   // The play designer: designs and the books they go in are saved with the franchise.
   const designer = (back: () => void = home): void => { markRoute('design'); openDesigner({
     state: () => state, save: (next) => change(next, false), backLabel: back === home ? 'Back to the hub' : 'Back to the league',
+    openPlay: (id, ret) => openPlay(id, () => { markRoute('design'); ret(); }),
     onBack: ((ret) => () => { if (dirty) void persist().then(ret); else ret(); })(returnTo(back)),
   }); };
 
@@ -258,7 +273,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       el('div', { className: 'ui-grid fr-hub' }, [
         tile('Play a game', 'Pick an opponent. Your depth chart takes the field.', play, true),
       ]),
-      seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore) : null,
+      seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore, (id) => openPlay(id, returnTo(home))) : null,
       section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [
         tile('Depth chart', 'Who starts where, in every package', () => depth()),
         tile('Roster', `${state.rosters[team.id]!.active.length} players`, () => roster()),

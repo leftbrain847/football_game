@@ -1,6 +1,7 @@
 /**
- * The first-run tutorial ("Your first snap"): three short plays on the real game screen that teach the throw (the
- * slingshot onto a catch dot), the read (throw to the open man) and the carry (steer with the dial, juke). Each lesson
+ * The first-run tutorial ("Your first snap"): four short plays on the real game screen, an easy ramp: the throw (the
+ * slingshot onto a catch dot, to a hitch with nobody covering), a throw to a man on the move (a 5-yard in, still
+ * uncovered), the read (two slants, one defender: throw to the one he leaves) and the carry (steer with the dial, juke). Each lesson
  * is a small-sided engine setup plus a pass rule; the screen plays it with the normal controls. Pure: the rules, the
  * setups and the done flag live here, the DOM and the clock in src/client/game.
  */
@@ -11,19 +12,24 @@ import {
   type DeepPartial,
   type GameConfig,
   type LayeredConfig,
+  type PassPlayDef,
+  type PlayDef,
   type PlaySetup,
   type PlayState,
   type ResolvedConfig,
   type SimEvent,
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
+import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
-export type LessonId = 'throw' | 'read' | 'run';
+export type LessonId = 'throw' | 'in' | 'read' | 'run';
 
 export interface LessonConfig {
   id: LessonId;
   /** Shown over the field while the lesson is on. */
   title: string;
+  /** Its line in the welcome card's list (src/client/tutorial.ts). */
+  step: string;
   /** The one line of instruction (touch, and keyboard on a PC). */
   hint: { touch: string; keys: string };
   /** Shown again after a miss. */
@@ -44,8 +50,16 @@ export interface LessonConfig {
   jukePasses: boolean;
   /** A throwing drill: only a completed forward pass passes it (a QB who tucks it and runs gets `words.qbRun`). */
   throwDrill: boolean;
+  /**
+   * A read (a throwing drill): the throw must go to a receiver no defender has in man coverage (the one he leaves). A
+   * catch by the covered man is `covered`, not a pass: the engine's lead throw often beats one trailing defender, and the
+   * drill teaches the read, not the odds. Absent = any completed pass.
+   */
+  leaveCovered?: boolean;
   /** Show the ghost finger (the throw gesture, animated) until the first attempt. */
   ghost: boolean;
+  /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */
+  thumbs: boolean;
   /** The camera keeps every player up to this many yards past the line (null: every player on the field). */
   frameYds: number | null;
 }
@@ -66,11 +80,13 @@ export interface TutorialConfig {
   /** The verdict stays up this long before the next play, ms. */
   verdictMs: number;
   ghost: GhostConfig;
+  /** The two-thumbs card's words (the run lesson's `thumbs`; the Controls sheet draws the same). */
+  thumbs: TwoThumbsConfig;
   /** The (?) button pulses with this callout at the start, until it's tapped or the first lesson is passed. */
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
-  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string };
+  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string; intro: string; tile: string };
 }
 
 /** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you, and the receivers split
@@ -85,6 +101,14 @@ const SMALL_SIDED: DeepPartial<GameConfig> = {
   qb: { releaseMs: 0, reads: { enabled: false } },
 };
 
+/** A lesson's own pass play: one route for the receiver on the left (`X`: a one-receiver lesson's man), the QB holding. */
+function lessonPassPlay(id: string, label: string, route: string): PassPlayDef {
+  return { id, label, type: 'pass', depth: 'short', routes: { X: route }, qbSlideId: null, fake: null, reads: ['X'] };
+}
+
+/** The engine's book with a lesson's play added (the lesson calls it; nothing else changes). */
+const withPlays = (...extra: PassPlayDef[]): PlayDef[] => [...DEFAULT_GAME_CONFIG.plays.entries, ...extra];
+
 /** A move that always beats the man closing on him (the drill teaches the moves, not the odds). */
 const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
 
@@ -94,39 +118,71 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
   setup: { seed: 7, down: 1, distance: 10, yardsToGoal: 60 },
   lessons: [
     {
+      // 1. No coverage: you and one receiver on the library's hitch (about 5 yards past the line, back to 4, and he stops). Just the throw.
       id: 'throw',
       title: 'Throw',
+      step: 'Make a throw',
       hint: { touch: 'Pull back anywhere and let go on the glowing dot', keys: 'Pull back with the mouse and let go on the glowing dot (or press A)' },
       retry: 'Not quite. Pull back anywhere and let go on the glowing dot',
       carryHint: null,
-      playId: 'slants',
-      layer: { formation: { offenseCount: 2, defenseCount: 0 } },
+      playId: 'tutorialHitch',
+      layer: { formation: { offenseCount: 2, defenseCount: 0 }, plays: { entries: withPlays(lessonPassPlay('tutorialHitch', 'Hitch', 'hitch')) } },
       onlyDot: 'o1',
       passYds: null,
       jukePasses: false,
       throwDrill: true,
       ghost: true,
+      thumbs: false,
       frameYds: null,
     },
     {
-      id: 'read',
-      title: 'Read',
-      hint: { touch: "Throw to the receiver who's open", keys: "Throw to the receiver who's open (press A or S)" },
-      retry: "Covered. Throw to the receiver who's open",
+      // 2. Still no coverage: he lines up on the left and runs a 5-yard in, across to the right. A throw to a man on the move.
+      id: 'in',
+      title: 'On the move',
+      step: 'Hit a man on the move',
+      hint: { touch: "He's running across. Let go on his dot", keys: "He's running across. Let go on his dot (or press A)" },
+      retry: 'Again. Let go on his dot as he crosses',
       carryHint: null,
-      playId: 'curlFlat',
-      layer: { formation: { offenseCount: 3, defenseCount: 1 } },
-      onlyDot: null,
+      playId: 'tutorialIn',
+      // The library's in as it is: 6 yards from where he stands, a yard off the ball, so he breaks 5 yards past the line.
+      layer: { formation: { offenseCount: 2, defenseCount: 0 }, plays: { entries: withPlays(lessonPassPlay('tutorialIn', 'In', 'in')) } },
+      onlyDot: 'o1',
       passYds: null,
       jukePasses: false,
       throwDrill: true,
       ghost: false,
+      thumbs: false,
+      frameYds: null,
+    },
+    {
+      // 3. Two on one: two receivers on the left run slants, one defender takes the outside man. Throw to the slot.
+      id: 'read',
+      title: 'Read',
+      step: 'Read the defense',
+      hint: { touch: 'One defender, two receivers. Throw to the one he leaves', keys: 'One defender, two receivers. Throw to the one he leaves (press A or S)' },
+      retry: 'He was covered. Throw to the one he leaves',
+      carryHint: null,
+      playId: 'slants',
+      // One corner, lined up 2 yards off the outside man (the engine's package alignment) and on him in man (the base's coverage).
+      layer: {
+        // Both receivers on the left (the outside man 10 yards from the ball, the slot 5, a yard off the line), so the two
+        // slants run side by side and never cross.
+        formation: { offenseCount: 3, receiverSpots: [{ x: -10, y: 0 }, { x: -5, y: 1 }], defenseAlignment: { cbDepthYds: 2 }, defensePackageId: 'tutorialCorner', defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'tutorialCorner', label: 'One corner', counts: { DL: 0, LB: 0, CB: 1, S: 0 } }] },
+      },
+      onlyDot: null,
+      passYds: null,
+      jukePasses: false,
+      throwDrill: true,
+      leaveCovered: true,
+      ghost: false,
+      thumbs: false,
       frameYds: null,
     },
     {
       id: 'run',
       title: 'Oklahoma drill',
-      hint: { touch: 'Beat four men. On the stick: flick ◀ ▶ to juke, flick ▲ to truck, spin it to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
+      step: 'Run through four tacklers',
+      hint: { touch: 'Beat four men. One thumb steers, the other flicks: ◀ ▶ juke, ▲ truck, circle to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
       retry: 'Again. Make your move as he closes',
       carryHint: null,
       playId: 'insideZone',
@@ -143,12 +199,14 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: false,
       ghost: false,
+      thumbs: true,
       // The four tacklers stand 15 to 75 yards out: the first in frame with you; the rest come into it as you run.
       frameYds: 20,
     },
   ],
   verdictMs: 1100,
   ghost: { insetPx: 18 },
+  thumbs: DEFAULT_TWO_THUMBS,
   helpCallout: 'All controls are here',
   noteMs: 2600,
   words: {
@@ -167,6 +225,9 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     learn: 'Learn to play',
     qbRun: 'That was a run — this drill is a throw',
     qbRunDetail: 'Pull back and let go on the dot',
+    covered: 'Covered',
+    intro: 'Four quick plays and you’re ready for a game.',
+    tile: 'Four quick plays',
   },
 };
 
@@ -194,16 +255,28 @@ export function completedPass(events: readonly SimEvent[]): boolean {
 }
 
 /** How a lesson's play went: passed, missed, or (a throwing drill) the QB ran it instead of throwing. */
-export type LessonVerdict = 'pass' | 'miss' | 'qbRun';
+export type LessonVerdict = 'pass' | 'miss' | 'qbRun' | 'covered';
+
+/** The receiver a throw went to (the play's first throw), or null. */
+export function thrownTo(events: readonly SimEvent[]): string | null {
+  const t = events.find((e) => e.type === 'throw') as Extract<SimEvent, { type: 'throw' }> | undefined;
+  return t ? t.receiverId : null;
+}
+
+/** The receivers a defender has in man coverage (the assignments frozen at the snap). */
+export function manCovered(play: Partial<Pick<PlayState, 'defense'>>): Set<string> {
+  return new Set(Object.values(play.defense?.assignments ?? {}).flatMap((a) => (a.type === 'man' ? [a.targetId] : [])));
+}
 
 /**
  * The verdict on a finished lesson play. `events`: every event of the play (not just the last tick's). A throwing drill
- * passes only on a completed forward pass; the carry needs a juke or `passYds`.
+ * passes only on a completed forward pass (a read, `leaveCovered`: to a man nobody covers; `play.defense` holds the
+ * coverage); the carry needs a juke or `passYds`.
  */
-export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'>, events: readonly SimEvent[], juked: boolean): LessonVerdict {
+export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense'>>, events: readonly SimEvent[], juked: boolean): LessonVerdict {
   const r = play.result;
   if (lesson.throwDrill) {
-    if (completedPass(events)) return 'pass';
+    if (completedPass(events)) return lesson.leaveCovered && manCovered(play).has(thrownTo(events) ?? '') ? 'covered' : 'pass';
     return events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw') ? 'qbRun' : 'miss';
   }
   if (!r || (r.outcome !== 'catch' && r.outcome !== 'touchdown' && r.outcome !== 'run')) return 'miss';
@@ -212,7 +285,7 @@ export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'resul
 }
 
 /** Did this finished play pass the lesson? (`lessonVerdict` is 'pass'; `play.events` must hold every event of the play.) */
-export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result' | 'events'>, juked: boolean): boolean {
+export function lessonPassed(lesson: LessonConfig, play: Pick<PlayState, 'result' | 'events'> & Partial<Pick<PlayState, 'defense'>>, juked: boolean): boolean {
   return lessonVerdict(lesson, play, play.events, juked) === 'pass';
 }
 

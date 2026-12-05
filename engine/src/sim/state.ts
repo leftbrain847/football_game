@@ -6,6 +6,7 @@ import type { CoverageType } from '../config/defense';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { MoveKind } from '../config/moves';
+import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { QbDecision } from '../policies/qbPolicy';
 
@@ -230,7 +231,7 @@ export interface QbState {
    * hand at `releaseAtMs` (absolute), landing `arriveMs`; until then he can
    * still be sacked (`away`: he's throwing it away). `null` when he isn't throwing.
    */
-  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number; away?: boolean } | null;
+  windup: { targetId: string; aim: Vec; arriveMs: number; releaseAtMs: number; away?: boolean; style?: ThrowStyle } | null;
   /** His progression, receiver ids in read order (set at the snap; empty when he reads everyone at once). */
   progression: string[];
   /** Index into `progression` of the receiver he's reading now (`progression.length` = past his last read: anyone open). */
@@ -337,6 +338,10 @@ export interface PlayState {
   moves?: CarrierMoves;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
+  /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */
+  tendencies?: Readonly<Record<string, Tendencies>>;
+  /** The AI decisions made for players this play, in order (config/learning.ts): the host adds the play's EPA to each. */
+  decisions?: readonly DecisionRecord[];
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }

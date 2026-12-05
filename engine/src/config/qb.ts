@@ -1,5 +1,6 @@
 import type { FlightConfig } from './flight';
 import { DEFAULT_EPA_TABLE, type EpaTable } from './epa';
+import type { LearnPrior } from './learning';
 
 /** Weights of the per-receiver openness score. */
 export interface OpennessWeights {
@@ -159,6 +160,14 @@ export interface QbPolicyConfig {
   throwStyles: Record<ThrowStyle, ThrowStyleConfig>;
   /** Style the auto-QB (and any throw that names none) uses. */
   defaultThrowStyle: ThrowStyle;
+  /**
+   * The auto QB's throw style is a choice (decisions `styleShort` / `styleDeep`, config/learning.ts, split at
+   * `deepAirYds` in the air): log-weights `modelWeight` for `defaultThrowStyle` (the model's call), `otherPrior` for the
+   * other style, plus `leanPerEpa` per point of each option's shrunk EPA edge in his record (`priorTries`), held to
+   * ±`maxShift`; a seeded roll picks, once a throw. A bullet is re-aimed for its own flight. The other style a little
+   * with no record is what lets a record learn whether it pays. `enabled: false`: every throw `defaultThrowStyle`, no roll.
+   */
+  style: LearnPrior & { deepAirYds: number; modelWeight: number; otherPrior: number; leanPerEpa: number; maxShift: number };
   /** The auto QB's throwaway takes his throwing motion too (`releaseMs`), so he can be sacked getting rid of it. */
   throwAwayWindup: boolean;
   /** Time from deciding to throw to the ball leaving his hand, in ms (the auto QB can still be sacked during it). */
@@ -170,8 +179,13 @@ export interface QbPolicyConfig {
    * seeded roll
    * passes `chance` × his speed and elusiveness factors (`perSpeed`, `perElusiveness` per rating delta). Once he
    * runs he's a carrier: no more throws, tackles not sacks.
+   *
+   * `learn`: his own record (`PlaySetup.tendencies`, decision `scramble`: stay or scramble, config/learning.ts) moves
+   * the roll. Each option's EPA a play is shrunk toward his average (`priorTries`, sim/learning.ts `shrunkEpaEdges`);
+   * the chance's logit moves `perEpa` per point his scrambles have gained over his stays, held to ±`maxShift`. No
+   * record: the chance alone (and the same single roll).
    */
-  scramble: { enabled: boolean; afterMs: number; angles: number[]; aheadYds: number; clearYds: number; clearBlockedYds: number; marginS: number; chance: number; perSpeed: number; perElusiveness: number };
+  scramble: { enabled: boolean; afterMs: number; angles: number[]; aheadYds: number; clearYds: number; clearBlockedYds: number; marginS: number; chance: number; perSpeed: number; perElusiveness: number; learn: LearnPrior & { perEpa: number; maxShift: number } };
   /** A free (unblocked) rusher closing on the passer. */
   pressure: {
     /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it once he feels it. */
@@ -194,6 +208,14 @@ export interface QbPolicyConfig {
      */
     tackleBoxYds: number | null;
     holdMs: number;
+    /**
+     * That moment is a choice (decision `throwaway`, config/learning.ts): throw it away, hold on, or force it to his
+     * best option anyway. Log-weights: the call above (hold in the pocket for `holdMs`, else throw it away) gets
+     * `modelWeight`, forcing it `forcePrior`, the other 0; his own record adds `leanPerEpa` per point of each option's
+     * shrunk EPA edge (`priorTries`), held to ±`maxShift`; a seeded roll picks. Forcing it a little with no record is
+     * what lets a record learn whether it pays.
+     */
+    choice: LearnPrior & { modelWeight: number; forcePrior: number; leanPerEpa: number; maxShift: number };
   };
 }
 
@@ -235,10 +257,15 @@ export const DEFAULT_QB: QbPolicyConfig = {
     bullet: { speedFactor: 1.35, errorFactor: 1.25, catchBonus: -0.2, overUnderneath: 0 },
   },
   defaultThrowStyle: 'touch',
+  // 3 vs 0: with no record 95% touch (as every throw was), 5% bullet to learn from.
+  style: { enabled: true, priorTries: 12, deepAirYds: 15, modelWeight: 3, otherPrior: 0, leanPerEpa: 4, maxShift: 2.5 },
   releaseMs: 250,
   throwAwayWindup: true,
-  scramble: { enabled: true, afterMs: 4500, angles: [0, -35, 35, -70, 70], aheadYds: 4, clearYds: 3, clearBlockedYds: 1.8, marginS: 0.2, chance: 0.5, perSpeed: 0.6, perElusiveness: 0.4 },
-  pressure: { radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100 },
+  scramble: { enabled: true, afterMs: 4500, angles: [0, -35, 35, -70, 70], aheadYds: 4, clearYds: 3, clearBlockedYds: 1.8, marginS: 0.2, chance: 0.5, perSpeed: 0.6, perElusiveness: 0.4, learn: { enabled: true, priorTries: 12, perEpa: 4, maxShift: 2.5 } },
+  pressure: {
+    radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100,
+    choice: { enabled: true, priorTries: 12, modelWeight: 3, forcePrior: 0.5, leanPerEpa: 4, maxShift: 2.5 },
+  },
 };
 
 /** Miss radius for a throw of `throwYds`: the base error, growing only past the clean range; touch divides it. */

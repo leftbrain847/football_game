@@ -1,0 +1,81 @@
+/**
+ * Player learning (J, 2026-12-04: "They learn what's working and not working for them on an EPA/play basis and lean
+ * in"). Every AI decision a player makes for himself is a choice among a fixed list of options (`DECISIONS`). The
+ * host keeps each player's own record of those choices, `Tendencies`: for each decision, per option, how often he
+ * chose it and the summed EPA of the plays he chose it on. It comes into a snap as plain data on the setup
+ * (`PlaySetup.tendencies`, by player id); the decision shrinks each option's EPA a play toward his own average
+ * (`shrunkEpaEdges`) and leans toward what has worked for him. The engine writes down each decision it makes for a
+ * player (`PlayState.decisions`), so the host can add the play's EPA to his record afterwards.
+ *
+ * Wired today: the carrier's move on a closing tackler (`move`: no move, or which), the QB's scramble (`scramble`:
+ * stay or go), what he does under pressure with nobody worth a throw (`throwaway`: throw it away, hold on, force
+ * it), his throw style short and deep (`styleShort`, `styleDeep`), the back's lane (`runLane`), an AI carrier's
+ * lateral (`lateral`) and a defender's play at the catch point (`catchPoint`, credited the negated EPA). See docs/player-learning.md for the other decisions and the order they plug in.
+ */
+
+/** Each decision a player's record can hold, and its options in a fixed order (records index by it: never reorder, only append). */
+export const DECISIONS = {
+  /** The carrier's choice on a closing tackler (sim/aiMoves.ts): no move, or one aimed move. */
+  move: ['none', 'juke', 'spin', 'stiffArm', 'truck', 'hurdle'],
+  /** The QB with room to run and a reason to go (sim/qbTick.ts `tryScramble`): stay in the pocket, or tuck it and run. One a play: the last call stands. */
+  scramble: ['stay', 'scramble'],
+  /**
+   * The QB under pressure with nobody worth a throw (policies/heuristicQb.ts): throw it away, hold on (buy time, maybe
+   * take the sack), or force it to his best option anyway. One a play: the last call stands.
+   */
+  throwaway: ['throwaway', 'hold', 'force'],
+  /**
+   * The auto QB's throw style on a throw short of `qb.style.deepAirYds` in the air (sim/qbTick.ts `pickThrowStyle`): a
+   * touch ball or a bullet (`THROW_STYLES` order). One a play.
+   */
+  styleShort: ['touch', 'bullet'],
+  /** The same on a throw at least `qb.style.deepAirYds` downfield. Kept apart: a bullet is a different bet deep. */
+  styleDeep: ['touch', 'bullet'],
+  /**
+   * The engine-run back's lane at the handoff (sim/run.ts `readLane`, re-read until he's through the line): the
+   * designed hole, a cut back against the flow (a read left of the hole), or a bounce wider (right of it). The last
+   * read stands.
+   */
+  runLane: ['straight', 'cutback', 'bounce'],
+  /**
+   * An engine-run carrier's chance to lateral (rules/aiLateral.ts; only while `yac.lateral.aiChancePerTick` > 0): keep
+   * it, or toss it. One a play: the last call stands (a toss ends his carry).
+   */
+  lateral: ['keep', 'lateral'],
+  /**
+   * A defender in reach of a thrown ball at the catch point (sim/contest.ts, `defense.catchPoint`): play the ball (go
+   * for the pick) or play the man (through his hands: easier to knock away, never a pick). Defensive: his record
+   * earns the snap's EPA negated (`DEFENSE_DECISIONS`).
+   */
+  catchPoint: ['ball', 'man'],
+} as const satisfies Record<string, readonly string[]>;
+export type DecisionId = keyof typeof DECISIONS;
+export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
+
+/** Decisions a defender makes: what they earned is the snap's EPA from the defense's side (negated). */
+export const DEFENSE_DECISIONS: ReadonlySet<DecisionId> = new Set<DecisionId>(['catchPoint']);
+
+/** What a decision made on a snap worth `epa` to the offense earns its maker: the defense's decisions earn it negated. */
+export const creditOf = (decision: DecisionId, epa: number): number => (DEFENSE_DECISIONS.has(decision) ? -epa : epa);
+
+/**
+ * One player's record: per decision, `[tries, EPA]` per option in `DECISIONS` order, flattened (`[tries₀, epa₀,
+ * tries₁, epa₁, …]`), EPA summed in hundredths of a point (integers; the league's tape unit). Trailing zeros may be
+ * left off. Small: the carrier's move record is at most 12 numbers, the others 4 or 6.
+ */
+export type Tendencies = Partial<Record<DecisionId, readonly number[]>>;
+
+/** One decision as the engine made it: the player (engine id), the decision, the option's index. */
+export type DecisionRecord = readonly [playerId: string, decision: DecisionId, option: number];
+
+/** How a record moves a decision (each decision reads its own weights; see `AiMovesConfig.learn`). */
+export interface LearnPrior {
+  /** Off: the record is ignored (the model alone). */
+  enabled: boolean;
+  /**
+   * Each option's EPA a play is shrunk toward his own average over every option of the decision, as if that average
+   * were `priorTries` plays of this option: (`priorTries` × average + EPA summed) / (`priorTries` + tries). A few lucky
+   * plays move him a little; a career's worth moves him a lot.
+   */
+  priorTries: number;
+}

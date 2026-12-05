@@ -15,6 +15,7 @@ import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Root2 } from './players';
 import { Contacts } from './contact';
+import { paintSolid } from './toy';
 import type { FigureBody } from '../../franchise/bridge';
 
 export interface MarksConfig {
@@ -156,6 +157,8 @@ interface Figure {
   last: { x: number; z: number } | null;
   /** The speed he was last shown at, m/s. */
   speed: number;
+  /** The toy look's material on him, if painted (disposed with him). */
+  toy?: { dispose(): void } | null;
 }
 
 export class FieldPlay {
@@ -169,6 +172,8 @@ export class FieldPlay {
   private readonly los: any;
   private readonly gain: any;
   private routes: any[] = [];
+  /** The toy-soldier look (Play rep): each side's solid colour, or null for the uniforms. */
+  private solid: Record<'offense' | 'defense', string | null> | null = null;
   private routeKey = '';
   private readonly dots = new Map<string, { disc: any; ring: any; glow: any }>();
   private readonly tintRings = new Map<string, any>();
@@ -261,6 +266,12 @@ export class FieldPlay {
     if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
   }
 
+  /** Paint each side one solid colour (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
+  setSolid(colours: Record<'offense' | 'defense', string | null> | null): void {
+    this.solid = colours && (colours.offense || colours.defense) ? colours : null;
+    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+  }
+
   private w(p: Vec, hYds = 0) {
     return toWorld(p, hYds, this.offense, this.size, this.yardM);
   }
@@ -275,6 +286,7 @@ export class FieldPlay {
     this.last = { view, offense, numbers, bodies };
     for (const f of this.figures.values()) {
       f.fig.dispose();
+      f.toy?.dispose();
       f.shadow.removeFromParent();
     }
     this.figures.clear();
@@ -289,11 +301,13 @@ export class FieldPlay {
         bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
         ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
       });
+      const paint = this.solid?.[p.side] ?? null;
+      const toy = paint ? paintSolid(fig.root, paint) : null;
       this.group.add(fig.root);
       const shadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: this.m.shadow.opacity, depthWrite: false, color: 0x000000 }));
       shadow.scale.setScalar(this.m.shadow.radiusM * 2);
       this.group.add(shadow);
-      this.figures.set(p.id, { fig, shadow, last: null, speed: 0 });
+      this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy });
     });
     this.routeKey = '';
   }
@@ -567,7 +581,7 @@ export class FieldPlay {
   }
 
   dispose(): void {
-    for (const f of this.figures.values()) f.fig.dispose();
+    for (const f of this.figures.values()) { f.fig.dispose(); f.toy?.dispose(); }
     this.figures.clear();
     if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
     this.teams = null;

@@ -19,17 +19,24 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
-  // plays, inputs, games (and PLAY_LOG.engineVersion): the juke is a lateral hop (planted a tick, then 1.75 yd across
-  // in 200 ms while he runs on along his line; it was a 350 ms diagonal cut). Before that: a beaten man's shove lands when the two meet, not when the move
+  // plays, inputs, games (and PLAY_LOG.engineVersion): four more player decisions (docs/player-learning.md): the auto
+  // QB's touch or bullet (a seeded pick each throw, 95% touch with no record), each engine-run defender in reach of a
+  // thrown ball plays the ball or the man (a seeded pick each, 95% ball), the back's lane leans on his record and is
+  // written down, AI laterals lean on theirs. Before that: AI carriers try a move by what it's worth in expected points
+  // over no move (`moves.ai.value`, measured per kind); QBs' scramble and pressure calls are decisions their records
+  // lean (the pressure call is now a seeded pick among throw it away, hold, force). Before that: AI carriers try a move
+  // by the move's own odds (`moves.ai.attempt`), not by their elusiveness; they write down each decision (player learning,
+  // config/learning.ts). Before that: the juke is a lateral hop (planted a tick, then 1.75 yd across in 200 ms while he
+  // runs on along his line; it was a 350 ms diagonal cut). Before that: a beaten man's shove lands when the two meet, not when the move
   // starts; a stiff-arm shoves him aside, across the carrier's line; a trucked man is out 2.4 s (on his back and up
   // again, as shown); stiff-armed and spun men are out 1.1 s like a
   // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
-  plays: '73e07c5ea6d9a2d7d37ab8519dc92f59',
-  inputs: '8d8c6ec87cd26d9f95b54a551cf2df47',
-  games: 'cce9bef9316ac7d8e632ab875ce6b381',
-  // long: the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: 'fefe20a1ff3754d8fec29fa6abedd872',
+  plays: '9b0a5f3ba82c8283728fe1955315c19b',
+  inputs: '9cf788b27c61515af2975552548bdcd2',
+  games: '178d4d816385f1277687b09cf60059b4',
+  // long: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
+  long: '683bf8309fbf13b4b96f01c43e536b52',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

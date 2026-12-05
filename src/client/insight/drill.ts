@@ -17,7 +17,7 @@ import { indexesFor, ask } from './data';
 import '../league/league.css';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { leadersSection, movesSpanSection, teamMovesSection } from './moves';
-import { staffSection } from './people';
+import { playGo, playNameLink, staffSection } from './people';
 import { factRow, grid, head, kpi, legend, link, section, table, later, type Nav, type Route } from './shell';
 import { ruleMarkers } from './story';
 import { delta, epa, int, lb, one, pct, span, unitWords } from './words';
@@ -200,10 +200,15 @@ export function familyPageView(nav: Nav, r: Extract<Route, { k: 'family' }>): HT
           table([{ label: 'Team' }, { label: 'Snaps', num: true }, { label: 'Pts / play', num: true }], d.byTeam.slice(0, 10).map((x) => ({ cells: [v.team(x.team).name, int(x.snaps), epa(x.epa)], go: () => nav.go({ k: 'team', team: x.team }) }))),
         ]),
         spreads.length ? section('Its plays, and who copied them', spreads.map((g) => el('div', { className: 'ins-spread' }, [
-          el('b', { text: v.program(g.program) }),
+          g.program.startsWith('p:') ? el('b', {}, [playNameLink(nav, g.program.slice(2), v.program(g.program))]) : el('b', { text: v.program(g.program) }),
           el('span', { text: `${v.team(g.first.team).name} first, ${g.first.season}${g.adopters.length ? `; then ${g.adopters.slice(0, 5).map((a) => `${v.team(a.team).abbr} ${a.season}`).join(', ')}${g.adopters.length > 5 ? ` and ${g.adopters.length - 5} more` : ''}` : '; nobody copied it'}.` }),
         ])), { note: 'A play is a team\'s own program; copies keep its name.' }) : null,
-        lead ? section('Its leading play', [el('div', { className: 'ins-still' }, [playViews(lead.program).still]), lead.parent ? el('p', { className: 'ins-note', text: `Grew from ${v.program(`p:${lead.parent}`)}.` }) : null, lead.user ? el('p', { className: 'ins-note', text: 'Your design.' }) : null]) : null,
+        lead ? section('Its leading play', [
+          el('p', { className: 'ins-note' }, [playNameLink(nav, lead.program.id, lead.program.name)]),
+          el('div', { className: 'ins-still' }, [playViews(lead.program).still]),
+          lead.parent ? el('p', { className: 'ins-note' }, [document.createTextNode('Grew from '), playNameLink(nav, lead.parent, v.program(`p:${lead.parent}`)), document.createTextNode('.')]) : null,
+          lead.user ? el('p', { className: 'ins-note', text: 'Your design.' }) : null,
+        ]) : null,
         d.counters.length ? section('Against each defense', [chartBox((w) => barList([...d.counters, ...d.weakest.filter((x) => !d.counters.some((c) => c.call === x.call))].map((c) => ({ key: c.call, label: c.label, value: c.epa, note: `${int(c.snaps)} snaps` })), w, { fmt: epa, label: 'Points added a play against each call', signed: true }), { onMark: (i) => { const all = [...d.counters, ...d.weakest.filter((x) => !d.counters.some((c) => c.call === x.call))]; nav.go({ k: 'call', key: all[i]!.call }); }, caption: 'Points added a play against each defensive call with enough snaps: the calls that held it best first, then the worst. Below zero, the defense came out ahead.' })]) : null,
       ].filter((x): x is HTMLElement => !!x));
     }, 'Reading every snap of it…'),
@@ -295,13 +300,15 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
       if (!wh) return null;
       const f = snapFacts(wh, r.row, src.vocabulary);
       if (!f) return null;
+      // The play's name opens its page (or its family tree here).
+      const playOpen = f.playId ? playGo(nav, f.playId) : null;
       const film = (() => { try { return filmPlayer(snapFilm(wh, r.row)); } catch (e) { return el('p', { className: 'ins-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); } })();
       return el('div', {}, [
         el('div', { className: 'ins-film' }, [film]),
         grid([
           kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · week ${f.week}` : ''}` }),
           kpi('Offense', f.offense), kpi('Defense', f.defense),
-          kpi('Play', f.program, { sub: f.family }), kpi('Call', f.call),
+          kpi('Play', f.program, { sub: f.family, ...(playOpen ? { onClick: playOpen } : {}) }), kpi('Call', f.call),
           kpi('Result', f.outcome, { sub: `${one(f.yards)} yards · ${epa(f.epa)} points added` }),
         ], 'ins-kpis ins-words'),
       ]);

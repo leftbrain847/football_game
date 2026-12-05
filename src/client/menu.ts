@@ -75,7 +75,7 @@ export function showMenu(): void {
       el('div', { className: 'title-tiles' }, [
         menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
         menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
-        menuTile(DEFAULT_TUTORIAL.words.learn, 'Three quick plays', () => startTutorial(showMenu, () => startGameFlow(showMenu))),
+        menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),
         menuTile('Create a team', 'Name, colours, uniforms', () => edit()),
         menuTile('League teams', 'Browse and copy teams', showLeague),
       ]),

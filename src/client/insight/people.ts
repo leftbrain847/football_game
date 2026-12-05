@@ -49,7 +49,21 @@ export async function playerRowsFor(nav: Nav, seasons: readonly number[]): Promi
 
 const teamName = (nav: Nav, t: string): string => nav.src.vocabulary.team(t).name;
 const teamLink = (nav: Nav, t: string): HTMLElement => link(teamName(nav, t), () => nav.go({ k: 'team', team: t }), 'ins-inline');
-const playLink = (nav: Nav, p: PlayStory): HTMLElement => link(p.name, () => nav.go({ k: 'play', id: p.id }), 'ins-inline');
+/**
+ * Where a play's name leads: the host's play page (diagram, film, history) when it has one, else its family tree
+ * here; null when neither knows the play.
+ */
+export function playGo(nav: Nav, id: string): (() => void) | null {
+  const host = nav.ctx.openPlay?.(id);
+  if (host) return host;
+  return storiesFor(nav).has(id) ? () => nav.go({ k: 'play', id }) : null;
+}
+/** A play's name: a link to its page (`playGo`), or plain text when nothing opens it. */
+export function playNameLink(nav: Nav, id: string, name: string, cls = 'ins-inline'): HTMLElement {
+  const go = playGo(nav, id);
+  return go ? link(name, go, cls) : el('span', { text: name });
+}
+const playLink = (nav: Nav, p: PlayStory): HTMLElement => playNameLink(nav, p.id, p.name);
 const playerLink = (nav: Nav, id: string, name: string): HTMLElement => link(name, () => nav.go({ k: 'player', id }), 'ins-inline');
 /** "Copied by 7 teams", "Never copied". */
 const copiesWords = (n: number): string => (n ? `copied by ${n} team${n > 1 ? 's' : ''}` : 'never copied');
@@ -181,11 +195,13 @@ export function playPage(nav: Nav, r: Extract<Route, { k: 'play' }>): HTMLElemen
   const parent = p.parent ? stories.get(p.parent) : undefined;
   const lede = [
     p.user ? 'Drawn up in the play designer.' : p.by ? `Drawn up by ${possessive(teamName(nav, p.by))} staff in ${p.born}.` : 'In the standard book from the start.',
-    parent ? `It grew from ${parent.name}.` : null,
     p.died !== null ? `Dropped from the last book in ${p.died}.` : null,
   ].filter(Boolean).join(' ');
+  const film = nav.ctx.openPlay?.(r.id) ?? null;
   return page('ins-play', [
     head(`Play · ${v.family(p.family)}`, p.name, lede),
+    parent ? el('p', { className: 'ins-note' }, [document.createTextNode('It grew from '), link(parent.name, () => nav.go({ k: 'play', id: parent.id }), 'ins-inline'), document.createTextNode('.')]) : null,
+    film ? el('p', { className: 'ins-foot' }, [link('The play: its diagram and a snap of it on film ›', film)]) : null,
     grid([
       kpi('Snaps, all time', int(p.snaps)), kpi('Most books at once', String(p.peakTeams)), kpi('Teams that copied it', String(p.copies.length)),
       kpi('Lineage', `${tree.size} play${tree.size > 1 ? 's' : ''}`, { sub: `${tree.copies} copies across them` }),
@@ -262,13 +278,13 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
       el('p', { className: 'ins-note', text: `${p.invented.length} play${p.invented.length === 1 ? '' : 's'} drawn up, ${copiesWords(p.copiesEarned)}; first to copy ${p.firstCopies.length} of other staffs' plays.${p.copiedFrom.length ? ` Took most from ${p.copiedFrom.slice(0, 3).map((x) => `${src.vocabulary.team(x.team).name} (${x.plays})`).join(', ')}.` : ''}` }),
     ], { note: st ? 'Its style as it stands now (styles drift each offseason with what the film shows).' : undefined }),
     p.invented.length ? section('Plays it drew up', [table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Life' }, { label: 'Copied by', num: true }],
-      [...p.invented].sort((a, b) => b.copies.length - a.copies.length || a.born - b.born).slice(0, 12).map((x) => ({ cells: [`${x.user ? '✎ ' : ''}${x.name}`, src.vocabulary.family(x.family), lifeWords(x), String(x.copies.length)], go: () => nav.go({ k: 'play', id: x.id }) })))],
+      [...p.invented].sort((a, b) => b.copies.length - a.copies.length || a.born - b.born).slice(0, 12).map((x) => ({ cells: [`${x.user ? '✎ ' : ''}${x.name}`, src.vocabulary.family(x.family), lifeWords(x), String(x.copies.length)], go: playGo(nav, x.id) ?? undefined })))],
     { note: p.invented.length > 12 ? `The 12 most copied of ${p.invented.length}.` : undefined }) : null,
-    p.firstCopies.length ? section('First to copy', [el('div', { className: 'ins-chiprow' }, p.firstCopies.slice(0, 12).map((x) => link(`${x.play.name} (${x.play.by ? src.vocabulary.team(x.play.by).abbr : '–'}, ${x.season})`, () => nav.go({ k: 'play', id: x.play.id }), 'ins-pill')))]) : null,
+    p.firstCopies.length ? section('First to copy', [el('div', { className: 'ins-chiprow' }, p.firstCopies.slice(0, 12).map((x) => link(`${x.play.name} (${x.play.by ? src.vocabulary.team(x.play.by).abbr : '–'}, ${x.season})`, playGo(nav, x.play.id) ?? (() => nav.go({ k: 'play', id: x.play.id })), 'ins-pill')))]) : null,
     books.length > 1 ? section(`Playbook, ${at ?? ''}`, [
       el('div', { className: 'ins-steps flat' }, [step(-1), step(1)]),
       chartBox((w) => lineChart({ seasons: books.map((b) => b.season), series: [{ label: 'Plays beyond the standard book', slot: 1, values: books.map((b) => b.plays) }], fmt: (x) => String(Math.round(x)), label: 'Plays beyond the standard book each season', min: 0, ring: at }, w, 120), { onPick: (k) => nav.swap({ k: 'team', team, season: books[k]!.season }) }),
-      book.length ? table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Came from' }], book.map((b) => ({ cells: [b.name, b.family ? src.vocabulary.family(b.family) : '–', origin(b)], go: () => { if (b.key.startsWith('p:') && stories.has(b.key.slice(2))) nav.go({ k: 'play', id: b.key.slice(2) }); } })))
+      book.length ? table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Came from' }], book.map((b) => ({ cells: [b.name, b.family ? src.vocabulary.family(b.family) : '–', origin(b)], go: (b.key.startsWith('p:') ? playGo(nav, b.key.slice(2)) : null) ?? undefined })))
         : el('p', { className: 'ins-note', text: 'Only the standard book that season.' }),
     ], { note: 'The plays it ran that season beyond the standard book (those are run by every team). Tap a season on the chart, or step.' }) : null,
   ].filter((x): x is HTMLElement => !!x));

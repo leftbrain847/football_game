@@ -1,4 +1,5 @@
 import type { DefenseRole, OffenseRole } from './disk';
+import type { LearnPrior } from './learning';
 
 /** A spot in a run play's design: `x` yards toward the play side from the ball, `y` yards past the LOS (negative = backfield). */
 export interface PlayPoint {
@@ -92,6 +93,12 @@ export interface RunConfig {
   readCostPerYd: number;
   /** Before he's through the line the back switches lanes when another is this much better (yards of room), in yards. */
   recutMarginYds: number;
+  /**
+   * The engine-run back's lane is his call (decision `runLane`, config/learning.ts: the read at the hole, a cutback
+   * left of it, a bounce right of it): each lane's score gains `yardsPerEpa` yards of room per point of that kind's
+   * shrunk EPA edge in his record (`priorTries`), held to ±`maxShiftYds`. No record: the read exactly as without it (no roll).
+   */
+  learn: LearnPrior & { yardsPerEpa: number; maxShiftYds: number };
   /**
    * Run fits: at the snap every box defender takes a gap (the spaces between the blockers on the line, plus one
    * outside each end) and plays it until the ball declares: linemen attack through it, linebackers fill it once they
@@ -255,6 +262,8 @@ export const DEFAULT_RUN: RunConfig = {
   laneDepthYds: 2,
   readCostPerYd: 0.4,
   recutMarginYds: 1.5,
+  // A lane kind that has paid him a quarter point a play more than his average reads 1.5 yd roomier.
+  learn: { enabled: true, priorTries: 12, yardsPerEpa: 6, maxShiftYds: 3 },
   fit: { enabled: true, outsideGapYds: 1.6, flow: { DL: 0.35, LB: 0.75 }, maxFlowYds: 6, contain: true, releaseYds: 1.8, declareYds: 0.5, penetrateYds: 1, fillYds: 0.8 },
   engagedTackle: { factor: 0.12, perPower: 1, minFactor: 0.2 },
   traffic: { radiusYds: 1.3, speedFactor: 0.75 },

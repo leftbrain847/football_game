@@ -32,10 +32,13 @@ describe('height, off (the default)', () => {
     expect([H.catchPerInch, H.highPointPerInch, H.bat.perInch, H.leveragePerInch, H.stridePerInch]).toEqual([0, 0, 0, 0, 0]);
   });
   it('very tall and very short bodies play exactly as neutral ones', () => {
+    // The AI carrier's choice of move reads his height on purpose (`moves.ai` lean, sim/aiMoves.ts), whatever
+    // these strengths are, so it's off here: this is about the height physics.
+    const noMoves = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { enabled: false } } }));
     for (let i = 0; i < PLAYS.length; i++) {
       const setup: PlaySetup = { seed: 100 + i, down: 1, distance: 10, yardsToGoal: 60 };
-      const plain = snap(std, setup, PLAYS[i]!);
-      const odd = snap(std, { ...setup, bodies: bodiesFor(std, setup, (_r, side) => (side === 'offense' ? 96 : 54)) }, PLAYS[i]!);
+      const plain = snap(noMoves, setup, PLAYS[i]!);
+      const odd = snap(noMoves, { ...setup, bodies: bodiesFor(noMoves, setup, (_r, side) => (side === 'offense' ? 96 : 54)) }, PLAYS[i]!);
       expect(odd.result).toEqual(plain.result);
       expect(odd.rng).toBe(plain.rng);
     }

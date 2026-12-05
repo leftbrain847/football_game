@@ -9,10 +9,12 @@ import type { MoveKind } from '../../engine/src';
 import { DEFAULT_CONTROLS, type ControlsConfig } from './controls';
 import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_controls';
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
+import { DEFAULT_TWO_THUMBS } from './two_thumbs';
 
 export type HelpMode = 'touch' | 'keys';
 export interface HelpRow { action: string; how: string }
-export interface HelpSection { title: string; rows: HelpRow[] }
+/** `figure`: a drawing the sheet shows under the section's title ('twoThumbs': src/game/two_thumbs.ts). */
+export interface HelpSection { title: string; rows: HelpRow[]; figure?: 'twoThumbs' }
 
 const NAMED: Record<string, string> = {
   ' ': 'Space', shift: 'Shift', enter: 'Enter', escape: 'Esc', tab: 'Tab', backspace: 'Backspace',
@@ -77,8 +79,11 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
     },
     {
       title: 'With the ball',
+      // On touch, the two-thumb way drawn (one thumb steers, the other flicks), then the same moves from the stick alone.
+      ...(touch ? { figure: 'twoThumbs' as const } : {}),
       rows: [
         { action: 'Steer', how: touch ? 'The dial' : steer },
+        ...(touch ? [{ action: DEFAULT_TWO_THUMBS.helpAction, how: DEFAULT_TWO_THUMBS.helpHow }] : []),
         ...(touch
           ? MOVES.map((m) => ({ action: m.action, how: m.touch }))
           : [...MOVES.map((m) => ({ ...m, action: m.move === 'truck' ? 'Truck' : m.action })), ...KEY_ONLY].filter((m) => moveKeys(m.move)).map((m) => ({ action: m.action, how: moveKeys(m.move) }))),

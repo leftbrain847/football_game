@@ -13,7 +13,7 @@
  * (src/franchise/chart); `lineupFor` picks the one a play's situation calls for, and its starters fill spots
  * the playbook's letters don't name before anyone else does.
  */
-import { createPlay, slotsOf, type Body, type DiskRole, type Kicker, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig } from '../../engine/src';
+import { createPlay, slotsOf, type Body, type DiskRole, type Kicker, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Tendencies } from '../../engine/src';
 import { CHART_SLOT_IDS, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, packageFor, slotFit, teamChart, type ChartSlot, type PackageId, type PackageSituation } from './chart';
 import { POSITION_SPECS, type Position } from './positions';
 import { DEFAULT_RATING_MAP, overallOf, toEngineRatings, type RatingMapConfig } from './ratings';
@@ -32,6 +32,8 @@ export interface LineupPlayer {
   overall: number;
   /** His body: size and weight count in blocks and tackles (the engine's `body`). */
   body?: Body;
+  /** His own record of his AI decisions (the engine's `Tendencies`: what has worked for him), when the host keeps one. */
+  tendencies?: Tendencies;
 }
 
 export interface TeamLineup {
@@ -160,6 +162,26 @@ export function withSubstitutes(l: TeamLineup, subs: ReadonlyMap<PlayerId, Lineu
   return { teamId: l.teamId, slots, pool: l.pool.filter((p) => !subs.has(p.id)), ...(l.starters ? { starters: swap(l.starters) } : {}), ...(packages ? { packages } : {}) };
 }
 
+/**
+ * The lineup with each player's own decision record on him (`LineupPlayer.tendencies`, by player id), every slot,
+ * package and the pool alike (one player is one object throughout). Players without a record are left as they are.
+ */
+export function withTendencies(l: TeamLineup, records: Readonly<Record<PlayerId, Tendencies>>, memo = new Map<LineupPlayer, LineupPlayer>()): TeamLineup {
+  const one = (p: LineupPlayer): LineupPlayer => {
+    let q = memo.get(p);
+    if (!q) { const t = records[p.id]; q = t ? { ...p, tendencies: t } : p; memo.set(p, q); }
+    return q;
+  };
+  const slots = {} as TeamLineup['slots'];
+  for (const s of CHART_SLOT_IDS) slots[s] = l.slots[s].map(one);
+  let packages: TeamLineup['packages'];
+  if (l.packages) {
+    packages = {};
+    for (const [id, sub] of Object.entries(l.packages) as [PackageId, TeamLineup][]) packages[id] = withTendencies(sub, records, memo);
+  }
+  return { teamId: l.teamId, slots, pool: l.pool.map(one), ...(l.starters ? { starters: l.starters.map(one) } : {}), ...(packages ? { packages } : {}) };
+}
+
 /** A lineup with nobody in it: a team without a franchise roster (its spots stay neutral). */
 export function emptyLineup(teamId: TeamId): TeamLineup {
   const slots = {} as TeamLineup['slots'];
@@ -254,11 +276,13 @@ export function withPersonnel(config: ResolvedConfig, setup: PlaySetup, offense:
   const onField = personnelFor(createPlay(config, setup), offense, defense, cfg);
   const ratings: Record<string, Ratings> = {};
   const bodies: Record<string, Body> = {};
+  let tendencies: Record<string, Tendencies> | null = null;
   for (const [spot, p] of Object.entries(onField)) {
     ratings[spot] = p.ratings;
     if (p.body) bodies[spot] = p.body;
+    if (p.tendencies) (tendencies ??= {})[spot] = p.tendencies;
   }
-  return { setup: { ...setup, ratings, bodies }, onField };
+  return { setup: { ...setup, ratings, bodies, ...(tendencies ? { tendencies } : {}) }, onField };
 }
 
 /** Spot id → jersey number, for the figures on the field. */

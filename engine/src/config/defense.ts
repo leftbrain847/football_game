@@ -1,5 +1,6 @@
 import type { DefenseRole, ReceiverRole } from './disk';
 import type { RunConfig } from './run';
+import type { LearnPrior } from './learning';
 
 /**
  * Shells: who plays deep, who plays man and who plays zone underneath (`assignCoverage`). `zone`: two deep (the
@@ -328,6 +329,17 @@ export interface DefensePolicyConfig {
   realign: RealignRules;
   man: ManTechnique;
   ballBreak: BallBreak;
+  /**
+   * At the catch point each engine-run defender in reach of a thrown ball (not a lateral) makes a call (decision
+   * `catchPoint`, config/learning.ts): play the ball (as every defender did: his contest as it is, a won ball a pick
+   * `resolution.interceptChance` of the time) or play the man (through the receiver's hands: `manBonus` on his contest
+   * score, but a won ball is a pick only `manInterceptChance` of the time, else knocked away). Log-weights:
+   * `modelWeight` for the ball, `manPrior` for the man, plus `leanPerEpa` per point of each option's shrunk edge in his
+   * record (`priorTries`; a defender's record earns the snap's EPA negated), held to ±`maxShift`; a seeded roll each.
+   * Playing the man a little with no record is what lets a record learn whether it pays. `enabled: false`: everyone
+   * plays the ball, no roll.
+   */
+  catchPoint: LearnPrior & { modelWeight: number; manPrior: number; leanPerEpa: number; maxShift: number; manBonus: number; manInterceptChance: number };
   /** After a catch: 0 = chase the carrier where he is, 1 = full intercept angle on where he's going. */
   pursuitLead: number;
   /** Solving the intercept angle: refinement passes, and the speed floor (yd/s) that keeps a standing defender's estimate finite. */
@@ -423,6 +435,9 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   pursuit: { iterations: 3, minSpeed: 1 },
   pursuitRangeYds: null,
   ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20, arrive: true },
+  // 3 vs 0: with no record 95% play the ball (as all did), 5% the man. The man's 0.15 is half again his odds at
+  // the contest's temperature (0.3); he never picks it.
+  catchPoint: { enabled: true, priorTries: 12, modelWeight: 3, manPrior: 0, leanPerEpa: 4, maxShift: 2.5, manBonus: 0.15, manInterceptChance: 0 },
   disguise: { rate: 0, rotationSpeed: 1, rotationMs: 1000, tell: 0.4 },
   rush: { roles: ['DL'], blitzers: 0 },
   compress: { roomYds: 30, minScale: 0.4 },

@@ -8,7 +8,10 @@ import { aimAt, movingErrorFactor, touchOf } from '../sim/throwBall';
 import { trajectory, type Trajectory } from '../sim/advanceDisk';
 import { nearestThreat, threatMargin } from '../sim/windows';
 import { expectedPoints } from './epaLookup';
-import type { QbDecision, QbPolicy } from './qbPolicy';
+import type { QbDecision, QbEvaluation, QbPolicy } from './qbPolicy';
+import type { Tendencies } from '../config/learning';
+import { shrunkEpaEdges, softmax } from '../sim/learning';
+import { nextFloat } from '../math/rng';
 import * as det from '../math/det';
 
 export interface ThrowOption {
@@ -234,14 +237,34 @@ export const heuristicQb: QbPolicy = {
     } else options = all.filter((o) => o.inRead);
     const best = options.reduce<ThrowOption | null>((b, o) => (!b || o.value > b.value ? o : b), null);
     let decision: QbDecision = { type: 'hold' };
+    let chose: Pick<QbEvaluation, 'rng' | 'decided'> = {};
     if (!best) decision = ctx.forced ? { type: 'throwaway' } : { type: 'hold' };
     else if (ctx.pressured && !ctx.forced && (best.value < config.qb.pressure.throwAwayBelow || best.pCatch < config.qb.pressure.minCatch)) {
-      // Nobody worth it: out of the pocket he throws it away; in it he first tries to buy time (`pressure.holdMs`), and may take the sack.
-      decision = inPocket(state, config) && (ctx.pressuredMs ?? 0) < config.qb.pressure.holdMs ? { type: 'hold' } : { type: 'throwaway' };
+      // Nobody worth it: out of the pocket he throws it away; in it he first tries to buy time (`pressure.holdMs`), and may
+      // take the sack. That's the model's call; he may hold on or force it instead (`pressure.choice`, his own record).
+      const model = inPocket(state, config) && (ctx.pressuredMs ?? 0) < config.qb.pressure.holdMs ? 1 : 0;
+      const qb = passerOf(state)!;
+      const odds = pressureOdds(model, config, state.tendencies?.[qb.id]);
+      const roll = nextFloat(state.rng);
+      const option = roll.value < odds[0]! ? 0 : roll.value < odds[0]! + odds[1]! ? 1 : 2;
+      chose = { rng: roll.state, decided: [qb.id, 'throwaway', option] };
+      decision = option === 0 ? { type: 'throwaway' } : option === 1 ? { type: 'hold' } : { type: 'throw', targetId: best.receiverId, target: best.target, flightMs: best.flightMs };
     }
     else if (urgent || (position ? isOpenRead(best, config) : best.value > requiredValue(ctx.elapsedMs, config))) {
       decision = { type: 'throw', targetId: best.receiverId, target: best.target, flightMs: best.flightMs };
     }
-    return position ? { decision, scores, read: position } : { decision, scores };
+    return { decision, scores, ...(position ? { read: position } : {}), ...chose };
   },
 };
+
+/**
+ * Under pressure with nobody worth a throw: the odds he throws it away, holds on or forces it (`DECISIONS.throwaway`
+ * order). `model` is the option the pocket rule calls (0 throw it away, 1 hold); his record leans it (`pressure.choice`).
+ */
+export function pressureOdds(model: number, config: ResolvedConfig, record?: Tendencies): number[] {
+  const C = config.qb.pressure.choice;
+  const e = shrunkEpaEdges(record, 'throwaway', C);
+  const w = [0, 0, C.forcePrior];
+  w[model] = C.modelWeight;
+  return softmax(w.map((x, i) => x + Math.max(-C.maxShift, Math.min(C.maxShift, C.leanPerEpa * (e[i] ?? 0)))));
+}

@@ -1,3 +1,4 @@
+import type { LearnPrior } from './learning';
 import type { RatingKey } from './ratings';
 
 /**
@@ -94,6 +95,7 @@ export interface MovesConfig {
 export const AI_MOVE_KINDS = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const satisfies readonly MoveKind[];
 export type AiMoveKind = (typeof AI_MOVE_KINDS)[number];
 
+
 /** One kind's pull in the AI's choice: a log-weight, summed and turned into odds with `exp` (0 everywhere = even odds). */
 export interface AiMoveLean {
   /** The kind's own log-weight (how often it's the call, all else even). */
@@ -126,8 +128,32 @@ export interface AiMovesConfig {
   seeMs: number;
   /** ...and only if the tackler is closing at least this fast (yd/s): nobody jukes a man trailing him. */
   minClosingYdsPerS: number;
-  /** The chance he tries a move on a tackler: `base` + weights × his rating deltas, clamped to [`min`, `max`]. */
-  attempt: { base: number; ratings: Partial<Record<RatingKey, number>>; min: number; max: number };
+  /**
+   * The chance he tries a move on a tackler, by what it's worth in expected points against taking him on with no move
+   * (`value`, sim/aiMoves.ts `moveValue`): for each kind, its odds of beating this man (the model's `moveChance` ×
+   * `value[kind].hit`) × the points a win adds, minus the odds it fails × the points a failed move costs, weighed by
+   * the `lean` odds of picking that kind. He tries with `min` + (`max` − `min`) × σ(`perValue` × (`value` − `pivot`) +
+   * his record's shift) (σ the logistic curve), plus `ratings` × his rating deltas, clamped to [`min`, `max`].
+   * `pivot` is the edge in points a move must clear over no move to be a coin flip; `perValue` is per point.
+   */
+  attempt: { min: number; max: number; pivot: number; perValue: number; ratings: Partial<Record<RatingKey, number>> };
+  /**
+   * What his own record teaches him (`PlaySetup.tendencies`, decision `move`: per option — no move, or each kind — the
+   * plays he chose it on and their summed EPA). Each option's EPA a play is shrunk toward his own average
+   * (`priorTries`, `shrunkEpaEdges`), and the edge over his average, in points a play, leans him: each kind's
+   * log-weight moves `leanPerEpa` per point, and the try-or-not curve moves `attemptPerEpa` per point of the edge his
+   * moves (weighed by the lean odds) have over his no-move plays. Each shift is held to ±`maxShift`. No record
+   * (tutorial, quick play) or `enabled: false`: the model alone.
+   */
+  learn: LearnPrior & { leanPerEpa: number; attemptPerEpa: number; maxShift: number };
+  /**
+   * What each kind is worth when it's tried, measured on the engine's own moves (`test/league/move_value_measure.ts`:
+   * league snaps replayed, forked at every decision into no move and each kind forced, both played to the whistle and
+   * scored in EPA). `hit`: the share of the model's estimate (`moveChance`, timed perfectly) that beats the man as the
+   * AI times it (timing misses, stamina, a man who arrives first); `gain`: the points a beaten man adds over no move;
+   * `cost`: the points a failed move (held, whiffed or never sent) loses against no move.
+   */
+  value: Record<AiMoveKind, { hit: number; gain: number; cost: number }>;
   /** Which move, by kind. */
   lean: Record<AiMoveKind, AiMoveLean>;
   /**
@@ -165,16 +191,19 @@ const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
 };
 
 /**
- * AI chooser defaults, tuned on seeded league games (`test/league/ai_moves.test.ts`): a team's carriers try a few
- * moves a game; big backs lean to the truck and the stiff-arm, small shifty ones to the juke and the spin; the hurdle
- * is rare. Win rates follow the same odds as a person's moves, so a 235 lb back runs over corners and a 190 lb one
+ * AI chooser defaults, tuned on seeded league games (`test/league/ai_moves.test.ts`): a carrier tries a move when it's
+ * worth more than no move by `attempt.pivot` points (a failed move costs little and a won one gains a lot, so nearly
+ * every move is worth something; 0.12 keeps a league's scoring within 10% of one without moves, and yards a carry at or
+ * above it); big backs lean to the truck and the stiff-arm, small shifty ones to the juke and the spin; the hurdle is
+ * rare. Win rates follow the same odds as a person's moves, so a 235 lb back runs over corners and a 190 lb one
  * bounces off linebackers.
  */
 export const DEFAULT_AI_MOVES: AiMovesConfig = {
   enabled: true,
   seeMs: 900,
   minClosingYdsPerS: 2,
-  attempt: { base: 0.1, ratings: { elusiveness: 0.06, agility: 0.03, strength: 0.03 }, min: 0.02, max: 0.3 },
+  attempt: { min: 0.02, max: 0.8, pivot: 0.12, perValue: 40, ratings: {} },
+  learn: { enabled: true, priorTries: 12, leanPerEpa: 4, attemptPerEpa: 4, maxShift: 2.5 },
   lean: {
     juke: { prior: 0, perChance: 3, perWeightUnit: -0.8, perOwnUnit: -2.5, perInch: -0.05, ratings: { agility: 0.8, elusiveness: 0.8 }, perSquare: -0.8 },
     spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perOwnUnit: -1.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },
@@ -183,6 +212,14 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
     hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perOwnUnit: -1, perInch: 0.05, ratings: { agility: 0.6 }, perSquare: 0.5 },
   },
   timing: { biasMs: 0, sdMs: 220, perAwareness: 0.5, minSdMs: 40 },
+  // Measured on 40 league games (7,060 decisions, every kind forced at each; test/league/move_value_measure.ts).
+  value: {
+    juke: { hit: 0.67, gain: 0.374, cost: 0.023 },
+    spin: { hit: 0.64, gain: 0.289, cost: 0.086 },
+    stiffArm: { hit: 0.68, gain: 0.378, cost: 0.037 },
+    truck: { hit: 0.68, gain: 0.369, cost: 0.064 },
+    hurdle: { hit: 0.57, gain: 0.397, cost: 0.106 },
+  },
 };
 
 /**

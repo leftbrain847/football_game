@@ -5,6 +5,7 @@ import { diskParams } from './diskParams';
 import { fieldLength } from './field';
 import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { drawToRun, engagementOf, runPlayOf } from './trenches';
+import { setDecision, shrunkEpaEdges } from './learning';
 
 /** The back who carries a designed run: the first running back. */
 export const runCarrierOf = (state: Pick<PlayState, 'disks'>): Stone | null =>
@@ -54,23 +55,56 @@ function laneScore(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number, c
   return room - config.run.readCostPerYd * off;
 }
 
-/**
- * The back's read: of the lanes the play gives him, the one whose spot at the
- * line is furthest from any defender not tied up in a block (each yard off
- * the design costs `run.readCostPerYd`).
- */
-export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): { x: number; untilY: number } {
+/** A read's kind for the `runLane` decision (config/learning.ts order): 0 the hole, 1 a cutback (left of it), 2 a bounce (right of it). */
+export const laneKindOf = (read: number): number => (read < 0 ? 1 : read > 0 ? 2 : 0);
+
+/** The play's read whose lane is at `x` (the nearest: a lane clamped at the sideline still counts as its read). */
+function readAt(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number): number {
+  const off = (x - state.spotX) * dir - play.hole.x;
+  let read = 0, gap = Number.POSITIVE_INFINITY;
+  for (const r of play.reads) if (Math.abs(r - off) < gap) { gap = Math.abs(r - off); read = r; }
+  return read;
+}
+
+/** The engine-run carrier's lean by lane kind (`run.learn`), in yards of room; `null` with no record or a person carrying. */
+export function laneLean(state: PlayState, carrierId: string | undefined, config: ResolvedConfig): number[] | null {
+  const L = config.run.learn;
+  const rec = carrierId && config.yac.carrier.control === 'auto' ? state.tendencies?.[carrierId] : undefined;
+  if (!rec?.runLane) return null;
+  const e = shrunkEpaEdges(rec, 'runLane', L);
+  return e.some((x) => x !== 0) ? e.map((x) => Math.max(-L.maxShiftYds, Math.min(L.maxShiftYds, L.yardsPerEpa * x))) : null;
+}
+
+/** The best of the play's lanes and its score, each lane moved by the carrier's lean (`laneLean`). */
+function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, lean: number[] | null): { x: number; score: number } {
   let bestX = state.spotX + play.hole.x * dir;
   let best = Number.NEGATIVE_INFINITY;
   for (const off of play.reads) {
     const x = clamp(state.spotX + (play.hole.x + off) * dir, 0, config.sport.field.widthYds);
-    const score = laneScore(state, play, dir, x, config);
+    const score = laneScore(state, play, dir, x, config) + (lean?.[laneKindOf(off)] ?? 0);
     if (score > best) {
       best = score;
       bestX = x;
     }
   }
-  return { x: bestX, untilY: state.losY + config.run.laneDepthYds };
+  return { x: bestX, score: best };
+}
+
+/**
+ * The back's read: of the lanes the play gives him, the one whose spot at the
+ * line is furthest from any defender not tied up in a block (each yard off
+ * the design costs `run.readCostPerYd`). An engine-run carrier's own record
+ * leans it toward the kind of lane that has paid him (`run.learn`, by `carrierId`).
+ */
+export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, carrierId?: string): { x: number; untilY: number } {
+  const { x } = bestRead(state, play, dir, config, laneLean(state, carrierId, config));
+  return { x, untilY: state.losY + config.run.laneDepthYds };
+}
+
+/** The state with the carrier's `runLane` decision for the lane at `x` (an engine-run carrier only; the last read stands). */
+function noteLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, carrierId: string, x: number, config: ResolvedConfig): PlayState {
+  if (config.yac.carrier.control !== 'auto') return state;
+  return setDecision(state, [carrierId, 'runLane', laneKindOf(readAt(state, play, dir, x))]);
 }
 
 /**
@@ -84,10 +118,13 @@ export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState 
   const carrier = diskOf(state.disks, y.carrierId);
   if (!play || !carrier || carrier.pos.y >= y.lane.untilY) return state;
   const dir = state.call.dir;
-  const next = readLane(state, play, dir, config);
+  const lean = laneLean(state, carrier.id, config);
+  const next = bestRead(state, play, dir, config, lean);
   if (next.x === y.lane.x) return state;
-  const gain = laneScore(state, play, dir, next.x, config) - laneScore(state, play, dir, y.lane.x, config);
-  return gain > config.run.recutMarginYds ? { ...state, yac: { ...y, lane: { ...y.lane, x: next.x } } } : state;
+  const cur = y.lane.x;
+  const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(readAt(state, play, dir, cur))] ?? 0));
+  if (!(gain > config.run.recutMarginYds)) return state;
+  return noteLane({ ...state, yac: { ...y, lane: { ...y.lane, x: next.x } } }, play, dir, carrier.id, next.x, config);
 }
 
 /** The mesh: once it's time and the back is close enough, the QB hands it to him and the run is on (a missed mesh: the QB keeps it). */
@@ -106,9 +143,10 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   if (!give && late < R.keepAfterMs) return state;
   // No mesh at all: the QB keeps it.
   const carrier = give ? back : qb;
+  const lane = readLane(state, play, state.call.dir, config, carrier.id);
   const carry: CarryState = {
     kind: 'run',
-    lane: readLane(state, play, state.call.dir, config),
+    lane,
     carrierId: carrier.id,
     catchMs: state.timeMs,
     catchYards: carrier.pos.y - state.losY,
@@ -118,15 +156,17 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
     bestMs: state.timeMs,
   };
   const events = give ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: back.id, timeMs: state.timeMs }] : state.events;
-  const next: PlayState = { ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events };
+  const next: PlayState = noteLane({ ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events }, play, state.call.dir, carrier.id, lane.x, config);
   return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
 }
 
 /** A direct snap: the carrier has it from the first live tick. */
 function directSnap(state: PlayState, play: RunPlayDef, back: Stone, config: ResolvedConfig): PlayState {
+  const dir = state.call.type === 'run' ? state.call.dir : 1;
+  const lane = readLane(state, play, dir, config, back.id);
   const carry: CarryState = {
     kind: 'run',
-    lane: readLane(state, play, state.call.type === 'run' ? state.call.dir : 1, config),
+    lane,
     carrierId: back.id,
     catchMs: state.timeMs,
     catchYards: back.pos.y - state.losY,
@@ -135,7 +175,7 @@ function directSnap(state: PlayState, play: RunPlayDef, back: Stone, config: Res
     bestY: back.pos.y,
     bestMs: state.timeMs,
   };
-  return { ...state, ball: { status: 'held', carrierId: back.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: back.id, timeMs: state.timeMs }] };
+  return noteLane({ ...state, ball: { status: 'held', carrierId: back.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: back.id, timeMs: state.timeMs }] }, play, dir, back.id, lane.x, config);
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */

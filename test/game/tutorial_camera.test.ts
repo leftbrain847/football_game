@@ -1,4 +1,4 @@
-// The tutorial's camera on a portrait phone, measured: each lesson's own lineup (a QB and one receiver; three on one;
+// The tutorial's camera on a portrait phone, measured: each lesson's own lineup (a QB and one receiver, twice; two receivers and a corner;
 // a back and four tacklers), called and snapped as the lesson does it, run through the real framing rule and 3d_engine's
 // rig to rest, then every point projected to the 390 x 844 screen.
 import { describe, expect, it } from 'vitest';
@@ -70,9 +70,9 @@ describe('the tutorial camera on a portrait phone', () => {
         // Once the back has it, the carry shot (tight on him and his nearest tacklers) takes over: not this test's.
         if (isCarry(view)) return expect(l.id).toBe('run');
         const kept = view.players.filter((p) => keep.some((k) => k.x === p.pos.x && k.y === p.pos.y));
-        // throw and read keep everyone; the run keeps the back, the QB and the first tackler (the rest are 35+ yards out).
+        // the passing lessons keep everyone; the run keeps the back, the QB and the first tackler (the rest are 35+ yards out).
         expect(kept.length).toBe(l.frameYds === null ? view.players.length : view.players.filter((p) => p.pos.y <= view.losY + l.frameYds!).length);
-        expect(kept.some((p) => p.side === 'defense') || l.id === 'throw').toBe(true);
+        expect(kept.some((p) => p.side === 'defense') || l.id === 'throw' || l.id === 'in').toBe(true);
         const pts = kept.map((p) => at(w(p.pos, 1)));
         for (const q of pts) {
           expect(q.x).toBeGreaterThanOrEqual(8);
@@ -92,8 +92,8 @@ describe('the tutorial camera on a portrait phone', () => {
   }
 
   it('without a band (games), the wide shot is the rig\'s own: no margin or centring', () => {
-    const { view } = lessonShot(1, 0, undefined);
-    const { config, setup, lesson } = lessonPlay(DEFAULT_TUTORIAL, 1);
+    const { view } = lessonShot(2, 0, undefined);
+    const { config, setup, lesson } = lessonPlay(DEFAULT_TUTORIAL, 2);
     const s = step(createPlay(config, setup), [{ type: 'callPlay', playId: lesson.playId }], config);
     const input = cameraInput({ view: renderView(s, config), prev: null, offense: 0, routePoints: [], ballTarget: null, size, yardM, tickMs: 50 }, cam, W / H);
     expect(input.margin).toBeUndefined();
