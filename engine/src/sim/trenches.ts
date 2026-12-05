@@ -9,8 +9,12 @@ import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
 import { compareIds, diskIndex, diskOf, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
+import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
 import * as det from '../math/det';
+import { DECISIONS } from '../config/learning';
+import type { RushMove } from '../config/line';
+import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -312,6 +316,21 @@ export function engagementDiff(rusher: Stone, blockers: Stone[], config: Resolve
   return power(rusher, true, mode, config) - block;
 }
 
+/**
+ * The rush move odds for one rusher (`line.rushMoves`, decision `rush` order: power, speed, bull) from the model's
+ * call (power) and his record.
+ */
+export function rushMoveOdds(config: ResolvedConfig, record?: Tendencies): number[] {
+  return learnedOdds('rush', config.line.rushMoves, record);
+}
+
+/** The rush move a rusher called this play (`power` until he's called one, or with rush moves off). */
+export function rushMoveOf(state: Pick<PlayState, 'decisions'>, rusherId: string, config: ResolvedConfig): RushMove {
+  const R = config.line.rushMoves;
+  const o = R.enabled ? decisionOf(state, rusherId, 'rush') : -1;
+  return R.moves[DECISIONS.rush[o < 0 ? 0 : o]!];
+}
+
 /** Where a run's blockers fit: the carrier once he has it, else the designed hole. */
 function runAim(state: PlayState, config: ResolvedConfig): Vec {
   const carrier = state.yac ? ballHolder(state) : null;
@@ -450,6 +469,9 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
   const rushers = rushersOnField(disks, line);
   let rngT = state.rng;
+  // Rush moves called this tick (`line.rushMoves`): copied on the first.
+  let decisions = state.decisions;
+  const RM = config.line.rushMoves;
   for (const [bid, assigned] of entriesOf(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
@@ -473,6 +495,11 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       if (existing.blockerIds.length >= L.maxBlockersPerRusher) continue;
       engagements[engagements.indexOf(existing)] = { ...existing, blockerIds: [...existing.blockerIds, bid] };
     } else {
+      // A pass rusher the engine plays calls his rush move when he's first engaged (a side draw: no roll spent).
+      if (!run && RM.enabled && target.id !== state.human?.id && decisionOf({ decisions }, target.id, 'rush') < 0) {
+        const option = pickOption(rushMoveOdds(config, state.tendencies?.[target.id]), sideDraw(rngT, target.id, 'rush'));
+        decisions = [...(decisions ?? []), [target.id, 'rush', option]];
+      }
       const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
       engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null });
     }
@@ -486,7 +513,9 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const r = get(e.rusherId);
     const blockers = e.blockerIds.map(get).filter((b): b is Stone => !!b);
     if (!r || blockers.length === 0) continue;
-    const diff = engagementDiff(r, blockers, config, line.mode);
+    // A pass rush is played with his move (`power`, the plain matchup, until he's called one).
+    const rm = run ? null : rushMoveOf({ decisions }, r.id, config);
+    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0);
     const rr = diskParams(config, r).radiusYds;
     let u: Vec;
     let move: number;
@@ -500,6 +529,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       u = unit(e.contact, ball.pos, BACKFIELD);
       const room = distance(e.contact, ball.pos) - diskParams(config, ball).radiusYds - rr - L.push.stopShortYds;
       let v = L.push.baseYdsPerS + L.push.perPowerYdsPerS * diff + L.push.collapseYdsPerS2 * playS;
+      if (rm && v > 0) v *= rm.pushFactor;
       v = Math.max(L.push.minYdsPerS, Math.min(L.push.maxYdsPerS, v));
       // Pass block: the contact point moves toward the passer (u), the rusher on the far side of it.
       u = { x: -u.x, y: -u.y };
@@ -523,7 +553,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double;
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -559,12 +589,12 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const chance = (s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings)) * (held ? s.engagedFactor : 1);
       const roll = nextFloat(rng);
       rng = roll.state;
-      const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil } };
+      const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
       if (roll.value < chance) return sack(next, qbNow, r, config);
       put({ ...r, stunUntilMs: now + s.missStunMs });
     }
   }
-  return { ...state, disks, rng, events, line: { ...line, engagements, freeUntil } };
+  return { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
 }
 
 /** The passer goes down with the ball behind the line. */
