@@ -30,6 +30,8 @@ function playLesson(i: number, to: string | null, carry: PlayerInput[] = [], wai
 describe('tutorial lessons', () => {
   it('an easy ramp: a hitch, a 5-yard in, a two-on-one read, then the run', () => {
     expect(T.lessons.map((l) => l.id)).toEqual(['throw', 'in', 'read', 'run']);
+    // The welcome card lists one line per lesson.
+    expect(T.lessons.every((l) => l.step.length > 0)).toBe(true);
   });
 
   it('lessons 1 and 2 have no defenders and one receiver; a catch passes, no throw misses', () => {
@@ -93,15 +95,27 @@ describe('tutorial lessons', () => {
     expect(T.lessons.map((l) => l.ghost)).toEqual([true, false, false, false]);
   });
 
-  it('lesson 3 is two slants and one defender, over and on the man on the left; a catch by that man is covered', () => {
+  it('lesson 3 is two slants on the left and one defender, over and on the outside man; a catch by him is covered', () => {
     const { config, setup, lesson } = lessonPlay(T, 2);
     const s0 = createPlay(config, setup);
     const d = s0.disks.filter((x) => x.side === 'defense');
     expect(d).toHaveLength(1);
-    expect(s0.disks.filter((x) => x.side === 'offense' && x.role !== 'QB').map((x) => x.id)).toEqual(['o1', 'o2']);
-    expect(d[0]!.pos.x).toBeCloseTo(s0.disks.find((x) => x.id === 'o1')!.pos.x, 5);
+    const rx = s0.disks.filter((x) => x.side === 'offense' && x.role !== 'QB');
+    expect(rx.map((x) => x.id)).toEqual(['o1', 'o2']);
+    // Both left of the ball, the outside man wider; the corner over him.
+    expect(rx.every((x) => x.pos.x < s0.spotX)).toBe(true);
+    expect(rx[0]!.pos.x).toBeLessThan(rx[1]!.pos.x);
+    expect(d[0]!.pos.x).toBeCloseTo(rx[0]!.pos.x, 5);
+    const called = step(s0, [{ type: 'callPlay', playId: lesson.playId }], config);
     const play = config.plays.entries.find((p) => p.id === lesson.playId);
-    expect(play?.type === 'pass' && [play.routes.X, play.routes.Z]).toEqual(['slant', 'slant']);
+    if (play?.type !== 'pass') throw new Error('not a pass');
+    expect(Object.values(slotsOf(called)).map((slot) => play.routes[slot])).toEqual(['slant', 'slant']);
+    // Side by side: they never cross (the slot stays inside the outside man).
+    let s = step(called, [{ type: 'snap' }], config);
+    for (let k = 0; k < 40; k++) {
+      s = step(s, [], config);
+      expect(s.disks.find((x) => x.id === 'o1')!.pos.x).toBeLessThan(s.disks.find((x) => x.id === 'o2')!.pos.x);
+    }
     const covered = playLesson(2, 'o1', [], 12);
     expect([...manCovered(covered.state)]).toEqual(['o1']);
     expect(lessonVerdict(lesson, covered.state, covered.events, false)).not.toBe('pass');

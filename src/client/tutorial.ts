@@ -93,9 +93,9 @@ function showIntro(showMenu: () => void, play: () => void): void {
       el('header', { className: 'title-head' }, [
         el('span', { className: 'title-kicker', text: 'Welcome' }),
         el('h1', { className: 'title-name', text: DEFAULT_TUTORIAL.words.heading }),
-        el('p', { className: 'intro-copy', text: 'Three quick plays and you’re ready for a game.' }),
+        el('p', { className: 'intro-copy', text: DEFAULT_TUTORIAL.words.intro }),
       ]),
-      el('ol', { className: 'intro-steps' }, [el('li', { text: 'Make a throw' }), el('li', { text: 'Read the defense' }), el('li', { text: 'Run through four tacklers' })]),
+      el('ol', { className: 'intro-steps' }, DEFAULT_TUTORIAL.lessons.map((l) => el('li', { text: l.step }))),
       el('button', { className: 'intro-start', text: 'Start', onClick: () => startTutorial(showMenu, play) }),
       el('button', {
         className: 'intro-skip',

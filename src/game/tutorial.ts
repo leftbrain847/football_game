@@ -28,6 +28,8 @@ export interface LessonConfig {
   id: LessonId;
   /** Shown over the field while the lesson is on. */
   title: string;
+  /** Its line in the welcome card's list (src/client/tutorial.ts). */
+  step: string;
   /** The one line of instruction (touch, and keyboard on a PC). */
   hint: { touch: string; keys: string };
   /** Shown again after a miss. */
@@ -84,7 +86,7 @@ export interface TutorialConfig {
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
-  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string };
+  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string; intro: string; tile: string };
 }
 
 /** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you, and the receivers split
@@ -119,6 +121,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       // 1. No coverage: you and one receiver on the library's hitch (about 5 yards past the line, back to 4, and he stops). Just the throw.
       id: 'throw',
       title: 'Throw',
+      step: 'Make a throw',
       hint: { touch: 'Pull back anywhere and let go on the glowing dot', keys: 'Pull back with the mouse and let go on the glowing dot (or press A)' },
       retry: 'Not quite. Pull back anywhere and let go on the glowing dot',
       carryHint: null,
@@ -136,6 +139,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       // 2. Still no coverage: he lines up on the left and runs a 5-yard in, across to the right. A throw to a man on the move.
       id: 'in',
       title: 'On the move',
+      step: 'Hit a man on the move',
       hint: { touch: "He's running across. Let go on his dot", keys: "He's running across. Let go on his dot (or press A)" },
       retry: 'Again. Let go on his dot as he crosses',
       carryHint: null,
@@ -151,16 +155,19 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       frameYds: null,
     },
     {
-      // 3. Two on one: both receivers run slants, one defender takes one of them. Throw to the other.
+      // 3. Two on one: two receivers on the left run slants, one defender takes the outside man. Throw to the slot.
       id: 'read',
       title: 'Read',
+      step: 'Read the defense',
       hint: { touch: 'One defender, two receivers. Throw to the one he leaves', keys: 'One defender, two receivers. Throw to the one he leaves (press A or S)' },
       retry: 'He was covered. Throw to the one he leaves',
       carryHint: null,
       playId: 'slants',
-      // One corner, lined up 2 yards off the receiver on the left (the engine's package alignment) and on him in man (the base's coverage).
+      // One corner, lined up 2 yards off the outside man (the engine's package alignment) and on him in man (the base's coverage).
       layer: {
-        formation: { offenseCount: 3, defenseAlignment: { cbDepthYds: 2 }, defensePackageId: 'tutorialCorner', defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'tutorialCorner', label: 'One corner', counts: { DL: 0, LB: 0, CB: 1, S: 0 } }] },
+        // Both receivers on the left (the outside man 10 yards from the ball, the slot 5, a yard off the line), so the two
+        // slants run side by side and never cross.
+        formation: { offenseCount: 3, receiverSpots: [{ x: -10, y: 0 }, { x: -5, y: 1 }], defenseAlignment: { cbDepthYds: 2 }, defensePackageId: 'tutorialCorner', defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'tutorialCorner', label: 'One corner', counts: { DL: 0, LB: 0, CB: 1, S: 0 } }] },
       },
       onlyDot: null,
       passYds: null,
@@ -174,6 +181,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     {
       id: 'run',
       title: 'Oklahoma drill',
+      step: 'Run through four tacklers',
       hint: { touch: 'Beat four men. One thumb steers, the other flicks: ◀ ▶ juke, ▲ truck, circle to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
       retry: 'Again. Make your move as he closes',
       carryHint: null,
@@ -218,6 +226,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     qbRun: 'That was a run — this drill is a throw',
     qbRunDetail: 'Pull back and let go on the dot',
     covered: 'Covered',
+    intro: 'Four quick plays and you’re ready for a game.',
+    tile: 'Four quick plays',
   },
 };
 
