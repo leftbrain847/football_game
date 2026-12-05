@@ -11,7 +11,7 @@ import { deriveSeed } from '../franchise/seeds';
 import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
-import type { DeepPartial, GameConfig } from '../../engine/src';
+import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
 import { mixInSeason, withSeasonFilm } from './adapt/learn';
@@ -52,10 +52,28 @@ export interface GameContext {
   franchise: FranchiseState; game: GameSimConfig; coaching?: Coaching; film?: Tape;
   /** Keep each game's play log (`GameResult.log`, ./playlog.ts). Off unless a host asks. */
   log?: boolean;
+  /** Each player's decision record as the season began (`LeagueWorld.tendencies`); `withFilm` adds the season's games. */
+  learnBase?: Record<PlayerId, Tendencies>;
+  /** Each player's decision record as the next games see it (career + this season so far): onto his snaps' setup. */
+  tendencies?: Record<PlayerId, Tendencies>;
 }
 
-/** The context for a season's next games: the film is the season's so far (adaptive leagues only). */
-export const withFilm = (ctx: GameContext, s: LeagueSeason): GameContext => (ctx.coaching ? { ...ctx, film: s.tape } : ctx);
+/**
+ * The context for a season's next games: the film is the season's so far (adaptive leagues only), and each player's
+ * decision record is his career's plus this season's games so far (when the context carries a `learnBase`).
+ */
+export function withFilm(ctx: GameContext, s: LeagueSeason): GameContext {
+  const c = ctx.coaching ? { ...ctx, film: s.tape } : ctx;
+  return ctx.learnBase ? { ...c, tendencies: addRecords(ctx.learnBase, s.learned) } : c;
+}
+
+/** Two sets of decision records added player by player (a new object; neither is changed). */
+export function addRecords(a: Readonly<Record<PlayerId, Tendencies>>, b: Readonly<Record<PlayerId, Tendencies>> | undefined): Record<PlayerId, Tendencies> {
+  if (!b) return { ...a };
+  const out: Record<PlayerId, Tendencies> = { ...a };
+  for (const [id, t] of Object.entries(b)) out[id] = mergeTendencies(out[id], t);
+  return out;
+}
 
 /**
  * The franchise as a game reads it: players, rosters, depth charts and the stored charts (`extra.depth`); careers,
@@ -69,7 +87,7 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
   const { home, away } = job;
-  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}) });
+  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape()), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) });
 }
 
 /** The jobs of a regular-season week. */
@@ -113,6 +131,8 @@ export interface LeagueSeason {
   rounds: number;
   /** Who was out for each regular-season week's games (`out[w - 1]`, transactions.ts): the weekly depth charts. */
   out?: PlayerId[][];
+  /** What each player's AI decisions earned in this season's games so far (`GameResult.learned`, summed). */
+  learned?: Record<PlayerId, Tendencies>;
 }
 
 const emptyRecord = (): TeamRecord => ({ w: 0, l: 0, t: 0, pf: 0, pa: 0, div: [0, 0, 0], conf: [0, 0, 0], run: 0, pass: 0 });
@@ -161,7 +181,7 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
   const byKey = new Map(results.map((r) => [`${r.away}@${r.home}`, r] as const));
   const places = new Map(teamPlaces(state.league).map((p) => [p.id, p] as const));
   const records = { ...s.records }, players = { ...s.players }, games = [...s.games];
-  let tape = s.tape;
+  let tape = s.tape, learned = s.learned;
   // The week goes by for the hurt (a game missed when his team played), then this week's games add theirs.
   let injuries = tickInjuries(s.injuries, new Set(scheduled.flatMap((g) => [g.home, g.away])), true);
   const left = s.schedule.weeks - week + s.rounds;
@@ -171,6 +191,7 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
     games.push({ id: g.id, week, home: g.home, away: g.away, score: r.score, ot: r.overtime, plays: r.plays });
     addBox(state, players, r);
     tape = mergeTape(tape, r.tape);
+    if (r.learned) learned = addRecords(learned ?? {}, r.learned);
     injuries = [...injuries, ...fromGame(r.injuries, s.year, week, left)];
     const hp = places.get(g.home)!, ap = places.get(g.away)!;
     ([[g.home, 0, hp, ap], [g.away, 1, ap, hp]] as [TeamId, 0 | 1, TeamPlace, TeamPlace][]).forEach(([id, side, me, them]) => {
@@ -183,12 +204,12 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
       };
     });
   }
-  return { ...s, week, games, records, players, tape, injuries, out: [...(s.out ?? []), outOf(s.injuries)] };
+  return { ...s, week, games, records, players, tape, injuries, out: [...(s.out ?? []), outOf(s.injuries)], ...(learned ? { learned } : {}) };
 }
 
 /** Play the next week of the regular season. */
-export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
-  const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) }, s);
+export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>): LeagueSeason {
+  const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}), ...(learnBase ? { learnBase } : {}) }, s);
   return applyWeek(state, s, weekJobs(state, s).map((j) => playJob(ctx, j)));
 }
 
@@ -238,14 +259,14 @@ function playoffJob(state: FranchiseState, s: LeagueSeason, round: number, home:
 }
 
 /** The whole postseason: conference brackets (reseeded each round), then the conference champions (by record). */
-export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): LeagueSeason {
-  const steps = playoffSteps(state, s, cfg, coaching);
+export function playPlayoffs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>): LeagueSeason {
+  const steps = playoffSteps(state, s, cfg, coaching, learnBase);
   for (let r = steps.next(); ; r = steps.next()) if (r.done) return r.value;
 }
 
 /** The postseason one game at a time: yields the games played so far after each one, returns the season. */
-export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching): Generator<number, LeagueSeason, void> {
-  const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}) }, s), jobs = playoffJobs(state, s, cfg);
+export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>): Generator<number, LeagueSeason, void> {
+  const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}), ...(learnBase ? { learnBase } : {}) }, s), jobs = playoffJobs(state, s, cfg);
   let played = 0;
   for (let r = jobs.next(); ;) {
     if (r.done) return r.value;
@@ -272,7 +293,7 @@ export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: League
         games.push(g); won.push(g.winner);
         // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
         const week = s.schedule.weeks + round;
-        cur = { ...cur, injuries: [...tickInjuries(cur.injuries, new Set([h, a]), false), ...fromGame(result.injuries, s.year, week, rounds - round)] };
+        cur = { ...cur, injuries: [...tickInjuries(cur.injuries, new Set([h, a]), false), ...fromGame(result.injuries, s.year, week, rounds - round)], ...(result.learned ? { learned: addRecords(cur.learned ?? {}, result.learned) } : {}) };
       }
       // Reseed: survivors keep their original order.
       alive = field.filter((id) => p.sit.includes(id) || won.includes(id));
@@ -289,8 +310,8 @@ export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: League
 }
 
 /** Play out the regular season and the playoffs. */
-export function playSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, coaching?: Coaching): LeagueSeason {
+export function playSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>): LeagueSeason {
   let s = newSeason(state, cfg);
-  while (!regularSeasonOver(s)) { s = playWeek(state, s, cfg, coaching); onWeek?.(s); }
-  return playPlayoffs(state, s, cfg, coaching);
+  while (!regularSeasonOver(s)) { s = playWeek(state, s, cfg, coaching, learnBase); onWeek?.(s); }
+  return playPlayoffs(state, s, cfg, coaching, learnBase);
 }

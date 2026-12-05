@@ -9,6 +9,8 @@ import { diskParams } from './diskParams';
 import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
 import { ratingDelta, ratingFactor } from './ratings';
+import { setDecision, shrunkEpaEdges } from './learning';
+import type { Tendencies } from '../config/learning';
 
 /**
  * Live phase, while the QB holds the ball: on each decision tick (every
@@ -45,8 +47,10 @@ export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (!due) return rng === state.rng && since === state.qb.pressuredSinceMs ? state : { ...state, rng, qb: { ...state.qb, pressuredSinceMs: since } };
 
   const pressuredMs = since === null ? 0 : elapsedMs - since;
-  const { decision, scores, read } = qbPolicy(config.qb.policy).evaluate({ ...state, rng }, config, { elapsedMs, forced, pressured, pressuredMs });
-  let next: PlayState = { ...state, rng, qb: { ...state.qb, lastDecisionMs: elapsedMs, scores, decision, pressuredSinceMs: since, ...(read ?? {}) } };
+  const ev = qbPolicy(config.qb.policy).evaluate({ ...state, rng }, config, { elapsedMs, forced, pressured, pressuredMs });
+  const { decision, scores, read } = ev;
+  let next: PlayState = { ...state, rng: ev.rng ?? rng, qb: { ...state.qb, lastDecisionMs: elapsedMs, scores, decision, pressuredSinceMs: since, ...(read ?? {}) } };
+  if (ev.decided) next = setDecision(next, ev.decided);
   if (decision.type === 'throw') {
     const releaseMs = Math.ceil(config.qb.releaseMs / config.sim.tickMs) * config.sim.tickMs;
     if (releaseMs === 0) return launch(next, decision.targetId, decision.target, decision.flightMs, config);
@@ -95,16 +99,32 @@ export function scrambleRoom(state: PlayState, qb: Stone, config: ResolvedConfig
   });
 }
 
-/** The QB tucks it and runs, if the rules, the room and a seeded roll (faster, more elusive QBs go more) allow: the state with the carry, the state with the roll spent (he stays), or `null` (no roll). */
+/**
+ * The QB tucks it and runs, if the rules, the room and a seeded roll (faster, more elusive QBs go more; his own record
+ * of scrambles against stays moves it, `scramble.learn`) allow: the state with the carry, the state with the roll spent
+ * (he stays), or `null` (no roll). Each roll is his `scramble` decision for the play (the last one stands).
+ */
 export function tryScramble(state: PlayState, qb: Stone, config: ResolvedConfig): PlayState | null {
   const S = config.qb.scramble;
   // A person playing QB scrambles when he says so (the `scramble` input), never on his own.
   if (!S.enabled || state.yac || config.qb.policy === 'player' || !scrambleRoom(state, qb, config)) return null;
+  const chance = scrambleChance(qb, config, state.tendencies?.[qb.id]);
+  const roll = nextFloat(state.rng);
+  if (roll.value >= chance) return setDecision({ ...state, rng: roll.state }, [qb.id, 'scramble', 0]);
+  return scrambleNow(setDecision({ ...state, rng: roll.state }, [qb.id, 'scramble', 1]), qb);
+}
+
+/** The chance he goes when he has room: `scramble.chance` × his speed and elusiveness, moved by his record (`scramble.learn`). */
+export function scrambleChance(qb: Stone, config: ResolvedConfig, record?: Tendencies): number {
+  const S = config.qb.scramble;
   const r = config.ratings;
   const chance = S.chance * Math.max(0, 1 + S.perSpeed * ratingDelta(qb, 'speed', r)) * Math.max(0, 1 + S.perElusiveness * ratingDelta(qb, 'elusiveness', r));
-  const roll = nextFloat(state.rng);
-  if (roll.value >= chance) return { ...state, rng: roll.state };
-  return scrambleNow({ ...state, rng: roll.state }, qb);
+  const e = shrunkEpaEdges(record, 'scramble', S.learn);
+  const edge = (e[1] ?? 0) - (e[0] ?? 0);
+  if (!edge) return chance;
+  const p = Math.max(1e-3, Math.min(1 - 1e-3, chance));
+  const shift = Math.max(-S.learn.maxShift, Math.min(S.learn.maxShift, S.learn.perEpa * edge));
+  return 1 / (1 + det.exp(-(det.log(p / (1 - p)) + shift)));
 }
 
 /** He's a runner now. */

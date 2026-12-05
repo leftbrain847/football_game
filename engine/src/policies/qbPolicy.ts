@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import type { PlayState } from '../sim/state';
+import type { DecisionRecord } from '../config/learning';
 
 import type { Vec } from '../math/vec';
 
@@ -15,6 +16,10 @@ export interface QbEvaluation {
   scores: Record<string, number>;
   /** Where he is in his progression after this look (absent = unchanged). */
   read?: { read: number; readSinceMs: number | null };
+  /** The play's rng after any roll the look made (absent = none). */
+  rng?: number;
+  /** A decision for his record this look made (config/learning.ts; the last one a play stands). */
+  decided?: DecisionRecord;
 }
 
 export interface QbContext {

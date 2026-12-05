@@ -10,7 +10,8 @@ import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
-import { playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
+import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
+import type { Tendencies } from '../../engine/src';
 import { leaguePrefs } from './adapt/prefs';
 import { addMoments } from '../franchise/career/record';
 import { trimFilm } from './film';
@@ -51,6 +52,12 @@ export interface LeagueWorld {
   adapt: AdaptState | null;
   /** The newest seasons' transactions and weekly depth charts (transactions.ts); absent in a world from before them. */
   ledger?: Ledger;
+  /**
+   * Each player's own record of his AI decisions over his career (engine `Tendencies`: per decision and option, tries
+   * and summed EPA in hundredths; config/learning.ts), players still in the league only. His next games read it, so
+   * what has worked for him leans what he picks. Absent in a world from before it: everyone starts from the model.
+   */
+  tendencies?: Record<PlayerId, Tendencies>;
 }
 
 export const LEAGUE_WORLD_VERSION = 1;
@@ -119,7 +126,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
 export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
-  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w));
+  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w), w.tendencies ?? {});
   return afterSeason(w, season, ruled, cfg, fcfg);
 }
 
@@ -142,8 +149,17 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     world = { ...world, adapt: { ...a.adapt, staffs } };
     adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller) };
   }
+  // Each player's decision record takes the season's games; players who left the league leave it.
+  const tendencies = recordsAfter(w.tendencies ?? {}, season.learned, world.franchise.players);
   // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
-  return { ...world, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+  return { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+}
+
+/** Decision records after a season: the season's games added, players no longer in the franchise dropped. */
+export function recordsAfter(base: Readonly<Record<PlayerId, Tendencies>>, learned: Readonly<Record<PlayerId, Tendencies>> | undefined, players: Readonly<Record<PlayerId, unknown>>): Record<PlayerId, Tendencies> {
+  const all = addRecords(base, learned), out: Record<PlayerId, Tendencies> = {};
+  for (const id of Object.keys(all).sort()) if (players[id]) out[id] = all[id]!;
+  return out;
 }
 
 export function simYears(w: LeagueWorld, n: number, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onYear?: (w: LeagueWorld) => void): LeagueWorld {
