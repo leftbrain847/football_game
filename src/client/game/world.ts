@@ -451,9 +451,10 @@ export class FieldPlay {
       const yaw = root.rotation.y;
       const c = this.m.carry;
       // The carry spot is the neutral body's: a bigger or smaller body carries it higher or lower, further out or in.
-      const k = fig.fig.scale ?? 1, up = c.up * k;
-      const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * c.side) * k;
-      const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * c.side) * k;
+      // A figure that knows which arm has it (+1 his left: a body's +x) carries it on that side.
+      const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
+      const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
+      const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;

@@ -77,6 +77,11 @@ export interface PlayerFigure {
   animate(input: FigureInput, movedM: number, dtS: number): void;
   /** Where his ball hand is (world metres), when the kit knows its bones. */
   hand?(): { x: number; y: number; z: number } | null;
+  /**
+   * The side he carries the ball on, in his own frame: +1 his left, −1 his right, eased between while it changes hands
+   * (3d_engine's mirrored moves tuck it in the right arm). Absent: the carry's own side (`WorldMetrics.carry.side`).
+   */
+  ballSide?(): number;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
   dispose(): void;
