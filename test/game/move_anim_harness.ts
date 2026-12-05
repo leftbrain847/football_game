@@ -7,10 +7,10 @@
  * and drawn roots, what each plays (action, rate, how far into it), and the pairs playing.
  */
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, threatOf, type MoveKind, type PlayState, type RenderView, type ResolvedConfig, type Stone } from '../../engine/src';
-import { footballMotionTable } from '3d_engine/kits/football/motions.js';
+import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { createMotionState, requestAction, stepMotion } from '3d_engine/motion_state.js';
 import motionsMeta from '../../vendor/3d_engine/kits/football/assets/players/motions.json';
-import { DEFAULT_MOTION_PICK, newPickState, pickMotion, toWorld, yawOf, type MotionPickConfig, type PickState } from '../../src/game';
+import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, toWorld, yawOf, type MotionPickConfig, type PickState } from '../../src/game';
 import { Contacts } from '../../src/client/game/contact';
 import { kitContact } from '../../src/client/game/kit_contact';
 import type { PlayerKit, Root2 } from '../../src/client/game/players';
@@ -42,6 +42,8 @@ export interface Shown {
   clip: string;
   clipTime: number;
   upper: string | null;
+  /** The arm with the ball as engine_kit eases it (+1 his left, −1 his right). */
+  ballSide: number;
 }
 
 export interface Frame {
@@ -120,6 +122,7 @@ export function runMove(move: MoveKind, o: RunOptions = {}, cfg: ResolvedConfig 
   const motion = new Map<string, unknown>();
   const last = new Map<string, Root2>();
   const speedOf = new Map<string, number>();
+  const ball = new Map<string, { to: number; side: number }>();
   const frames: Frame[] = [];
   const events: RenderView['events'] = [...s.events];
   let prevV = renderView(s, cfg);
@@ -187,7 +190,9 @@ export function runMove(move: MoveKind, o: RunOptions = {}, cfg: ResolvedConfig 
         const plan = stepMotion(ms, dtS);
         const full = plan.samples.filter((x) => x.mask !== 'upper').sort((x, y) => y.weight - x.weight)[0];
         const up = plan.samples.filter((x) => x.mask === 'upper').sort((x, y) => y.weight - x.weight)[0];
-        out[p.id] = { sim: sim.get(p.id)!, drawn: r, action, rate, clipT: ct, forced: !!h?.force, clip: full?.clip ?? '', clipTime: full?.time ?? 0, upper: up?.clip ?? null };
+        const b0 = ball.get(p.id) ?? { to: 1, side: 1 }, to = ballSideOf(FOOTBALL_BALL_HAND[action], b0.to), side = ballSideStep(b0.side, to, dtS, PICK_CFG.ballSwapS);
+        ball.set(p.id, { to, side });
+        out[p.id] = { sim: sim.get(p.id)!, drawn: r, action, rate, clipT: ct, forced: !!h?.force, clip: full?.clip ?? '', clipTime: full?.time ?? 0, upper: up?.clip ?? null, ballSide: side };
       }
       frames.push({ t: (k * cfg.sim.tickMs) / 1000 + (alpha - 1) * (cfg.sim.tickMs / 1000), tick: currV.tick, phase: currV.phase, carrier: out[carrierId]!, tackler: out[tacklerId]!, pairs: contacts.playing() });
     }

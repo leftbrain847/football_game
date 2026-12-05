@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../engine/src';
-import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
+import { ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
 
 const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, juke_r: 0.78, slide: 1.2, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
 const base: MotionInput = { id: 'rb', role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: 1000, tick: 20, speedMps: 7, backward: false, carrying: true, events: [] };
@@ -25,6 +25,42 @@ describe('motion picks', () => {
     expect(r.pick.restart).toBeUndefined();
     r = pickMotion(r.state, { ...base, tick: 22, timeMs: 1000 + holdMs + 10 }, C);
     expect(r.pick.action).toBe('carry');
+  });
+
+  it('the spin and the stiff-arm play the way he asked: his left plays the mirror, none asked for the clip as it is', () => {
+    const ev = (move: 'spin' | 'stiffArm', dir: -1 | 0 | 1): SimEvent => ({ type: 'move', carrierId: 'rb', move, dir, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 });
+    const act = (move: 'spin' | 'stiffArm', dir: -1 | 0 | 1) => pickMotion(newPickState(), { ...base, events: [ev(move, dir)] }, C).pick.action;
+    // The keyed spin turns him to his right; the stiff-arm is the right arm (the ball in the left).
+    expect([act('spin', 1), act('spin', 0), act('spin', -1)]).toEqual(['spin', 'spin', 'spin_l']);
+    expect([act('stiffArm', 1), act('stiffArm', 0), act('stiffArm', -1)]).toEqual(['stiff_arm', 'stiff_arm', 'stiff_arm_l']);
+    expect([moveAction('juke', 1), moveAction('juke', -1), moveAction('truck', -1), moveAction('hurdle', 1)]).toEqual(['juke_r', 'juke', 'truck', 'hurdle']);
+  });
+
+  it("a stiff-arm's contact carries its arm (the engine's dir; none asked for is the right)", () => {
+    const players = [
+      { id: 'rb', side: 'offense' as const, pos: { x: 26, y: 40 }, vel: { x: 0, y: 7 }, facing: Math.PI / 2 },
+      { id: 'd', side: 'defense' as const, pos: { x: 26.3, y: 41 }, vel: { x: 0, y: -5 }, facing: -Math.PI / 2 },
+    ];
+    const arm = (dir: -1 | 0 | 1, outcome: 'beat' | 'held') =>
+      contactsOf({ timeMs: 1000, players, events: [{ type: 'move', carrierId: 'rb', move: 'stiffArm', dir, outcome, defenderId: 'd', timing: 1, timeMs: 1000 }], ball: { carrierId: 'rb' } }, {}).contacts[0]!.arm;
+    expect([arm(1, 'beat'), arm(0, 'held'), arm(-1, 'beat'), arm(-1, 'held')]).toEqual([1, 1, -1, -1]);
+    const truck = contactsOf({ timeMs: 1000, players, events: [{ type: 'move', carrierId: 'rb', move: 'truck', dir: 0, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 }], ball: { carrierId: 'rb' } }, {}).contacts[0]!;
+    expect(truck.arm).toBeUndefined();
+  });
+
+  it('the ball changes arms with the action that tucks it, eased, and stays put through actions that say nothing', async () => {
+    const { FOOTBALL_BALL_HAND } = await import('3d_engine/kits/football/motions.js');
+    expect(ballSideOf(FOOTBALL_BALL_HAND.carry, -1)).toBe(1);
+    for (const a of ['spin_l', 'stiff_arm_l']) expect(ballSideOf(FOOTBALL_BALL_HAND[a], 1), a).toBe(-1);
+    for (const a of ['juke', 'juke_r', 'spin', 'stiff_arm', 'truck', 'hurdle']) expect(ballSideOf(FOOTBALL_BALL_HAND[a], -1), a).toBe(1);
+    expect(ballSideOf(FOOTBALL_BALL_HAND.tackle_wrap, -1)).toBe(-1);
+    let side = 1;
+    for (let k = 0; k < 3; k++) side = ballSideStep(side, -1, 1 / 60, C.ballSwapS);
+    expect(side).toBeLessThan(1);
+    expect(side).toBeGreaterThan(-1);
+    for (let k = 0; k < 30; k++) side = ballSideStep(side, -1, 1 / 60, C.ballSwapS);
+    expect(side).toBeCloseTo(-1, 2);
+    expect(ballSideStep(1, -1, 1 / 60, 0)).toBe(-1);
   });
 
   it('a slide is asked for once and, the play dead, he stays down on his back (the frozen clock never replays it)', () => {
@@ -75,7 +111,8 @@ describe('motion picks', () => {
   it('every action it can pick is in the kit', async () => {
     const { FOOTBALL_ACTIONS } = await import('3d_engine/kits/football/motions.js');
     const names = ['stance_qb_gun', 'stance3', 'stance2', 'down', 'idle', 'throw', 'catch', 'catch_over', 'catch_high', 'bull_rush', 'block_drive', 'block', 'pass_set', 'qb_drop', 'carry', 'backpedal', 'run',
-      'handoff', 'handoff_take', 'block_engage', 'rush_rip', 'rush_swim', 'tackle_wrap', 'fall', 'tackle_dive', 'celebrate', 'juke', 'spin', 'truck', 'hurdle', 'stiff_arm', 'protect', 'slide'];
+      'handoff', 'handoff_take', 'block_engage', 'rush_rip', 'rush_swim', 'tackle_wrap', 'fall', 'tackle_dive', 'celebrate', 'juke', 'spin', 'truck', 'hurdle', 'stiff_arm', 'protect', 'slide',
+      'juke_r', 'spin_l', 'stiff_arm_l', 'stumble', 'stumble_l', 'rush_rip_l', 'tk_miss'];
     for (const n of names) expect(FOOTBALL_ACTIONS[n], n).toBeDefined();
   });
 });

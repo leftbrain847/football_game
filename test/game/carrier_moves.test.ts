@@ -78,7 +78,8 @@ function play(move: Move, seed: number, lag: number, rest = false, offsetX = mov
   return { state: s, at: -1, sent };
 }
 
-const CLIP: Record<Move, string> = { truck: 'truck', stiffArm: 'stiff_arm', juke: 'juke', spin: 'spin', circle: 'spin' };
+/** ↗ stiff-arm is his right arm (the clip as it is), ← juke breaks left (the captured juke), ↙ spins him left (the spin's mirror), the clockwise circle right. */
+const CLIP: Record<Move, string> = { truck: 'truck', stiffArm: 'stiff_arm', juke: 'juke', spin: 'spin_l', circle: 'spin' };
 
 describe('carrier moves, from the gesture to the screen', () => {
   for (const move of ['truck', 'stiffArm', 'juke', 'spin'] as const) {
@@ -104,6 +105,30 @@ describe('carrier moves, from the gesture to the screen', () => {
       }
     });
   }
+
+  it('each sided flick plays its own side, the gesture to the clip: ↗/↖ stiff-arm right/left arm, →/← juke, ↘/↙ spin', () => {
+    // The other way of each (the man coming from the left for the stiff-arm).
+    const other: [Sample[], string, number, string][] = [
+      [line(42, -42), 'stiffArm', 3, 'stiff_arm'], [line(-42, -42), 'stiffArm', -3, 'stiff_arm_l'],
+      [line(70, 0), 'juke', 0, 'juke_r'], [line(-70, 0), 'juke', 0, 'juke'],
+      [line(42, 42), 'spin', 0, 'spin'], [line(-42, 42), 'spin', 0, 'spin_l'],
+    ];
+    for (const [g, move, offsetX, clip] of other) {
+      let s = oneOnOne(7, offsetX);
+      let e: PlayState['events'][number] | undefined;
+      for (let k = 0; k < 120 && s.phase !== 'resolved' && !e; k++) {
+        const cue = moveCue(s, cfg);
+        const gesture = classifyGesture(g, TAP_MS, TAP_PX, G);
+        const input = cue && cue.share >= DEFAULT_MOVE_CONTROLS.cue.minShare && gesture?.kind === 'move' ? moveInput(s, cfg, gesture) : null;
+        s = step(s, input ? [input] : [], cfg);
+        e = s.events.find((x) => x.type === 'move');
+      }
+      expect(e, clip).toMatchObject({ type: 'move', move });
+      if (e?.type !== 'move') throw new Error('no move');
+      const cue = cueOf({ id: e.carrierId, role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: s.timeMs, tick: 1, speedMps: 6, backward: false, carrying: true, events: [e] }, DEFAULT_MOTION_PICK);
+      expect(cue?.action, `${move} dir ${e.dir}`).toBe(clip);
+    }
+  });
 
   it('the old circle still spins, all the way to the engine', () => {
     const { state, at, sent } = play('circle', 7, 0);
