@@ -5,21 +5,29 @@
  * so a scenario can be run again; a change holds from the next snap. Text goes in as text; classes only.
  */
 import { RATING_KEYS, type RatingKey } from '../../engine/src';
-import type { Player } from '../franchise';
-import { customPlayer, DEFAULT_TEST_SETUP, EMPTY_TEST_SETUP, parseTestSetup, TEST_SLOTS, testPlayerOf, type TestPlayer, type TestSetup, type TestSetupConfig, type TestSlot } from '../game';
+import type { Player, TeamLineup } from '../franchise';
+import { customPlayer, DEFAULT_TEST_SETUP, EMPTY_TEST_SETUP, parseTestSetup, testPlayerOf, testTeamOf, TUTORIAL_SLOTS, type TestPlayer, type TestSetup, type TestSetupConfig, type TestSide, type TestSlot, type TestTeam } from '../game';
 import type { KeyValue } from './teams/store';
 import { el } from './ui';
 
 /** Where players can be picked from: a league's or a franchise's teams, each with its players. */
 export interface PlayerSource {
   label: string;
-  teams: { id: string; abbr: string; name: string; players: Player[] }[];
+  /** `lineup`: the team by its depth chart (a franchise's `lineupOf`), for bringing in the whole team. */
+  teams: { id: string; abbr: string; name: string; players: Player[]; lineup?: () => TeamLineup }[];
+}
+
+/** Which spots the sheet lists, and whether whole teams can be brought in for a side (Play rep). */
+export interface TestSetupPanelOptions {
+  slots?: readonly TestSlot[];
+  teams?: boolean;
 }
 
 export const TEST_SETUP_COPY = {
   open: 'Test setup ▸',
   title: 'Test setup',
   intro: 'Put anyone at any spot in the lessons, on your side or the defense. Holds from the next snap and stays set for next time.',
+  introRep: 'Everyone starts as a perfect average for his position. Bring in a team for either side, or put anyone at any spot. Holds from the next rep and stays set for next time.',
   standard: 'Standard',
   pick: 'Pick',
   custom: 'Custom',
@@ -33,6 +41,12 @@ export const TEST_SETUP_COPY = {
   weight: 'Weight (lb)',
   allRatings: 'Every rating',
   eachRating: 'Each rating',
+  teamsHead: 'Whole teams',
+  teamsNote: 'Bring in a team for a side: its players by depth chart fill every spot. A spot set below still wins.',
+  average: 'Average players',
+  pickTeam: 'Pick team',
+  sides: { offense: 'Offense', defense: 'Defense' } as Record<TestSide, string>,
+  spotsHead: 'Spots',
 };
 
 export function loadTestSetup(store: KeyValue | null, c: TestSetupConfig = DEFAULT_TEST_SETUP): TestSetup {
@@ -75,18 +89,51 @@ const valueOf = (i: HTMLInputElement, lim: { min: number; max: number }, fallbac
  * The sheet's body: one row per slot (who's there, Pick, Custom, Clear), and Clear all. `sources` loads the players to
  * pick from (on first need); `onChange` gets every edit (the caller stores it).
  */
-export function testSetupPanel(initial: TestSetup, onChange: (s: TestSetup) => void, sources: () => Promise<PlayerSource[]>, c: TestSetupConfig = DEFAULT_TEST_SETUP): HTMLElement {
-  let current: TestSetup = { slots: { ...initial.slots } };
+export function testSetupPanel(initial: TestSetup, onChange: (s: TestSetup) => void, sources: () => Promise<PlayerSource[]>, c: TestSetupConfig = DEFAULT_TEST_SETUP, o: TestSetupPanelOptions = {}): HTMLElement {
+  const list = o.slots ?? TUTORIAL_SLOTS;
+  let current: TestSetup = { ...initial, slots: { ...initial.slots } };
   let loaded: Promise<PlayerSource[]> | null = null;
   const root = el('div', { className: 'ts-panel' });
   const set = (slot: TestSlot, p: TestPlayer | null) => {
     const slots = { ...current.slots };
     if (p) slots[slot] = p;
     else delete slots[slot];
-    current = { slots };
+    current = { ...current, slots };
     onChange(current);
     paint();
   };
+  const setTeam = (side: TestSide, t: TestTeam | null) => {
+    const teams = { ...(current.teams ?? {}) };
+    if (t) teams[side] = t;
+    else delete teams[side];
+    current = { slots: current.slots, ...(teams.offense || teams.defense ? { teams } : {}) };
+    onChange(current);
+    paint();
+  };
+
+  /** Pick a whole team for a side: the teams whose depth chart can be read. */
+  function teamPicker(side: TestSide, row: HTMLElement): void {
+    const box = el('div', { className: 'ts-editor' }, [el('p', { className: 'ts-note', text: TEST_SETUP_COPY.loading })]);
+    row.appendChild(box);
+    loaded ??= sources().catch(() => []);
+    void loaded.then((srcs) => {
+      const all = srcs.flatMap((s) => s.teams.filter((t) => !!t.lineup).map((t) => ({ s, t })));
+      if (all.length === 0) return box.replaceChildren(el('p', { className: 'ts-note', text: TEST_SETUP_COPY.none }));
+      const teamSel = el('select', { className: 'ts-select ts-team' });
+      teamSel.setAttribute('aria-label', 'Team');
+      all.forEach((x, i) => {
+        const op = el('option', { text: `${x.s.label} · ${x.t.abbr} ${x.t.name}` });
+        op.value = String(i);
+        teamSel.appendChild(op);
+      });
+      const use = el('button', { className: 'ts-use', text: TEST_SETUP_COPY.use, onClick: () => {
+        const x = all[Number(teamSel.value)];
+        if (x?.t.lineup) setTeam(side, testTeamOf(x.t.lineup(), { name: x.t.name, abbr: x.t.abbr }, x.s.label, c));
+      } });
+      use.type = 'button';
+      box.replaceChildren(teamSel, el('div', { className: 'ts-actions' }, [use, el('button', { className: 'ghost small', text: TEST_SETUP_COPY.cancel, onClick: paint })]));
+    });
+  }
 
   function picker(slot: TestSlot, row: HTMLElement): void {
     const box = el('div', { className: 'ts-editor' }, [el('p', { className: 'ts-note', text: TEST_SETUP_COPY.loading })]);
@@ -144,8 +191,31 @@ export function testSetupPanel(initial: TestSetup, onChange: (s: TestSetup) => v
     row.appendChild(el('div', { className: 'ts-editor' }, [el('div', { className: 'ts-grid' }, [h.row, w.row, all.row]), details, el('div', { className: 'ts-actions' }, [use, el('button', { className: 'ghost small', text: TEST_SETUP_COPY.cancel, onClick: paint })])]));
   }
 
+  function teamRows(): HTMLElement[] {
+    if (!o.teams) return [];
+    const rows = (['offense', 'defense'] as const).map((side) => {
+      const t = current.teams?.[side];
+      const row = el('div', { className: `ts-row ts-team-row${t ? ' set' : ''}` });
+      row.dataset['side'] = side;
+      const btn = (text: string, f: () => void, cls = '') => {
+        const b = el('button', { className: `ghost small ${cls}`, text, onClick: f });
+        b.type = 'button';
+        return b;
+      };
+      for (const n of [
+        el('div', { className: 'ts-head' }, [el('span', { className: 'ts-slot', text: TEST_SETUP_COPY.sides[side] }), el('span', { className: 'ts-who', text: t ? `${t.abbr} ${t.name}${t.from ? ` · ${t.from}` : ''}` : TEST_SETUP_COPY.average })]),
+        el('div', { className: 'ts-actions' }, [
+          btn(TEST_SETUP_COPY.pickTeam, () => { paint(); const r = root.querySelector<HTMLElement>(`.ts-team-row[data-side="${side}"]`); if (r) teamPicker(side, r); }, 'ts-pick-team'),
+          ...(t ? [btn(TEST_SETUP_COPY.clear, () => setTeam(side, null), 'ts-clear-team')] : []),
+        ]),
+      ]) row.appendChild(n);
+      return row;
+    });
+    return [el('h4', { className: 'ts-sub', text: TEST_SETUP_COPY.teamsHead }), el('p', { className: 'ts-note', text: TEST_SETUP_COPY.teamsNote }), ...rows, el('h4', { className: 'ts-sub', text: TEST_SETUP_COPY.spotsHead })];
+  }
+
   function paint(): void {
-    const rows = TEST_SLOTS.map((slot) => {
+    const rows = list.map((slot) => {
       const p = current.slots[slot];
       const row = el('div', { className: `ts-row${p ? ' set' : ''}` });
       row.dataset['slot'] = slot;
@@ -166,7 +236,7 @@ export function testSetupPanel(initial: TestSetup, onChange: (s: TestSetup) => v
     });
     const clearAll = el('button', { className: 'ghost small ts-clear-all', text: TEST_SETUP_COPY.clearAll, onClick: () => { current = { slots: {} }; onChange(current); paint(); } });
     clearAll.type = 'button';
-    root.replaceChildren(el('p', { className: 'ts-note', text: TEST_SETUP_COPY.intro }), ...rows, clearAll);
+    root.replaceChildren(el('p', { className: 'ts-note', text: o.teams ? TEST_SETUP_COPY.introRep : TEST_SETUP_COPY.intro }), ...teamRows(), ...rows, clearAll);
   }
   paint();
   return root;

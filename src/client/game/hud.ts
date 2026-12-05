@@ -370,7 +370,7 @@ export class Hud {
   }
 
   /** Your defensive call when they have the ball: the calls as cards with the coverage drawn, and Sim drive. */
-  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void, onWatch?: () => void): HTMLElement {
+  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void, onWatch?: () => void, simLabel = 'Sim drive ▸▸'): HTMLElement {
     const grid = el(
       'div',
       { className: 'picker-grid def-grid' },
@@ -380,7 +380,7 @@ export class Hud {
         return b;
       }),
     );
-    const sim = el('button', { className: 'ghost small sim', text: 'Sim drive ▸▸', onClick: onSim });
+    const sim = el('button', { className: 'ghost small sim', text: simLabel, onClick: onSim });
     const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
     return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, sim]), grid]);
   }

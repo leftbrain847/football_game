@@ -394,3 +394,20 @@
   .thumbs-title { font-size: var(--fs-lg, 18px); }
   .game .thumbs-go { min-height: 40px; }
 }
+
+/* ---------- Play rep: no score bug (no game), the rep's line on top, the reps so far at the whistle ---------- */
+.game.rep .scorebug { display: none; }
+.game.rep .situation { border-radius: var(--r-pill); padding: 6px 14px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game.rep .facecam { display: none; }
+.game .rep-call { max-width: calc(50% - 60px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-end { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-bottom: 8px; border-radius: var(--r-lg); border: 1px solid var(--g-line);
+  background: linear-gradient(180deg, rgba(20, 26, 36, 0.92), rgba(7, 10, 15, 0.95)); }
+.rep-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.rep-mark { min-width: 34px; padding: 3px 6px; border-radius: var(--r-pill); text-align: center; font-size: 12px; font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums;
+  border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.05); }
+.rep-mark.good { border-color: var(--g-good); color: var(--g-good); }
+.rep-mark.bad { color: var(--g-dim); }
+.rep-sum { font-size: 13px; color: var(--g-dim); font-variant-numeric: tabular-nums; }
+.rep-actions { display: flex; align-items: center; gap: 8px; }
+.rep-actions .next { margin-left: auto; }
+.ts-sub { margin: 6px 0 0; font-size: 12px; font-weight: var(--fw-heavy); letter-spacing: 0.12em; text-transform: uppercase; color: var(--g-dim); }
