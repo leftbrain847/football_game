@@ -181,7 +181,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   seeMs: 900,
   minClosingYdsPerS: 2,
   attempt: { min: 0.02, max: 0.8, pivot: 0.75, perValue: 8, ratings: {} },
-  learn: { enabled: true, priorTries: 12, leanPerEpa: 2, attemptPerEpa: 2, maxShift: 2 },
+  learn: { enabled: true, priorTries: 12, leanPerEpa: 4, attemptPerEpa: 4, maxShift: 2.5 },
   lean: {
     juke: { prior: 0, perChance: 3, perWeightUnit: -0.8, perOwnUnit: -2.5, perInch: -0.05, ratings: { agility: 0.8, elusiveness: 0.8 }, perSquare: -0.8 },
     spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perOwnUnit: -1.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },

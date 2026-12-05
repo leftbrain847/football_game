@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { addTendency, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, mergeTendencies, resolveConfig, shrunkEpaEdges, step, type Body, type DiskRole, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
+import { measureMoves } from './ai_moves_measure';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, moveKeyOf, newWorld, packWarehouse, playGame, replayPlay, simYear, stateCheck, unpackWarehouse } from '../../src/league';
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
@@ -80,6 +81,7 @@ describe('the record', () => {
 describe('carriers lean into what has worked for them', () => {
   it('a 329 lb tackle at back trucks most corners and backers he meets, with no record at all', { timeout: 60_000 }, () => {
     const cb = tries(DT_AT_RB, 'CB', CORNER), lb = tries(DT_AT_RB, 'LB', BACKER);
+    if (process.env.REPORT) console.log(`329 lb DT at back: trucks v corner ${cb.trucks}, v backer ${lb.trucks}`);
     expect(cb.trucks).toBeGreaterThan(0.5);
     expect(lb.trucks).toBeGreaterThan(0.5);
   });
@@ -87,20 +89,24 @@ describe('carriers lean into what has worked for them', () => {
   it('a back whose trucks have paid off tries far more trucks than the same back with no record', { timeout: 60_000 }, () => {
     const none = tries(MID, 'LB', BACKER);
     const paid = tries(MID, 'LB', BACKER, record(['none', 300, -0.1], ['truck', 80, 0.6]));
-    expect(paid.trucks).toBeGreaterThan(2 * none.trucks);
-    expect(paid.trucks).toBeGreaterThan(none.trucks + 0.15);
+    if (process.env.REPORT) console.log(`215 lb back v backer: trucks ${none.trucks} with no record, ${paid.trucks} with a paying truck record`);
+    expect(paid.trucks).toBeGreaterThan(3 * none.trucks);
+    expect(paid.trucks).toBeGreaterThan(none.trucks + 0.1);
   });
 
   it('a back whose moves keep failing tries fewer', { timeout: 60_000 }, () => {
     const none = tries(SMALL, 'CB', CORNER);
     const failing = tries(SMALL, 'CB', CORNER, record(['none', 300, 0.15], ['juke', 60, -0.6], ['spin', 30, -0.6]));
+    if (process.env.REPORT) console.log(`190 lb back v corner: moves ${none.moved} with no record, ${failing.moved} with failing jukes and spins`);
     expect(failing.moved).toBeLessThan(0.6 * none.moved);
     // Every carry still decides on the man (a decision is written down whether or not he moves).
     expect(failing.decided).toBe(1);
   });
 
   it('a small back facing a backer rarely trucks', { timeout: 60_000 }, () => {
-    expect(tries(SMALL, 'LB', BACKER).trucks).toBeLessThan(0.05);
+    const r = tries(SMALL, 'LB', BACKER);
+    if (process.env.REPORT) console.log(`190 lb back v backer: trucks ${r.trucks}, moves ${r.moved}`);
+    expect(r.trucks).toBeLessThan(0.05);
   });
 });
 
@@ -147,5 +153,13 @@ describe('league games keep the record', () => {
     const bytes = JSON.stringify(w.tendencies).length / recs.length;
     if (process.env.REPORT) console.log(`tendencies: ${recs.length} players, ${bytes.toFixed(1)} B each (JSON)`);
     expect(bytes).toBeLessThan(80);
+  });
+
+  it.runIf(!!process.env.LONG)('after a season: 40 games of the next with each player\'s record vs the model alone', { timeout: 900_000 }, () => {
+    const w = simYear(newWorld(generateFranchise(2027)));
+    const off = measureMoves(40, true, 2027, { franchise: w.franchise, learn: false }), on = measureMoves(40, true, 2027, { franchise: w.franchise, tendencies: w.tendencies ?? {}, learn: true });
+    console.log(`records off -> on: moves/team/game ${off.movesPerTeamGame.toFixed(2)} -> ${on.movesPerTeamGame.toFixed(2)}, ppg ${off.ppg.toFixed(2)} -> ${on.ppg.toFixed(2)}, ypc ${off.ypc.toFixed(2)} -> ${on.ypc.toFixed(2)}`);
+    console.log('off', JSON.stringify(off.byKind), 'on', JSON.stringify(on.byKind));
+    expect(Math.abs(on.ppg / off.ppg - 1)).toBeLessThan(0.1);
   });
 });

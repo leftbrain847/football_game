@@ -1,5 +1,6 @@
 /** Shared by the AI moves acceptance test: N full league games on fixed seeds, with the chooser on or off. */
-import { generateFranchise } from '../../src/franchise';
+import { generateFranchise, type FranchiseState } from '../../src/franchise';
+import type { Tendencies } from '../../engine/src';
 import { weekGames } from '../../src/franchise/season';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, moveKeyOf, newSeason, playGame, type MoveLine } from '../../src/league';
 
@@ -26,8 +27,8 @@ const add = (into: Record<string, MoveLine>, k: string, v: MoveLine): void => {
 export const bodyClass = (lb: number): 'big' | 'mid' | 'small' => (lb >= 225 ? 'big' : lb < 205 ? 'small' : 'mid');
 
 /** The first `games` games of a 32-team league's first season, standard play (no staffs). */
-export function measureMoves(games: number, ai: boolean, seed = 2027): MoveReport {
-  const f = generateFranchise(seed);
+export function measureMoves(games: number, ai: boolean, seed = 2027, from?: { franchise: FranchiseState; tendencies?: Record<string, Tendencies>; learn: boolean }): MoveReport {
+  const f = from?.franchise ?? generateFranchise(seed);
   const s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG);
   const list = [];
   for (let w = 1; w <= s.schedule.weeks && list.length < games; w++) list.push(...weekGames(s.schedule, w));
@@ -36,7 +37,7 @@ export function measureMoves(games: number, ai: boolean, seed = 2027): MoveRepor
   const byKind: Record<string, MoveLine> = {}, contact: Record<string, MoveLine> = {};
   const byBody: MoveReport['byBody'] = { big: {}, mid: {}, small: {} };
   for (const g of list) {
-    const r = playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { moves: { ai: { enabled: ai } } } });
+    const r = playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { moves: { ai: { enabled: ai, ...(from ? { learn: { enabled: from.learn } } : {}) } } }, ...(from?.tendencies ? { tendencies: from.tendencies } : {}) });
     pts += r.score[0] + r.score[1];
     for (const l of Object.values(r.box.lines)) {
       ry += l.ry ?? 0;

@@ -62,7 +62,7 @@ describe("tracking: the sim's own tracking measures, logged with each snap", () 
 
   it('packs and unpacks with the new columns; a v2 pack reads them as not recorded', () => {
     const p = packWarehouse(wh);
-    expect(p.v).toBe(5);
+    expect(p.v).toBe(6);
     expect(unpackWarehouse(p).plays).toEqual(wh.plays);
   });
 });
