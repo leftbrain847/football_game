@@ -28,6 +28,13 @@ export interface PickerCard {
   diagram: SvgNode;
 }
 
+/** A drawing in the Controls sheet (or nothing). */
+const figureOf = (svg: SvgNode | null): Node => {
+  const f = el('figure', { className: 'help-figure' });
+  if (svg) f.appendChild(mount(svg));
+  return f;
+};
+
 const add = (parent: Node, ...children: (Node | null)[]): void => {
   for (const c of children) if (c) parent.appendChild(c);
 };
@@ -62,6 +69,7 @@ export class Hud {
   private readonly noteEl: HTMLElement;
   private noteTimer = 0;
   private helpCallout: HTMLElement | null = null;
+  private thumbsEl: HTMLElement | null = null;
   private ghostEl: { root: SVGSVGElement; at: SVGGElement; line: SVGLineElement; dot: SVGCircleElement } | null = null;
 
   constructor(onQuit: () => void) {
@@ -129,13 +137,14 @@ export class Hud {
   }
 
   /** The Controls sheet over the game (outside the touch pad, so taps on it never reach the field). */
-  showHelp(sections: HelpSection[], note: string, onClose: () => void): void {
+  showHelp(sections: HelpSection[], note: string, onClose: () => void, figure: (id: NonNullable<HelpSection['figure']>) => SvgNode | null = () => null): void {
     this.hideHelp();
     const close = el('button', { className: 'help-close', text: 'Done', onClick: onClose });
     const body = el('div', { className: 'help-body' }, [
       ...sections.map((s) =>
         el('section', { className: 'help-section' }, [
           el('h3', { text: s.title }),
+          ...(s.figure ? [figureOf(figure(s.figure))] : []),
           el('dl', {}, s.rows.flatMap((r) => [el('dt', { text: r.action }), el('dd', { text: r.how })])),
         ]),
       ),
@@ -249,6 +258,40 @@ export class Hud {
 
   get helpHighlighted(): boolean {
     return this.helpCallout !== null;
+  }
+
+  /**
+   * The two-thumbs card (the run lesson, before its first snap): a title, the drawing, the line and a Go button, over
+   * the field while nothing is live (outside the touch pad, so a tap on it never reaches the field). A tap anywhere on
+   * it, or `hideThumbs`, takes it away; `onGo` then snaps the play.
+   */
+  showThumbs(w: { title: string; line: string; more: string; go: string }, svg: SvgNode, onGo: () => void): void {
+    this.hideThumbs();
+    const go = el('button', { className: 'thumbs-go', text: w.go });
+    const card = el('div', { className: 'thumbs-card' }, [el('h2', { className: 'thumbs-title', text: w.title }), mount(svg), el('p', { className: 'thumbs-line', text: w.line }), el('p', { className: 'thumbs-more', text: w.more }), go]);
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', w.title);
+    const scrim = el('div', { className: 'thumbs-scrim' }, [card]);
+    scrim.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    scrim.addEventListener('click', () => {
+      this.hideThumbs();
+      onGo();
+    });
+    this.thumbsEl = scrim;
+    this.phone.appendChild(scrim);
+    go.focus();
+  }
+
+  hideThumbs(): void {
+    this.thumbsEl?.remove();
+    this.thumbsEl = null;
+  }
+
+  get thumbsOpen(): boolean {
+    return this.thumbsEl !== null;
   }
 
   /**

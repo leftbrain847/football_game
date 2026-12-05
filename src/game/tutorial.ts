@@ -17,6 +17,7 @@ import {
   type SimEvent,
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
+import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
 export type LessonId = 'throw' | 'read' | 'run';
 
@@ -46,6 +47,8 @@ export interface LessonConfig {
   throwDrill: boolean;
   /** Show the ghost finger (the throw gesture, animated) until the first attempt. */
   ghost: boolean;
+  /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */
+  thumbs: boolean;
   /** The camera keeps every player up to this many yards past the line (null: every player on the field). */
   frameYds: number | null;
 }
@@ -66,6 +69,8 @@ export interface TutorialConfig {
   /** The verdict stays up this long before the next play, ms. */
   verdictMs: number;
   ghost: GhostConfig;
+  /** The two-thumbs card's words (the run lesson's `thumbs`; the Controls sheet draws the same). */
+  thumbs: TwoThumbsConfig;
   /** The (?) button pulses with this callout at the start, until it's tapped or the first lesson is passed. */
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
@@ -106,6 +111,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: true,
       ghost: true,
+      thumbs: false,
       frameYds: null,
     },
     {
@@ -121,12 +127,13 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: true,
       ghost: false,
+      thumbs: false,
       frameYds: null,
     },
     {
       id: 'run',
       title: 'Oklahoma drill',
-      hint: { touch: 'Beat four men. On the stick: flick ◀ ▶ to juke, flick ▲ to truck, spin it to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
+      hint: { touch: 'Beat four men. One thumb steers, the other flicks: ◀ ▶ juke, ▲ truck, circle to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
       retry: 'Again. Make your move as he closes',
       carryHint: null,
       playId: 'insideZone',
@@ -143,12 +150,14 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       jukePasses: false,
       throwDrill: false,
       ghost: false,
+      thumbs: true,
       // The four tacklers stand 15 to 75 yards out: the first in frame with you; the rest come into it as you run.
       frameYds: 20,
     },
   ],
   verdictMs: 1100,
   ghost: { insetPx: 18 },
+  thumbs: DEFAULT_TWO_THUMBS,
   helpCallout: 'All controls are here',
   noteMs: 2600,
   words: {
