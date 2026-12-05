@@ -8,7 +8,7 @@
  * - **Flick back**: protect the ball. **Snap straight back and hold** (`slideHoldMs`): slide.
  * - **Spin the stick** (at least `spinTurnRad` round the centre within `spinMs`, kept out past `spinMinR`): spin.
  *
- * Burst is no gesture: it's automatic in the open field (the engine's `moves.autoBurst`). The stiff-arm's and the
+ * There is no burst: he always runs at full speed. The stiff-arm's and the
  * spin's sides are the flick pad's diagonals (moves.ts `classifyGesture`); the stick keeps to the moves above.
  *
  * Steering never fires a move: a cut, however fast, that stays where it went is steering, and so is any slow push,

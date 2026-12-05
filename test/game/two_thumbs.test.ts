@@ -35,7 +35,7 @@ describe('two thumbs: the drawing matches the controls', () => {
     });
   });
 
-  it('nothing that teaches the controls says to hold for a burst', () => {
+  it('nothing that teaches the controls mentions a burst or holding to slow down', () => {
     const words = [
       ...controlsHelp('touch').flatMap((s) => s.rows.flatMap((r) => [r.action, r.how])),
       ...controlsHelp('keys').flatMap((s) => s.rows.flatMap((r) => [r.action, r.how])),
@@ -44,9 +44,9 @@ describe('two thumbs: the drawing matches the controls', () => {
       DEFAULT_MOVE_CONTROLS.hint.keys,
       ...DEFAULT_TUTORIAL.lessons.flatMap((l) => [l.hint?.touch ?? '', l.hint?.keys ?? '']),
     ];
-    for (const w of words) expect(w).not.toMatch(/hold[^.]*burst|burst[^.]*hold|push past the ring/i);
+    for (const w of words) expect(w).not.toMatch(/burst|push past the ring|wait for (your )?blocks|hold to (wait|slow)|slows? (down )?while/i);
     const ball = controlsHelp('touch').find((s) => s.title === 'With the ball')!;
-    expect(ball.rows.find((r) => r.action === 'Burst')?.how).toMatch(/automatic/i);
+    expect(ball.rows.find((r) => r.action === 'Speed')?.how).toMatch(/always runs full speed/i);
     expect(ball.rows.find((r) => r.action === 'Hurdle')?.how).toMatch(/↑ and back/);
   });
 

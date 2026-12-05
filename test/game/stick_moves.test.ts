@@ -88,7 +88,7 @@ describe('moves from the stick', () => {
     expect(moves(run([...path([[0, C], [100, UP]]), ...arc(108, 500, 1, -Math.PI / 2, -Math.PI / 2 - 2 * Math.PI)]))).toEqual([{ move: 'spin' }]);
   });
 
-  it('push out past the ring and hold: no burst any more (it is automatic), and a move after it still fires', () => {
+  it('push out past the ring and hold: no move (there is no burst), and a move after it still fires', () => {
     const g = run(path([[0, C], [200, [0, -1.7]], [900, [0.05, -1.7]], [960, [1.6, -0.2]], [1040, [0.05, -1.7]], [1400, [0.05, -1.7]]]));
     expect(moves(g)).toEqual([{ move: 'juke', dir: 1 }]);
   });

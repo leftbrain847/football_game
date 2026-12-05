@@ -189,9 +189,6 @@ export interface CarrierMoves {
   active: ActiveMove | null;
   /** After a failed move: tackles and fumbles on him are multiplied until `untilMs`. */
   exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number } | null;
-  /** The automatic burst (`moves.autoBurst`): running until this time, and spent for this carry. Absent: none yet. */
-  burstUntilMs?: number;
-  burstUsed?: true;
 }
 
 /** The AI chooser's memory for one carrier: the tacklers he has decided on, and the move he's waiting to send. */
@@ -331,8 +328,6 @@ export interface PlayState {
   events: SimEvent[];
   /** The person's steering for the ball carrier (unit-ish vector; 0,0 = straight upfield). */
   control: Vec;
-  /** The person is holding his carrier back (`patience` input, `moves.patience`). Absent: not. */
-  patience?: true;
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** The offense's call (set pre-snap; a pass unless a run is called). */

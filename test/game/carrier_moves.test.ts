@@ -23,7 +23,7 @@ const circle: Sample[] = Array.from({ length: 19 }, (_, i) => {
   const a = (i / 18) * 2 * Math.PI * 0.85;
   return { x: 200 + 40 * Math.cos(a), y: 500 + 40 * Math.sin(a), at: i * 30 };
 });
-/** The finger rests first (long enough to hold him back on screen), then makes the gesture. */
+/** The finger rests first (a resting thumb does nothing), then makes the gesture. */
 const rested = (g: Sample[]): Sample[] => [{ x: g[0]!.x, y: g[0]!.y, at: 0 }, { x: g[0]!.x + 1, y: g[0]!.y, at: 380 }, ...g.map((q) => ({ ...q, at: q.at + 400 }))];
 
 /** The flick map (J, 2026-12-05): ↑ truck, ↗ stiff-arm (the man comes from the right), ← juke, ↙ spin; the circle still spins. */
@@ -265,8 +265,7 @@ describe('carrier moves from the steering stick, to the engine', () => {
       stick = r.state;
       expect(r.moves).toEqual([]);
       s = step(s, [], cfg);
-      // (The automatic burst in the open field is the engine's own, not a move from the stick.)
-      expect(s.events.some((e) => e.type === 'move' && e.move !== 'burst')).toBe(false);
+      expect(s.events.some((e) => e.type === 'move')).toBe(false);
     }
   });
 });

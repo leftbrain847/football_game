@@ -551,9 +551,7 @@ export function runGame(
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
   let lateralTaps: { count: number; at: number } | null = null;
-  const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[]; held: boolean }>();
-  // Shift (`MV.holdKey`) held down: the carrier held back, like a held thumb.
-  let holdKeyDown = false;
+  const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[] }>();
   const MV = C.moves;
   let carries = 0;
   // A phone or tablet: touch words only, never keys (a key pressed there doesn't switch the hints to keys).
@@ -1365,18 +1363,6 @@ export function runGame(
     }
   }
 
-  /**
-   * Patience: while a thumb rests off the dial (past `holdMs`) or the hold key is down, the carrier you drive is held
-   * back; otherwise not. Sends the `patience` input only when that changes (against the state and what's queued).
-   */
-  function holdBack(): void {
-    let thumbDown = false;
-    for (const [id, t] of touches) if (id !== steerTouch && t.held) thumbDown = true;
-    const want = (holdKeyDown || thumbDown) && !!curr.yac && curr.phase === 'live' && yours() && !defending();
-    const has = pending.reduce((h, i) => (i.type === 'patience' ? i.hold : h), !!curr.patience);
-    if (want !== has) pending.push({ type: 'patience', hold: want });
-  }
-
   function update(now: number): void {
     // The stick's moves that come from waiting: a truck's double window, a slide.
     {
@@ -1384,10 +1370,6 @@ export function runGame(
       stick = r.state;
       stickMoves(r.moves);
     }
-    // Press and hold (off the dial) while carrying: he waits on his blocks while it's held (`moves.patience`).
-    if (curr.yac && yours())
-      for (const [id, t] of touches) if (id !== steerTouch && !t.held && t.moved <= T.tapMaxMovePx && now - t.at >= MV.gestures.holdMs) t.held = true;
-    holdBack();
     if (lateralTaps && now - lateralTaps.at > T.multiTapMs) {
       const order = lateralOrder(curr, cfg());
       const id = order[Math.min(lateralTaps.count, order.length) - 1];
@@ -1430,7 +1412,7 @@ export function runGame(
       carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
       showTints: shown.tints,
       camera: venue.camera.position,
-      move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha, cfg()),
+      move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
     });
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
@@ -1647,7 +1629,7 @@ export function runGame(
     }
     const p = local(e);
     const now = performance.now();
-    touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }], held: false });
+    touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
     if (defending()) {
@@ -1769,11 +1751,9 @@ export function runGame(
     if (aiming && aiming.key === null) return release(now);
     if (curr.yac && yours() && t) {
       // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
-      // started to move, so resting it until the moment is right still flicks); a hold held him back (the next frame's
-      // `holdBack` lets him go), and a flick after the hold is still that move.
+      // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
       const all = [...t.samples, { ...p, at: now }];
-      const g = classifyGesture(t.held ? motionOf(all, T.tapMaxMovePx) : all, T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
-      if (t.held && g?.kind !== 'move') return;
+      const g = classifyGesture(all, T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
       if (g?.kind !== 'tap') {
         const late = g?.kind === 'move' ? g : classifyGesture(motionOf(all, T.tapMaxMovePx), T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
         if (late?.kind === 'move') queueMove(late);
@@ -1885,11 +1865,6 @@ export function runGame(
       return;
     }
     const moment = momentOf(curr);
-    if (key === MV.holdKey && moment === 'carry') {
-      e.preventDefault();
-      holdKeyDown = true;
-      return;
-    }
     const mk = moment === 'carry' ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
@@ -1937,7 +1912,6 @@ export function runGame(
   }
   function keyup(e: KeyboardEvent): void {
     const key = e.key.toLowerCase();
-    if (key === MV.holdKey) holdKeyDown = false;
     if (aiming?.key === key) release(performance.now());
     if (K.steer[key]) {
       held.delete(key);
@@ -1946,7 +1920,6 @@ export function runGame(
   }
   function blur(): void {
     held.clear();
-    holdKeyDown = false;
     aiming = null;
     sling = null;
     steerTouch = null;

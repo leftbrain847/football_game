@@ -74,9 +74,8 @@ describe('carrier move gestures', () => {
   it('every key is a move and none clashes with the receivers, throw-away, steering or next', () => {
     for (const k of Object.keys(DEFAULT_MOVE_CONTROLS.keys)) expect(['a', 's', 'd', 'f', 'g', 'x', 'backspace', 'enter', 'escape', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']).not.toContain(k);
     const moves = new Set(Object.values(DEFAULT_MOVE_CONTROLS.keys).map((k) => k.move));
-    // Burst is automatic now: no key; the hold key holds him back instead.
+    // No burst: he always runs at full speed.
     expect([...moves].sort()).toEqual(['hurdle', 'juke', 'protect', 'slide', 'spin', 'stiffArm', 'truck']);
-    expect(Object.keys(DEFAULT_MOVE_CONTROLS.keys)).not.toContain(DEFAULT_MOVE_CONTROLS.holdKey);
   });
 });
 

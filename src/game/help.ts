@@ -27,8 +27,8 @@ const keys = (ks: readonly string[], sep = ' / '): string => ks.map(keyLabel).jo
 
 /**
  * The carrier's moves, in the order the sheet lists them, with their names and how each is done by touch: a flick
- * anywhere off the stick, read as the finger lifts (moves.ts `classifyGesture`; J, 2026-12-05). Burst has no input
- * (automatic in the open field) and holding slows him down; both are listed after the moves.
+ * anywhere off the stick, read as the finger lifts (moves.ts `classifyGesture`; J, 2026-12-05). He always runs at
+ * full speed (`SPEED`, listed after the moves).
  */
 const MOVES: { move: MoveKind; action: string; touch: string }[] = [
   { move: 'juke', action: 'Juke', touch: 'Flick ← or →' },
@@ -39,9 +39,8 @@ const MOVES: { move: MoveKind; action: string; touch: string }[] = [
   { move: 'protect', action: 'Protect the ball', touch: 'Flick ↓' },
   { move: 'slide', action: 'Slide', touch: 'Flick ↓ and back up' },
 ];
-/** Not moves you flick: holding him back, and the burst that comes by itself. */
-const WAIT = { action: 'Wait for blocks', touch: 'Press and hold off the stick: he slows while you hold' };
-const BURST = { action: 'Burst', how: 'Automatic once you’re past the line in the open' };
+/** Not a move: how fast he runs. */
+const SPEED = { action: 'Speed', how: 'He always runs full speed' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
 export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS): HelpSection[] {
@@ -89,8 +88,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
         { action: 'Steer', how: touch ? 'The dial' : steer },
         ...(touch ? [{ action: DEFAULT_TWO_THUMBS.helpAction, how: DEFAULT_TWO_THUMBS.helpHow }] : []),
         ...(touch ? MOVES.map((m) => ({ action: m.action, how: m.touch })) : MOVES.filter((m) => moveKeys(m.move)).map((m) => ({ action: m.action, how: moveKeys(m.move) }))),
-        { action: WAIT.action, how: touch ? WAIT.touch : `Hold ${keyLabel(mv.holdKey)}` },
-        BURST,
+        SPEED,
         { action: 'Pitch it', how: touch ? 'Tap (twice for the next man)' : `${receivers} (that receiver)` },
       ],
     },

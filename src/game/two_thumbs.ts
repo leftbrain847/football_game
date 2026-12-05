@@ -75,7 +75,7 @@ export const DEFAULT_TWO_THUMBS: TwoThumbsConfig = {
   steer: 'Steer',
   steerLine: '{steer} thumb steers.',
   flickLine: '{flick} thumb flicks a move.',
-  more: 'Flick anywhere off the stick: the pad bottom left shows how. Up and back hurdles, down and back slides. Hold to wait for your blocks. In the open you burst by yourself.',
+  more: 'Flick anywhere off the stick: the pad bottom left shows how. Up and back hurdles, down and back slides.',
   go: 'Tap to go',
   helpAction: 'Two thumbs',
   helpHow: 'One thumb steers on the dial, the other flicks a move anywhere off it (drawn above):',

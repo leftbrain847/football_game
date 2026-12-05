@@ -44,8 +44,7 @@ function firstMove(cfg: ResolvedConfig, s0: PlayState, inputs: Parameters<typeof
   let s = s0;
   for (let k = 0; k < 120 && s.phase !== 'resolved'; k++) {
     s = step(s, k === 0 ? inputs : [], cfg);
-    // (A person's carrier bursts by himself in the open, `moves.autoBurst`: that's no AI move.)
-    const e = s.events.find((x) => x.type === 'move' && x.move !== 'burst');
+    const e = s.events.find((x) => x.type === 'move');
     if (e?.type === 'move') return e;
   }
   return null;

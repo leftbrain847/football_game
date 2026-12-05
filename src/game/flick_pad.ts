@@ -141,7 +141,7 @@ const SPOTS: Record<FlickWay, Pick<PadArmSpec, 'from' | 'to' | 'glyph'>> = {
 /** The pad's marks: every flick `THUMB_FLICKS` draws, with its word (shown over the pad when it fires). */
 export const PAD_ARMS: readonly PadArmSpec[] = THUMB_FLICKS.map((f): PadArmSpec => ({ arm: f.way, label: f.label, move: f.move, ...(f.dir ? { dir: f.dir } : {}), ...SPOTS[f.way] }));
 
-/** The mark a move lit (a sided move by the screen side it went: −1 left, +1 right; none given, the right). Burst (automatic) has none. */
+/** The mark a move lit (a sided move by the screen side it went: −1 left, +1 right; none given, the right). Moves with no mark (burst) light none. */
 export function padArmOf(move: MoveKind, screenDir?: -1 | 1): PadArm | null {
   const left = screenDir === -1;
   switch (move) {

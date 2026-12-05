@@ -134,7 +134,7 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   const move = (lastOf(events, onMan) ?? lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome === 'whiff')) as Ev<'move'> | undefined;
   // A press the engine never played, with the tackle right on it: he already had you.
   const lost = lastOf(inputs, (i) => i.kind === 'press' && windowOf(moves, i.move) !== null
-    && !events.some((e) => e.type === 'move' && e.move !== 'burst' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.matchMs)) as In<'press'> | undefined;
+    && !events.some((e) => e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.matchMs)) as In<'press'> | undefined;
   if (lost && (!move || lost.timeMs > move.timeMs) && events.some((e) => e.type === 'tackle' && Math.abs(e.timeMs - lost.timeMs) <= c.press.lateMs))
     return { text: lost.ready ? (W.late[lost.move] ?? W.lateAny) : W.cooldown, tone: 'bad' };
   if (move) {
@@ -221,8 +221,6 @@ export function moveFacts(before: PlayState, config: ResolvedConfig, e: Ev<'move
 export function coachFacts(before: PlayState, after: PlayState, config: ResolvedConfig, track: OpenTrack, carrierId: string | null = null): CoachInput[] {
   const out: CoachInput[] = [];
   for (const e of after.events) {
-    // A burst is the engine's own (automatic in the open field), not a press of yours: nothing to coach.
-    if (e.type === 'move' && e.move === 'burst') continue;
     if (e.type === 'move' && (carrierId === null || e.carrierId === carrierId)) out.push(moveFacts(before, config, e));
     else if (e.type === 'throw') out.push(releaseFacts(track, e));
     else if ((e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception') && before.ball.status === 'inFlight' && !before.ball.lateral) {

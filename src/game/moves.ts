@@ -4,12 +4,10 @@
  *
  * - ← → juke that way; ↑ truck; ↖ ↗ stiff-arm with that arm; ↓ protect the ball; ↙ ↘ spin that way;
  *   ↑ and back down = hurdle; ↓ and back up = slide (give yourself up). How far a flick goes doesn't matter.
- * - Press and hold (off the dial): he slows down while you hold, to let blocks set up (`moves.patience`); let go and he
- *   runs again. Holding changes no move's odds.
- * - Burst is automatic in the open field (`moves.autoBurst`). A tap still pitches it (RedZone's lateral). A quick
- *   circle still spins (the old way), its way by the way round.
- * - **Keyboard:** Q / E juke left / right, R spin, W stiff-arm, T truck, Space hurdle, Z protect, C slide; hold Shift
- *   to slow down. (A S D F G are the receivers and lateral while you carry; arrows steer.)
+ * - He always runs at his full speed: a thumb resting off the dial does nothing (J, 2026-12-05). A tap still pitches
+ *   it (RedZone's lateral). A quick circle still spins (the old way), its way by the way round.
+ * - **Keyboard:** Q / E juke left / right, R spin, W stiff-arm, T truck, Space hurdle, Z protect, C slide. (A S D F G
+ *   are the receivers and lateral while you carry; arrows steer.)
  *
  * The stick's own flicks still work too (src/game/stick_moves.ts). Pure: no DOM, no clock. Screen px are CSS px with
  * y down; field yards are the offense's frame.
@@ -34,15 +32,11 @@ export interface GestureConfig {
   /** …along a path at least this long, in px, within this long, in ms. */
   circleMinPx: number;
   circleMaxMs: number;
-  /** A press held this long without moving (more than the tap slop) holds the carrier back (patience), in ms. */
-  holdMs: number;
 }
 
 export interface MoveControlsConfig {
   /** `KeyboardEvent.key`, lower-case → the move (and juke side, −1 left / +1 right on screen). */
   keys: Record<string, { move: MoveKind; dir?: -1 | 1 }>;
-  /** Held down, this key holds the carrier back (patience), like a held thumb. */
-  holdKey: string;
   gestures: GestureConfig;
   /** Moves from the steering stick itself (src/game/stick_moves.ts): flicks, a spin of the stick, holds. */
   stick: StickConfig;
@@ -68,8 +62,7 @@ export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
     z: { move: 'protect' },
     c: { move: 'slide' },
   },
-  holdKey: 'shift',
-  gestures: { flickMinPx: 36, flickMaxMs: 320, axisRatio: 2, backShare: 0.5, backMaxMs: 520, circleTurnRad: 4.4, circleMinPx: 120, circleMaxMs: 900, holdMs: 320 },
+  gestures: { flickMinPx: 36, flickMaxMs: 320, axisRatio: 2, backShare: 0.5, backMaxMs: 520, circleTurnRad: 4.4, circleMinPx: 120, circleMaxMs: 900 },
   stick: DEFAULT_STICK,
   hintCarries: 2,
   hint: { touch: 'Right thumb steers · left thumb flicks moves: the pad shows how', keys: 'Arrows steer · Q E juke · ? for all controls' },
@@ -236,17 +229,10 @@ export interface MoveShown {
   beat: boolean;
 }
 
-export function moveShown(state: PlayState, simMs: number, config?: ResolvedConfig): MoveShown | null {
+export function moveShown(state: PlayState, simMs: number): MoveShown | null {
   const m = state.moves;
   const a = m?.active;
-  if (!m || state.yac?.carrierId !== m.carrierId) return null;
-  // The automatic burst (no move under way): shown as a burst while it runs.
-  const burstUntil = m.burstUntilMs;
-  if ((!a || simMs > a.untilMs) && burstUntil !== undefined && simMs <= burstUntil && config) {
-    const span = Math.max(1, config.moves.moves.burst.durationMs);
-    return { carrierId: m.carrierId, kind: 'burst', dir: 0, t: 1 - (burstUntil - simMs) / span, beat: false };
-  }
-  if (!a) return null;
+  if (!m || !a || state.yac?.carrierId !== m.carrierId) return null;
   const span = Math.max(1, a.untilMs - a.startMs);
   const t = (simMs - a.startMs) / span;
   if (t < 0 || t > 1) return null;

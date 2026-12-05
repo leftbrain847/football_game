@@ -109,7 +109,7 @@ describe('trucking', () => {
 
   it('a finger resting on the glass, then flicking, still trucks; a burst gives way to the truck', () => {
     // Found on the game screen: a press held past `holdMs` became a burst, whose cooldown then refused the flick. A
-    // resting finger now holds the carrier back (patience) and the burst is automatic, but a burst still gives way.
+    // resting finger now does nothing and no screen input sends a burst; the engine's burst still gives way.
     const rest: Sample[] = [{ x: 200, y: 500, at: 0 }, { x: 201, y: 501, at: 200 }, { x: 200, y: 500, at: 420 }];
     const flick = flickUp.map((q) => ({ ...q, at: q.at + 440 }));
     const all = [...rest, ...flick];

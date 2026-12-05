@@ -21,7 +21,7 @@ const LONG = !!process.env.LONG;
 const EXPECTED = {
   // inputs only (J, 2026-12-05, the flick map): a person's stiff-arm and spin keep the side he asked for (the arm, the
   // way) on the move and its event, for the renderer; odds, physics and every AI path unchanged, so PLAY_LOG.engineVersion
-  // stands (the automatic burst and patience never fire here: these bots' carriers are engine-run). Before that,
+  // stands. Before that,
   // games (and PLAY_LOG.engineVersion's second half) only: adaptive coordinators learn run or pass from their film
   // (`runPassSplit`, src/league/adapt/staff.ts); plays and inputs unchanged. Before that, plays, inputs, games: three more player decisions (docs/player-learning.md), each a
   // side draw that spends none of the play's rolls: an engine-run pass rusher's move when first engaged (power, speed,

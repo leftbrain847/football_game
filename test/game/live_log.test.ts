@@ -78,8 +78,8 @@ function scriptedGame(seed: number, lineups: Lineups): { wh: Warehouse; finals: 
     let snapped = -1;
     const person = (s: PlayState, k: number): PlayerInput[] => {
       if (snapped < 0) snapped = k;
-      // Carrying: steer, juke, a stiff-arm with his left arm, and hold him back now and then (patience; his burst is automatic).
-      if (s.yac) return k % 6 === 0 ? [{ type: 'steer', x: Math.cos(k / 5) * 0.5, y: 1 }] : k % 23 === 0 ? [{ type: 'move', move: 'juke', dir: 1 }] : k % 29 === 0 ? [{ type: 'move', move: 'stiffArm', dir: -1 }] : k % 17 === 1 ? [{ type: 'patience', hold: true }] : k % 17 === 9 ? [{ type: 'patience', hold: false }] : [];
+      // Carrying: steer, juke, a stiff-arm with his left arm.
+      if (s.yac) return k % 6 === 0 ? [{ type: 'steer', x: Math.cos(k / 5) * 0.5, y: 1 }] : k % 23 === 0 ? [{ type: 'move', move: 'juke', dir: 1 }] : k % 29 === 0 ? [{ type: 'move', move: 'stiffArm', dir: -1 }] : [];
       const target = s.disks.find((d) => d.side === 'offense' && (d.role === 'WR' || d.role === 'TE'));
       return s.call.type === 'pass' && k === snapped + 14 + (n % 9) && s.ball.status === 'held' && target ? [{ type: 'throw', receiverId: target.id, style: n % 2 ? 'touch' : 'bullet' }] : [];
     };
@@ -104,9 +104,8 @@ describe('the game screen play log', () => {
       expect(wh.plays.length).toBe(live.plays.length);
       expect(wh.inputs.length).toBeGreaterThan(live.plays.length * 2);
       expect(wh.layers.length).toBeGreaterThan(1);
-      // Held back (patience) and let go, and burst by himself in the open: both replay from the rows.
-      expect(wh.inputs.filter((r) => INPUT_TYPES[r[2]!] === 'patience').length).toBeGreaterThan(2);
-      expect([...finals.values()].some((f) => f.moves?.burstUsed)).toBe(true);
+      // A stiff-arm keeps its arm through the rows.
+      expect(wh.inputs.some((r) => INPUT_TYPES[r[2]!] === 'move' && r[7] === -1)).toBe(true);
       if (process.env.PRINT) console.log(`live game (${label}): ${live.plays.length} rows, ${live.inputs.length} inputs, pack ${packedSize(packWarehouse(live))} chars`);
       for (let i = 0; i < wh.plays.length; i++) {
         const { state } = replayPlay(wh, i);

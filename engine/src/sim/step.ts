@@ -11,7 +11,7 @@ import { qbTick, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
-import { autoBurstTick, moveTick, setPatience, startMove } from './moves';
+import { moveTick, startMove } from './moves';
 import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { releaseTick } from './release';
@@ -57,7 +57,6 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
-      else if (input.type === 'patience') s = setPatience(s, input.hold);
       // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.
       else if (s.call.type === 'run' || s.yac) continue;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style);
@@ -68,8 +67,6 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
-    // A person's carrier bursts by himself once he's in the open (`moves.autoBurst`).
-    if (s.yac && s.phase === 'live') s = autoBurstTick(s, config);
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }

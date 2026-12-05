@@ -87,21 +87,6 @@ export interface MovesConfig {
    */
   giveWay: MoveKind[];
   moves: Record<MoveKind, MoveSpec>;
-  /**
-   * Burst is automatic for a carrier a person drives (`yac.carrier.control: 'player'`; J, 2026-12-05: no longer an
-   * input on the screen): once a carry, the first tick he is `pastLosYds` past the line of scrimmage with open space
-   * ahead (no free tackler who reaches him within `openMs`: `threatOf`), not mid-move and not holding back
-   * (`patience`), he bursts: `moves.burst.speedScale` for `moves.burst.durationMs`, alongside any move. It costs no
-   * stamina and starts no cooldown, so a move sent straight out of it plays exactly as one without it. Engine-run
-   * carriers never get it (they never burst, as before). Off: no burst unless a `move` input asks for one.
-   */
-  autoBurst: { enabled: boolean; pastLosYds: number; openMs: number };
-  /**
-   * Patience (J, 2026-12-05): while the person holds the move thumb down off the stick (the `patience` input), the
-   * carrier he drives runs at `speedShare` of his speed, to let blocks set up; let go and he runs as before. It
-   * stands aside while a move is under way, and no move's odds read it.
-   */
-  patience: { speedShare: number };
   /** The engine's own carriers (`yac.carrier.control: 'auto'`): when and which move they try (`sim/aiMoves.ts`). */
   ai: AiMovesConfig;
 }
@@ -247,10 +232,6 @@ export const DEFAULT_MOVES: MovesConfig = {
   stamina: { max: 1, regenPerS: 0.12 },
   threatYds: 6,
   giveWay: ['burst', 'protect'],
-  // Past the line by a yard with nobody reaching him inside 0.9 s: the open field (about a juke's window plus its slack).
-  autoBurst: { enabled: true, pastLosYds: 1, openMs: 900 },
-  // About half speed: slow enough to wait on a block, quick enough to stay a threat.
-  patience: { speedShare: 0.55 },
   moves: {
     juke: {
       ...NEUTRAL,

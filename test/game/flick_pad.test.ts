@@ -59,7 +59,7 @@ describe('the flick pad shows the flicks as the game reads them', () => {
     expect(PAD_ARMS.filter((a) => a.glyph === 'diagonal').map((a) => a.move)).toEqual(['stiffArm', 'stiffArm', 'spin', 'spin']);
   });
 
-  it('the move that fired lights its mark (by side), for litMs; the automatic burst lights none', () => {
+  it('the move that fired lights its mark (by side), for litMs; a burst lights none', () => {
     for (const a of PAD_ARMS) expect(padArmOf(a.move, a.dir), a.arm).toBe(a.arm);
     expect(padArmOf('burst')).toBeNull();
     expect(padArmOf('stiffArm')).toBe('upRight');
