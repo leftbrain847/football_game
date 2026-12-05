@@ -124,6 +124,23 @@ import {
   powerMove,
   trackOpen,
   withTestSetup,
+  addRep,
+  DEFAULT_TEST_SETUP,
+  EMPTY_TEST_SETUP,
+  lineupOfTestTeam,
+  REP_CONFIG,
+  repLine,
+  repMark,
+  repPlayId,
+  repPlayType,
+  repSlots,
+  repSnap,
+  repSummary,
+  repWon,
+  type RepSide,
+  type RepSpec,
+  type RepTally,
+  type TestSetupConfig,
   type CoachConfig,
   type CoachInput,
   type OpenTrack,
@@ -213,6 +230,35 @@ export interface TutorialRun {
   players?: () => Promise<PlayerSource[]>;
 }
 
+/**
+ * Play rep (src/game/rep.ts): one play snapped again and again from the same spot, from either side of the ball, by
+ * average players unless the test setup brings others in. No clock, no drive, no score; nothing is saved.
+ */
+export interface RepRun {
+  play: PlayProgram | string;
+  /** The play's name, for the top line. */
+  name: string;
+  /** The side you start on (Change side flips it). */
+  side: RepSide;
+  /** On offense, the defenses offered (the calls the play faced most, most first): the first is the default. None: the engine's coordinator calls it. */
+  calls: readonly { label: string; call: DefenseCall }[];
+  /** Players and teams the test setup can bring in; loaded on first need. */
+  players?: () => Promise<PlayerSource[]>;
+}
+
+/** Play rep's test setup is stored apart from the tutorial's (its spots are every spot of a play). */
+export const REP_TEST_SETUP: TestSetupConfig = { ...DEFAULT_TEST_SETUP, storageKey: 'football-game.rep-test.v1' };
+
+export const REP_COPY = {
+  next: 'Next rep ▸',
+  changeSide: 'Change side',
+  back: 'Play page',
+  runInstead: 'Run it instead ▸',
+  vs: 'vs',
+  coordinator: 'AI call',
+  reps: (n: number) => `${n} rep${n === 1 ? '' : 's'}`,
+};
+
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
 /** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
@@ -228,6 +274,8 @@ export function runGame(
     /** Engine settings on top of the tries setting when `base` isn't given: quick play passes the sandbox's exhibition
      *  settings (`exhibitionLayer`), a franchise game its league's sandbox. None: the standard game (the tutorial). */
     layer?: DeepPartial<GameConfig>;
+    /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
+    rep?: RepRun;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -298,6 +346,20 @@ export function runGame(
   }
   /** The tutorial's Test setup (src/client/test_setup.ts), in the same sheet: who plays each spot, from the next snap. */
   function openTestSetup(): void {
+    if (repRun) {
+      const spots = repSlots(np, repPlayId(repRun.play));
+      const c: TestSetupConfig = {
+        ...REP_TEST_SETUP,
+        labels: { ...REP_TEST_SETUP.labels, ...Object.fromEntries(spots.map((x) => [x.slot, x.label])) },
+        customPosition: { ...REP_TEST_SETUP.customPosition, ...Object.fromEntries(spots.map((x) => [x.slot, x.position])) },
+      };
+      return hud.showSheet(TEST_SETUP_COPY.title, [
+        testSetupPanel(repTest, (s) => {
+          repTest = s;
+          saveTestSetup(diffStore, s, REP_TEST_SETUP);
+        }, repRun.players ?? (() => Promise.resolve([])), c, { slots: spots.map((x) => x.slot), teams: true }),
+      ], closeSheet);
+    }
     const t = opts.tutorial;
     if (!t) return;
     hud.showSheet(TEST_SETUP_COPY.title, [
@@ -331,7 +393,7 @@ export function runGame(
         saveRadar(diffStore, on);
       }),
       // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
-      ...(opts.tutorial ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
+      ...(opts.tutorial || opts.rep ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
   });
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
@@ -366,6 +428,15 @@ export function runGame(
   let gameSpeed = loadSpeed(diffStore);
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
+  // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
+  // defense side: your call, kept from rep to rep until you change it), and its own test setup (teams and spots).
+  const repRun = opts.rep ?? null;
+  let repSide: RepSide = repRun?.side ?? 'offense';
+  let repN = 1;
+  let repTally: RepTally = { reps: [] };
+  let repCallIx = 0;
+  let repDefId: string | null = null;
+  let repTest = repRun ? loadTestSetup(diffStore, REP_TEST_SETUP) : EMPTY_TEST_SETUP;
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
@@ -381,7 +452,7 @@ export function runGame(
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind;
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   let playId = '';
@@ -480,6 +551,7 @@ export function runGame(
   let coachIn: CoachInput[] = [];
   let openTrack: OpenTrack = {};
   const lesson = () => (tut ? lessonPlay(tut.config, lessonIx).lesson : null);
+  if (repRun) hud.root.classList.add('rep');
   const say = (h: { touch: string; keys: string }) => (touchFirst ? h.touch : h.keys);
   if (tut) {
     hud.root.classList.add('tutorial');
@@ -522,6 +594,10 @@ export function runGame(
     const d = game.series.drive;
     const own = sides[d.offense].abbreviation;
     const theirs = sides[d.offense === 0 ? 1 : 0].abbreviation;
+    if (repRun) {
+      const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
+      return hud.setSituation(`${REP_CONFIG.words.heading} · ${side} · Rep ${repN} · ${repRun.name}`);
+    }
     if (tut) {
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
@@ -602,7 +678,7 @@ export function runGame(
   function presnapControls(): void {
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const hike = el('button', { className: 'hike', text: 'Hike', onClick: () => snapNow() });
-    const change = el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
+    const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     if (sel) {
       const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
@@ -624,9 +700,10 @@ export function runGame(
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
-    // A new game (first snap) starts a new log.
-    if (!tut && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
+    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, extra);
+    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
+    // A new game (first snap) starts a new log (reps keep none).
+    if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
     liveLog?.begin();
     coachIn = [];
     openTrack = {};
@@ -655,7 +732,9 @@ export function runGame(
 
   function enter(s: Stage): void {
     stage = s;
-    if (s.kind === 'call' && tut) {
+    if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+      repEnter();
+    } else if (s.kind === 'call' && tut) {
       // A lesson: its play is called and snapped at once, so the field is live from the start.
       newSnap();
       call(lesson()?.playId ?? '');
@@ -702,10 +781,14 @@ export function runGame(
   function showDefensePicker(): void {
     const d = game.series.drive;
     const cards = C.defense.plays.map((p) => {
-      const call = yourDefenseCall(p, np.setup, base, playSeed(game));
-      const n = nextPlay(game, base, call);
+      const call = yourDefenseCall(p, np.setup, base, defSeed());
+      const n = repRun ? repSnap(base, repSpec(call), repN) : nextPlay(game, base, call);
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
+    if (repRun) {
+      hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense, () => changeSide(), undefined, REP_COPY.runInstead));
+      return hint('Pick your call: they run it at you');
+    }
     hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
     hint('Pick a defense, or sim the drive');
   }
@@ -716,9 +799,10 @@ export function runGame(
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
     defCallId = id;
+    if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
-    playId = forcedPlay ?? theirCall(game, base);
-    newSnap(yourDefenseCall(p, np.setup, base, playSeed(game)), difficultyFor(playId, 'defense'));
+    playId = repRun ? repPlayId(repRun.play) : (forcedPlay ?? theirCall(game, base));
+    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
     applyNow({ type: 'callPlay', playId });
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
@@ -730,8 +814,8 @@ export function runGame(
   function theirPresnapControls(): void {
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
     const change = el('button', { className: 'ghost small', text: 'Change', onClick: () => recall() });
-    const skip = el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
-    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, skip]));
+    const skip = repRun ? null : el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
+    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, ...(skip ? [skip] : [])]));
     hint('Tap a defender to play him');
   }
 
@@ -803,6 +887,8 @@ export function runGame(
 
   function recall(): void {
     if (stage.kind !== 'presnap' && !(stage.kind === 'theirs' && stage.step === 'presnap')) return;
+    // A rep on defense: Change goes back to the picker (the next rep keeps whatever you pick there).
+    if (repRun) repDefId = null;
     stage = advance(stage, { type: 'recall' });
     enter(stage);
   }
@@ -874,6 +960,7 @@ export function runGame(
 
   function onWhistle(now: number): void {
     if (tut) return lessonWhistle(now);
+    if (repRun) return repWhistle(now);
     const r = finishPlay(curr);
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
@@ -904,6 +991,117 @@ export function runGame(
     refreshScore();
   }
 
+  // --- play rep -----------------------------------------------------------------------------------------------------
+  /** The seed your defensive call's package is read with: the game's snap, or the rep's. */
+  function defSeed(): number { return repRun ? np.setup.seed : playSeed(game); }
+
+  /** This rep as the pure module reads it: your side, the defense, the teams and players brought in. */
+  function repSpec(yourCall: DefenseCall | null = null): RepSpec {
+    const r = repRun!;
+    const teams: RepSpec['teams'] = {};
+    if (repTest.teams?.offense) teams.offense = lineupOfTestTeam(repTest.teams.offense);
+    if (repTest.teams?.defense) teams.defense = lineupOfTestTeam(repTest.teams.defense);
+    const call = repSide === 'offense' ? (r.calls[repCallIx]?.call ?? null) : yourCall;
+    return { play: r.play, side: repSide, call, teams, test: repTest };
+  }
+
+  /** Line up the next rep: on offense the play is called at once (hike when ready); on defense, your call first. */
+  function repEnter(): void {
+    const r = repRun!;
+    hud.hideBanner();
+    playId = repPlayId(r.play);
+    if (repSide === 'offense') {
+      stage = { kind: 'call' };
+      newSnap(null, difficultyFor(playId, 'offense'));
+      applyNow({ type: 'callPlay', playId });
+      stage = advance(stage, { type: 'called' });
+      presnapControls();
+    } else {
+      stage = { kind: 'theirs', step: 'call' };
+      newSnap();
+      theirSnapAt = null;
+      if (repDefId && C.defense.plays.some((x) => x.id === repDefId)) callDefense(repDefId);
+      else showDefensePicker();
+    }
+  }
+
+  /** On offense: the defense this rep faces, a tap to the next of the calls the play faced most. */
+  function repCallButton(): HTMLElement {
+    const r = repRun!, now = r.calls[repCallIx];
+    const b = el('button', { className: 'ghost small rep-call', text: `${REP_COPY.vs} ${now?.label ?? REP_COPY.coordinator}${r.calls.length > 1 ? ' ▸' : ''}`, onClick: () => {
+      if (r.calls.length < 2) return;
+      repCallIx = (repCallIx + 1) % r.calls.length;
+      repEnter();
+    } });
+    b.setAttribute('aria-label', r.calls.length > 1 ? 'Next defense' : 'The defense');
+    return b;
+  }
+
+  /** The rep's whistle: its result (nothing is kept but the count on screen), then Next rep, Change side or back. */
+  function repWhistle(now: number): void {
+    whistledAt = now;
+    stage = advance(stage, { type: 'whistle' });
+    const line = repLine(np, curr, repN, repSide, repSide === 'defense' ? humanId : null);
+    repTally = addRep(repTally, line);
+    const won = repWon(line);
+    hud.showBanner(line.headline, line.detail, won ? 'good' : 'bad', F.resultHoldMs);
+    if (won) {
+      venue.stadium.cheer(1);
+      cheerUntil = now + C.cheerMs;
+    }
+    if (repSide === 'offense') {
+      const note = coachNote(tape, coachIn, cfg().moves, COACH);
+      if (note) hud.note(note.text, note.tone, COACH.gameMs);
+      yourPlays++;
+    } else defPlays++;
+    actionBtn = null;
+    repControls();
+    hud.setHint('');
+    refreshScore();
+  }
+
+  function repControls(): void {
+    const sum = repSummary(repTally);
+    const strip = el('div', { className: 'rep-strip' }, repTally.reps.slice(-REP_CONFIG.strip).map((r) => {
+      const m = el('span', { className: `rep-mark ${repWon(r) ? 'good' : 'bad'}`, text: repMark(r) });
+      m.setAttribute('aria-label', `Rep ${r.n}: ${r.headline}`);
+      return m;
+    }));
+    const rate = repSide === 'offense' ? `${Math.round(sum.successRate * 100)}% success` : `${Math.round((1 - sum.successRate) * 100)}% stopped`;
+    const line = `${REP_COPY.reps(sum.reps)} · ${sum.avgYards >= 0 ? '+' : ''}${sum.avgYards.toFixed(1)} yds a rep · ${rate}`;
+    hud.controls(el('div', { className: 'rep-end' }, [
+      strip,
+      el('div', { className: 'rep-sum', text: line }),
+      el('div', { className: 'rep-actions' }, [
+        el('button', { className: 'ghost small rep-side', text: REP_COPY.changeSide, onClick: () => changeSide() }),
+        el('button', { className: 'ghost small rep-back', text: REP_COPY.back, onClick: () => quit() }),
+        el('button', { className: 'next rep-next', text: REP_COPY.next, onClick: () => nextRep() }),
+      ]),
+    ]));
+  }
+
+  function nextRep(): void {
+    if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
+    repN++;
+    cheerUntil = 0;
+    venue.stadium.cheer(0);
+    repEnter();
+    refreshScore();
+  }
+
+  /** The other side of the ball: the count starts over (the reps were the other side's). */
+  function changeSide(): void {
+    repSide = repSide === 'offense' ? 'defense' : 'offense';
+    repN = 1;
+    repTally = { reps: [] };
+    whistledAt = null;
+    theirSnapAt = null;
+    cheerUntil = 0;
+    venue.stadium.cheer(0);
+    repEnter();
+    refreshScore();
+  }
+
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
@@ -913,6 +1111,7 @@ export function runGame(
   }
 
   function goOn(): void {
+    if (repRun) return nextRep();
     if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
     hud.hideBanner();
     if (tut) {
@@ -929,7 +1128,7 @@ export function runGame(
   }
 
   function skipDrive(): void {
-    if (stage.kind !== 'theirs') return;
+    if (stage.kind !== 'theirs' || repRun) return;
     const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined);
     game = r.game;
     const last = r.records[r.records.length - 1];
@@ -1133,7 +1332,7 @@ export function runGame(
       theirSnapAt = null;
       snapNow();
     }
-    if (whistledAt !== null && !devPaused && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
+    if (whistledAt !== null && !devPaused && !repRun && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
       const hold = tut ? tut.config.verdictMs : F.resultHoldMs;
       if (now - whistledAt >= hold) goOn();
     }

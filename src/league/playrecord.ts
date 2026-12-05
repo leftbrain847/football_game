@@ -89,3 +89,11 @@ export const filmCall = (f: CallsFaced | null, pick?: string): ReturnType<typeof
 
 /** "2031–2040", "2031", or "" (no seasons). */
 export const seasonSpan = (s: readonly number[]): string => (!s.length ? '' : s.length === 1 || s[0] === s[s.length - 1] ? String(s[0]) : `${s[0]}–${s[s.length - 1]}`);
+
+/**
+ * The defenses Play rep offers on offense: the calls this play faced most (the top `n`, most snapped first), each as
+ * the engine's call with its key and share. Empty with no record: the rep then faces the coordinator's call.
+ */
+export function repCalls(f: CallsFaced | null, n: number = PLAY_RECORD.topCalls): { key: string; share: number; call: ReturnType<typeof callOfKey> }[] {
+  return (f?.calls ?? []).slice(0, n).map((c) => ({ key: c.call, share: c.share, call: callOfKey(c.call) }));
+}

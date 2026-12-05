@@ -199,3 +199,7 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-film-calls .ui-note { margin: 0 0 var(--sp-2); }
 .lg-film-callchips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .lg-film-callchips button.ui-chip { min-height: 34px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+
+/* Play rep, on a play's page: run it or defend it. */
+.lg-rep-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.lg-rep-btns > button { flex: 1 1 140px; }

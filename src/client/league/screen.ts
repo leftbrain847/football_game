@@ -15,6 +15,7 @@ import { returnTo } from '../nav/keep';
 import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { loadPlayRecord } from './play_record';
+import { startPlayRep } from './play_rep';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
 import { playsSink } from '../plays/seasons';
@@ -369,7 +370,15 @@ export function openLeague(o: LeagueScreenOptions): void {
   /** A play's page; `out` leads back to the Plays tab as it was left. */
   function play(r: LoreRow, out: () => void): void {
     const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
-    const views = program ? playViews(program, l?.rules ?? {}, loadPlayRecord(o.state(), program).catch(() => null)) : null;
+    const record = program ? loadPlayRecord(o.state(), program).catch(() => null) : null;
+    const views = program && record ? playViews(program, l?.rules ?? {}, record) : null;
+    // Play rep: the play over and over on the game screen, from either side; back here after.
+    const again = (): void => play(r, out);
+    const repBtn = (side: 'offense' | 'defense', text: string, cls: string): HTMLElement => el('button', { className: cls, text, onClick: () => {
+      if (!program || !record) return;
+      onTop = false;
+      void startPlayRep({ state: o.state(), play: program, name: r.name, side, record, onBack: again });
+    } });
     page(out, 'Back to the plays', 'Playbook', r.name,
       hero(r.name, loreLine(r), r.kind === 'run' ? 'Run play' : 'Pass play'),
       el('div', { className: 'ui-stats lg-head-stats' }, [
@@ -378,6 +387,9 @@ export function openLeague(o: LeagueScreenOptions): void {
       ...(views ? [
         section('The play', views.still, el('p', { className: 'ui-note', text: r.kind === 'run' ? 'The back\'s path from the formation it lines up in.' : 'Every route from the formation it lines up in.' })),
         section('One snap of it', views.film),
+        section('Play rep',
+          el('p', { className: 'ui-note', text: 'Snap it again and again from the same spot, with average players at every spot: run it yourself, or line up against it. Bring in players or whole teams from the gear\'s Test setup.' }),
+          el('div', { className: 'lg-rep-btns' }, [repBtn('offense', 'Run it ▸', 'lg-rep-off'), repBtn('defense', 'Defend it ▸', 'ghost lg-rep-def')])),
       ] : []),
       section('Teams running it', mount(barChart(r.trend.map((p) => ({ x: p.year, y: p.teams })), { label: `Teams running ${r.name} each season` }))),
       section('Points added per play', r.trend.some((p) => p.epa !== null)

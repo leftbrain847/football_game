@@ -11,21 +11,29 @@ import { EDITOR } from './teams/editor';
 import { stadiumBackdrop } from './stadium';
 import { el, render } from './ui';
 import { leagueRosters } from './game/pick';
-import type { FranchiseState } from '../franchise';
+import { lineupOf, ratingMapOf, type FranchiseState } from '../franchise';
 import type { PlayerSource } from './test_setup';
 
-/** A franchise's teams and their active players, for the Test setup's picker (the person's own team first). */
-function sourceOf(label: string, f: FranchiseState): PlayerSource {
+/**
+ * A franchise's teams and their active players, for the Test setup's picker (the person's own team first); a team
+ * with a depth chart can also be brought in whole (`lineup`: its players by chart slot, rated where they play).
+ */
+export function sourceOf(label: string, f: FranchiseState): PlayerSource {
   const teams = [...f.league.teams].sort((a, b) => (a.id === f.userTeamId ? -1 : b.id === f.userTeamId ? 1 : 0));
   return {
     label,
-    teams: teams.map((t) => ({ id: t.id, abbr: t.abbreviation, name: t.nickname, players: (f.rosters[t.id]?.active ?? []).map((id) => f.players[id]).filter((p) => !!p) })),
+    teams: teams.map((t) => ({
+      id: t.id, abbr: t.abbreviation, name: t.nickname,
+      players: (f.rosters[t.id]?.active ?? []).map((id) => f.players[id]).filter((p) => !!p),
+      ...(f.rosters[t.id] && f.depthCharts[t.id] ? { lineup: () => lineupOf(f, t.id, ratingMapOf(f)) } : {}),
+    })),
   };
 }
 
-/** Who the Test setup can pick: your newest saved franchise's league (if any), and the quick-play league. */
-async function testPlayers(): Promise<PlayerSource[]> {
-  const out: PlayerSource[] = [];
+/** Who the Test setup can pick: `first` (the franchise on screen, if any), your newest saved franchise's league (if any), and the quick-play league. */
+export async function testPlayers(first?: PlayerSource): Promise<PlayerSource[]> {
+  const out: PlayerSource[] = first ? [first] : [];
+  if (first) { out.push(sourceOf('League', leagueRosters())); return out; }
   try {
     const store = await import('./franchise/store');
     const b = await store.openSaves();
@@ -56,7 +64,7 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
     seed: config.setup.seed,
     tutorial: {
       config,
-      players: testPlayers,
+      players: () => testPlayers(),
       onFinish: () => markTutorialDone(storage(), config),
       onDone: (then) => {
         markTutorialDone(storage(), config);
