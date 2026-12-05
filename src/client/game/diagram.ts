@@ -64,8 +64,11 @@ export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
 /** The state a call lines up in (the engine's expansion of the play). */
 export const calledState = (fresh: PlayState, playId: string, config: ResolvedConfig): PlayState => applyPresnapInputs(fresh, [{ type: 'callPlay', playId }], config).state;
 
-/** The diagram for one play, in a 0-100 × 0-70 box (screen y down: downfield is up). */
-export function playDiagram(fresh: PlayState, playId: string, config: ResolvedConfig, c: DiagramConfig = DEFAULT_DIAGRAM): SvgNode {
+/**
+ * The diagram for one play, in a 0-100 × 0-70 box (screen y down: downfield is up). `classOf`: an extra class for a
+ * player's route (or a run's path, by the carrier's id), so a page can colour each one from its stylesheet.
+ */
+export function playDiagram(fresh: PlayState, playId: string, config: ResolvedConfig, c: DiagramConfig = DEFAULT_DIAGRAM, classOf?: (id: string) => string | undefined): SvgNode {
   const s = calledState(fresh, playId, config);
   const W = 100;
   const H = 70;
@@ -74,7 +77,8 @@ export function playDiagram(fresh: PlayState, playId: string, config: ResolvedCo
   const P = (p: Vec) => ({ x: (p.x - s.spotX) * sx + W / 2, y: (s.losY + c.pastYds - p.y) * sy });
   const path = (pts: Vec[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${P(p).x.toFixed(1)},${P(p).y.toFixed(1)}`).join(' ');
   const los = P({ x: 0, y: s.losY }).y;
-  const arrow = (pts: Vec[], color: string) => {
+  const cls = (id: string | undefined): Record<string, string> => { const k = id ? classOf?.(id) : undefined; return k ? { class: k } : {}; };
+  const arrow = (pts: Vec[], color: string, extra: Record<string, string> = {}) => {
     const b = pts[pts.length - 1];
     const a = pts[pts.length - 2];
     if (!a || !b) return null;
@@ -83,14 +87,14 @@ export function playDiagram(fresh: PlayState, playId: string, config: ResolvedCo
     const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
     const L = 3.2;
     const tip = (da: number) => `${(pb.x - L * Math.cos(ang + da)).toFixed(1)},${(pb.y - L * Math.sin(ang + da)).toFixed(1)}`;
-    return h('path', { d: `M${tip(0.5)} L${pb.x.toFixed(1)},${pb.y.toFixed(1)} L${tip(-0.5)}`, fill: 'none', stroke: color, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    return h('path', { d: `M${tip(0.5)} L${pb.x.toFixed(1)},${pb.y.toFixed(1)} L${tip(-0.5)}`, fill: 'none', stroke: color, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra });
   };
   const lines: (SvgNode | null)[] = [];
   if (s.call.type === 'run') {
-    const run = runLine(s, config);
-    lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), arrow(run, c.colors.run));
+    const run = runLine(s, config), k = cls(s.disks.find((d) => d.role === 'RB')?.id);
+    lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(run, c.colors.run, k));
   } else {
-    for (const r of routeLines(s, config, c.tailYds)) lines.push(h('path', { d: path(r.points), fill: 'none', stroke: c.colors.route, 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), arrow(r.points, c.colors.route));
+    for (const r of routeLines(s, config, c.tailYds)) { const k = cls(r.id); lines.push(h('path', { d: path(r.points), fill: 'none', stroke: c.colors.route, 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(r.points, c.colors.route, k)); }
   }
   const players = s.disks
     .filter((d) => d.side === 'offense')
