@@ -292,6 +292,7 @@ describe('league games keep the record', () => {
     const w = simYear(newWorld(generateFranchise(2027)));
     const off = measureMoves(40, true, 2027, { franchise: w.franchise, learn: false }), on = measureMoves(40, true, 2027, { franchise: w.franchise, tendencies: w.tendencies ?? {}, learn: true });
     console.log(`records off -> on: moves/team/game ${off.movesPerTeamGame.toFixed(2)} -> ${on.movesPerTeamGame.toFixed(2)}, ppg ${off.ppg.toFixed(2)} -> ${on.ppg.toFixed(2)}, ypc ${off.ypc.toFixed(2)} -> ${on.ypc.toFixed(2)}`);
+    for (const [k, r] of [['off', off], ['on', on]] as const) console.log(`records ${k}: completion ${(100 * r.cmp).toFixed(1)}%, ypa ${r.ypa.toFixed(2)}, int ${(100 * r.intRate).toFixed(2)}%, sacks ${(100 * r.sackRate).toFixed(2)}% of dropbacks`);
     console.log('off', JSON.stringify(off.byKind), 'on', JSON.stringify(on.byKind));
     expect(Math.abs(on.ppg / off.ppg - 1)).toBeLessThan(0.1);
   });

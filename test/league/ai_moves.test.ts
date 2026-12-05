@@ -164,6 +164,7 @@ describe('AI carrier moves: league games', () => {
   it.runIf(LONG)('moves pay: yards a carry and scoring at or above the league without the chooser, within 10% (40 games)', { timeout: 600_000 }, () => {
     const off = measureMoves(40, false), on = measureMoves(40, true);
     console.log(`ppg ${off.ppg.toFixed(2)} -> ${on.ppg.toFixed(2)}, ypc ${off.ypc.toFixed(2)} -> ${on.ypc.toFixed(2)}, moves/team/game ${on.movesPerTeamGame.toFixed(2)}`);
+    console.log(`moves on: completion ${(100 * on.cmp).toFixed(1)}%, ypa ${on.ypa.toFixed(2)}, int ${(100 * on.intRate).toFixed(2)}%, sacks ${(100 * on.sackRate).toFixed(2)}% of dropbacks`);
     expect(Math.abs(on.ppg / off.ppg - 1)).toBeLessThan(0.1);
     expect(Math.abs(on.ypc / off.ypc - 1)).toBeLessThan(0.1);
     // Tried by what they're worth (`moves.ai.value`), moves add yards and points on net.
