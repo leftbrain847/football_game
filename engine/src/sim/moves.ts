@@ -164,7 +164,8 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
-  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true } : {}) };
+  const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
+  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...hop };
   const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
   return {
     ...state,
@@ -184,7 +185,7 @@ export function activeMove(state: Pick<PlayState, 'moves' | 'yac' | 'timeMs'>): 
 
 /**
  * Hook for moveDisks: how a move changes the carrier's running this tick (top speed and turn multipliers; a juke
- * steps across his heading). `null` for anyone else, or no move.
+ * steps across his heading, or runs on along it while `hopTick` hops him across). `null` for anyone else, or no move.
  */
 export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): { speed: number; turn: number; cmd: SteerCommand | null } | null {
   if (d.id !== state.yac?.carrierId) return null;
@@ -192,8 +193,8 @@ export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): {
   if (!a) return null;
   const spec = config.moves.moves[a.kind];
   let cmd: SteerCommand | null = null;
-  if (spec.sideStep > 0 && a.dir !== 0) {
-    // His right is the heading turned clockwise: (y, −x).
+  if ((spec.sideStep > 0 || a.hop) && a.dir !== 0) {
+    // His right is the heading turned clockwise: (y, −x). A hop (`hopTick`) carries him across; he runs on along his line.
     const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
     const ahead = config.yac.carrier.lookaheadYds;
     cmd = {
@@ -247,12 +248,39 @@ function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedCo
   return { ...state, disks, moves: { ...state.moves!, active: rest } };
 }
 
-/** End of a tick: a beaten man's shove when the hit lands; a slide that has run its course ends the play where he went down (he gave himself up). */
+/** Smoothstep: 0 at 0, 1 at 1, flat at both ends (a hop eases off the plant and onto the landing). */
+const ease = (u: number): number => {
+  const x = Math.max(0, Math.min(1, u));
+  return x * x * (3 - 2 * x);
+};
+
+/**
+ * A juke's lateral hop, this tick: after the plant (`hopFromMs`) he is carried across his heading at the move's start
+ * (to `dir`) toward `hop.yds` over `hopMs`, eased; his velocity is left alone, so he lands running on along his line.
+ */
+function hopTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConfig): PlayState {
+  const hop = a.hop;
+  if (!hop || a.dir === 0) return state;
+  const spec = config.moves.moves[a.kind];
+  const u = spec.hopMs > 0 ? (state.timeMs - a.startMs - spec.hopFromMs) / spec.hopMs : state.timeMs - a.startMs >= spec.hopFromMs ? 1 : 0;
+  const want = hop.yds * ease(u);
+  const by = want - hop.done;
+  if (by === 0) return state;
+  const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
+  const disks = state.disks.map((d) => (d.id === c.id ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
+  const { hop: _landed, ...rest } = a;
+  void _landed;
+  const active: ActiveMove = want >= hop.yds ? rest : { ...a, hop: { yds: hop.yds, done: want } };
+  return { ...state, disks, moves: { ...state.moves!, active } };
+}
+
+/** End of a tick: a juke's hop; a beaten man's shove when the hit lands; a slide that has run its course ends the play where he went down (he gave himself up). */
 export function moveTick(state: PlayState, config: ResolvedConfig): PlayState {
   const m = state.moves;
   const c = carrierOf(state);
   if (!m?.active || !c || m.carrierId !== c.id || state.phase !== 'live') return state;
-  if (m.active.shove) state = shoveTick(state, c, m.active, config);
+  if (m.active.hop) state = hopTick(state, c, m.active, config);
+  if (state.moves!.active!.shove) state = shoveTick(state, carrierOf(state)!, state.moves!.active!, config);
   const a = state.moves!.active!;
   if (config.moves.moves[a.kind].endsPlay && state.timeMs >= a.untilMs) return carrierDown(state, c, 'whistle', config);
   return state;

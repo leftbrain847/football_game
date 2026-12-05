@@ -21,7 +21,11 @@ export interface MotionPickConfig {
    * slide sits down feet first, unhurried (the whistle doesn't stop it). Rate 1 = the clip as captured.
    */
   moveRate: Partial<Record<MoveKind, number>>;
-  /** Where each move's clip starts (s in): the juke from its plant, so the cut lands as the sim steps across. */
+  /**
+   * Where each move's clip starts (s in). The juke from late in its plant: the captured juke pushes off one foot at
+   * 0.313 s and lands on the other at 0.469 s (its `contact` marks), so at rate 1 its flight spans about 0.04–0.2 s
+   * after the move, the bulk of the engine's lateral hop (`MoveSpec.hopFromMs` 50 + `hopMs` 200, eased).
+   */
   moveFrom: Partial<Record<string, number>>;
   /** A catch made at more than this ground speed is caught over the shoulder, on the run (m/s). */
   catchOnRunMps: number;
@@ -35,8 +39,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   clipSec: {},
   moveMs: {},
   rate: [0.8, 2.6],
-  moveRate: { truck: 1.25, stiffArm: 1, slide: 1.3, juke: 1.3 },
-  moveFrom: { juke: 0.2, juke_r: 0.2 },
+  moveRate: { truck: 1.25, stiffArm: 1, slide: 1.3, juke: 1 },
+  moveFrom: { juke: 0.27, juke_r: 0.27 },
   catchOnRunMps: 4,
   backpedalMps: 1.2,
   standMps: 0.6,
