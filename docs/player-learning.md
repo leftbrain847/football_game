@@ -52,7 +52,7 @@ config against a fresh measurement). On 40 games (7,060 decisions):
 | truck | 0.68 | 0.369 | 0.064 | +3.6 | −0.5 |
 | hurdle | 0.57 | 0.397 | 0.106 | +3.4 | −0.5 |
 
-A failed move costs little and a won one gains a lot, so nearly every move is worth something; `pivot` (0.08 points)
+A failed move costs little and a won one gains a lot, so nearly every move is worth something; `pivot` (0.12 points)
 asks a move to clear no move by a margin, which keeps a league's scoring within 10% of one without moves. The 329 lb
 tackle at back trucks the corners and backers he meets (his trucks win most of the time); a 190 lb back facing a
 backer jukes or spins and never trucks (a truck that wins 17% is worth less than nothing).
@@ -80,8 +80,9 @@ each option's shrunk edge (±`maxShift` 2.5); a seeded roll picks. With no recor
 4% the other: forcing it a little is what lets a record learn whether it pays. One decision a play, the last call
 stands.
 
-In league games (`LONG=1 test/league/player_learning.test.ts`, `REPORT=1` prints): a QB whose scrambles have paid takes
-every chance to run; one whose forced throws cost him throws it away more and never forces it.
+In six league games each (`test/league/player_learning.test.ts`, `REPORT=1` prints): a QB whose scrambles have paid takes
+every chance to run (68% of chances with no record, 100% with a paying one); one whose forced throws cost him throws it
+away more (60% → 70%) and never forces it.
 
 ## Next, in order (each a small follow-up PR)
 
