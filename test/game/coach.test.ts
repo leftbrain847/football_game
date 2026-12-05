@@ -100,7 +100,7 @@ describe('coach facts from real snaps', () => {
   });
 
   it('a juke on the Oklahoma drill takes the contact time and says it beat him', () => {
-    const { config: cfg, setup, lesson } = lessonPlay(T, 2);
+    const { config: cfg, setup, lesson } = lessonPlay(T, T.lessons.findIndex((l) => l.id === 'run'));
     let s = step(createPlay(cfg, setup), [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], cfg);
     const events: SimEvent[] = [], inputs: CoachInput[] = [];
     let sent = false;

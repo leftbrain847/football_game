@@ -7,7 +7,7 @@ const huge = customPlayer('O1', { heightIn: 80, weightLb: 400 }, 70);
 
 describe('tutorial test setup', () => {
   it('maps slots onto each lesson: QB, the other offense in id order, the defenders in id order', () => {
-    const run = lessonPlay(T, 2);
+    const run = lessonPlay(T, T.lessons.findIndex((l) => l.id === 'run'));
     const s = createPlay(run.config, run.setup);
     const spots = slotSpots(s);
     expect(spots.QB).toBe(s.disks.find((d) => d.role === 'QB')!.id);
@@ -17,7 +17,7 @@ describe('tutorial test setup', () => {
   });
 
   it('puts the chosen bodies and ratings on the play through the lineup path, and the engine plays them', () => {
-    const run = lessonPlay(T, 2);
+    const run = lessonPlay(T, T.lessons.findIndex((l) => l.id === 'run'));
     const s0 = createPlay(run.config, run.setup);
     const test: TestSetup = { slots: { O1: huge, D1: customPlayer('D1', { heightIn: 66, weightLb: 160 }, 20) } };
     const w = withTestSetup(s0, run.setup, test);
@@ -29,7 +29,7 @@ describe('tutorial test setup', () => {
     expect(s.disks.find((d) => d.id === rb)!.ratings.speed).toBe(70);
     // A different body plays differently (same seed, same inputs).
     const go = (setup: typeof run.setup) => {
-      let p = step(createPlay(run.config, setup), [{ type: 'callPlay', playId: T.lessons[2]!.playId }, { type: 'snap' }], run.config);
+      let p = step(createPlay(run.config, setup), [{ type: 'callPlay', playId: run.lesson.playId }, { type: 'snap' }], run.config);
       for (let k = 0; k < 400 && p.phase !== 'resolved'; k++) p = step(p, [], run.config);
       return p.disks.map((d) => d.pos);
     };

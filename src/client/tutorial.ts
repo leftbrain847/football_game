@@ -1,5 +1,5 @@
 /**
- * The first-run tutorial ("Your first snap"): three lessons on the game screen (src/game/tutorial.ts holds the rules).
+ * The first-run tutorial ("Your first snap"): four lessons on the game screen (src/game/tutorial.ts holds the rules).
  * The first open goes straight into it; finishing or skipping it marks it done; "Learn to play" on the title screen
  * replays it any time.
  */
