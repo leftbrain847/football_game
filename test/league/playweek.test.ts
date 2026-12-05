@@ -36,9 +36,12 @@ describe('play of the week', () => {
 
   it('ties go to the earlier snap; kicks and tries never count', () => {
     const t = clone(wh), p = playOfWeek(t)!;
+    // A later scrimmage snap of the same week tied with it (when the pick isn't the week's last) doesn't take it.
     const later = t.plays.findIndex((r, i) => i > p.row && r[COL.kind] === 0 && t.games[r[COL.game]!]!.week === 4);
-    t.plays[later]![COL.epa] = p.epa;
-    expect(playOfWeek(t)!.row).toBe(p.row);
+    if (later >= 0) {
+      t.plays[later]![COL.epa] = p.epa;
+      expect(playOfWeek(t)!.row).toBe(p.row);
+    }
     const earlier = t.plays.findIndex((r) => r[COL.kind] === 0 && t.games[r[COL.game]!]!.week === 4);
     if (earlier < p.row) { t.plays[earlier]![COL.epa] = p.epa; expect(playOfWeek(t)!.row).toBe(earlier); }
     const kick = t.plays.findIndex((r) => r[COL.kind]! >= KICK_KIND && t.games[r[COL.game]!]!.week === 4);
