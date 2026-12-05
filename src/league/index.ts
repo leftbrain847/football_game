@@ -20,4 +20,5 @@ export * from './designs';
 export * from './adapt/design';
 export * from './adapt/tryout';
 export * from './playview';
+export * from './playrecord';
 export * from './playweek';
