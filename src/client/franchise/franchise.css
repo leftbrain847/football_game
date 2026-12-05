@@ -143,3 +143,30 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .fr-potw-film .lg-film-cap { display: none; }
 .fr-potw-film .lg-film-svg { max-height: 280px; margin: 0 auto; }
 .fr-potw-play { margin: 0; font-size: var(--fs-sm); }
+
+/* Draft room: the selection opens the card; Draft on the card; the My team sheet (roster by position, picks, needs). */
+.dr .dr-sel-txt { text-align: left; }
+.xs .x-chip.dr-cdraft { background: var(--c-accent); color: var(--c-accent-ink); border-color: transparent; font-weight: var(--fw-heavy); }
+.xs .x-chip.dr-cdraft:disabled { background: var(--c-surface-3); color: var(--c-ink-2); opacity: 1; }
+.xs .x-chip.watch.on { background: var(--c-accent-soft); color: var(--c-accent); border-color: var(--c-accent-line); }
+.dr-tm-sum { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.dr-tm { display: grid; gap: var(--sp-2); }
+.dr-tm-g { border: 1px solid var(--c-line); border-radius: var(--r-md); padding: var(--sp-1) var(--sp-2); }
+.dr-tm-g > header { display: flex; align-items: baseline; gap: var(--sp-2); padding: 2px 0 4px; }
+.dr-tm-g > header b { font-weight: var(--fw-heavy); min-width: 2.2em; }
+.dr-tm-g > header span { flex: 1 1 auto; font-size: var(--fs-xs); color: var(--c-ink-3); font-variant-numeric: tabular-nums; }
+.dr-tm-g > header em { font-style: normal; font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: var(--tracking-label); padding: 2px 8px; border-radius: var(--r-pill); background: var(--c-surface-3); color: var(--c-ink-2); }
+.dr-tm-g.need { border-color: color-mix(in srgb, var(--c-bad) 45%, transparent); }
+.dr-tm-g.need > header em { background: var(--c-bad-soft); color: var(--c-bad); }
+.dr-tm-g.thin > header em { background: var(--c-accent-soft); color: var(--c-accent); }
+.dr-tm-g.deep > header em { background: var(--c-good-soft); color: var(--c-good); }
+.xs .dr-tm-p { display: grid; grid-template-columns: 28px 1fr auto 52px; align-items: center; gap: var(--sp-2); width: 100%; min-height: 40px; text-align: left; border-top: 1px solid var(--c-line); font-variant-numeric: tabular-nums; }
+.xs .dr-tm-p .face-row { width: 28px; height: 28px; }
+.xs .dr-tm-p.pick .dr-tm-n { color: var(--c-accent); font-weight: var(--fw-bold); }
+.dr-tm-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-tm-t { font-size: var(--fs-xs); color: var(--c-ink-3); }
+.dr-tm-p b { text-align: right; }
+
+/* Roster (roster.ts), inside the explorer's full-screen layout (.xp). */
+.ro .ro-title { font-size: var(--fs-lg); font-weight: var(--fw-heavy); }
+.ro-hint { margin: 0; padding: 0 var(--sp-3) var(--sp-1); font-size: var(--fs-xs); color: var(--c-ink-3); }

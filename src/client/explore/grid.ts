@@ -56,11 +56,11 @@ export function createGrid(hooks: GridHooks): Grid {
   const body = el('div', { className: 'xg-body' }, [head, top, rowsBox, bottom]);
   const root = el('div', { className: 'xg-scroll' }, [body]);
   root.setAttribute('role', 'table');
-  let res: ViewResult | null = null, cols: ColumnDef[] = [], pcts: (Float64Array | null)[] = [], scales: ('b' | 'q' | null)[] = [], scope: PctScope = 'league';
+  let res: ViewResult | null = null, cols: ColumnDef[] = [], widths: string[] = [], pcts: (Float64Array | null)[] = [], scales: ('b' | 'q' | null)[] = [], scope: PctScope = 'league';
   let live = new Map<number, HTMLElement>(), drawn = { first: -1, end: -1 }, frame = 0, headH = 0, viewH = 0;
 
   const makeRow = (): HTMLElement => {
-    const r = el('div', { className: 'xg-row' }, cols.map((c) => el('span', { className: `xg-c ${widthClass(c)}` })));
+    const r = el('div', { className: 'xg-row' }, cols.map((_, i) => el('span', { className: `xg-c ${widths[i]}` })));
     r.setAttribute('role', 'row');
     r.addEventListener('click', () => { const row = Number(r.dataset['row']); if (res && Number.isInteger(row)) hooks.open(row); });
     return r;
@@ -73,7 +73,7 @@ export function createGrid(hooks: GridHooks): Grid {
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i]!, cellNode = cells[i] as HTMLElement, p = pcts[i];
       const b = p ? bucketOf(p[row]!, t.cfg.colourBuckets) : -1;
-      cellNode.className = `xg-c ${widthClass(c)}${c.kind === 'num' ? ' n' : ''}${b >= 0 ? ` ${scales[i]}${b}` : ''}`;
+      cellNode.className = `xg-c ${widths[i]}${c.kind === 'num' ? ' n' : ''}${b >= 0 ? ` ${scales[i]}${b}` : ''}`;
       const face = c.id === 'name' ? hooks.face?.(row) ?? null : null;
       if (face) cellNode.replaceChildren(face, el('span', { className: 'xg-nm', text: display(t, c.id, row) }));
       else cellNode.textContent = display(t, c.id, row);
@@ -109,14 +109,16 @@ export function createGrid(hooks: GridHooks): Grid {
   return {
     root,
     show(r, sort, sc) {
-      const sameCols = cols.length === r.columns.length && cols.every((c, i) => c.id === r.columns[i]!.id);
+      const sameCols = cols.length === r.columns.length && cols.every((c, i) => c.id === r.columns[i]!.id) && res?.table === r.table;
       res = r; scope = sc; cols = r.columns;
       scales = cols.map(scaleOf);
+      // Estimated columns (a prospect's ranges) get room for "62–74".
+      widths = cols.map((c) => (c.id !== 'name' && r.table.lo.has(c.id) ? 'w-rng' : widthClass(c)));
       pcts = cols.map((c, i) => (scales[i] ? percentiles(r.table, c.id, scope) : null));
       if (!sameCols) { for (const n of live.values()) n.remove(); live = new Map(); }
       head.replaceChildren(...cols.map((c) => {
         const on = sort?.col === c.id;
-        const h = el('button', { className: `xg-h ${widthClass(c)}${c.kind === 'num' ? ' n' : ''}${on ? ' on' : ''}`, text: `${c.short}${on ? (sort!.dir === 'desc' ? ' ▾' : ' ▴') : ''}` });
+        const h = el('button', { className: `xg-h ${widths[cols.indexOf(c)]}${c.kind === 'num' ? ' n' : ''}${on ? ' on' : ''}`, text: `${c.short}${on ? (sort!.dir === 'desc' ? ' ▾' : ' ▴') : ''}` });
         h.title = c.blurb ? `${c.label}: ${c.blurb}` : c.label;
         h.setAttribute('aria-label', `${c.label}. Tap to sort, hold to filter.`);
         pressable(h, () => hooks.sort(c), () => hooks.filter(c));

@@ -171,3 +171,4 @@
 .dc-body { isolation: isolate; }
 .dc-sheet { z-index: 10; }
 .dc-nostats { margin: -2px 0 4px; font-size: 12px; color: var(--muted); }
+.dc button.dc-nm { cursor: pointer; min-height: var(--tap); justify-content: center; }

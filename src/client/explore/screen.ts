@@ -94,7 +94,7 @@ export function openExplorer(o: ExplorerOptions): void {
 
   function openPlayer(row: number): void {
     openCard({
-      table: result.table, host: root, open: openPlayer, inCompare: (r) => compare.includes(r),
+      table: result.table, host: root, open: openPlayer, inCompare: (r) => compare.includes(r), list: () => result.rows,
       toggleCompare: (r) => { compare = compare.includes(r) ? compare.filter((x) => x !== r) : [...compare, r].slice(-table.cfg.compareMax); drawBar(); },
     }, row);
   }
