@@ -112,6 +112,10 @@ export interface StickLookConfig {
   knobR: number;
   dimAlpha: number;
   label: string;
+  /** The two-speed stick (src/game/pace.ts): the inner ring, and the outer ring and knob once the thumb is past it. */
+  inner: string;
+  sprintRing: string;
+  knobSprint: string;
 }
 
 export const DEFAULT_STICK_LOOK: StickLookConfig = {
@@ -122,6 +126,9 @@ export const DEFAULT_STICK_LOOK: StickLookConfig = {
   knobR: 16,
   dimAlpha: 0.4,
   label: 'Steer',
+  inner: 'rgba(255,255,255,0.22)',
+  sprintRing: 'rgba(255,255,255,0.5)',
+  knobSprint: 'rgba(255,255,255,1)',
 };
 
 /** Where each mark sits for the default rings: plain flicks near the middle of their bar, diagonals in the corners between the bars, out and back near the end of the upright bar. */

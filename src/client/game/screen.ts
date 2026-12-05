@@ -155,6 +155,8 @@ import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, padArmOf, pad
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
+import { loadPace, pacePanel, savePace } from '../pace';
+import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
@@ -334,7 +336,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -391,6 +393,11 @@ export function runGame(
         gameSpeed = s;
         saveSpeed(diffStore, s);
       }),
+      // Pace: the stick from the next touch, auto patience from the next snap.
+      pacePanel(pace, (p) => {
+        pace = p;
+        savePace(diffStore, p);
+      }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
       // The all-22 radar: on or off at once.
@@ -438,6 +445,13 @@ export function runGame(
   let difficulty = loadDifficulty(diffStore);
   // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
   let gameSpeed = loadSpeed(diffStore);
+  // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
+  // zone and the share last sent to the engine (a new snap starts at full speed).
+  let pace = loadPace(diffStore);
+  let paceNow: PaceZone = 'free';
+  let sentPace = 1;
+  /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
+  const paceLayers = (): DeepPartial<LayeredConfig>[] => (pace.auto && !watching ? [autoPaceLayer(true) as DeepPartial<LayeredConfig>] : []);
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
@@ -731,12 +745,14 @@ export function runGame(
       const l = tut.config.lessons[lessonIx];
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
-      const lp = lessonPlay(tut.config, lessonIx, type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []);
+      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers()]);
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, extra);
-    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
+    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers()]);
+    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : [...extra, ...paceLayers()], watching);
+    paceNow = 'free';
+    sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
     if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
     liveLog?.begin();
@@ -1484,7 +1500,7 @@ export function runGame(
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
-    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying);
+    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null);
     if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
@@ -1586,7 +1602,20 @@ export function runGame(
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
     return steerFromKeys(held, K);
   };
+  /** The two-speed stick: the thumb's zone; a `pace` input when the share changes, a buzz on each crossing of the ring. */
+  function sendPace(): void {
+    if (!pace.stick || defending()) return;
+    const zone = paceZone(thumb ? Math.hypot(thumb.knob.x, thumb.knob.y) : null, T.dial, DEFAULT_STICK_PACE);
+    const vibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? (ms: number) => navigator.vibrate(ms) : null;
+    const r = paceStep(paceNow, zone, sentPace, vibrate, DEFAULT_STICK_PACE);
+    paceNow = r.zone;
+    if (r.send !== null) {
+      sentPace = r.send;
+      pending.push({ type: 'pace', share: r.send });
+    }
+  }
   function sendSteer(): void {
+    sendPace();
     const v = steerVector();
     if (v.x === sentSteer.x && v.y === sentSteer.y) return;
     sentSteer = v;

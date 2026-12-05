@@ -6,6 +6,7 @@ import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, parseDifficulty, type DifficultyAx
 import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
+import { PACE_CHOICE, loadPace, pacePanel, savePace } from './pace';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, saveCameraMode } from './camera_mode';
 import { appBar, page } from './kit';
 import { card, pageHeader, section } from './ds/components';
@@ -114,6 +115,7 @@ export function showSettings(onBack: () => void): void {
       ]),
       section({ title: TRIES.heading }, [card([triesPanel(loadTries(store), (t) => saveTries(store, t))], { className: 'settings-card' })]),
       section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
+      section({ title: PACE_CHOICE.heading }, [card([pacePanel(loadPace(store), (p) => savePace(store, p))], { className: 'settings-card' })]),
       section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => saveCameraMode(store, m))], { className: 'settings-card' })]),
       el('p', { className: 'build-stamp', text: BUILD_WORDS }),
     ], 'settings'),

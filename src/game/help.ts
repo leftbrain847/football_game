@@ -39,11 +39,12 @@ const MOVES: { move: MoveKind; action: string; touch: string }[] = [
   { move: 'protect', action: 'Protect the ball', touch: 'Flick ↓' },
   { move: 'slide', action: 'Slide', touch: 'Flick ↓ and back up' },
 ];
-/** Not a move: how fast he runs. */
+/** Not a move: how fast he runs (the two-speed stick, when it's on in Settings: src/game/pace.ts). */
 const SPEED = { action: 'Speed', how: 'He always runs full speed' };
+const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
-export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS): HelpSection[] {
+export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean } = {}): HelpSection[] {
   const touch = mode === 'touch';
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
@@ -88,7 +89,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
         { action: 'Steer', how: touch ? 'The dial' : steer },
         ...(touch ? [{ action: DEFAULT_TWO_THUMBS.helpAction, how: DEFAULT_TWO_THUMBS.helpHow }] : []),
         ...(touch ? MOVES.map((m) => ({ action: m.action, how: m.touch })) : MOVES.filter((m) => moveKeys(m.move)).map((m) => ({ action: m.action, how: moveKeys(m.move) }))),
-        SPEED,
+        touch && pace.twoSpeed ? TWO_SPEED : SPEED,
         { action: 'Pitch it', how: touch ? 'Tap (twice for the next man)' : `${receivers} (that receiver)` },
       ],
     },

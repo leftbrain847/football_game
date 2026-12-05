@@ -399,7 +399,7 @@ export class Hud {
   }
 
   /** The steering stick (bottom right), the flick pad's twin (`DEFAULT_STICK_LOOK`). `active`: it steers now; otherwise dimmed. */
-  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, look: StickLookConfig = DEFAULT_STICK_LOOK, text: FlickPadConfig['colors'] = DEFAULT_FLICK_PAD.colors, font = DEFAULT_FLICK_PAD.font): void {
+  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, pace: { innerR: number; sprint: boolean } | null = null, look: StickLookConfig = DEFAULT_STICK_LOOK, text: FlickPadConfig['colors'] = DEFAULT_FLICK_PAD.colors, font = DEFAULT_FLICK_PAD.font): void {
     const c = this.overlay;
     const w = Math.round(c.clientWidth * dpr);
     const h = Math.round(c.clientHeight * dpr);
@@ -420,11 +420,19 @@ export class Hud {
     x.beginPath();
     x.arc(centre.x, centre.y, radiusPx + 14, 0, Math.PI * 2);
     x.fill();
+    if (pace?.sprint) x.strokeStyle = look.sprintRing;
     x.stroke();
+    // The two-speed stick: the inner ring (jog inside, sprint past it), the outer ring brighter in the sprint zone.
+    if (pace) {
+      x.strokeStyle = look.inner;
+      x.beginPath();
+      x.arc(centre.x, centre.y, pace.innerR, 0, Math.PI * 2);
+      x.stroke();
+    }
     const k = knob ?? { x: 0, y: 0 };
     x.shadowColor = text.shadow;
-    x.shadowBlur = 6;
-    x.fillStyle = knob ? look.knobHeld : look.knob;
+    x.shadowBlur = pace?.sprint ? 10 : 6;
+    x.fillStyle = knob ? (pace?.sprint ? look.knobSprint : look.knobHeld) : look.knob;
     x.beginPath();
     x.arc(centre.x + k.x, centre.y + k.y, look.knobR, 0, Math.PI * 2);
     x.fill();
