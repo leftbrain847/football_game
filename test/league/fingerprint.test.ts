@@ -21,16 +21,17 @@ const LONG = !!process.env.LONG;
 const EXPECTED = {
   // plays, inputs, games (and PLAY_LOG.engineVersion): AI carriers try a move by what it's worth on the man (the
   // move's own odds, `moves.ai.attempt`), not by their elusiveness; they write down each decision (player learning,
-  // config/learning.ts). Before that: a beaten man's shove lands when the two meet, not when the move
+  // config/learning.ts). Before that: the juke is a lateral hop (planted a tick, then 1.75 yd across in 200 ms while he
+  // runs on along his line; it was a 350 ms diagonal cut). Before that: a beaten man's shove lands when the two meet, not when the move
   // starts; a stiff-arm shoves him aside, across the carrier's line; a trucked man is out 2.4 s (on his back and up
   // again, as shown); stiff-armed and spun men are out 1.1 s like a
   // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
-  plays: 'a8c578760c9107dea60809d000772265',
-  inputs: '7e7f1d285c3347c20b7de3740416d577',
-  games: '77d3f70c7af54a017936be6b4a6fd671',
-  // long: AI moves by what they're worth and players' decision records (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: '6ef7dffce156a0727a0f75673e4bfc71',
+  plays: 'ffc11234214e2f44e3b03307c17659c4',
+  inputs: '66513b2d4db1deb7d29940abb284f312',
+  games: '5a211926220d1ca825e2ee854aebca07',
+  // long: AI moves by what they're worth and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
+  long: '3f0fee3116ada0b7e744d4d491c29d6a',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
