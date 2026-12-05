@@ -19,8 +19,11 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
-  // games (and PLAY_LOG.engineVersion's second half) only: adaptive coordinators learn run or pass from their film
-  // (`runPassSplit`, src/league/adapt/staff.ts); plays and inputs unchanged. Before that, plays, inputs, games: three more player decisions (docs/player-learning.md), each a
+  // games (and PLAY_LOG.engineVersion's second half) only: every adaptive staff decision goes through one chooser
+  // (src/league/adapt/choose.ts): plays from the whole book (no run/pass rule of its own), defensive calls with 0–2
+  // blitzers and a learned package, fourth down and the try (decisions.ts), film shrunk toward the decision's mean;
+  // plays and inputs unchanged (no adaptive staff in them). Before that: adaptive coordinators learn run or pass from
+  // their film (`runPassSplit`); plays and inputs unchanged. Before that, plays, inputs, games: three more player decisions (docs/player-learning.md), each a
   // side draw that spends none of the play's rolls: an engine-run pass rusher's move when first engaged (power, speed,
   // bull; 91% power with no record), an engine-run tackler's style (wrap, hit, dive; 91% wrap), a receiver's release
   // on the engine QB's passes (stem, stutter; 95% stem, a man defender may bite). Before that: four more player decisions (docs/player-learning.md): the auto
@@ -38,9 +41,9 @@ const EXPECTED = {
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
   plays: '71abea0d2a6a11f614e64cd891bc6c04',
   inputs: '4c356c6e719a9f84f01833abdc253384',
-  games: '4227aaedb1815ba98a203818483c8162',
-  // long: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: '0eea034de6ca009758a09aa8fc7f00e1',
+  games: '3eb6dcb927aefd42bfc80f20a7ec15e9',
+  // long: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
+  long: 'a0e9848dbb4d16a32f029afa86147d2d',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

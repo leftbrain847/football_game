@@ -6,7 +6,9 @@
  * Beliefs come only from real snaps (the league's film, all of it public), measured in EPA per play (expected points
  * added, `epa.ts`): `[snaps, EPA]` per program, overall and in each situation (`<program>@<situation>`, early or late
  * downs × distance); and EPA allowed per defensive call against each program (`<call>|<program>`) and in each
- * situation (`<call>@<situation>`).
+ * situation (`<call>@<situation>`); and each situational decision's film (`decisions`).
+ *
+ * Every call goes through the one adaptive chooser (`choose.ts`): today's rule is the prior, the film moves it.
  */
 import {
   COVERAGE_TYPES,
@@ -23,6 +25,7 @@ import {
 import type { TeamId } from '../../franchise/types';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
+import { DEFAULT_ADAPTIVE_CONFIG, chooseWeights, decide, expish, pickIndex, rulePriors, shrink, type AdaptiveConfig, type Belief, type Chooser } from './choose';
 
 export interface BookEntry {
   program: PlayProgram;
@@ -44,7 +47,7 @@ export interface BookEntry {
 export interface Style {
   /** Shift on the run share (−0.2…0.2). */
   runLean: number;
-  /** How hard it leans on what the film says works (0 = calls evenly, high = only the best). */
+  /** How hard it leans on what the film says works, in every decision (0 = the prior alone, high = only the best). */
   trust: number;
   /** Ideas tried each offseason (0–1 of the config's most). */
   curiosity: number;
@@ -64,14 +67,14 @@ export interface Style {
   mutation?: number;
   /** How far its scheme drifts on taste each offseason (× the scheme's jitter). */
   drift?: number;
-  /** How much of every defensive call it keeps on the menu (× `exploreShare`). */
+  /** How much of every decision it leaves to the prior (× the chooser's `explore`, `choose.ts`): its exploration. */
   explore?: number;
   /** Its appetite for going for it on fourth down (× the go chart's distances). */
   risk?: number;
 }
 
-/** `[snaps, EPA summed]`. */
-export type Belief = [number, number];
+export type { Belief };
+export { expish };
 
 export interface TeamStaff {
   teamId: TeamId;
@@ -83,44 +86,29 @@ export interface TeamStaff {
   defense: Record<string, Belief>;
   /** EPA per carry by who carried it (`<position>:<weight bin>`): which bodies win (prefs.ts). */
   bodies?: Record<string, Belief>;
+  /**
+   * The situational decisions' film (`decisions.ts`): fourth down, the try, the defensive package, keyed
+   * `<decision>@<situation>|<option>`, each `[times, EPA summed]` (points for a try). Absent: none yet.
+   */
+  decisions?: Record<string, Belief>;
 }
 
 export interface CallerConfig {
-  /** Snaps of prior (at 0 EPA, an average play) a belief starts with: a play needs film to stand out. */
-  priorSnaps: number;
-  /** Snaps of prior (at the play's overall EPA) its belief in one situation starts with. */
-  sitPriorSnaps: number;
-  /** Most and least share of calls any one program gets in a situation (keeps books in use and tendencies readable). */
-  maxShare: number;
-  /** Run share shift from the style is clamped to the engine caller's run chance ± this. */
+  /**
+   * The one adaptive chooser every staff decision goes through (`choose.ts`): plays (runs and passes together),
+   * defensive calls and packages, fourth down, the try. Its shrinkage, pull, cap, exploration floor and novel share.
+   */
+  adaptive: AdaptiveConfig;
+  /** The style's run lean moves the prior's run share by at most this. */
   runLeanCap: number;
   /**
-   * Run or pass, learned from the film (`runPassSplit`). The prior is the engine caller's run chance for the distance
-   * plus the style's lean; the film then moves the odds by the gap between what the staff expects from its runs and
-   * from its passes in this situation (each the EPA of the plays it would call there, shrunk as `scoreOf` shrinks):
-   * odds × e^(`perEpa` × (gap beyond `deadZone`)), at most `maxShift` either way. `deadZone`: a gap this small is a
-   * habit, not a lesson (under the standard rules passes and runs sit within it, so the split stays the engine's).
-   * `floor`: neither side ever falls under this share, so a staff keeps some film on both and finds its way back
-   * when the rules change again.
-   */
-  split: { perEpa: number; deadZone: number; maxShift: number; floor: number };
-  /** How hard a defense leans away from calls that the opponent's plays have beaten: a call this many EPA per snap worse than the best is dropped at trust 1. */
-  counterScale: number;
-  counterTrust: number;
-  /**
-   * Each call's odds before the film are at least this share of the band's total (the coordinator's odds can be near 0
+   * Each call's prior before the film is at least this share of the band's total (the coordinator's odds can be near 0
    * for a counter call, e.g. the run blitz on 1st and 10): without it a defense can only lean away from what's beaten,
    * never onto the call that stops it, while an offense piles onto what works.
    */
   counterFloor: number;
-  /** Snaps of prior for a defensive matchup belief. */
-  defensePriorSnaps: number;
-  /**
-   * After the film, every call on the menu keeps at least this share of the band's weight: a staff still shows the
-   * calls the film has turned it off, so the film on them stays fresh and it can go back to one when the league's
-   * offenses move on.
-   */
-  exploreShare: number;
+  /** Rushers beyond the line a defensive call may send: 0 … this (the coordinator's own count has the prior's blitz chance; the others are novel). */
+  maxBlitzers: number;
   /**
    * Defensive schemes (`Style.scheme`): each multiplies the coordinator's odds for some calls (the rest × 1). A staff's
    * scheme is its prior: what it calls on opening day, and how much film it takes to move it.
@@ -130,7 +118,7 @@ export interface CallerConfig {
 }
 
 export const DEFAULT_CALLER_CONFIG: CallerConfig = {
-  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, split: { perEpa: 10, deadZone: 0.3, maxShift: 4, floor: 0.04 }, counterScale: 0.4, counterTrust: 1.2, counterFloor: 0.08, defensePriorSnaps: 15, exploreShare: 0.02,
+  adaptive: DEFAULT_ADAPTIVE_CONFIG, runLeanCap: 0.2, counterFloor: 0.08, maxBlitzers: 2,
   schemes: {
     cover3: { cover3: 2, zone: 0.7 },
     quarters: { quarters: 4, cover3: 0.8, zone: 0.8 },
@@ -144,96 +132,101 @@ export const DEFAULT_CALLER_CONFIG: CallerConfig = {
 export interface Situation { down: number; distance: number; yardsToGoal: number }
 
 /** A deterministic draw from a snap seed. */
-function unit(seed: number, salt: number): number {
+export function unit(seed: number, salt: number): number {
   let h = (seed ^ Math.imul(salt, 0x9e3779b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Shrink `[snaps, EPA]` toward `prior` EPA per snap by `n` snaps. */
-const shrink = (b: Readonly<Belief> | undefined, prior: number, n: number): number => ((b?.[1] ?? 0) + n * prior) / ((b?.[0] ?? 0) + n);
+/** The situation key of a try: its own, since a try is scored in points, not by a down. */
+export const TRY_SITUATION = 'try';
 
-/** A program's EPA per play on film, shrunk toward an average play (0); in a situation, shrunk toward that. */
-export function scoreOf(staff: Pick<TeamStaff, 'beliefs'>, pid: string, sit: string | null = null, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number {
-  const all = shrink(staff.beliefs[pid], 0, cfg.priorSnaps);
-  return sit === null ? all : shrink(staff.beliefs[`${pid}@${sit}`], all, cfg.sitPriorSnaps);
-}
+/** Who a staff is when it decides: its trust and its exploration. */
+export const chooserOf = (style: Pick<Style, 'trust' | 'explore'>): Chooser => ({ trust: style.trust, ...(style.explore !== undefined ? { explore: style.explore } : {}) });
 
-/** exp without Math.exp: (1 + x/64)^64 is close enough for a weight and is the same in every JavaScript engine. */
-export const expish = (x: number): number => { let v = 1 + x / 64; v = v < 0 ? 0 : v; for (let i = 0; i < 6; i++) v *= v; return v; };
-
-/** Call weights for a pool of entries in a situation: exp(trust × EPA difference) × mastery, capped at `maxShare` each. */
-export function weightsFor(staff: TeamStaff, pool: readonly BookEntry[], sit: string | null, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
-  if (!pool.length) return [];
-  const scores = pool.map((e) => scoreOf(staff, e.program.id, sit, cfg));
-  const top = Math.max(...scores);
-  let w = scores.map((s, i) => expish(staff.style.trust * 10 * (s - top)) * (0.25 + 0.75 * pool[i]!.mastery));
-  // Cap any one play's share, handing the excess to the rest in proportion.
-  for (let round = 0; round < 4 && pool.length > 1; round++) {
-    const sum = w.reduce((a, b) => a + b, 0), cap = cfg.maxShare * sum;
-    if (!w.some((x) => x > cap)) break;
-    w = w.map((x) => Math.min(x, cap));
-  }
-  return w;
-}
-
-function pickIndex(w: readonly number[], r: number): number {
-  const sum = w.reduce((a, b) => a + b, 0);
-  let t = r * sum;
-  for (let i = 0; i < w.length; i++) { t -= w[i]!; if (t < 0) return i; }
-  return w.length - 1;
-}
-
-/** A pool's call weights in a situation (`weightsFor`, passes × the band's depth weights). */
-function poolWeights(staff: TeamStaff, pool: readonly BookEntry[], sk: string, dw: Readonly<Record<string, number>>, cfg: CallerConfig): number[] {
-  return weightsFor(staff, pool, sk, cfg).map((x, i) => (pool[i]!.program.kind === 'pass' ? x * dw[pool[i]!.program.pass!.depth]! : x));
-}
-
-/** What the staff expects from a pool in a situation: its plays' shrunk EPA (`scoreOf`), weighted as it would call them. */
-function poolValue(staff: TeamStaff, pool: readonly BookEntry[], w: readonly number[], sk: string, cfg: CallerConfig): number {
-  let sum = 0, v = 0;
-  pool.forEach((e, i) => { sum += w[i]!; v += w[i]! * scoreOf(staff, e.program.id, sk, cfg); });
-  return sum > 0 ? v / sum : 0;
+/**
+ * The book's film pooled (every play's snaps and EPA summed): the decision's own mean, what a play with little film is
+ * shrunk toward. `sk` pools the book's film in that situation instead.
+ */
+export function bookFilm(staff: Pick<TeamStaff, 'beliefs' | 'book'>, sk?: string): Belief {
+  const all: Belief = [0, 0];
+  for (const e of staff.book) { const b = staff.beliefs[sk === undefined ? e.program.id : `${e.program.id}@${sk}`]; if (b) { all[0] += b[0]; all[1] += b[1]; } }
+  return all;
 }
 
 /**
- * The staff's run share in a situation: the engine caller's run chance for the band plus its style's lean (the
- * prior), moved by what its film says its runs and its passes are worth there (`CallerConfig.split`). With no film,
- * or a gap inside the dead zone, it is the prior exactly.
+ * The calling decision's mean on film (`bookFilm` shrunk toward an average play, 0): what each play's own film is
+ * shrunk toward. Without it a play with little film would read as an average play while the league's snaps run above
+ * or below 0, so the plays a staff calls most (the most film) would look better or worse just for being called.
  */
-export function runPassSplit(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number {
-  const band = yardageBand(sit.distance, base), sk = situationOf(sit, base), dw = base.offenseCaller.depthWeights[band];
-  const runs = staff.book.filter((e) => e.program.kind === 'run'), passes = staff.book.filter((e) => e.program.kind === 'pass');
-  if (!runs.length || !passes.length) return runs.length ? 1 : 0;
-  const lean = Math.max(-cfg.runLeanCap, Math.min(cfg.runLeanCap, staff.style.runLean));
-  const sp = cfg.split, lo = sp.floor, hi = 1 - sp.floor;
-  const prior = Math.max(lo, Math.min(hi, base.offenseCaller.runChance[band] + lean));
-  const gap = poolValue(staff, runs, poolWeights(staff, runs, sk, dw, cfg), sk, cfg) - poolValue(staff, passes, poolWeights(staff, passes, sk, dw, cfg), sk, cfg);
-  const past = gap > sp.deadZone ? gap - sp.deadZone : gap < -sp.deadZone ? gap + sp.deadZone : 0;
-  if (past === 0) return prior;
-  const odds = (prior / (1 - prior)) * expish(Math.max(-sp.maxShift, Math.min(sp.maxShift, sp.perEpa * past)));
-  return Math.max(lo, Math.min(hi, odds / (1 + odds)));
+export const bookMean = (staff: Pick<TeamStaff, 'beliefs' | 'book'>, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number => shrink(bookFilm(staff), 0, cfg.adaptive.priorSnaps);
+
+/**
+ * A program's value on film, shrunk hierarchically: its EPA a snap toward `mean` (the decision's: `bookMean`; 0 = an
+ * average play), and in a situation toward that plus the situation's own offset (`sitOffset`: the book's mean there
+ * less its mean overall; on a try, scored in points, the try's mean less the overall).
+ */
+export function scoreOf(staff: Pick<TeamStaff, 'beliefs'>, pid: string, sit: string | null = null, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, mean = 0, sitOffset = 0): number {
+  const a = cfg.adaptive, all = shrink(staff.beliefs[pid], mean, a.priorSnaps);
+  return sit === null ? all : shrink(staff.beliefs[`${pid}@${sit}`], all + sitOffset, a.sitPriorSnaps);
 }
 
-/** The staff's call for one snap: a program from its book and the layer that runs it. */
-export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
-  const band = yardageBand(sit.distance, base), sk = situationOf(sit, base);
-  const runs = staff.book.filter((e) => e.program.kind === 'run'), passes = staff.book.filter((e) => e.program.kind === 'pass');
-  const pool = unit(seed, 1) < runPassSplit(staff, sit, base, cfg) ? runs : passes;
-  const w = poolWeights(staff, pool, sk, base.offenseCaller.depthWeights[band], cfg);
-  const entry = pool[pickIndex(w, unit(seed, 2))]!;
+/**
+ * Today's rule for a play, as the chooser's prior: the engine caller's run chance for the band (plus the style's
+ * lean) split over the runs, the rest over the passes by the band's depth weights, each × the staff's command of it
+ * (0.25 + 0.75 × mastery). A book with one kind only gives it every call.
+ */
+export function playPriors(staff: Pick<TeamStaff, 'book' | 'style'>, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
+  const band = yardageBand(sit.distance, base), dw = base.offenseCaller.depthWeights[band];
+  const lean = Math.max(-cfg.runLeanCap, Math.min(cfg.runLeanCap, staff.style.runLean));
+  const run = Math.max(0, Math.min(1, base.offenseCaller.runChance[band] + lean));
+  const raw = staff.book.map((e) => (0.25 + 0.75 * e.mastery) * (e.program.kind === 'pass' ? dw[e.program.pass!.depth] ?? 1 : 1));
+  let runs = 0, passes = 0;
+  staff.book.forEach((e, i) => { if (e.program.kind === 'run') runs += raw[i]!; else passes += raw[i]!; });
+  const rs = passes > 0 ? run : 1, ps = runs > 0 ? 1 - run : 1;
+  return staff.book.map((e, i) => (e.program.kind === 'run' ? (runs > 0 ? (rs * raw[i]!) / runs : 0) : passes > 0 ? (ps * raw[i]!) / passes : 0));
+}
+
+/**
+ * The staff's weights over its whole book in a situation, runs and passes together (the run/pass split falls out of
+ * them): today's rule as the prior (`playPriors`), each play's film in the situation (`scoreOf`), the one chooser.
+ * `sk` overrides the situation key (a try's call: `TRY_SITUATION`).
+ */
+export function playWeights(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, sk: string = situationOf(sit, base)): number[] {
+  // The hierarchy: the book in this situation → the book overall → an average play (0).
+  const mean = bookMean(staff, cfg), offset = shrink(bookFilm(staff, sk), mean, cfg.adaptive.priorSnaps) - mean;
+  const values = staff.book.map((e) => scoreOf(staff, e.program.id, sk, cfg, mean, offset));
+  return chooseWeights(playPriors(staff, sit, base, cfg), values, chooserOf(staff.style), cfg.adaptive);
+}
+
+/** The share of a staff's calls in a situation that are runs (what `playWeights` gives its runs). */
+export function runShare(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, sk?: string): number {
+  const w = playWeights(staff, sit, base, cfg, sk);
+  return staff.book.reduce((a, e, i) => a + (e.program.kind === 'run' ? w[i]! : 0), 0);
+}
+
+/** The staff's call for one snap: a program from its book and the layer that runs it. `sk`: as `playWeights`. */
+export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, sk?: string): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
+  const entry = staff.book[pickIndex(playWeights(staff, sit, base, cfg, sk), unit(seed, 2))]!;
   return { entry, layer: compileProgram(entry.program, entry.mastery, (seed ^ 0x2545f491) >>> 0, cfg.mastery) };
 }
 
 export const callKey = (c: Pick<DefenseCall, 'coverage' | 'blitzers'>): string => `${c.coverage}+${c.blitzers}`;
+
+/** The defensive package decision (`decisions.ts` film): its name. */
+export const PACKAGE_DECISION = 'pkg';
+/** The package decision's situation: wide receivers the offense shows and the distance band. */
+export const packageSituation = (wr: number, band: string): string => `${wr}wr-${band}`;
+/** Every package the coordinator's map can call, in order. */
+export const packageOptions = (c: GameConfig['defenseCaller']): string[] => [...new Set([c.shortYardagePackage, ...c.packageByReceivers])];
 
 /**
  * What `callCounter` works out from a staff's film and an opponent's mix that doesn't change with the snap: each call's
  * film against every play, and each call's expected EPA against the mix. Neither changes during a game, so a game keeps
  * one per defensive staff (`playGame`); without one, every call works it all out again (the same numbers).
  */
-export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }> }
+export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }>; pooled?: number; sits?: Map<string, number> }
 export const counterMemo = (): CounterMemo => ({ byCall: null, byKey: new Map() });
 
 /** Each call's film against every play (`<call>|<play>`), summed in the film's order (the same sums as adding them up call by call). */
@@ -250,53 +243,75 @@ function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Beli
 }
 
 /**
- * The staff's defensive call. The prior is the engine coordinator's odds for each coverage and pressure, times the
- * staff's scheme (`Style.scheme`), never under `counterFloor` of the band; the film then leans it away from calls the
- * opponent's plays have beaten (weighted by how often the opponent calls each play) and onto the call that holds them,
- * keeping `exploreShare` on every call. So the scheme sets where a staff starts, the film moves it, and when the
- * offenses move on, so does it.
+ * The staff's defensive call, through the one chooser (`choose.ts`), in two decisions.
+ *
+ * The package: the coordinator's map from the offense's wide receivers (the base package in short yardage) is the
+ * prior, the film of each package in that situation (`PACKAGE_DECISION`) moves it.
+ *
+ * The call (coverage × rushers): the prior is the engine coordinator's odds for each coverage times the staff's scheme
+ * (`Style.scheme`), never under `counterFloor` of the band, split by its blitz chance between no blitz and its
+ * blitzer count (other counts up to `maxBlitzers` novel). The value is the EPA the film says each allows against the
+ * opponent's mix (each matchup shrunk toward the call's mean), plus how it does in this situation against its mean,
+ * negated. So the scheme sets where a staff starts, the film moves it, and when the offenses move on, so does it.
+ * `sk` overrides the situation key (a try: `TRY_SITUATION`). `note.packageSituation` gets the package's situation.
  */
-export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo()): DefenseCall {
-  const c = base.defenseCaller, band = yardageBand(sit.distance, base);
+export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string }): DefenseCall {
+  const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
-  const packageId = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
+  const ruled = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
+  const pkgs = packageOptions(c), psit = packageSituation(wr, band);
+  if (note) note.packageSituation = psit;
+  const packageId = pkgs.length > 1 ? decide(staff.decisions, PACKAGE_DECISION, psit, pkgs, rulePriors(pkgs, ruled, a), who, unit(seed, 4), a, true) : ruled;
   const options: { coverage: CoverageType; blitzers: number; w: number }[] = [];
-  const total = COVERAGE_TYPES.reduce((a, t) => a + Math.max(0, c.coverage[band][t] ?? 0), 0);
+  const total = COVERAGE_TYPES.reduce((x, t) => x + Math.max(0, c.coverage[band][t] ?? 0), 0);
   // The scheme (the staff's prior), then the floor: every call is on the menu.
   const scheme = staff.style.schemeMix ?? (staff.style.scheme !== undefined ? cfg.schemes[staff.style.scheme] : undefined) ?? {};
+  const bc = Math.max(0, Math.min(1, c.blitzChance[band])), most = Math.max(cfg.maxBlitzers, c.blitzers), novelCounts = most + 1 - (c.blitzers > 0 ? 2 : 1);
   for (const coverage of COVERAGE_TYPES) {
     const cw = Math.max((c.coverage[band][coverage] ?? 0) * (scheme[coverage] ?? 1), cfg.counterFloor * total);
     if (cw <= 0) continue;
-    options.push({ coverage, blitzers: 0, w: cw * (1 - c.blitzChance[band]) });
-    if (c.blitzChance[band] > 0) options.push({ coverage, blitzers: c.blitzers, w: cw * c.blitzChance[band] });
+    for (let b = 0; b <= most; b++) {
+      const ruledShare = b === 0 ? (c.blitzers > 0 ? 1 - bc : 1) : b === c.blitzers ? bc : 0;
+      const w = b === 0 || b === c.blitzers ? cw * ruledShare * (novelCounts > 0 ? 1 - a.novel : 1) : (cw * a.novel) / novelCounts;
+      if (w > 0) options.push({ coverage, blitzers: b, w });
+    }
   }
-  // Expected EPA allowed by each option: against this opponent's mix (each matchup shrunk toward the option's overall
-  // mean), plus how the option does in this situation compared with its overall mean.
-  const mixTotal = Object.values(oppMix).reduce((a, b) => a + b, 0), sk = situationOf(sit, base);
+  // Expected EPA allowed by each option, shrunk hierarchically: against this opponent's mix (each matchup shrunk toward
+  // the option's overall mean, that toward every call's pooled mean), plus how the option does in this situation
+  // against that (shrunk toward its mean plus the situation's own offset: every call there pooled, less overall; on a
+  // try, scored in points, the try's mean).
+  const mixTotal = Object.values(oppMix).reduce((x, y) => x + y, 0);
   const byCall = (memo.byCall ??= filmByCall(staff.defense));
-  const exp = options.map((o) => {
+  if (memo.pooled === undefined) {
+    const all: Belief = [0, 0];
+    for (const v of byCall.values()) { all[0] += v[0]; all[1] += v[1]; }
+    memo.pooled = shrink(all, 0, a.priorSnaps);
+  }
+  const pooled = memo.pooled, sits = (memo.sits ??= new Map());
+  let offset = sits.get(sk);
+  if (offset === undefined) {
+    const all: Belief = [0, 0], tail = `@${sk}`;
+    for (const [k, v] of Object.entries(staff.defense)) if (k.endsWith(tail) && k.indexOf('|') < 0) { all[0] += v[0]; all[1] += v[1]; }
+    sits.set(sk, (offset = shrink(all, pooled, a.priorSnaps) - pooled));
+  }
+  const values = options.map((o) => {
     const key = callKey(o);
     let known = memo.byKey.get(key);
     if (!known) {
-      const mean = shrink(byCall.get(key) ?? [0, 0], 0, cfg.defensePriorSnaps);
+      const mean = shrink(byCall.get(key) ?? [0, 0], pooled, a.priorSnaps);
       let e = mean;
       if (mixTotal > 0) {
         e = 0;
-        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], mean, cfg.defensePriorSnaps);
+        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], mean, a.sitPriorSnaps);
       }
       memo.byKey.set(key, (known = { mean, e }));
     }
     const { mean, e } = known;
-    return e + shrink(staff.defense[`${key}@${sk}`], mean, cfg.defensePriorSnaps) - mean;
+    return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
   });
-  const best = Math.min(...exp);
-  options.forEach((o, i) => { const x = Math.max(0, 1 - (cfg.counterTrust * (exp[i]! - best)) / cfg.counterScale); o.w *= x * x; });
-  // Nothing falls off the menu: each call keeps `exploreShare` of the weight (spread over its pressures).
-  const sum = options.reduce((a, o) => a + o.w, 0), per = new Map<CoverageType, number>();
-  for (const o of options) per.set(o.coverage, (per.get(o.coverage) ?? 0) + 1);
-  for (const o of options) o.w = Math.max(o.w, (cfg.exploreShare * (staff.style.explore ?? 1) * sum) / per.get(o.coverage)!);
-  const pick = options[pickIndex(options.map((o) => o.w), unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
+  const w = chooseWeights(options.map((o) => o.w), values, who, a);
+  const pick = options[pickIndex(w, unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }
 

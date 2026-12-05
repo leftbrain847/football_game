@@ -51,6 +51,9 @@ describe('EPA by down and distance', () => {
   it("a defense avoids the call that's been beaten in this situation, not in others", () => {
     const staff: TeamStaff = { teamId: 't', style: { runLean: 0, trust: 1, curiosity: 0, copycat: 0 }, book: [], beliefs: {},
       defense: { 'man+0@late-short': [200, 160], 'man+0@early-long': [200, -60] } };
+    // Other calls on film in both situations at an average snap: what the situation itself is worth (a call is judged
+    // against the situation's mean, so one call's film alone can't tell the call from the situation).
+    for (const c of ['zone', 'cover3', 'hybrid', 'cover1']) for (const sk of ['late-short', 'early-long']) staff.defense[`${c}+0@${sk}`] = [200, 0];
     const count = (sit: ReturnType<typeof spot>) => {
       let man = 0;
       for (let i = 0; i < 400; i++) if (callCounter(staff, sit, DEFAULT_GAME_CONFIG, {}, {}, i * 7919 + 1).coverage === 'man') man++;

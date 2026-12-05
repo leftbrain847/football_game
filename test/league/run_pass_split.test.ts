@@ -1,13 +1,15 @@
 /**
- * Run or pass is learned (`runPassSplit` in src/league/adapt/staff.ts): the engine caller's run chance plus the
- * style's lean is the prior, the staff's own film by situation moves it, a floor keeps both on the menu. Under a house
- * rule that kills the forward pass, an adaptive league stops passing within a season or two; under the standard rules
- * the split stays about where the engine caller puts it.
+ * Run or pass is not a rule of its own: a staff calls one play from its whole book through the one adaptive chooser
+ * (`playWeights` in src/league/adapt/staff.ts, `chooseWeights` in src/league/adapt/choose.ts), and the run share is
+ * what that gives its runs. The engine caller's run chance (plus the style's lean) and depth weights are the prior;
+ * each play's film in the situation moves it; the exploration floor keeps every play on the menu. Under a house rule
+ * that kills the forward pass an adaptive league stops passing within a season or two; under the standard rules the
+ * split stays near the engine caller's.
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, yardageBand, type CustomRule } from '../../engine/src';
 import { newWorld, setRules, simYears, type LeagueWorld } from '../../src/league';
-import { DEFAULT_CALLER_CONFIG, runPassSplit, type TeamStaff } from '../../src/league/adapt/staff';
+import { DEFAULT_CALLER_CONFIG, playPriors, runShare, type TeamStaff } from '../../src/league/adapt/staff';
 import { SMALL, smallFranchise } from './fixtures';
 
 const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 120 } } } };
@@ -29,28 +31,40 @@ const passShare = (w: LeagueWorld): number => {
   return 100 - rs.reduce((a, b) => a + b, 0) / rs.length;
 };
 
-describe('the run/pass split, from the film', () => {
+describe('run or pass, from one chooser over the whole book', () => {
   const st = { ...staffOf(newWorld(smallFranchise(11), { adaptive: true })), beliefs: {} };
   const firstTen = { down: 1, distance: 10, yardsToGoal: 70 };
   const prior = Math.max(0, Math.min(1, DEFAULT_GAME_CONFIG.offenseCaller.runChance[yardageBand(firstTen.distance, DEFAULT_GAME_CONFIG)] + Math.max(-0.2, Math.min(0.2, st.style.runLean))));
+  const floor = DEFAULT_CALLER_CONFIG.adaptive.explore * (st.style.explore ?? 1);
 
-  it('no film: the engine caller\'s run chance plus the style lean, exactly as before', () => {
-    expect(runPassSplit(st, firstTen, DEFAULT_GAME_CONFIG)).toBe(prior);
+  it('no film: the engine caller\'s run chance plus the style lean, and its depth weights', () => {
+    expect(runShare(st, firstTen, DEFAULT_GAME_CONFIG)).toBeCloseTo(prior, 12);
+    const p = playPriors(st, firstTen, DEFAULT_GAME_CONFIG);
+    expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
   });
-  it('a small gap is a habit, not a lesson (the dead zone)', () => {
-    const s = believing(believing(st, 'run', 0), 'pass', 0.2);
-    expect(runPassSplit(s, firstTen, DEFAULT_GAME_CONFIG)).toBe(prior);
+  it('the same pull everywhere: a small gap moves the split a little, as it moves one play against another', () => {
+    const s = believing(believing(st, 'run', 0), 'pass', 0.05);
+    const r = runShare(s, firstTen, DEFAULT_GAME_CONFIG);
+    expect(r).toBeLessThan(prior);
+    expect(r).toBeGreaterThan(prior - 0.25);
   });
-  it('passes that never gain: it runs, but never every snap (the floor)', () => {
+  it('passes that never gain: it runs, but the exploration floor keeps passes on the menu', () => {
     const s = believing(believing(st, 'run', 0), 'pass', -0.8);
-    const r = runPassSplit(s, firstTen, DEFAULT_GAME_CONFIG);
-    expect(r).toBeGreaterThan(0.9);
-    expect(r).toBeLessThanOrEqual(1 - DEFAULT_CALLER_CONFIG.split.floor);
+    const r = runShare(s, firstTen, DEFAULT_GAME_CONFIG);
+    expect(r).toBeGreaterThan(0.85);
+    // At least the floor's share of the prior's passes.
+    expect(1 - r).toBeGreaterThanOrEqual(floor * (1 - prior) - 1e-12);
     // And the other way: runs that lose, passes that pay.
-    expect(runPassSplit(believing(believing(st, 'run', -0.8), 'pass', 0.1), firstTen, DEFAULT_GAME_CONFIG)).toBeLessThan(prior / 2);
+    expect(runShare(believing(believing(st, 'run', -0.8), 'pass', 0.1), firstTen, DEFAULT_GAME_CONFIG)).toBeLessThan(prior / 2);
+  });
+  it('more trust, more pull; more exploration, closer to the prior', () => {
+    const s = believing(believing(st, 'run', 0), 'pass', 0.1);
+    const at = (style: Partial<TeamStaff['style']>) => runShare({ ...s, style: { ...s.style, ...style } }, firstTen, DEFAULT_GAME_CONFIG);
+    expect(at({ trust: 2 })).toBeLessThan(at({ trust: 0.5 }));
+    expect(Math.abs(at({ explore: 10 }) - prior)).toBeLessThan(Math.abs(at({ explore: 1 }) - prior));
   });
 
-  it('an adaptive league stops passing under "no forward passes", and keeps today\'s split under the standard rules', { timeout: 900_000 }, () => {
+  it('an adaptive league stops passing under "no forward passes", and stays near today\'s split under the standard rules', { timeout: 900_000 }, () => {
     const curve = (rules: object): number[] => {
       const out: number[] = [];
       simYears(setRules(newWorld(smallFranchise(11), { adaptive: true }), rules), 3, CFG, (x) => out.push(+passShare(x).toFixed(1)));
@@ -59,10 +73,11 @@ describe('the run/pass split, from the film', () => {
     const none = curve({ customRules: { list: [NO_PASS] } }), standard = curve({});
     // eslint-disable-next-line no-console
     console.log(`pass share by season: no forward passes ${none.join(' → ')}; standard ${standard.join(' → ')}`);
-    // Before the split was learned, the run chance could move only ±0.2 from the engine's: about 60% passes here.
     expect(Math.max(...none.slice(1))).toBeLessThan(20);
     expect(Math.min(...none)).toBeGreaterThan(0);
-    // Measured 53–54% before (the engine caller's split); learned, 54–56%.
-    for (const p of standard) expect(Math.abs(p - 54)).toBeLessThan(6);
+    // The engine caller's split is 53–54% passes here. With the same pull as every other call (no dead zone of its own)
+    // staffs pass a little more as the film shows them pass concepts that pay (measured 59 → 62 → 66%): near the prior,
+    // never running away from it in three seasons.
+    for (const p of standard) { expect(p).toBeGreaterThan(48); expect(p).toBeLessThan(72); }
   });
 });
