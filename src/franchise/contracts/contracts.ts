@@ -58,22 +58,26 @@ export const cutSavings = (c: Contract | null, year: number): number => capHit(c
 export const minSalary = (p: Pick<Player, 'experience'>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): number =>
   cfg.minSalary[Math.min(cfg.minSalary.length - 1, Math.max(0, p.experience))]!;
 
-/** The league's overalls by position (rostered players), sorted: the market's yardstick. */
-export type Market = Record<Position, number[]>;
+/** What a player is worth on the market's yardstick: his overall, or (an adaptive league) his overall plus his production. */
+export type WorthFn = (p: Pick<Player, 'position' | 'ratings'> & { id?: string }) => number;
 
-export function marketOf(state: FranchiseState): Market {
-  const m = Object.fromEntries(POSITIONS.map((p) => [p, [] as number[]])) as Market;
+/** The league's overalls by position (rostered players), sorted: the market's yardstick (and the worth it was measured by). */
+export type Market = Record<Position, number[]> & { worth?: WorthFn };
+
+export function marketOf(state: FranchiseState, worth?: WorthFn): Market {
+  const m = Object.fromEntries(POSITIONS.map((p) => [p, [] as number[]])) as unknown as Market;
   for (const r of Object.values(state.rosters)) for (const id of [...r.active, ...r.reserve]) {
     const p = state.players[id];
-    if (p) m[p.position].push(overall(p));
+    if (p) m[p.position].push(worth ? worth(p) : overall(p));
   }
   for (const p of POSITIONS) m[p].sort((a, b) => a - b);
+  if (worth) Object.defineProperty(m, 'worth', { value: worth, enumerable: false });
   return m;
 }
 
 /** His percentile (0–1) at his position: the share of the league's players there below him, ties counted half. */
-export function percentileOf(market: Market, p: Pick<Player, 'position' | 'ratings'>): number {
-  const xs = market[p.position], o = overall(p);
+export function percentileOf(market: Market, p: Pick<Player, 'position' | 'ratings'> & { id?: string }): number {
+  const xs = market[p.position], o = market.worth ? market.worth(p) : overall(p);
   if (!xs.length) return 0.5;
   let below = 0, same = 0;
   for (const x of xs) { if (x < o) below++; else if (x === o) same++; }

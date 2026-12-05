@@ -1,0 +1,119 @@
+/**
+ * Settings for the adaptive league's team makeup and player usage (./index.ts): who plays where, how often starters
+ * rest, what each position is worth and what each player is worth, all learned from the league's own film the way a
+ * player's decisions are (engine `Tendencies`): today's rule is the prior, the evidence is shrunk toward it by how
+ * much there is, times the staff's trust, bounded, with a little exploration. With no film every number here leaves
+ * the league exactly as it was (ratings and fixed shares decide).
+ */
+import type { ChartSlot } from '../../franchise/chart/config';
+
+export interface UsageConfig {
+  /** Off: an adaptive league's usage, rotation and team makeup are today's rules (ratings and fixed numbers), no film kept. */
+  enabled: boolean;
+  /** Each season's evidence is added to the career's after the career's is multiplied by this (recent film counts more). */
+  decay: number;
+  /** Production: a player's EPA a snap at a slot against his team's side, shrunk toward what his ratings expect. */
+  production: {
+    /** Snaps of prior (at the ratings' expectation) his evidence is shrunk toward. */
+    priorSnaps: number;
+    /**
+     * Overall points per point of shrunk EPA a snap above his expectation, at least: where the film says a position's
+     * overall predicts EPA (slope s a point), a point of EPA is worth 1 / s points, up to `maxPointsPerEpa`.
+     */
+    pointsPerEpa: number;
+    maxPointsPerEpa: number;
+    /** The most production moves his worth, either way (overall points). */
+    maxPoints: number;
+  };
+  /** Bodies on the field: every player's residual (EPA a snap past his ratings' expectation) by `<role position>:<weight bin>`. */
+  bodies: {
+    priorSnaps: number;
+    /** Overall points per point of shrunk residual EPA a snap (the position's 1 / slope when larger, to `production.maxPointsPerEpa`), times trust. */
+    pointsPerEpa: number;
+    maxPoints: number;
+    /** Snaps a body needs at a position before a staff moves a man there on its strength alone. */
+    minSnaps: number;
+    /** Weight bin (pounds). */
+    binLb: number;
+    /** Draft and free agency: a body's points over this are its value preference (a multiplier on top of 1, as `prefs.ts`). */
+    prefPoints: number;
+  };
+  /** Depth chart moves across positions (each offseason). */
+  moves: {
+    /** Slots a staff may move a man into from another position (scrimmage slots; kickers and returners stay as they are). */
+    slots: readonly ChartSlot[];
+    /** Overall points (position-weighted) a move must gain over leaving everyone where he is. */
+    margin: number;
+    /** A player's own snaps at the slot before his evidence alone can move him there. */
+    minOwnSnaps: number;
+    /** The overall points a man off his position gives up when his position isn't on the slot's list at all. */
+    farPenalty: number;
+    /** At most this many moves a team an offseason (trials included). */
+    maxPerTeam: number;
+  };
+  /** Exploration: a staff now and then tries a body its film (or nobody's yet) says might work at a slot. */
+  explore: {
+    /** Chance a team tries one man somewhere new in an offseason (seeded per league, team and year). */
+    chance: number;
+    /** Slots tried. */
+    slots: readonly ChartSlot[];
+    /** The trial man's position-adjusted overall there may be at most this far below the incumbent's. */
+    maxGap: number;
+    /** A body untried at a slot (fewer snaps than `bodies.minSnaps`) counts as this edge (overall points): curiosity. */
+    curiosity: number;
+  };
+  /** Rotation shares: logit(prior share) moved by the shrunk on/off EPA edge of each slot's starter. */
+  rotation: {
+    /** Snaps with the starter off (resting) of prior at no edge. */
+    priorSnaps: number;
+    /** Logit per point of EPA a snap the starter's snaps beat his sub's, times trust. */
+    perEpa: number;
+    /** The most the logit moves, either way. */
+    maxShift: number;
+    /** Shares stay in [floor, ceiling]. */
+    floor: number;
+    ceiling: number;
+  };
+  /** Position value: the EPA a one-sd better player at a position swings, against the prior weights. */
+  value: {
+    /** Player-seasons of prior a position's slope is shrunk toward (none = the prior weights exactly). */
+    priorPlayers: number;
+    /** A position's relative swing gets this added before the ratio (keeps a near-zero swing from zeroing a position). */
+    cushion: number;
+    /** Learned weight / prior weight stays within [1 / maxRatio, maxRatio]. */
+    maxRatio: number;
+    /** Snaps a player-season needs to count in a position's slope. */
+    minSnaps: number;
+    /** Free agency: overall points per unit of (learned / prior − 1). */
+    faPoints: number;
+  };
+  /** Roster targets by position: the plan's counts moved by learned value and by how many men a position really used. */
+  targets: {
+    /** Exponent on learned / prior value. */
+    valueExp: number;
+    /** Snaps a man needs in a season to count as used at his role position. */
+    usedSnaps: number;
+    /** Weight (0–1) of the used count (plus `cushion`) against the value-scaled plan. */
+    usedWeight: number;
+    /** Spare men kept beyond those used. */
+    cushion: number;
+  };
+}
+
+export const DEFAULT_USAGE_CONFIG: UsageConfig = {
+  enabled: true,
+  decay: 0.6,
+  production: { priorSnaps: 400, pointsPerEpa: 60, maxPointsPerEpa: 300, maxPoints: 15 },
+  bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80 },
+  moves: {
+    slots: ['RB', 'RB2', 'X', 'Z', 'H', 'Y', 'Y2', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS'],
+    margin: 2,
+    minOwnSnaps: 120,
+    farPenalty: 12,
+    maxPerTeam: 2,
+  },
+  explore: { chance: 0.35, slots: ['RB', 'RB2', 'H', 'Y', 'LE', 'RE', 'SLB', 'SS'], maxGap: 10, curiosity: 3 },
+  rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
+  value: { priorPlayers: 60, cushion: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },
+  targets: { valueExp: 0.5, usedSnaps: 40, usedWeight: 0.5, cushion: 1 },
+};
