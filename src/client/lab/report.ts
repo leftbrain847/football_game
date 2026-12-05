@@ -1,0 +1,63 @@
+/**
+ * "What's working": the rules lab's report (src/league/lab), from the league setup before the first draft and from
+ * the draft room. Every number is counted from the lab's snaps; the words come from `labHeadlines`. DOM only.
+ */
+import { DEFAULT_LAB_CONFIG, groupRows, labHeadlines, labParts, typeRows, type LabRecord, type LabRow } from '../../league/lab';
+import { pageHeader, section, statRow, statTile } from '../ds/components';
+import { fmtNum } from '../ds/data';
+import { appBar, page } from '../kit';
+import { el } from '../ui';
+import { chartBox } from '../viz/box';
+import { barList, type BarItem } from '../viz/charts';
+import './lab.css';
+
+/** Here and standard as pairs of bars (here in the first palette slot, standard in the second). */
+function paired(rows: readonly LabRow[], label: string): HTMLElement {
+  const items: BarItem[] = rows.flatMap((r) => [
+    { key: `${r.id}-h`, label: r.label, value: r.here, slot: 1, ...(r.note ? { note: r.note } : {}) },
+    { key: `${r.id}-s`, label: `${r.label} · standard`, value: r.standard, slot: 2 },
+  ]);
+  const max = Math.max(1e-6, ...items.map((i) => Math.abs(i.value)));
+  return chartBox((w) => barList(items, w, { fmt: (v) => fmtNum(v, 2), label, signed: true, max }));
+}
+
+const legend = (): HTMLElement => el('p', { className: 'lab-legend' }, [
+  el('span', { className: 'lab-key s1', text: 'These rules' }), el('span', { className: 'lab-key s2', text: 'Standard rules' }),
+]);
+
+/** The report's body (for a page or a sheet). `bent`: the rules differ from the standard ones. */
+export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boolean): HTMLElement {
+  const { here, standard } = rec;
+  const groups = groupRows(here, standard), types = typeRows(here, standard), heads = bent ? labHeadlines(here, standard) : [];
+  const parts = labParts().length;
+  return el('div', { className: 'lab-report' }, [
+    statRow([
+      statTile({ label: 'EPA a snap', value: fmtNum(here.epa, 2), ...(bent ? { delta: { value: here.epa - standard.epa, digits: 2, against: 'vs standard' } } : {}) }),
+      statTile({ label: 'Success', value: Math.round(100 * here.success), unit: '%', ...(bent ? { delta: { value: 100 * (here.success - standard.success), digits: 0, against: 'pts vs standard' } } : {}) }),
+      statTile({ label: 'Snaps', value: here.snaps, note: `played ${parts} times (each group strong and weak): ${parts * here.snaps} snaps` }),
+    ]),
+    heads.length ? section({ title: 'What the lab found' }, [el('ul', { className: 'lab-heads' }, heads.map((h) => el('li', { text: h })))])
+      : el('p', { className: 'lab-note', text: bent ? 'Nothing moved far from the standard game.' : 'These are the standard rules: the lab shows how the standard game plays.' }),
+    section({ title: 'What each position group is worth', sub: 'EPA a snap the group adds going from weak to strong, everyone else average. Defense: the offense’s EPA it takes away.' }, [legend(), paired(groups, 'Position group worth, these rules against standard')]),
+    section({ title: 'What’s working on offense', sub: 'EPA a snap by kind of play, average teams.' }, [legend(), paired(types, 'EPA a snap by kind of play, these rules against standard')]),
+    section({ title: 'How the staffs read it', sub: 'Each staff’s draft board moves by this much (some staffs trust the lab more than others).' }, [
+      el('ul', { className: 'lab-prefs' }, groups.map((g) => el('li', { className: g.pref > 0 ? 'up' : g.pref < 0 ? 'down' : '' }, [
+        el('span', { text: g.label }),
+        el('b', { className: 'num', text: g.pref ? `${g.pref > 0 ? '+' : '−'}${Math.round(Math.abs(g.pref) * 100)}%` : 'as usual' }),
+      ]))),
+    ]),
+    el('p', { className: 'lab-note', text: `How it works: ${here.snaps} designed snaps (runs, short, medium and deep passes, screens, play action against ${DEFAULT_LAB_CONFIG.defenses.length} defensive calls and ${DEFAULT_LAB_CONFIG.situations.length} situations) played by two teams of average starters, then again with each group ${DEFAULT_LAB_CONFIG.ratingSwing} rating points better and worse. Every snap is the real engine under the league’s rules; a success gains 40% of the distance on first down, 60% on second, all of it on third and fourth.` }),
+  ]);
+}
+
+/** The report as a full page with a way back. */
+export function openLabReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boolean, o: { title?: string; back: () => void; backLabel?: string; actions?: HTMLElement[] }): void {
+  const app = document.getElementById('app');
+  app?.replaceChildren(page(appBar({ kicker: 'Rules lab', title: o.title ?? 'What’s working', back: { label: o.backLabel ?? 'Back', onClick: o.back } }), [
+    pageHeader({ kicker: 'Rules lab', title: 'What’s working', sub: bent ? 'These rules against the standard game, counted from the lab’s snaps.' : 'The standard game, counted from the lab’s snaps.' }),
+    labReport(rec, bent),
+    ...(o.actions?.length ? [el('div', { className: 'ui-actionbar' }, o.actions)] : []),
+  ], 'lab'));
+  window.scrollTo(0, 0);
+}
+

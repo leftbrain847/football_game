@@ -8,6 +8,7 @@ import { teamButton } from '../game/pick';
 import { appBar, emptyState, hero, page, tile, toast } from '../kit';
 import { el, render } from '../ui';
 import { openDraftRoom } from './draft';
+import { draftRoomReport, openLeagueSetup } from '../lab/setup';
 import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import { markRoute, setShellFranchise } from '../shell/shell';
@@ -90,7 +91,10 @@ function showNew(onExit: () => void, mode: StartMode): void {
       const b = await saves(), free = freeSlot(await listSlots(b));
       let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
       if (free) try { slot = await saveFranchise(b, free, state, teamName(t), nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }
-      showHome(state, slot, onExit, [note]);
+      if (mode === 'post_draft') { showHome(state, slot, onExit, [note]); return; }
+      // A league that starts with a draft: set its rules first (from season 1), then the draft room.
+      const save = async (s: FranchiseState): Promise<void> => { if (slot) slot = await saveFranchise(b, slot, s, teamName(t), nowIso()); };
+      openLeagueSetup(state, { save, onDone: (s) => showHome(s, slot, onExit, [note]), onLeave: () => void showFranchises(onExit) });
     })();
   };
   show(() => showStart(onExit), 'Back to how you start', 'New franchise',
@@ -105,7 +109,11 @@ function showHome(state: FranchiseState, slot: string | null, onExit: () => void
   if (draftOf(state)) {
     let at = slot;
     const save = async (s: FranchiseState): Promise<void> => { at = await saveFranchise(await saves(), at, s, teamName(team), nowIso()); };
-    openDraftRoom(state, { save, onLeave: () => void showFranchises(onExit), onDone: (s) => showHome(s, at, onExit, ['Draft complete.']) });
+    openDraftRoom(state, {
+      save, onLeave: () => void showFranchises(onExit), onDone: (s) => showHome(s, at, onExit, ['Draft complete.']),
+      // What's working under this league's rules (the rules lab); back into the room where it was.
+      report: (s) => void draftRoomReport(s, (next) => showHome(next, at, onExit, notes), save),
+    });
     return;
   }
   showHub(state, slot, {

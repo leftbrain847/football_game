@@ -40,6 +40,11 @@ export interface SandboxContext {
   onBack: () => void;
   backLabel?: string;
   tab?: SandboxTab;
+  /**
+   * League setup before the first draft (src/client/lab/setup.ts): applying hands the settings and any rulebook picks
+   * here instead (they apply from season 1, every player reshaped now), and the words say so.
+   */
+  setup?: { apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>) => Promise<void> };
 }
 
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
@@ -63,7 +68,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const bar = el('div', { className: 'sb-applybar' });
   function paintBar(): void {
     const n = changeCount();
-    const apply = button(league ? 'Apply from next season' : 'Save for exhibition games', () => void applyNow(), 'primary');
+    const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from next season' : 'Save for exhibition games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
     bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), apply);
   }
@@ -74,7 +79,10 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
 
   async function applyNow(): Promise<void> {
     const problems = houseRuleProblems(draft.houseRules ?? []);
-    if (league) {
+    if (ctx.setup) {
+      await ctx.setup.apply(tidySandbox(draft), book);
+      toast('Applied: the league plays season 1 this way.');
+    } else if (league) {
       const st = ctx.state!();
       let w = worldOf(st);
       if (Object.keys(book).length) {
@@ -107,7 +115,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const body = tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
     paintBar();
     root.replaceChildren(page(appBar({ kicker: league ? 'League' : 'Exhibition', title: 'Sandbox', back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
-      pageHeader({ kicker: league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title: 'Sandbox', sub: 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title: 'Sandbox', sub: 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
       bar,
@@ -174,10 +182,10 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       ]));
     }, 'secondary');
     return el('div', { className: 'sb-players' }, [
-      section({ title: 'Position', sub: 'Each position has its own shapes. Draft classes from the next offseason come out this way.' }, [posPick]),
+      section({ title: 'Position', sub: ctx.setup ? 'Each position has its own shapes. Every player in the league, this draft’s pool included, is reshaped when you apply.' : 'Each position has its own shapes. Draft classes from the next offseason come out this way.' }, [posPick]),
       el('div', { className: 'sb-editors' }, editors),
       section({ title: 'Sample players', sub: `What ${pos}s in next year’s class would look like (seeded: the same class every time).` }, [previewBtn, preview]),
-      el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })]),
+      ...(ctx.setup ? [] : [el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })])]),
     ]);
   }
 

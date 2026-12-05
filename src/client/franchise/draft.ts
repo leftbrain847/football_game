@@ -47,6 +47,8 @@ export interface DraftRoomOptions {
   onLeave: () => void;
   /** The draft is over and finished: open the hub. */
   onDone: (state: FranchiseState) => void;
+  /** "What's working": the rules lab's report for this league (src/client/lab), leaving the room as it stands. */
+  report?: (state: FranchiseState) => void;
 }
 
 const BASE_VIEW: View = { ...PRESETS[0]!.view, name: 'Available', columns: DRAFT_UI.columns, filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
@@ -239,6 +241,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
       el('div', { className: 'dr-top-btns' }, [
         ((b: HTMLButtonElement) => { b.setAttribute('aria-label', 'Watchlist'); return b; })(el('button', { className: 'dr-ghost dr-watch', text: '★', onClick: watchSheet })),
         el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
+        ...(o.report ? [el('button', { className: 'dr-ghost', text: 'What’s working', onClick: () => { if (!busy) o.report!(state); } })] : []),
       ]),
     ]),
     clock,
