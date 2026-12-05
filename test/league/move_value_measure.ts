@@ -64,7 +64,8 @@ export function measureMoveValues(games: number, seed = 2027): MoveValueReport {
       const c: ResolvedConfig = cfg;
       for (let j = 0; j + 1 < states.length; j++) {
         const a = states[j]!, b = states[j + 1]!;
-        if ((b.decisions?.length ?? 0) <= (a.decisions?.length ?? 0) || a.phase !== 'live') continue;
+        // A carrier's move decision this tick (other decisions, a tackler's style among them, are written down too).
+        if (!(b.decisions ?? []).slice(a.decisions?.length ?? 0).some((d) => d[1] === 'move') || a.phase !== 'live') continue;
         const carrier = carrierOf(a), threat = threatOf(a, c);
         const tackler = threat ? diskOf(a.disks, threat.defenderId) : undefined;
         if (!carrier || !threat || !tackler) continue;
