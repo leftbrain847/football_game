@@ -7,7 +7,7 @@
  * difficulty layer) go into `dim_layer` in the order `nextPlay` applied them. Held in memory for the game; the host
  * gets `wh` at the final whistle (no storage here). Pure: no DOM, no clock.
  */
-import type { DeepPartial, GameConfig, PlayerInput, PlayState, SimEvent } from '../../engine/src';
+import { houseRuling, ruledEvents, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
 import { callKeyOf, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
 import type { GameState, NextPlay } from './session';
 
@@ -48,9 +48,11 @@ export class LiveLog {
     const w = this.w, offense = np.offense, taken = this.taken;
     this.taken = [];
     const key = (slot: string): number => { const p = np.onField[slot]; return p ? w.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }, p) : -1; };
-    const first = events.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
-    const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
     const last = after.series.last ?? { outcome: 'continue' as const, yards: 0 };
+    // A pass a house rule ruled incomplete has no carrier (the box score agrees: `tallyPlay`).
+    const counted = kind === 'scrimmage' ? ruledEvents(events, houseRuling(after.series.last, np.config)) : events;
+    const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
+    const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
     const s = np.setup, layers = np.layers ?? [];
     if (!np.call) throw new Error('LiveLog.snap needs the defense call (nextPlay sets it)');
     const k = w.play({
@@ -64,7 +66,7 @@ export class LiveLog {
       carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: play.tick, inputs: taken.length, check: stateCheck(play),
       target: ((t) => (t?.type === 'throw' ? SLOTS.indexOf(t.receiverId as (typeof SLOTS)[number]) : -1))(events.find((e) => e.type === 'throw')),
     });
-    w.carrierMoves(k, events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
+    w.carrierMoves(k, counted, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
     for (const t of taken) w.input(k, t.tick, t.input);
     return k;
   }

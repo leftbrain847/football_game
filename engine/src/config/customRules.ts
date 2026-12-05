@@ -40,8 +40,8 @@ export const RULE_MOVES: readonly MoveKind[] = ['juke', 'spin', 'stiffArm', 'hur
 export const RULE_CONDITIONS: readonly ConditionSpec[] = [
   { id: 'lateral', label: 'a lateral', group: 'Ball', help: 'Someone tosses it to a teammate after the catch or the handoff.', param: NONE },
   { id: 'lateralCaught', label: 'a caught lateral', group: 'Ball', help: 'A lateral that a teammate came down with.', param: NONE },
-  { id: 'forwardPass', label: 'a forward pass', group: 'Passing', help: 'The quarterback (or whoever) threw it downfield.', param: NONE },
-  { id: 'backwardPass', label: 'a pass behind the line', group: 'Passing', help: 'A throw aimed behind the line of scrimmage (screens, swing passes).', param: NONE },
+  { id: 'forwardPass', label: 'a forward pass', group: 'Passing', help: 'Thrown toward the other goal from where the passer let it go, as in football: screens and swing passes caught behind the line count.', param: NONE },
+  { id: 'backwardPass', label: 'a backward pass', group: 'Passing', help: 'A throw aimed level with or behind where the passer let it go (a lateral after a catch is its own condition; for screens, use a catch behind the line).', param: NONE },
   { id: 'catch', label: 'a catch', group: 'Passing', help: 'A pass was caught by the offense.', param: NONE },
   { id: 'catchBehindLine', label: 'a catch behind the line', group: 'Passing', help: 'Caught behind the line of scrimmage.', param: NONE },
   { id: 'run', label: 'a designed run', group: 'Running', help: 'A handoff or a direct snap: the play was called as a run.', param: NONE },

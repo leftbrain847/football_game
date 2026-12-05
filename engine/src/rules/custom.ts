@@ -6,7 +6,7 @@
 import type { ResolvedConfig } from '../config/game';
 import { DISK_ROLES, type DiskRole } from '../config/disk';
 import { conditionSpec, outcomeSpec, RULE_CONDITIONS, RULE_MOVES, type CustomRule, type RuleCondition } from '../config/customRules';
-import type { PlayState, SimEvent } from '../sim/state';
+import { passerOf, type PlayState, type SimEvent } from '../sim/state';
 import type { DriveState } from '../series/series';
 
 /** What one finished play did, read once from its events and result. */
@@ -50,9 +50,16 @@ export function playFacts(play: PlayState, config: ResolvedConfig, events: reado
     outOfBounds: r?.reason === 'outOfBounds', gained: 0, carrier: null, tackler: roleOf(r?.tacklerId),
   };
   let carrierId: string | null = null, lateralTo: string | null = null;
+  // Where the pass left the passer's hand. A pass is forward when it goes toward the other goal from there, as in
+  // football, so a screen or a swing caught behind the line is a forward pass; one aimed level or back is backward.
+  // The throw event doesn't carry the spot, so it's the ball's own while it's still in the air, else the passer's spot
+  // at the whistle: the engine's QB stands where he threw (measured: under 0.75 yd from the release on 1,033 throws of
+  // the shipped plays, and never on the other side of a target).
+  const passer = passerOf(play);
+  const releaseY = play.ball.status === 'inFlight' && !play.ball.lateral ? play.ball.from.y : (passer?.pos.y ?? play.losY);
   for (const e of events) {
     switch (e.type) {
-      case 'throw': if (e.target.y < play.losY) f.backwardPass = true; else f.forwardPass = true; break;
+      case 'throw': if (e.target.y <= releaseY) f.backwardPass = true; else f.forwardPass = true; break;
       case 'lateral': f.lateral = true; lateralTo = e.toId; break;
       case 'catch':
         if (lateralTo && e.receiverId === lateralTo) { f.lateralCaught = true; lateralTo = null; } else {
@@ -139,6 +146,33 @@ export function matchCustomRule(drive: DriveState, play: PlayState, config: Reso
     if (rule.when.every((c) => conditionHolds(c, f, drive))) return rule;
   }
   return null;
+}
+
+/**
+ * What a house rule that fired did to the play's own events, for everyone counting them (box scores, play logs, the
+ * tape): `incomplete` when the rule took the play's result away (an incomplete pass, the down replayed, a penalty and
+ * the down replayed): the throw stands as an attempt, nothing after it counts (no catch, interception or carry).
+ * `null`: no rule fired, or the rule left what happened standing (a dead ball, a turnover, points, ...). `last` is the
+ * series' `last` after `applyPlay`.
+ */
+export type HouseRuling = 'incomplete';
+export const RULINGS_THAT_VOID: readonly string[] = ['incomplete', 'replayDown', 'penalty'];
+export function houseRuling(last: { houseRule?: number } | null | undefined, config: Pick<ResolvedConfig, 'customRules'>): HouseRuling | null {
+  const i = last?.houseRule;
+  if (i === undefined) return null;
+  const id = config.customRules?.list[i]?.then.id;
+  return id !== undefined && RULINGS_THAT_VOID.includes(id) ? 'incomplete' : null;
+}
+
+/**
+ * The events that count after a ruling (`houseRuling`): all of them with none; up to and including the first throw
+ * when the pass was ruled incomplete (a play with no throw keeps them all: a run ruled "incomplete" is a carry for the
+ * series' yards, none).
+ */
+export function ruledEvents(events: readonly SimEvent[], ruling: HouseRuling | null): readonly SimEvent[] {
+  if (!ruling) return events;
+  const t = events.findIndex((e) => e.type === 'throw');
+  return t < 0 ? events : events.slice(0, t + 1);
 }
 
 /** Pairs that can't both happen on one snap (in the engine as it is), with the reason in words. */

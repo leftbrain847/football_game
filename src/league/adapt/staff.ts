@@ -94,6 +94,16 @@ export interface CallerConfig {
   maxShare: number;
   /** Run share shift from the style is clamped to the engine caller's run chance ± this. */
   runLeanCap: number;
+  /**
+   * Run or pass, learned from the film (`runPassSplit`). The prior is the engine caller's run chance for the distance
+   * plus the style's lean; the film then moves the odds by the gap between what the staff expects from its runs and
+   * from its passes in this situation (each the EPA of the plays it would call there, shrunk as `scoreOf` shrinks):
+   * odds × e^(`perEpa` × (gap beyond `deadZone`)), at most `maxShift` either way. `deadZone`: a gap this small is a
+   * habit, not a lesson (under the standard rules passes and runs sit within it, so the split stays the engine's).
+   * `floor`: neither side ever falls under this share, so a staff keeps some film on both and finds its way back
+   * when the rules change again.
+   */
+  split: { perEpa: number; deadZone: number; maxShift: number; floor: number };
   /** How hard a defense leans away from calls that the opponent's plays have beaten: a call this many EPA per snap worse than the best is dropped at trust 1. */
   counterScale: number;
   counterTrust: number;
@@ -120,7 +130,7 @@ export interface CallerConfig {
 }
 
 export const DEFAULT_CALLER_CONFIG: CallerConfig = {
-  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, counterScale: 0.4, counterTrust: 1.2, counterFloor: 0.08, defensePriorSnaps: 15, exploreShare: 0.02,
+  priorSnaps: 60, sitPriorSnaps: 20, maxShare: 0.35, runLeanCap: 0.2, split: { perEpa: 10, deadZone: 0.3, maxShift: 4, floor: 0.04 }, counterScale: 0.4, counterTrust: 1.2, counterFloor: 0.08, defensePriorSnaps: 15, exploreShare: 0.02,
   schemes: {
     cover3: { cover3: 2, zone: 0.7 },
     quarters: { quarters: 4, cover3: 0.8, zone: 0.8 },
@@ -175,15 +185,43 @@ function pickIndex(w: readonly number[], r: number): number {
   return w.length - 1;
 }
 
+/** A pool's call weights in a situation (`weightsFor`, passes × the band's depth weights). */
+function poolWeights(staff: TeamStaff, pool: readonly BookEntry[], sk: string, dw: Readonly<Record<string, number>>, cfg: CallerConfig): number[] {
+  return weightsFor(staff, pool, sk, cfg).map((x, i) => (pool[i]!.program.kind === 'pass' ? x * dw[pool[i]!.program.pass!.depth]! : x));
+}
+
+/** What the staff expects from a pool in a situation: its plays' shrunk EPA (`scoreOf`), weighted as it would call them. */
+function poolValue(staff: TeamStaff, pool: readonly BookEntry[], w: readonly number[], sk: string, cfg: CallerConfig): number {
+  let sum = 0, v = 0;
+  pool.forEach((e, i) => { sum += w[i]!; v += w[i]! * scoreOf(staff, e.program.id, sk, cfg); });
+  return sum > 0 ? v / sum : 0;
+}
+
+/**
+ * The staff's run share in a situation: the engine caller's run chance for the band plus its style's lean (the
+ * prior), moved by what its film says its runs and its passes are worth there (`CallerConfig.split`). With no film,
+ * or a gap inside the dead zone, it is the prior exactly.
+ */
+export function runPassSplit(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number {
+  const band = yardageBand(sit.distance, base), sk = situationOf(sit, base), dw = base.offenseCaller.depthWeights[band];
+  const runs = staff.book.filter((e) => e.program.kind === 'run'), passes = staff.book.filter((e) => e.program.kind === 'pass');
+  if (!runs.length || !passes.length) return runs.length ? 1 : 0;
+  const lean = Math.max(-cfg.runLeanCap, Math.min(cfg.runLeanCap, staff.style.runLean));
+  const sp = cfg.split, lo = sp.floor, hi = 1 - sp.floor;
+  const prior = Math.max(lo, Math.min(hi, base.offenseCaller.runChance[band] + lean));
+  const gap = poolValue(staff, runs, poolWeights(staff, runs, sk, dw, cfg), sk, cfg) - poolValue(staff, passes, poolWeights(staff, passes, sk, dw, cfg), sk, cfg);
+  const past = gap > sp.deadZone ? gap - sp.deadZone : gap < -sp.deadZone ? gap + sp.deadZone : 0;
+  if (past === 0) return prior;
+  const odds = (prior / (1 - prior)) * expish(Math.max(-sp.maxShift, Math.min(sp.maxShift, sp.perEpa * past)));
+  return Math.max(lo, Math.min(hi, odds / (1 + odds)));
+}
+
 /** The staff's call for one snap: a program from its book and the layer that runs it. */
 export function callProgram(staff: TeamStaff, sit: Situation, base: GameConfig, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
-  const band = yardageBand(sit.distance, base);
+  const band = yardageBand(sit.distance, base), sk = situationOf(sit, base);
   const runs = staff.book.filter((e) => e.program.kind === 'run'), passes = staff.book.filter((e) => e.program.kind === 'pass');
-  const lean = Math.max(-cfg.runLeanCap, Math.min(cfg.runLeanCap, staff.style.runLean));
-  const runChance = runs.length && passes.length ? Math.max(0.05, Math.min(0.95, base.offenseCaller.runChance[band] + lean)) : runs.length ? 1 : 0;
-  const pool = unit(seed, 1) < runChance ? runs : passes;
-  const dw = base.offenseCaller.depthWeights[band];
-  const w = weightsFor(staff, pool, situationOf(sit, base), cfg).map((x, i) => (pool[i]!.program.kind === 'pass' ? x * dw[pool[i]!.program.pass!.depth] : x));
+  const pool = unit(seed, 1) < runPassSplit(staff, sit, base, cfg) ? runs : passes;
+  const w = poolWeights(staff, pool, sk, base.offenseCaller.depthWeights[band], cfg);
   const entry = pool[pickIndex(w, unit(seed, 2))]!;
   return { entry, layer: compileProgram(entry.program, entry.mastery, (seed ^ 0x2545f491) >>> 0, cfg.mastery) };
 }

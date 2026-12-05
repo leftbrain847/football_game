@@ -9,7 +9,7 @@
  * the series' yards for the play (where the ball was spotted), credited to the carry that started it (rushing for a
  * run, receiving and passing for a completion).
  */
-import { passerOf, type PlayState, type SeriesOutcome, type SimEvent } from '../../../engine/src';
+import { passerOf, ruledEvents, type HouseRuling, type PlayState, type SeriesOutcome, type SimEvent } from '../../../engine/src';
 import type { LineupPlayer } from '../bridge';
 import type { PlayerId } from '../types';
 
@@ -48,8 +48,13 @@ export interface GameBox {
 
 export const emptyBox = (): GameBox => ({ lines: {}, scores: [] });
 
-/** Add one play to a box (a new box; the old one is untouched). */
-export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>, events: readonly SimEvent[], onField: Readonly<Record<string, LineupPlayer>>, outcome: SeriesOutcome, yards: number): GameBox {
+/**
+ * Add one play to a box (a new box; the old one is untouched). `ruling`: what a house rule that fired did to the play
+ * (`houseRuling` on the series' `last`): a pass ruled incomplete counts the attempt and nothing after the throw (no
+ * completion, reception, interception, tackle, yards or touchdown).
+ */
+export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>, allEvents: readonly SimEvent[], onField: Readonly<Record<string, LineupPlayer>>, outcome: SeriesOutcome, yards: number, ruling: HouseRuling | null = null): GameBox {
+  const events = ruledEvents(allEvents, ruling);
   const lines: Record<PlayerId, StatLine> = { ...box.lines };
   const pid = (disk: string | null | undefined): PlayerId | null => (disk ? onField[disk]?.id ?? null : null);
   const add = (disk: string | null | undefined, k: StatKey, n = 1): void => {

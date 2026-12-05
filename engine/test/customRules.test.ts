@@ -103,6 +103,33 @@ describe('playFacts reads real snaps', () => {
       }
     }
   });
+
+  it('a screen caught behind the line is a forward pass (forward from the passer, not from the line)', () => {
+    // Real snaps: the back's flat on smash and slants is often thrown and caught behind the line of scrimmage.
+    let screens = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const id of ['smash', 'slants', 'curlFlat']) {
+        const p = snapOf(cfg, id, seed);
+        const t = p.all.find((e): e is Extract<SimEvent, { type: 'throw' }> => e.type === 'throw');
+        if (!t || t.target.y >= p.losY || !p.all.some((e) => e.type === 'catch' && e.yards < 0)) continue;
+        screens++;
+        const f = playFacts(p, cfg, p.all);
+        expect(f.catchBehindLine).toBe(true);
+        expect(f.forwardPass).toBe(true);
+        expect(f.backwardPass).toBe(false);
+      }
+    }
+    expect(screens).toBeGreaterThan(0);
+    // The same play's facts with the throw moved: behind the line but ahead of the passer is forward; level with or
+    // behind him is backward.
+    const p = snapOf(cfg, 'smash', 1);
+    const qbY = p.disks.find((d) => d.role === 'QB')!.pos.y;
+    const throwAt = (y: number): SimEvent[] => [{ type: 'throw', receiverId: 'RB', timeMs: 900, target: { x: 30, y }, arriveMs: 1300, style: 'touch' }];
+    expect(qbY).toBeLessThan(p.losY);
+    expect(playFacts(p, cfg, throwAt((qbY + p.losY) / 2))).toMatchObject({ forwardPass: true, backwardPass: false });
+    expect(playFacts(p, cfg, throwAt(qbY - 1))).toMatchObject({ forwardPass: false, backwardPass: true });
+    expect(playFacts(p, cfg, throwAt(qbY))).toMatchObject({ forwardPass: false, backwardPass: true });
+  });
 });
 
 const ALWAYS: RuleCondition = { id: 'down', n: 1 };
