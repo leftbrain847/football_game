@@ -22,6 +22,8 @@ import type { ChartSlot } from '../franchise/chart/config';
 import type { RotationConfig } from './config';
 import type { RotLine } from './usage/record';
 import { learnedRotation } from './usage/model';
+import { withCharts, type DepthChange } from './usage/inseason';
+import type { DepthChart } from '../franchise/types';
 
 /**
  * An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points
@@ -67,6 +69,11 @@ export interface GameContext {
   learnBase?: Record<PlayerId, Tendencies>;
   /** Each player's decision record as the next games see it (career + this season so far): onto his snaps' setup. */
   tendencies?: Record<PlayerId, Tendencies>;
+  /**
+   * The depth charts staffs changed in season (`LeagueSeason.charts`, src/league/usage/inseason.ts), put on the
+   * franchise each game is played with. Kept apart from `franchise` so a week's change sends only these to workers.
+   */
+  charts?: Record<TeamId, DepthChart>;
 }
 
 /**
@@ -74,7 +81,7 @@ export interface GameContext {
  * decision record is his career's plus this season's games so far (when the context carries a `learnBase`).
  */
 export function withFilm(ctx: GameContext, s: LeagueSeason): GameContext {
-  const c = ctx.coaching ? { ...ctx, film: s.tape } : ctx;
+  const c = ctx.coaching ? { ...ctx, film: s.tape, ...(s.charts ? { charts: s.charts } : {}) } : ctx;
   return ctx.learnBase ? { ...c, tendencies: addRecords(ctx.learnBase, s.learned) } : c;
 }
 
@@ -98,7 +105,7 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
   const { home, away } = job;
-  return playGame(withInjuries(ctx.franchise, job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) });
+  return playGame(withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) });
 }
 
 /** The jobs of a regular-season week. */
@@ -144,7 +151,14 @@ export interface LeagueSeason {
   out?: PlayerId[][];
   /** What each player's AI decisions earned in this season's games so far (`GameResult.learned`, summed). */
   learned?: Record<PlayerId, Tendencies>;
+  /** Adaptive leagues: the depth charts staffs changed in season, by team (only teams that changed; src/league/usage/inseason.ts). */
+  charts?: Record<TeamId, DepthChart>;
+  /** Each in-season depth chart change, in order. */
+  depth?: DepthChange[];
 }
+
+/** What a host runs after each finished regular-season week (world.ts `weekStep`: an adaptive league's in-season depth charts). */
+export type WeekStep = (s: LeagueSeason) => LeagueSeason;
 
 const emptyRecord = (): TeamRecord => ({ w: 0, l: 0, t: 0, pf: 0, pa: 0, div: [0, 0, 0], conf: [0, 0, 0], run: 0, pass: 0 });
 
@@ -219,9 +233,10 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
 }
 
 /** Play the next week of the regular season. */
-export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>): LeagueSeason {
+export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>, step?: WeekStep): LeagueSeason {
   const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}), ...(learnBase ? { learnBase } : {}) }, s);
-  return applyWeek(state, s, weekJobs(state, s).map((j) => playJob(ctx, j)));
+  const next = applyWeek(state, s, weekJobs(state, s).map((j) => playJob(ctx, j)));
+  return step ? step(next) : next;
 }
 
 const pct = (r: TeamRecord): number => { const n = r.w + r.l + r.t; return n ? (r.w + r.t / 2) / n : 0; };
@@ -327,8 +342,8 @@ export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: League
 }
 
 /** Play out the regular season and the playoffs. */
-export function playSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>): LeagueSeason {
+export function playSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>, step?: WeekStep): LeagueSeason {
   let s = newSeason(state, cfg);
-  while (!regularSeasonOver(s)) { s = playWeek(state, s, cfg, coaching, learnBase); onWeek?.(s); }
+  while (!regularSeasonOver(s)) { s = playWeek(state, s, cfg, coaching, learnBase, step); onWeek?.(s); }
   return playPlayoffs(state, s, cfg, coaching, learnBase);
 }

@@ -9,7 +9,7 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../../engine/sr
 import { generateFranchise } from '../../franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { playSeason } from '../season';
-import { afterSeason, coachingOf, newWorld, type LeagueWorld } from '../world';
+import { afterSeason, coachingOf, newWorld, weekStep, type LeagueWorld } from '../world';
 import { baseBook, type PlayProgram } from '../adapt/program';
 import { seasonRecord, type RunMode, type SeasonRecord } from './record';
 
@@ -69,7 +69,7 @@ export function runSeason(run: LongRun): { run: LongRun; record: SeasonRecord } 
   const cfg = RUN_PRESETS[run.preset].sim, w = run.world;
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const programs = programsOf(w);
-  const season = playSeason(w.franchise, ruled, undefined, coachingOf(w));
+  const season = playSeason(w.franchise, ruled, undefined, coachingOf(w), undefined, weekStep(w, cfg));
   const world = afterSeason(w, season, ruled, cfg);
   const books = world.history[world.history.length - 1]?.adapt?.books;
   const record = seasonRecord({

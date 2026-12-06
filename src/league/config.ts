@@ -11,6 +11,7 @@ import type { Position } from '../franchise/positions';
 import type { ChartSlot } from '../franchise/chart';
 import type { TraitId } from '../franchise/config';
 import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../franchise/contracts/config';
+import type { UsageConfig } from './usage/config';
 
 export interface GameSimConfig {
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
@@ -175,6 +176,12 @@ export interface LeagueSimConfig {
   history: HistoryConfig;
   /** Contracts and the salary cap (franchise/contracts); absent: no cap (free agency signs by worth alone). */
   contracts?: ContractConfig;
+  /**
+   * Overrides on `DEFAULT_USAGE_CONFIG.inSeason` (src/league/usage/config.ts) for in-season depth chart changes: a league
+   * with short games or few weeks gives its staffs less film a week, so tests and reports scale the snap thresholds here.
+   * Absent: the defaults.
+   */
+  inSeason?: Partial<UsageConfig['inSeason']>;
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
