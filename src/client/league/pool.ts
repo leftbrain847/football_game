@@ -121,10 +121,10 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
       let practice: [string, number][] | undefined;
       const shares = size > 1 ? practiceShares(j, size) : [];
       if (shares.length > 1) {
-        const replies = await Promise.all(shares.map((teams) => ask({ type: 'practice', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, teams })));
+        const replies = await Promise.all(shares.map((teams) => ask({ type: 'practice', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, teams, ...(j.draft ? { draft: j.draft } : {}) })));
         practice = replies.flatMap((r) => { if (r.type !== 'practice') throw new Error('a sim worker answered out of turn'); return r.entries; });
       }
-      const r = await ask({ type: 'offseason', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, ...(practice ? { practice } : {}) });
+      const r = await ask({ type: 'offseason', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, ...(practice ? { practice } : {}), ...(j.draft ? { draft: j.draft } : {}) });
       if (r.type !== 'offseason') throw new Error('a sim worker answered out of turn');
       return r.world;
     },

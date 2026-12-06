@@ -24,8 +24,9 @@ import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
+import type { DraftPick } from '../franchise/draft';
 import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
-import type { UsageAdvice } from './offseason';
+import type { DraftFeed, UsageAdvice } from './offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
 import { learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
@@ -107,7 +108,7 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> 
 }
 
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
-export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
+export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel, draft: DraftFeed = {}): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
   // With the usage film (src/league/usage), every position's bodies too, not only the carriers'.
   const carried = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
@@ -152,7 +153,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const order = [...ranked].reverse();
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
   const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs), 'draft');
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');
@@ -178,7 +179,7 @@ export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SI
 
 /** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
 export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, x: AfterSeasonOptions = {}): LeagueWorld {
-  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg);
+  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg, x.draft ? { picks: x.draft } : {});
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
@@ -201,10 +202,12 @@ export interface AfterSeasonOptions {
    * look them up instead of practicing again. The world comes out the same with or without them.
    */
   practice?: readonly (readonly [string, number])[];
+  /** The draft room's picks (src/league/myseason): made as the person made them, the AI the rest. None: the AI's draft. */
+  draft?: readonly DraftPick[];
 }
 
 /** The offseason up to the staffs' own (the history, careers, the ledger, usage, the franchise's offseason). */
-function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, fcfg: FranchiseConfig, acfg: AdaptConfig) {
+function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, fcfg: FranchiseConfig, acfg: AdaptConfig, draft: DraftFeed = {}) {
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
   // So do the in-season depth chart changes (promoted, benched, moved: src/league/usage/inseason.ts).
@@ -218,7 +221,7 @@ function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConf
   const usage = w.adapt && DEFAULT_USAGE_CONFIG.enabled ? learnUsage(w.usage, season.tape.usage, w.franchise, w.franchise) : undefined;
   const withCareers: LeagueWorld = { ...w, franchise, careers: addCareers(w.careers, season), ledger, ...(usage ? { usage } : {}) };
   const model = usage ? usageModelOf(withCareers) : undefined;
-  const o = offseason(withCareers, season, cfg, fcfg, acfg, model);
+  const o = offseason(withCareers, season, cfg, fcfg, acfg, model, draft);
   return { summary, usage, model, o };
 }
 
@@ -228,12 +231,30 @@ function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConf
  * Each thread works its teams as if no other team had named a new play this offseason; where that guess is off (a name
  * taken, so the next idea differs), `afterSeason` misses the entry and practices that idea itself: the same world.
  */
-export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: LeagueSimConfig, teams: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): [string, number][] {
+export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: LeagueSimConfig, teams: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, draft?: readonly DraftPick[]): [string, number][] {
   if (!w.adapt || !teams.length) return [];
-  const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg);
+  const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg, draft ? { picks: draft } : {});
   const memo: PracticeMemo = new Map();
   adaptOffseason(o.world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams });
   return [...memo];
+}
+
+/** Thrown to stop the offseason where its draft opens (`draftOpening`). */
+class DraftOpened { constructor(readonly state: FranchiseState) {} }
+
+/**
+ * The offseason's draft as it opens after `season` (the same arguments as `afterSeason`): the franchise then (aged,
+ * retirements and expired deals done, the rookie class in the pool, the draft in `extra.draft`, the AI boards' order),
+ * with no pick made. What the draft room shows; `afterSeason(..., { draft: picks })` then plays the rest.
+ */
+export function draftOpening(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): FranchiseState {
+  try {
+    beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { open: (s) => { throw new DraftOpened(s); } });
+  } catch (e) {
+    if (e instanceof DraftOpened) return e.state;
+    throw e;
+  }
+  throw new Error('the offseason had no draft');
 }
 
 /** Decision records after a season: the season's games added, players no longer in the franchise dropped. */

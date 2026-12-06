@@ -21,7 +21,8 @@ import { DEFAULT_CAREER_CONFIG, type CareerConfig } from './config';
 import { addLines, packLine, STAT_KEYS, unpackLine, type GameBox, type StatKey, type StatLine } from './stats';
 
 /** One game played from the hub: season year, home and away team, final score. */
-export interface GameEntry { y: number; h: TeamId; a: TeamId; s: [number, number] }
+/** A game from the hub. `k`: a league game's key (src/league/myseason `gameKey`) when it was one of the league season's games. */
+export interface GameEntry { y: number; h: TeamId; a: TeamId; s: [number, number]; k?: string }
 
 /** A remembered fact. `y` is the season year; `g` the game (an index into `games`) when it happened in one. */
 export type Moment =
@@ -77,8 +78,20 @@ export const withCareer = (state: FranchiseState, c: CareerData): FranchiseState
 export const playerCareer = (state: FranchiseState, id: PlayerId): PlayerCareer => careerOf(state).players[id] ?? emptyPlayer();
 
 /** Career totals: games played, summed stat line. */
-export function careerTotals(c: PlayerCareer): { games: number; line: StatLine } {
-  return { games: c.l.length, line: c.l.reduce<StatLine>((t, g) => addLines(t, unpackLine(g.slice(2))), {}) };
+export function careerTotals(c: PlayerCareer, skip?: (game: number) => boolean): { games: number; line: StatLine } {
+  const l = skip ? c.l.filter((g) => !skip(g[0]!)) : c.l;
+  return { games: l.length, line: l.reduce<StatLine>((t, g) => addLines(t, unpackLine(g.slice(2))), {}) };
+}
+
+/**
+ * The hub's games a league's career totals already hold: league games you played (they go into the league season as
+ * its result, `GameEntry.k`) of a season through `through` (the newest season folded into the league's careers).
+ * Summing hub and league careers, leave these out so each game counts once.
+ */
+export function inLeagueCareers(state: FranchiseState, through: number | null | undefined): (game: number) => boolean {
+  if (through === null || through === undefined) return () => false;
+  const games = careerOf(state).games;
+  return (i) => { const e = games[i]; return !!e?.k && e.y <= through; };
 }
 
 // --- following --------------------------------------------------------------------------------------------------------
@@ -106,7 +119,7 @@ function remember(players: Record<PlayerId, PlayerCareer>, id: PlayerId, ms: rea
  * player who took a snap or made a stat gets his line, and the moments the game produced: a debut, touchdowns (the
  * first, or a long one), a career-best game, a position learned.
  */
-export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamId; score: readonly [number, number]; box: GameBox }, cfg: CareerConfig = DEFAULT_CAREER_CONFIG): FranchiseState {
+export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamId; score: readonly [number, number]; box: GameBox; key?: string }, cfg: CareerConfig = DEFAULT_CAREER_CONFIG): FranchiseState {
   const teams = [g.home, g.away] as const, year = state.clock.year;
   const snaps = teams.map((t) => gameSnaps(state, t, { ...DEFAULT_REPS_CONFIG, practiceSnaps: 0 }));
   // A position is learned in this game when he still had reps to go before it and none after.
@@ -139,7 +152,7 @@ export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamI
     const p = after.players[s.id]!, o = learnOutlook(p, s.position, { reps: repsOf(after, s.id) });
     if (o.repsLeft <= 0) remember(players, s.id, [{ k: 'learned', y: year, pos: s.position, ovr: o.now }], cfg);
   }
-  return withCareer(after, { ...c, games: [...c.games, { y: year, h: g.home, a: g.away, s: [g.score[0], g.score[1]] }], players });
+  return withCareer(after, { ...c, games: [...c.games, { y: year, h: g.home, a: g.away, s: [g.score[0], g.score[1]], ...(g.key ? { k: g.key } : {}) }], players });
 }
 
 /** Where a team plays each player in its base packages: the position of his best spot and his place there (0 = starter). */

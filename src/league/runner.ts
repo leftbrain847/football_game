@@ -17,6 +17,7 @@ import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJob
 import { afterSeason, coachingOf, weekStep, type LeagueWorld } from './world';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
+import type { DraftPick } from '../franchise/draft';
 
 export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
 
@@ -40,6 +41,11 @@ export interface YearJob {
    * (`order`), so the merged log is the same whichever order the games finished in. Null: no log is kept.
    */
   logs?: YearLogPart[] | null;
+  /**
+   * The draft room's picks for this year's offseason (src/league/myseason): the person's picks as made, the AI the
+   * rest. Absent: the AI drafts for every team, the person's too.
+   */
+  draft?: DraftPick[];
 }
 
 /** Some of the year's games: their play log, their place in the season, and their player rows (one per player per game). */
@@ -71,6 +77,8 @@ export function resumeYear(w: LeagueWorld, cfg: LeagueSimConfig, season: LeagueS
   const j = startYear(w, cfg, o);
   if (season.year !== j.season.year) throw new Error(`a ${season.year} checkpoint can't resume the ${j.season.year} season`);
   if (season.week === 0) return j;
+  // A finished season (its champion crowned): the offseason is next.
+  if (season.champion !== null) return { ...j, season, context: withFilm(j.context, season), stage: 'offseason', ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) };
   return afterWeek({ ...j, season, context: withFilm(j.context, season), ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) });
 }
 
@@ -78,6 +86,12 @@ export function resumeYear(w: LeagueWorld, cfg: LeagueSimConfig, season: LeagueS
 export function weekLog(j: YearJob, week: number): YearLogPart | null {
   const parts = (j.logs ?? []).filter((x) => Math.floor(x.order / LOG_ORDER.week) === week && x.order < LOG_ORDER.playoffs).sort((a, b) => a.order - b.order);
   return parts.length ? { order: week * LOG_ORDER.week, log: mergeWarehouses(parts.map((x) => x.log)), rows: parts.flatMap((x) => x.rows ?? []) } : null;
+}
+
+/** The playoff games' logs and player rows, merged in order, as one part (`PLAYOFF_WEEK` its week); null: none kept. */
+export function playoffsLog(j: YearJob): YearLogPart | null {
+  const parts = (j.logs ?? []).filter((x) => x.order >= LOG_ORDER.playoffs).sort((a, b) => a.order - b.order);
+  return parts.length ? { order: PLAYOFF_WEEK * LOG_ORDER.week, log: mergeWarehouses(parts.map((x) => x.log)), rows: parts.flatMap((x) => x.rows ?? []) } : null;
 }
 
 /** A result's log kept aside (the season never holds it), at its place in the season. */
@@ -221,7 +235,7 @@ export function withAhead(j: YearJob, ahead: readonly AheadGame[]): { j: YearJob
 /** The offseason, once the last game is in: the year's world. */
 export function finishYear(j: YearJob): YearJob {
   if (j.stage !== 'offseason') return j;
-  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg), stage: 'done' };
+  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, j.draft ? { draft: j.draft } : {}), stage: 'done' };
 }
 
 /** One step on this thread: the next game, or the offseason. */

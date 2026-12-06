@@ -50,6 +50,9 @@ import { worthALookSection } from './worth_a_look';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openRoster } from './roster';
+import { openSeason, weekLabel } from './season';
+import { seasonView } from '../../league/myseason';
+import { carryYear } from '../../league/store/rewind';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
@@ -96,7 +99,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
   const simHost: SimHost = {
     world,
-    state: () => state,
+    // A file changed between weeks (a depth chart, a trade, a game you played) carries its year on from the next game.
+    state: () => { state = carryYear(state); return state; },
     save: async (next) => { change(withFollowEdits(next), false); await persist(); },
     open: () => { setShellFranchise(routes); league(); },
   };
@@ -229,13 +233,33 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back });
   }
 
+  /** Your season: the schedule, this week's game to play or sim, the draft room each offseason (./season.ts). */
+  function season(): void {
+    openSeason({
+      state: () => state, sim, host: simHost, onBack: returnTo(home), league,
+      save: async (next) => { if (simming()) throw new Error('The league is simming: stop it to change your team.'); change(next, false); await persist(); },
+    });
+  }
+
+  /** The Season tile's line: this week's game, a bye, the playoffs or the draft. */
+  function seasonLine(): string {
+    try {
+      const v = seasonView(state, team.id), opp = v.mine ? (v.mine.home === team.id ? v.mine.away : v.mine.home) : null;
+      const abbr = opp ? state.league.teams.find((t) => t.id === opp)?.abbreviation ?? opp : '';
+      if (v.stage === 'offseason') return 'Season over: the draft room is next';
+      if (v.mine && opp) return `${weekLabel(v.mine.week ?? 0)} · ${v.mine.home === team.id ? 'vs' : 'at'} ${abbr}. Play it or sim it.`;
+      if (v.stage === 'playoffs') return v.alive ? 'Playoffs: your next game is coming' : 'Playoffs: sim them, then the draft';
+      return `Week ${v.season.week + 1} · bye`;
+    } catch { return 'Your schedule, week by week'; }
+  }
+
   function play(): void {
     if (waitForSim()) return;
     const others = state.league.teams.filter((t) => t.id !== team.id);
     // The game's rules as its film reads them (situations by the league's downs and yardage bands).
     const gameBase = deepMerge(DEFAULT_GAME_CONFIG, sandboxEngine(sandboxOf(state)) as GameConfig);
-    sub('Play a game', returnTo(home),
-      hero('Pick the opponent', 'Both teams play their saved depth charts. The result goes into your franchise.'),
+    sub('Exhibition', returnTo(home),
+      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
         lineups: matchLineups(state, team.id, t.id),
         // Plays you designed and gave your team: cards in your play picker.
@@ -304,7 +328,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         statTile({ label: 'Defense', value: u.defense }),
       ]),
       el('div', { className: 'ui-grid fr-hub' }, [
-        tile('Play a game', 'Pick an opponent. Your depth chart takes the field.', play, true),
+        tile('Season', seasonLine(), season, true),
+        tile('Exhibition', 'Any opponent, outside the season. Your depth chart takes the field.', play),
       ]),
       seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore, (id) => openPlay(id, returnTo(home))) : null,
       seasons ? worthALookSection(state, playsStore) : null,
