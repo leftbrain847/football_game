@@ -232,6 +232,18 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
   return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
 }
 
+/** The shot the rig takes at this aspect (width / height): `variant`, where 'auto' is behind the play, or the sideline
+ *  on a landscape screen only with `landscapeSideline` (J, 2026-12-06: landscape stays behind the play). */
+export function shotVariant(cfg: Pick<CameraConfig, 'variant' | 'landscapeSideline'>, aspect: number): 'behind' | 'sideline' | 'endzone' {
+  if (cfg.variant !== 'auto') return cfg.variant;
+  return aspect >= 1 && cfg.landscapeSideline ? 'sideline' : 'behind';
+}
+
+/** The variant the screen's rig is made with: 'auto' (the rig picks by aspect) only when landscape may turn to the sideline, else the fixed shot. */
+export function rigVariant(cfg: Pick<CameraConfig, 'variant' | 'landscapeSideline'>): 'auto' | 'behind' | 'sideline' | 'endzone' {
+  return cfg.variant === 'auto' && !cfg.landscapeSideline ? 'behind' : cfg.variant;
+}
+
 /** `fitBand` when the input names a band (on offense), else the shot as it is. */
 const banded = (shot: CameraShot, i: FramingInput, cfg: CameraConfig): CameraShot => (i.band && !i.defense ? fitBand(shot, i, cfg, i.band) : shot);
 
@@ -265,7 +277,7 @@ export function screenHeights(shot: { pos: P3; look: P3; fov: number }, pts: rea
  * height. The rig's resting shot is pure maths (3d_engine's broadcast.js), so the fit runs it fresh for each guess.
  */
 export function fitBand(shot: CameraShot, i: FramingInput, cfg: CameraConfig, band: ScreenBand): CameraShot {
-  const variant = cfg.variant === 'auto' ? (shot.aspect < 1 ? 'behind' : 'sideline') : cfg.variant;
+  const variant = shotVariant(cfg, shot.aspect);
   if (variant !== 'behind' || !shot.keep.length) return shot;
   const B = cfg.band;
   const spot = toWorld({ x: i.view.spotX, y: i.view.losY }, 0, i.offense, i.size, i.yardM);
@@ -320,7 +332,7 @@ export function fitCarry(shot: CameraShot, i: FramingInput, cfg: CameraConfig, b
   const c = isCarry(i.view) ? i.view.players.find((p) => p.id === i.view.ball.carrierId) : undefined;
   if (!c || i.defense) return shot;
   const carrier = toWorld(c.pos, 1, i.offense, i.size, i.yardM);
-  const variant = cfg.variant === 'auto' ? (shot.aspect < 1 ? 'behind' : 'sideline') : cfg.variant;
+  const variant = shotVariant(cfg, shot.aspect);
   // How fast he runs upfield (m/s): the rig trails a running man (springs and a dead zone), so the shot leads him more.
   const before = i.prev?.players.find((p) => p.id === c.id);
   const upfield = Math.max(0, (before ? (c.pos.y - before.pos.y) * (1000 / i.tickMs) : c.vel.y) * i.yardM);

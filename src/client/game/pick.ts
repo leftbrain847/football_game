@@ -10,7 +10,7 @@ import { mount } from '../teams/svg';
 import { appBar, hero, page, teamBandEl } from '../kit';
 import { el, render } from '../ui';
 import { setFaceSource } from '../faces';
-import { runGame } from './screen';
+import { preloadRealPlayers, runGame } from './screen';
 import { exhibitionLayer } from '../sandbox/store';
 
 const storage = (): KeyValue | null => {
@@ -72,6 +72,8 @@ export function setLeagueRosters(s: FranchiseState): void {
 
 /** Pick both teams, then play. League teams field their rosters (ratings, names, numbers); your own teams play neutral. `onExit` goes back to the menu. */
 export function startGameFlow(onExit: () => void): void {
+  // The real players load while the teams are picked (src/client/game/screen.ts).
+  preloadRealPlayers();
   pickScreen('Step 1 of 2', 'Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {
     pickScreen('Step 2 of 2', 'Pick the opponent', 'Any team but yours. Kickoff follows.', home, (away) => {
       // Quick play has no portraits: clear a franchise's face source, whose player ids would name other people here.

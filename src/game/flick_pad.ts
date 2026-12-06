@@ -39,6 +39,15 @@ export interface FlickPadConfig {
   outerR: number;
   /** An arm stays lit this long after its move fires, ms. */
   litMs: number;
+  /**
+   * The fired arm, for the corner of your eye (J, 2026-12-06: "the direction you went for hit … more obviously"): its
+   * chevron drawn `litScale` times as big with a `litGlowPx` glow, and a streak from the pad's middle out along the arm
+   * `streakPx` past the pad's edge, `streakWidthPx` wide at the root, fading over `litMs` (`padLitAt`).
+   */
+  litScale: number;
+  litGlowPx: number;
+  streakPx: number;
+  streakWidthPx: number;
   /** How bright the pad is when it can't be used (0..1). */
   dimAlpha: number;
   /** Chevron half-size (px), a corner (diagonal) chevron's share of it, and the out-and-back mark's return tick (its share, and its gap behind the chevron, px). */
@@ -69,6 +78,8 @@ export interface FlickPadConfig {
     diagonal: string;
     lit: string;
     glow: string;
+    /** The fired arm's streak: the design tokens' accent (--c-accent). */
+    streak: string;
     text: string;
     shadow: string;
   };
@@ -78,6 +89,10 @@ export const DEFAULT_FLICK_PAD: FlickPadConfig = {
   innerR: 32,
   outerR: 54,
   litMs: 450,
+  litScale: 1.7,
+  litGlowPx: 18,
+  streakPx: 22,
+  streakWidthPx: 7,
   dimAlpha: 0.35,
   chevronPx: 6,
   diagonalScale: 0.8,
@@ -98,6 +113,7 @@ export const DEFAULT_FLICK_PAD: FlickPadConfig = {
     diagonal: 'rgba(255,255,255,0.75)',
     lit: '#ffffff',
     glow: 'rgba(245,198,68,0.9)',
+    streak: '#f5c644',
     text: 'rgba(255,255,255,0.9)',
     shadow: 'rgba(0,0,0,0.55)',
   },
@@ -130,6 +146,13 @@ export interface StickLookConfig {
   inner: string;
   innerWidth: number;
   sprintRing: string;
+  /**
+   * Where the stick is pushed, on its rim (J, 2026-12-06: "Both thumbs … peripheral awareness that the direction you
+   * went for hit"): an arc of `color` (the tokens' accent, --c-accent) centred on the steer's way, `arcRad` either side,
+   * `widthPx` wide with a `glowPx` glow, and a chevron `tickPx` out past the rim pointing that way. It shows once the
+   * knob is past `deadShare` of the radius and grows to full by the rim (`stickCue`).
+   */
+  cue: { deadShare: number; arcRad: number; widthPx: number; glowPx: number; tickPx: number; color: string; glow: string };
 }
 
 export const DEFAULT_STICK_LOOK: StickLookConfig = {
@@ -144,7 +167,19 @@ export const DEFAULT_STICK_LOOK: StickLookConfig = {
   inner: 'rgba(255,255,255,0.42)',
   innerWidth: 0.75,
   sprintRing: 'rgba(255,255,255,0.85)',
+  cue: { deadShare: 0.18, arcRad: 0.5, widthPx: 4, glowPx: 12, tickPx: 7, color: '#f5c644', glow: 'rgba(245,198,68,0.85)' },
 };
+
+/**
+ * The stick's cue: which way the knob is pushed (`angle`, radians on screen, 0 = right, y down) and how far (`strength`
+ * 0..1: 0 at `cue.deadShare` of the radius, 1 at the rim). Null with no thumb or inside the dead share.
+ */
+export function stickCue(knob: { x: number; y: number } | null, radiusPx: number, look: StickLookConfig = DEFAULT_STICK_LOOK): { angle: number; strength: number } | null {
+  if (!knob || radiusPx <= 0) return null;
+  const share = Math.hypot(knob.x, knob.y) / radiusPx, dead = look.cue.deadShare;
+  if (share <= dead) return null;
+  return { angle: Math.atan2(knob.y, knob.x), strength: Math.min(1, (share - dead) / Math.max(1e-6, 1 - dead)) };
+}
 
 /** The stick while you hold the ball on a pass (it moves the QB in the pocket): the knob in its faint gold, labelled so. */
 export const POCKET_STICK_LOOK: StickLookConfig = { ...DEFAULT_STICK_LOOK, knob: DEFAULT_STICK_LOOK.knobPocket, knobHeld: DEFAULT_STICK_LOOK.knobPocket, label: DEFAULT_STICK_LOOK.pocketLabel };
@@ -187,6 +222,12 @@ export function padArmOf(move: MoveKind, screenDir?: -1 | 1): PadArm | null {
     default:
       return null;
   }
+}
+
+/** The arm lit now and how far through its light (`t` 0 just fired .. 1 out): the streak fades by it. */
+export function padLitAt(last: { arm: PadArm; at: number } | null, now: number, c: FlickPadConfig = DEFAULT_FLICK_PAD): { arm: PadArm; t: number } | null {
+  const arm = padLit(last, now, c);
+  return arm && last ? { arm, t: (now - last.at) / Math.max(1, c.litMs) } : null;
 }
 
 /** The arm lit now: the last move's, for `litMs` after it fired. */

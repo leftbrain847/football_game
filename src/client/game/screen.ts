@@ -159,13 +159,20 @@ import {
   type CoachInput,
   type OpenTrack,
   type TutorialConfig,
+  rigVariant,
+  shotVariant,
+  runSlice,
+  canSwapKit,
+  callBeat,
+  DEFAULT_WARM,
+  type WarmConfig,
 } from '../../game';
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
-import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK,padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
+import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
@@ -228,6 +235,8 @@ export interface GameScreenConfig {
   realPlayers: boolean;
   /** The coaching note after your snaps (src/game/coach.ts): always in the tutorial, in games when `inGames`. */
   coach: CoachConfig;
+  /** Warming the real players in slices between frames once they load (src/game/warm.ts). */
+  warm: WarmConfig;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -246,6 +255,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   defenseControls: DEFAULT_DEFENSE_CONTROLS,
   realPlayers: true,
   coach: DEFAULT_COACH,
+  warm: DEFAULT_WARM,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -290,6 +300,23 @@ export const REP_COPY = {
   coordinator: 'AI call',
   reps: (n: number) => `${n} rep${n === 1 ? '' : 's'}`,
 };
+
+/**
+ * 3d_engine's real players, loaded once a page (their own chunk) and kept: every game after the first reuses the parsed
+ * bodies, clips and the gear already sewn for each body (cached on the kit's assets). `preloadRealPlayers` starts it
+ * early (the quick game's team picker), so a game's first snap isn't waiting on the download and parse.
+ */
+let realPlayers: Promise<PlayerKit> | null = null;
+function loadRealPlayers(): Promise<PlayerKit> {
+  realPlayers ??= import('./engine_kit').then((m) => m.loadEngineKit()).catch((e: unknown) => {
+    realPlayers = null;
+    throw e;
+  });
+  return realPlayers;
+}
+export function preloadRealPlayers(): void {
+  if (DEFAULT_GAME_SCREEN.realPlayers) void loadRealPlayers().catch(() => undefined);
+}
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
@@ -343,6 +370,14 @@ export function runGame(
   // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
   let fieldLook = loadFieldLook(storage());
   const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), fieldLook);
+  // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
+  // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
+  let venueReady = false;
+  {
+    const ready = (): void => { venueReady = true; };
+    window.setTimeout(ready, C.warm.venueWaitMs);
+    void Promise.resolve().then(() => venue.renderer.compileAsync(venue.scene, venue.camera)).then(ready, ready);
+  }
   const sound = new Sound(C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
@@ -472,10 +507,38 @@ export function runGame(
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
   // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
+  // Once loaded, each figure's gear is sewn a slice at a time between frames (src/game/warm.ts: built all at once, it
+  // froze the play picker for seconds on first load), then the real players come in while the play is lined up, or at
+  // the next snap's line-up (`kitReady`).
+  let kitReady: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
+  let framesDrawn = 0;
+  const warmKit = (kit: PlayerKit): void => {
+    const { jobs, teams } = field.warmJobs(kit);
+    // Slices run when the page is idle (a tap or a frame goes first), at the latest `idleWaitMs` after the last.
+    const later = (f: () => void): void => {
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => f(), { timeout: C.warm.idleWaitMs });
+      else window.setTimeout(f, C.warm.gapMs);
+    };
+    const slice = (): void => {
+      if (stopped) return;
+      // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
+      if (framesDrawn < C.warm.afterFrames) return later(slice);
+      runSlice(jobs, () => performance.now(), C.warm);
+      if (jobs.length) return later(slice);
+      // Then its shaders, linked off the field, before the players come in.
+      void field.precompile(kit, teams, (g) => venue.renderer.compileAsync(g, venue.camera, venue.scene))
+        .catch(() => undefined)
+        .then(() => {
+          if (stopped) return;
+          if (canSwapKit(curr.phase)) field.useKit(kit, true, teams);
+          else kitReady = { kit, teams };
+        });
+    };
+    later(slice);
+  };
   if (!opts.kit && C.realPlayers)
-    void import('./engine_kit')
-      .then((m) => m.loadEngineKit())
-      .then((kit) => { if (!stopped) field.useKit(kit); })
+    void loadRealPlayers()
+      .then((kit) => { if (!stopped) warmKit(kit); })
       .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
   let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
@@ -603,7 +666,7 @@ export function runGame(
   let wasQuick = false;
   // The carry fit's extra look-ahead (m), from where the carrier was really drawn (`carryTrimStep`).
   let carryTrim = 0;
-  const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
+  const rig = createBroadcast({ variant: rigVariant(C.screen.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
   let yourPlays = 0;
@@ -744,11 +807,11 @@ export function runGame(
     return p ? ` · QB ${shortName(p)}` : '';
   }
 
-  function showPicker(): void {
+  function showPicker(easeMs = 0): void {
     const fresh = createPlay(cfg(), np.setup);
     const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) })), ...(tut ? [] : designCards())];
     hud.controls(
-      hud.picker(
+      hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
         cards,
         tab,
@@ -759,9 +822,23 @@ export function runGame(
         call,
         tut ? undefined : startWatching,
         tut ? null : suggestRow(),
-      ),
+      )),
     );
     hud.setHint('');
+  }
+
+  // The beat before a picker after a whistle on a down past first (`callBeat`): when it shows, and how it eases in.
+  let pickerAt: { at: number; easeMs: number } | null = null;
+  let afterWhistle = false;
+  /** A picker now, or after the beat. */
+  function pickerSoon(show: (easeMs: number) => void): void {
+    const d = game.series.drive;
+    const b = callBeat({ down: d.down, tryPending: !!game.try && !game.try.option, afterWhistle }, F);
+    afterWhistle = false;
+    if (b.beatMs <= 0) return show(0);
+    hud.controls();
+    hud.setHint('');
+    pickerAt = { at: performance.now() + b.beatMs, easeMs: b.easeMs };
   }
 
   /** Your XFL try: 1, 2 or 3 points, each from its own spot; then call the play as usual. */
@@ -785,6 +862,7 @@ export function runGame(
   function takeOver(): void {
     if (!watching) return;
     watching = false;
+    pickerAt = null;
     if (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) {
       theirSnapAt = null;
       stage = advance(stage, { type: 'recall' });
@@ -795,11 +873,24 @@ export function runGame(
     } else hud.controls();
   }
 
-  function watchControls(afterWhistle = false): void {
+  function watchControls(afterWhistle = false, easeMs = 0): void {
     const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
     const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
-    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next]));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next])));
     hud.setHint('');
+  }
+
+  /** Watching, the next snap lined up: the same beat as the pickers after a down past first (`callBeat`), then the
+   *  Watching row eases in, and the snap comes `theirPresnapMs` after the beat. */
+  function watchSoon(): void {
+    const d = game.series.drive;
+    const b = callBeat({ down: d.down, tryPending: false, afterWhistle }, F);
+    afterWhistle = false;
+    theirSnapAt = performance.now() + b.beatMs + C.theirPresnapMs;
+    if (b.beatMs <= 0) return watchControls();
+    hud.controls();
+    hud.setHint('');
+    pickerAt = { at: performance.now() + b.beatMs, easeMs: b.easeMs };
   }
 
   function presnapControls(): void {
@@ -856,6 +947,10 @@ export function runGame(
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, lookTints(C.tints, fieldLook));
+    if (kitReady) {
+      field.useKit(kitReady.kit, false, kitReady.teams);
+      kitReady = null;
+    }
     field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
   }
 
@@ -887,11 +982,10 @@ export function runGame(
       playId = theirCall(game, base);
       applyNow({ type: 'callPlay', playId });
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = performance.now() + C.theirPresnapMs;
-      watchControls();
+      watchSoon();
     } else if (s.kind === 'call') {
       newSnap();
-      showPicker();
+      pickerSoon(showPicker);
     } else if (s.kind === 'theirs' && s.step === 'call' && watching) {
       // Watching: the AI calls the defense too (and their try), and nobody plays a defender.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
@@ -901,8 +995,7 @@ export function runGame(
       playId = aiPlay.playId;
       applyNow({ type: 'callPlay', playId });
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = performance.now() + C.theirPresnapMs;
-      watchControls();
+      watchSoon();
     } else if (s.kind === 'theirs' && s.step === 'call') {
       // Their XFL try: the AI picks it, then you call the defense as on any snap. Fourth down: its staff may kick.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
@@ -910,7 +1003,7 @@ export function runGame(
       aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
       newSnap();
       theirSnapAt = null;
-      showDefensePicker();
+      pickerSoon(showDefensePicker);
     } else if (s.kind === 'final') {
       if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]], game.box, liveLog?.wh ?? null);
       credited = true;
@@ -937,7 +1030,7 @@ export function runGame(
   }
 
   /** Your call against their ball: each card drawn on the formation it will line up in. */
-  function showDefensePicker(): void {
+  function showDefensePicker(easeMs = 0): void {
     const d = game.series.drive;
     const cards = C.defense.plays.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
@@ -948,7 +1041,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense, () => changeSide(), undefined, REP_COPY.runInstead));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching)));
     hint('Pick a defense, or sim the drive');
   }
 
@@ -1303,7 +1396,9 @@ export function runGame(
     }
     stage = advance(stage, { type: 'continue', next: nextOf(game) });
     if (cheerUntil === 0) venue.stadium.cheer(0);
+    afterWhistle = true;
     enter(stage);
+    afterWhistle = false;
   }
 
   function skipDrive(): void {
@@ -1526,6 +1621,13 @@ export function runGame(
       const hold = tut ? tut.config.verdictMs : F.resultHoldMs;
       if (now - whistledAt >= hold) goOn();
     }
+    if (pickerAt && now >= pickerAt.at) {
+      const ease = pickerAt.easeMs;
+      pickerAt = null;
+      if (watching && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) watchControls(false, ease);
+      else if (stage.kind === 'call' && !watching) showPicker(ease);
+      else if (stage.kind === 'theirs' && stage.step === 'call' && !watching) showDefensePicker(ease);
+    }
     if (cheerUntil && now > cheerUntil) {
       cheerUntil = 0;
       venue.stadium.cheer(0);
@@ -1536,6 +1638,7 @@ export function runGame(
   const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed;
 
   function draw(dtS: number, alpha: number): void {
+    framesDrawn++;
     const { w, h } = viewport();
     venue.resize(w, h);
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
@@ -1607,7 +1710,7 @@ export function runGame(
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
     const carried = carryFit && curr.yac ? curr.disks.find((d) => d.id === curr.yac!.carrierId) : undefined;
-    if (carried && !landscape()) {
+    if (carried && shotVariant(C.screen.camera, w / Math.max(1, h)) === 'behind') {
       venue.camera.updateMatrixWorld();
       const on = field.screenPoint(venue.camera, carried.pos, 1, w, h);
       carryTrim = on.behind ? carryTrim : carryTrimStep(carryTrim, on.at.y / h, carryTarget(C.screen.camera, band), dtS, C.screen.camera);
@@ -1618,7 +1721,7 @@ export function runGame(
       venue.camera.position.set(on.x + Math.sin(camOn.yaw) * camOn.dist, camOn.height, on.z + Math.cos(camOn.yaw) * camOn.dist);
       venue.camera.lookAt(on.x, 0.8, on.z);
     }
-    venue.render(dtS);
+    if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
@@ -1629,7 +1732,10 @@ export function runGame(
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     drawSlingRingNow(w, h, performance.now());
-    if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
+    if (controlsOn && !defending()) {
+      const lit = padLitAt(padLast, performance.now(), C.pad);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
+    }
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
     drawGhost(w, h, dtS);

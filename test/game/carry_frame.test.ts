@@ -4,7 +4,7 @@
 // bottom centre) and after (the closing loop, the dial bottom right).
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step, type PlayState } from '../../engine/src';
-import { DEFAULT_SCREEN, DEFAULT_TUTORIAL, lessonKeep, lessonPlay, YOU_PLAY, type CameraConfig, type ScreenBand } from '../../src/game';
+import { DEFAULT_SCREEN, DEFAULT_TUTORIAL, lessonKeep, lessonPlay, rigVariant, shotVariant, YOU_PLAY, type CameraConfig, type ScreenBand } from '../../src/game';
 import { H, runScreenCamera, type Frame } from './screen_camera_harness';
 
 const cam = DEFAULT_SCREEN.camera;
@@ -39,9 +39,10 @@ const carryYs = (frames: Frame[]): number[] => {
 const share = (ys: number[], f: (y: number) => boolean) => ys.filter(f).length / Math.max(1, ys.length);
 const median = (ys: number[]) => [...ys].sort((a, b) => a - b)[Math.floor(ys.length / 2)] ?? NaN;
 
-describe('held sideways: the carrier a little behind the middle, clear of the pad and the stick', () => {
+describe('held sideways with the sideline shot on (landscapeSideline): the carrier a little behind the middle, clear of the pad and the stick', () => {
   const LW = 844, LH = 390;
   const config = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
+  const side: CameraConfig = { ...cam, landscapeSideline: true };
   const xs = (c: CameraConfig) =>
     [1, 2, 3, 4].flatMap((seed) => {
       const state = step(createPlay(config, { seed, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'insideZone' }], config);
@@ -51,8 +52,8 @@ describe('held sideways: the carrier a little behind the middle, clear of the pa
         .map((f) => f.carrier!.x / LW);
     });
   it('about carryAtX across while he runs, never over the pad', () => {
-    const before = xs({ ...cam, band: { ...cam.band, carryAtX: null } });
-    const after = xs(cam);
+    const before = xs({ ...side, band: { ...side.band, carryAtX: null } });
+    const after = xs(side);
     const pad = (v: number[]) => (share(v, (x) => x < 0.2) * 100).toFixed(0);
     if (process.env['CARRY_REPORT']) console.log(`sideways before: median ${(median(before) * 100).toFixed(0)}% across, ${pad(before)}% of ticks over the pad; after ${(median(after) * 100).toFixed(0)}%, ${pad(after)}%`);
     expect(after.length).toBeGreaterThan(20);
@@ -60,6 +61,32 @@ describe('held sideways: the carrier a little behind the middle, clear of the pa
     expect(median(after)).toBeLessThan(0.55);
     // Clear of the pad (it reaches about 0.2 of the width) on every frame.
     expect(share(after, (x) => x < 0.2)).toBe(0);
+  });
+});
+
+// J (2026-12-06): "Landscape should not flip to sideline cam." By default a phone held sideways keeps the shot behind
+// the play: the carrier runs up the screen, across the middle (between the pad and the stick), in the lower band.
+describe('held sideways by default: behind the play, the carrier up the middle', () => {
+  const LW = 844, LH = 390;
+  const config = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
+  const frames = [1, 2, 3, 4].flatMap((seed) => {
+    const state = step(createPlay(config, { seed, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'insideZone' }], config);
+    return runScreenCamera({ config, state, band: AFTER_GAME, cam, trim: true, inputs: upfield, screen: { w: LW, h: LH } }).filter((f) => f.carrier).slice(10);
+  });
+  it('the shot is behind the play at any aspect', () => {
+    expect(shotVariant(cam, LW / LH)).toBe('behind');
+    expect(shotVariant(cam, 390 / 844)).toBe('behind');
+    expect(rigVariant(cam)).toBe('behind');
+    expect(shotVariant({ ...cam, landscapeSideline: true }, LW / LH)).toBe('sideline');
+    expect(rigVariant({ ...cam, landscapeSideline: true })).toBe('auto');
+  });
+  it('the carrier stays across the middle and low, clear of both thumbs', () => {
+    expect(frames.length).toBeGreaterThan(20);
+    const xs = frames.map((f) => f.carrier!.x / LW), ys = frames.map((f) => f.carrier!.y / LH);
+    if (process.env['CARRY_REPORT']) console.log(`sideways behind: median ${(median(xs) * 100).toFixed(0)}% across, ${(median(ys) * 100).toFixed(0)}% down`);
+    expect(share(xs, (x) => x < 0.2 || x > 0.8)).toBe(0);
+    expect(median(ys)).toBeGreaterThan(0.4);
+    expect(share(ys, (y) => y < 0.25)).toBeLessThan(0.05);
   });
 });
 
