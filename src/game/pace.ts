@@ -1,6 +1,6 @@
 /**
- * Pace on the game screen (J, 2026-12-05): two choices in Settings, both off by default (`DEFAULT_PACE_CHOICE`; making
- * one default is a one-line change there). Off, your carrier always runs at his full speed and nothing new is sent.
+ * Pace on the game screen (J, 2026-12-05): two choices in Settings (`DEFAULT_PACE_CHOICE`): the two-speed stick on by
+ * default (J, 2026-12-06), auto patience off. Both off, your carrier always runs at his full speed and nothing new is sent.
  *
  * - **Two-speed stick** (`stick`): the dial gets an inner ring (`innerShare` of its radius). Thumb inside it (past the
  *   dead zone) he jogs at `jogShare` of his speed, to let blocks set up; past it he sprints. The screen sends the
@@ -21,7 +21,7 @@ export interface PaceChoice {
 }
 
 /** Off by default for now: J tests, then likely makes one of them default here. */
-export const DEFAULT_PACE_CHOICE: PaceChoice = { stick: false, auto: false };
+export const DEFAULT_PACE_CHOICE: PaceChoice = { stick: true, auto: false };
 
 export interface StickPaceConfig {
   /**
