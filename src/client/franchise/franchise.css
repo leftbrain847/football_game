@@ -204,5 +204,6 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .fr-worth-score { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--c-surface-3); color: var(--c-accent); font-weight: 700; font-size: 1.1rem; }
 .fr-worth-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .fr-worth-sit { color: var(--c-ink-3); font-size: 0.85rem; }
+.fr-worth-lists { margin: 0; color: var(--c-accent); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; }
 .fr-worth-why { margin: 0; padding-left: 1.2em; color: var(--c-ink-2); font-size: 0.9rem; }
 .fr-worth-film:empty { display: none; }
