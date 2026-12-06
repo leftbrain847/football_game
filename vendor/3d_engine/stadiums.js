@@ -54,6 +54,9 @@ export const VENUE_LIGHT = {
   day: { sky: { turbidity: 2.2, rayleigh: 2.2, mie: 0.003, mieG: 0.8, elevation: 50, azimuth: 205 }, background: 0.55, sun: { color: 0xfff4e2, intensity: 2.6 }, hemi: { sky: 0xd2e3ff, ground: 0x4b5a3c, intensity: 0.45 }, env: 0.55, exposure: 0.62, look: { bloom: { strength: 0.12, radius: 0.4, threshold: 0.95 }, grade: { sat: 1.05, contrast: 1.06, warm: 0.02, vig: 0.22 } } },
   golden: { sky: { turbidity: 6, rayleigh: 2.4, mie: 0.005, mieG: 0.86, elevation: 14, azimuth: 250 }, background: 0.6, sun: { color: 0xffc98a, intensity: 2.4 }, hemi: { sky: 0xb9c8e8, ground: 0x4a4434, intensity: 0.8 }, env: 0.9, exposure: 0.66, look: { bloom: { strength: 0.16, radius: 0.5, threshold: 0.9 }, grade: { sat: 1.08, contrast: 1.08, warm: 0.05, vig: 0.26 } } },
   overcast: { sky: { turbidity: 18, rayleigh: 0.4, mie: 0.02, mieG: 0.6, elevation: 45, azimuth: 200 }, background: 0.5, sun: { color: 0xe8ecf2, intensity: 0.6 }, hemi: { sky: 0xdfe4ea, ground: 0x4a4f48, intensity: 1.0 }, env: 0.8, exposure: 0.85, look: { bloom: { strength: 0.08, radius: 0.4, threshold: 0.97 }, grade: { sat: 0.94, contrast: 1.03, warm: 0.0, vig: 0.2 } } },
+  // studio: a flat background color, no sky or environment map, neutral white fill and one white key light with
+  // shadows: light figures on a dark field read cleanly (a game's dark looks). Override `background` for another shade.
+  studio: { background: 0x07080a, key: { color: 0xffffff, intensity: 2.6, elevation: 50, azimuth: 205 }, hemi: { sky: 0xffffff, ground: 0xffffff, intensity: 1.2 }, env: 0, exposure: 0.62, look: { bloom: { strength: 0.06, radius: 0.4, threshold: 0.97 }, grade: { sat: 1.0, contrast: 1.04, warm: 0.0, vig: 0.18 } } },
   night: { background: [0x05070c, 0x16202e], floods: { color: 0xf4f6ff, intensity: 0.9, count: 4, shadow: 1 }, hemi: { sky: 0x9fb2d6, ground: 0x2a3326, intensity: 0.35 }, env: 0.25, exposure: 1.0, look: { bloom: { strength: 0.32, radius: 0.55, threshold: 0.82 }, grade: { sat: 1.04, contrast: 1.1, warm: -0.01, vig: 0.32 } } },
 };
 
@@ -190,7 +193,8 @@ export function drawBoardDefault(canvas, text = '') {
 
 /**
  * Build a stadium. opts: { field: a field plan (planField / field.plan; sizes the bowl), device, renderer,
- * boardText (the default board picture's words) }.
+ * boardText (the default board picture's words), stands (default true; false: no bowl: no ground, apron, stands,
+ * crowd, roof, lights, boards or benches, only the goals, while `plan` is the full plan so cameras rig the same) }.
  */
 export function buildStadium(input, opts = {}) {
   const spec = clampToSchema({ ...(input || {}), kind: 'stadium' }), device = opts.device || (PHONE ? 'phone' : 'desktop');
@@ -201,71 +205,74 @@ export function buildStadium(input, opts = {}) {
     if (!geo) return null; const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = shadow; m.receiveShadow = receive; group.add(m);
     tris += (geo.index ? geo.index.count : geo.attributes.position.count) / 3; draws++; return m;
   };
-  const B = spec.bowl, runs = plan.runs;
+  const B = spec.bowl, runs = plan.runs, stands = opts.stands !== false;
   const concrete = plain(col(B.color, 0x8e9094)), seats = plain(col(B.seats, 0x24324f), { roughness: 0.7 });
 
-  // the ground round everything, and the apron between the turf and the pitch wall (just under the turf)
-  {
-    const r = plan.back + B.setback + S.ground_margin, T = opts.field?.turf || { minX: -37.2, maxX: 37.2, minZ: -64, maxZ: 64 };
-    add(new THREE.PlaneGeometry((T.maxX - T.minX) + 2 * r, (T.maxZ - T.minZ) + 2 * r).rotateX(-Math.PI / 2).translate(0, -0.03, 0), plain(S.colors.ground, { roughness: 1 }), 'stadium_ground', { shadow: false });
-    const apron = quadSoup(); sweep(apron, runs, -B.setback - 0.01, -0.012, 0, -0.012, 'up');
-    add(apron.geometry(), plain(S.colors.apron, { roughness: 0.95 }), 'stadium_apron', { shadow: false });
-  }
-  // stands: treads (seats), risers, the pitch wall, tier faces, soffits, suites, back walls
-  const treads = quadSoup(), walls = quadSoup(), glass = quadSoup(), ribbon = quadSoup(), crowd = quadSoup();
-  let rowId = 0;
-  plan.tiers.forEach((t, ti) => {
-    if (ti === 0) sweep(walls, runs, 0, 0, 0, t.base, 'in'); // the pitch wall
-    else {
-      const below = plan.tiers[ti - 1], F = 2.4, under = t.base - F;
-      sweep(walls, runs, t.front, under, t.front, t.base, 'in'); // the tier's face
-      sweep(ribbon, runs, t.front - 0.02, t.base - F * 0.5 - S.ribbon.height / 2, t.front - 0.02, t.base - F * 0.5 + S.ribbon.height / 2, 'in');
-      sweep(walls, runs, t.front, under, t.back, under, 'down'); // its underside
-      const ySuite = below.top + 1.2; // suites at the back of the tier below, up to the underside
-      if (under > ySuite) { sweep(walls, runs, below.back, below.top, below.back, ySuite, 'in'); sweep(glass, runs, below.back + 0.3, ySuite, below.back + 0.3, under, 'in'); }
-    }
-    for (let r = 0; r < t.rows; r++) {
-      const o = t.front + r * B.row_depth, y = t.base + r * t.rise;
-      sweep(treads, runs, o, y, o + B.row_depth, y, 'up');
-      if (r > 0) sweep(walls, runs, o, y - t.rise, o, y, 'in'); // riser
-      const oc = o + S.crowd.inset;
-      sweep(crowd, runs, oc, y, oc, y + S.crowd.card, 'in', (s0, s1) => [[s0 + oc * 0, 0], [s1, 0], [s1, 1], [s0, 1]], rowId++);
-    }
-    sweep(walls, runs, t.back, t.top, t.back, t.top + (ti === plan.tiers.length - 1 ? 1.2 : 0.4), 'in'); // back rail / parapet
-  });
-  const top = plan.tiers.at(-1);
-  sweep(walls, runs, top.back + 0.3, 0, top.back + 0.3, plan.height, 'out'); // the outer wall
-  sweep(walls, runs, top.back, plan.height, top.back + 0.3, plan.height, 'up');
-  add(treads.geometry(), seats, 'stadium_seats');
-  add(walls.geometry(), concrete, 'stadium_concrete');
-  add(glass.geometry(), plain(S.colors.glass, { roughness: 0.15, metalness: 0.6 }), 'stadium_suites', { shadow: false });
-  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: col(B.ribbon, 0x14305e), emissiveIntensity: S.ribbon.emissive, roughness: 0.5 }); ribbonMat.name = 'stadium_ribbon'; own.push(ribbonMat);
-  add(ribbon.geometry(), ribbonMat, 'stadium_ribbon', { shadow: false });
-  const cm = crowdMaterial(spec); own.push(cm.material);
-  add(crowd.geometry(true), cm.material, 'stadium_crowd', { shadow: false });
-
-  // roof canopy, lamp heads, towers
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: S.colors.lamp, emissiveIntensity: spec.light.time === 'night' ? 6 : 0.6, roughness: 0.4 }); lampMat.name = 'stadium_lamps'; own.push(lampMat);
   const parts = { steel: [], lamps: [], roof: [] };
-  if (plan.roof) {
-    const R = plan.roof, rs = quadSoup();
-    sweep(rs, runs, R.from, R.y, R.to, R.y, 'down'); sweep(rs, runs, R.from, R.y + 1.2, R.to, R.y + 1.2, 'up'); sweep(rs, runs, R.from, R.y, R.from, R.y + 1.2, 'in');
-    parts.roof.push(rs.geometry());
-    // columns from the back of the stands up to the roof
-    const cols = []; for (const run of runs) for (let i = 0; i < run.length; i += Math.max(1, Math.floor(run.length / 10))) cols.push(run[i]);
-    for (const p of cols) parts.steel.push(new THREE.CylinderGeometry(0.5, 0.5, R.y - plan.height + 2, 6).translate(...at(p, R.to - 0.5, (R.y + plan.height) / 2)));
-  }
-  const towerHead = new THREE.BoxGeometry(12, 6, 0.8);
-  for (const L of plan.lights) {
-    const dir = new THREE.Vector3(L.aim.x - L.x, L.aim.y - L.y, L.aim.z - L.z).normalize();
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), m4 = new THREE.Matrix4().compose(new THREE.Vector3(L.x, L.y, L.z), q, new THREE.Vector3(1, 1, 1));
-    if (spec.lights.kind === 'towers') {
-      parts.steel.push(new THREE.CylinderGeometry(S.pole.r * 0.7, S.pole.r, L.y, S.pole.segments).translate(L.x, L.y / 2, L.z));
-      parts.steel.push(towerHead.clone().applyMatrix4(m4));
-      parts.lamps.push(new THREE.PlaneGeometry(11, 5).translate(0, 0, 0.45).applyMatrix4(m4));
-    } else {
-      parts.lamps.push(new THREE.PlaneGeometry(6, 1.2).translate(0, 0, 0.1).applyMatrix4(m4));
-      if (!plan.roof) parts.steel.push(new THREE.BoxGeometry(6.4, 1.6, 0.4).applyMatrix4(m4));
+  let cm = null, lampMat = null;
+  if (stands) {
+    // the ground round everything, and the apron between the turf and the pitch wall (just under the turf)
+    {
+      const r = plan.back + B.setback + S.ground_margin, T = opts.field?.turf || { minX: -37.2, maxX: 37.2, minZ: -64, maxZ: 64 };
+      add(new THREE.PlaneGeometry((T.maxX - T.minX) + 2 * r, (T.maxZ - T.minZ) + 2 * r).rotateX(-Math.PI / 2).translate(0, -0.03, 0), plain(S.colors.ground, { roughness: 1 }), 'stadium_ground', { shadow: false });
+      const apron = quadSoup(); sweep(apron, runs, -B.setback - 0.01, -0.012, 0, -0.012, 'up');
+      add(apron.geometry(), plain(S.colors.apron, { roughness: 0.95 }), 'stadium_apron', { shadow: false });
+    }
+    // stands: treads (seats), risers, the pitch wall, tier faces, soffits, suites, back walls
+    const treads = quadSoup(), walls = quadSoup(), glass = quadSoup(), ribbon = quadSoup(), crowd = quadSoup();
+    let rowId = 0;
+    plan.tiers.forEach((t, ti) => {
+      if (ti === 0) sweep(walls, runs, 0, 0, 0, t.base, 'in'); // the pitch wall
+      else {
+        const below = plan.tiers[ti - 1], F = 2.4, under = t.base - F;
+        sweep(walls, runs, t.front, under, t.front, t.base, 'in'); // the tier's face
+        sweep(ribbon, runs, t.front - 0.02, t.base - F * 0.5 - S.ribbon.height / 2, t.front - 0.02, t.base - F * 0.5 + S.ribbon.height / 2, 'in');
+        sweep(walls, runs, t.front, under, t.back, under, 'down'); // its underside
+        const ySuite = below.top + 1.2; // suites at the back of the tier below, up to the underside
+        if (under > ySuite) { sweep(walls, runs, below.back, below.top, below.back, ySuite, 'in'); sweep(glass, runs, below.back + 0.3, ySuite, below.back + 0.3, under, 'in'); }
+      }
+      for (let r = 0; r < t.rows; r++) {
+        const o = t.front + r * B.row_depth, y = t.base + r * t.rise;
+        sweep(treads, runs, o, y, o + B.row_depth, y, 'up');
+        if (r > 0) sweep(walls, runs, o, y - t.rise, o, y, 'in'); // riser
+        const oc = o + S.crowd.inset;
+        sweep(crowd, runs, oc, y, oc, y + S.crowd.card, 'in', (s0, s1) => [[s0 + oc * 0, 0], [s1, 0], [s1, 1], [s0, 1]], rowId++);
+      }
+      sweep(walls, runs, t.back, t.top, t.back, t.top + (ti === plan.tiers.length - 1 ? 1.2 : 0.4), 'in'); // back rail / parapet
+    });
+    const top = plan.tiers.at(-1);
+    sweep(walls, runs, top.back + 0.3, 0, top.back + 0.3, plan.height, 'out'); // the outer wall
+    sweep(walls, runs, top.back, plan.height, top.back + 0.3, plan.height, 'up');
+    add(treads.geometry(), seats, 'stadium_seats');
+    add(walls.geometry(), concrete, 'stadium_concrete');
+    add(glass.geometry(), plain(S.colors.glass, { roughness: 0.15, metalness: 0.6 }), 'stadium_suites', { shadow: false });
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: col(B.ribbon, 0x14305e), emissiveIntensity: S.ribbon.emissive, roughness: 0.5 }); ribbonMat.name = 'stadium_ribbon'; own.push(ribbonMat);
+    add(ribbon.geometry(), ribbonMat, 'stadium_ribbon', { shadow: false });
+    cm = crowdMaterial(spec); own.push(cm.material);
+    add(crowd.geometry(true), cm.material, 'stadium_crowd', { shadow: false });
+
+    // roof canopy, lamp heads, towers
+    lampMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: S.colors.lamp, emissiveIntensity: spec.light.time === 'night' ? 6 : 0.6, roughness: 0.4 }); lampMat.name = 'stadium_lamps'; own.push(lampMat);
+    if (plan.roof) {
+      const R = plan.roof, rs = quadSoup();
+      sweep(rs, runs, R.from, R.y, R.to, R.y, 'down'); sweep(rs, runs, R.from, R.y + 1.2, R.to, R.y + 1.2, 'up'); sweep(rs, runs, R.from, R.y, R.from, R.y + 1.2, 'in');
+      parts.roof.push(rs.geometry());
+      // columns from the back of the stands up to the roof
+      const cols = []; for (const run of runs) for (let i = 0; i < run.length; i += Math.max(1, Math.floor(run.length / 10))) cols.push(run[i]);
+      for (const p of cols) parts.steel.push(new THREE.CylinderGeometry(0.5, 0.5, R.y - plan.height + 2, 6).translate(...at(p, R.to - 0.5, (R.y + plan.height) / 2)));
+    }
+    const towerHead = new THREE.BoxGeometry(12, 6, 0.8);
+    for (const L of plan.lights) {
+      const dir = new THREE.Vector3(L.aim.x - L.x, L.aim.y - L.y, L.aim.z - L.z).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), m4 = new THREE.Matrix4().compose(new THREE.Vector3(L.x, L.y, L.z), q, new THREE.Vector3(1, 1, 1));
+      if (spec.lights.kind === 'towers') {
+        parts.steel.push(new THREE.CylinderGeometry(S.pole.r * 0.7, S.pole.r, L.y, S.pole.segments).translate(L.x, L.y / 2, L.z));
+        parts.steel.push(towerHead.clone().applyMatrix4(m4));
+        parts.lamps.push(new THREE.PlaneGeometry(11, 5).translate(0, 0, 0.45).applyMatrix4(m4));
+      } else {
+        parts.lamps.push(new THREE.PlaneGeometry(6, 1.2).translate(0, 0, 0.1).applyMatrix4(m4));
+        if (!plan.roof) parts.steel.push(new THREE.BoxGeometry(6.4, 1.6, 0.4).applyMatrix4(m4));
+      }
     }
   }
   // goals
@@ -293,7 +300,7 @@ export function buildStadium(input, opts = {}) {
   if (goalParts.length) add(mergeGeometries(goalParts.map((g) => g.toNonIndexed())), goalMat, 'stadium_goals');
   if (netParts.length) { const nm = new THREE.MeshStandardMaterial({ color: S.colors.net, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, roughness: 1 }); own.push(nm); add(mergeGeometries(netParts), nm, 'stadium_nets', { shadow: false }); }
   // benches
-  const benchParts = plan.benches.map((b) => new THREE.BoxGeometry(b.length, 0.9, 0.7).translate(0, 0.45, 0).rotateY(b.facing).translate(b.x, 0, b.z));
+  const benchParts = (stands ? plan.benches : []).map((b) => new THREE.BoxGeometry(b.length, 0.9, 0.7).translate(0, 0.45, 0).rotateY(b.facing).translate(b.x, 0, b.z));
   if (benchParts.length) add(mergeGeometries(benchParts), plain(S.colors.bench, { roughness: 0.6 }), 'stadium_benches');
   if (parts.roof.length) add(mergeGeometries(parts.roof), plain(col(spec.roof.color, 0xd8dadd), { roughness: 0.7 }), 'stadium_roof');
   if (parts.steel.length) add(mergeGeometries(parts.steel.map((g) => (g.index ? g.toNonIndexed() : g))), plain(S.colors.pole, { roughness: 0.5, metalness: 0.5 }), 'stadium_steel');
@@ -301,7 +308,7 @@ export function buildStadium(input, opts = {}) {
 
   // video boards: a frame and a screen showing a canvas the game draws on
   const boards = [];
-  for (const b of plan.boards) {
+  for (const b of stands ? plan.boards : []) {
     const frame = new THREE.BoxGeometry(b.w + 1, b.h + 1, 1.2).translate(0, 0, -0.7);
     const legs = b.open ? [-1, 1].map((s) => new THREE.BoxGeometry(0.8, b.y - b.h / 2, 0.8).translate(s * b.w * 0.3, -(b.y - b.h / 2) / 2 - b.h / 2, -0.7)) : [new THREE.BoxGeometry(b.w * 0.6, 2, 2).translate(0, -b.h / 2 - 1, -1)];
     const geo = mergeGeometries([frame, ...legs].map((g) => g.toNonIndexed())).rotateY(b.facing).translate(b.x, b.y, b.z);
@@ -318,15 +325,15 @@ export function buildStadium(input, opts = {}) {
   }
 
   let cheerNow = 0, cheerTo = 0;
-  const stats = { get tris() { return Math.round(tris); }, get draws() { return draws; }, budget: budget.tris, device, capacity: plan.capacity, crowd: Math.round(plan.capacity * spec.crowd.fill), get over() { return tris > budget.tris; } };
+  const stats = { get tris() { return Math.round(tris); }, get draws() { return draws; }, budget: budget.tris, device, capacity: plan.capacity, crowd: stands ? Math.round(plan.capacity * spec.crowd.fill) : 0, get over() { return tris > budget.tris; } };
   return {
-    group, plan, spec, stats, boards, crowdUniforms: cm.uniforms,
+    group, plan, spec, stats, boards, crowdUniforms: cm?.uniforms ?? null, stands,
     /** Crowd idle motion and cheering: call every frame. */
-    update(dt) { cm.uniforms.uTime.value += dt; cheerNow += (cheerTo - cheerNow) * (1 - Math.exp(-dt * 3)); cm.uniforms.uCheer.value = cheerNow; },
+    update(dt) { if (!cm) return; cm.uniforms.uTime.value += dt; cheerNow += (cheerTo - cheerNow) * (1 - Math.exp(-dt * 3)); cm.uniforms.uCheer.value = cheerNow; },
     /** 0 calm .. 1 on their feet with arms up; eases there. now: jump. */
-    cheer(level, now = false) { cheerTo = Math.max(0, Math.min(1, level)); if (now) { cheerNow = cheerTo; cm.uniforms.uCheer.value = cheerNow; } },
+    cheer(level, now = false) { cheerTo = Math.max(0, Math.min(1, level)); if (now && cm) { cheerNow = cheerTo; cm.uniforms.uCheer.value = cheerNow; } },
     /** Floodlight lamps on (night) or dim (day). */
-    lampsOn(on) { lampMat.emissiveIntensity = on ? 6 : 0.6; },
+    lampsOn(on) { if (lampMat) lampMat.emissiveIntensity = on ? 6 : 0.6; },
     dispose() {
       group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
       for (const x of own) x.dispose();
@@ -338,19 +345,25 @@ export function buildStadium(input, opts = {}) {
 // --- lighting ------------------------------------------------------------------------------------------------------
 
 /**
- * Light a venue: sky or night background, environment map, sun or floodlights, tone mapping. preset: a VENUE_LIGHT
- * name or object. plan: a stadium plan (floodlights come from its lights; shadows cover its size). Returns
- * { look, sun, lights, dispose } (look: settings for makeComposer).
+ * Light a venue: sky or night background, environment map, sun or floodlights, tone mapping; or the studio (a flat
+ * background color, no environment map, one key light). preset: a VENUE_LIGHT name or object. plan: a stadium plan
+ * (floodlights come from its lights; shadows cover its size). Returns { look, sun, lights, dispose } (look: settings
+ * for makeComposer).
  */
 export function lightVenue(scene, renderer, preset = 'day', plan = null, { device = PHONE ? 'phone' : 'desktop' } = {}) {
   const P = typeof preset === 'string' ? VENUE_LIGHT[preset] || VENUE_LIGHT.day : preset, added = [], own = [];
   const size = plan ? plan.back + 90 : 120, shadowPx = (BUDGETS[device] || BUDGETS.desktop).shadow;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = P.exposure; renderer.shadowMap.enabled = true;
   const hemi = new THREE.HemisphereLight(P.hemi.sky, P.hemi.ground, P.hemi.intensity); scene.add(hemi); added.push(hemi);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  let env = null, sun = null; const lights = [];
+  let pmrem = null, env = null, sun = null; const lights = [];
   const shadowed = (l) => { l.castShadow = true; l.shadow.mapSize.setScalar(shadowPx); Object.assign(l.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: size * 4 }); l.shadow.bias = -0.0004; l.shadow.normalBias = 0.05; l.shadow.camera.updateProjectionMatrix(); };
-  if (P.sky) {
+  if (P.key) {
+    // studio: a flat color behind everything, no environment map (nothing tints the field or the figures)
+    scene.background = new THREE.Color(P.background ?? 0x000000); scene.environment = null; scene.backgroundIntensity = 1;
+    const k = P.key, dir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - (k.elevation ?? 50)), THREE.MathUtils.degToRad(k.azimuth ?? 205));
+    sun = new THREE.DirectionalLight(k.color ?? 0xffffff, k.intensity ?? 2); sun.position.copy(dir).multiplyScalar(size * 2); shadowed(sun); scene.add(sun, sun.target); added.push(sun, sun.target); lights.push(sun);
+  } else if (P.sky) {
+    pmrem = new THREE.PMREMGenerator(renderer);
     const sky = new Sky(), s = P.sky, u = sky.material.uniforms; sky.scale.setScalar(1000);
     u.turbidity.value = s.turbidity; u.rayleigh.value = s.rayleigh; u.mieCoefficient.value = s.mie; u.mieDirectionalG.value = s.mieG;
     const dir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - s.elevation), THREE.MathUtils.degToRad(s.azimuth)); u.sunPosition.value.copy(dir);
@@ -360,6 +373,7 @@ export function lightVenue(scene, renderer, preset = 'day', plan = null, { devic
     sun = new THREE.DirectionalLight(P.sun.color, P.sun.intensity); sun.position.copy(dir).multiplyScalar(size * 2); shadowed(sun); scene.add(sun, sun.target); added.push(sun, sun.target); lights.push(sun);
   } else {
     // night: a dark gradient sky, floodlights from the stadium's lamp positions
+    pmrem = new THREE.PMREMGenerator(renderer);
     const bgScene = new THREE.Scene(), c = new THREE.Color(), top = new THREE.Color(P.background[0]), hor = new THREE.Color(P.background[1]);
     const g = new THREE.SphereGeometry(500, 32, 16), cols = []; const pa = g.attributes.position;
     for (let i = 0; i < pa.count; i++) { const t = Math.max(0, pa.getY(i) / 500); c.copy(hor).lerp(top, Math.pow(t, 0.5)); cols.push(c.r, c.g, c.b); }
@@ -373,10 +387,11 @@ export function lightVenue(scene, renderer, preset = 'day', plan = null, { devic
   }
   if ('environmentIntensity' in scene) scene.environmentIntensity = P.env; // three r163+; earlier: per-material envMapIntensity
   else scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) m.envMapIntensity = P.env; });
-  own.push(env); pmrem.dispose();
+  if (env) own.push(env); pmrem?.dispose();
+  const flat = scene.background?.isColor ? scene.background : null;
   return {
     look: { ao: { radius: 1.4, distanceExponent: 1.6, thickness: 2.5, scale: 3.2, distanceFallOff: 1.0, samples: 16 }, ...P.look },
     sun, lights, envIntensity: P.env,
-    dispose() { for (const o of added) scene.remove(o); for (const t of own) t.dispose(); if (scene.background === env) scene.background = null; if (scene.environment === env) scene.environment = null; },
+    dispose() { for (const o of added) scene.remove(o); for (const t of own) t.dispose(); if (env && scene.background === env) scene.background = null; if (env && scene.environment === env) scene.environment = null; if (flat && scene.background === flat) scene.background = null; },
   };
 }
