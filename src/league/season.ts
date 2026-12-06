@@ -16,6 +16,7 @@ import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type T
 import type { TeamStaff } from './adapt/staff';
 import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
+import type { WpModel } from './adapt/wp';
 import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
 import { outOf } from './transactions';
 import type { ChartSlot } from '../franchise/chart/config';
@@ -31,6 +32,8 @@ import type { DepthChart } from '../franchise/types';
  */
 export interface Coaching {
   staffs: Record<TeamId, TeamStaff>; mix: Record<TeamId, Record<string, number>>; ep: EpModel;
+  /** The league's win-probability model (./adapt/wp.ts), once fitted. */
+  wp?: WpModel;
   usage?: boolean;
   rot?: Record<TeamId, Partial<Record<ChartSlot, RotLine>>>;
 }
@@ -279,7 +282,7 @@ const optStaffs = (c: Coaching | undefined, home: TeamId, away: TeamId, film: Ta
   if (!st || !c) return {};
   // Each staff's rotation shares, learned from its film (src/league/usage); none yet: the league's.
   const rot = (t: TeamId): RotationConfig => learnedRotation(c.rot?.[t], base, c.staffs[t]?.style.trust ?? 1);
-  return { staffs: st, ep: c.ep, ...(c.usage ? { usage: true, rotation: [rot(home), rot(away)] as const } : {}) };
+  return { staffs: st, ep: c.ep, ...(c.wp ? { wp: c.wp } : {}), ...(c.usage ? { usage: true, rotation: [rot(home), rot(away)] as const } : {}) };
 };
 
 /** A playoff game's week in the play log: 100 + its round (regular-season weeks stay below). */
