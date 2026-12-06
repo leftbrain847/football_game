@@ -10,7 +10,7 @@ import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, Stone } from './
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
-import { carrierDown } from './yac';
+import { carrierDown, tackleReach } from './yac';
 
 /**
  * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
@@ -67,7 +67,6 @@ const movesOf = (state: PlayState, carrierId: string, config: ResolvedConfig): C
 export function threatOf(state: PlayState, config: ResolvedConfig): Threat | null {
   const c = carrierOf(state);
   if (!c || state.phase !== 'live') return null;
-  const reach = diskParams(config, c).radiusYds + config.yac.tackle.marginYds;
   const heading = headingOf(c);
   const trenches = lineActive(state) ? state.line : null;
   let best: Threat | null = null;
@@ -81,7 +80,7 @@ export function threatOf(state: PlayState, config: ResolvedConfig): Threat | nul
     const to = unit({ x: dx, y: dy }) ?? heading;
     // Closing speed: how fast the gap shrinks (both men's velocities along the line between them).
     const closing = (c.vel.x - d.vel.x) * to.x + (c.vel.y - d.vel.y) * to.y;
-    const gap = dist - reach - diskParams(config, d).radiusYds;
+    const gap = dist - tackleReach(config, c, d);
     const contactMs = gap <= 0 ? 0 : closing > 1e-6 ? (gap / closing) * 1000 : Number.POSITIVE_INFINITY;
     const t: Threat = { defenderId: d.id, distYds: dist, contactMs, headOn: heading.x * to.x + heading.y * to.y, closingYdsPerS: closing };
     if (!best || t.contactMs < best.contactMs || (t.contactMs === best.contactMs && (t.distYds < best.distYds || (t.distYds === best.distYds && t.defenderId < best.defenderId)))) best = t;
@@ -289,7 +288,7 @@ function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedCo
   const t = a.defenderId ? diskOf(state.disks, a.defenderId) : undefined;
   if (!t) return state;
   const dx = t.pos.x - c.pos.x, dy = t.pos.y - c.pos.y;
-  const reach = diskParams(config, c).radiusYds + config.yac.tackle.marginYds + diskParams(config, t).radiusYds;
+  const reach = tackleReach(config, c, t);
   if (det.hypot(dx, dy) > reach && state.timeMs < a.untilMs) return state;
   const away = unit({ x: dx, y: dy }) ?? a.axis;
   const right = { x: a.axis.y, y: -a.axis.x };
