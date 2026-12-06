@@ -8,7 +8,10 @@
  * gets `wh` at the final whistle (no storage here). Pure: no DOM, no clock.
  */
 import { houseRuling, ruledEvents, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
-import { callKeyOf, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
+import type { KickResult, SeriesState } from '../../engine/src';
+import type { LineupPlayer } from '../franchise';
+import { familyOf } from '../league/adapt/family';
+import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
 import type { GameState, NextPlay } from './session';
 
 export interface LiveLogGame {
@@ -58,8 +61,11 @@ export class LiveLog {
     const k = w.play({
       game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: g.clock?.quarter ?? 0, clock: g.clock ? Math.round(g.clock.secondsLeft * 10) : 0, offense,
       scoreOff: g.series.score[offense], scoreDef: g.series.score[offense === 0 ? 1 : 0],
-      down: s.down, distance: s.distance, yardsToGoal: s.yardsToGoal, spotX: s.spotX ?? -1, seed: s.seed, layerSeed: 0,
-      program: w.program({ kind: 'engine', id: playId }), origin: 0, family: w.family(`engine:${playId}`), ctx: w.context([-1, -1]),
+      down: s.down, distance: s.distance, yardsToGoal: s.yardsToGoal, spotX: s.spotX ?? -1, seed: s.seed, layerSeed: np.program?.layerSeed ?? 0,
+      // An AI staff's program (src/game/staff_calls.ts) is logged as a league game logs it, so `replayPlay` compiles it again.
+      ...(np.program
+        ? { program: w.program({ kind: 'program', program: np.program.entry.program, inventor: inventorOf(np.program.entry.program) }), origin: PROGRAM_ORIGINS.indexOf(np.program.entry.origin), family: w.family(familyOf(np.program.entry.program)), ctx: w.context([np.program.entry.mastery, -1]) }
+        : { program: w.program({ kind: 'engine', id: playId }), origin: 0, family: w.family(`engine:${playId}`), ctx: w.context([-1, -1]) }),
       call: w.call(callKeyOf(np.call)), layer: layers.length ? w.layer(JSON.stringify(layers)) : -1,
       unitO: w.unit(SLOTS.slice(0, 11).map(key)), unitD: w.unit(SLOTS.slice(11).map(key)),
       outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: 0,
@@ -69,5 +75,17 @@ export class LiveLog {
     w.carrierMoves(k, counted, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
     for (const t of taken) w.input(k, t.tick, t.input);
     return k;
+  }
+
+  /** A kick (an AI staff's punt or field goal, the kickoff after a good one): a kick row as a league game writes it (`recomputeKick` kicks it again). */
+  kick(g: GameState, kind: PlayKind, seed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): number {
+    const w = this.w, d = g.series.drive, off = d.offense;
+    return w.play({
+      game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: g.clock?.quarter ?? 0, clock: g.clock ? Math.round(g.clock.secondsLeft * 10) : 0, offense: off,
+      scoreOff: g.series.score[off], scoreDef: g.series.score[off === 0 ? 1 : 0], down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, spotX: d.spotX, seed,
+      program: -1, family: -1, ctx: -1, call: -1, layer: -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
+      kicker: who && kind !== 'kickoff' ? w.player({ id: who.id, ratings: who.ratings, ...(who.body ? { body: who.body } : {}) }, who) : -1,
+      kickYds: Math.round(k.kick.distanceYds * 100), returnYds: Math.round(k.kick.returnYds * 100),
+    });
   }
 }

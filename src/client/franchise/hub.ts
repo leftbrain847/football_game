@@ -39,6 +39,7 @@ import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
+import { liveStaffOf } from '../../game/staff_calls';
 import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
@@ -238,6 +239,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         layer: sandboxEngine(sandboxOf(state)),
         // A real game on the clock: quarters, timeouts and tempo by the league's clock rules.
         clocked: true,
+        // Their staff calls their plays, defenses, fourth downs and tries, as in the league's own games.
+        staff: liveStaffOf(state, team.id, t.id),
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
         onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
       })))),

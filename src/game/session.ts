@@ -10,6 +10,10 @@ import {
   beforeSnap,
   callTimeout,
   callContext,
+  clockEventOfKick,
+  fieldGoal,
+  kickoff,
+  punt,
   scoreboard,
   clockEventOfPlay,
   startClock,
@@ -29,6 +33,7 @@ import {
   type ConversionOption,
   type DeepPartial,
   type DefenseCall,
+  type FourthDownCall,
   type GameClock,
   type GameConfig,
   type LayeredConfig,
@@ -41,7 +46,8 @@ import {
   type SimEvent,
   type Team,
 } from '../../engine/src';
-import { emptyBox, lineupFor, shortName, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import type { BookEntry } from '../league/adapt/staff';
 import type { FlowConfig } from './config';
 import type { LiveLog } from './live_log';
 
@@ -86,11 +92,29 @@ export interface PendingTry {
   option: ConversionOption | null;
 }
 
+/**
+ * The AI's brain on the game screen when it isn't the engine's callers (src/game/staff_calls.ts `staffCaller`: an
+ * adaptive league's staff). Each part absent: the engine's caller decides, as before.
+ */
+export interface AiCaller {
+  /** Its play on its ball: an engine play id, or a program from its book with the layer that runs it. */
+  play(g: GameState, base: GameConfig): AiPlay;
+  /** Its defensive call against the offense lined up as `offense` (the play's layer: its formation sets the package). */
+  defense(g: GameState, base: GameConfig, offense: DeepPartial<LayeredConfig>): DefenseCall;
+  /** Its fourth-down call (go, punt, field goal). */
+  fourth(g: GameState, cfg: ResolvedConfig): FourthDownCall;
+  /** Its XFL try (an index into `tryOptions`). */
+  tryPick(g: GameState, cfg: ResolvedConfig): number;
+}
+
+/** An AI play: the id the engine runs, and for a book program its layer, entry and the seed it was compiled with (the play log's). */
+export interface AiPlay { playId: string; layer?: DeepPartial<LayeredConfig>; entry?: BookEntry; layerSeed?: number }
+
 /** The AI picks its XFL try when one is waiting to be chosen (`xflTryCall`: the score, and the time left in a clocked game). */
-export function aiTry(g: GameState, base: GameConfig): GameState {
+export function aiTry(g: GameState, base: GameConfig, ai: AiCaller | null = null): GameState {
   if (!g.try || g.try.option) return g;
   const cfg = resolveConfig(base);
-  return chooseTry(g, cfg, xflTryCall(g.try.after, cfg, g.clock ? callContext(g.clock, cfg) : undefined));
+  return chooseTry(g, cfg, ai ? ai.tryPick(g, cfg) : xflTryCall(g.try.after, cfg, g.clock ? callContext(g.clock, cfg) : undefined));
 }
 
 /** Pick the try (an index into `tryOptions`): the scorer lines up for one snap from its spot. */
@@ -166,6 +190,14 @@ export interface NextPlay {
   /** The defense's call, and the layers after its layer (you as the passer, then `extra`): what the play log keeps. */
   call?: DefenseCall;
   layers?: DeepPartial<LayeredConfig>[];
+  /** The AI offense ran a program from its staff's book (`AiCaller`): the play log keeps it so the snap replays. */
+  program?: { entry: BookEntry; layerSeed: number };
+}
+
+/** What the AI's staff (`AiCaller`) put on this snap: its offense's program layer, its defense's call. Absent: the engine's callers. */
+export interface AiSnap {
+  offense?: AiPlay;
+  defense?: DefenseCall;
 }
 
 /** Franchise lineups for team 0 and team 1, or null for quick play (every player neutral, as before). */
@@ -177,25 +209,69 @@ export type Lineups = readonly [TeamLineup, TeamLineup] | null;
  * the caller adds last; the game screen passes its difficulty layer here (src/game/difficulty.ts), and nothing else
  * does, so simmed drives and AI-vs-AI games never carry one.
  */
-export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null, extra: readonly DeepPartial<LayeredConfig>[] = [], watch = false): NextPlay {
+export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null, extra: readonly DeepPartial<LayeredConfig>[] = [], watch = false, ai: AiSnap = {}): NextPlay {
   const seed = playSeed(g);
   const setup = playSetupOf(g.series, seed);
   const offense = g.series.drive.offense;
-  const call = offense === 1 && yourCall ? yourCall : callDefense(setup, base, seed);
+  const call = offense === 1 && yourCall ? yourCall : (ai.defense ?? callDefense(setup, base, seed));
   // Watching (AI v AI on the game screen): your side is the AI's too, so no player control of the QB or carrier.
   const after = [...(offense === 0 && !watch ? [YOU_PLAY] : []), ...extra];
-  const config = resolveConfig(base, defenseLayer(call), ...after);
+  // A staff's program goes under the defense's call, as in a league game (match.ts) and its replay.
+  const prog = ai.offense?.layer ? [ai.offense.layer] : [];
+  const config = resolveConfig(base, ...prog, defenseLayer(call), ...after);
   // The log keeps the layers that change something (Pro's empty difficulty layer doesn't).
   const kept = after.filter((l) => Object.keys(l).length > 0);
-  if (!lineups) return { offense, setup, config, onField: {}, call, layers: kept };
+  const program = ai.offense?.entry && ai.offense.layerSeed !== undefined ? { program: { entry: ai.offense.entry, layerSeed: ai.offense.layerSeed } } : {};
+  if (!lineups) return { offense, setup, config, onField: {}, call, layers: kept, ...program };
   // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).
   const pkg = config.formation.defensePackageId;
   const p = withPersonnel(config, setup, lineupFor(lineups[offense], 'offense', setup, pkg), lineupFor(lineups[offense === 0 ? 1 : 0], 'defense', setup, pkg));
-  return { offense, setup: p.setup, config, onField: p.onField, call, layers: kept };
+  return { offense, setup: p.setup, config, onField: p.onField, call, layers: kept, ...program };
 }
 
 /** The AI's call when it has the ball. */
 export const theirCall = (g: GameState, base: GameConfig): string => callOffense(playSetupOf(g.series, playSeed(g)), base, playSeed(g) ^ 0x5bd1e995);
+
+/** The AI's play: its staff's (`AiCaller`), else the engine caller's (`theirCall`). */
+export const aiPlayOf = (g: GameState, base: GameConfig, ai: AiCaller | null): AiPlay => (ai ? ai.play(g, base) : { playId: theirCall(g, base) });
+
+/** What the AI's staff puts on a snap: on its ball its play (the defense the engine's, as in a league game against it), on yours its defense. */
+export function aiSnapOf(g: GameState, base: GameConfig, ai: AiCaller | null, aiTeam: Team, play: AiPlay | null, yourOffense: DeepPartial<LayeredConfig> = {}): AiSnap {
+  if (!ai) return {};
+  if (g.series.drive.offense === aiTeam) return play ? { offense: play } : {};
+  return { defense: ai.defense(g, base, yourOffense) };
+}
+
+/**
+ * The AI's kick on fourth down, when its staff calls one (`AiCaller.fourth`): a punt, or a field goal (and the kickoff
+ * after a good one), run by the engine's special teams with its kicker and punter, the clock as a league game runs it.
+ * Null: it goes for it (a snap like any other), or it isn't fourth down, or there's no staff.
+ */
+export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: AiCaller | null, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord; call: Exclude<FourthDownCall, 'go'> } | null {
+  const cfg = resolveConfig(base);
+  if (!ai || g.over || g.try || g.series.drive.down < cfg.sport.series.downsPerSeries) return null;
+  const call = ai.fourth(g, cfg);
+  if (call === 'go') return null;
+  const offense = g.series.drive.offense, s = playSeed(g);
+  const men = lineups ? kickersOf(lineups[offense]) : { kicker: {}, punter: {} };
+  const k = call === 'punt' ? punt(g.series, cfg, Math.imul(s, 17) >>> 0, men.punter) : fieldGoal(g.series, cfg, Math.imul(s, 17) >>> 0, men.kicker);
+  log?.kick(g, call, Math.imul(s, 17) >>> 0, lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined, k);
+  let series = k.series;
+  let clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(k.kick, cfg), cfg) : g.clock;
+  if (call === 'fieldGoal' && k.kick.good && !(clock && clock.phase === 'final')) {
+    const ko = kickoff(series, cfg, Math.imul(s, 31) >>> 0);
+    log?.kick({ ...g, series }, 'kickoff', Math.imul(s, 31) >>> 0, undefined, ko);
+    clock = clock ? afterPlay(series, ko.series, clock, clockEventOfKick(ko.kick, cfg), cfg) : clock;
+    series = ko.series;
+  }
+  const yds = Math.round(k.kick.distanceYds);
+  const words = k.kick.blocked ? { headline: call === 'punt' ? 'Punt blocked' : 'Field goal blocked', detail: '' }
+    : call === 'punt' ? { headline: 'Punt', detail: `${yds} yards${k.kick.touchback ? ', touchback' : k.kick.returnTd ? ', returned for a touchdown' : k.kick.returnYds ? `, returned ${Math.round(k.kick.returnYds)}` : ''}` }
+    : { headline: k.kick.good ? 'Field goal good' : 'Field goal no good', detail: `${yds} yards` };
+  const record: PlayRecord = { offense, playId: call, outcome: 'continue', yards: 0, ...words };
+  const g2: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
+  return { game: possession(g2, offense, series, flow, cfg), record, call };
+}
 
 /** Who to name in a play's words: the players on the field (franchise rosters; empty in quick play) and the defender you play. */
 export interface PlayNames {
@@ -311,10 +387,13 @@ function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick
 }
 
 /** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
-export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord } {
-  const g = aiTry(g0, base);
-  const n = nextPlay(g, base, null, lineups);
-  const playId = theirCall(g, base);
+export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null): { game: GameState; record: PlayRecord } {
+  const g = aiTry(g0, base, ai);
+  const kicked = aiKick(g, base, flow, ai, lineups, log);
+  if (kicked) return kicked;
+  const play = aiPlayOf(g, base, ai);
+  const n = nextPlay(g, base, null, lineups, [], false, aiSnapOf(g, base, ai, 1, play));
+  const playId = play.playId;
   // inputsAt sees the state after each step: it collects that step's events for the box score (the last step's are on r.state).
   const events: SimEvent[] = [];
   const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
@@ -324,11 +403,11 @@ export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowCon
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; records: PlayRecord[] } {
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && (game.try ? game.try.team === 1 : game.series.drive.offense === 1); i++) {
-    const r = simTheirPlay(game, base, flow, lineups, log);
+    const r = simTheirPlay(game, base, flow, lineups, log, ai);
     game = r.game;
     records.push(r.record);
   }
