@@ -487,6 +487,8 @@ export interface ContactTimingConfig {
    * runs) and catches up, so nobody is drawn lying 20 yards from where the sim plays him.
    */
   leashM: number;
+  /** Let go on the leash while lying, he's up in at most this long (s): the sim already has him running. */
+  leashGetUpS: number;
 }
 
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
@@ -494,6 +496,7 @@ export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
   spotShare: 0.8,
   leashM: 3,
+  leashGetUpS: 0.4,
 };
 
 /** The knock at `t` s into a contact: the eased share (0–1) of its full offset. */
@@ -503,7 +506,7 @@ export const knockShare = (t: number, s: number): number => {
 };
 
 /** How fast a get-up `getUpS` long plays: `getUpRate`, faster if that would take more than `getUpMaxS`. */
-export const getUpRateOf = (getUpS: number, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): number => Math.max(c.getUpRate, getUpS / c.getUpMaxS);
+export const getUpRateOf = (getUpS: number, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING, cut = false): number => Math.max(c.getUpRate, getUpS / (cut ? Math.min(c.getUpMaxS, c.leashGetUpS) : c.getUpMaxS));
 
 export type ContactStage = 'pair' | 'down' | 'getup' | 'release' | 'done';
 
@@ -518,7 +521,7 @@ export function contactStage(t: number, s: { duration: number; lying: boolean; l
   if (s.live && s.cutS !== undefined && s.cutS !== null && t >= s.cutS) {
     let u = t - s.cutS;
     if (s.lying && s.cutS >= s.duration) {
-      const up = s.getUpS / getUpRateOf(s.getUpS, c);
+      const up = s.getUpS / getUpRateOf(s.getUpS, c, true);
       if (u < up) return { stage: 'getup', k: k(u, up) };
       u -= up;
     }

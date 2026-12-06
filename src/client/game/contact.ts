@@ -200,7 +200,7 @@ export class Contacts {
             m.last = m.rest;
             return true;
           case 'getup':
-            out.set(m.id, { root: m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: getUpRateOf(m.rest!.getUpS, this.timing) } });
+            out.set(m.id, { root: m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: getUpRateOf(m.rest!.getUpS, this.timing, m.cutS !== null) } });
             return true;
           case 'release':
             m.releaseS = releaseS;
