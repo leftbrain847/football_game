@@ -129,7 +129,9 @@ describe('longs in the box and careers', () => {
       const lg = g.box.long?.[id];
       expect(lg).toBeDefined();
       if (l.ra) expect(lg![0]).not.toBeNull(); else expect(lg![0]).toBeNull();
-      if (l.rc) expect(lg![1]!).toBeLessThanOrEqual(l.cy!); else expect(lg![1]).toBeNull();
+      // His longest catch is at least his average one (not at most his total: a catch can lose yards, so a 17-yard long
+      // and a loss of one make 16).
+      if (l.rc) expect(lg![1]!).toBeGreaterThanOrEqual(l.cy! / l.rc); else expect(lg![1]).toBeNull();
     }
   });
 

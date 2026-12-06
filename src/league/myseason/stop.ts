@@ -6,7 +6,7 @@
  */
 import type { TeamId } from '../../franchise/types';
 import { pendingJobs, type YearJob } from '../runner';
-import type { GameJob } from '../season';
+import { PLAYOFF_WEEK, type GameJob } from '../season';
 import { gameKey, playedFor, type PlayedGame } from './played';
 
 export interface SeasonStop {
@@ -30,7 +30,23 @@ const mine = (job: GameJob, team: TeamId): boolean => job.home === team || job.a
 
 /** A job the run must not play: the person's own unplayed game it stops at (`myGame`). */
 export function heldJob(stop: SeasonStop | undefined, job: GameJob, played: Readonly<Record<string, PlayedGame>>): boolean {
-  return !!stop?.myGame && job.season === stop.year && mine(job, stop.team) && !playedFor(played, job) && gameKey(job) !== stop.skip;
+  return !!stop?.myGame && job.season === stop.year && mine(job, stop.team) && !playedFor(played, job) && gameKey(job) !== stop.skip && !passed(stop, job, played);
+}
+
+/**
+ * A playoff game of his that the run already got past: a pause part-way through the playoffs resumes from the regular
+ * season's end and plays the bracket again (`pauseCheckpoint`), so an earlier round of his comes due again though he
+ * reached a later one (his `skip`, or a game he played). It replays as it went; holding it again would stop the run
+ * on it for ever, one round and the next by turns.
+ */
+function passed(stop: SeasonStop, job: GameJob, played: Readonly<Record<string, PlayedGame>>): boolean {
+  const week = job.week ?? 0;
+  if (week <= PLAYOFF_WEEK) return false;
+  const later = (key: string): boolean => {
+    const [y, w] = key.split(':');
+    return Number(y) === stop.year && Number(w) > week;
+  };
+  return (stop.skip !== undefined && later(stop.skip)) || Object.values(played).some((g) => g.year === stop.year && g.week > week && (g.home === stop.team || g.away === stop.team));
 }
 
 /**

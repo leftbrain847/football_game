@@ -95,6 +95,15 @@ describe('where a run stops', () => {
       const p = played(mineJob, [1, 0]);
       expect(stopHere(j, { year, team: me, myGame: true }, { [p.key]: p })).toBeNull();
     }
+    // A pause part-way through the playoffs replays the bracket: his earlier round, past which he already went (his skip
+    // or a game he played is a later round), is not held again (it would stop the run on it for ever, round by round).
+    const r1 = { home: me, away: 'x', season: year, week: 101 } as Parameters<typeof heldJob>[1];
+    const r2 = { ...r1, week: 102 };
+    expect(heldJob({ year, team: me, myGame: true }, r1, {})).toBe(true);
+    expect(heldJob({ year, team: me, myGame: true, skip: gameKey(r2) }, r1, {})).toBe(false);
+    const p2 = played(r2, [1, 0]);
+    expect(heldJob({ year, team: me, myGame: true }, r1, { [p2.key]: p2 })).toBe(false);
+    expect(heldJob({ year, team: me, myGame: true, skip: gameKey(r1) }, r2, {})).toBe(true);
     // Mid-week: never.
     const mid = stepYear(j);
     expect(stopHere(mid, { year, team: me, week: 1 }, {})).toBeNull();

@@ -158,9 +158,9 @@ describe('quarterbacks lean into what has worked for them', () => {
     expect(cost.share).toBeLessThan(none.share - 0.2);
   });
 
-  it('a QB whose forced throws cost throws it away more', { timeout: 120_000 }, () => {
+  it('a QB whose forced throws cost throws it away more', { timeout: 300_000 }, () => {
     const burnedRec = qbRecord('throwaway', [0, 80, -0.4], [1, 20, -0.5], [2, 40, -1.6]);
-    const none = qbShare('throwaway', 0), burned = qbShare('throwaway', 0, burnedRec), forced = qbShare('throwaway', 2, burnedRec);
+    const none = qbShare('throwaway', 0, undefined, 12), burned = qbShare('throwaway', 0, burnedRec, 12), forced = qbShare('throwaway', 2, burnedRec, 12);
     if (process.env.REPORT) console.log(`throwaways: ${none.share.toFixed(2)} of ${none.n} with no record, ${burned.share.toFixed(2)} of ${burned.n} after forced throws cost (forced ${forced.share.toFixed(2)})`);
     expect(none.n).toBeGreaterThan(10);
     expect(burned.share).toBeGreaterThan(none.share);
