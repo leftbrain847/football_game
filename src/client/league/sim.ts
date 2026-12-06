@@ -12,12 +12,13 @@
  * ends (rows, index, rollup, kept plays, player lines; built in a worker when there are workers).
  */
 import {
-  aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, partsToLogs, pendingJobs, resumeYear, snapshotOf,
-  startYear, stepYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
+  aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
+  startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
   type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { openPool, poolSize, type SimPool } from './pool';
+import { feedPlayed, heldJob, playedFor, playedOf, resultOf, seasonDraftOf, stopHere, weekResults, type PlayedGame, type SeasonStop, type StopWhy } from '../../league/myseason';
 
 export interface SimProgress {
   /** 1-based season of the run, and the run's length. */
@@ -38,8 +39,11 @@ export interface SimRun {
   stop(): void;
   readonly running: boolean;
   /** Settles when the run ends (stopped, finished or failed). */
-  done: Promise<{ seasons: number; stopped: boolean; error?: string }>;
+  done: Promise<SimResult>;
 }
+
+/** How a run ended: seasons finished, stopped (by the user, or an error), or paused where its `stop` said. */
+export interface SimResult { seasons: number; stopped: boolean; error?: string; paused?: StopWhy }
 
 export const SIM_UI = {
   /** Steps before the time left is shown (the first games include warm-up). */
@@ -77,6 +81,19 @@ export interface SimOptions {
   policy?: SnapshotPolicy;
   /** After every finished week: the franchise with the year in progress in it (the hub saves it). */
   onWeek?: (state: FranchiseState) => Promise<void>;
+  /**
+   * Where to stop in the first season (the person's season loop, src/league/myseason/stop.ts): the year is saved as
+   * it stands (`onWeek`) and the run ends `paused`. The person's played games (`extra.seasonPlayed`) and draft room
+   * picks (`extra.seasonDraft`) are used whether or not a run has a stop.
+   */
+  stop?: SeasonStop;
+}
+
+/** The person's side of a year: his played games, the games the run waits for him on, and where it stops. */
+interface Mine {
+  played: Readonly<Record<string, PlayedGame>>;
+  held: (job: Parameters<typeof heldJob>[1]) => boolean;
+  pauseAt: (j: YearJob) => StopWhy | null;
 }
 
 /** Context keys a year may use (one per week of film, the playoffs included): keys never repeat across years. */
@@ -93,7 +110,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
   const safely = async (what: string, f: () => Promise<void>): Promise<void> => { try { await f(); } catch (e) { console.warn(`Play log: ${what} not stored.`, e); } };
   const done = (async () => {
     const t0 = performance.now();
-    let cur = state, played = 0, steps = 0, lastSnap: number | null = null;
+    let cur = state, finished = 0, steps = 0, lastSnap: number | null = null;
     if (sink) try { lastSnap = await sink.lastSnapshot(); } catch { lastSnap = null; }
     const report = (n: number, j: YearJob, extra = 0): void => {
       steps++;
@@ -105,57 +122,93 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
       if (sink) { const p = weekLog(j, j.season.week); if (p) await safely('a week', () => sink.week(j.season.year, { week: j.season.week, log: p.log, rows: p.rows ?? [] })); }
       if (o.onWeek && check !== null) { const cp = checkpointOf(j, check); if (cp) await o.onWeek(withCheckpoint(base, cp)); }
     };
-    /** The year in workers, as far as they get: the year unchanged past the last thing they finished. */
-    const inWorkers = async (n: number, p: SimPool, start: YearJob, base: FranchiseState, check: number | null): Promise<YearJob> => {
+    /**
+     * The year in workers, as far as they get: the year unchanged past the last thing they finished, and why it
+     * paused (the run's stop), if it did. The person's own games never go to a worker: a game he played comes from
+     * him, and one the run stops at waits for him.
+     */
+    const inWorkers = async (n: number, p: SimPool, start: YearJob, base: FranchiseState, check: number | null, my: Mine): Promise<{ j: YearJob; why: StopWhy | null }> => {
       let j = start, sent: YearJob['context'] | null = null, key = n * CONTEXTS_PER_YEAR - 1;
       // Playoff games played ahead of their turn (a round at once: `aheadJobs`), handed back when they come due.
       let ahead: AheadGame[] = [];
-      const fold = (): void => { ({ j, ahead } = withAhead(j, ahead)); };
-      for (let jobs = aheadJobs(j, p.size); jobs.length && !stopped; fold(), jobs = aheadJobs(j, p.size, ahead.map((a) => a.job))) {
+      for (;;) {
+        if (stopped) return { j, why: null };
+        ({ j, ahead } = withAhead(j, ahead));
+        const fed = j.season.week;
+        j = feedPlayed(j, my.played);
+        if (j.season.week !== fed) await weekEnded(j, base, check);
+        const why = my.pauseAt(j);
+        if (why) return { j, why };
+        const jobs = aheadJobs(j, p.size, ahead.map((a) => a.job));
+        const send = jobs.filter((job) => !playedFor(my.played, job) && !my.held(job));
+        if (!send.length) break;
         // The context changes once a week (the season's film): send it again whenever it has.
         if (j.context !== sent) { sent = j.context; p.setContext(++key, sent); }
         const at = j;
-        const results = await p.play(key, jobs, (k) => { if (!stopped) report(n, at, k); });
-        if (stopped) return j;
-        if (j.stage === 'playoffs') ahead.push(...jobs.map((job, i) => ({ job, result: results[i]! })));
-        else j = withResults(j, results);
+        const results = await p.play(key, send, (k) => { if (!stopped) report(n, at, k); });
+        if (stopped) return { j, why: null };
+        if (j.stage === 'playoffs') ahead.push(...send.map((job, i) => ({ job, result: results[i]! })));
+        else j = withResults(j, weekResults(jobs, my.played, results));
         if (j.season.week !== at.season.week) await weekEnded(j, base, check);
       }
-      if (stopped || j.stage !== 'offseason') return j;
+      if (stopped || j.stage !== 'offseason') return { j, why: null };
+      const why = my.pauseAt(j);
+      if (why) return { j, why };
       const world = await p.offseason(j);
-      return { ...j, world, stage: 'done' };
+      return { j: { ...j, world, stage: 'done' }, why: null };
     };
     try {
       for (let n = 0; n < seasons; n++) {
         const cfg = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG;
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
         const check = o.onWeek ? checkOf(w) : null;
+        // The person's own games this year (src/league/myseason): each replaces only its game's result.
+        const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = n === 0 ? o.stop : undefined;
+        const held = (job: Parameters<typeof heldJob>[1]): boolean => heldJob(stop, job, played);
         // A year stopped part-way picks up from its last finished week (with every week's log, or it starts over).
         let cp = n === 0 ? usableCheckpoint(cur, w) : null, parts: WeekPart[] = [];
         if (cp && sink) {
           try { parts = await sink.parts(year); } catch { parts = []; }
-          if (new Set(parts.map((p) => p.week)).size < cp.week) cp = null;
+          if (new Set(parts.filter((p) => p.week <= cp!.week).map((p) => p.week)).size < cp.week) cp = null;
         }
         if (sink && !cp && wantsSnapshot(year, n === 0, lastSnap, o.policy ?? DEFAULT_SNAPSHOT_POLICY)) {
           await safely('a snapshot', () => sink.snapshot(snapshotOf(w, cfg, user)));
           lastSnap = year;
         }
-        let j = cp ? resumeYear(w, cfg, cp.season, { log: !!sink, logs: partsToLogs(parts.filter((p) => p.week <= cp!.week)) }) : startYear(w, cfg, { log: !!sink });
+        const over = cp?.season.champion !== null && cp?.season.champion !== undefined;
+        let j = cp ? resumeYear(w, cfg, cp.season, { log: !!sink, logs: partsToLogs(parts.filter((p) => p.week <= cp!.week || (over && p.week === PLAYOFF_WEEK))) }) : startYear(w, cfg, { log: !!sink });
+        if (picks?.picks.length) j = { ...j, draft: picks.picks };
+        /** Stop here? The year is saved as it stands (the playoffs' logs too, once the season is over). */
+        const pauseAt = (y: YearJob): StopWhy | null => stopHere(y, stop, played, !!picks?.done);
+        const pause = async (y: YearJob, why: StopWhy): Promise<SimResult> => {
+          if (sink && y.stage === 'offseason') { const p = playoffsLog(y); if (p) await safely('the playoffs', () => sink.week(year, { week: PLAYOFF_WEEK, log: p.log, rows: p.rows ?? [] })); }
+          if (o.onWeek && check !== null) { const c = pauseCheckpoint(y, check); if (c) await o.onWeek(withCheckpoint(base, c)); }
+          return { seasons: finished, stopped: false, paused: why };
+        };
+        const my: Mine = { played, held, pauseAt };
         if (pool) {
-          try { j = await inWorkers(n, pool, j, base, check); } catch (e) {
-            if (stopped) return { seasons: played, stopped: true };
+          try {
+            const r = await inWorkers(n, pool, j, base, check, my);
+            j = r.j;
+            if (r.why && !stopped) return await pause(j, r.why);
+          } catch (e) {
+            if (stopped) return { seasons: finished, stopped: true };
             // A worker failed: the rest of the run goes on here (the year resumes where the workers left it).
             console.warn('League sim workers failed; carrying on on the main thread.', e);
             pool.close(); pool = null;
           }
-          if (stopped) return { seasons: played, stopped: true };
+          if (stopped) return { seasons: finished, stopped: true };
           report(n, j);
         }
         while (j.stage !== 'done') {
           await nextTask();
-          if (stopped) return { seasons: played, stopped: true };
-          const week = j.season.week;
-          j = pendingJobs(j).length ? stepYear(j) : finishYear(j);
+          if (stopped) return { seasons: finished, stopped: true };
+          const why = pauseAt(j);
+          if (why) return await pause(j, why);
+          const week = j.season.week, next = pendingJobs(j)[0];
+          // One game (the person's own when he played it), or the offseason.
+          if (next) { const g = playedFor(played, next); j = withResults(j, [g ? resultOf(g) : playJob(j.context, next)]); }
+          else j = finishYear(j);
           if (j.season.week !== week && j.stage !== 'done') await weekEnded(j, base, check);
           report(n, j);
         }
@@ -169,12 +222,12 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           });
         }
         cur = franchiseOf(j.world!, user);
-        played++;
+        finished++;
         await onSeason(cur);
       }
-      return { seasons: played, stopped: false };
+      return { seasons: finished, stopped: false };
     } catch (e) {
-      return { seasons: played, stopped: true, error: (e as Error).message };
+      return { seasons: finished, stopped: true, error: (e as Error).message };
     } finally { running = false; pool?.close(); }
   })();
   // Stopping drops the week in progress at once: the workers are stopped mid-game.
