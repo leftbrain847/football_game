@@ -9,6 +9,7 @@ import { addTendency, catchPointOdds, releaseOdds, rushMoveOdds, tackleStyleOdds
 import { lateralChance } from '../../engine/src/rules/aiLateral';
 import { generateFranchise } from '../../src/franchise';
 import { measureMoves } from './ai_moves_measure';
+import { SMALL as SMALL_LEAGUE, smallFranchise } from './fixtures';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, moveKeyOf, newWorld, packWarehouse, playGame, replayPlay, simYear, stateCheck, unpackWarehouse } from '../../src/league';
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
@@ -332,7 +333,17 @@ describe('league games keep the record', () => {
     }
   });
 
-  it('a season adds each player\'s games to his record, and it stays small', { timeout: 300_000 }, () => {
+  // The small league (8 teams, 1-minute quarters) checks the record every run in seconds; a full 32-team season took
+  // ~135 s on one core and ran past 300 s on CI runners, so the full-size measurement is under LONG.
+  it('a season adds each player\'s games to his record, and it stays small', () => {
+    const w = simYear(newWorld(smallFranchise(2027)), SMALL_LEAGUE);
+    const recs = Object.entries(w.tendencies ?? {});
+    expect(recs.length).toBeGreaterThan(100);
+    for (const [id] of recs) expect(w.franchise.players[id]).toBeDefined();
+    expect(JSON.stringify(w.tendencies).length / recs.length).toBeLessThan(100);
+  });
+
+  it.runIf(!!process.env.LONG)('a full 32-team season: each player\'s record stays small', { timeout: 900_000 }, () => {
     const w = simYear(newWorld(generateFranchise(2027)));
     const recs = Object.entries(w.tendencies ?? {});
     expect(recs.length).toBeGreaterThan(100);
