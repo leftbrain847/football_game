@@ -27,6 +27,13 @@ export interface LineConfig {
   engageMarginYds: number;
   /** Most blockers on one rusher (2 = a double team). */
   maxBlockersPerRusher: number;
+  /**
+   * A double team's second man stands beside the first: on a run on the side away from the hole (the carrier, or the
+   * play's hole before the handoff), on a pass the side he came from, picked when he joins. On a run he moves over
+   * only once the hole is more than `flipYds` across the block's line on his side, and he slides over at
+   * `slideYdsPerS`, so he never flickers from side to side.
+   */
+  double: { flipYds: number; slideYdsPerS: number };
   /** Each extra blocker adds this share of his own power to the block. */
   doubleTeamWeight: number;
   /** How fast an engaged pair moves toward the passer, in yd/s: `base + perPower · diff + collapse · seconds since the snap`, clamped. */
@@ -102,6 +109,7 @@ export const DEFAULT_LINE: LineConfig = {
   splitReachYds: 8,
   engageMarginYds: 0.3,
   maxBlockersPerRusher: 2,
+  double: { flipYds: 1, slideYdsPerS: 4 },
   doubleTeamWeight: 0.6,
   push: { baseYdsPerS: 0.35, perPowerYdsPerS: 0.8, collapseYdsPerS2: 0.25, maxYdsPerS: 3, minYdsPerS: -1, stopShortYds: 0.2 },
   // growthPerS2 0.03 (was 0.02): with the quicker ball (qb.ballSpeed 22) the QB got it out before the rush got home

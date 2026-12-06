@@ -283,14 +283,15 @@ const spin = {
   ],
 };
 
-// the stiff-arm (upper-body layer over the run): load the right arm, shoot it out to the tackler's facemask and lock it
+// the stiff-arm (upper-body layer over the run): load the right arm at the chest, then shove it straight out from the
+// shoulder to his right, a little forward, the heel of the hand leading (a tackler at his side), and lock it
 const stiffArm = {
   name: 'stiff_arm', duration: 0.9,
   keys: [
     { t: 0, ...CARRY },
-    { t: 0.14, back: [10, -10, 4], chest: [0, -8, 4], armR: [20, 30, 10], elbowR: [120, 0], wristR: [0, 0], gripR: 0.2, neck: [-6, 10, 0], head: [-4, 10, 0] },
-    { t: 0.28, back: [12, 16, 8], spine: [4, 8, 4], chest: [2, 10, 4], armR: [84, 22, 0], elbowR: [6, -60], wristR: [-55, 0], gripR: 0.05, clavR: [6, 22] },
-    { t: 0.9, back: [12, 14, 8], armR: [80, 22, 0], elbowR: [10, -60] },
+    { t: 0.14, back: [8, 6, -2], chest: [0, 6, -2], armR: [30, 30, 30], elbowR: [120, 0], wristR: [0, 0], gripR: 0.2, neck: [-6, -10, 0], head: [-4, -14, 0] },
+    { t: 0.28, back: [8, -10, 4], spine: [3, -6, 2], chest: [2, -6, 2], armR: [40, 88, 0], elbowR: [6, 0], wristR: [-70, 0], gripR: 0, clavR: [6, 10] },
+    { t: 0.9, back: [8, -8, 4], armR: [38, 86, 0], elbowR: [10, 0] },
   ],
 };
 
