@@ -489,6 +489,14 @@ export interface ContactTimingConfig {
   leashM: number;
   /** Let go on the leash while lying, he's up in at most this long (s): the sim already has him running. */
   leashGetUpS: number;
+  /**
+   * The tackler's lunge (J, 2026-12-06: the start-of-hit slide): a tackle fires with the two up to about a yard apart
+   * (a dive about 2.2), so the tackler runs the gap to his place in the pair at this speed (m/s; 3d_engine's
+   * `CONTACT.lunge`, intercepting the carrier's run) before his clip starts, instead of sliding there.
+   */
+  lungeMps: number;
+  /** What each runs before his half starts (a's lunge, b on into the hit), at the speed he's drawn moving: FOOTBALL_ACTIONS. */
+  leadAction: { a: string; b: string };
 }
 
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
@@ -497,6 +505,8 @@ export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   spotShare: 0.8,
   leashM: 3,
   leashGetUpS: 0.4,
+  lungeMps: 6.5,
+  leadAction: { a: 'run', b: 'carry' },
 };
 
 /** The knock at `t` s into a contact: the eased share (0–1) of its full offset. */
