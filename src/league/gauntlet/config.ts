@@ -1,0 +1,150 @@
+/**
+ * The Daily Gauntlet's settings (J, 2026-12-06): the daily pool of skill players and how wild it is, the picks, the
+ * bends a stage can draw (each a sandbox setting, house rule or commissioner rule that already exists, as the Monthly
+ * Challenge's bends are) with a 0–3-word badge and an icon, the stage lists (snap stages, season stages or a mix: the
+ * list is data), tries, XP and the shared result's squares. Change a `salt` to reshuffle every future day. Pure data.
+ */
+import type { CustomRule } from '../../../engine/src';
+import type { ChallengeBend } from '../challenge/config';
+import type { RatingGroup } from '../sandbox/players';
+
+/** The positions you draft. */
+export type GauntletPos = 'QB' | 'WR' | 'TE' | 'RB';
+
+/** A bend as a gauntlet stage shows it: the Monthly Challenge's bend plus a badge, an icon and the stage kinds it suits. */
+export interface GauntletBend extends ChallengeBend {
+  /** 0–3 words on the stage's badge ("" for an icon alone). */
+  badge: string;
+  /** One simple icon (an emoji, drawn as text). */
+  icon: string;
+  /** Stage kinds it can appear in (a rulebook bend about downs means nothing on a single snap). */
+  kinds: readonly StageKind[];
+}
+
+export type StageKind = 'snap' | 'season';
+
+/** One stage of a gauntlet's list, before the date fills it in. */
+export interface StageTemplate {
+  kind: StageKind;
+  /** Bends active at once on this stage (1 early, at most 3). */
+  bends: number;
+  /** Snap stages: yards to the goal line and yards to go, inclusive ranges (to go is held to the goal line). */
+  yardsToGoal?: [number, number];
+  distance?: [number, number];
+}
+
+export interface GauntletSpec {
+  id: string;
+  title: string;
+  /** Mixed into the day's seed (a different spec gives a different day). */
+  salt: number;
+  stages: StageTemplate[];
+}
+
+export interface GauntletConfig {
+  /** Players in the day's pool by position, and how many you draft at each. */
+  pool: Record<GauntletPos, number>;
+  picks: Record<GauntletPos, number>;
+  /**
+   * How wild the pool is. Each player's rating groups are drawn as standard scores, spread `spread`, then centered so
+   * they sum to his talent (drawn with `talentSd`): every man is great at something and bad at something. A group's
+   * standard score becomes a rating on the position's standard distribution with its IQR widened `iqrScale`×, held to
+   * the sandbox's limits. Bodies: weight and height scores with sd `bodySpread` on the position's distributions with
+   * the IQR widened `weightIqrScale`× and `heightIqrScale`×, held to `weightLb` and `heightIn`; heavier men are slower by `weightSpeedTrade` of their weight score.
+   */
+  variance: { spread: number; talentSd: number; iqrScale: number; weightIqrScale: number; heightIqrScale: number; keyNoise: number; bodySpread: number; weightSpeedTrade: number; heightWithWeight: number; weightLb: [number, number]; heightIn: [number, number] };
+  /** A build tag when a body score passes this (Giant / Featherweight), else the strongest group's. */
+  tagBodyZ: number;
+  bends: GauntletBend[];
+  /** Snap stages keep the ball at least this far inside a short field. */
+  spotMarginYds: number;
+  /**
+   * Tries: `refill` gives every stage `perStage` tries; `shared` gives the whole run `shared` misses. A run is over
+   * when they're gone.
+   */
+  tries: { mode: 'refill' | 'shared'; perStage: number; shared: number };
+  /**
+   * XP (J, 2026-12-06: "Every x plays or season, you get xp points to build your 5 players' ability"): `snapAmount`
+   * every `snapEvery` snap stages cleared, `seasonAmount` every season stage cleared (per clear, never per try).
+   * Spent between stages on one player's rating group: the k-th point bought on that group (k from 0) costs
+   * `cost.base + floor(k / cost.stepEvery) × cost.step` XP. Caps: `maxPerGroup` points on one group of one player,
+   * `maxPerPlayer` on one player; a rating never passes the sandbox's limit.
+   */
+  xp: {
+    snapEvery: number;
+    snapAmount: number;
+    seasonAmount: number;
+    cost: { base: number; step: number; stepEvery: number };
+    maxPerGroup: number;
+    maxPerPlayer: number;
+    /** Groups XP can raise (kicking never). */
+    groups: readonly RatingGroup[];
+  };
+  /** Shared result: a stage cleared on the first try, the second, later, the stage you fell on. */
+  squares: { first: string; second: string; later: string; fell: string };
+}
+
+const NO_FORWARD_PASS: CustomRule = { name: 'No forward passes', when: [{ id: 'forwardPass' }], then: { id: 'incomplete' } };
+const NO_RUNS: CustomRule = { name: 'No designed runs', when: [{ id: 'run' }], then: { id: 'incomplete' } };
+const SCREENS_MOVE: CustomRule = { name: 'Behind-the-line catches move the chains', when: [{ id: 'catchBehindLine' }], then: { id: 'firstDown' } };
+const BREAK_ONE: CustomRule = { name: 'A broken tackle moves the chains', when: [{ id: 'brokenTackle' }], then: { id: 'firstDown' } };
+const BOTH: readonly StageKind[] = ['snap', 'season'];
+const SEASON: readonly StageKind[] = ['season'];
+
+export const DEFAULT_GAUNTLET: GauntletConfig = {
+  pool: { QB: 4, WR: 6, TE: 4, RB: 4 },
+  picks: { QB: 1, WR: 2, TE: 1, RB: 1 },
+  variance: { spread: 1.3, talentSd: 0.35, iqrScale: 3, weightIqrScale: 6, heightIqrScale: 3, keyNoise: 0.25, bodySpread: 1.2, weightSpeedTrade: 0.35, heightWithWeight: 0.5, weightLb: [120, 650], heightIn: [60, 90] },
+  tagBodyZ: 1.3,
+  bends: [
+    { id: 'noPass', group: 'play', title: 'No forward passes', badge: 'No passes', icon: '🚫', kinds: BOTH, blurb: 'Every forward pass is ruled incomplete. Screens behind the passer and laterals still count.', sandbox: { houseRules: [NO_FORWARD_PASS] } },
+    { id: 'noRun', group: 'play', title: 'No runs', badge: 'Pass only', icon: '🎯', kinds: BOTH, blurb: 'A designed run is ruled dead: throw it, or let your quarterback scramble.', sandbox: { houseRules: [NO_RUNS] } },
+    { id: 'screens', group: 'play', title: 'Screens move the chains', badge: 'Screens', icon: '↩️', kinds: BOTH, blurb: 'A catch behind the line is an automatic first down.', sandbox: { houseRules: [SCREENS_MOVE] } },
+    { id: 'breakOne', group: 'rules', title: 'Break a tackle, move the chains', badge: 'Break one', icon: '💥', kinds: BOTH, blurb: 'A broken tackle is an automatic first down.', sandbox: { houseRules: [BREAK_ONE] } },
+    { id: 'moon', group: 'weather', title: 'Moon game', badge: 'Moon', icon: '🌙', kinds: BOTH, blurb: 'A sixth of the gravity and no air: passes float, nobody plants a foot.', preset: 'moon' },
+    { id: 'mud', group: 'weather', title: 'Mud bowl', badge: 'Mud', icon: '🟫', kinds: BOTH, blurb: 'Slow and slippery: nobody cuts, the ball squirts loose and passes die.', preset: 'mud' },
+    { id: 'gale', group: 'weather', title: 'Hurricane', badge: 'Gale', icon: '🌀', kinds: BOTH, blurb: 'A gale across the field: deep balls are lottery tickets.', preset: 'hurricane' },
+    { id: 'turbo', group: 'weather', title: 'Turbo', badge: 'Turbo', icon: '⚡', kinds: BOTH, blurb: 'Everyone runs a third faster.', sandbox: { physics: { topSpeed: 1.35 } } },
+    { id: 'heavy', group: 'contact', title: 'Weight counts triple', badge: 'Heavy', icon: '🦣', kinds: BOTH, blurb: 'Every pound counts in blocks, tackles and falls, with momentum to match.', sandbox: { physics: { massEffect: 3, momentum: 2 } } },
+    { id: 'sticky', group: 'contact', title: 'Sure tackling', badge: 'Sure tackles', icon: '🧲', kinds: BOTH, blurb: 'A defender in reach brings the carrier down far more often.', sandbox: { physics: { tackleForce: 1.8 } } },
+    { id: 'slippery', group: 'contact', title: 'Arm tackles', badge: 'Slippery', icon: '🧈', kinds: BOTH, blurb: 'Tacklers grab air: half the usual hold.', sandbox: { physics: { tackleForce: 0.5 } } },
+    { id: 'bigHands', group: 'ball', title: 'Big hands', badge: 'Big hands', icon: '🙌', kinds: BOTH, blurb: 'Everyone reaches farther for the ball.', sandbox: { physics: { catchRadius: 1.6 } } },
+    { id: 'smallHands', group: 'ball', title: 'Small hands', badge: 'Small hands', icon: '🤏', kinds: BOTH, blurb: 'Nobody reaches far for a ball, and throws scatter.', sandbox: { physics: { catchRadius: 0.6, throwScatter: 1.5 } } },
+    { id: 'fumbles', group: 'ball', title: 'Butterfingers', badge: 'Fumbles', icon: '🫳', kinds: BOTH, blurb: 'Tackles knock the ball loose four times as often.', sandbox: { physics: { fumbles: 4 } } },
+    { id: 'narrow', group: 'field', title: 'Narrow field', badge: 'Narrow', icon: '↔️', kinds: BOTH, blurb: 'Sidelines 35 yards apart: nowhere to run around anybody.', sandbox: { physics: { fieldWidth: 35 } } },
+    { id: 'wide', group: 'field', title: 'Wide field', badge: 'Wide', icon: '🏟️', kinds: BOTH, blurb: 'Sidelines 80 yards apart: room for speed.', sandbox: { physics: { fieldWidth: 80 } } },
+    { id: 'threeDowns', group: 'downs', title: 'Three downs', badge: '3 downs', icon: '3️⃣', kinds: SEASON, blurb: 'Three plays to make ten yards.', rulebook: { downs: 3 } },
+    { id: 'fifteen', group: 'downs', title: '15 to go', badge: 'Go 15', icon: '📏', kinds: SEASON, blurb: 'Fifteen yards for a first down.', rulebook: { firstDown: 15 } },
+    { id: 'trucks', group: 'contact', title: 'Runaway trucks', badge: 'Trucks', icon: '🚚', kinds: SEASON, blurb: 'A carrier’s weight and speed count triple in a tackle, the tackler’s half.', rulebook: { truck: 3, tacklerSize: 0.5 } },
+  ],
+  spotMarginYds: 5,
+  tries: { mode: 'refill', perStage: 3, shared: 6 },
+  xp: {
+    snapEvery: 2,
+    snapAmount: 6,
+    seasonAmount: 8,
+    cost: { base: 1, step: 1, stepEvery: 5 },
+    maxPerGroup: 20,
+    maxPerPlayer: 40,
+    groups: ['athletic', 'power', 'blocking', 'receiving', 'passing', 'carrying', 'coverage'],
+  },
+  squares: { first: '🟩', second: '🟨', later: '🟧', fell: '🟥' },
+};
+
+const snap = (bends: number, yardsToGoal: [number, number], distance: [number, number]): StageTemplate => ({ kind: 'snap', bends, yardsToGoal, distance });
+
+/** The two dailies (J: "Daily Gauntlet" and "Season Gauntlet"), one engine: only the stage lists differ. */
+export const GAUNTLET_SPECS: Record<'daily' | 'season', GauntletSpec> = {
+  daily: {
+    id: 'daily', title: 'Daily Gauntlet', salt: 0x47a17e75,
+    stages: [
+      snap(1, [60, 70], [3, 5]), snap(1, [40, 60], [5, 8]), snap(1, [8, 15], [8, 15]),
+      snap(2, [40, 70], [8, 11]), snap(2, [20, 35], [10, 14]), snap(2, [3, 6], [3, 6]),
+      snap(3, [50, 75], [12, 16]), snap(3, [25, 40], [15, 20]), snap(3, [15, 22], [15, 22]), snap(3, [40, 60], [20, 30]),
+    ],
+  },
+  season: {
+    id: 'season', title: 'Season Gauntlet', salt: 0x5ea50e75,
+    stages: [{ kind: 'season', bends: 1 }, { kind: 'season', bends: 1 }, { kind: 'season', bends: 2 }, { kind: 'season', bends: 2 }, { kind: 'season', bends: 3 }],
+  },
+};
