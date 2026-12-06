@@ -30,7 +30,7 @@ export function thumb(s: PlayState, seeYds = 6): { x: number; y: number } {
 export interface RunStats { carries: number; yards: number; ypc: number; tackles: number[]; contact: number[] }
 
 /** `person`: the thumb drives the carrier (the game screen); false: the engine runs him (the league's path). */
-export function runLadder(settings: DifficultySettings, snaps: number, seed = 1, person = true, d: DifficultyConfig = DEFAULT_DIFFICULTY): RunStats {
+export function runLadder(settings: DifficultySettings, snaps: number, seed = 1, person = true, d: DifficultyConfig = DEFAULT_DIFFICULTY, angle = true): RunStats {
   const plays = base.plays.entries.filter((p) => p.type === 'run');
   let yards = 0;
   const tackles: number[] = [], contact: number[] = [];
@@ -38,7 +38,8 @@ export function runLadder(settings: DifficultySettings, snaps: number, seed = 1,
     const g = situation(i, seed, 0);
     const playId = plays[i % plays.length]!.id;
     const n = nextPlay(g, base, null, null, [difficultyLayer(base, settings, 'run', 'offense', d)]);
-    const config: ResolvedConfig = person ? n.config : { ...n.config, qb: { ...n.config.qb, policy: 'heuristic' }, yac: { ...n.config.yac, carrier: { ...n.config.yac.carrier, control: 'auto' } } };
+    const own: ResolvedConfig = angle ? n.config : { ...n.config, yac: { ...n.config.yac, tackleAngle: { ...n.config.yac.tackleAngle, enabled: false } } };
+    const config: ResolvedConfig = person ? own : { ...own, qb: { ...own.qb, policy: 'heuristic' }, yac: { ...own.yac, carrier: { ...own.yac.carrier, control: 'auto' } } };
     let s = step(createPlay(config, n.setup), [{ type: 'callPlay', playId }], config);
     s = step(s, [{ type: 'snap' }], config);
     for (let k = 0; k < 1000 && s.phase === 'live'; k++) {
