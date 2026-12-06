@@ -10,6 +10,7 @@ import { buildSeasonIndex, emptyDictionary, idOf, rollupOf, type SeasonIndex, ty
 import type { PlaysStore } from '../plays/store';
 import { storeParts } from '../plays/source';
 import { lineageOf } from '../../league/store/chunks';
+import { recallFromStore } from '../plays/recall';
 
 export const STORE_SOURCE = {
   /** Seasons of full rows held in memory at once (films). */
@@ -84,5 +85,6 @@ export async function leagueSource(store: PlaysStore, f: { seed: number; extra?:
   return partsSource({
     id: lineage.world, label: o.label ?? 'Your league', vocabulary: simVocabulary(almanac), rollups: parts.rollups, dictionary: parts.dictionary,
     seasonLines: seasonLinesOf(almanac?.history ?? []), index: parts.index, rows: parts.rows, playerSeasons: parts.playerSeasons, almanac,
+    recall: (key, onProgress) => recallFromStore(store, lineage, key, onProgress ? { onProgress } : {}),
   });
 }

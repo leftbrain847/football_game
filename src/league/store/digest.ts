@@ -10,6 +10,9 @@ import { COL, LogWriter, mergeWarehouses, packWarehouse, type PackedWarehouse, t
 import { packLines, playerSeasonsOf, type PlayerInfo, type PlayerWeek } from '../warehouse/lines';
 import { emptyDictionary, buildSeasonIndex, packSeasonIndex, type Dictionary } from '../warehouse/season_index';
 import { keepRows, rollupOf, seasonFlags, type Flag, type SeasonRollup } from '../warehouse/rollup';
+import { careerOf } from '../../franchise/career/record';
+import type { LeagueWorld } from '../world';
+import { DEFAULT_GRADE_CONFIG, DEFAULT_KEEP_CONFIG, gradeSeason, keepPicks, keptGrade, type GradeConfig, type GradePeople, type KeepConfig, type KeptGrade } from '../warehouse/grade';
 
 /** The league's warehouse state across seasons (the store's `dict` chunk). */
 export interface LeagueDigestState {
@@ -32,6 +35,11 @@ export interface KeptPlays {
   rows: number[];
   flags: Flag[];
   plays: PackedWarehouse;
+  /**
+   * The play grade of every kept row (warehouse/grade.ts), in `rows` order: kept for their grade (the best of every
+   * game, week and season) or for a flag. Absent in chunks written before grades.
+   */
+  grades?: KeptGrade[];
 }
 
 export interface SeasonDigest {
@@ -113,18 +121,26 @@ export function pickPlays(wh: Warehouse, rows: readonly number[]): Warehouse {
  * A season's digest from its games' logs in season order (`yearLog`'s parts, or the merged log), the rules it was
  * played under and its box scores. `state` is not changed; the grown one is in the result.
  */
-export function digestSeason(log: Warehouse | readonly Warehouse[], state: LeagueDigestState, o: { season: number; rules: DeepPartial<GameConfig>; weeks: readonly PlayerWeek[]; info?: Record<string, PlayerInfo>; starred?: Flag[] }): SeasonDigest {
+export function digestSeason(log: Warehouse | readonly Warehouse[], state: LeagueDigestState, o: { season: number; rules: DeepPartial<GameConfig>; weeks: readonly PlayerWeek[]; info?: Record<string, PlayerInfo>; starred?: Flag[]; people?: GradePeople; grade?: GradeConfig; keepCfg?: KeepConfig }): SeasonDigest {
   const wh = Array.isArray(log) ? mergeWarehouses(log as readonly Warehouse[]) : (log as Warehouse);
   const dict: Dictionary = { teams: [...state.dict.teams], families: [...state.dict.families], programs: [...state.dict.programs], calls: [...state.dict.calls] };
   const idx = buildSeasonIndex(wh, dict, { season: o.season });
   const rollup = rollupOf(idx, dict, { rules: o.rules });
   const seen = { families: new Set(state.seen.families), programs: new Set(state.seen.programs) };
   const flags = [...seasonFlags(rollup, seen), ...(o.starred ?? []).filter((f) => f.season === o.season)];
-  const rows = keepRows(flags).map((k) => k.row);
-  const keep: KeptPlays = { kind: 'kept-plays', season: o.season, rows, flags, plays: packWarehouse(pickPlays(wh, rows)) };
+  // The grade picks the season's best snaps to keep too; the names in its words come from the season's players.
+  const names: Record<string, string> = { ...Object.fromEntries(Object.entries(o.info ?? {}).map(([id, p]) => [id, p.name])), ...(o.people?.names ?? {}) };
+  const grades = gradeSeason(wh, { flags, people: { ...o.people, names }, cfg: o.grade ?? DEFAULT_GRADE_CONFIG });
+  const rows = [...new Set([...keepRows(flags).map((k) => k.row), ...keepPicks(wh, grades, o.keepCfg ?? DEFAULT_KEEP_CONFIG)])].sort((a, b) => a - b);
+  const keep: KeptPlays = { kind: 'kept-plays', season: o.season, rows, flags, plays: packWarehouse(pickPlays(wh, rows)), grades: rows.map((r) => keptGrade(grades[r]!)) };
   return {
     season: o.season, rows: packWarehouse(wh), index: packSeasonIndex(idx, dict), rollup, keep, plays: wh.plays.length,
     weeks: packLines('weeks', o.weeks), lines: packLines('seasons', playerSeasonsOf(o.weeks, o.info)),
     state: { kind: 'league-digest', v: 1, dict, seen: { families: [...seen.families], programs: [...seen.programs] }, seasons: [...state.seasons.filter((s) => s !== o.season), o.season] },
   };
+}
+
+/** Who matters to the player, for the play grade: the players he follows, the hall of fame, his team. */
+export function gradePeopleOf(w: Pick<LeagueWorld, 'franchise' | 'hall'>, team: string | null): GradePeople {
+  return { follow: [...careerOf(w.franchise).follow], hall: w.hall.map((h) => h.id), team };
 }

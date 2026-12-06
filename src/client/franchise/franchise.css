@@ -197,3 +197,12 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .se .se-row.l .se-res { color: var(--c-bad); }
 .se .se-row.next .se-res { color: var(--c-accent); }
 .se .se-links { display: flex; justify-content: center; margin: var(--sp-4) 0; }
+
+/* Worth a look (worth_a_look.ts) */
+.fr-worth { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.fr-worth-head { display: flex; align-items: center; gap: var(--sp-3); }
+.fr-worth-score { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--c-surface-3); color: var(--c-accent); font-weight: 700; font-size: 1.1rem; }
+.fr-worth-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.fr-worth-sit { color: var(--c-ink-3); font-size: 0.85rem; }
+.fr-worth-why { margin: 0; padding-left: 1.2em; color: var(--c-ink-2); font-size: 0.9rem; }
+.fr-worth-film:empty { display: none; }
