@@ -558,6 +558,9 @@ export class FieldPlay {
         const t = snapT / this.m.snapFlightMs;
         this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
       } else this.ball.position.set(hx, up, hz);
+      // Just caught: the ball is out in his hands, then goes into the tuck as his arm takes it there.
+      const caught = fig.fig.caught?.();
+      if (caught) this.ball.position.set(lerp(caught.at.x, hx, caught.tucked), lerp(caught.at.y, up, caught.tucked), lerp(caught.at.z, hz, caught.tucked));
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }

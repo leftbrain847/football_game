@@ -82,6 +82,11 @@ export interface PlayerFigure {
    * (3d_engine's mirrored moves tuck it in the right arm). Absent: the carry's own side (`WorldMetrics.carry.side`).
    */
   ballSide?(): number;
+  /**
+   * The ball out in his hands after a catch or an interception, until he tucks it: where it is between his hands (world
+   * metres) and how tucked it is (0 in his hands … 1 in the carry, eased; `tuckStep`). Absent or null: tucked.
+   */
+  caught?(): { at: { x: number; y: number; z: number }; tucked: number } | null;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
   dispose(): void;

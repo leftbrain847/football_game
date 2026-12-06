@@ -12,7 +12,7 @@ import { bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
-import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionPickConfig, type PickState } from '../../game';
+import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
@@ -85,6 +85,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     const handAt = new THREE.Vector3();
     // The arm with the ball (+1 his left): what his action tucks it in, held through actions that don't say.
     let ballTo = 1, ballSide = 1;
+    // How tucked the ball is after a catch (0 out in his hands, 1 in the carry) and where his hands hold it.
+    let tucked = 1;
+    const handsAt = new THREE.Vector3(), otherHand = new THREE.Vector3();
     return {
       root,
       animate(input: FigureInput, _movedM: number, dtS: number) {
@@ -100,6 +103,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
+        tucked = tuckStep(tucked, f ? f.action : r.pick.action, dtS, cfg.catchTuckS);
         motion.update(dtS);
         if (input.eye) fig.update(eye.set(input.eye.x, input.eye.y, input.eye.z));
       },
@@ -108,6 +112,12 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         return hand ? hand.getWorldPosition(handAt) : null;
       },
       ballSide: () => ballSide,
+      caught() {
+        if (tucked >= 1 || !hands.left || !hands.right) return null;
+        hands.left.getWorldPosition(handsAt);
+        handsAt.add(hands.right.getWorldPosition(otherHand)).multiplyScalar(0.5);
+        return { at: handsAt, tucked: tuckEase(tucked) };
+      },
       scale: body.scale,
       dispose() {
         motion.dispose();
