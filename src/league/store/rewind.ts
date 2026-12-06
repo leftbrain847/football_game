@@ -18,6 +18,7 @@ import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { LeagueSimConfig } from '../config';
 import type { Warehouse } from '../playlog';
 import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type YearJob, type YearLogPart } from '../runner';
+import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../season';
 import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, worldOf, type LeagueSave } from '../saved';
 import type { LeagueSeason } from '../season';
@@ -35,6 +36,12 @@ export const partsToLogs = (parts: readonly WeekPart[]): YearLogPart[] => [...pa
 
 /** Where a franchise keeps its year in progress. */
 export const CHECKPOINT_KEY = 'leagueYear';
+/** Where it keeps the games the person played this year (src/league/myseason/played.ts). */
+export const PLAYED_KEY = 'seasonPlayed';
+/** Where it keeps the picks made so far in this offseason's draft room (src/league/myseason/draft.ts). */
+export const SEASON_DRAFT_KEY = 'seasonDraft';
+/** What a franchise keeps about its year in progress: never part of the world the year is simmed from. */
+export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY] as const;
 
 /**
  * A league year stopped after a finished week: the regular season as it stood (`runner.ts` `resumeYear` picks it up),
@@ -48,7 +55,16 @@ export interface YearCheckpoint {
   week: number;
   season: LeagueSeason;
   check: number;
+  /**
+   * The playoffs so far when the year stopped part-way through them (a pause before the person's game,
+   * src/league/myseason): what the screens show. The year resumes from `season` (the regular season's end) and plays
+   * them again, the same games.
+   */
+  bracket?: Bracket;
 }
+
+/** Playoff games played so far, and the one due next (null: none). */
+export interface Bracket { games: PlayoffGame[]; next: GameJob | null }
 
 /** A 32-bit check of a value (FNV-1a over its JSON): the same world, the same check. */
 export function checkOf(v: unknown): number {
@@ -58,11 +74,39 @@ export function checkOf(v: unknown): number {
   return h >>> 0;
 }
 
-/** A checkpoint of the year, if it stands between weeks (none in the middle of a week or of the playoffs). */
+/**
+ * A checkpoint of the year, if it stands between weeks (none in the middle of a week or of the playoffs), or once the
+ * season is over (its offseason not yet run).
+ */
 export function checkpointOf(j: YearJob, check: number): YearCheckpoint | null {
-  const between = j.week.length === 0 && (j.stage === 'season' || (j.stage === 'playoffs' && j.playoffs?.played === 0));
+  const between = j.week.length === 0 && (j.stage === 'season' || j.stage === 'offseason' || (j.stage === 'playoffs' && j.playoffs?.played === 0));
   if (!between || j.season.week === 0) return null;
   return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check };
+}
+
+/**
+ * Where a year stopped, as a checkpoint: between weeks or with the season over as `checkpointOf`; part-way through the
+ * playoffs, the regular season's end with the bracket so far (resuming plays those games again: the same games).
+ */
+export function pauseCheckpoint(j: YearJob, check: number): YearCheckpoint | null {
+  if (j.stage === 'playoffs' && j.playoffs && j.playoffs.played > 0 && j.week.length === 0) {
+    return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, bracket: bracketOf(j) };
+  }
+  return checkpointOf(j, check);
+}
+
+/** The playoff games handed back so far, and the next one due (walked again from the results: no game is played). */
+export function bracketOf(j: YearJob): Bracket {
+  if (j.stage !== 'playoffs' || !j.playoffs) return { games: [], next: null };
+  const g = playoffJobs(j.start.franchise, j.season, j.ruled), games: PlayoffGame[] = [];
+  let n = g.next();
+  for (const r of j.playoffs.fed) {
+    if (n.done) break;
+    const job = n.value;
+    games.push({ round: (job.week ?? PLAYOFF_WEEK) - PLAYOFF_WEEK, home: job.home, away: job.away, score: r.score, ot: r.overtime, winner: r.winner ?? job.home });
+    n = g.next(r);
+  }
+  return { games, next: n.done ? null : n.value };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -81,8 +125,28 @@ export function withCheckpoint(state: FranchiseState, cp: YearCheckpoint | null)
   return { ...state, extra };
 }
 
+/** The franchise without what it keeps about its year in progress (`YEAR_KEYS`). */
+export function withoutYear(state: FranchiseState): FranchiseState {
+  if (!YEAR_KEYS.some((k) => state.extra?.[k] !== undefined)) return state;
+  const extra = { ...state.extra };
+  for (const k of YEAR_KEYS) delete extra[k];
+  return { ...state, extra };
+}
+
 /** The world a year starts from, as the sim builds it: the franchise without its year in progress. */
-export const yearWorld = (state: FranchiseState): LeagueWorld => worldOf(withCheckpoint(state, null));
+export const yearWorld = (state: FranchiseState): LeagueWorld => worldOf(withoutYear(state));
+
+/**
+ * The franchise with its checkpoint stamped for the file as it is now, when it's this year's but the file changed
+ * since (a depth chart, a trade, a follow, a game the person played): the year carries on with the change from its
+ * next game instead of starting over. Otherwise the franchise as it is.
+ */
+export function carryYear(state: FranchiseState, world: LeagueWorld = yearWorld(state)): FranchiseState {
+  const cp = checkpointIn(state);
+  if (!cp || cp.year !== world.franchise.clock.year) return state;
+  const check = checkOf(world);
+  return cp.check === check ? state : withCheckpoint(state, { ...cp, check });
+}
 
 /** The checkpoint, if it still fits the file (the same year, from the same world); else null. */
 export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yearWorld(state)): YearCheckpoint | null {
