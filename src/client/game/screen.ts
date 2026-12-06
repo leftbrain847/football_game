@@ -199,6 +199,7 @@ import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
@@ -363,6 +364,7 @@ export function runGame(
   const F = opts.clocked && !opts.rep && !opts.tutorial ? { ...C.screen.flow, clocked: true } : C.screen.flow;
   // Your own Timeout and Hurry-up (clocked games): keys and words.
   const YC = DEFAULT_YOUR_CLOCK;
+  const PS = DEFAULT_PRESNAP;
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
@@ -888,6 +890,34 @@ export function runGame(
       }),
     ])];
   }
+  /** The audible row (src/game/presnap.ts): with your play lined up, other plays to switch to without leaving the line. */
+  function audibleList(): string[] {
+    if (stage.kind !== 'presnap' || watching || tut || repRun) return [];
+    const engineIds = new Set(cfg0Of().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
+    const callable = (id: string): boolean => engineIds.has(id) || designIds.has(id);
+    const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds)).map((x) => x.playId) : [];
+    return audibleCalls(game.log, suggested, playId, callable, PS.audibles);
+  }
+  function audibleRow(): HTMLElement[] {
+    const list = audibleList();
+    if (!list.length) return [];
+    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id);
+    return [el('div', { className: 'hurry-row audible-row' }, [
+      el('span', { className: 'hurry-head', text: PS.words.audibleHead }),
+      ...list.map((id, i) => {
+        const b = el('button', { className: 'hurry-pick', text: `${i + 1} ${name(id)}`, onClick: () => audible(id) });
+        b.dataset['play'] = id;
+        return b;
+      }),
+    ])];
+  }
+  /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
+  function audible(id: string): void {
+    if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    stage = advance(stage, { type: 'recall' });
+    call(id);
+    callout(PS.words.audibleCalled);
+  }
   /** Your timeout: the clock stops as the AI's timeouts stop it (session.ts `yourTimeout`); the picker stays up. */
   function pressTimeout(): void {
     const onCall = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call');
@@ -997,7 +1027,7 @@ export function runGame(
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
-    } else hud.controls(el('div', { className: 'hike-row' }, [change, hike]));
+    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [change, hike]));
     hint(curr.call.type === 'run' ? 'Hike, then steer with the dial' : 'Pull back to throw · tap a receiver for routes');
   }
 
@@ -2378,6 +2408,11 @@ export function runGame(
       touchFirst = coarse;
       if (!e.repeat) queueMove(mk);
       return;
+    }
+    const aud = moment === 'presnap' && !e.shiftKey ? audibleOfKey(audibleList(), digit, selectedId !== null) : null;
+    if (aud) {
+      e.preventDefault();
+      return audible(aud);
     }
     const a = keyAction(key, e.shiftKey, digit, moment, keys, K, curr.yac?.carrierId ?? null);
     if (!a) return;
