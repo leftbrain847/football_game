@@ -72,6 +72,8 @@ describe('run precision: the leash', () => {
     // Up quickly (`leashGetUpS`): the sim already has him running.
     expect(contactStage(1.3 + T.leashGetUpS + 0.01, { ...s, cutS: 1.3 }).stage).toBe('release');
     expect(contactStage(9, { ...s, cutS: 1.3 }).stage).toBe('done');
+    // Let go while getting up: he runs back from there.
+    expect(contactStage(1.1 + T.lieS + 0.3, { ...s, cutS: 1.1 + T.lieS + 0.2 }).stage).toBe('release');
     // After the whistle there's no leash: the pile holds.
     expect(contactStage(1.5, { ...s, live: false, cutS: 1.3 })).toEqual({ stage: 'pair', k: 1 });
   });

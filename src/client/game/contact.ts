@@ -182,7 +182,7 @@ export class Contacts {
         // The leash: a man the sim has back in the play, drawn too far from it in his clip or lying, is let go now.
         if (live && m.cutS === null && !run.pair.follow) {
           const at = m.last ?? placed[m.who], now = stageOf(0).stage;
-          if ((now === 'pair' || now === 'down') && Math.hypot(at.x - s.x, at.z - s.z) > this.timing.leashM) m.cutS = run.t;
+          if ((now === 'pair' || now === 'down' || now === 'getup') && Math.hypot(at.x - s.x, at.z - s.z) > this.timing.leashM) m.cutS = run.t;
         }
         const from = m.cutS !== null ? (m.last ?? placed[m.who]) : (m.rest ?? placed[m.who]);
         const releaseS = m.releaseS ?? releaseSeconds(Math.hypot(from.x - s.x, from.z - s.z), this.timing);

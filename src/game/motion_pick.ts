@@ -517,10 +517,11 @@ export type ContactStage = 'pair' | 'down' | 'getup' | 'release' | 'done';
  */
 export function contactStage(t: number, s: { duration: number; lying: boolean; live: boolean; getUpS: number; releaseS: number; lieS?: number; cutS?: number | null }, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): { stage: ContactStage; k: number } {
   const k = (x: number, len: number) => (len > 0 ? Math.min(1, Math.max(0, x / len)) : 1);
-  // Let go on the leash (`leashM`) at `cutS`: still in his clip, he runs back to the sim; lying, he gets up at once.
+  // Let go on the leash (`leashM`) at `cutS`: lying, he gets up at once (`leashGetUpS`); in his clip or already getting
+  // up, he runs back to the sim.
   if (s.live && s.cutS !== undefined && s.cutS !== null && t >= s.cutS) {
     let u = t - s.cutS;
-    if (s.lying && s.cutS >= s.duration) {
+    if (contactStage(s.cutS, { ...s, cutS: null }, c).stage === 'down') {
       const up = s.getUpS / getUpRateOf(s.getUpS, c, true);
       if (u < up) return { stage: 'getup', k: k(u, up) };
       u -= up;
