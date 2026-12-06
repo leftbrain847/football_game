@@ -1,0 +1,18 @@
+/* The quarter report card (quarter_card.ts): the final card's look, its rows two columns, its tips gold-edged. */
+.qr-card { position: relative; overflow: hidden; margin-bottom: 18vh; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 10px;
+  max-height: 72vh; background: var(--c-surface-1); border: 1px solid var(--c-line-2); border-radius: var(--r-xl); color: var(--c-ink);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); animation: ui-rise var(--dur-slow) var(--ease-out); cursor: pointer; }
+.qr-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--c-accent); }
+.qr-title { font-size: 12px; font-weight: var(--fw-heavy); letter-spacing: 0.28em; text-transform: uppercase; color: var(--c-accent); text-align: center; }
+.qr-body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
+.qr-block { display: flex; flex-direction: column; gap: 4px; }
+.qr-head { margin: 0; font-size: 13px; font-weight: var(--fw-heavy); color: var(--c-ink-2); }
+.qr-rows { margin: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; font-size: 14px; }
+.qr-label { color: var(--c-ink-2); }
+.qr-value { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); }
+.qr-value.good { color: var(--c-good); }
+.qr-value.bad { color: var(--c-bad); }
+.qr-tip-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.qr-tip { padding: 6px 10px; border-left: 3px solid var(--c-accent); border-radius: 4px; background: var(--c-surface-3); font-size: 14px; line-height: 1.35; }
+.qr-go { align-self: stretch; min-height: 48px; }
+.qr-go:focus-visible { outline: 2px solid var(--c-focus); }

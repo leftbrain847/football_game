@@ -47,7 +47,7 @@ export interface MoveControlsConfig {
   cue: { minShare: number; color: string; opacity: number };
   /** The word that pops on screen when your move meets its man: by move, if it beat him and if he held you up. */
   callouts: Partial<Record<MoveKind, { beat: string; held: string }>>;
-  /** How long the word stays up, in ms. */
+  /** How long the word stays up at full, in ms; it comes in and fades out around that (`DEFAULT_HUD_FADE.pop`, src/game/hud_fade.ts). */
   calloutMs: number;
 }
 
@@ -74,7 +74,7 @@ export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
     spin: { beat: 'Spun free!', held: 'Wrapped up' },
     hurdle: { beat: 'Over the top!', held: 'Caught in the air' },
   },
-  calloutMs: 900,
+  calloutMs: 1400,
 };
 
 /** The word for this tick's move by your carrier (`carrierId`): beat or held; nothing for a whiff or a move with no man. */

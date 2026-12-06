@@ -21,7 +21,14 @@ import { resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, t
 export type DifficultyAxis = 'run' | 'pass';
 export const DIFFICULTY_AXES: readonly DifficultyAxis[] = ['run', 'pass'];
 
-export type DifficultyId = 'rookie' | 'pro' | 'allPro' | 'legend';
+export type DifficultyId = 'rookie' | 'pro' | 'allPro' | 'legend' | 'hallOfFame';
+
+/**
+ * The names before the ladder moved up one (J, 2026-12-06: "the whole game is hard and maybe just needs an easier level
+ * and everything current gets upped one name"): a choice stored under the old names, read as the level of the same
+ * strength under its new name. The old Rookie is now Pro, the old Pro (the engine exactly) All-Pro, and so on.
+ */
+export const LEGACY_DIFFICULTY_IDS: Readonly<Record<string, DifficultyId>> = { rookie: 'pro', pro: 'allPro', allPro: 'legend', legend: 'hallOfFame' };
 
 /** The chosen level for each setting. */
 export type DifficultySettings = Record<DifficultyAxis, DifficultyId>;
@@ -66,10 +73,19 @@ export interface EdgeKnobs {
 export interface DifficultyConfig {
   /** Easiest to hardest, as the settings show them. */
   levels: readonly DifficultyLevel[];
-  /** What a new player gets: Pro on both, which is the engine exactly as it plays without difficulty. */
+  /** What a new player gets: Pro on both, half a step toward the offense (the old Rookie). */
   defaults: DifficultySettings;
-  /** Steps of edge to the defense on your ball, per setting and level. Pro must stay 0 (the engine as it is). */
+  /** Steps of edge to the defense on your ball, per setting and level. All-Pro must stay 0 (the engine as it is). */
   steps: Record<DifficultyAxis, Record<DifficultyId, number>>;
+  /**
+   * Yards taken off a tackler's reach for your carrier on your ball, per setting and level (`body.collision.armYds`
+   * with bodies on, else `yac.tackle.reachYds` when it is set): defenders have to get closer before they can try a
+   * tackle. Only ever shortens it, only on your ball (defending, your tacklers keep their reach), never under
+   * `minArmYds`. 0 = the engine's reach.
+   */
+  reach: Record<DifficultyAxis, Record<DifficultyId, number>>;
+  /** The shortest arm the reach cut leaves a tackler, yd. */
+  minArmYds: number;
   /** What one step does, per setting. */
   knobs: Record<DifficultyAxis, EdgeKnobs>;
   /** On their ball the edge flips to their offense, scaled by this (1 = the same size as on your ball). */
@@ -80,16 +96,22 @@ export interface DifficultyConfig {
 
 export const DEFAULT_DIFFICULTY: DifficultyConfig = {
   levels: [
-    { id: 'rookie', label: 'Rookie', blurb: 'The defense is a step slow. Room to learn.' },
-    { id: 'pro', label: 'Pro', blurb: 'The game as built. Even on both sides.' },
-    { id: 'allPro', label: 'All-Pro', blurb: 'Sharper reads and surer tackles. Earn your yards.' },
-    { id: 'legend', label: 'Legend', blurb: 'Every window closes fast. Nothing comes free.' },
+    { id: 'rookie', label: 'Rookie', blurb: 'Slow reads, short arms, big holes. Learn to run.' },
+    { id: 'pro', label: 'Pro', blurb: 'The defense is a step slow. Room to learn.' },
+    { id: 'allPro', label: 'All-Pro', blurb: 'The game as built. Even on both sides.' },
+    { id: 'legend', label: 'Legend', blurb: 'Sharper reads and surer tackles. Earn your yards.' },
+    { id: 'hallOfFame', label: 'Hall of Fame', blurb: 'Every window closes fast. Nothing comes free.' },
   ],
   defaults: { run: 'pro', pass: 'pro' },
   steps: {
-    run: { rookie: -0.5, pro: 0, allPro: 1, legend: 2 },
-    pass: { rookie: -0.5, pro: 0, allPro: 1, legend: 2 },
+    run: { rookie: -1, pro: -0.5, allPro: 0, legend: 1, hallOfFame: 2 },
+    pass: { rookie: -1, pro: -0.5, allPro: 0, legend: 1, hallOfFame: 2 },
   },
+  reach: {
+    run: { rookie: 0.2, pro: 0, allPro: 0, legend: 0, hallOfFame: 0 },
+    pass: { rookie: 0, pro: 0, allPro: 0, legend: 0, hallOfFame: 0 },
+  },
+  minArmYds: 0.3,
   knobs: {
     run: { reaction: 0.15, ballBreak: 0, tracking: 0.1, passRush: 0, throwScatter: 0, runShed: 0.35, penetration: 0.5, runPush: 0.2, runRead: 0.2, tackling: 0.05 },
     pass: { reaction: 0.2, ballBreak: 0.25, tracking: 0.2, passRush: 0.3, throwScatter: 0.2, runShed: 0, penetration: 0, runPush: 0, runRead: 0, tackling: 0.05 },
@@ -111,13 +133,14 @@ export function edgeOf(settings: DifficultySettings, axis: DifficultyAxis, side:
 }
 
 /**
- * The layer for one snap of a game against the AI: `nextPlay(..., [difficultyLayer(...)])`. Empty at Pro (and at any
- * zero edge), so the default changes nothing. Each knob scales the engine's own setting (`base` as resolved, before
+ * The layer for one snap of a game against the AI: `nextPlay(..., [difficultyLayer(...)])`. Empty at All-Pro (and at any
+ * zero edge with no reach cut), so the default changes nothing. Each knob scales the engine's own setting (`base` as resolved, before
  * the snap's call); knobs at 0 for this setting are left out of the layer.
  */
 export function difficultyLayer(base: GameConfig, settings: DifficultySettings, axis: DifficultyAxis, side: DifficultySide, d: DifficultyConfig = DEFAULT_DIFFICULTY): DeepPartial<LayeredConfig> {
   const e = edgeOf(settings, axis, side, d);
-  if (e === 0) return {};
+  const cut = side === 'offense' ? Math.max(0, d.reach[axis][settings[axis]] ?? 0) : 0;
+  if (e === 0 && cut === 0) return {};
   const k = d.knobs[axis];
   const b = resolveConfig(base);
   // A knob's factor: 1 + knob per step with the defense's edge, and the inverse against it (so Rookie undoes All-Pro
@@ -142,6 +165,11 @@ export function difficultyLayer(base: GameConfig, settings: DifficultySettings, 
     run.secondaryReadMs = Math.round(down(R.secondaryReadMs, k.runRead));
   }
   if (k.tackling) layer.yac = { tackle: { chancePerTick: Math.min(T.maxChance, up(T.chancePerTick, k.tackling)) } };
+  if (cut > 0) {
+    const arm = b.body.collision.armYds;
+    if (b.body.collision.enabled) layer.body = { collision: { armYds: Math.max(Math.min(arm, d.minArmYds), arm - cut) } };
+    else if (T.reachYds !== null) layer.yac = { ...layer.yac, tackle: { ...layer.yac?.tackle, reachYds: Math.max(d.minArmYds, T.reachYds - cut) } };
+  }
   if (Object.keys(defense).length) layer.defense = defense;
   if (Object.keys(run).length) layer.run = run;
   return layer;
@@ -155,4 +183,11 @@ export function parseDifficulty(raw: unknown, d: DifficultyConfig = DEFAULT_DIFF
     return d.levels.some((l) => l.id === v) ? (v as DifficultyId) : d.defaults[axis];
   };
   return { run: pick('run'), pass: pick('pass') };
+}
+
+/** A choice stored under the old names (`LEGACY_DIFFICULTY_IDS`), read as the same strength under the new ones. */
+export function migrateDifficulty(raw: unknown, d: DifficultyConfig = DEFAULT_DIFFICULTY): DifficultySettings {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const up = (v: unknown) => (typeof v === 'string' && Object.hasOwn(LEGACY_DIFFICULTY_IDS, v) ? LEGACY_DIFFICULTY_IDS[v] : undefined);
+  return parseDifficulty({ run: up(o['run']), pass: up(o['pass']) }, d);
 }

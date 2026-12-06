@@ -103,7 +103,7 @@ class MemoryStore {
 }
 
 const g = globalThis as unknown as { window?: { localStorage: MemoryStore } };
-function storeDifficulty(run: 'rookie' | 'legend', pass: 'rookie' | 'legend'): void {
+function storeDifficulty(run: 'rookie' | 'hallOfFame', pass: 'rookie' | 'hallOfFame'): void {
   const store = new MemoryStore();
   saveDifficulty(store, { run, pass });
   g.window = { localStorage: store };
@@ -162,9 +162,9 @@ describe('difficulty isolation: AI-vs-AI results are bit-identical whatever is s
     const none = JSON.stringify(runAll());
     storeDifficulty('rookie', 'rookie');
     const easiest = JSON.stringify(runAll());
-    storeDifficulty('legend', 'legend');
+    storeDifficulty('hallOfFame', 'hallOfFame');
     const hardest = JSON.stringify(runAll());
-    storeDifficulty('legend', 'rookie');
+    storeDifficulty('hallOfFame', 'rookie');
     const split = JSON.stringify(runAll());
     expect(easiest).toBe(none);
     expect(hardest).toBe(none);

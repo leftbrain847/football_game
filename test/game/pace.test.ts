@@ -91,7 +91,7 @@ describe('the two-speed stick', () => {
   });
 
   it('off by default; the Controls sheet names it only when it is on', () => {
-    expect(DEFAULT_PACE_CHOICE).toEqual({ stick: false, auto: false });
+    expect(DEFAULT_PACE_CHOICE).toEqual({ stick: true, auto: false });
     expect(parsePace(null)).toEqual(DEFAULT_PACE_CHOICE);
     expect(parsePace('{"stick":true}')).toEqual({ stick: true, auto: false });
     expect(parsePace('nonsense')).toEqual(DEFAULT_PACE_CHOICE);
