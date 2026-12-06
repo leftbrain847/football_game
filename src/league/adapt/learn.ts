@@ -32,6 +32,7 @@ import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
 import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } from './epa';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
+import { programLegal } from './legality/view';
 import { baseBook, compileProgram, type PlayProgram } from './program';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
@@ -360,9 +361,11 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     const median = (kind: 'run' | 'pass'): number => { const s = book.filter((e) => e.program.kind === kind).map((e) => score(e.program.id)).sort((x, y) => x - y); return s[Math.floor(s.length / 2)] ?? 0; };
     // Copy: proven plays from the film this staff doesn't have, that its roster fits.
     const have = new Set(book.map((e) => e.program.id));
+    // The league's formation rules (as of next season): a play they make illegal is never copied or invented.
+    const legalBase = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const eager = Math.max(1, st.style.copycat), needs = eager > 1 ? proof / eager : proof;
     const candidates = Object.entries(tape.plays).filter(([pid, l]) => !have.has(pid) && lore[pid] && l[0] >= needs)
-      .map(([pid]) => pid).filter((pid) => score(pid) > median(lore[pid]!.program.kind) + cfg.copy.margin && fits(state, t, lore[pid]!.program, speedMedian, cfg))
+      .map(([pid]) => pid).filter((pid) => score(pid) > median(lore[pid]!.program.kind) + cfg.copy.margin && fits(state, t, lore[pid]!.program, speedMedian, cfg) && programLegal(lore[pid]!.program, legalBase))
       .sort((x, y) => score(y) - score(x) || (x < y ? -1 : 1));
     let copied = 0;
     for (const pid of candidates) {
@@ -385,7 +388,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       // what a staff grows from it is the staff's own.
       // An idea off the field (a route past the sideline margin that can't be pulled back) isn't a play: none this time.
       const made = ideaFrom(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation), fieldBase);
-      if (!made) continue;
+      if (!made || !programLegal(made, legalBase)) continue;
       const { origin: _user, ...raw } = made;
       const parent = raw.id, id = `${t}.${year}.${i}`;
       const idea: PlayProgram = { ...raw, id, name: '' };
