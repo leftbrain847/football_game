@@ -14,7 +14,7 @@ import { replayPlay, snapOf, type LoggedSnap } from '../replay';
 import { pendingJobs, startYear, stepYear, yearLog, yearProgress, type YearJob } from '../runner';
 import type { KeptPlays } from './digest';
 import { checkEngine, type SeasonSnapshot } from './season_log';
-import type { KeptGrade } from '../warehouse/grade';
+import type { KeptGrade } from '../warehouse/keep';
 
 /** A play: its season and its row in that season's log (the index's row, the rollups' and flags' row). */
 export interface PlayKey { season: number; row: number }
