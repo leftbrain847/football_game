@@ -7,6 +7,7 @@ import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
+import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
 import { h, mount } from '../teams/svg';
@@ -523,6 +524,73 @@ export class Hud {
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.fillText(look.label, 0, -radiusPx - 24);
+    x.restore();
+  }
+
+  /**
+   * The slingshot's ring round the QB (src/game/sling_ring.ts), on the overlay after `drawDial` (which clears it): a band
+   * of the stick's glass at a full pull, the dead zone a hairline inside; while you pull, the yard marks, a band from the
+   * centre the way you pull to its tip (gold while letting go now would be a bullet), and the throw's yards and style.
+   * `active`: you can throw now; otherwise dimmed.
+   */
+  drawSlingRing(geo: RingGeometry, pull: RingPull | null, active: boolean, ring: SlingRingConfig = DEFAULT_SLING_RING, pad: FlickPadConfig = DEFAULT_FLICK_PAD): void {
+    const x = this.overlay.getContext('2d');
+    if (!x || geo.radiusPx <= ring.bandPx) return;
+    const C = pad.colors;
+    const R = geo.radiusPx, r = R - ring.bandPx;
+    const circle = (rad: number) => {
+      x.beginPath();
+      x.arc(0, 0, rad, 0, Math.PI * 2);
+    };
+    x.save();
+    x.translate(geo.centre.x, geo.centre.y);
+    x.globalAlpha = active ? ring.alpha : ring.dimAlpha;
+    // The band: an annulus of glass (outer one way, inner the other, so the middle stays clear for the play).
+    const band = () => {
+      x.beginPath();
+      x.arc(0, 0, R, 0, Math.PI * 2, false);
+      x.moveTo(r, 0);
+      x.arc(0, 0, r, 0, Math.PI * 2, true);
+    };
+    this.glass(x, band, R, { top: C.glassTop, bottom: C.glassBottom, rim: pull?.full ? ring.pull : C.rim }, pad);
+    x.lineWidth = 0.75;
+    x.strokeStyle = ring.mark;
+    circle(geo.deadPx);
+    x.stroke();
+    if (pull) {
+      // The marks: how far each pull throws, labelled across from the pull (where the thumb isn't).
+      x.font = ring.font;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      const len = Math.hypot(pull.tip.x, pull.tip.y);
+      const ux = len > 0 ? pull.tip.x / len : 0, uy = len > 0 ? pull.tip.y / len : 1;
+      for (const m of geo.marks) {
+        x.setLineDash([2, 4]);
+        circle(m.r);
+        x.stroke();
+        x.setLineDash([]);
+        x.fillStyle = ring.mark;
+        x.fillText(String(m.yds), -ux * m.r, -uy * m.r);
+      }
+      const colour = pull.style === 'bullet' ? ring.bullet : ring.pull;
+      x.strokeStyle = colour;
+      x.lineWidth = 3;
+      x.lineCap = 'round';
+      x.beginPath();
+      x.moveTo(0, 0);
+      x.lineTo(pull.tip.x, pull.tip.y);
+      x.stroke();
+      x.save();
+      x.translate(pull.tip.x, pull.tip.y);
+      this.glass(x, () => circle(ring.tipR), ring.tipR, { top: colour, bottom: C.glassBottom, rim: colour }, pad);
+      x.restore();
+      if (pull.style) {
+        x.shadowColor = C.shadow;
+        x.shadowBlur = 3;
+        x.fillStyle = colour;
+        x.fillText(`${Math.round(pull.yds)} yd · ${pull.style === 'bullet' ? 'BULLET' : 'TOUCH'}`, pull.tip.x + ux * (ring.tipR + 14), pull.tip.y + uy * (ring.tipR + 14));
+      }
+    }
     x.restore();
   }
 

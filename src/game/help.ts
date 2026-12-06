@@ -10,6 +10,7 @@ import { DEFAULT_CONTROLS, type ControlsConfig } from './controls';
 import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_controls';
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
 import { DEFAULT_TWO_THUMBS } from './two_thumbs';
+import { POCKET_HELP } from './pocket_stick';
 
 export type HelpMode = 'touch' | 'keys';
 export interface HelpRow { action: string; how: string }
@@ -70,6 +71,8 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       rows: touch
         ? [
             { action: 'Throw', how: 'Pull back anywhere, let go on a dot' },
+            { action: 'Move or throw', how: POCKET_HELP.how },
+            { action: 'Tuck and run', how: POCKET_HELP.tuck },
             { action: 'Touch pass', how: 'Hold still, then let go' },
             { action: 'Bullet', how: 'Let go mid-flick' },
             { action: 'Throw it away', how: 'Pull back behind the QB' },

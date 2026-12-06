@@ -139,6 +139,9 @@ export interface StickLookConfig {
   knob: GlassTint;
   knobHeld: GlassTint;
   knobSprint: GlassTint;
+  /** In the pocket (src/game/pocket_stick.ts: the stick moves the QB, not a runner): the held knob takes a faint gold, and the label says so. */
+  knobPocket: GlassTint;
+  pocketLabel: string;
   /** The two-speed stick (src/game/pace.ts): the inner ring, and the base's rim once the thumb is past it. */
   inner: string;
   innerWidth: number;
@@ -159,6 +162,8 @@ export const DEFAULT_STICK_LOOK: StickLookConfig = {
   knob: { top: 'rgba(255,255,255,0.5)', bottom: 'rgba(255,255,255,0.22)', rim: 'rgba(255,255,255,0.75)' },
   knobHeld: { top: 'rgba(255,255,255,0.72)', bottom: 'rgba(255,255,255,0.38)', rim: 'rgba(255,255,255,0.9)' },
   knobSprint: { top: 'rgba(255,255,255,0.92)', bottom: 'rgba(255,255,255,0.6)', rim: 'rgba(255,255,255,1)' },
+  knobPocket: { top: 'rgba(255,236,190,0.78)', bottom: 'rgba(232,196,110,0.42)', rim: 'rgba(255,226,150,0.95)' },
+  pocketLabel: 'Move QB',
   inner: 'rgba(255,255,255,0.42)',
   innerWidth: 0.75,
   sprintRing: 'rgba(255,255,255,0.85)',
@@ -175,6 +180,9 @@ export function stickCue(knob: { x: number; y: number } | null, radiusPx: number
   if (share <= dead) return null;
   return { angle: Math.atan2(knob.y, knob.x), strength: Math.min(1, (share - dead) / Math.max(1e-6, 1 - dead)) };
 }
+
+/** The stick while you hold the ball on a pass (it moves the QB in the pocket): the knob in its faint gold, labelled so. */
+export const POCKET_STICK_LOOK: StickLookConfig = { ...DEFAULT_STICK_LOOK, knob: DEFAULT_STICK_LOOK.knobPocket, knobHeld: DEFAULT_STICK_LOOK.knobPocket, label: DEFAULT_STICK_LOOK.pocketLabel };
 
 /** Where each mark sits for the default rings: plain flicks near the middle of their bar, diagonals in the corners between the bars, out and back near the end of the upright bar. */
 const SPOTS: Record<FlickWay, Pick<PadArmSpec, 'from' | 'to' | 'glyph'>> = {
