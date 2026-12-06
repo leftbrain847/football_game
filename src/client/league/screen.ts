@@ -26,7 +26,8 @@ import { timeLeftWords } from './sim';
 import { offersWake, type SimHost } from './job';
 import { holdWakeForSim, leagueSim } from './job_app';
 import { leagueSource, mountLeague, originalSource, type NavMemo, type Route } from '../insight';
-import { branchOf } from '../../league/insight';
+import { branchOf, type ChangeTarget } from '../../league/insight';
+import { whatChangedBox } from './what_changed';
 import type { InsightSource } from '../../league/insight';
 import { canWake, setWakeWanted, wakeWanted } from '../wake_lock';
 import './league.css';
@@ -52,6 +53,8 @@ export interface LeagueScreenOptions {
   sim: SimHost;
   /** Open straight on a play's page (a play named outside the section: the hub, the designer); its Back runs `back`. */
   play?: { id: string; back: () => void; backLabel?: string };
+  /** Open on a page of the insight section (Story's stack under it): the hub's What changed lines. */
+  insight?: Route;
 }
 
 type Tab = 'story' | 'seasons' | 'plays' | 'styles' | 'hall' | 'rules' | 'data';
@@ -163,6 +166,10 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('p', { className: `ui-note${v.note ? ' lg-sim-said' : ''}`, text: v.note || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
       ...(canWake() ? [wakeToggle()] : []),
     );
+    // A run ended (or one before it, not yet dismissed): what changed over the seasons it simmed.
+    const src = source();
+    const changed = src ? whatChangedBox(world, () => insightSource(src), openChange) : null;
+    if (changed) simBox.appendChild(changed);
   };
   /**
    * A long run: offer to keep the screen on (opt-in; the sim only runs while the app shows), or, where the browser
@@ -259,11 +266,19 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   // --- story (the insight section, src/client/insight) -------------------------------------------------------------
   /** The insight section over this league's plays on this device (rollups first; indexes and film on demand). */
+  /** The insight source over this league's plays on this device, kept while its history is the same length. */
+  function insightSource(src: AlmanacSource): Promise<InsightSource> {
+    const s = o.state(), key = `${worldKey(s)}/${src.history.length}`;
+    if (insight?.key !== key) insight = { key, src: playsStore().then((store) => leagueSource(store, s, src, { label: s.league.name })) };
+    return insight.src;
+  }
+  /** A What changed line: its evidence page in Story (the front page under it, so Back lands on Story). */
+  const openChange = (t: ChangeTarget | Route): void => { insightAt = stackGo(stackOf<Route>({ k: 'story' }), t, null); tab = 'story'; home(); };
+
   function storyTab(src: AlmanacSource): HTMLElement {
     const host = el('div', { className: 'lg-insight' }, [el('p', { className: 'ui-note', text: 'Reading the league…' })]);
-    const s = o.state(), world = worldKey(s), key = `${world}/${src.history.length}`, branch = branchOf(lineageOf(s));
-    if (insight?.key !== key) insight = { key, src: playsStore().then((store) => leagueSource(store, s, src, { label: s.league.name })) };
-    void insight.src.then((source) => {
+    const s = o.state(), branch = branchOf(lineageOf(s));
+    void insightSource(src).then((source) => {
       if (!source.seasons().length) { host.replaceChildren(empty('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here, and the story builds from them.')); return; }
       // Back from a player's franchise page lands on the insight page he was opened from, as it was left.
       const at = insightAt;
@@ -534,5 +549,5 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   // A play named outside the section opens straight on its page; else the section's front page.
   const opening = o.play ? openPlay(o.play.id, o.play.back, o.play.backLabel) : null;
-  if (opening) opening(); else home();
+  if (opening) opening(); else if (o.insight) openChange(o.insight); else home();
 }
