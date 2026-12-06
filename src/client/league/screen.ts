@@ -365,6 +365,17 @@ export function openLeague(o: LeagueScreenOptions): void {
         el('p', { className: 'lg-sub-label', text: 'Hardest hit' }),
         el('ul', { className: 'lg-notes' }, p.injuries.hardest.map((x) => el('li', { text: `${x.team.name}: ${plural(x.injuries, 'injury', 'injuries')}, ${plural(x.gamesLost, 'game')} missed${x.seasonEnding ? `, ${x.seasonEnding} season-ending` : ''}` }))),
       )] : []),
+      ...(p.depth.total ? [section('Depth chart changes',
+        el('p', { className: 'ui-note', text: `Starters the staffs changed during the season, from their film: ${p.depth.total} in all${p.depth.total > p.depth.rows.length ? `, the first ${p.depth.rows.length} shown` : ''}.` }),
+        list(p.depth.rows.map((d) => {
+          const go = openWho(d.id, back);
+          const kids = [
+            el('span', { className: 'lg-rank', text: `Wk ${d.week}` }),
+            el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text: d.text }), el('span', { className: 'ui-row-sub', text: d.team.name })]),
+          ];
+          return go ? el('button', { className: 'ui-row lg-leader', onClick: go }, [...kids, chev()]) : el('div', { className: 'ui-row lg-leader' }, kids);
+        })),
+      )] : []),
       section('How the game was played',
         el('div', { className: 'lg-stats' }, [
           stat('Points a game', a.points), stat('Yards a carry', a.ypc), stat('Passes caught', `${a.compPct}%`),
