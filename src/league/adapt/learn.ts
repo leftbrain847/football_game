@@ -302,11 +302,30 @@ export function topSpeed(state: FranchiseState, teamId: TeamId): number {
 export interface OffseasonReport { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[] }
 
 /**
+ * Practice scores already worked out for this offseason (`practiceScore` is pure: the same team, play, mastery and
+ * seed against the same franchise, rules and EP model give the same score). Keyed by `practiceKey`. A host fills one
+ * ahead of time in other threads (`practiceAhead` in ../world.ts) so the offseason itself only looks the scores up;
+ * a score missing from it is worked out on the spot, so the offseason is the same with or without it. Only valid for
+ * the one offseason it was filled for.
+ */
+export type PracticeMemo = Map<string, number>;
+
+/** A practice score's key in a `PracticeMemo`: the team, the seed, the mastery and the play as data. */
+export const practiceKey = (teamId: TeamId, program: PlayProgram, mastery: number, seed: number): string => `${teamId}|${seed}|${mastery}|${JSON.stringify(program)}`;
+
+/** Options for `adaptOffseason`: a practice memo to read and fill, and (filling one ahead) the teams to work through. */
+export interface AdaptOffseasonOptions {
+  practice?: PracticeMemo;
+  /** Only these staffs (the rest are left out of the result): a host working out practice scores ahead, a share per thread. */
+  teams?: readonly TeamId[];
+}
+
+/**
  * The adaptive offseason for every staff, after `tape` (the season's film) and before next season's games.
  * `rules` is the rulebook in force next season; a change from what the staffs studied fades their beliefs harder and
  * sends them back to the drawing board.
  */
-export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape, year: number, rules: DeepPartial<GameConfig>, game: GameSimConfig = DEFAULT_LEAGUE_SIM_CONFIG.game, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): { adapt: AdaptState; report: OffseasonReport } {
+export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape, year: number, rules: DeepPartial<GameConfig>, game: GameSimConfig = DEFAULT_LEAGUE_SIM_CONFIG.game, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, o: AdaptOffseasonOptions = {}): { adapt: AdaptState; report: OffseasonReport } {
   const rulesKey = JSON.stringify(rules), changed = rulesKey !== a.rulesKey;
   const keep = changed ? cfg.keepOnRuleChange : cfg.keep, seed = state.seed;
   // What situations are worth, refit from this season's snaps (old film fades like the beliefs do).
@@ -319,7 +338,17 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const proof = Math.max(cfg.copy.minProof, cfg.copy.proofShare * leagueSnaps);
   const report: OffseasonReport = { invented: 0, tried: 0, copied: 0, dropped: 0, born: [], died: [] };
   const staffs: Record<TeamId, TeamStaff> = {};
-  const teamIds = state.league.teams.map((t) => t.id);
+  const memo = o.practice;
+  const practice = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel): number => {
+    if (!memo) return practiceScore(state, t, program, mastery, pseed, rules, game, ep, cfg);
+    const k = practiceKey(t, program, mastery, pseed), hit = memo.get(k);
+    if (hit !== undefined) return hit;
+    const v = practiceScore(state, t, program, mastery, pseed, rules, game, ep, cfg);
+    memo.set(k, v);
+    return v;
+  };
+  const only = o.teams ? new Set(o.teams) : null;
+  const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
   for (const t of teamIds) {
     let st = studyFilm(seed, year, a.staffs[t]!, tape, keep, cfg);
     const own = tape.teams[t] ?? {}, ownTotal = Object.values(own).reduce((x, l) => x + l[0], 0) || 1;
@@ -364,10 +393,10 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       const kind = idea.kind;
       if (yard[kind] === undefined) {
         const best = book.filter((e) => e.program.kind === kind).sort((x, y) => score(y.program.id) - score(x.program.id))[0];
-        yard[kind] = best ? practiceScore(state, t, best.program, best.mastery, pseed, rules, game, ep, cfg) : 0;
+        yard[kind] = best ? practice(t, best.program, best.mastery, pseed, ep) : 0;
       }
       report.tried++;
-      const mine = practiceScore(state, t, idea, cfg.mastery.invented, pseed, rules, game, ep, cfg);
+      const mine = practice(t, idea, cfg.mastery.invented, pseed, ep);
       if (mine < yard[kind]! + cfg.invent.keepMargin) continue;
       idea.name = playName(rand, names);
       names.add(idea.name);

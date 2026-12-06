@@ -12,9 +12,9 @@
  * ends (rows, index, rollup, kept plays, player lines; built in a worker when there are workers).
  */
 import {
-  checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, partsToLogs, pendingJobs, resumeYear, snapshotOf,
-  startYear, stepYear, usableCheckpoint, wantsSnapshot, weekLog, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
-  type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearStage,
+  aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, partsToLogs, pendingJobs, resumeYear, snapshotOf,
+  startYear, stepYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
+  type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { openPool, poolSize, type SimPool } from './pool';
@@ -108,13 +108,17 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
     /** The year in workers, as far as they get: the year unchanged past the last thing they finished. */
     const inWorkers = async (n: number, p: SimPool, start: YearJob, base: FranchiseState, check: number | null): Promise<YearJob> => {
       let j = start, sent: YearJob['context'] | null = null, key = n * CONTEXTS_PER_YEAR - 1;
-      for (let jobs = pendingJobs(j); jobs.length && !stopped; jobs = pendingJobs(j)) {
+      // Playoff games played ahead of their turn (a round at once: `aheadJobs`), handed back when they come due.
+      let ahead: AheadGame[] = [];
+      const fold = (): void => { ({ j, ahead } = withAhead(j, ahead)); };
+      for (let jobs = aheadJobs(j, p.size); jobs.length && !stopped; fold(), jobs = aheadJobs(j, p.size, ahead.map((a) => a.job))) {
         // The context changes once a week (the season's film): send it again whenever it has.
         if (j.context !== sent) { sent = j.context; p.setContext(++key, sent); }
         const at = j;
         const results = await p.play(key, jobs, (k) => { if (!stopped) report(n, at, k); });
         if (stopped) return j;
-        j = withResults(j, results);
+        if (j.stage === 'playoffs') ahead.push(...jobs.map((job, i) => ({ job, result: results[i]! })));
+        else j = withResults(j, results);
         if (j.season.week !== at.season.week) await weekEnded(j, base, check);
       }
       if (stopped || j.stage !== 'offseason') return j;

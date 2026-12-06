@@ -20,7 +20,8 @@ import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
-import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState } from './adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
+import type { TeamId } from '../franchise/types';
 import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
 import type { UsageAdvice } from './offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
@@ -161,7 +162,34 @@ export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SI
 }
 
 /** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
-export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
+export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, x: AfterSeasonOptions = {}): LeagueWorld {
+  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg);
+  let world = o.world, adapt: SeasonSummary['adapt'];
+  if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
+  if (w.adapt) {
+    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg, x.practice ? { practice: new Map(x.practice) } : {});
+    // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
+    const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
+    const staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller);
+    world = { ...world, adapt: { ...a.adapt, staffs } };
+    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller) };
+  }
+  // Each player's decision record takes the season's games; players who left the league leave it.
+  const tendencies = recordsAfter(w.tendencies ?? {}, season.learned, world.franchise.players);
+  // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
+  return { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+}
+
+export interface AfterSeasonOptions {
+  /**
+   * Practice scores worked out ahead for this offseason (`practiceAhead`, as entries of a `PracticeMemo`): the staffs
+   * look them up instead of practicing again. The world comes out the same with or without them.
+   */
+  practice?: readonly (readonly [string, number])[];
+}
+
+/** The offseason up to the staffs' own (the history, careers, the ledger, usage, the franchise's offseason). */
+function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, fcfg: FranchiseConfig, acfg: AdaptConfig) {
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
   const franchise = addMoments(withInjuries(w.franchise, season.injuries), injuryMoments(season.injuries, season.year, cfg.game.injury));
@@ -173,20 +201,21 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   const withCareers: LeagueWorld = { ...w, franchise, careers: addCareers(w.careers, season), ledger, ...(usage ? { usage } : {}) };
   const model = usage ? usageModelOf(withCareers) : undefined;
   const o = offseason(withCareers, season, cfg, fcfg, acfg, model);
-  let world = o.world, adapt: SeasonSummary['adapt'];
-  if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
-  if (w.adapt) {
-    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg);
-    // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
-    const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
-    const staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller);
-    world = { ...world, adapt: { ...a.adapt, staffs } };
-    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller) };
-  }
-  // Each player's decision record takes the season's games; players who left the league leave it.
-  const tendencies = recordsAfter(w.tendencies ?? {}, season.learned, world.franchise.players);
-  // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
-  return { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+  return { summary, usage, model, o };
+}
+
+/**
+ * Practice scores for some staffs' offseason, worked out ahead (a host splits the teams among its threads, then hands
+ * every thread's entries to `afterSeason`). The same arguments as `afterSeason`, plus the teams to work through.
+ * Each thread works its teams as if no other team had named a new play this offseason; where that guess is off (a name
+ * taken, so the next idea differs), `afterSeason` misses the entry and practices that idea itself: the same world.
+ */
+export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: LeagueSimConfig, teams: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): [string, number][] {
+  if (!w.adapt || !teams.length) return [];
+  const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg);
+  const memo: PracticeMemo = new Map();
+  adaptOffseason(o.world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams });
+  return [...memo];
 }
 
 /** Decision records after a season: the season's games added, players no longer in the franchise dropped. */

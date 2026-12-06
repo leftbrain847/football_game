@@ -8,12 +8,15 @@
  */
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
-import type { GameResult } from './match';
+import { emptyTape, type GameResult } from './match';
+import { emptyBox } from '../franchise';
 import { mergeWarehouses, type Warehouse } from './playlog';
 import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { afterSeason, coachingOf, type LeagueWorld } from './world';
+import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
+import type { TeamId } from '../franchise/types';
 
 export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
 
@@ -29,7 +32,7 @@ export interface YearJob {
   week: GameResult[];
   stage: YearStage;
   /** The postseason in progress: the next game to play, and the games played so far. */
-  playoffs: { jobs: Generator<GameJob, LeagueSeason, GameResult>; next: GameJob; played: number } | null;
+  playoffs: { jobs: Generator<GameJob, LeagueSeason, GameResult>; next: GameJob; played: number; fed: GameResult[] } | null;
   /** The finished world (stage `done`). */
   world: LeagueWorld | null;
   /**
@@ -121,7 +124,7 @@ export function yearLog(j: YearJob): Warehouse | null {
 function afterWeek(j: YearJob): YearJob {
   if (!regularSeasonOver(j.season)) return j;
   const jobs = playoffJobs(j.start.franchise, j.season, j.ruled), first = jobs.next();
-  return first.done ? { ...j, season: first.value, stage: 'offseason' } : { ...j, stage: 'playoffs', playoffs: { jobs, next: first.value, played: 0 } };
+  return first.done ? { ...j, season: first.value, stage: 'offseason' } : { ...j, stage: 'playoffs', playoffs: { jobs, next: first.value, played: 0, fed: [] } };
 }
 
 /** The games to play next: the rest of this week (any order, in parallel), or the next playoff game; none otherwise. */
@@ -148,13 +151,70 @@ export function withResults(j: YearJob, results: readonly GameResult[]): YearJob
       // The week's film goes to the staffs before the next week is played (a new context: workers get it again).
       cur = afterWeek({ ...cur, season, week: [], context: withFilm(cur.context, season) });
     } else if (cur.stage === 'playoffs' && cur.playoffs) {
-      const { jobs, played } = cur.playoffs;
+      const { jobs, played, fed } = cur.playoffs;
       ({ j: cur, r } = keepLog(cur, res, LOG_ORDER.playoffs + played));
       const n = jobs.next(r);
-      cur = n.done ? { ...cur, season: n.value, playoffs: null, stage: 'offseason' } : { ...cur, playoffs: { jobs, next: n.value, played: played + 1 } };
+      cur = n.done ? { ...cur, season: n.value, playoffs: null, stage: 'offseason' } : { ...cur, playoffs: { jobs, next: n.value, played: played + 1, fed: [...fed, r] } };
     } else throw new Error(`no game is due (${cur.stage})`);
   }
   return cur;
+}
+
+/**
+ * The games due next and, in the playoffs, the other games of the same round, guessed ahead so a pool can play a round
+ * at once (`pendingJobs` gives one playoff game at a time: each job is made from the games before it). The guess walks
+ * the bracket again with a stand-in result for each game still to come (the home team wins, nobody is hurt): another
+ * game of the round (the other conference's too: their rounds line up) has the same teams and seed whoever won, and
+ * only its own two teams' injuries matter to it. A guessed game's result goes back only once `pendingJobs` gives a job
+ * `sameGame` says it plays the same as; else the real job is played. `known`: games already played ahead (left out).
+ * At most `max` jobs, the one due first. Regular season: `pendingJobs`.
+ */
+export function aheadJobs(j: YearJob, max = Infinity, known: readonly GameJob[] = []): GameJob[] {
+  if (j.stage !== 'playoffs' || !j.playoffs) return pendingJobs(j);
+  const { next, fed } = j.playoffs, f = j.start.franchise;
+  const out = known.some((k) => sameGame(k, next, f)) ? [] : [next];
+  // A second walk through the bracket (the generator in the job is stepped by `withResults` only).
+  const g = playoffJobs(f, j.season, j.ruled);
+  let n = g.next();
+  for (const r of fed) { if (n.done) return out; n = g.next(r); }
+  let job = n.done ? null : n.value;
+  while (job && out.length < max) {
+    n = g.next({ home: job.home, away: job.away, score: [1, 0], winner: job.home, overtime: false, plays: 0, box: emptyBox(), calls: [{ run: 0, pass: 0 }, { run: 0, pass: 0 }], tape: emptyTape(), injuries: [], snaps: {} });
+    job = n.done ? null : n.value;
+    if (job && job.week === next.week && !known.some((k) => sameGame(k, job!, f))) out.push(job);
+  }
+  return out;
+}
+
+/**
+ * Two jobs that play the same game, result for result: the same teams, seed, rules and labels, and the same injuries
+ * for the players on those two teams' rosters (a game reads no one else's; `playJob` marks the rest and never looks).
+ */
+export function sameGame(a: GameJob, b: GameJob, f: LeagueWorld['franchise']): boolean {
+  if (a.home !== b.home || a.away !== b.away || a.seed !== b.seed || a.season !== b.season || a.week !== b.week) return false;
+  if (JSON.stringify(a.engine ?? null) !== JSON.stringify(b.engine ?? null)) return false;
+  const ids = new Set<string>();
+  for (const t of [a.home, a.away]) { const r = f.rosters[t]; if (r) for (const id of [...r.active, ...r.practice, ...r.reserve]) ids.add(id); }
+  const mine = (list: GameJob['injuries']): string => JSON.stringify(list.filter((i) => ids.has(i.id)));
+  return a.injuries === b.injuries || mine(a.injuries) === mine(b.injuries);
+}
+
+/** A game played ahead of its turn (`aheadJobs`), and its result. */
+export interface AheadGame { job: GameJob; result: GameResult }
+
+/**
+ * Hand back games played ahead as they come due: while the game due next plays the same as one of them (`sameGame`),
+ * its result goes in (`withResults`). The rest wait (or were guessed wrong: they are never used).
+ */
+export function withAhead(j: YearJob, ahead: readonly AheadGame[]): { j: YearJob; ahead: AheadGame[] } {
+  let cur = j, left = [...ahead];
+  for (let due = pendingJobs(cur)[0]; due && cur.stage === 'playoffs'; due = pendingJobs(cur)[0]) {
+    const hit = left.find((a) => sameGame(a.job, due!, cur.start.franchise));
+    if (!hit) break;
+    left = left.filter((a) => a !== hit);
+    cur = withResults(cur, [hit.result]);
+  }
+  return { j: cur, ahead: left };
 }
 
 /** The offseason, once the last game is in: the year's world. */
@@ -186,4 +246,24 @@ export function yearProgress(j: YearJob, extra = 0): { share: number; week: numb
     : j.stage === 'playoffs' ? weeks + (rounds * ((j.playoffs?.played ?? 0) + extra)) / Math.max(1, playoffGames(j))
       : j.stage === 'offseason' ? weeks + rounds : total;
   return { share: Math.min(1, done / total), week: Math.min(weeks, j.season.week + 1), weeks, stage: j.stage };
+}
+
+/**
+ * The teams split into `n` shares for working out the offseason's practice ahead (`practiceAhead`, one share per
+ * worker), balanced by how many ideas each staff will practice (its curiosity): the busiest staffs first, each to the
+ * share with the least so far. Empty shares are dropped; none when the league isn't adaptive.
+ */
+export function practiceShares(j: Pick<YearJob, 'start'>, n: number, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamId[][] {
+  const a = j.start.adapt;
+  if (!a || n < 1) return [];
+  const work = j.start.franchise.league.teams.map((t, i) => ({ id: t.id, i, w: 1 + acfg.invent.maxIdeas * (a.staffs[t.id]?.style.curiosity ?? 1) }));
+  work.sort((x, y) => y.w - x.w || x.i - y.i);
+  const shares = Array.from({ length: n }, () => ({ teams: [] as TeamId[], w: 0 }));
+  for (const t of work) {
+    let best = shares[0]!;
+    for (const s of shares) if (s.w < best.w) best = s;
+    best.teams.push(t.id);
+    best.w += t.w;
+  }
+  return shares.map((s) => s.teams).filter((t) => t.length > 0);
 }

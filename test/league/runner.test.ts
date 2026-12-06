@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
 import {
-  finishYear, handleSim, newSimWorker, newWorld, pendingJobs, setRules, simYears, startYear, stepYear, withResults,
-  type GameResult, type LeagueWorld, type SimReply, type SimRequest, type SimWorkerState, type YearJob,
+  aheadJobs, finishYear, handleSim, newSimWorker, newWorld, pendingJobs, practiceShares, setRules, simYears, startYear, stepYear, withAhead, withResults,
+  afterSeason, playJob, practiceAhead,
+  type AheadGame, type GameResult, type LeagueWorld, type SimReply, type SimRequest, type SimWorkerState, type YearJob,
 } from '../../src/league';
 import { SMALL } from './fixtures';
 
@@ -24,7 +25,8 @@ function viaWorkers(w0: LeagueWorld, years: number, workers: number): LeagueWorl
   let w = w0, id = 0;
   for (let y = 0; y < years; y++) {
     let j: YearJob = startYear(w, TINY), sent: YearJob['context'] | null = null, key = y * 1000 - 1;
-    for (let jobs = pendingJobs(j); jobs.length; jobs = pendingJobs(j)) {
+    let ahead: AheadGame[] = [];
+    for (let jobs = aheadJobs(j, workers); jobs.length; ({ j, ahead } = withAhead(j, ahead)), jobs = aheadJobs(j, workers, ahead.map((a) => a.job))) {
       // The context changes once a week (the season's film): every worker gets it again, under a new key.
       if (j.context !== sent) { sent = j.context; key++; for (let i = 0; i < workers; i++) send(i, { type: 'context', key, context: sent }); }
       const results = jobs.map((job, n) => {
@@ -32,9 +34,17 @@ function viaWorkers(w0: LeagueWorld, years: number, workers: number): LeagueWorl
         if (r?.type !== 'game') throw new Error(r?.type === 'error' ? r.message : 'no result');
         return r.result;
       });
-      j = withResults(j, [...results].reverse() as GameResult[]);
+      // Playoffs: a round at once, handed back as each game comes due (games guessed wrong are never used).
+      if (j.stage === 'playoffs') ahead.push(...jobs.map((job, i) => ({ job, result: results[i]! })));
+      else j = withResults(j, [...results].reverse() as GameResult[]);
     }
-    const r = send(0, { type: 'offseason', id: id++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg });
+    // The staffs' practice worked out ahead, a share of the teams per worker; the offseason looks it up.
+    const practice = practiceShares(j, workers).flatMap((teams, i) => {
+      const p = send(i, { type: 'practice', id: id++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, teams });
+      if (p?.type !== 'practice') throw new Error('no practice');
+      return p.entries;
+    });
+    const r = send(0, { type: 'offseason', id: id++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, practice });
     if (r?.type !== 'offseason') throw new Error('no offseason');
     w = r.world;
   }
@@ -46,6 +56,33 @@ describe('the year runner', () => {
     const w = setRules(start(), { sport: { series: { downsPerSeries: 4 } } });
     const straight = simYears(w, 2, TINY), parallel = viaWorkers(w, 2, 3);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(straight));
+  }, 300_000);
+
+  it('playoffs a round at once and practice ahead in workers: a two-conference bracket gives the same world as simYears', () => {
+    // 8 teams in two conferences, 4 make it from each: two rounds in each conference (played side by side), then the final.
+    const w = newWorld(generateFranchise(23, { league: { conferences: 2, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true });
+    const cfg = { ...TINY, playoffs: { ...TINY.playoffs, perConference: 4 } };
+    const straight = simYears(w, 1, cfg);
+    let j = startYear(w, cfg), ahead: AheadGame[] = [], batches = 0, wasted = 0;
+    // (wasted: games played ahead that never came due)
+    while (pendingJobs(j).length) {
+      if (j.stage !== 'playoffs') { j = stepYear(j); continue; }
+      const jobs = aheadJobs(j, 8, ahead.map((a) => a.job));
+      batches++;
+      ahead.push(...jobs.map((job) => ({ job, result: structuredClone(playJob(j.context, job)) })));
+      ({ j, ahead } = withAhead(j, ahead));
+      wasted = ahead.length;
+    }
+    // 7 games: both conferences' first round at once (4 games), the second rounds (the other conference's guessed from
+    // stand-in winners: played again if the guess was off), the final.
+    expect(batches).toBeGreaterThanOrEqual(3);
+    expect(batches).toBeLessThanOrEqual(4);
+    expect(wasted).toBeLessThanOrEqual(1);
+    const entries = practiceShares(j, 3).flatMap((teams) => practiceAhead(j.start, j.season, j.ruled, teams, j.cfg));
+    expect(entries.length).toBeGreaterThan(0);
+    const world = afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, { practice: entries });
+    expect(JSON.stringify(world)).toBe(JSON.stringify(straight));
+    expect(JSON.stringify(finishYear(j).world)).toBe(JSON.stringify(straight));
   }, 300_000);
 
   it('a game for an old context is refused, not played against the wrong year', () => {
