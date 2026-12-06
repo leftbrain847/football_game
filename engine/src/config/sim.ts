@@ -27,6 +27,31 @@ export interface SimConfig {
    * quicker, but swinging yards off his line, so a defender bailing with a vertical ends up wide of the dig.)
    */
   plant: { brakeFactor: number; freeTurnFraction: number };
+  /** Momentum on a turn (`TurnCostConfig`): off = a disk keeps all its speed through a turn (bar `cutSpeedFloor`'s target). */
+  turnCost: TurnCostConfig;
+}
+
+/**
+ * Momentum on a turn (J, 2026-12-06: "momentum should matter; agility and acceleration should carry it").
+ * Each tick a moving disk loses `perRad` × the angle he turned that tick (radians) × his speed × `refTurnRate` / his
+ * turn rate (agility: a better turn rate loses less for the same angle), on top of what `accel` already takes; his
+ * whole slowdown in a tick is never more than `brakeFactor` × his acceleration (a clone of accel: a quicker man
+ * brakes harder too, and gets back to speed sooner). With `carrierPlant`, the man with the ball after the catch or
+ * handoff (person-driven and engine-run alike) plants and drives on a cut of more than 90° (`plant`), as a
+ * defender in coverage does. `enabled: false` is the old behaviour exactly.
+ */
+export interface TurnCostConfig {
+  enabled: boolean;
+  /** Share of speed lost per radian turned by a man of `refTurnRate`. */
+  perRad: number;
+  /** The turn rate (rad/s) that loses exactly `perRad`; a man turning faster loses less, slower more. */
+  refTurnRate: number;
+  /** Most speed lost in a tick, turn and acceleration together, as a multiple of his acceleration × the tick. */
+  brakeFactor: number;
+  /** The ball carrier plants and drives on a cut of more than 90° (`plant`). */
+  carrierPlant: boolean;
+  /** Who pays it: `carrier` = only the man with the ball after the catch or handoff; `all` = every player. */
+  who: 'carrier' | 'all';
 }
 
 export const DEFAULT_SIM: SimConfig = {
@@ -41,4 +66,5 @@ export const DEFAULT_SIM: SimConfig = {
   losGapYds: 0.25,
   restSpeedEpsilon: 0.05,
   plant: { brakeFactor: 1.5, freeTurnFraction: 0.3 },
+  turnCost: { enabled: true, perRad: 0.15, refTurnRate: 4, brakeFactor: 1.5, carrierPlant: true, who: 'all' },
 };

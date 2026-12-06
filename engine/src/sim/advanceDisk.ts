@@ -25,10 +25,12 @@ export function advanceDisk(
   command?: SteerCommand,
   speedScale = 1,
   turnScale = 1,
+  carrier = false,
 ): Stone {
   const base = diskParams(config, disk);
   // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
-  const turn = turnScale * (disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1);
+  const route = disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1;
+  const turn = turnScale * route;
   // Field by field (one fixed shape, no spread of a frozen object on the hot path).
   const params: DiskParams = speedScale === 1 && turn === 1 ? base : {
     radiusYds: base.radiusYds, maxSpeed: base.maxSpeed * speedScale, accel: base.accel, turnRate: base.turnRate * turn,
@@ -41,8 +43,13 @@ export function advanceDisk(
   // His heading as last worked out (the angle of the same velocity, so the same number), else integrate works it out.
   const seen = headings.get(disk.id);
   const heading = seen !== undefined && seen.x === disk.vel.x && seen.y === disk.vel.y ? seen.angle : undefined;
+  // A turn's cost in speed (`sim.turnCost`, for `who` pays it) reads his own agility (and route running), not a person's quicker steering.
+  const tc = config.sim.turnCost;
+  // A coverage defender before the catch already pays for momentum by his plant and drive (`defense.plant`).
+  const covering = !carrier && cmd.type === 'seek' && cmd.plant === true;
+  const agility = tc.enabled && (tc.who === 'all' || carrier) && !covering ? base.turnRate * route : undefined;
   // The field's edges hold his body (`body.collision`), else his disk.
-  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading), bodiesOn(config) ? bodyRadius(disk, config) : params.radiusYds, config);
+  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading, agility), bodiesOn(config) ? bodyRadius(disk, config) : params.radiusYds, config);
   const { pos, vel, crossedLos } = applyLos(moved, disk, params.radiusYds, phase, losY, config);
   let facing = disk.facing;
   if (length(vel) > config.sim.restSpeedEpsilon) {
