@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, fourthDownCall, resolveConfig, startSeries, type SeriesState } from '../../engine/src';
 import { DEFAULT_ADAPTIVE_CONFIG, decisionKey } from '../../src/league/adapt/choose';
 import { callFourth, conversionsOf, convertChance, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, fourthDownView, fourthSituation } from '../../src/league/adapt/decisions';
-import { DEFAULT_WP_CONFIG, fitWp, heuristicWp, mergeWpSamples, refitWp, wpKey, wpOf, wpReady, wpSamples, type WpBin, type WpModel, type WpSpot } from '../../src/league/adapt/wp';
+import { centerOf, DEFAULT_WP_CONFIG, fitWp, heuristicWp, mergeWpSamples, refitWp, wpKey, wpOf, wpReady, wpSamples, type WpBin, type WpModel, type WpSpot } from '../../src/league/adapt/wp';
 import { staffsOf } from '../../src/league/season';
 import { emptyTape, playGame } from '../../src/league/match';
 import { coachingOf, newWorld } from '../../src/league';
@@ -25,7 +25,7 @@ function fourth(distance: number, ytg: number, lead = 0): SeriesState {
   return { ...s, score: [Math.max(0, lead), Math.max(0, -lead)], drive: { ...s.drive, offense: 0, down: 4, distance, yardsToGoal: ytg } };
 }
 /** A model with enough film to be used (the heuristic page's numbers). */
-const ready = (m: WpModel = H): WpModel => ({ ...m, samples: { '0|12|0': [DEFAULT_WP_CONFIG.minSamples, DEFAULT_WP_CONFIG.minSamples] } });
+const ready = (m: WpModel = H): WpModel => ({ ...m, samples: { '0|6|0': [DEFAULT_WP_CONFIG.minSamples, DEFAULT_WP_CONFIG.minSamples] } });
 const W = (model: WpModel = ready()) => ({ model, ep: {} });
 
 describe('the win-probability model', () => {
@@ -45,9 +45,10 @@ describe('the win-probability model', () => {
   it('is fitted from integer samples: it finds the spread they came from, in any order', () => {
     const truth = { sigma: 8, epWeight: 0.5 };
     const samples: Record<string, WpBin> = {};
-    for (let m = -14; m <= 14; m += 2) for (let t = 0; t < 24; t += 3) for (const e of [-1, 0, 2, 4]) {
-      const s = { margin: m, leftShare: (t + 0.5) / 24, ep: e }, n = 200;
-      samples[wpKey(s)] = [n, Math.round(2 * n * wpOf(truth, s))];
+    for (let m = -5; m <= 5; m++) for (let t = 1; t < DEFAULT_WP_CONFIG.timeBins; t++) for (const e of [-1, 0, 1, 2]) {
+      const key = `${m}|${t}|${e}`, n = 200; // time bin 0 is under the floor on the time left
+      expect(wpKey(centerOf(key, DEFAULT_WP_CONFIG))).toBe(key);
+      samples[key] = [n, Math.round(2 * n * wpOf(truth, centerOf(key, DEFAULT_WP_CONFIG)))];
     }
     expect(fitWp(samples)).toEqual(truth);
     const a = Object.fromEntries(Object.entries(samples).slice(0, 50)), b = Object.fromEntries(Object.entries(samples).slice(50));
@@ -59,6 +60,17 @@ describe('the win-probability model', () => {
     for (const [k, v] of Object.entries(faded.samples)) expect(v[1] / v[0]).toBeCloseTo(r.samples[k]![1] / r.samples[k]![0], 2);
     expect(wpSamples(faded)).toBeLessThan(wpSamples(r));
     expect(wpReady(heuristicWp())).toBe(false);
+  });
+
+  it(`its film stays under ${DEFAULT_WP_CONFIG.maxBytes} bytes in a save, every bin filled`, () => {
+    // The bins bound the film's size, whatever the league: every key the bins allow, each holding a long faded count
+    // (32-team adaptive league, measured: 17 KB of film after 3 seasons with these bins; 126 KB with the old ones).
+    const c = DEFAULT_WP_CONFIG, all = new Set<string>();
+    for (let m = -c.marginCap - 1; m <= c.marginCap + 1; m += 0.5) for (let r = 0; r <= 1; r += 1 / (4 * c.timeBins)) for (let ep = c.epMin - 2; ep <= c.epMax + 2; ep += 0.25)
+      all.add(wpKey({ margin: m, leftShare: r * r, ep }));
+    const f = 10 ** c.fadeDigits, big = 99_999 + (f - 1) / f;
+    const samples = Object.fromEntries([...all].map((k): [string, WpBin] => [k, [-big, -big]]));
+    expect(JSON.stringify(samples).length).toBeLessThan(c.maxBytes);
   });
 
   it('conversions come from the fourth-down film by distance band, shrunk toward the prior', () => {
@@ -113,16 +125,24 @@ describe('fourth down in win probability', () => {
     const share = (st: TeamStaff, of: string) => { let n = 0; for (let i = 0; i < 1000; i++) if (callFourth(st, s, cfg, ctx, i * 7919 + 3, undefined, undefined, W()).call === of) n++; return n / 1000; };
     expect(fourthDownCall(s, cfg, ctx)).toBe('go');
     expect(share(staff(), 'go')).toBeGreaterThan(0.95);
-    // Early in a level game, 4th and 2 at midfield: the chart says punt.
-    const mid = fourth(2, 50), mctx = { secondsLeft: 3000 }, msit = fourthSituation(mid, cfg, mctx);
+    // Early in a level game, 4th and 4 at the other side's 45: the chart says punt, the model says go (a punt from
+    // there is a touchback, 25 yards for a 4-yard try).
+    const mid = fourth(4, 45), mctx = { secondsLeft: 3000 }, msit = fourthSituation(mid, cfg, mctx);
     expect(fourthDownCall(mid, cfg, mctx)).toBe('punt');
-    const goShare = (st: TeamStaff) => { let n = 0; for (let i = 0; i < 1000; i++) if (callFourth(st, mid, cfg, mctx, i * 7919 + 3, undefined, undefined, W()).call === 'go') n++; return n / 1000; };
     const v = fourthDownView(mid, cfg, 3000, W());
+    expect(v.best).toBe('go');
+    expect(v.tossUp).toBe(false);
+    const goShare = (st: TeamStaff) => { let n = 0; for (let i = 0; i < 1000; i++) if (callFourth(st, mid, cfg, mctx, i * 7919 + 3, undefined, undefined, W()).call === 'go') n++; return n / 1000; };
+    // No film: the model's ΔWP (1.65 WP points, × pointsPerWp × perEpa against a 0.04 novel prior) pulls about a third
+    // of the chart's punts to go; with no model the chart stands.
     const base = goShare(staff());
-    if (v.best === 'go') expect(base).toBeGreaterThan(DEFAULT_ADAPTIVE_CONFIG.novel);
-    // Film that says punting there has cost a lot of WP turns punts into go.
-    const film = { [decisionKey(FOURTH_WP_DECISION, msit, 'punt')]: [400, 400 * -0.6] as [number, number], [decisionKey(FOURTH_WP_DECISION, msit, 'go')]: [100, 100 * 0.4] as [number, number] };
-    expect(goShare(staff(film))).toBeGreaterThan(base);
+    expect(base).toBeGreaterThan(0.25);
+    let plain = 0;
+    for (let i = 0; i < 1000; i++) if (callFourth(staff(), mid, cfg, mctx, i * 7919 + 3).call === 'go') plain++;
+    expect(plain / 1000).toBeLessThan(DEFAULT_ADAPTIVE_CONFIG.novel + 0.03);
+    // ΔWP film that says going for it there has cost a lot (and punting hasn't) takes it back toward the punt.
+    const film = { [decisionKey(FOURTH_WP_DECISION, msit, 'go')]: [400, 400 * -0.6] as [number, number], [decisionKey(FOURTH_WP_DECISION, msit, 'punt')]: [400, 400 * 0.1] as [number, number] };
+    expect(goShare(staff(film))).toBeLessThan(base);
     expect(sit).toContain('late');
   });
 });

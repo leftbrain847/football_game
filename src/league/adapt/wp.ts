@@ -36,10 +36,21 @@ export interface WpConfig {
   minShare: number;
   /** Share of the game each of the trailing side's timeouts adds to the time left (30 s of an hour, as the page). */
   timeoutShare: number;
-  /** Sample bins: margin capped at ± this, time left in this many equal bins, expected points rounded to this step. */
+  /**
+   * Sample bins, coarse so a save stays small (J, 2026-12-06: under about 50 KB; `maxBytes`): the margin rounded to
+   * `marginStep` points and capped at ± `marginCap`; time left in `timeBins` equal steps of √(share left), the scale
+   * the model reads it on, so the last minutes get the finest bins; expected points rounded to `epStep`, held to
+   * [`epMin`, `epMax`]. Measured on a 32-team adaptive league (margin 1, 24 even time bins, EP 1, no EP clamp): 7,077
+   * bins, 126 KB of JSON after 3 seasons.
+   */
+  marginStep: number;
   marginCap: number;
   timeBins: number;
   epStep: number;
+  epMin: number;
+  epMax: number;
+  /** The most bytes the samples' JSON can take with every bin filled (held by a test: the bins above bound it). */
+  maxBytes: number;
   /** Fewer samples than this (after fading): no model, fourth down is scored on EPA. */
   minSamples: number;
   /** Decimal places faded film keeps (a save needs no longer tails). */
@@ -53,9 +64,13 @@ export const DEFAULT_WP_CONFIG: WpConfig = {
   defaultEpWeight: 1,
   minShare: 30 / 3600,
   timeoutShare: 30 / 3600,
-  marginCap: 28,
-  timeBins: 24,
-  epStep: 1,
+  marginStep: 3,
+  marginCap: 24,
+  timeBins: 12,
+  epStep: 2,
+  epMin: -2,
+  epMax: 6,
+  maxBytes: 48_000,
   minSamples: 1500,
   fadeDigits: 3,
 };
@@ -113,15 +128,16 @@ export const wpReady = (m: WpModel | undefined, cfg: WpConfig = DEFAULT_WP_CONFI
 
 /** A sample's bin. */
 export function wpKey(s: WpSpot, cfg: WpConfig = DEFAULT_WP_CONFIG): string {
-  const m = Math.max(-cfg.marginCap, Math.min(cfg.marginCap, Math.round(s.margin)));
-  const t = Math.max(0, Math.min(cfg.timeBins - 1, Math.floor(effectiveShare(s, cfg) * cfg.timeBins)));
-  return `${m}|${t}|${Math.round(s.ep / cfg.epStep)}`;
+  const m = Math.round(Math.max(-cfg.marginCap, Math.min(cfg.marginCap, s.margin)) / cfg.marginStep);
+  const t = Math.max(0, Math.min(cfg.timeBins - 1, Math.floor(Math.sqrt(Math.min(1, effectiveShare(s, cfg))) * cfg.timeBins)));
+  return `${m}|${t}|${Math.round(Math.max(cfg.epMin, Math.min(cfg.epMax, s.ep)) / cfg.epStep)}`;
 }
 
 /** A bin's center, as the fit reads it. */
-function centerOf(key: string, cfg: WpConfig): WpSpot {
+export function centerOf(key: string, cfg: WpConfig): WpSpot {
   const [m = '0', t = '0', e = '0'] = key.split('|');
-  return { margin: Number(m), leftShare: (Number(t) + 0.5) / cfg.timeBins, ep: Number(e) * cfg.epStep };
+  const r = (Number(t) + 0.5) / cfg.timeBins;
+  return { margin: Number(m) * cfg.marginStep, leftShare: r * r, ep: Number(e) * cfg.epStep };
 }
 
 /** Add one game's sample to `into` (`won`: 1 a win, 0.5 a tie, 0 a loss). */
