@@ -31,6 +31,8 @@ import {
   thinPath,
   tryProgram,
   leagueOf,
+  leagueRulesOf,
+  benchedDesigns,
   type PlayDesign,
   type Pt,
   type Tryout,
@@ -77,10 +79,11 @@ export function openDesigner(o: DesignerOptions): void {
   }
 
   function home(): void {
-    const s = o.state(), b = designsOf(s);
+    const s = o.state(), b = designsOf(s), benched = new Set(benchedDesigns(s).map((x) => x.id));
     const rows = b.plays.map((d) => {
-      const n = teamsWith(s, d.id).length, bad = legalityOf(d).length;
-      return row({ title: `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, sub: `${bad ? `Not legal yet (${bad} to fix)` : 'Legal'} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => edit(d) });
+      const n = teamsWith(s, d.id).length, bad = legalityOf(d, leagueRulesOf(s)).length;
+      const off = benched.has(d.id) || [...benched].some((id) => id.startsWith(`${d.id}-`));
+      return row({ title: `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, sub: `${off ? 'Benched: the league\'s rules changed' : bad ? `Not legal yet (${bad} to fix)` : 'Legal'} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => edit(d) });
     });
     render(page(appBar({ kicker: 'Play designer', title: 'Your plays', back: { label: o.backLabel, onClick: o.onBack } }), [
       hero('Draw it, test it, ship it', 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.'),
@@ -253,7 +256,7 @@ export function openDesigner(o: DesignerOptions): void {
     }
 
     function drawLegal(): void {
-      const reasons = legalityOf(d);
+      const reasons = legalityOf(d, leagueRulesOf(o.state()));
       legal.className = `dz-legal ${reasons.length ? 'bad' : 'good'}`;
       legal.replaceChildren(reasons.length
         ? el('ul', {}, reasons.map((r) => el('li', { text: r })))

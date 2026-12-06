@@ -25,4 +25,5 @@ export * from './body';
 export * from './height';
 export * from './flight';
 export * from './customRules';
+export * from './formationRules';
 export * from './learning';

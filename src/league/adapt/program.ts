@@ -46,6 +46,11 @@ export interface FormationGene {
   qbSpot?: Spot;
   /** Unbalanced line (`formation.unbalanced`). */
   unbalanced?: -1 | 1;
+  /**
+   * A designed play's jersey numbers and reports (the formation rules read them; the engine doesn't): the QB's, and
+   * each receiver's in `receivers` order. Absent: every man wears his position group's usual number, nobody reported.
+   */
+  jerseys?: { qb: number; men: number[]; reported: boolean[] };
 }
 
 export interface PassGene {
