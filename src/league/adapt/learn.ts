@@ -29,6 +29,8 @@ import { seeded } from '../../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from '../config';
 import { type Tape, type TapeLine } from '../match';
 import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
+import { refitWp, type WpModel } from './wp';
+import { conversionsOf } from './decisions';
 import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } from './epa';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
@@ -153,6 +155,11 @@ export interface AdaptState {
   mix: Record<TeamId, Record<string, number>>;
   /** Expected points as the league's film has shown them (refit every offseason). */
   ep: EpModel;
+  /**
+   * Win probability as the league's film has shown it (./wp.ts: refit every offseason from `Tape.wp`, fourth-down
+   * conversions from `Tape.decisions`). Absent until the first offseason; fourth down is valued on EPA until it's ready.
+   */
+  wp?: WpModel;
   /** Rules the staffs last studied (a change resets what they know). */
   rulesKey: string;
 }
@@ -330,6 +337,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const keep = changed ? cfg.keepOnRuleChange : cfg.keep, seed = state.seed;
   // What situations are worth, refit from this season's snaps (old film fades like the beliefs do).
   const ep = refitEp(a.ep, tape.ep ?? {}, keep);
+  const wp = tape.wp || a.wp ? refitWp(a.wp, tape.wp, conversionsOf(tape.decisions), keep) : undefined;
   const lore: Record<string, PlayLore> = {};
   for (const [k, v] of Object.entries(a.lore)) lore[k] = { ...v, snaps: v.snaps + (tape.plays[k]?.[0] ?? 0) };
   const names = new Set(Object.values(lore).map((l) => l.program.name));
@@ -432,5 +440,5 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   pruneDeadFilm(staffs, live);
   const mix: AdaptState['mix'] = {};
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
-  return { adapt: { staffs, lore, mix, ep, rulesKey }, report };
+  return { adapt: { staffs, lore, mix, ep, ...(wp ? { wp } : {}), rulesKey }, report };
 }
