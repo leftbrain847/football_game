@@ -127,6 +127,58 @@ export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKin
   return !!last && kind !== undefined && kind !== last && (config.moves.giveWay ?? []).includes(last);
 }
 
+/** The moves that take a side from the input besides the juke: the stiff-arm's arm, the spin's way (recorded for the renderer). */
+const SIDED: readonly MoveKind[] = ['stiffArm', 'spin'];
+
+/** The `pace` input: the person's carrier runs at `share` of his speed (clamped to 0–1; 1 = full, the field dropped). */
+export function setPace(state: PlayState, share: number): PlayState {
+  const p = Number.isFinite(share) ? Math.max(0, Math.min(1, share)) : 1;
+  if (p >= 1) {
+    if (state.pace === undefined) return state;
+    const { pace: _full, ...rest } = state;
+    void _full;
+    return rest;
+  }
+  return state.pace === p ? state : { ...state, pace: p };
+}
+
+/**
+ * Auto patience (`moves.pace.auto`): the carrier is right behind one of his own blockers who is still engaged, and a
+ * free defender shuts the lane ahead. Pure geometry; the offense attacks +y.
+ */
+export function autoPatient(state: PlayState, config: ResolvedConfig): boolean {
+  const A = config.moves.pace.auto;
+  const c = carrierOf(state);
+  if (!A.enabled || !c || c.side !== 'offense') return false;
+  const now = state.timeMs;
+  const trenches = lineActive(state) ? state.line : null;
+  const engaged = (d: Stone): boolean => (d.block !== null && d.block.untilMs > now) || !!trenches?.engagements.some((e) => e.blockerIds.includes(d.id));
+  const behind = state.disks.some((d) => {
+    if (d.side !== 'offense' || d.id === c.id || !engaged(d)) return false;
+    const dy = d.pos.y - c.pos.y;
+    return dy > 0 && dy <= A.behindYds && Math.abs(d.pos.x - c.pos.x) <= A.besideYds;
+  });
+  if (!behind) return false;
+  return state.disks.some((d) => {
+    if (d.side !== 'defense' || (d.block !== null && d.block.untilMs > now) || engagementOf(trenches, d.id)) return false;
+    if (d.stunUntilMs !== null && d.stunUntilMs > now) return false;
+    const dy = d.pos.y - c.pos.y;
+    return dy > 0 && dy <= A.laneYds && Math.abs(d.pos.x - c.pos.x) <= A.laneHalfYds;
+  });
+}
+
+/**
+ * Hook for moveDisks: a person's carrier's pace (`moves.pace`): the slower of his `pace` input and auto patience; 1
+ * for anyone else, for an engine-run carrier, or while a move is under way.
+ */
+export function paceFactor(state: PlayState, d: Stone, config: ResolvedConfig): number {
+  if (d.id !== state.yac?.carrierId || config.yac.carrier.control !== 'player') return 1;
+  if (state.pace === undefined && !config.moves.pace.auto.enabled) return 1;
+  if (activeMove(state)) return 1;
+  const auto = autoPatient(state, config) ? config.moves.pace.auto.share : 1;
+  return Math.min(state.pace ?? 1, auto);
+}
+
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
   if (!canMove(state, config, kind)) return state;
@@ -138,7 +190,8 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   const stamina = staminaAt(prior, carrier.id, now, config);
   const fresh = spec.cost > 0 ? Math.min(1, stamina / spec.cost) : 1;
   const axis = headingOf(carrier);
-  const side: -1 | 0 | 1 = kind === 'juke' ? (dir ?? 1) : 0;
+  // A juke always goes a way (his right unless told); a stiff-arm's arm and a spin's way only when one was asked for.
+  const side: -1 | 0 | 1 = kind === 'juke' ? (dir ?? 1) : SIDED.includes(kind) ? (dir ?? 0) : 0;
 
   let rng = state.rng;
   let outcome: MoveOutcome = 'clear';

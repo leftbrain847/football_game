@@ -23,15 +23,18 @@ const circle: Sample[] = Array.from({ length: 19 }, (_, i) => {
   const a = (i / 18) * 2 * Math.PI * 0.85;
   return { x: 200 + 40 * Math.cos(a), y: 500 + 40 * Math.sin(a), at: i * 30 };
 });
-/** The finger rests first (long enough to turn into a burst on screen), then makes the gesture. */
+/** The finger rests first (a resting thumb does nothing), then makes the gesture. */
 const rested = (g: Sample[]): Sample[] => [{ x: g[0]!.x, y: g[0]!.y, at: 0 }, { x: g[0]!.x + 1, y: g[0]!.y, at: 380 }, ...g.map((q) => ({ ...q, at: q.at + 400 }))];
 
+/** The flick map (J, 2026-12-05): ↑ truck, ↗ stiff-arm (the man comes from the right), ← juke, ↙ spin; the circle still spins. */
 const GESTURES = {
   truck: line(0, -60),
-  stiffArm: line(0, -60),
+  stiffArm: line(42, -42),
   juke: line(-70, 0),
-  spin: circle,
+  spin: line(-42, 42),
+  circle,
 } as const;
+const MOVE_OF: Record<keyof typeof GESTURES, string> = { truck: 'truck', stiffArm: 'stiffArm', juke: 'juke', spin: 'spin', circle: 'spin' };
 type Move = keyof typeof GESTURES;
 
 /** A handed-off run at speed, one tackler closing; `offsetX` puts him off to the side (a stiff-arm, not a truck). */
@@ -64,7 +67,7 @@ function play(move: Move, seed: number, lag: number, rest = false, offsetX = mov
       const raw = rest ? rested(GESTURES[move]) : GESTURES[move];
       const g = classifyGesture(rest ? motionOf(raw, TAP_PX) : raw, TAP_MS, TAP_PX, G);
       if (g?.kind === 'move') {
-        const input = moveInput(s, cfg, g, G);
+        const input = moveInput(s, cfg, g);
         if (input) { inputs.push(input); sent = true; }
       }
     }
@@ -75,7 +78,8 @@ function play(move: Move, seed: number, lag: number, rest = false, offsetX = mov
   return { state: s, at: -1, sent };
 }
 
-const CLIP: Record<Move, string> = { truck: 'truck', stiffArm: 'stiff_arm', juke: 'juke', spin: 'spin' };
+/** ↗ stiff-arm is his right arm (the clip as it is), ← juke breaks left (the captured juke), ↙ spins him left (the spin's mirror), the clockwise circle right. */
+const CLIP: Record<Move, string> = { truck: 'truck', stiffArm: 'stiff_arm', juke: 'juke', spin: 'spin_l', circle: 'spin' };
 
 describe('carrier moves, from the gesture to the screen', () => {
   for (const move of ['truck', 'stiffArm', 'juke', 'spin'] as const) {
@@ -101,6 +105,36 @@ describe('carrier moves, from the gesture to the screen', () => {
       }
     });
   }
+
+  it('each sided flick plays its own side, the gesture to the clip: ↗/↖ stiff-arm right/left arm, →/← juke, ↘/↙ spin', () => {
+    // The other way of each (the man coming from the left for the stiff-arm).
+    const other: [Sample[], string, number, string][] = [
+      [line(42, -42), 'stiffArm', 3, 'stiff_arm'], [line(-42, -42), 'stiffArm', -3, 'stiff_arm_l'],
+      [line(70, 0), 'juke', 0, 'juke_r'], [line(-70, 0), 'juke', 0, 'juke'],
+      [line(42, 42), 'spin', 0, 'spin'], [line(-42, 42), 'spin', 0, 'spin_l'],
+    ];
+    for (const [g, move, offsetX, clip] of other) {
+      let s = oneOnOne(7, offsetX);
+      let e: PlayState['events'][number] | undefined;
+      for (let k = 0; k < 120 && s.phase !== 'resolved' && !e; k++) {
+        const cue = moveCue(s, cfg);
+        const gesture = classifyGesture(g, TAP_MS, TAP_PX, G);
+        const input = cue && cue.share >= DEFAULT_MOVE_CONTROLS.cue.minShare && gesture?.kind === 'move' ? moveInput(s, cfg, gesture) : null;
+        s = step(s, input ? [input] : [], cfg);
+        e = s.events.find((x) => x.type === 'move');
+      }
+      expect(e, clip).toMatchObject({ type: 'move', move });
+      if (e?.type !== 'move') throw new Error('no move');
+      const cue = cueOf({ id: e.carrierId, role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: s.timeMs, tick: 1, speedMps: 6, backward: false, carrying: true, events: [e] }, DEFAULT_MOTION_PICK);
+      expect(cue?.action, `${move} dir ${e.dir}`).toBe(clip);
+    }
+  });
+
+  it('the old circle still spins, all the way to the engine', () => {
+    const { state, at, sent } = play('circle', 7, 0);
+    expect(sent).toBe(true);
+    expect(state.events[at]).toMatchObject({ type: 'move', move: MOVE_OF.circle });
+  });
 
   it('each move lands on its man nearly every time the gesture follows the cue, and beats him often enough', { timeout: 60_000 }, () => {
     const n = 90;
@@ -166,12 +200,11 @@ const UP: P = [0, -1], O: P = [0, 0];
 /** Steering upfield (the thumb at the top of the stick), then the move. */
 const STICK: Record<string, StickSample[]> = {
   juke: seg([[0, UP], [100, UP], [160, [-1, -0.1]], [230, UP], [700, UP]]),
-  power: seg([[0, O], [50, UP], [110, O], [700, O]]),
+  truck: seg([[0, O], [50, UP], [110, O], [700, O]]),
   spin: [...Array.from({ length: 34 }, (_, i) => ({ x: Math.cos(-Math.PI / 2 + (i / 33) * 1.3 * Math.PI), y: Math.sin(-Math.PI / 2 + (i / 33) * 1.3 * Math.PI), at: i * 8 })), ...seg([[272, UP], [700, UP]])],
   hurdle: seg([[0, O], [50, UP], [100, O], [150, UP], [200, O], [700, O]]),
   protect: seg([[0, O], [50, [0, 1]], [110, O], [700, O]]),
   slide: seg([[0, O], [50, [0, 1]], [900, [0, 1.05]]]),
-  burst: seg([[0, UP], [100, UP], [180, [0, -1.7]], [900, [0.05, -1.7]]]),
 };
 
 /** Play a move from the stick: the thumb starts its gesture when the cue lights (plus `lag` ticks); its picks go through `moveInput`. */
@@ -184,7 +217,7 @@ function playStick(gesture: keyof typeof STICK, seed: number, lag: number, offse
   let i = 0;
   for (let k = 0; k < 160 && s.phase !== 'resolved'; k++) {
     const cue = moveCue(s, cfg);
-    if (lit === null && (gesture === 'burst' || gesture === 'protect' || gesture === 'slide' || (cue && cue.share >= DEFAULT_MOVE_CONTROLS.cue.minShare))) lit = k;
+    if (lit === null && (gesture === 'protect' || gesture === 'slide' || (cue && cue.share >= DEFAULT_MOVE_CONTROLS.cue.minShare))) lit = k;
     const inputs = [];
     if (lit !== null && k >= lit + lag) {
       t0 ??= s.timeMs;
@@ -200,7 +233,7 @@ function playStick(gesture: keyof typeof STICK, seed: number, lag: number, offse
       stick = r.state;
       picks.push(...r.moves);
       for (const p of picks) {
-        const input = moveInput(s, cfg, p, G);
+        const input = moveInput(s, cfg, p);
         if (input) inputs.push(input);
       }
     }
@@ -213,7 +246,7 @@ function playStick(gesture: keyof typeof STICK, seed: number, lag: number, offse
 
 describe('carrier moves from the steering stick, to the engine', () => {
   const cases: [keyof typeof STICK, string, number][] = [
-    ['power', 'truck', 0], ['power', 'stiffArm', 3], ['juke', 'juke', 0], ['spin', 'spin', 0], ['hurdle', 'hurdle', 0], ['protect', 'protect', 0], ['slide', 'slide', 0], ['burst', 'burst', 0],
+    ['truck', 'truck', 0], ['juke', 'juke', 0], ['spin', 'spin', 0], ['hurdle', 'hurdle', 0], ['protect', 'protect', 0], ['slide', 'slide', 0],
   ];
   for (const [gesture, move, offsetX] of cases)
     it(`${gesture === move ? move : `${gesture} → ${move}`}: the stick gesture reaches the engine as its move`, () => {
@@ -222,12 +255,11 @@ describe('carrier moves from the steering stick, to the engine', () => {
       expect(state.events[at]).toMatchObject({ type: 'move', move });
     });
 
-  // The power move waits `stick.doubleMs` from the rim for a second flick (a hurdle); the auto-pick still trucks the
-  // man square in front and stiff-arms the one from the side. Measured over 60 seeds: truck 60/60 on him (36 beat),
-  // stiff-arm 60/60 (31), juke 60/60 (33).
+  // The forward flick waits `stick.doubleMs` from the rim for a second flick (a hurdle), then trucks. Measured over
+  // 60 seeds (before the stick's stiff-arm went to the pad's diagonals): truck 60/60 on him (36 beat), juke 60/60 (33).
   it('the stick lands its moves on their man nearly every time, and beats him often enough', { timeout: 60_000 }, () => {
     const n = 60;
-    for (const [gesture, move, offsetX] of cases.slice(0, 4)) {
+    for (const [gesture, move, offsetX] of cases.slice(0, 3)) {
       const ok = [move];
       let onMan = 0, beat = 0;
       for (let seed = 1; seed <= n; seed++) {

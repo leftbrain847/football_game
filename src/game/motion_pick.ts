@@ -33,6 +33,8 @@ export interface MotionPickConfig {
   backpedalMps: number;
   /** After the whistle, a runner slower than this (m/s) stands (the view stops; his legs shouldn't run on in place). */
   standMps: number;
+  /** The ball changes arms (a mirrored move tucks it in the right, `ballSideOf`) over about this long, s (eased). */
+  ballSwapS: number;
 }
 
 export const DEFAULT_MOTION_PICK: MotionPickConfig = {
@@ -44,6 +46,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   catchOnRunMps: 4,
   backpedalMps: 1.2,
   standMps: 0.6,
+  ballSwapS: 0.08,
 };
 
 /** The kit's action for each carrier move (burst stays a loop: it changes the stride, not a one-shot). */
@@ -52,15 +55,37 @@ export const MOVE_ACTION: Partial<Record<MoveKind, string>> = {
 };
 
 /**
- * A move's action, by the way it goes: the captured juke plants the right foot and breaks to his left; a juke to his
- * right (the engine's `dir` +1) plays it mirrored (`juke_r`).
+ * The moves that go a way, each as 3d_engine has it and its mirror for the other way (the engine's `dir`: +1 his right,
+ * −1 his left, 0 none asked for → the clip as it is). The captured juke plants the right foot and breaks to his left, so
+ * a juke to his right plays `juke_r`; the spin turns him to his right, so a spin to his left plays `spin_l`; the
+ * stiff-arm is the right arm (the ball in the left), so his left arm plays `stiff_arm_l` (the ball in the right). The
+ * view flip keeps the sides (`hitAngleOf`), so the engine's right is the figure's right.
  */
-export const moveAction = (move: MoveKind, dir: -1 | 0 | 1): string | undefined => (move === 'juke' && dir > 0 ? 'juke_r' : MOVE_ACTION[move]);
+export const MOVE_MIRRORS: Partial<Record<MoveKind, { side: -1 | 1; mirror: string }>> = {
+  juke: { side: -1, mirror: 'juke_r' },
+  spin: { side: 1, mirror: 'spin_l' },
+  stiffArm: { side: 1, mirror: 'stiff_arm_l' },
+};
+
+/** A move's action, by the way it goes (`MOVE_MIRRORS`). */
+export const moveAction = (move: MoveKind, dir: -1 | 0 | 1): string | undefined => {
+  const m = MOVE_MIRRORS[move];
+  return m && dir !== 0 && dir !== m.side ? m.mirror : MOVE_ACTION[move];
+};
+
+/**
+ * The arm with the ball (+1 his left, −1 his right) for the hand his action tucks it in (3d_engine's
+ * `FOOTBALL_BALL_HAND`: 'right' for the mirrored moves); an action that says nothing keeps the arm it had.
+ */
+export const ballSideOf = (hand: 'left' | 'right' | undefined, was: number): number => (hand === 'right' ? -1 : hand === 'left' ? 1 : was);
+
+/** The ball's side one frame on toward `to`, eased over `swapS` (it crosses in front of him). */
+export const ballSideStep = (side: number, to: number, dtS: number, swapS: number): number => (swapS > 0 ? side + (to - side) * Math.min(1, dtS / swapS) : to);
 
 /** The one-shot clip each cue action plays (for its length); actions not here hold for `fallbackSec`. */
 const CLIP_OF: Record<string, string> = {
-  stiff_arm: 'stiff_arm', protect: 'protect', handoff_take: 'handoff_take', catch_over: 'catch_over', tackle_wrap: 'wrap',
-  rush_swim: 'rush_swim', rush_rip: 'rush_rip', block_engage: 'engage', tackle_dive: 'dive',
+  stiff_arm: 'stiff_arm', stiff_arm_l: 'stiff_arm_l', protect: 'protect', handoff_take: 'handoff_take', catch_over: 'catch_over', tackle_wrap: 'wrap',
+  rush_swim: 'rush_swim', rush_rip: 'rush_rip', rush_rip_l: 'rush_rip_l', block_engage: 'engage', tackle_dive: 'dive',
 };
 const fallbackSec = 0.8;
 
@@ -242,6 +267,11 @@ export interface Contact {
   downMs?: number;
   /** Sim ms of the event that made it. */
   atMs?: number;
+  /**
+   * A stiff-arm's ('shoved', 'ripped') arm: the carrier's +1 right, −1 left (the engine's `dir`; none asked for is the
+   * right, the clip as 3d_engine has it). A man who rips through it rips with the arm on that side (kit_contact.ts `soloClip`).
+   */
+  arm?: -1 | 1;
 }
 
 export interface ContactPickConfig {
@@ -333,7 +363,7 @@ export function contactsOf(
   const mem: ContactMemory = {};
   for (const [id, t] of Object.entries(memory)) if (view.timeMs - t <= c.diveWindowMs) mem[id] = t;
   const out: Contact[] = [];
-  const add = (kind: ContactKind, aId: string, bId: string | null, o: { sack?: boolean; dive?: boolean; holds: Contact['holds']; meet?: Contact['meet']; downMs?: number }) => {
+  const add = (kind: ContactKind, aId: string, bId: string | null, o: { sack?: boolean; dive?: boolean; holds: Contact['holds']; meet?: Contact['meet']; downMs?: number; arm?: -1 | 1 }) => {
     const a = by.get(aId), b = bId ? by.get(bId) : undefined;
     if (!a || !b || a.id === b.id) return;
     const angle = hitAngleOf(a.pos, b);
@@ -342,7 +372,7 @@ export function contactsOf(
     let dive = !!o.dive;
     // A tackler chasing a faster carrier from behind leaves his feet for the shoestring.
     if (kind === 'tackle' && !sack && c.chaseDiveMps !== null && sideOf(angle, frontRad, c.behindRad) === 'behind' && speedOf(b, c.yardM) - speedOf(a, c.yardM) >= c.chaseDiveMps) dive = true;
-    const contact: Contact = { kind, aId, bId: b.id, angle, frontRad, dive, sack, speedMps: speedOf(b, c.yardM), holds: o.holds, atMs: view.timeMs, ...(o.meet ? { meet: o.meet } : {}), ...(o.downMs ? { downMs: o.downMs } : {}) };
+    const contact: Contact = { kind, aId, bId: b.id, angle, frontRad, dive, sack, speedMps: speedOf(b, c.yardM), holds: o.holds, atMs: view.timeMs, ...(o.meet ? { meet: o.meet } : {}), ...(o.downMs ? { downMs: o.downMs } : {}), ...(o.arm ? { arm: o.arm } : {}) };
     for (let i = out.length - 1; i >= 0; i--) {
       const k = out[i]!;
       if (k.aId === aId || k.bId === aId || k.aId === b.id || k.bId === b.id) {
@@ -372,7 +402,8 @@ export function contactsOf(
         const kind: ContactKind | null =
           e.outcome === 'beat' ? (e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null)
           : e.outcome === 'held' && e.move === 'stiffArm' ? 'ripped' : null;
-        if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}) });
+        const arm = e.move === 'stiffArm' ? { arm: (e.dir < 0 ? -1 : 1) as -1 | 1 } : {};
+        if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}), ...arm });
         break;
       }
       case 'tackle':

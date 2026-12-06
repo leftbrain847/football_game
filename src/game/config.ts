@@ -84,15 +84,22 @@ export interface CameraConfig {
    * there fast: the rig eases in `quickEaseS` (instead of its own) for `quickMs` after the shot turns tight. The carry
    * shot looks `carryAheadM` past him (on your ball), so the tight frame keeps him clear of the dial.
    */
-  frame: { marginYds: number; padYds: number; frameTightM: number; carryAheadM: number; quickEaseS: number; quickMs: number };
+  frame: { marginYds: number; padYds: number; frameTightM: number; carryAheadM: number; quickEaseS: number; quickMs: number; catchPadYds: number };
   /**
    * Fitting a shot into the part of the screen left free (the tutorial: under the lesson card, over the dial; see
    * `fitBand` in camera.ts). The look-ahead is searched in `minAheadM`..`maxAheadM` so the kept points' middle sits on the
    * band's middle, and the rig's margin grows until they take at most `fill` of the band's height; `rounds` passes of both.
-   * Your carry (`fitCarry`): the look-ahead is searched (`carrySteps` halvings) so the carrier stands `carryAt` of the way
-   * down the free band (under the HUD, over the dial), so the steering thumb never sits on him.
+   * Your carry (`fitCarry`, J 2026-12-05: "the ball carrier spends the whole game in the top 1/4 of the screen"): the
+   * look-ahead is searched (`carrySteps` halvings) so the carrier stands `carryAt` of the way down the free band (under
+   * the HUD; the stick and the flick pad sit in the bottom corners, so it runs to the bottom edge), never lower than
+   * `carryMaxY` of the screen: the lower middle, the field ahead of him in view. The rig is springs and a dead zone, so a
+   * running man pulls ahead of a shot fitted at rest: it looks `leadPerMps` metres further ahead per m/s he runs upfield,
+   * and `carryTrimStep` closes the loop on where he was really drawn (`trimGain` m per screen height per second, at most
+   * `maxTrimM`). Held sideways (the sideline camera) he stands `carryAtX` of the way across from the side he runs from (null: the rig's
+   * own lead), the focus `sideLeadPerMps` m further along per m/s.
+   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`).
    */
-  band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAt: number; carrySteps: number };
+  band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAt: number; carryMaxY: number; carryAtX: number | null; sideLeadPerMps: number; carrySteps: number; leadPerMps: number; trimGain: number; maxTrimM: number };
 }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
@@ -137,8 +144,8 @@ export const DEFAULT_SCREEN: ScreenConfig = {
       tight: { zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, padYds: 1, frameTightM: 5, minClearM: 6, presnap: { backM: 9, heightM: 9, aheadM: 6 }, carry: { backM: 11, heightM: 7, aheadM: 2, threats: 3 } },
       wide: { zoom: 0 },
     },
-    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450 },
-    band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAt: 0.42, carrySteps: 14 },
+    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 3 },
+    band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAt: 0.54, carryMaxY: 0.64, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14, leadPerMps: 0.5, trimGain: 10, maxTrimM: 8 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

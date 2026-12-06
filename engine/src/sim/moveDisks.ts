@@ -5,7 +5,7 @@ import { advanceDisk } from './advanceDisk';
 import type { PlayState, Stone } from './state';
 import { speedScale } from './yac';
 import { lineCommands } from './trenches';
-import { moveSteer } from './moves';
+import { moveSteer, paceFactor } from './moves';
 import { humanCommand } from './human';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
@@ -23,7 +23,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config);
+    // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config);
     const mine = d.id === humanId ? human : null;
     const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : (mv?.cmd ?? offense[d.id] ?? line[d.id]);
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.

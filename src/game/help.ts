@@ -25,22 +25,26 @@ const NAMED: Record<string, string> = {
 export const keyLabel = (k: string): string => NAMED[k] ?? (k.length === 1 ? k.toUpperCase() : k.charAt(0).toUpperCase() + k.slice(1));
 const keys = (ks: readonly string[], sep = ' / '): string => ks.map(keyLabel).join(sep);
 
-/** The carrier's moves, in the order the sheet lists them, with their names and how each is done by touch. */
-/** Every move is done on the stick you steer with (src/game/stick_moves.ts): a flick is a snap to the rim and back. */
+/**
+ * The carrier's moves, in the order the sheet lists them, with their names and how each is done by touch: a flick
+ * anywhere off the stick, read as the finger lifts (moves.ts `classifyGesture`; J, 2026-12-05). He always runs at
+ * full speed (`SPEED`, listed after the moves).
+ */
 const MOVES: { move: MoveKind; action: string; touch: string }[] = [
-  { move: 'juke', action: 'Juke', touch: 'Flick the stick ◀ or ▶' },
-  { move: 'spin', action: 'Spin', touch: 'Spin the stick round' },
-  { move: 'truck', action: 'Truck / stiff-arm', touch: 'Flick the stick ▲ (truck if he’s head-on)' },
-  { move: 'hurdle', action: 'Hurdle', touch: 'Flick the stick ▲ twice' },
-  { move: 'burst', action: 'Burst', touch: 'Push past the ring and hold' },
-  { move: 'protect', action: 'Protect the ball', touch: 'Flick the stick ▼' },
-  { move: 'slide', action: 'Slide', touch: 'Snap the stick ▼ and hold' },
+  { move: 'juke', action: 'Juke', touch: 'Flick ← or →' },
+  { move: 'truck', action: 'Truck', touch: 'Flick ↑' },
+  { move: 'stiffArm', action: 'Stiff-arm', touch: 'Flick ↖ or ↗ (that arm)' },
+  { move: 'spin', action: 'Spin', touch: 'Flick ↙ or ↘ (that way)' },
+  { move: 'hurdle', action: 'Hurdle', touch: 'Flick ↑ and back down' },
+  { move: 'protect', action: 'Protect the ball', touch: 'Flick ↓' },
+  { move: 'slide', action: 'Slide', touch: 'Flick ↓ and back up' },
 ];
-/** On a keyboard the stiff-arm has its own key. */
-const KEY_ONLY: { move: MoveKind; action: string }[] = [{ move: 'stiffArm', action: 'Stiff-arm' }];
+/** Not a move: how fast he runs (the two-speed stick, when it's on in Settings: src/game/pace.ts). */
+const SPEED = { action: 'Speed', how: 'He always runs full speed' };
+const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
-export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS): HelpSection[] {
+export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean } = {}): HelpSection[] {
   const touch = mode === 'touch';
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
@@ -84,9 +88,8 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       rows: [
         { action: 'Steer', how: touch ? 'The dial' : steer },
         ...(touch ? [{ action: DEFAULT_TWO_THUMBS.helpAction, how: DEFAULT_TWO_THUMBS.helpHow }] : []),
-        ...(touch
-          ? MOVES.map((m) => ({ action: m.action, how: m.touch }))
-          : [...MOVES.map((m) => ({ ...m, action: m.move === 'truck' ? 'Truck' : m.action })), ...KEY_ONLY].filter((m) => moveKeys(m.move)).map((m) => ({ action: m.action, how: moveKeys(m.move) }))),
+        ...(touch ? MOVES.map((m) => ({ action: m.action, how: m.touch })) : MOVES.filter((m) => moveKeys(m.move)).map((m) => ({ action: m.action, how: moveKeys(m.move) }))),
+        touch && pace.twoSpeed ? TWO_SPEED : SPEED,
         { action: 'Pitch it', how: touch ? 'Tap (twice for the next man)' : `${receivers} (that receiver)` },
       ],
     },

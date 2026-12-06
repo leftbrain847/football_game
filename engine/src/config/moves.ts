@@ -87,8 +87,26 @@ export interface MovesConfig {
    */
   giveWay: MoveKind[];
   moves: Record<MoveKind, MoveSpec>;
+  /**
+   * Pace (J, 2026-12-05): a person's carrier may run below his full speed, by his own choice. Both parts only touch a
+   * carrier a person drives (`yac.carrier.control: 'player'`), stand aside while a move is under way, and no move's odds
+   * read them; with neither (no `pace` input, `auto.enabled` false) he runs exactly as before. Engine-run carriers
+   * always run at full speed.
+   * - The `pace` input (`{ type: 'pace', share }`, the game screen's two-speed stick): he runs at `share` of his speed
+   *   until the next one (1 = full).
+   * - `auto`, auto patience: while he is right behind one of his own blockers who is still engaged (`behindYds` ahead
+   *   of him or less, within `besideYds` across) and the lane ahead isn't open (a free defender within `laneYds`
+   *   ahead and `laneHalfYds` across), he eases to `share` of his speed; otherwise full. No randomness.
+   * With both, the slower applies.
+   */
+  pace: PaceConfig;
   /** The engine's own carriers (`yac.carrier.control: 'auto'`): when and which move they try (`sim/aiMoves.ts`). */
   ai: AiMovesConfig;
+}
+
+/** A person's carrier's pace (`MovesConfig.pace`). */
+export interface PaceConfig {
+  auto: { enabled: boolean; share: number; behindYds: number; besideYds: number; laneYds: number; laneHalfYds: number };
 }
 
 /** The kinds the AI chooser picks from (moves aimed at a tackler). */
@@ -232,6 +250,10 @@ export const DEFAULT_MOVES: MovesConfig = {
   stamina: { max: 1, regenPerS: 0.12 },
   threatYds: 6,
   giveWay: ['burst', 'protect'],
+  // Off (the game screen turns it on for your carrier from Settings). 0.6: a jog that waits on a block and still
+  // threatens; behind means up to 3 yd back of the block and a body's width across; the lane is shut by a free man
+  // within 5 yd ahead and 2 yd either side.
+  pace: { auto: { enabled: false, share: 0.6, behindYds: 3, besideYds: 1.5, laneYds: 5, laneHalfYds: 2 } },
   moves: {
     juke: {
       ...NEUTRAL,

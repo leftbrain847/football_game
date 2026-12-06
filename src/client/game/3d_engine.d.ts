@@ -157,6 +157,8 @@ declare module '3d_engine/motion_state.js' {
 }
 declare module '3d_engine/kits/football/motions.js' {
   export const FOOTBALL_ACTIONS: Record<string, Record<string, unknown>>;
+  /** The hand each carrying action holds the ball in ('right' for the mirrored moves). */
+  export const FOOTBALL_BALL_HAND: Record<string, 'left' | 'right'>;
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
 }
 

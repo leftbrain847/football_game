@@ -1,7 +1,7 @@
 /**
  * The first-run tutorial ("Your first snap"): four short plays on the real game screen, an easy ramp: the throw (the
- * slingshot onto a catch dot, to a hitch with nobody covering), a throw to a man on the move (a 5-yard in, still
- * uncovered), the read (two slants, one defender: throw to the one he leaves) and the carry (steer with the dial, juke). Each lesson
+ * slingshot onto a catch dot, to a hitch with nobody covering, after a few demo throws), a throw to a man on the move (a
+ * 5-yard in, still uncovered), the read (two hitches, one defender sitting on one: throw to the other) and the carry (steer with the dial, juke). Each lesson
  * is a small-sided engine setup plus a pass rule; the screen plays it with the normal controls. Pure: the rules, the
  * setups and the done flag live here, the DOM and the clock in src/client/game.
  */
@@ -20,6 +20,7 @@ import {
   type SimEvent,
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
+import { DEFAULT_THROW_DEMO, type ThrowDemoConfig } from './throw_demo';
 import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
 export type LessonId = 'throw' | 'in' | 'read' | 'run';
@@ -56,7 +57,7 @@ export interface LessonConfig {
    * drill teaches the read, not the odds. Absent = any completed pass.
    */
   leaveCovered?: boolean;
-  /** Show the ghost finger (the throw gesture, animated) until the first attempt. */
+  /** The demo throws before the first try (src/game/throw_demo.ts, once a run of the tutorial), then the ghost thumb until the first attempt. */
   ghost: boolean;
   /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */
   thumbs: boolean;
@@ -64,11 +65,6 @@ export interface LessonConfig {
   frameYds: number | null;
 }
 
-/** The ghost finger: the throw gesture played over the field from the QB toward the glowing dot (its motion is game.css's). */
-export interface GhostConfig {
-  /** The aim line stops this short of the dot, px. */
-  insetPx: number;
-}
 
 export interface TutorialConfig {
   /** localStorage key for "seen it" (any value means done). */
@@ -79,7 +75,11 @@ export interface TutorialConfig {
   lessons: LessonConfig[];
   /** The verdict stays up this long before the next play, ms. */
   verdictMs: number;
-  ghost: GhostConfig;
+  /** The demo throws and the ghost thumb (a `ghost` lesson). */
+  demo: ThrowDemoConfig;
+  /** The game speed the tutorial always opens at, whatever is saved (J, 2026-12-05: "Have the tutorial always load at
+   *  .5 speed regardless of saved settings"); the gear sheet changes it for that run only, never the saved one. */
+  speed: number;
   /** The two-thumbs card's words (the run lesson's `thumbs`; the Controls sheet draws the same). */
   thumbs: TwoThumbsConfig;
   /** The (?) button pulses with this callout at the start, until it's tapped or the first lesson is passed. */
@@ -101,9 +101,10 @@ const SMALL_SIDED: DeepPartial<GameConfig> = {
   qb: { releaseMs: 0, reads: { enabled: false } },
 };
 
-/** A lesson's own pass play: one route for the receiver on the left (`X`: a one-receiver lesson's man), the QB holding. */
-function lessonPassPlay(id: string, label: string, route: string): PassPlayDef {
-  return { id, label, type: 'pass', depth: 'short', routes: { X: route }, qbSlideId: null, fake: null, reads: ['X'] };
+/** A lesson's own pass play, the QB holding: a route for the receiver on the left (`X`: a one-receiver lesson's man), or a route per slot. */
+function lessonPassPlay(id: string, label: string, route: string | PassPlayDef['routes']): PassPlayDef {
+  const routes: PassPlayDef['routes'] = typeof route === 'string' ? { X: route } : route;
+  return { id, label, type: 'pass', depth: 'short', routes, qbSlideId: null, fake: null, reads: Object.keys(routes) as PassPlayDef['reads'] };
 }
 
 /** The engine's book with a lesson's play added (the lesson calls it; nothing else changes). */
@@ -122,8 +123,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       id: 'throw',
       title: 'Throw',
       step: 'Make a throw',
-      hint: { touch: 'Pull back anywhere and let go on the glowing dot', keys: 'Pull back with the mouse and let go on the glowing dot (or press A)' },
-      retry: 'Not quite. Pull back anywhere and let go on the glowing dot',
+      hint: { touch: 'Thumb on the QB. Pull back away from the glowing dot. Let go', keys: 'Press on the QB, pull back away from the glowing dot and let go (or press A)' },
+      retry: 'Not quite. Start on the QB, pull back away from the dot, let go',
       carryHint: null,
       playId: 'tutorialHitch',
       layer: { formation: { offenseCount: 2, defenseCount: 0 }, plays: { entries: withPlays(lessonPassPlay('tutorialHitch', 'Hitch', 'hitch')) } },
@@ -155,19 +156,20 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       frameYds: null,
     },
     {
-      // 3. Two on one: two receivers on the left run slants, one defender takes the outside man. Throw to the slot.
+      // 3. The read: two receivers on quick hitches, one each side (both settle about 5 yards past the line, inside the
+      // numbers); one corner lined up 3 yards off the left man and sitting on him (man, head up, no cushion, no read
+      // delay: lesson-local settings, the engine's defaults are unchanged). The right man is alone. Throw to him.
       id: 'read',
       title: 'Read',
       step: 'Read the defense',
-      hint: { touch: 'One defender, two receivers. Throw to the one he leaves', keys: 'One defender, two receivers. Throw to the one he leaves (press A or S)' },
-      retry: 'He was covered. Throw to the one he leaves',
+      hint: { touch: 'One defender. He sits on one man. Throw to the other', keys: 'One defender. He sits on one man. Throw to the other (A or S)' },
+      retry: 'He was covered. Throw to the man with nobody near him',
       carryHint: null,
-      playId: 'slants',
-      // One corner, lined up 2 yards off the outside man (the engine's package alignment) and on him in man (the base's coverage).
+      playId: 'tutorialHitches',
       layer: {
-        // Both receivers on the left (the outside man 10 yards from the ball, the slot 5, a yard off the line), so the two
-        // slants run side by side and never cross.
-        formation: { offenseCount: 3, receiverSpots: [{ x: -10, y: 0 }, { x: -5, y: 1 }], defenseAlignment: { cbDepthYds: 2 }, defensePackageId: 'tutorialCorner', defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'tutorialCorner', label: 'One corner', counts: { DL: 0, LB: 0, CB: 1, S: 0 } }] },
+        formation: { offenseCount: 3, defenseAlignment: { cbDepthYds: 3 }, defensePackageId: 'tutorialCorner', defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'tutorialCorner', label: 'One corner', counts: { DL: 0, LB: 0, CB: 1, S: 0 } }] },
+        defense: { reactionDelayMs: 0, man: { cushionYds: 0, maxCushionYds: 0, leverageYds: 0 } },
+        plays: { entries: withPlays(lessonPassPlay('tutorialHitches', 'Hitches', { X: 'hitch', Z: 'hitch' })) },
       },
       onlyDot: null,
       passYds: null,
@@ -182,7 +184,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       id: 'run',
       title: 'Oklahoma drill',
       step: 'Run through four tacklers',
-      hint: { touch: 'Beat four men. One thumb steers, the other flicks: ◀ ▶ juke, ▲ truck, circle to spin', keys: 'Beat four men. Q or E to juke, T to truck, R to spin' },
+      hint: { touch: 'Beat four men. One thumb steers, the other flicks: ← → juke, ↑ truck, ↖ ↗ stiff-arm, ↙ ↘ spin', keys: 'Beat four men. Q or E to juke, T to truck, W to stiff-arm, R to spin' },
       retry: 'Again. Make your move as he closes',
       carryHint: null,
       playId: 'insideZone',
@@ -205,7 +207,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     },
   ],
   verdictMs: 1100,
-  ghost: { insetPx: 18 },
+  demo: DEFAULT_THROW_DEMO,
+  speed: 0.5,
   thumbs: DEFAULT_TWO_THUMBS,
   helpCallout: 'All controls are here',
   noteMs: 2600,

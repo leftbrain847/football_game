@@ -90,7 +90,8 @@ function movePose(p: Pose, m: MoveMotion, c: MoveLook): Pose {
   const a = arc(m.t);
   switch (m.kind) {
     case 'stiffArm':
-      // The free (left) arm punches straight out.
+      // The arm asked for punches straight out (his right: `dir` +1, the ball tucked in the left); else the free (left) arm.
+      if (m.dir > 0) return { ...p, shR: -1.55 * a + p.shR * (1 - a), elR: -0.05 * a + p.elR * (1 - a), shL: -0.35, elL: -1.9, spread: 0.05 };
       return { ...p, shL: -1.55 * a + p.shL * (1 - a), elL: -0.05 * a + p.elL * (1 - a), spread: 0.05 };
     case 'truck':
       return { ...p, lean: p.lean + c.truckLean * a, drop: p.drop + 0.12 * a, shL: -0.9, elL: -1.6 };

@@ -3,20 +3,20 @@
  * steers with a smooth push; a move is a sharp gesture on the same stick:
  *
  * - **Flick sideways** (snap out past `rimR` and spring back within `returnMs`): juke that way.
- * - **Flick forward**: the power move (truck a man square in front, else stiff-arm: `powerMove`). It waits until
- *   `doubleMs` after the flick reached the rim in case a second flick follows…
+ * - **Flick forward**: truck. It waits until `doubleMs` after the flick reached the rim in case a second flick follows…
  * - **…two forward flicks**: hurdle (fires as the second one reaches the rim).
  * - **Flick back**: protect the ball. **Snap straight back and hold** (`slideHoldMs`): slide.
  * - **Spin the stick** (at least `spinTurnRad` round the centre within `spinMs`, kept out past `spinMinR`): spin.
- * - **Push out past the ring and hold still** (`burstR`, `holdMs`): burst. It fires once per push and never blocks a
- *   later move (burst gives way in the engine, `moves.giveWay`).
+ *
+ * There is no burst: he always runs at full speed. The stiff-arm's and the
+ * spin's sides are the flick pad's diagonals (moves.ts `classifyGesture`); the stick keeps to the moves above.
  *
  * Steering never fires a move: a cut, however fast, that stays where it went is steering, and so is any slow push,
  * arc or correction (tested with steering paths in `test/game/stick_moves.test.ts`).
  *
  * Pure and clock-free: a reducer over the thumb's samples, in stick units (the thumb's offset from the dial's centre
  * divided by the dial's radius; screen y down, not clamped to the rim). The host calls `stickStep` with each sample,
- * with `null` when the thumb lifts, and `stickTick` each frame for the moves that come from holding still.
+ * with `null` when the thumb lifts, and `stickTick` each frame for the moves that come from waiting.
  */
 import type { MoveKind } from '../../engine/src';
 
@@ -33,7 +33,7 @@ export interface StickConfig {
   returnMs: number;
   /** Sideways when the sideways part is at least this many times the up-down part; up or down when that part is larger; between, it's steering. */
   sidewaysRatio: number;
-  /** A second forward flick reaching the rim within this long of the first is a hurdle; none, and the first is the power move (once it has sprung back), ms. */
+  /** A second forward flick reaching the rim within this long of the first is a hurdle; none, and the first is a truck (once it has sprung back), ms. */
   doubleMs: number;
   /** A slide: snapped back within this angle of straight back (radians) and held there this long, ms. */
   slideConeRad: number;
@@ -46,12 +46,6 @@ export interface StickConfig {
   spinMs: number;
   /** …all of it at least this far out (stick radii). */
   spinMinR: number;
-  /** A burst: the thumb held at least this far out (past the drawn ring)… */
-  burstR: number;
-  /** …within this of one spot (stick radii)… */
-  holdJitterR: number;
-  /** …this long, ms. */
-  holdMs: number;
 }
 
 export const DEFAULT_STICK: StickConfig = {
@@ -68,15 +62,12 @@ export const DEFAULT_STICK: StickConfig = {
   spinTurnRad: 3.5,
   spinMs: 650,
   spinMinR: 0.5,
-  burstR: 1.5,
-  holdJitterR: 0.2,
-  holdMs: 320,
 };
 
 /** A thumb sample in stick units (offset from the centre / radius, screen y down) at `at` ms. */
 export interface StickSample { x: number; y: number; at: number }
 /** What a stick gesture asks for: the same pick the off-stick flicks and keys send (`moveInput`). */
-export interface StickMove { move: MoveKind | 'power'; dir?: -1 | 1 }
+export interface StickMove { move: MoveKind; dir?: -1 | 1 }
 
 type Way = 'side' | 'up' | 'down';
 /** A snap out: where it started and its farthest point from there (its way is read from that point, from the centre). */
@@ -87,19 +78,15 @@ export interface StickState {
   samples: StickSample[];
   /** A snap out that hasn't sprung back or settled yet. */
   snap: Snap | null;
-  /** A forward flick (sprung back) reached the rim at this time: the power move, unless a second one comes within `doubleMs`. */
+  /** A forward flick (sprung back) reached the rim at this time: a truck, unless a second one comes within `doubleMs`. */
   power: number | null;
   /** Snapped straight back at this time and still there: a slide at `slideHoldMs`. */
   slide: number | null;
-  /** Where the thumb has held still since when, and whether that hold has fired its burst. */
-  still: { x: number; y: number; at: number; fired: boolean } | null;
   /** The thumb is off the stick. */
   up: boolean;
-  /** A burst fired and the thumb hasn't come back inside the rim since: no other burst from this push. */
-  bursted: boolean;
 }
 
-export const newStick = (): StickState => ({ samples: [], snap: null, power: null, slide: null, still: null, up: true, bursted: false });
+export const newStick = (): StickState => ({ samples: [], snap: null, power: null, slide: null, up: true });
 
 const len = (p: { x: number; y: number }): number => Math.hypot(p.x, p.y);
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -128,12 +115,12 @@ export function stickSweep(samples: readonly StickSample[], now: number, c: Stic
 /** A move fired: start over from this sample (so nothing from before it can fire again). */
 function fired(s: StickState, at: StickSample | null, move: StickMove, keepPower = false): { state: StickState; moves: StickMove[] } {
   return {
-    state: { samples: at ? [at] : [], snap: null, power: keepPower ? s.power : null, slide: null, still: at ? { x: at.x, y: at.y, at: at.at, fired: true } : null, up: !at, bursted: s.bursted },
+    state: { samples: at ? [at] : [], snap: null, power: keepPower ? s.power : null, slide: null, up: !at },
     moves: [move],
   };
 }
 
-/** The flick a snap that sprang back makes (a forward one waits for a possible second: `power`). */
+/** The flick a snap that sprang back makes (a forward one waits for a possible second: `power`, a truck or a hurdle). */
 function flick(s: StickState, snap: Snap, sample: StickSample | null, c: StickConfig): { state: StickState; moves: StickMove[] } {
   const way = wayOf(snap.peak, c);
   if (!way) return { state: { ...s, snap: null, slide: null }, moves: [] };
@@ -142,22 +129,20 @@ function flick(s: StickState, snap: Snap, sample: StickSample | null, c: StickCo
   return { state: { ...s, snap: null, slide: null, power: snap.rimAt }, moves: [] };
 }
 
-/** Time passing with no new sample: the moves that come from waiting (power after its double window, slide, burst). */
+/** Time passing with no new sample: the moves that come from waiting (a truck after its double window, a slide). */
 export function stickTick(s: StickState, now: number, c: StickConfig = DEFAULT_STICK): { state: StickState; moves: StickMove[] } {
-  if (s.power !== null && now - s.power > c.doubleMs) return { state: { ...s, power: null }, moves: [{ move: 'power' }] };
+  if (s.power !== null && now - s.power > c.doubleMs) return { state: { ...s, power: null }, moves: [{ move: 'truck' }] };
   if (s.up) return { state: s, moves: [] };
   const last = s.samples[s.samples.length - 1] ?? null;
   if (s.slide !== null && now - s.slide >= c.slideHoldMs) return fired(s, last, { move: 'slide' });
   // A snap that didn't spring back in time is steering (or a slide, above): it's done.
   if (s.snap && now - s.snap.startAt > c.returnMs) s = { ...s, snap: null };
-  const st = s.still;
-  if (st && !st.fired && !s.bursted && len(st) >= c.burstR && now - st.at >= c.holdMs) return { state: { ...s, still: { ...st, fired: true }, bursted: true }, moves: [{ move: 'burst' }] };
   return { state: s, moves: [] };
 }
 
 /** A new thumb sample, or `null` with the time when it lifts (the stick springs back to the centre). */
 export function stickStep(s0: StickState, sample: StickSample | null, now: number, c: StickConfig = DEFAULT_STICK): { state: StickState; moves: StickMove[] } {
-  // Whatever waiting has already earned, first (a power move whose double window closed, a slide, a burst).
+  // Whatever waiting has already earned, first (a truck whose double window closed, a slide).
   const t = stickTick(s0, now, c);
   const out: StickMove[] = [...t.moves];
   let s = t.state;
@@ -166,15 +151,14 @@ export function stickStep(s0: StickState, sample: StickSample | null, now: numbe
   if (!sample) {
     // Lifting the thumb springs the stick back to the centre: a snap from there, still out, is a flick.
     const snap = s.snap;
-    const base: StickState = { ...s, samples: [], snap: null, slide: null, still: null, up: true, bursted: false };
+    const base: StickState = { ...s, samples: [], snap: null, slide: null, up: true };
     if (snap && now - snap.startAt <= c.returnMs && len(snap.from) <= c.returnR) return done(flick(base, snap, null, c));
     return done({ state: base, moves: [] });
   }
 
   const samples = [...s.samples.filter((p) => sample.at - p.at <= Math.max(c.spinMs, c.returnMs, c.snapMs) + 100), sample];
   const r = len(sample);
-  const moved = !s.still || dist(sample, s.still) > c.holdJitterR;
-  s = { ...s, samples, up: false, bursted: s.bursted && r >= c.rimR, still: moved ? { x: sample.x, y: sample.y, at: sample.at, fired: false } : s.still };
+  s = { ...s, samples, up: false };
 
   // Spin: round the centre far enough, fast enough.
   if (Math.abs(stickSweep(samples, sample.at, c)) >= c.spinTurnRad) return done(fired(s, sample, { move: 'spin' }));

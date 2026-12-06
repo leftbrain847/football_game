@@ -19,6 +19,9 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // inputs only (J, 2026-12-05, the flick map): a person's stiff-arm and spin keep the side he asked for (the arm, the
+  // way) on the move and its event, for the renderer; odds, physics and every AI path unchanged, so PLAY_LOG.engineVersion
+  // stands. Before that,
   // games (and PLAY_LOG.engineVersion's second half) only: every adaptive staff decision goes through one chooser
   // (src/league/adapt/choose.ts): plays from the whole book (no run/pass rule of its own), defensive calls with 0–2
   // blitzers and a learned package, fourth down and the try (decisions.ts), film shrunk toward the decision's mean;
@@ -40,7 +43,7 @@ const EXPECTED = {
   // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
   plays: '71abea0d2a6a11f614e64cd891bc6c04',
-  inputs: '4c356c6e719a9f84f01833abdc253384',
+  inputs: 'cf746fea52eb0e8a8c2c449474515c01',
   games: '3eb6dcb927aefd42bfc80f20a7ec15e9',
   // long: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top

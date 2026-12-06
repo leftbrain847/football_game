@@ -56,6 +56,8 @@ import {
   blendDots,
   cameraInput,
   fitCarry,
+  carryTarget,
+  carryTrimStep,
   withCameraMode,
   controlsHelp,
   catchDots,
@@ -112,6 +114,11 @@ import {
   type SoundConfig,
   type Stage,
   lessonBase,
+  ballAt,
+  demoAim,
+  demoFrame,
+  demoStart,
+  pullFor,
   lessonKeep,
   lessonPlay,
   type ScreenBand,
@@ -122,7 +129,6 @@ import {
   coachFacts,
   coachNote,
   DEFAULT_COACH,
-  powerMove,
   trackOpen,
   withTestSetup,
   addRep,
@@ -150,9 +156,12 @@ import {
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
+import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
-import { loadSpeed, saveSpeed, speedPanel } from '../game_speed';
+import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
+import { loadPace, pacePanel, savePace } from '../pace';
+import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
@@ -185,11 +194,10 @@ export interface GameScreenConfig {
   theirPresnapMs: number;
   /** Hints show for your first this many plays. */
   hintPlays: number;
-  /** The dial sits this far above the bottom of the screen, px. */
-  dialFromBottomPx: number;
-  /** On a wide screen (a phone held sideways) the dial moves to the left thumb: its centre this far in from the left
-   *  edge and up from the bottom, px. */
-  dialLandscape: { fromSidePx: number; fromBottomPx: number };
+  /** Where the steering stick (bottom right) and the flick pad (bottom left) sit (src/game/flick_pad.ts `controlSpots`). */
+  layout: ControlsLayout;
+  /** The flick pad: its rings, how long a move's arm stays lit, its colours. */
+  pad: FlickPadConfig;
   /** Turn the crowd up for this long after a big play, ms. */
   cheerMs: number;
   /** RedZone's cues and the crowd bed (src/game/sound.ts). */
@@ -213,8 +221,8 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   tints: ['#ff8a5c', '#5cc8ff', '#c38bff', '#7be08a', '#ffd166'],
   theirPresnapMs: 2600,
   hintPlays: 3,
-  dialFromBottomPx: 92,
-  dialLandscape: { fromSidePx: 112, fromBottomPx: 104 },
+  layout: DEFAULT_CONTROLS_LAYOUT,
+  pad: DEFAULT_FLICK_PAD,
   cheerMs: 2600,
   sound: DEFAULT_SOUND,
   moves: DEFAULT_MOVE_CONTROLS,
@@ -333,7 +341,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys'), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -388,7 +396,12 @@ export function runGame(
       // Game speed applies at once (the next frame), unlike difficulty.
       speedPanel(gameSpeed, (s) => {
         gameSpeed = s;
-        saveSpeed(diffStore, s);
+        if (opening.saves) saveSpeed(diffStore, s);
+      }),
+      // Pace: the stick from the next touch, auto patience from the next snap.
+      pacePanel(pace, (p) => {
+        pace = p;
+        savePace(diffStore, p);
       }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
@@ -435,8 +448,17 @@ export function runGame(
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
   const diffStore = storage();
   let difficulty = loadDifficulty(diffStore);
-  // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time.
-  let gameSpeed = loadSpeed(diffStore);
+  // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time. The
+  // tutorial opens at its own (0.5×) whatever is saved; changed in its gear sheet, it holds for that run, never saved.
+  const opening = openingSpeed(diffStore, opts.tutorial ? opts.tutorial.config.speed : null);
+  let gameSpeed = opening.speed;
+  // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
+  // zone and the share last sent to the engine (a new snap starts at full speed).
+  let pace = loadPace(diffStore);
+  let paceNow: PaceZone = 'free';
+  let sentPace = 1;
+  /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
+  const paceLayers = (): DeepPartial<LayeredConfig>[] => (pace.auto && !watching ? [autoPaceLayer(true) as DeepPartial<LayeredConfig>] : []);
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
@@ -523,6 +545,8 @@ export function runGame(
   const rigEase = { ...rigCfg.ease };
   let quickUntil = 0;
   let wasQuick = false;
+  // The carry fit's extra look-ahead (m), from where the carrier was really drawn (`carryTrimStep`).
+  let carryTrim = 0;
   const rig = createBroadcast({ variant: C.screen.camera.variant, field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
@@ -548,7 +572,7 @@ export function runGame(
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
   let lateralTaps: { count: number; at: number } | null = null;
-  const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[]; burst: boolean }>();
+  const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[] }>();
   const MV = C.moves;
   let carries = 0;
   // A phone or tablet: touch words only, never keys (a key pressed there doesn't switch the hints to keys).
@@ -560,8 +584,16 @@ export function runGame(
   let missed = false;
   let ranIt = false;
   let juked = false;
-  // The ghost finger shows on a ghost lesson until your first attempt at the throw.
+  // The ghost thumb shows on a ghost lesson until your first attempt at the throw.
   let attempted = false;
+  // The demo throws (src/game/throw_demo.ts): once a run of the tutorial, the first ghost lesson's field holds while a
+  // ghost thumb throws to the glowing dot (`demoMs`: how far into it, null when it isn't playing). Then the live ghost
+  // (`ghostMs`, its own clock) repeats the gesture until your first attempt.
+  const DEMO = opts.tutorial?.config.demo ?? null;
+  let demoShown = false;
+  let demoMs: number | null = null;
+  let demoCaption = '';
+  let ghostMs = 0;
   // The lessons whose two-thumbs card has shown this run of the tutorial.
   const thumbsSeen = new Set<number>();
   // The coaching note: this snap's facts (src/game/coach.ts) and how open each receiver has been.
@@ -587,21 +619,30 @@ export function runGame(
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
   const viewport = () => ({ w: hud.canvas.clientWidth || hud.phone.clientWidth, h: hud.canvas.clientHeight || hud.phone.clientHeight });
-  /** A phone held sideways (the dial moves under the left thumb: `dialCentre`). */
+  /** A phone held sideways (the controls sit a little further in: `controlSpots`). */
   const landscape = () => {
     const v = viewport();
     return v.w > v.h;
   };
+  /** The steering stick, bottom right (`controlSpots`). */
   const dialCentre = () => {
     const v = viewport();
-    return v.w > v.h ? { x: C.dialLandscape.fromSidePx, y: v.h - C.dialLandscape.fromBottomPx } : { x: v.w / 2, y: v.h - C.dialFromBottomPx };
+    return controlSpots(v.w, v.h, C.layout).stick;
   };
-  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the dial. */
-  const freeBand = (h: number): ScreenBand => {
+  /** The flick pad, bottom left. */
+  const padCentre = () => {
+    const v = viewport();
+    return controlSpots(v.w, v.h, C.layout).pad;
+  };
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the
+   *  pad. A carry (`carry`): the carrier runs up the middle between them, so his band runs to the bottom edge. */
+  const freeBand = (h: number, carry = false): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
-    const bottom = dialCentre().y - T.dial.radiusPx;
+    const bottom = carry ? h : Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
     return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
+  // The pad's arm of the last move that fired, and when (`padLit`).
+  let padLast: { arm: PadArm; at: number } | null = null;
   const qbOf = () => curr.disks.find((d) => d.role === 'QB');
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
   const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
@@ -719,12 +760,14 @@ export function runGame(
       const l = tut.config.lessons[lessonIx];
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
-      const lp = lessonPlay(tut.config, lessonIx, type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []);
+      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers()]);
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, extra);
-    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : extra, watching);
+    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers()]);
+    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : [...extra, ...paceLayers()], watching);
+    paceNow = 'free';
+    sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
     if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
     liveLog?.begin();
@@ -1341,28 +1384,23 @@ export function runGame(
   function queueMove(pick: { move: Parameters<typeof moveInput>[2]['move']; dir?: -1 | 1 }): void {
     if (!yours() || pending.some((i) => i.type === 'move')) return;
     // The press, for the coaching note (a truck asked for after he already had you never reaches the engine).
-    if (curr.yac && curr.phase === 'live') {
-      const move = pick.move === 'power' ? powerMove(curr, cfg(), MV.gestures) : pick.move;
-      coachIn.push({ kind: 'press', move, timeMs: curr.timeMs, ready: canMove(curr, cfg(), move) });
+    if (curr.yac && curr.phase === 'live') coachIn.push({ kind: 'press', move: pick.move, timeMs: curr.timeMs, ready: canMove(curr, cfg(), pick.move) });
+    const input = moveInput(curr, cfg(), pick);
+    if (input) {
+      pending.push(input);
+      // Light the pad's arm for it, whichever way it came (a flick, the stick or a key).
+      const arm = input.type === 'move' ? padArmOf(input.move, pick.dir ?? 1) : null;
+      if (arm) padLast = { arm, at: performance.now() };
     }
-    const input = moveInput(curr, cfg(), pick, MV.gestures);
-    if (input) pending.push(input);
   }
 
   function update(now: number): void {
-    // The stick's moves that come from waiting: the power flick's double window, a slide or burst hold.
+    // The stick's moves that come from waiting: a truck's double window, a slide.
     {
       const r = stickTick(stick, now, MV.stick);
       stick = r.state;
       stickMoves(r.moves);
     }
-    // Press and hold (off the dial) while carrying: burst.
-    if (curr.yac && yours())
-      for (const [id, t] of touches)
-        if (id !== steerTouch && !t.burst && t.moved <= T.tapMaxMovePx && now - t.at >= MV.gestures.holdMs) {
-          t.burst = true;
-          queueMove({ move: 'burst' });
-        }
     if (lateralTaps && now - lateralTaps.at > T.multiTapMs) {
       const order = lateralOrder(curr, cfg());
       const id = order[Math.min(lateralTaps.count, order.length) - 1];
@@ -1391,7 +1429,7 @@ export function runGame(
     venue.resize(w, h);
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
-    const aim = aimTarget();
+    const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
     field.frame(prevV, currV, alpha, dtS, {
       routes: shown.routes ? routeView : defMarks,
@@ -1417,13 +1455,18 @@ export function runGame(
     const framing = {
       view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
       ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
-      // A lesson: its players and the catch dots, fitted between the card and the dial.
-      ...(lessonNow ? { keep: [...lessonKeep(lessonNow, currV), ...dots.curr.map((d) => d.at)], band: freeBand(h) } : {}),
+      // Your pass before the throw: the catch dots stay on the screen (every mode, the tutorial too).
+      ...(yours() && dots.curr.length ? { catchPoints: dots.curr.map((d) => d.at) } : {}),
+      // A lesson: its players, fitted between the card and the controls.
+      ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
     };
     // The player's camera choice scales J's shot (Auto: unchanged).
     const moded = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
-    // Your carry: the carrier up the screen, clear of the steering thumb on the dial (src/game/camera.ts `fitCarry`).
-    const shotIn = stage.kind !== 'theirs' && curr.yac ? fitCarry(moded, framing, C.screen.camera, freeBand(h)) : moded;
+    // Your carry: the carrier in the lower middle, the field ahead of him in view, clear of both thumbs (src/game/camera.ts
+    // `fitCarry`; `carryTrim` closes the loop on where the moving rig really drew him last frame).
+    const carryFit = stage.kind !== 'theirs' && !!curr.yac;
+    const band = freeBand(h, true);
+    const shotIn = carryFit ? fitCarry(moded, framing, C.screen.camera, band, carryTrim) : moded;
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
@@ -1452,6 +1495,12 @@ export function runGame(
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    const carried = carryFit && curr.yac ? curr.disks.find((d) => d.id === curr.yac!.carrierId) : undefined;
+    if (carried && !landscape()) {
+      venue.camera.updateMatrixWorld();
+      const on = field.screenPoint(venue.camera, carried.pos, 1, w, h);
+      carryTrim = on.behind ? carryTrim : carryTrimStep(carryTrim, on.at.y / h, carryTarget(C.screen.camera, band), dtS, C.screen.camera);
+    } else carryTrim = 0;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
@@ -1462,10 +1511,15 @@ export function runGame(
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: grab it to scramble.
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
-    hud.drawDial(carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr());
+    // The stick (bottom right) and the flick pad (bottom left) stay on screen through every snap you play, dimmed when
+    // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
+    const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
+    const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
+    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, DEFAULT_STICK_LOOK, C.pad);
+    if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
-    drawGhost(w, h);
+    drawGhost(w, h, dtS);
   }
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
@@ -1491,17 +1545,85 @@ export function runGame(
     if (id) pending.push({ type: 'throw', receiverId: id, style: 'touch' });
   }
 
-  /** The ghost finger (a ghost lesson, until your first attempt): from your QB toward the glowing dot's receiver. */
-  function drawGhost(w: number, h: number): void {
+  /** The demo throw's target: the ghost lesson's glowing dot, with the QB (null when there's none to throw to). */
+  function ghostTarget(): { qb: Vec; dot: CatchDot } | null {
     const l = lesson();
-    const target = l?.onlyDot ?? dots.curr[0]?.receiverId ?? null;
+    const id = l?.onlyDot ?? dots.curr[0]?.receiverId ?? null;
     const qb = qbOf();
-    const on = !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow() && !!target && dots.curr.some((d) => d.receiverId === target);
-    if (!on || !qb || !target) return hud.ghost(null, null, 0);
-    const dot = dots.curr.find((d) => d.receiverId === target);
-    const from = field.screenOf(venue.camera, currV, [qb.id], w, h)[0]?.at ?? null;
-    const to = dot ? field.screenAt(venue.camera, dot.at, w, h) : null;
-    hud.ghost(from, to, tut ? tut.config.ghost.insetPx : 0);
+    const dot = id ? dots.curr.find((d) => d.receiverId === id) : undefined;
+    return qb && dot ? { qb: qb.pos, dot } : null;
+  }
+
+  /** Start the demo throws when the first ghost lesson's receiver has settled (once a run), run its clocks, end it. */
+  function demoStep(dtMs: number): void {
+    if (!DEMO || !tut) return;
+    if (demoMs === null) {
+      const go = !demoShown && DEMO.loops > 0 && !!lesson()?.ghost && !attempted && sling === null && curr.phase === 'live' && curr.timeMs >= DEMO.atMs && canThrow() && ghostTarget() !== null;
+      if (!go) return;
+      demoShown = true;
+      demoMs = 0;
+      demoCaption = '';
+    } else demoMs += dtMs;
+    const f = demoFrame(demoMs, DEMO);
+    if (f.done) return endDemo();
+    if (f.caption !== demoCaption) {
+      demoCaption = f.caption;
+      hint(f.caption);
+    }
+  }
+
+  /** The demo is over (played out, or tapped away): the lesson's own words, and the play goes on from where it held. */
+  function endDemo(): void {
+    if (demoMs === null) return;
+    demoMs = null;
+    acc = 0;
+    const l = lesson();
+    if (l) hint(say(l.hint));
+  }
+
+  /** While the demo pulls: where its pull lands the ball (`slingSpot`, the real aim shadow) and the dot it snaps to. */
+  function demoAimNow(): { spot: Vec; dot: CatchDot | null } | null {
+    if (!DEMO || demoMs === null) return null;
+    const f = demoFrame(demoMs, DEMO);
+    const g = ghostTarget();
+    const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
+    if (!g || !pull || !f.down || f.pull <= 0) return null;
+    const spot = demoAim(g.qb, pull, f.pull, T);
+    return spot ? { spot, dot: snapToDot(spot, g.qb, dots.curr, snapRule()) } : null;
+  }
+
+  /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
+  function drawGhost(w: number, h: number, dtS: number): void {
+    const l = lesson();
+    const demo = demoMs !== null;
+    const live = !demo && !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow();
+    const g = demo || live ? ghostTarget() : null;
+    const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
+    const qbAt = g ? field.screenOf(venue.camera, currV, [qbOf()?.id ?? ''], w, h)[0]?.at ?? null : null;
+    if (!DEMO || !g || !pull || !qbAt) {
+      ghostMs = 0;
+      return hud.ghost(null);
+    }
+    if (live) ghostMs += dtS * 1000;
+    const f = demoFrame(demo ? (demoMs ?? 0) : ghostMs, DEMO, !demo);
+    const dotAt = field.screenAt(venue.camera, g.dot.at, w, h);
+    const dial = dialCentre();
+    const start = demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
+    const aimSpot = f.down && f.pull > 0 ? demoAim(g.qb, pull, f.pull, T) : null;
+    hud.ghost({
+      demo,
+      start,
+      ring: f.down,
+      ringPx: DEMO.ringPx,
+      thumb: { x: start.x + pull.x * f.pull, y: start.y + pull.y * f.pull },
+      down: f.down,
+      aimFrom: aimSpot ? qbAt : null,
+      aimTo: aimSpot ? field.screenAt(venue.camera, aimSpot, w, h) : null,
+      ball: demo && f.ball !== null ? ballAt(qbAt, dotAt, f.ball, DEMO.arcPx) : null,
+      flash: demo && f.phase === 'rest' ? dotAt : null,
+      skip: demo ? (touchFirst ? DEMO.words.skip : DEMO.words.skipKeys) : null,
+      skipAt: { x: w / 2, y: dial.y - T.dial.grabRadiusPx - 12 },
+    });
   }
 
   let last = performance.now();
@@ -1512,7 +1634,8 @@ export function runGame(
     last = now;
     if (!paused()) update(now);
     const tickMs = cfg().sim.tickMs;
-    if (running() && !devPaused && !paused()) {
+    if (!paused()) demoStep(dtS * 1000);
+    if (running() && !devPaused && !paused() && demoMs === null) {
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -1563,7 +1686,20 @@ export function runGame(
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
     return steerFromKeys(held, K);
   };
+  /** The two-speed stick: the thumb's zone; a `pace` input when the share changes, a buzz on each crossing of the ring. */
+  function sendPace(): void {
+    if (!pace.stick || defending()) return;
+    const zone = paceZone(thumb ? Math.hypot(thumb.knob.x, thumb.knob.y) : null, T.dial, DEFAULT_STICK_PACE);
+    const vibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? (ms: number) => navigator.vibrate(ms) : null;
+    const r = paceStep(paceNow, zone, sentPace, vibrate, DEFAULT_STICK_PACE);
+    paceNow = r.zone;
+    if (r.send !== null) {
+      sentPace = r.send;
+      pending.push({ type: 'pace', share: r.send });
+    }
+  }
   function sendSteer(): void {
+    sendPace();
     const v = steerVector();
     if (v.x === sentSteer.x && v.y === sentSteer.y) return;
     sentSteer = v;
@@ -1600,13 +1736,20 @@ export function runGame(
   function down(e: PointerEvent): void {
     sound.unlock();
     if (onControl(e)) return;
+    // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
+    // pulls a throw); one on the dial is only the skip (it would grab the dial: a scramble).
+    if (demoMs !== null) {
+      endDemo();
+      const at = local(e), c = dialCentre();
+      if (Math.hypot(at.x - c.x, at.y - c.y) <= T.dial.grabRadiusPx) return;
+    }
     if (watching) {
       if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) goOn();
       return;
     }
     const p = local(e);
     const now = performance.now();
-    touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }], burst: false });
+    touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
     if (defending()) {
@@ -1727,12 +1870,10 @@ export function runGame(
     }
     if (aiming && aiming.key === null) return release(now);
     if (curr.yac && yours() && t) {
-      // Off the dial while carrying: a tap pitches it; a flick, a circle or a swipe is a move (timed from when the finger
-      // started to move, so resting it until the moment is right still flicks); a hold was a burst, and a flick after
-      // the hold is still that move (a burst gives way, `moves.giveWay`).
+      // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
+      // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
       const all = [...t.samples, { ...p, at: now }];
-      const g = classifyGesture(t.burst ? motionOf(all, T.tapMaxMovePx) : all, T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
-      if (t.burst && g?.kind !== 'move') return;
+      const g = classifyGesture(all, T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
       if (g?.kind !== 'tap') {
         const late = g?.kind === 'move' ? g : classifyGesture(motionOf(all, T.tapMaxMovePx), T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
         if (late?.kind === 'move') queueMove(late);
@@ -1771,6 +1912,14 @@ export function runGame(
     // The difficulty sheet takes the keys while it's open; Escape closes it.
     if (sheetAt !== null) {
       if (e.key === 'Escape') closeSheet();
+      return;
+    }
+    // The demo throws: Enter, Space or Esc skips them; other keys wait.
+    if (demoMs !== null) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        endDemo();
+      }
       return;
     }
     // The two-thumbs card: Enter, Space or Esc does what a tap on it does (snaps the play).

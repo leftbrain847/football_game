@@ -27,8 +27,29 @@ function playLesson(i: number, to: string | null, carry: PlayerInput[] = [], wai
   return { state: { ...s, events }, juked, cfg, events };
 }
 
+/** Throw to `to` after `wait` ticks: where the ball meets him and how far the nearest defender is from that spot then. */
+function arrival(i: number, to: string, wait: number, style: 'touch' | 'bullet', seed: number) {
+  const { config: cfg, setup, lesson } = lessonPlay(T, i);
+  let s = step(createPlay(cfg, { ...setup, seed }), [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], cfg);
+  const events: SimEvent[] = [...s.events];
+  for (let k = 0; k < wait; k++) { s = step(s, [], cfg); events.push(...s.events); }
+  s = step(s, [{ type: 'throw', receiverId: to, style }], cfg);
+  events.push(...s.events);
+  const thrown = events.find((e) => e.type === 'throw') as Extract<SimEvent, { type: 'throw' }>;
+  let defenderToCatch = Infinity;
+  for (let k = 0; k < 600 && s.phase !== 'resolved'; k++) {
+    const flying = s.ball.status === 'inFlight';
+    s = step(s, [], cfg);
+    events.push(...s.events);
+    if (flying && s.ball.status !== 'inFlight' && defenderToCatch === Infinity) {
+      defenderToCatch = Math.min(99, ...s.disks.filter((d) => d.side === 'defense').map((d) => Math.hypot(d.pos.x - thrown.target.x, d.pos.y - thrown.target.y)));
+    }
+  }
+  return { state: { ...s, events }, events, catchAt: thrown.target, defenderToCatch, spotX: s.spotX, losY: s.losY };
+}
+
 describe('tutorial lessons', () => {
-  it('an easy ramp: a hitch, a 5-yard in, a two-on-one read, then the run', () => {
+  it('an easy ramp: a hitch, a 5-yard in, a two-hitch read, then the run', () => {
     expect(T.lessons.map((l) => l.id)).toEqual(['throw', 'in', 'read', 'run']);
     // The welcome card lists one line per lesson.
     expect(T.lessons.every((l) => l.step.length > 0)).toBe(true);
@@ -91,35 +112,69 @@ describe('tutorial lessons', () => {
     expect(T.lessons[RUN]!.throwDrill).toBe(false);
   });
 
-  it('only the first lesson shows the ghost finger', () => {
+  it('only the first lesson plays the demo throws and the ghost thumb', () => {
     expect(T.lessons.map((l) => l.ghost)).toEqual([true, false, false, false]);
   });
 
-  it('lesson 3 is two slants on the left and one defender, over and on the outside man; a catch by him is covered', () => {
+  it('lesson 3 is two hitches, one each side, and one corner sitting on the left man; a catch by him is covered', () => {
     const { config, setup, lesson } = lessonPlay(T, 2);
     const s0 = createPlay(config, setup);
     const d = s0.disks.filter((x) => x.side === 'defense');
     expect(d).toHaveLength(1);
     const rx = s0.disks.filter((x) => x.side === 'offense' && x.role !== 'QB');
     expect(rx.map((x) => x.id)).toEqual(['o1', 'o2']);
-    // Both left of the ball, the outside man wider; the corner over him.
-    expect(rx.every((x) => x.pos.x < s0.spotX)).toBe(true);
-    expect(rx[0]!.pos.x).toBeLessThan(rx[1]!.pos.x);
+    // One each side of the ball; the corner over the left man, 3 yards off.
+    expect(rx[0]!.pos.x).toBeLessThan(s0.spotX);
+    expect(rx[1]!.pos.x).toBeGreaterThan(s0.spotX);
     expect(d[0]!.pos.x).toBeCloseTo(rx[0]!.pos.x, 5);
+    expect(d[0]!.pos.y - s0.losY).toBeCloseTo(3, 5);
     const called = step(s0, [{ type: 'callPlay', playId: lesson.playId }], config);
     const play = config.plays.entries.find((p) => p.id === lesson.playId);
     if (play?.type !== 'pass') throw new Error('not a pass');
-    expect(Object.values(slotsOf(called)).map((slot) => play.routes[slot])).toEqual(['slant', 'slant']);
-    // Side by side: they never cross (the slot stays inside the outside man).
-    let s = step(called, [{ type: 'snap' }], config);
-    for (let k = 0; k < 40; k++) {
-      s = step(s, [], config);
-      expect(s.disks.find((x) => x.id === 'o1')!.pos.x).toBeLessThan(s.disks.find((x) => x.id === 'o2')!.pos.x);
-    }
+    expect(Object.values(slotsOf(called)).map((slot) => play.routes[slot])).toEqual(['hitch', 'hitch']);
+    // The engine's hitch as it is (the lesson only adds a play that calls it).
+    expect(config.routes.entries.find((r) => r.id === 'hitch')).toEqual(DEFAULT_ROUTES.entries.find((r) => r.id === 'hitch'));
     const covered = playLesson(2, 'o1', [], 12);
     expect([...manCovered(covered.state)]).toEqual(['o1']);
     expect(lessonVerdict(lesson, covered.state, covered.events, false)).not.toBe('pass');
     expect(T.words.covered).toBeTruthy();
+  });
+
+  it('lesson 3 reads plainly at any throw time: the covered man is covered, the open man open, close to the line and inside the numbers', () => {
+    const L = T.lessons[2]!;
+    // A throw at every tick from 0.3 s to 3 s after the snap (0.6-6 s at the tutorial's 0.5x), touch and bullet, on 6 seeds.
+    const seeds = [1, 2, 3, 7, 11, 19];
+    const waits = Array.from({ length: 28 }, (_, k) => 6 + 2 * k);
+    const coveredGap: number[] = [];
+    let open = 0, openTries = 0, openMinGap = Infinity, maxWide = 0, maxDeep = 0;
+    // The numbers: 12 yards in from each sideline.
+    const numbersFromMiddle = (w: number) => w / 2 - 12;
+    for (const seed of seeds) for (const style of ['touch', 'bullet'] as const) for (const wait of waits) {
+      for (const to of ['o1', 'o2']) {
+        const r = arrival(2, to, wait, style, seed);
+        maxWide = Math.max(maxWide, Math.abs(r.catchAt.x - r.spotX));
+        maxDeep = Math.max(maxDeep, r.catchAt.y - r.losY);
+        if (to === 'o1') coveredGap.push(r.defenderToCatch);
+        else {
+          openTries++;
+          openMinGap = Math.min(openMinGap, r.defenderToCatch);
+          if (lessonVerdict(L, r.state, r.events, false) === 'pass') open++;
+        }
+      }
+    }
+    const sorted = coveredGap.slice().sort((a, b) => a - b);
+    const q = (f: number) => sorted[Math.floor(f * (sorted.length - 1))]!;
+    // Covered: the corner is on the catch point when the ball gets there (median under a yard, 9 in 10 within 2).
+    expect(q(0.5)).toBeLessThan(1.2);
+    expect(q(0.9)).toBeLessThan(2);
+    expect(coveredGap.filter((g) => g <= 1.5).length / coveredGap.length).toBeGreaterThan(0.75);
+    // Open: nobody within 8 yards of his catch, and a plain throw to him always completes.
+    expect(openMinGap).toBeGreaterThan(8);
+    expect(open / openTries).toBe(1);
+    // Short and inside: every catch point within 7 yards of the line and inside the numbers.
+    const { config } = lessonPlay(T, 2);
+    expect(maxDeep).toBeLessThanOrEqual(7);
+    expect(maxWide).toBeLessThan(numbersFromMiddle(config.sport.field.widthYds));
   });
 
   it('every throwing lesson is passed by a plain throw to the right man, whenever it comes', () => {

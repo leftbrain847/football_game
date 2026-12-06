@@ -9,7 +9,7 @@ import { applyHumanInputs, applyPresnapInputs, callDefense, createPlay, step, ty
 import { generateFranchise, matchLineups } from '../../src/franchise';
 import { DEFAULT_SCREEN, LiveLog, finishPlay, newGame, nextPlay, simTheirDrive, simTheirPlay, theirCall, type GameState, type Lineups, type NextPlay } from '../../src/game';
 import { axisOfPlay, difficultyLayer } from '../../src/game/difficulty';
-import { COL, PLAY_KINDS, LogWriter, mergeWarehouses, packWarehouse, packedSize, replayPlay, stateCheck, unpackWarehouse, type Warehouse } from '../../src/league';
+import { COL, INPUT_TYPES, PLAY_KINDS, LogWriter, mergeWarehouses, packWarehouse, packedSize, replayPlay, stateCheck, unpackWarehouse, type Warehouse } from '../../src/league';
 import { base } from './difficulty_harness';
 import { deepMerge } from '../../engine/src';
 
@@ -78,7 +78,8 @@ function scriptedGame(seed: number, lineups: Lineups): { wh: Warehouse; finals: 
     let snapped = -1;
     const person = (s: PlayState, k: number): PlayerInput[] => {
       if (snapped < 0) snapped = k;
-      if (s.yac) return k % 6 === 0 ? [{ type: 'steer', x: Math.cos(k / 5) * 0.5, y: 1 }] : k % 23 === 0 ? [{ type: 'move', move: 'juke', dir: 1 }] : [];
+      // Carrying: steer, juke, a stiff-arm with his left arm, and the two-speed stick's pace now and then.
+      if (s.yac) return k % 6 === 0 ? [{ type: 'steer', x: Math.cos(k / 5) * 0.5, y: 1 }] : k % 23 === 0 ? [{ type: 'move', move: 'juke', dir: 1 }] : k % 29 === 0 ? [{ type: 'move', move: 'stiffArm', dir: -1 }] : k % 17 === 1 ? [{ type: 'pace', share: 0.6 }] : k % 17 === 9 ? [{ type: 'pace', share: 1 }] : [];
       const target = s.disks.find((d) => d.side === 'offense' && (d.role === 'WR' || d.role === 'TE'));
       return s.call.type === 'pass' && k === snapped + 14 + (n % 9) && s.ball.status === 'held' && target ? [{ type: 'throw', receiverId: target.id, style: n % 2 ? 'touch' : 'bullet' }] : [];
     };
@@ -103,6 +104,9 @@ describe('the game screen play log', () => {
       expect(wh.plays.length).toBe(live.plays.length);
       expect(wh.inputs.length).toBeGreaterThan(live.plays.length * 2);
       expect(wh.layers.length).toBeGreaterThan(1);
+      // A stiff-arm keeps its arm through the rows; the pace (jog and full again) replays from them too.
+      expect(wh.inputs.filter((r) => INPUT_TYPES[r[2]!] === 'pace').length).toBeGreaterThan(2);
+      expect(wh.inputs.some((r) => INPUT_TYPES[r[2]!] === 'move' && r[7] === -1)).toBe(true);
       if (process.env.PRINT) console.log(`live game (${label}): ${live.plays.length} rows, ${live.inputs.length} inputs, pack ${packedSize(packWarehouse(live))} chars`);
       for (let i = 0; i < wh.plays.length; i++) {
         const { state } = replayPlay(wh, i);

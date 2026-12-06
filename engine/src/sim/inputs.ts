@@ -19,8 +19,10 @@ export type PlayerInput =
   | { type: 'steer'; x: number; y: number }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */
   | { type: 'lateral'; receiverId: string }
-  /** The ball carrier makes a move (`config.moves`); `dir` −1 / +1 jukes to his left / right. */
+  /** The ball carrier makes a move (`config.moves`); `dir` −1 / +1: a juke to his left / right, a stiff-arm with that arm, a spin that way. */
   | { type: 'move'; move: MoveKind; dir?: -1 | 1 }
+  /** The person's carrier runs at this share of his speed (0–1; 1 = full) until the next one (`moves.pace`). */
+  | { type: 'pace'; share: number }
   | { type: 'setRoute'; diskId: string; routeId: string | null }
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'setQbSlide'; slideId: string | null }

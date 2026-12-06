@@ -5,6 +5,7 @@
  */
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
+import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -39,6 +40,27 @@ const add = (parent: Node, ...children: (Node | null)[]): void => {
   for (const c of children) if (c) parent.appendChild(c);
 };
 
+/** One frame of the ghost thumb (`Hud.ghost`), screen px. */
+export interface GhostView {
+  /** The demo throws (the field held) rather than the live ghost. */
+  demo: boolean;
+  /** Where the thumb goes down, and whether its ring shows. */
+  start: { x: number; y: number };
+  ring: boolean;
+  ringPx: number;
+  thumb: { x: number; y: number };
+  /** The thumb is on the glass (pulling); lifted, it fades. */
+  down: boolean;
+  /** The aim line from the QB to the dot, while pulling. */
+  aimFrom: { x: number; y: number } | null;
+  aimTo: { x: number; y: number } | null;
+  ball: { x: number; y: number } | null;
+  /** The dot flashes as the ball gets there. */
+  flash: { x: number; y: number } | null;
+  skip: string | null;
+  skipAt: { x: number; y: number };
+}
+
 export class Hud {
   readonly root: HTMLElement;
   readonly phone: HTMLElement;
@@ -70,7 +92,7 @@ export class Hud {
   private noteTimer = 0;
   private helpCallout: HTMLElement | null = null;
   private thumbsEl: HTMLElement | null = null;
-  private ghostEl: { root: SVGSVGElement; at: SVGGElement; line: SVGLineElement; dot: SVGCircleElement } | null = null;
+  private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
 
   constructor(onQuit: () => void) {
     this.canvas = el('canvas', { className: 'game-3d' });
@@ -295,38 +317,56 @@ export class Hud {
   }
 
   /**
-   * The ghost finger: the throw gesture played over the field (CSS animation on classes), from `from` (the QB, screen
-   * px) pulling back away from `to` (the glowing dot) and letting go toward it. Call each frame with the two points;
-   * null hides it. `insetPx`: the aim line stops this short of the dot. How far the finger pulls and the timing are the
-   * animation's, in game.css.
+   * The ghost thumb (src/game/throw_demo.ts): the throw gesture drawn over the field, each frame, in screen px. A ring
+   * where the thumb goes down (`start`), the thumb (`thumb`, down or lifted), the pull's band from the ring to it, the
+   * aim line from the QB to the dot, the ghost ball and the dot's flash. `demo`: the demo throws (the field held, the
+   * skip line); otherwise the lighter live ghost. Null hides it.
    */
-  ghost(from: { x: number; y: number } | null, to: { x: number; y: number } | null, insetPx: number): void {
-    if (!from || !to) {
+  ghost(v: GhostView | null): void {
+    if (!v) {
       this.ghostEl?.root.remove();
       this.ghostEl = null;
       return;
     }
     if (!this.ghostEl) {
-      // The finger moves in its own frame: down the pull (local +y), then lets go (game.css). The band is a unit line
-      // the CSS stretches down the pull with the finger.
       const root = mount(h('svg', { class: 'ghost-finger', 'aria-hidden': 'true' }, [
-        h('g', { class: 'ghost-at' }, [
-          h('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: -100, pathLength: 1 }),
-          h('circle', { class: 'ghost-target', cx: 0, cy: -100, r: 16 }),
-          h('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 1 }),
-          h('g', { class: 'ghost-track' }, [h('g', { class: 'ghost-hand' }, [h('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 }), h('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 })])]),
-        ]),
+        h('line', { class: 'ghost-aim', x1: 0, y1: 0, x2: 0, y2: 0 }),
+        h('circle', { class: 'ghost-target', cx: 0, cy: 0, r: 18 }),
+        h('circle', { class: 'ghost-start', cx: 0, cy: 0, r: 26 }),
+        h('line', { class: 'ghost-band', x1: 0, y1: 0, x2: 0, y2: 0 }),
+        h('circle', { class: 'ghost-ball', cx: 0, cy: 0, r: 6 }),
+        h('g', { class: 'ghost-hand' }, [h('circle', { class: 'ghost-ring', cx: 0, cy: 0, r: 24 }), h('circle', { class: 'ghost-tip', cx: 0, cy: 0, r: 15 })]),
+        h('text', { class: 'ghost-skip', x: 0, y: 0, 'text-anchor': 'middle' }, []),
       ])) as SVGSVGElement;
       this.phone.insertBefore(root, this.pad);
-      this.ghostEl = { root, at: root.querySelector('.ghost-at') as SVGGElement, line: root.querySelector('.ghost-aim') as SVGLineElement, dot: root.querySelector('.ghost-target') as SVGCircleElement };
+      const q = <T extends Element>(c: string) => root.querySelector(`.${c}`) as T;
+      this.ghostEl = { root, aim: q('ghost-aim'), target: q('ghost-target'), start: q('ghost-start'), band: q('ghost-band'), ball: q('ghost-ball'), hand: q('ghost-hand'), skip: q('ghost-skip') };
     }
-    const dx = to.x - from.x, dy = to.y - from.y;
-    const dist = Math.max(0, Math.hypot(dx, dy) - insetPx);
-    // Local −y points at the dot.
-    const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-    this.ghostEl.at.setAttribute('transform', `translate(${from.x.toFixed(1)} ${from.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
-    this.ghostEl.line.setAttribute('y2', (-dist).toFixed(1));
-    this.ghostEl.dot.setAttribute('cy', (-(dist + insetPx)).toFixed(1));
+    const g = this.ghostEl;
+    const f = (n: number) => n.toFixed(1);
+    const line = (l: SVGLineElement, a: { x: number; y: number } | null, b: { x: number; y: number } | null) => {
+      l.classList.toggle('off', !a || !b);
+      if (a && b) { l.setAttribute('x1', f(a.x)); l.setAttribute('y1', f(a.y)); l.setAttribute('x2', f(b.x)); l.setAttribute('y2', f(b.y)); }
+    };
+    const dot = (c: SVGCircleElement, at: { x: number; y: number } | null) => {
+      c.classList.toggle('off', !at);
+      if (at) { c.setAttribute('cx', f(at.x)); c.setAttribute('cy', f(at.y)); }
+    };
+    g.root.classList.toggle('demo', v.demo);
+    dot(g.start, v.ring ? v.start : null);
+    g.start.setAttribute('r', f(v.ringPx));
+    line(g.band, v.down ? v.start : null, v.down ? v.thumb : null);
+    line(g.aim, v.aimFrom, v.aimTo);
+    dot(g.ball, v.ball);
+    dot(g.target, v.flash ? v.flash : null);
+    g.hand.classList.toggle('lifted', !v.down);
+    g.hand.setAttribute('transform', `translate(${f(v.thumb.x)} ${f(v.thumb.y)})`);
+    g.skip.classList.toggle('off', !v.skip);
+    if (v.skip) {
+      if (g.skip.textContent !== v.skip) g.skip.textContent = v.skip;
+      g.skip.setAttribute('x', f(v.skipAt.x));
+      g.skip.setAttribute('y', f(v.skipAt.y));
+    }
   }
 
   /** The lowest edge (page px) of what covers the top of the field: the top row of buttons and, while it shows, the hint. */
@@ -397,8 +437,8 @@ export class Hud {
     ]);
   }
 
-  /** Draw the dial (bottom centre) on the overlay, with its knob pushed by `knob` px; `null` hides it. */
-  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number): void {
+  /** The steering stick (bottom right), the flick pad's twin (`DEFAULT_STICK_LOOK`): a glass disc and a lighter glass knob. `active`: it steers now; otherwise dimmed. */
+  drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, pace: { innerR: number; sprint: boolean } | null = null, look: StickLookConfig = DEFAULT_STICK_LOOK, pad: FlickPadConfig = DEFAULT_FLICK_PAD): void {
     const c = this.overlay;
     const w = Math.round(c.clientWidth * dpr);
     const h = Math.round(c.clientHeight * dpr);
@@ -411,18 +451,179 @@ export class Hud {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, c.clientWidth, c.clientHeight);
     if (!centre) return;
-    x.lineWidth = 2;
-    x.strokeStyle = 'rgba(255,255,255,0.55)';
-    x.fillStyle = 'rgba(10,14,20,0.35)';
-    x.beginPath();
-    x.arc(centre.x, centre.y, radiusPx + 14, 0, Math.PI * 2);
-    x.fill();
-    x.stroke();
+    const C = pad.colors;
+    const R = radiusPx + 14;
+    const disc = (r: number) => () => {
+      x.beginPath();
+      x.arc(0, 0, r, 0, Math.PI * 2);
+    };
+    x.save();
+    x.translate(centre.x, centre.y);
+    x.globalAlpha = active ? 1 : look.dimAlpha;
+    // Base: the pad's glass, its rim brighter in the sprint zone.
+    this.glass(x, disc(R), R, { top: C.glassTop, bottom: C.glassBottom, rim: pace?.sprint ? look.sprintRing : C.rim }, pad);
+    // The two-speed stick: the inner ring (jog inside, sprint past it), a quiet hairline.
+    if (pace) {
+      x.strokeStyle = look.inner;
+      x.lineWidth = look.innerWidth;
+      disc(pace.innerR)();
+      x.stroke();
+    }
+    // Knob: a lighter glass disc, lifted by a soft shadow.
     const k = knob ?? { x: 0, y: 0 };
-    x.fillStyle = knob ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.6)';
-    x.beginPath();
-    x.arc(centre.x + k.x, centre.y + k.y, 18, 0, Math.PI * 2);
+    x.save();
+    x.translate(k.x, k.y);
+    x.save();
+    x.shadowColor = C.shadow;
+    x.shadowBlur = pace?.sprint ? 10 : 6;
+    x.fillStyle = 'rgba(0,0,0,0.01)';
+    disc(look.knobR)();
     x.fill();
+    x.restore();
+    this.glass(x, disc(look.knobR), look.knobR, knob ? (pace?.sprint ? look.knobSprint : look.knobHeld) : look.knob, pad);
+    x.restore();
+    x.shadowColor = C.shadow;
+    x.shadowBlur = 3;
+    x.fillStyle = C.text;
+    x.font = pad.font;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(look.label, 0, -radiusPx - 24);
+    x.restore();
+  }
+
+  /**
+   * A shape of glass about the origin (`trace` makes its path; `L` its reach, px), as the flick pad draws it: a tint top
+   * to bottom on screen, a fine grain, a soft glare band across the upper left, the lower edge shaded and a lit hairline
+   * rim. `tiltRad`: the frame's turn, so the light still comes from above.
+   */
+  private glass(x: CanvasRenderingContext2D, trace: () => void, L: number, tint: GlassTint, c: FlickPadConfig, tiltRad = 0): void {
+    const C = c.colors;
+    trace();
+    const body = x.createLinearGradient(-L * Math.sin(tiltRad), -L * Math.cos(tiltRad), L * Math.sin(tiltRad), L * Math.cos(tiltRad));
+    body.addColorStop(0, tint.top);
+    body.addColorStop(1, tint.bottom);
+    x.fillStyle = body;
+    x.fill();
+    x.save();
+    x.clip();
+    const grain = this.grainOf(x, c.grainAlpha);
+    if (grain) {
+      x.fillStyle = grain;
+      x.fillRect(-L, -L, 2 * L, 2 * L);
+    }
+    x.rotate(-tiltRad);
+    const glare = x.createLinearGradient(-L, -L, L * 0.2, L * 0.2);
+    glare.addColorStop(0, 'rgba(255,255,255,0)');
+    glare.addColorStop(0.42, C.glare);
+    glare.addColorStop(0.55, 'rgba(255,255,255,0.04)');
+    glare.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = glare;
+    x.fillRect(-L * 1.5, -L * 1.5, 3 * L, 3 * L);
+    const shade = x.createLinearGradient(0, 0, 0, L);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, C.edgeShade);
+    x.fillStyle = shade;
+    x.fillRect(-L * 1.5, 0, 3 * L, 1.5 * L);
+    x.restore();
+    trace();
+    x.lineWidth = 1;
+    x.strokeStyle = tint.rim;
+    x.stroke();
+  }
+
+  /** A fine grain tile for the glass (made once; a fixed hash, no randomness). */
+  private grain: CanvasPattern | null | undefined;
+  private grainOf(x: CanvasRenderingContext2D, alpha: number): CanvasPattern | null {
+    if (this.grain !== undefined) return this.grain;
+    const t = document.createElement('canvas');
+    t.width = t.height = 64;
+    const g = t.getContext('2d');
+    if (!g) return (this.grain = null);
+    const img = g.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i++) {
+      const h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+      // Light specks only: glass catches light, it doesn't darken.
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255;
+      img.data[i * 4 + 3] = Math.round(((h >>> 16) & 255) * alpha);
+    }
+    g.putImageData(img, 0, 0);
+    return (this.grain = x.createPattern(t, 'repeat'));
+  }
+
+  /** The outline of two crossed bars (a plus before the tilt), one path, rounded at the ends. */
+  private crossPath(x: CanvasRenderingContext2D, L: number, B: number, r: number): void {
+    const pts: [number, number][] = [
+      [-B, -L], [B, -L], [B, -B], [L, -B], [L, B], [B, B], [B, L], [-B, L], [-B, B], [-L, B], [-L, -B], [-B, -B],
+    ];
+    const outer = new Set([0, 1, 3, 4, 6, 7, 9, 10]);
+    x.beginPath();
+    const n = pts.length;
+    const mid = (i: number) => [(pts[i]![0] + pts[(i + 1) % n]![0]) / 2, (pts[i]![1] + pts[(i + 1) % n]![1]) / 2] as const;
+    const s0 = mid(n - 1);
+    x.moveTo(s0[0], s0[1]);
+    for (let i = 0; i < n; i++) {
+      const [px, py] = pts[i]!;
+      const [nx, ny] = pts[(i + 1) % n]!;
+      x.arcTo(px, py, (px + nx) / 2, (py + ny) / 2, outer.has(i) ? r : r * 0.6);
+    }
+    x.closePath();
+  }
+
+  /**
+   * The flick pad (bottom left; src/game/flick_pad.ts): two crossed bars of glass (tinted, grained, a lit rim, a shaded
+   * lower edge and a glare), a white chevron per short flick near the middle, two gold ones per long flick at the ends,
+   * a dot in the middle for the hold. The fired arm glows and its word shows over the pad. Dimmed while it can't be used.
+   */
+  drawPad(centre: { x: number; y: number }, arms: readonly PadArmSpec[], c: FlickPadConfig, active: boolean, lit: PadArm | null): void {
+    const x = this.overlay.getContext('2d');
+    if (!x) return;
+    const C = c.colors;
+    const L = c.outerR + 4, B = c.barHalfW;
+    x.save();
+    x.translate(centre.x, centre.y);
+    x.globalAlpha = active ? 1 : c.dimAlpha;
+    x.save();
+    x.rotate((c.tiltDeg * Math.PI) / 180);
+    // Glass: tint, grain, glare, shade and a lit rim, the light from above on screen whatever the tilt.
+    this.glass(x, () => this.crossPath(x, L, B, c.cornerPx), L, { top: C.glassTop, bottom: C.glassBottom, rim: C.rim }, c, (c.tiltDeg * Math.PI) / 180);
+    // Glyphs, turned with the cross.
+    const s = c.chevronPx;
+    const chevron = (tx: number, ty: number, ang: number, size: number) => {
+      x.beginPath();
+      x.moveTo(tx - size * Math.cos(ang - 0.8), ty - size * Math.sin(ang - 0.8));
+      x.lineTo(tx, ty);
+      x.lineTo(tx - size * Math.cos(ang + 0.8), ty - size * Math.sin(ang + 0.8));
+      x.stroke();
+    };
+    x.lineCap = 'round';
+    x.lineJoin = 'round';
+    let word: string | null = null;
+    for (const a of arms) {
+      const on = lit === a.arm;
+      if (on) word = a.label;
+      const colour = on ? C.lit : a.glyph === 'diagonal' ? C.diagonal : C.short;
+      x.strokeStyle = colour;
+      x.lineWidth = on ? 2.5 : a.glyph === 'diagonal' ? 1.6 : 2;
+      x.shadowColor = on ? C.glow : C.shadow;
+      x.shadowBlur = on ? 10 : 2;
+      const [tx, ty] = a.to;
+      const ang = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
+      chevron(tx, ty, ang, a.glyph === 'diagonal' ? s * c.diagonalScale : s);
+      // Out and back: a small return tick behind the chevron, pointing home.
+      if (a.glyph === 'back') chevron(tx - c.backGapPx * Math.cos(ang), ty - c.backGapPx * Math.sin(ang), ang + Math.PI, s * c.backTickScale);
+    }
+    x.restore();
+    if (word) {
+      x.shadowColor = C.shadow;
+      x.shadowBlur = 4;
+      x.fillStyle = C.text;
+      x.font = c.font;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(word, 0, -L - 14);
+    }
+    x.restore();
   }
 
   /** Edge pointers: an arrow at the screen's edge for each receiver off the screen, gold while his catch dot is lit. */

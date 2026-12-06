@@ -10,16 +10,50 @@ import type { ContactPair, Root2 } from './players';
 /** The get-up each way of lying plays (FOOTBALL_ACTIONS), and the clip whose length it takes. */
 export const GET_UP: Record<string, { action: string; clip: string }> = { down: { action: 'get_up', clip: 'getup' }, down_back: { action: 'get_up_back', clip: 'getup_back' } };
 
+/** A solo reaction's action and the clip whose length (and end) it takes. */
+export interface SoloClip { action: string; clip: string }
+
 /**
  * What the tackler plays on his own, by kind: the action and its clip. Juked or spun, he lunges at the carrier and
  * misses (the broken tackle's dive, onto his front); stiff-armed, he stumbles off the arm (the captured stumble); a
- * stiff-arm that fails, he rips through it on his sim spot (`follow`).
+ * stiff-arm that fails, he rips through it on his sim spot (`follow`). A stiff-arm's reactions go a way: the stumble
+ * staggers off to his right and the rip uppercuts with his right arm; `mirror` is each the other way (`soloClip` picks).
  */
-export const SOLO: Partial<Record<ContactKind, { action: string; clip: string; aim?: boolean; follow?: boolean }>> = {
+export const SOLO: Partial<Record<ContactKind, SoloClip & { aim?: boolean; follow?: boolean; mirror?: SoloClip }>> = {
   miss: { action: 'tk_miss', clip: 'tk_miss', aim: true },
-  shoved: { action: 'stumble', clip: 'stumble' },
-  ripped: { action: 'rush_rip', clip: 'rush_rip', follow: true },
+  shoved: { action: 'stumble', clip: 'stumble', mirror: { action: 'stumble_l', clip: 'stumble_l' } },
+  ripped: { action: 'rush_rip', clip: 'rush_rip', follow: true, mirror: { action: 'rush_rip_l', clip: 'rush_rip_l' } },
 };
+
+/** Where the stiff-arm comes from: the carrier's shoulder of that arm, this far to the side and ahead of his root (m). */
+export const STIFF_ARM_SHOULDER = { sideM: 0.2, aheadM: 0.3 };
+
+/**
+ * The tackler's solo reaction to a stiff-arm, in his own frame (roots as three's: heading turns +z toward +x; a body's +x
+ * is his left). Shoved: the way the game knocks him (`Contacts` `knock`: off the carrier's line to the side he stands
+ * on); off to his left plays the mirrored stumble. Ripped: he rips with the arm on the side the carrier's arm (`arm`,
+ * `Contact.arm`: the carrier's +1 right, −1 left; none: right) comes in at; head-on, a right arm comes at his left: the
+ * mirrored rip. Other kinds: as `SOLO`.
+ */
+export function soloClip(kind: ContactKind, arm: -1 | 1 | undefined, a: Root2, b: Root2): SoloClip | null {
+  const s = SOLO[kind];
+  if (!s) return null;
+  if (!s.mirror) return { action: s.action, clip: s.clip };
+  // The carrier's left and forward, and the tackler's left, in the world.
+  const bx = Math.cos(b.heading), bz = -Math.sin(b.heading), fx = Math.sin(b.heading), fz = Math.cos(b.heading);
+  const lx = Math.cos(a.heading), lz = -Math.sin(a.heading);
+  let left: number;
+  if (kind === 'shoved') {
+    const side = (a.x - b.x) * bx + (a.z - b.z) * bz >= 0 ? 1 : -1;
+    left = side * (bx * lx + bz * lz);
+  } else {
+    // The shoulder of his stiff arm: his right is −(his left).
+    const k = -(arm ?? 1) * STIFF_ARM_SHOULDER.sideM;
+    const px = b.x + k * bx + fx * STIFF_ARM_SHOULDER.aheadM, pz = b.z + k * bz + fz * STIFF_ARM_SHOULDER.aheadM;
+    left = (px - a.x) * lx + (pz - a.z) * lz;
+  }
+  return left > 0 ? s.mirror : { action: s.action, clip: s.clip };
+}
 
 interface ClipMeta { clips: Record<string, { frames: number; fps: number; end?: { hips: [number, number]; lying: string | null } }> }
 
@@ -33,7 +67,7 @@ const wrap = (a: number) => {
 export function kitContact(meta: unknown, clipSec: Record<string, number>) {
   const m = meta as ClipMeta;
   const solo = (c: Contact, a: Root2, b: Root2, scale = 1): ContactPair => {
-    const s = SOLO[c.kind]!;
+    const s = { ...SOLO[c.kind]!, ...soloClip(c.kind, c.arm, a, b)! };
     // He faces the carrier as he lunges at him; otherwise he keeps the way he was facing.
     const heading = s.aim ? Math.atan2(b.x - a.x, b.z - a.z) : a.heading;
     const at: Root2 = { x: a.x, z: a.z, heading };

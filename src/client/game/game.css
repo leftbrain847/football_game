@@ -213,23 +213,26 @@
 .help-callout::before { content: ''; position: absolute; left: -6px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left: 0; border-right-color: var(--g-gold); }
 @media (prefers-reduced-motion: reduce) { .game .hud-help-btn.pulse { animation: none; box-shadow: 0 0 0 3px rgba(255, 210, 31, 0.6); } }
 
-/* The ghost finger (first throw lesson, until the first attempt): a finger pulls back from the QB, the aim line grows
-   toward the glowing dot, the finger lets go. Screen px; the 70 px pull matches a short, sure throw. */
+/* The ghost thumb (src/game/throw_demo.ts; hud.ts `ghost`): drawn by the screen each frame in screen px. The demo
+   throws (`.demo`): a pulsing ring on the QB where the thumb goes down, the thumb pulls back away from the dot (the
+   real pull), the aim line, the ghost ball to the dot, the dot flashing. The live ghost after it: the same gesture,
+   lighter, until the first try. */
 .ghost-finger { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.ghost-aim { stroke: var(--g-gold); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.9; animation: ghost-aim 2.4s ease-in-out infinite; }
-.ghost-target { fill: none; stroke: var(--g-gold); stroke-width: 3; opacity: 0; animation: ghost-target 2.4s ease-out infinite; }
-.ghost-band { stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; transform: scaleY(0); animation: ghost-band 2.4s ease-in-out infinite; }
-.ghost-track { animation: ghost-track 2.4s ease-in-out infinite; }
-.ghost-tip { fill: rgba(255, 255, 255, 0.85); stroke: rgba(0, 0, 0, 0.35); stroke-width: 2; }
-.ghost-ring { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
-.ghost-hand { animation: ghost-hand 2.4s ease-in-out infinite; }
-@keyframes ghost-track { 0%, 8% { transform: translateY(0); } 45%, 58% { transform: translateY(70px); } 64%, 100% { transform: translateY(70px); } }
-@keyframes ghost-band { 0%, 8% { transform: scaleY(0); } 45%, 58% { transform: scaleY(70); } 62%, 100% { transform: scaleY(0); } }
-@keyframes ghost-hand { 0% { opacity: 0; } 8% { opacity: 1; } 58% { opacity: 1; } 70%, 100% { opacity: 0; } }
-@keyframes ghost-aim { 0%, 8% { stroke-dashoffset: 1; opacity: 0.9; } 45%, 58% { stroke-dashoffset: 0; opacity: 0.9; } 80%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes ghost-target { 0%, 55% { opacity: 0; transform: scale(0.6); } 66% { opacity: 1; transform: scale(1.25); } 90%, 100% { opacity: 0; transform: scale(1.6); } }
-.ghost-target { transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: reduce) { .ghost-aim, .ghost-band, .ghost-track, .ghost-hand, .ghost-target { animation-duration: 4.8s; } }
+.ghost-finger .off { display: none; }
+.ghost-start { fill: rgba(255, 210, 31, 0.14); stroke: var(--g-gold); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: ghost-start 1.1s ease-in-out infinite; }
+.ghost-aim { stroke: var(--g-gold); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 7; opacity: 0.9; }
+.ghost-band { stroke: rgba(255, 255, 255, 0.7); stroke-width: 2; stroke-dasharray: 4 5; }
+.ghost-ball { fill: #8a4b22; stroke: #fff; stroke-width: 1.5; }
+.ghost-target { fill: none; stroke: var(--g-gold); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: ghost-target 0.5s ease-out both; }
+.ghost-tip { fill: rgba(255, 255, 255, 0.9); stroke: rgba(0, 0, 0, 0.35); stroke-width: 2; }
+.ghost-ring { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; }
+.ghost-hand { transition: opacity 0.2s; }
+.ghost-skip { fill: rgba(255, 255, 255, 0.8); font-size: 13px; font-weight: 600; paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 3px; }
+.ghost-finger:not(.demo) .ghost-hand, .ghost-finger:not(.demo) .ghost-band, .ghost-finger:not(.demo) .ghost-aim { opacity: 0.75; }
+.ghost-finger .ghost-hand.lifted, .ghost-finger:not(.demo) .ghost-hand.lifted { opacity: 0; }
+@keyframes ghost-start { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: 0.7; } }
+@keyframes ghost-target { 0% { opacity: 1; transform: scale(0.6); } 100% { opacity: 0; transform: scale(1.7); } }
+@media (prefers-reduced-motion: reduce) { .ghost-start, .ghost-target { animation: none; } }
 
 /* The coaching note (src/game/coach.ts): one quiet line over the bottom controls after a snap. */
 .hud-note { position: absolute; left: 50%; bottom: calc(max(12px, var(--safe-b)) + 150px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
@@ -376,16 +379,20 @@
 .two-thumbs .tt-head { fill: none; stroke: var(--g-gold); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .two-thumbs .tt-label { fill: var(--g-ink); font: 700 12.5px/1 var(--font-sans); paint-order: stroke; stroke: rgba(7, 10, 15, 0.9); stroke-width: 3px; }
 .two-thumbs .tt-steer-label { font-size: 15px; fill: var(--g-gold); }
-.two-thumbs .tt-flick { opacity: 0.45; animation: tt-lit 10.5s linear infinite; }
+/* Ten flicks, 1.5 s each: a plain flick goes out and lifts (fades); out and back comes home on the glass. */
+.two-thumbs .tt-flick { opacity: 0.45; animation: tt-lit 15s linear infinite; }
 .two-thumbs .tt-k1 { animation-delay: 1.5s; }
 .two-thumbs .tt-k2 { animation-delay: 3s; }
 .two-thumbs .tt-k3 { animation-delay: 4.5s; }
 .two-thumbs .tt-k4 { animation-delay: 6s; }
 .two-thumbs .tt-k5 { animation-delay: 7.5s; }
 .two-thumbs .tt-k6 { animation-delay: 9s; }
-@keyframes tt-lit { 0%, 1% { opacity: 0.45; } 3%, 11% { opacity: 1; } 13.5%, 100% { opacity: 0.45; } }
-.two-thumbs .tt-flick-hand { animation: tt-flick 10.5s ease-in-out infinite; }
-@keyframes tt-flick { 0% { transform: translate(0, 0); } 1.5% { transform: translate(0px, 0px); } 4.5% { transform: translate(-46px, 0px); } 7.0% { transform: translate(-46px, 0px); } 9.5% { transform: translate(0px, 0px); } 15.8% { transform: translate(0px, 0px); } 18.8% { transform: translate(46px, 0px); } 21.3% { transform: translate(46px, 0px); } 23.8% { transform: translate(0px, 0px); } 30.1% { transform: translate(0px, 0px); } 33.1% { transform: translate(0px, -40px); } 35.6% { transform: translate(0px, -40px); } 38.1% { transform: translate(0px, 0px); } 44.4% { transform: translate(0px, 0px); } 47.4% { transform: translate(0px, -82px); } 49.9% { transform: translate(0px, -82px); } 52.4% { transform: translate(0px, 0px); } 58.6% { transform: translate(0px, 0px); } 61.6% { transform: translate(0px, 40px); } 64.1% { transform: translate(0px, 40px); } 66.6% { transform: translate(0px, 0px); } 72.9% { transform: translate(0px, 0px); } 75.9% { transform: translate(0px, 82px); } 78.4% { transform: translate(0px, 82px); } 80.9% { transform: translate(0px, 0px); } 87.2% { transform: translate(0px, 0px); } 88.2% { transform: translate(14px, -10px); } 89.8% { transform: translate(18px, 6px); } 91.4% { transform: translate(4px, 18px); } 93.0% { transform: translate(-14px, 10px); } 94.6% { transform: translate(-14px, -8px); } 96.7% { transform: translate(0px, 0px); } 100% { transform: translate(0, 0); } }
+.two-thumbs .tt-k7 { animation-delay: 10.5s; }
+.two-thumbs .tt-k8 { animation-delay: 12s; }
+.two-thumbs .tt-k9 { animation-delay: 13.5s; }
+@keyframes tt-lit { 0%, 1% { opacity: 0.45; } 2.5%, 8% { opacity: 1; } 9.5%, 100% { opacity: 0.45; } }
+.two-thumbs .tt-flick-hand { animation: tt-flick 15s ease-in-out infinite; }
+@keyframes tt-flick { 0% { transform: translate(0, 0); opacity: 1; } 1.5% { transform: translate(0px, 0px); opacity: 1; } 3.5% { transform: translate(-46px, 0px); opacity: 1; } 5.5% { transform: translate(-46px, 0px); opacity: 1; } 6.5% { transform: translate(-46px, 0px); opacity: 0; } 8.0% { transform: translate(0px, 0px); opacity: 0; } 9.5% { transform: translate(0px, 0px); opacity: 1; } 11.5% { transform: translate(0px, 0px); opacity: 1; } 13.5% { transform: translate(46px, 0px); opacity: 1; } 15.5% { transform: translate(46px, 0px); opacity: 1; } 16.5% { transform: translate(46px, 0px); opacity: 0; } 18.0% { transform: translate(0px, 0px); opacity: 0; } 19.5% { transform: translate(0px, 0px); opacity: 1; } 21.5% { transform: translate(0px, 0px); opacity: 1; } 23.5% { transform: translate(0px, -46px); opacity: 1; } 25.5% { transform: translate(0px, -46px); opacity: 1; } 26.5% { transform: translate(0px, -46px); opacity: 0; } 28.0% { transform: translate(0px, 0px); opacity: 0; } 29.5% { transform: translate(0px, 0px); opacity: 1; } 31.5% { transform: translate(0px, 0px); opacity: 1; } 33.5% { transform: translate(-33px, -33px); opacity: 1; } 35.5% { transform: translate(-33px, -33px); opacity: 1; } 36.5% { transform: translate(-33px, -33px); opacity: 0; } 38.0% { transform: translate(0px, 0px); opacity: 0; } 39.5% { transform: translate(0px, 0px); opacity: 1; } 41.5% { transform: translate(0px, 0px); opacity: 1; } 43.5% { transform: translate(33px, -33px); opacity: 1; } 45.5% { transform: translate(33px, -33px); opacity: 1; } 46.5% { transform: translate(33px, -33px); opacity: 0; } 48.0% { transform: translate(0px, 0px); opacity: 0; } 49.5% { transform: translate(0px, 0px); opacity: 1; } 51.5% { transform: translate(0px, 0px); opacity: 1; } 53.5% { transform: translate(0px, 46px); opacity: 1; } 55.5% { transform: translate(0px, 46px); opacity: 1; } 56.5% { transform: translate(0px, 46px); opacity: 0; } 58.0% { transform: translate(0px, 0px); opacity: 0; } 59.5% { transform: translate(0px, 0px); opacity: 1; } 61.5% { transform: translate(0px, 0px); opacity: 1; } 63.5% { transform: translate(-33px, 33px); opacity: 1; } 65.5% { transform: translate(-33px, 33px); opacity: 1; } 66.5% { transform: translate(-33px, 33px); opacity: 0; } 68.0% { transform: translate(0px, 0px); opacity: 0; } 69.5% { transform: translate(0px, 0px); opacity: 1; } 71.5% { transform: translate(0px, 0px); opacity: 1; } 73.5% { transform: translate(33px, 33px); opacity: 1; } 75.5% { transform: translate(33px, 33px); opacity: 1; } 76.5% { transform: translate(33px, 33px); opacity: 0; } 78.0% { transform: translate(0px, 0px); opacity: 0; } 79.5% { transform: translate(0px, 0px); opacity: 1; } 81.5% { transform: translate(0px, 0px); opacity: 1; } 83.5% { transform: translate(0px, -46px); opacity: 1; } 85.5% { transform: translate(0px, 0px); opacity: 1; } 91.5% { transform: translate(0px, 0px); opacity: 1; } 93.5% { transform: translate(0px, 46px); opacity: 1; } 95.5% { transform: translate(0px, 0px); opacity: 1; } 100% { transform: translate(0, 0); opacity: 1; } }
 .two-thumbs .tt-steer-hand { animation: tt-steer 4s ease-in-out infinite; }
 @keyframes tt-steer { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(20px, -16px); } 40% { transform: translate(-6px, -26px); } 60% { transform: translate(-24px, -4px); } 80% { transform: translate(-8px, 18px); } }
 @media (prefers-reduced-motion: reduce) {

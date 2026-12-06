@@ -164,7 +164,7 @@ export type MoveOutcome = 'beat' | 'held' | 'whiff' | 'clear';
 /** The move the carrier is making now. */
 export interface ActiveMove {
   kind: MoveKind;
-  /** Juke: −1 to his left, +1 to his right; 0 for the rest. */
+  /** Juke: −1 to his left, +1 to his right; a stiff-arm's arm or a spin's way when one was asked for (else 0); 0 for the rest. */
   dir: -1 | 0 | 1;
   outcome: MoveOutcome;
   defenderId: string | null;
@@ -328,6 +328,8 @@ export interface PlayState {
   events: SimEvent[];
   /** The person's steering for the ball carrier (unit-ish vector; 0,0 = straight upfield). */
   control: Vec;
+  /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
+  pace?: number;
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** The offense's call (set pre-snap; a pass unless a run is called). */

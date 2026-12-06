@@ -89,7 +89,7 @@ export const DEFAULT_COACH: CoachConfig = {
       hurdle: 'Hurdled too late: he was already on you',
     },
     lateAny: 'Too late: he was already on you',
-    early: 'Too early: flick the stick when the cue lights',
+    early: 'Too early: flick when the cue lights',
     nobody: 'Nobody close enough: wait for the cue',
     cooldown: 'Still on your last move: one move, then wait for the cue',
     wonAnyway: 'Well timed: he won that one anyway',

@@ -6,13 +6,13 @@
 import * as THREE from 'three';
 import { readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
 import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
-import { footballMotionTable } from '3d_engine/kits/football/motions.js';
+import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
 import { bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
-import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionPickConfig, type PickState } from '../../game';
+import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
@@ -22,8 +22,8 @@ export const ENGINE_KIT_UI = {
   level: 1,
   /** The get-up each way of lying plays (FOOTBALL_ACTIONS), and the clip whose length it takes. */
   getUp: GET_UP,
-  /** The bone the ball sits in when a contact takes the carrier off his feet (the carry tucks it left). */
-  ballBone: 'LeftHand',
+  /** The bone the ball sits in when a contact takes the carrier off his feet, by the arm that has it (the carry tucks it left). */
+  ballBone: { left: 'LeftHand', right: 'RightHand' },
   /** The game's positions in 3d_engine's POSITION_BODY names where they differ (the rest pass as they are). */
   positionAlias: { OT: 'T', OG: 'G' } as Record<string, string>,
 };
@@ -80,8 +80,11 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     const motion = createMotion(fig, lib, { facing: false });
     let st: PickState = newPickState();
     const eye = new THREE.Vector3();
-    const hand = (fig.skeleton?.bones ?? []).find((b: any) => b.name === ENGINE_KIT_UI.ballBone) ?? null;
+    const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
+    const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
     const handAt = new THREE.Vector3();
+    // The arm with the ball (+1 his left): what his action tucks it in, held through actions that don't say.
+    let ballTo = 1, ballSide = 1;
     return {
       root,
       animate(input: FigureInput, _movedM: number, dtS: number) {
@@ -95,12 +98,16 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         const f = input.force;
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
         else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
+        ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         motion.update(dtS);
         if (input.eye) fig.update(eye.set(input.eye.x, input.eye.y, input.eye.z));
       },
       hand() {
+        const hand = ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;
       },
+      ballSide: () => ballSide,
       scale: body.scale,
       dispose() {
         motion.dispose();

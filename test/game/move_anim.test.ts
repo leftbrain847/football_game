@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import motionsMeta from '../../vendor/3d_engine/kits/football/assets/players/motions.json';
+import { soloClip } from '../../src/client/game/kit_contact';
 import { CLIP_SEC, HARNESS_CFG, PICK_CFG, runMove, runUntil, type Frame, type MoveRun } from './move_anim_harness';
 
 const gap = (f: Frame) => Math.hypot(f.carrier.drawn.x - f.tackler.drawn.x, f.carrier.drawn.z - f.tackler.drawn.z);
@@ -108,16 +109,73 @@ describe('move animation: slide', () => {
 });
 
 describe('move animation: stiff-arm', () => {
-  it('beaten: the arm goes out and he is shoved off it', () => {
-    const r = runUntil('stiffArm', 'beat', { seed: 4 });
-    expect(r.frames[0]!.carrier.upper).toBe('stiff_arm');
-    expect(kinds(r).has('shoved')).toBe(true);
-    expect(r.frames.some((f) => f.tackler.action === 'stumble')).toBe(true);
+  // The engine's `dir` +1 is his right arm (the clip as 3d_engine has it), −1 his left (`stiff_arm_l`, the ball in his right).
+  const arms = [1, -1] as const;
+  const upperOf = (dir: -1 | 1) => (dir > 0 ? 'stiff_arm' : 'stiff_arm_l');
+
+  it('beaten: the arm he asked for goes out and the man stumbles off it the way he is knocked', () => {
+    for (const dir of arms) {
+      const r = runUntil('stiffArm', 'beat', { seed: 4, dir });
+      expect(r.frames[0]!.carrier.upper).toBe(upperOf(dir));
+      expect(kinds(r).has('shoved')).toBe(true);
+      // The stumble (off to his right) or its mirror (to his left): the side the knock really takes him.
+      const k0 = r.frames.findIndex((f) => f.tackler.action.startsWith('stumble'));
+      expect(k0).toBeGreaterThanOrEqual(0);
+      const f0 = r.frames[k0]!, f1 = r.frames.find((f) => f.t >= f0.t + 0.35)!;
+      const h = f0.tackler.drawn.heading, left = (f1.tackler.drawn.x - f0.tackler.drawn.x) * Math.cos(h) - (f1.tackler.drawn.z - f0.tackler.drawn.z) * Math.sin(h);
+      expect(Math.abs(left)).toBeGreaterThan(0.3);
+      expect(f0.tackler.action).toBe(left > 0 ? 'stumble_l' : 'stumble');
+    }
   });
 
-  it('held: he rips through the arm', () => {
-    const r = runUntil('stiffArm', 'held', { seed: 4 });
-    expect(r.frames[0]!.carrier.upper).toBe('stiff_arm');
-    expect(kinds(r).has('ripped')).toBe(true);
+  it('held: the arm he asked for goes out and the man rips through it (which arm he rips with: soloClip, below)', () => {
+    for (const dir of arms) {
+      const r = runUntil('stiffArm', 'held', { seed: 4, dir });
+      expect(r.frames[0]!.carrier.upper).toBe(upperOf(dir));
+      expect(kinds(r).has('ripped')).toBe(true);
+      expect(r.frames.some((f) => f.tackler.action === 'rush_rip' || f.tackler.action === 'rush_rip_l')).toBe(true);
+    }
+  });
+
+  it('the left arm carries the ball in the right while it works, then tucks it back left', () => {
+    for (const dir of arms) {
+      const r = runMove('stiffArm', { seed: 4, dir });
+      const during = r.frames.filter((f) => f.carrier.upper === upperOf(dir)).map((f) => f.carrier.ballSide);
+      expect(during.length).toBeGreaterThan(5);
+      if (dir > 0) expect(Math.min(...during)).toBeGreaterThan(0.99);
+      else expect(Math.min(...during)).toBeLessThan(-0.99);
+      const after = r.frames.filter((f) => f.t > 1.2 && f.carrier.action === 'carry');
+      if (after.length) expect(after.at(-1)!.carrier.ballSide).toBeGreaterThan(0.99);
+    }
+  });
+});
+
+describe('move animation: spin', () => {
+  it('turns the way he asked: his right is the clip as 3d_engine has it, his left its mirror (the ball in his right)', () => {
+    for (const dir of [1, -1] as const) {
+      const r = runMove('spin', { seed: 5, dir });
+      const f0 = r.frames[0]!;
+      expect(f0.carrier.clip).toBe(dir > 0 ? 'spin' : 'spin_l');
+      const during = r.frames.filter((f) => f.carrier.action === f0.carrier.clip && f.t > 0.2).map((f) => f.carrier.ballSide);
+      expect(during.length).toBeGreaterThan(3);
+      if (dir > 0) expect(Math.min(...during)).toBeGreaterThan(0.99);
+      else expect(Math.max(...during)).toBeLessThan(-0.9);
+    }
+  });
+});
+
+describe('the stiff-armed man\'s reaction picks its side (soloClip)', () => {
+  // Roots as three's: heading turns +z toward +x; a body's +x is his left. The carrier runs +z, the man faces him.
+  const carrier = { x: 0, z: 0, heading: 0 }, man = (x: number) => ({ x, z: 1, heading: Math.PI });
+  it('shoved: off the carrier\'s line to the side he stands on; to his own left plays the mirror', () => {
+    // On the carrier's left (+x) he's knocked further +x: facing −z, +x is his right.
+    expect(soloClip('shoved', 1, man(0.4), carrier)?.action).toBe('stumble');
+    expect(soloClip('shoved', -1, man(-0.4), carrier)?.action).toBe('stumble_l');
+  });
+  it('ripped: he rips with the arm on the side the stiff-arm comes in at', () => {
+    expect(soloClip('ripped', 1, man(0), carrier)?.action).toBe('rush_rip_l');
+    expect(soloClip('ripped', undefined, man(0), carrier)?.action).toBe('rush_rip_l');
+    expect(soloClip('ripped', -1, man(0), carrier)?.action).toBe('rush_rip');
+    expect(soloClip('miss', -1, man(0), carrier)?.action).toBe('tk_miss');
   });
 });

@@ -68,13 +68,13 @@ describe('moves from the stick', () => {
     expect(moves(run(path([[0, UP], [300, UP], [370, [-1, -0.1]], [450, UP], [800, UP]])))).toEqual([{ move: 'juke', dir: -1 }]);
   });
 
-  it('flick forward: the power move (after the double window), and two flicks: a hurdle', () => {
+  it('flick forward: a truck (after the double window), and two flicks: a hurdle', () => {
     const one = run(path([[0, C], [60, UP], [130, C], [400, C]]));
-    expect(moves(one)).toEqual([{ move: 'power' }]);
+    expect(moves(one)).toEqual([{ move: 'truck' }]);
     expect(one[0]!.at - 130).toBeLessThanOrEqual(DEFAULT_STICK.doubleMs + 20);
     expect(moves(run(path([[0, C], [60, UP], [120, C], [180, UP], [240, C], [600, C]])))).toEqual([{ move: 'hurdle' }]);
-    // Flick and let go: the stick springs back, still the power move.
-    expect(moves(run(path([[0, C], [60, UP]]), 90))).toEqual([{ move: 'power' }]);
+    // Flick and let go: the stick springs back, still a truck.
+    expect(moves(run(path([[0, C], [60, UP]]), 90))).toEqual([{ move: 'truck' }]);
   });
 
   it('flick back: protect; snap straight back and hold: slide', () => {
@@ -88,9 +88,9 @@ describe('moves from the stick', () => {
     expect(moves(run([...path([[0, C], [100, UP]]), ...arc(108, 500, 1, -Math.PI / 2, -Math.PI / 2 - 2 * Math.PI)]))).toEqual([{ move: 'spin' }]);
   });
 
-  it('push out past the ring and hold: a burst, once, and a move after it still fires', () => {
+  it('push out past the ring and hold: no move (there is no burst), and a move after it still fires', () => {
     const g = run(path([[0, C], [200, [0, -1.7]], [900, [0.05, -1.7]], [960, [1.6, -0.2]], [1040, [0.05, -1.7]], [1400, [0.05, -1.7]]]));
-    expect(moves(g)).toEqual([{ move: 'burst' }, { move: 'juke', dir: 1 }]);
+    expect(moves(g)).toEqual([{ move: 'juke', dir: 1 }]);
   });
 });
 
