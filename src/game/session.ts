@@ -80,7 +80,29 @@ export interface GameState {
   clock?: GameClock | null;
   /** What the clock did between the last snap and the next (`betweenSnaps`): for the screen's words. */
   clockNote?: ClockNote | null;
+  /**
+   * Your hurry-up (`setHurry`): on your ball you skip the huddle and snap with the least play clock the rules allow (the
+   * AI tempo's fast end, `hurrySnapSeconds`) in place of your coach's tempo. It ends when you turn it off or the clock
+   * stops. Absent: off.
+   */
+  hurry?: boolean;
+  /**
+   * The game as it stood before the last `betweenSnaps` (and what you chose in it), so your timeout or hurry-up pressed
+   * while you call the next play runs that gap again with your choice in place of your coach's rule. None: no gap yet.
+   */
+  gap?: ClockGap | null;
 }
+
+/** Your own clock choices for one gap between snaps (`betweenSnaps`); each one given replaces your coach's rule for it. */
+export interface YourClock {
+  /** Call one of your timeouts (when you have one left). */
+  timeout?: boolean;
+  /** Hurry-up for this gap (on your ball). */
+  hurry?: boolean;
+}
+
+/** The game before a gap between snaps, and your choices in it. */
+export interface ClockGap { series: SeriesState; clock: GameClock; drives: [number, number]; over: boolean; hurry: boolean | undefined; managed: readonly Team[]; you: YourClock }
 
 /** Timeouts called before the next snap (in order) and the period that ended, if one did. */
 export interface ClockNote { timeouts: Team[]; ended: 'quarter' | 'half' | 'game' | null }
@@ -135,10 +157,10 @@ export function newGame(seed: number, base: GameConfig, clocked = false): GameSt
   return { seed, series, drives: [1, 0], over: false, log: [], box: emptyBox(), ...(clocked ? { clock: startClock(series, cfg), clockNote: null } : {}) };
 }
 
-/** The clock words for the situation line: "Q2 3:41 · TO 3–2" (timeouts yours–theirs). */
-export function clockWords(series: SeriesState, clock: GameClock, cfg: ResolvedConfig): string {
+/** The clock words for the situation line: "Q2 3:41 · TO 3–2" (timeouts yours–theirs), and `hurry` (your hurry-up's word) while it's on. */
+export function clockWords(series: SeriesState, clock: GameClock, cfg: ResolvedConfig, hurry: string | null = null): string {
   const b = scoreboard(series, clock, cfg);
-  return `${b.period} ${b.clock} · TO ${b.timeouts[0]}–${b.timeouts[1]}`;
+  return `${b.period} ${b.clock} · TO ${b.timeouts[0]}–${b.timeouts[1]}${hurry ? ` · ${hurry}` : ''}`;
 }
 
 /** What the clock did before the next snap, in words ("Timeout, AWY · End of the half"); empty: nothing to say. */
@@ -158,24 +180,79 @@ const otherTeam = (t: Team): Team => (t === 0 ? 1 : 0);
  * the quarter, the half (the other team receives), regulation or overtime when it runs out. `managed`: the teams whose
  * clock the rule runs (both by default: your coach manages yours). Not while a try waits, nor in a drive-count game.
  */
-export function betweenSnaps(g: GameState, cfg: ResolvedConfig, managed: readonly Team[] = [0, 1]): GameState {
+export function betweenSnaps(g: GameState, cfg: ResolvedConfig, managed: readonly Team[] = [0, 1], you: YourClock = {}): GameState {
   if (!g.clock || g.over || g.try || g.clock.phase === 'final') return g;
   let clock = g.clock;
   const timeouts: Team[] = [];
   const offense = g.series.drive.offense;
   for (const team of [otherTeam(offense), offense]) {
-    if (managed.includes(team) && aiWantsTimeout(g.series, clock, team, cfg)) {
+    // Your timeout, pressed: your choice in place of the rule (`callTimeout` ignores it with none left).
+    const wants = team === 0 && you.timeout ? clock.timeouts[0] > 0 : managed.includes(team) && aiWantsTimeout(g.series, clock, team, cfg);
+    if (wants) {
       clock = callTimeout(clock, team, cfg);
       timeouts.push(team);
     }
   }
+  // Your hurry-up holds while the clock runs: a gap that starts with it stopped (an incompletion, out of bounds, a
+  // score, a change of possession) ends it, unless you pressed it in this gap.
+  const hurry = you.hurry ?? (!!g.hurry && g.clock.running);
   const before = clock;
-  const r = beforeSnap(g.series, clock, aiSnapSeconds(g.series, clock, cfg), cfg);
+  const r = beforeSnap(g.series, clock, offense === 0 && hurry ? hurrySnapSeconds(clock, cfg) : aiSnapSeconds(g.series, clock, cfg), cfg);
   const halfQ = Math.ceil(cfg.clock.quarters / 2);
   const ended: ClockNote['ended'] = r.clock.phase === 'final' ? 'game' : r.clock.quarter === before.quarter ? null : before.quarter === halfQ ? 'half' : 'quarter';
   const drives: [number, number] = [...g.drives];
   if (r.series.drive.offense !== offense) drives[r.series.drive.offense] += 1;
-  return { ...g, series: r.series, clock: r.clock, drives, over: r.clock.phase === 'final', clockNote: { timeouts, ended } };
+  const gap: ClockGap = { series: g.series, clock: g.clock, drives: g.drives, over: g.over, hurry: g.hurry, managed, you };
+  // `hurry` is written only once you have used it, so a game nobody presses in carries no flag.
+  const yours = hurry || g.hurry !== undefined ? { hurry } : {};
+  return { ...g, series: r.series, clock: r.clock, drives, over: r.clock.phase === 'final', clockNote: { timeouts, ended }, ...yours, gap };
+}
+
+/** The hurry-up's play clock: the AI tempo's fast end (`clock.ai.hurrySeconds`), never more than is on the play clock. */
+export const hurrySnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.hurrySeconds, clock.playClock - 1));
+
+/** The gap before the next snap is still open to your choice: a clocked game, no try waiting, no period ended in it. */
+const gapOpen = (g: GameState): boolean => !!g.clock && !g.over && !g.try && g.clock.phase !== 'final' && !g.clockNote?.ended;
+
+/** You can call a timeout before this snap: a clocked game, one left, and none of yours called in this gap yet. */
+export function canCallTimeout(g: GameState): boolean {
+  return gapOpen(g) && g.clock!.timeouts[0] > 0 && !g.clockNote?.timeouts.includes(0);
+}
+
+/**
+ * Your timeout before the next snap: the gap since the last whistle runs again with your timeout in place of your
+ * coach's rule (`betweenSnaps`: the same `callTimeout` the AI's timeouts take, so the clock stops and the play clock
+ * resets), or, before the game's first gap, the timeout is taken on the clock as it stands. Unchanged when you can't.
+ */
+export function yourTimeout(g: GameState, cfg: ResolvedConfig): GameState {
+  if (!canCallTimeout(g)) return g;
+  if (!g.gap) return { ...g, clock: callTimeout(g.clock!, 0, cfg), clockNote: { timeouts: [...(g.clockNote?.timeouts ?? []), 0], ended: null } };
+  return rerunGap(g, cfg, { ...g.gap.you, timeout: true }, g.hurry);
+}
+
+/** Hurry-up is on offer: a clocked game, your ball, the gap still open. */
+export const canHurry = (g: GameState): boolean => gapOpen(g) && g.series.drive.offense === 0;
+
+/**
+ * Turn your hurry-up on or off. On: this gap runs again with the hurry-up's play clock (fewer seconds than any other
+ * tempo, so it can't end a period the gap didn't), and it holds until the clock stops. Off: from the next gap on (this
+ * snap keeps the time already saved).
+ */
+export function setHurry(g: GameState, cfg: ResolvedConfig, on: boolean): GameState {
+  if (!on) return g.hurry ? { ...g, hurry: false } : g;
+  if (!canHurry(g)) return g;
+  if (!g.gap) return { ...g, hurry: true };
+  return rerunGap(g, cfg, { ...g.gap.you, hurry: true }, true);
+}
+
+/**
+ * The last gap again from the game before it, with `you` (the AI's choices in it come out the same: same rules, same
+ * state), and your hurry-up as it now stands (`hurryAfter`: turning it off mid-gap keeps this snap's time).
+ */
+function rerunGap(g: GameState, cfg: ResolvedConfig, you: YourClock, hurryAfter: boolean | undefined): GameState {
+  const p = g.gap!;
+  const out = betweenSnaps({ ...g, series: p.series, clock: p.clock, drives: p.drives, over: p.over, hurry: p.hurry }, cfg, p.managed, you);
+  return hurryAfter === undefined ? out : { ...out, hurry: hurryAfter };
 }
 
 /** A per-play seed from the game's: same game, same plays. */

@@ -11,6 +11,7 @@ import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
 import { DEFAULT_TWO_THUMBS } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
+import { DEFAULT_YOUR_CLOCK, type YourClockConfig } from './your_clock';
 
 export type HelpMode = 'touch' | 'keys';
 export interface HelpRow { action: string; how: string }
@@ -45,7 +46,7 @@ const SPEED = { action: 'Speed', how: 'He always runs full speed' };
 const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
-export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean } = {}): HelpSection[] {
+export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
   const touch = mode === 'touch';
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
@@ -107,7 +108,16 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
     },
     {
       title: 'Between plays',
-      rows: [{ action: 'Next play', how: touch ? 'Tap anywhere' : keys(c.next) }],
+      rows: [
+        { action: 'Next play', how: touch ? 'Tap anywhere' : keys(c.next) },
+        // A clocked game (franchise, quick play): your own timeout and hurry-up, from the play pickers.
+        ...(pace.clocked
+          ? [
+              { action: yc.words.timeout, how: `${touch ? `Tap ${yc.words.timeout} on the play call` : keys(yc.keys.timeout)}: the clock stops` },
+              { action: yc.words.hurryOn, how: `${touch ? `Tap ${yc.words.hurryOn} on your play call` : keys(yc.keys.hurry)}: no huddle, the next snap comes fast, your last calls one tap away; ends when the clock stops` },
+            ]
+          : []),
+      ],
     },
   ];
 }
