@@ -385,3 +385,4 @@ button.daily-play { min-height: var(--tap-lg); }
 .gauntlet-xp-row { display: grid; grid-template-columns: 1fr auto auto; gap: 2px var(--sp-2); align-items: center; }
 .gauntlet-xp-row i { grid-column: 1; grid-row: 2; font-style: normal; font-size: var(--fs-2xs); color: var(--c-ink-3); }
 .gauntlet-xp-row .gauntlet-xp-btn { grid-row: span 2; }
+.gauntlet-progress { width: 100%; height: 8px; accent-color: var(--c-accent); }

@@ -35,6 +35,7 @@ import {
 import { draftDone, emptyDraft, snapGame, snapResult, toggleDraft, type DraftSlots } from '../../league/gauntlet/play';
 import type { RatingKey } from '../../../engine/src';
 import { today } from '../daily';
+import { SEASON_RUNNER } from './season';
 import { allTeams } from '../game/pick';
 import { DEFAULT_GAME_SCREEN, runGame } from '../game/screen';
 import { el, render } from '../ui';
@@ -55,6 +56,7 @@ export const GAUNTLET_UI = {
   steps: [1, 5],
   words: {
     tile: 'Draft 5 wild players. Survive the bends.',
+    seasonTile: 'Draft 5. Make the playoffs, season after season.',
     draftSub: 'Draft a QB, two receivers, a tight end and a back. The rest of the team is average. Every stage bends the rules.',
     start: 'Start the run ▸',
     play: 'Play the snap ▸',
@@ -194,7 +196,7 @@ function spendSheet(v: View): void {
 
 /** The season runner, when the season stages are wired (src/client/gauntlet/season.ts). */
 export interface SeasonStageRunner { label: string; rule: string; run: (g: Gauntlet, run: GauntletRun, stage: Stage, seed: number, done: (a: Omit<Attempt, 'stage' | 'n' | 'seed'>) => void) => void }
-let seasonRunner: SeasonStageRunner | null = null;
+let seasonRunner: SeasonStageRunner | null = SEASON_RUNNER;
 export const setSeasonRunner = (r: SeasonStageRunner): void => { seasonRunner = r; };
 
 const lineOf = (cleared: boolean, outcome: string, yards: number): string =>
