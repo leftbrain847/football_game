@@ -46,7 +46,7 @@ import {
   type SimEvent,
   type Team,
 } from '../../engine/src';
-import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { BookEntry } from '../league/adapt/staff';
 import type { FlowConfig } from './config';
 import type { LiveLog } from './live_log';
@@ -431,7 +431,8 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
   const words = describePlay(result, last.outcome, last.yards);
   const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
-  const tallied = tape && Object.keys(tape.onField).length ? tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg)) : g.box;
+  // The box keeps each player's longest run and catch (`withLongs`), so careers can tell a career long.
+  const tallied = tape && Object.keys(tape.onField).length ? withLongs(g.box, tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg))) : g.box;
   const clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfPlay(g.series, series, play, cfg), cfg) : g.clock;
   const g2: GameState = { ...g, log: [...g.log, record], box: tallied, ...(clock ? { clock, clockNote: null } : {}) };
   // XFL: a touchdown is followed by a try; the possession changes once it's run.
