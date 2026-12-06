@@ -13,6 +13,7 @@ import type { FranchiseState, TeamId } from '../franchise/types';
 import { leagueOf, worldOf } from '../league/saved';
 import { liveFilmsOf, withLiveFilm } from '../league/livefilm';
 import type { EpModel } from '../league/adapt/epa';
+import type { WpModel } from '../league/adapt/wp';
 import { playSeed, type AiCaller, type GameState } from './session';
 
 /** A staff as a live game needs it: who it is, the mix it has seen its opponent call, and its film read (cached per game). */
@@ -22,6 +23,8 @@ export interface LiveStaff {
   opponentMix: Readonly<Record<string, number>>;
   /** Film read once a game (it doesn't change during it): `callCounter`'s memo. */
   memo?: CounterMemo;
+  /** The league's win-probability and expected-points models (src/league/adapt/wp.ts): fourth down by ΔWP once ready, as in its simmed games. */
+  wp?: { model: WpModel; ep: EpModel };
 }
 
 /** The AI offense's call: the book entry, the engine play id, and the layer that runs it (as a league game compiles it). */
@@ -64,7 +67,9 @@ export function staffDefense(s: LiveStaff, g: GameState, base: GameConfig, offen
 
 /** The staff's fourth-down call: go, punt or field goal (the engine's chart with its risk is the prior). */
 export function staffFourth(s: LiveStaff, g: GameState, cfg: ResolvedConfig): FourthDownCall {
-  return callFourth(s.staff, g.series, cfg, contextOf(g, cfg), seedOf(g, STAFF_SALT.fourth)).call;
+  const off = g.series.drive.offense, t = g.clock?.timeouts;
+  const w = s.wp ? { model: s.wp.model, ep: s.wp.ep, ...(t ? { timeouts: [t[off], t[off === 0 ? 1 : 0]] as const } : {}) } : undefined;
+  return callFourth(s.staff, g.series, cfg, contextOf(g, cfg), seedOf(g, STAFF_SALT.fourth), undefined, undefined, w).call;
 }
 
 /** The staff's XFL try: an index into `tryOptions` (the engine's pick is the prior). */
@@ -92,7 +97,7 @@ export function liveStaffOf(state: FranchiseState, you: TeamId, them: TeamId): L
   const saved = leagueOf(state);
   const adapt = saved ? saved.adapt : worldOf(state).adapt;
   const staff = adapt?.staffs[them];
-  return adapt && staff ? { staff, opponentMix: adapt.mix[you] ?? {} } : null;
+  return adapt && staff ? { staff, opponentMix: adapt.mix[you] ?? {}, ...(adapt.wp ? { wp: { model: adapt.wp, ep: adapt.ep } } : {}) } : null;
 }
 
 /** Your team's staff with your own snaps' film (src/league/livefilm.ts): what calls your plays in sims, and the Coach's suggestion. */

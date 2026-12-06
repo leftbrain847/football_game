@@ -11,7 +11,8 @@
  * The binned models are cell means shrunk toward their parent cell (`shrink` pseudo-plays), so a thin cell borrows
  * from a fuller one rather than reporting noise. Every bin edge and constant is in MODELS.
  */
-import { exp, log } from '../../../engine/src/math/det';
+import { log } from '../../../engine/src/math/det';
+import { phi } from '../adapt/wp';
 import type { SimPlay } from './plays';
 
 export interface ModelsConfig {
@@ -61,12 +62,8 @@ export interface FittedModels {
   info: { sigma: number; throws: number; catches: number; carries: number };
 }
 
-/** Standard normal CDF (Abramowitz–Stegun 7.1.26 erf), deterministic. */
-export function phi(z: number): number {
-  const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x);
-  return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
-}
+/** Standard normal CDF: shared with the adaptive league's win-probability model (../adapt/wp.ts). */
+export { phi };
 
 /** Fit every model on the season's plays; `finals` = each game's final margin for the home side (index = game). */
 export function fitModels(plays: readonly SimPlay[], finals: ReadonlyMap<number, number>, cfg: ModelsConfig = MODELS): FittedModels {

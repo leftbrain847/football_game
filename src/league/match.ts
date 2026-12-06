@@ -13,6 +13,7 @@ import {
   applyTwoPoint,
   beforeSnap,
   callContext,
+  secondsLeftInGame,
   callDefense,
   callOffense,
   callTimeout,
@@ -60,10 +61,11 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } fr
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey } from './adapt/choose';
-import { callFourth, callTry, FOURTH_DECISION, kickEpa, TRY_DECISION } from './adapt/decisions';
+import { callFourth, callTry, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, TRY_DECISION } from './adapt/decisions';
+import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
-import { DEFAULT_EPA_CONFIG, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
+import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -128,6 +130,11 @@ export interface Tape {
    * rotating slot's with its starter on and resting. Adaptive leagues' games only (`PlayGameOptions.usage`).
    */
   usage?: UsageTape;
+  /**
+   * Win-probability samples (./adapt/wp.ts): every scrimmage snap's bin (`wpKey`: the side with the ball's margin,
+   * time left, expected points) and whether that side won. Games with staffs only (absent otherwise); the history drops it.
+   */
+  wp?: Record<string, WpBin>;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -180,6 +187,7 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     for (const [key, v] of Object.entries(b.moves ?? {})) { const o = m[key] ?? [0, 0]; m[key] = [o[0] + v[0], o[1] + v[1]]; }
     out.moves = m;
   }
+  if (a.wp || b.wp) out.wp = mergeWpSamples(a.wp, b.wp);
   const u = mergeUsage(a.usage, b.usage);
   if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
@@ -257,6 +265,11 @@ export interface PlayGameOptions {
   staffs?: readonly [GameStaff, GameStaff];
   /** The league's expected-points model (last season's film), what each snap's EPA is measured with. */
   ep?: EpModel;
+  /**
+   * The league's win-probability model (./adapt/wp.ts, refit each offseason): once ready, staffs value fourth down by
+   * ΔWP and its film records the ΔWP that came of each call. Absent or not ready: EPA, as before.
+   */
+  wp?: WpModel;
   /** How film familiarity speeds a defense's reads (adaptive leagues). */
   familiarity?: FamiliarityConfig;
   /** Keep a play log of the game (`GameResult.log`); season and week label its game row. Off: the result is as before. */
@@ -371,6 +384,28 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   let clock: GameClock = startClock(series, cfg);
   let box = emptyBox(), plays = 0;
   const over = (): boolean => clock.phase === 'final';
+  // Win probability (staffs only): each scrimmage snap's sample waits for the result; fourth-down calls are filmed in ΔWP.
+  const gameSeconds = cfg.clock.quarters * cfg.clock.quarterSeconds;
+  const wpSpot = (): { team: Team; spot: WpSpot } => {
+    const d = series.drive, b = d.offense, ob: Team = b === 0 ? 1 : 0;
+    return { team: b, spot: { margin: series.score[b] - series.score[ob], leftShare: secondsLeftInGame(clock, cfg) / gameSeconds, ep: epAt(ep, d), timeouts: [clock.timeouts[b], clock.timeouts[ob]] } };
+  };
+  const wpPending: [string, Team][] = [];
+  /** `team`'s win probability as the game stands (final: won 1, tied 0.5, lost 0). */
+  const wpFor = (model: WpModel, team: Team): number => {
+    const ot: Team = team === 0 ? 1 : 0;
+    if (over()) return series.score[team] > series.score[ot] ? 1 : series.score[team] === series.score[ot] ? 0.5 : 0;
+    const w = wpSpot(), p = wpOf(model, w.spot);
+    return w.team === team ? p : 1 - p;
+  };
+  /** A fourth-down call's ΔWP film line, once what came of it has played out. */
+  let wpFourth: { key: string; team: Team; before: number; model: WpModel } | null = null;
+  const filmWp = (): void => {
+    if (!wpFourth) return;
+    const dwp = wpFor(wpFourth.model, wpFourth.team) - wpFourth.before;
+    addTapeLine((tape.decisions ??= {}), wpFourth.key, [1, 0, dwp > 0 ? 1 : 0, 0, 0, tapeEpa(dwp * DEFAULT_DECISIONS_CONFIG.wp.pointsPerWp)]);
+    wpFourth = null;
+  };
   const step = (after: SeriesState, ev: ReturnType<typeof clockEventOfKick>): void => { clock = afterPlay(series, after, clock, ev, cfg); series = after; };
   // Who played where (adaptive leagues): the snap's two sides as the rotation left them.
   const uses: SideUse[] = [];
@@ -402,9 +437,11 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     if (series.drive.down >= cfg.sport.series.downsPerSeries) {
       let call: ReturnType<typeof fourthDownCall>;
       if (o.staffs) {
-        const f = callFourth(o.staffs[offense].staff, series, cfg, ctx, s);
+        const c = clock.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [c[offense], c[offense === 0 ? 1 : 0]] as const } : undefined;
+        const f = callFourth(o.staffs[offense].staff, series, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
         call = f.call;
         fourthKey = decisionKey(FOURTH_DECISION, f.sit, call);
+        if (f.view && o.wp) wpFourth = { key: decisionKey(FOURTH_WP_DECISION, f.sit, call), team: offense, before: f.view.before, model: o.wp };
       } else call = fourthDownCall(series, cfg, ctx);
       if (call !== 'go') {
         const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
@@ -419,9 +456,11 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
           logKick(n, 'kickoff', series, s * 31, undefined, ko);
           step(ko.series, clockEventOfKick(ko.kick, cfg));
         }
+        filmWp();
         continue;
       }
     }
+    if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
     const raw = playSetupOf(series, s), sit = series.drive;
     const team = offense === 0 ? home : away;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
@@ -535,8 +574,14 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       logKick(n, 'kickoff', series, s * 31, undefined, ko);
       step(ko.series, clockEventOfKick(ko.kick, cfg));
     }
+    filmWp();
   }
+  filmWp();
   scored();
+  if (o.staffs) {
+    const into: Record<string, WpBin> = (tape.wp = {});
+    for (const [k, t] of wpPending) addWpSample(into, k, series.score[t] > series.score[t === 0 ? 1 : 0] ? 1 : series.score[t] === series.score[t === 0 ? 1 : 0] ? 0.5 : 0);
+  }
   settle(null, 0);
   const score: [number, number] = [series.score[0], series.score[1]];
   const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;

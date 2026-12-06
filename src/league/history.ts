@@ -156,9 +156,12 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
   return Object.entries(cfg.history.notableTotals).some(([k, v]) => (c.line[k as StatKey] ?? 0) >= (v ?? Infinity));
 }
 
-/** The season's film without who played where (`Tape.usage`): the staffs read it once, after the season; the history keeps the rest. */
+/**
+ * The season's film without who played where (`Tape.usage`) or the win-probability samples (`Tape.wp`): the staffs read
+ * them once, after the season; the history keeps the rest.
+ */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage) return t;
-  const { usage: _u, ...rest } = t;
+  if (!t.usage && !t.wp) return t;
+  const { usage: _u, wp: _w, ...rest } = t;
   return rest;
 }
