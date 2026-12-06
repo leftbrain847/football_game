@@ -4,7 +4,7 @@
  * by a move, the win rate (from `MOVE_LINE_CONFIG.minTries`), wins by each move, and on defense the moves that beat
  * him and the ones he stopped. Counted from the box (career/moves.ts); pure.
  */
-import { careerTotals, playerCareer } from '../career/record';
+import { careerTotals, inLeagueCareers, playerCareer } from '../career/record';
 import { addLines, type StatLine } from '../career/stats';
 import { MOVE_LINE_CONFIG, MOVE_STATS, movesOf, type MoveLineConfig } from '../career/moves';
 import type { FranchiseState, PlayerId } from '../types';
@@ -23,11 +23,14 @@ export const MOVE_STAT_COLUMNS: readonly StatColumn[] = [
   col('mvStopPct', 'Move stop %', 'St%', 1),
 ];
 
-/** The Moves set for every player with a move (career lines; `league`: the league's career totals by player). */
-export function moveStatsProvider(state: FranchiseState, league: Readonly<Record<PlayerId, { line: StatLine }>> = {}, cfg: MoveLineConfig = MOVE_LINE_CONFIG): StatsProvider {
-  const out = new Map<PlayerId, Record<string, number>>();
+/**
+ * The Moves set for every player with a move (career lines; `league`: the league's career totals by player, through
+ * season `through`: league games you played in those seasons are in them, so the hub's copies are left out).
+ */
+export function moveStatsProvider(state: FranchiseState, league: Readonly<Record<PlayerId, { line: StatLine }>> = {}, cfg: MoveLineConfig = MOVE_LINE_CONFIG, through: number | null = null): StatsProvider {
+  const out = new Map<PlayerId, Record<string, number>>(), skip = inLeagueCareers(state, through);
   for (const id of Object.keys(state.players)) {
-    const line = addLines(careerTotals(playerCareer(state, id)).line, league[id]?.line ?? {}), s = movesOf(line, cfg);
+    const line = addLines(careerTotals(playerCareer(state, id), skip).line, league[id]?.line ?? {}), s = movesOf(line, cfg);
     if (!s.tries && !s.beaten && !s.stopped) continue;
     const r: Record<string, number> = { mvTries: s.tries, mvBroken: s.won, mvBeaten: s.beaten, mvStopped: s.stopped };
     if (s.rate !== null) r['mvPct'] = s.rate * 100;

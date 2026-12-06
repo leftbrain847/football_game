@@ -13,7 +13,7 @@
  * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
  */
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { DEFAULT_DRAFT_CONFIG, bodyKey, finishDraft, simRest, startDraft, withPosPrefs, type DraftConfig } from '../franchise/draft';
+import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withPosPrefs, type DraftConfig, type DraftPick } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
 import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
@@ -148,13 +148,42 @@ export type Prefs = Record<TeamId, Record<string, number>>;
  * 3. The rookie draft, `order` = each round's teams (worst record first); `prefs` tilt the boards toward bodies a staff
  * likes; `posPrefs` toward positions its film says are worth more (src/league/usage: learned / prior − 1 per position).
  */
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>): FranchiseState {
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
   if (posPrefs && Object.values(posPrefs).some((p) => Object.keys(p).length)) s = withPosPrefs(s, posPrefs);
+  feed.open?.(s);
+  if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
   return finishDraft(s);
+}
+
+/**
+ * What the person brings to the offseason's draft (src/league/myseason: the draft room every year). `picks`: the
+ * picks made so far in the draft room (his and the AI's, in order); the rest are the AI's as ever, so no picks is the
+ * league's own draft. `open`: sees the draft as it opens (the draft room is built from it; it may throw to stop there).
+ */
+export interface DraftFeed {
+  picks?: readonly DraftPick[];
+  open?: (started: FranchiseState) => void;
+}
+
+/**
+ * The draft with fed picks made, in order, as long as each still fits it (the same pick number, team on the clock,
+ * a player still in the pool and not taken); from the first that doesn't, the AI picks the rest.
+ */
+export function withFedPicks(state: FranchiseState, picks: readonly DraftPick[]): FranchiseState {
+  const d = draftOf(state);
+  if (!d) return state;
+  const pool = new Set(d.pool), taken = new Set(d.picks.map((p) => p.playerId)), out = [...d.picks];
+  for (const p of picks) {
+    const no = out.length + 1;
+    if (p.no !== no || d.order[no - 1] !== p.teamId || !pool.has(p.playerId) || taken.has(p.playerId)) break;
+    out.push({ no, round: roundOf(d, no), teamId: p.teamId, playerId: p.playerId, by: p.by });
+    taken.add(p.playerId);
+  }
+  return { ...state, extra: { ...state.extra, draft: { ...d, picks: out } } };
 }
 
 const countAt = (state: FranchiseState, ids: readonly PlayerId[], pos: Position): number => ids.filter((id) => state.players[id]!.position === pos).length;

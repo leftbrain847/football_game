@@ -58,6 +58,19 @@ export function availablePlayers(d: DraftState): PlayerId[] {
   return d.pool.filter((id) => !taken.has(id));
 }
 
+/**
+ * Who the draft room lists: the players still available, the team's own picks in this draft, and its roster from
+ * before the draft only when `showRoster` is on. A rookie draft's room sorts everyone by overall, so a roster listed
+ * by default put the team's veterans (aged 25 to 34) among the prospects, where they read as 27- to 29-year-old
+ * rookies (J, 2026-12-06).
+ */
+export function roomListed(d: DraftState, teamId: TeamId | null, roster: Iterable<PlayerId>, showRoster: boolean): Set<PlayerId> {
+  const out = new Set(availablePlayers(d));
+  if (teamId) for (const p of d.picks) if (p.teamId === teamId) out.add(p.playerId);
+  if (showRoster) for (const id of roster) out.add(id);
+  return out;
+}
+
 /** A team's picks so far. */
 export const picksOf = (d: DraftState, teamId: TeamId): DraftPick[] => d.picks.filter((p) => p.teamId === teamId);
 

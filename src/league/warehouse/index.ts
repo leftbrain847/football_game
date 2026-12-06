@@ -9,3 +9,5 @@ export * from './rollup';
 export * from './influences';
 export * from './query';
 export * from './lines';
+export * from './grade';
+export * from './keep';

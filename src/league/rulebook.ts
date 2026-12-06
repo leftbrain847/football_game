@@ -9,6 +9,7 @@ import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig } from '../../en
 import { customRuleWords, type CustomRule } from '../../engine/src';
 import type { SeasonSummary } from './history';
 import { PHYSICS, physicsOfRules, physicsWords } from './sandbox/physics';
+import { HOUSE_FORMATION_RULES, STANDARD_FORMATION_RULES } from './adapt/legality/rules';
 
 export type RuleValue = number | string;
 export interface RuleChoice { value: RuleValue; label: string }
@@ -87,7 +88,26 @@ export const RULEBOOK: readonly RuleSpec[] = [
     help: "How much a tackler's weight helps him bring a ball carrier down.",
     choices: SCALE,
   },
+  ...formationSpecs(),
 ];
+
+/**
+ * The formation rules (`src/league/adapt/legality/`) as rulebook entries: each standard one with its numbers or on/off
+ * (the play designer and every staff hold plays to them; an illegal play is never called), then the house formation
+ * rules to add. A rule with only its standard choice (eleven men: the engine plays eleven) isn't offered.
+ */
+function formationSpecs(): RuleSpec[] {
+  const onOff: RuleChoice[] = [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }];
+  const std = STANDARD_FORMATION_RULES.filter((r) => !r.choices || r.choices.length > 1).map((r): RuleSpec => ({
+    id: `formation.${r.id}`, group: 'Formations', label: r.title, kind: 'set', paths: [['formationRules', 'rules', r.id]],
+    help: `${r.says} Plays that break it are benched (kept, never called).`, choices: r.choices ?? onOff,
+  }));
+  const house = HOUSE_FORMATION_RULES.map((h): RuleSpec => ({
+    id: `formation.house.${h.id}`, group: 'Formation house rules', label: h.title, kind: 'set', paths: [['formationRules', 'house', h.id]],
+    help: h.says, choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+  }));
+  return [...std, ...house];
+}
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
