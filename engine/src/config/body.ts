@@ -70,7 +70,7 @@ export interface CollisionConfig {
    * only a man who crosses his path on the way (bodies would stop him running through the line).
    */
   pull: { lateralYds: number; depthYds: number };
-  /** A tackler's arms: he gets hold of the carrier from both radii + this, center to center, in yards. */
+  /** A tackler's arms: he gets hold of the carrier from both radii + this, center to center, in yards. 1.0 (2026-12-06, after the review fixes: 1.05 gave 21.9 ppg and 4.03 a carry over 40 league games, 0.95 28.4 and 4.76; 1.0 25.9 and 4.43). */
   armYds: number;
   /** A sacker's arms on the passer, the same way, in yards. */
   sackArmYds: number;
@@ -110,7 +110,7 @@ export const DEFAULT_COLLISION: CollisionConfig = {
   contactMarginYds: 0.5,
   meetConeCos: 0.5,
   pull: { lateralYds: 2.5, depthYds: 0.5 },
-  armYds: 1.05,
+  armYds: 1.0,
   sackArmYds: 1.1,
   momentumPerMps: 0.15,
   engagedFactor: 3,
