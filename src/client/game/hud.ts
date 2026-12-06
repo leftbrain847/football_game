@@ -5,7 +5,7 @@
  */
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
-import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
+import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -387,6 +387,16 @@ export class Hud {
     add(this.bottom, ...nodes);
   }
 
+  /**
+   * `node` rising `risePx` into place and fading in over `ms` (a picker after the beat, src/game/flow.ts `callBeat`).
+   * The Web Animations API, so no style attribute (CSP); none at 0 ms or with reduced motion asked for.
+   */
+  easeIn<T extends HTMLElement>(ms: number, risePx: number, node: T): T {
+    if (ms <= 0 || typeof node.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return node;
+    node.animate([{ opacity: 0, transform: `translateY(${risePx}px)` }, { opacity: 1, transform: 'translateY(0)' }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    return node;
+  }
+
   /** The play picker: Run and Pass tabs, five cards each with the play drawn from the real formation. */
   picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void): HTMLElement {
     const tabBtn = (t: 'run' | 'pass', label: string) => {
@@ -468,6 +478,30 @@ export class Hud {
       x.lineWidth = look.innerWidth;
       disc(pace.innerR)();
       x.stroke();
+    }
+    // Where it's pushed: an accent arc on the rim toward the steer and a chevron past it, for the corner of your eye.
+    const cue = active ? stickCue(knob, radiusPx, look) : null;
+    if (cue) {
+      const Q = look.cue, a = cue.angle, rimR = R - Q.widthPx / 2;
+      x.save();
+      x.globalAlpha *= 0.45 + 0.55 * cue.strength;
+      x.strokeStyle = Q.color;
+      x.shadowColor = Q.glow;
+      x.shadowBlur = Q.glowPx * cue.strength;
+      x.lineCap = 'round';
+      x.lineWidth = Q.widthPx;
+      const half = Q.arcRad * (0.6 + 0.4 * cue.strength);
+      x.beginPath();
+      x.arc(0, 0, rimR, a - half, a + half);
+      x.stroke();
+      const tipR = R + Q.tickPx + 2, s2 = Q.tickPx;
+      x.lineWidth = 2.5;
+      x.beginPath();
+      x.moveTo(Math.cos(a) * tipR - s2 * Math.cos(a - 0.8), Math.sin(a) * tipR - s2 * Math.sin(a - 0.8));
+      x.lineTo(Math.cos(a) * tipR, Math.sin(a) * tipR);
+      x.lineTo(Math.cos(a) * tipR - s2 * Math.cos(a + 0.8), Math.sin(a) * tipR - s2 * Math.sin(a + 0.8));
+      x.stroke();
+      x.restore();
     }
     // Knob: a lighter glass disc, lifted by a soft shadow.
     const k = knob ?? { x: 0, y: 0 };
@@ -575,7 +609,7 @@ export class Hud {
    * lower edge and a glare), a white chevron per short flick near the middle, two gold ones per long flick at the ends,
    * a dot in the middle for the hold. The fired arm glows and its word shows over the pad. Dimmed while it can't be used.
    */
-  drawPad(centre: { x: number; y: number }, arms: readonly PadArmSpec[], c: FlickPadConfig, active: boolean, lit: PadArm | null): void {
+  drawPad(centre: { x: number; y: number }, arms: readonly PadArmSpec[], c: FlickPadConfig, active: boolean, lit: PadArm | null, litT = 0): void {
     const x = this.overlay.getContext('2d');
     if (!x) return;
     const C = c.colors;
@@ -598,18 +632,41 @@ export class Hud {
     };
     x.lineCap = 'round';
     x.lineJoin = 'round';
+    // The fired arm's streak: from the middle out along its way, past the pad's edge, fading as its light runs out.
+    const firedArm = lit ? arms.find((a) => a.arm === lit) : undefined;
+    if (firedArm) {
+      const ang = Math.atan2(firedArm.to[1] - firedArm.from[1], firedArm.to[0] - firedArm.from[0]);
+      const fade = Math.max(0, 1 - litT), end = L + c.streakPx, root = B * 0.4;
+      const ux = Math.cos(ang), uy = Math.sin(ang), px = -uy, py = ux, w0 = c.streakWidthPx / 2;
+      const g = x.createLinearGradient(ux * root, uy * root, ux * end, uy * end);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.35, C.streak);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.save();
+      x.globalAlpha *= fade;
+      x.fillStyle = g;
+      x.shadowColor = C.glow;
+      x.shadowBlur = c.litGlowPx;
+      x.beginPath();
+      x.moveTo(ux * root + px * w0, uy * root + py * w0);
+      x.lineTo(ux * end, uy * end);
+      x.lineTo(ux * root - px * w0, uy * root - py * w0);
+      x.closePath();
+      x.fill();
+      x.restore();
+    }
     let word: string | null = null;
     for (const a of arms) {
       const on = lit === a.arm;
       if (on) word = a.label;
       const colour = on ? C.lit : a.glyph === 'diagonal' ? C.diagonal : C.short;
       x.strokeStyle = colour;
-      x.lineWidth = on ? 2.5 : a.glyph === 'diagonal' ? 1.6 : 2;
+      x.lineWidth = on ? 3.5 : a.glyph === 'diagonal' ? 1.6 : 2;
       x.shadowColor = on ? C.glow : C.shadow;
-      x.shadowBlur = on ? 10 : 2;
+      x.shadowBlur = on ? c.litGlowPx : 2;
       const [tx, ty] = a.to;
       const ang = Math.atan2(a.to[1] - a.from[1], a.to[0] - a.from[0]);
-      chevron(tx, ty, ang, a.glyph === 'diagonal' ? s * c.diagonalScale : s);
+      chevron(tx, ty, ang, (a.glyph === 'diagonal' ? s * c.diagonalScale : s) * (on ? c.litScale : 1));
       // Out and back: a small return tick behind the chevron, pointing home.
       if (a.glyph === 'back') chevron(tx - c.backGapPx * Math.cos(ang), ty - c.backGapPx * Math.sin(ang), ang + Math.PI, s * c.backTickScale);
     }

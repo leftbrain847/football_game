@@ -9,8 +9,14 @@
  * own knobs on top.
  */
 export interface CameraConfig {
-  /** 'auto' is the rig's choice: behind the play on a portrait phone, the sideline on a landscape screen. */
+  /** 'auto': behind the play, held either way up (the sideline shot sideways only with `landscapeSideline`). */
   variant: 'auto' | 'sideline' | 'endzone' | 'behind';
+  /**
+   * With `variant` 'auto', a landscape screen turns to the rig's sideline shot (`fitCarrySideline` holds the carrier
+   * `band.carryAtX` across). Off by default (J, 2026-12-06: "Landscape should not flip to sideline cam"): the camera
+   * stays behind the play whichever way the phone is held. The sideline path is kept for a setting or a later look.
+   */
+  landscapeSideline: boolean;
   /** Ground kept in frame round the route tree, so the score bug and the controls don't cover it: yards behind the line and past the deepest route. */
   padBehindYds: number;
   padPastYds: number;
@@ -114,6 +120,14 @@ export interface FlowConfig {
   snapLimit?: number;
   /** The result stays on screen this long before the play picker comes back, in ms. */
   resultHoldMs: number;
+  /**
+   * After the result, on a down other than first (J, 2026-12-06: "the immediate jump into the play menu is too fast
+   * and jarring"): the next snap lines up with nothing over it for `downBeatMs`, then the picker eases in over
+   * `pickerEaseMs` (rising `pickerRisePx`). First downs, scores, tries and a new drive keep their own flow (`callBeat`).
+   */
+  downBeatMs: number;
+  pickerEaseMs: number;
+  pickerRisePx: number;
   /** The other team's plays run this many times faster than real time (1: you play defense in real time; Sim drive skips). */
   theirSpeed: number;
   /** Their drive gives up after this many plays (a safety net; the engine always ends a drive long before). */
@@ -133,6 +147,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
   yardM: 0.9144,
   camera: {
     variant: 'auto',
+    landscapeSideline: false,
     padBehindYds: 6,
     padPastYds: 3,
     ballLeadS: 0.35,
@@ -147,5 +162,5 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 3 },
     band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAt: 0.54, carryMaxY: 0.64, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14, leadPerMps: 0.5, trimGain: 10, maxTrimM: 8 },
   },
-  flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
+  flow: { drivesPerTeam: 4, resultHoldMs: 1900, downBeatMs: 650, pickerEaseMs: 320, pickerRisePx: 28, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

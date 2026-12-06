@@ -139,6 +139,8 @@ declare module '3d_engine/figures.js' {
   /** The same assets from bytes the caller supplies (no request code): skins and normal as data: URLs, bytes or paths read through `read`. */
   export function readFigureAssets(o: { body: string; read: (path: string) => Promise<ArrayBuffer>; skins?: Record<string, string>; normal?: string; textures?: boolean }): Promise<unknown>;
   export function teamCache(): unknown;
+  /** A body spec's gear for an outfit (sewn once, cached on the assets): what `makeFigure` spends most of its time on. */
+  export function gearFor(assets: unknown, spec: unknown, outfit: unknown): unknown;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
 declare module '3d_engine/motion.js' {

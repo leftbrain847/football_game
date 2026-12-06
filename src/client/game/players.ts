@@ -94,6 +94,8 @@ export interface PlayerKit {
   player(team: unknown, opts: PlayerOptions): PlayerFigure;
   /** Free a team's resources. */
   disposeTeam(team: unknown): void;
+  /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
+  warm?(team: unknown, opts: PlayerOptions): void;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
   contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }): ContactPair | null;
 }
