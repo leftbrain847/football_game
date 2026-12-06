@@ -79,6 +79,8 @@ import {
   digitOfCode,
   downAndDistance,
   aiTry,
+  clockNoteWords,
+  clockWords,
   chooseTry,
   finishPlay as finishGamePlay,
   LiveLog,
@@ -289,12 +291,14 @@ export function runGame(
     layer?: DeepPartial<GameConfig>;
     /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
     rep?: RepRun;
+    /** A clocked game (`FlowConfig.clocked`): quarters, timeouts and tempo run by the league's clock rules (franchise and quick play). */
+    clocked?: boolean;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
   const T = K.touch;
-  const F = C.screen.flow;
+  const F = opts.clocked && !opts.rep && !opts.tutorial ? { ...C.screen.flow, clocked: true } : C.screen.flow;
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
@@ -433,7 +437,8 @@ export function runGame(
       .then((kit) => { if (!stopped) field.useKit(kit); })
       .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
-  let game: GameState = newGame(opts.seed ?? randomSeed(), base);
+  let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
+  let game: GameState = newGame(opts.seed ?? randomSeed(), base, F.clocked);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
   let stage: Stage = { kind: 'call' };
@@ -666,7 +671,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of()) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -1048,7 +1053,7 @@ export function runGame(
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
-    hud.showBanner(`${who}${words.headline}`, words.detail, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    hud.showBanner(`${who}${words.headline}`, withClockNote(words.detail), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -1176,6 +1181,14 @@ export function runGame(
     refreshScore();
   }
 
+  /** The resolved base config (the clock's rules), once. */
+  function cfg0Of(): ReturnType<typeof resolveConfig> { return (cfg0Memo ??= resolveConfig(base)); }
+  /** A result's detail with what the clock did before the next snap (a timeout, the end of a quarter). */
+  function withClockNote(detail: string): string {
+    const w = clockNoteWords(game.clockNote, [home.abbreviation, away.abbreviation]);
+    return w ? (detail ? `${detail} · ${w}` : w) : detail;
+  }
+
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
@@ -1207,7 +1220,7 @@ export function runGame(
     game = r.game;
     const last = r.records[r.records.length - 1];
     const yards = r.records.reduce((n, p) => n + p.yards, 0);
-    hud.showBanner(`${away.abbreviation} drive: ${last?.headline ?? 'over'}`, `${r.records.length} plays, ${Math.round(yards)} yards`, last?.outcome === 'touchdown' ? 'bad' : 'plain', F.resultHoldMs);
+    hud.showBanner(`${away.abbreviation} drive: ${last?.headline ?? 'over'}`, withClockNote(`${r.records.length} plays, ${Math.round(yards)} yards`), last?.outcome === 'touchdown' ? 'bad' : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
   }
@@ -1281,7 +1294,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base); credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;
@@ -1307,7 +1320,7 @@ export function runGame(
           el('button', {
             text: 'Play again',
             onClick: () => {
-              game = newGame(randomSeed(), base);
+              game = newGame(randomSeed(), base, F.clocked);
               credited = false;
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });

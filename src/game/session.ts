@@ -4,6 +4,15 @@
  * seed and same inputs, same game.
  */
 import {
+  afterPlay,
+  aiSnapSeconds,
+  aiWantsTimeout,
+  beforeSnap,
+  callTimeout,
+  callContext,
+  scoreboard,
+  clockEventOfPlay,
+  startClock,
   applyPlay,
   houseRuling,
   applyTwoPoint,
@@ -20,6 +29,7 @@ import {
   type ConversionOption,
   type DeepPartial,
   type DefenseCall,
+  type GameClock,
   type GameConfig,
   type LayeredConfig,
   type PlayResult,
@@ -56,7 +66,18 @@ export interface GameState {
   box: GameBox;
   /** An XFL try under way (`specialTeams.tries.mode` = `xfl`): none otherwise. */
   try?: PendingTry | null;
+  /**
+   * A clocked game (`FlowConfig.clocked`): the engine's game clock, run by the league's rules (`afterPlay`, the AI's
+   * timeouts and tempo, `beforeSnap`); the game ends at its final whistle instead of after the drives. None: the
+   * drive-count game, as before.
+   */
+  clock?: GameClock | null;
+  /** What the clock did between the last snap and the next (`betweenSnaps`): for the screen's words. */
+  clockNote?: ClockNote | null;
 }
+
+/** Timeouts called before the next snap (in order) and the period that ended, if one did. */
+export interface ClockNote { timeouts: Team[]; ended: 'quarter' | 'half' | 'game' | null }
 
 /** An XFL try: who scored, the game as it stands after the touchdown (their kickoff to come), and the option once picked. */
 export interface PendingTry {
@@ -65,11 +86,11 @@ export interface PendingTry {
   option: ConversionOption | null;
 }
 
-/** The AI picks its XFL try when one is waiting to be chosen (`xflTryCall`; no clock here, so the score decides). */
+/** The AI picks its XFL try when one is waiting to be chosen (`xflTryCall`: the score, and the time left in a clocked game). */
 export function aiTry(g: GameState, base: GameConfig): GameState {
   if (!g.try || g.try.option) return g;
   const cfg = resolveConfig(base);
-  return chooseTry(g, cfg, xflTryCall(g.try.after, cfg));
+  return chooseTry(g, cfg, xflTryCall(g.try.after, cfg, g.clock ? callContext(g.clock, cfg) : undefined));
 }
 
 /** Pick the try (an index into `tryOptions`): the scorer lines up for one snap from its spot. */
@@ -84,8 +105,53 @@ export function chooseTry(g: GameState, cfg: ResolvedConfig, index: number): Gam
 /** On your snaps you throw the passes and steer the ball carrier (with no input he follows his blocks on a run, or runs straight upfield after a catch). */
 export const YOU_PLAY: DeepPartial<LayeredConfig> = { qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } };
 
-export function newGame(seed: number, base: GameConfig): GameState {
-  return { seed, series: startSeries(resolveConfig(base)), drives: [1, 0], over: false, log: [], box: emptyBox() };
+/** A new game; `clocked`: with the engine's game clock (`GameState.clock`). */
+export function newGame(seed: number, base: GameConfig, clocked = false): GameState {
+  const cfg = resolveConfig(base), series = startSeries(cfg);
+  return { seed, series, drives: [1, 0], over: false, log: [], box: emptyBox(), ...(clocked ? { clock: startClock(series, cfg), clockNote: null } : {}) };
+}
+
+/** The clock words for the situation line: "Q2 3:41 · TO 3–2" (timeouts yours–theirs). */
+export function clockWords(series: SeriesState, clock: GameClock, cfg: ResolvedConfig): string {
+  const b = scoreboard(series, clock, cfg);
+  return `${b.period} ${b.clock} · TO ${b.timeouts[0]}–${b.timeouts[1]}`;
+}
+
+/** What the clock did before the next snap, in words ("Timeout, AWY · End of the half"); empty: nothing to say. */
+export function clockNoteWords(note: ClockNote | null | undefined, abbr: readonly [string, string]): string {
+  if (!note) return '';
+  const parts = note.timeouts.map((t) => `Timeout, ${abbr[t]}`);
+  if (note.ended) parts.push(note.ended === 'game' ? 'End of the game' : note.ended === 'half' ? 'End of the half' : 'End of the quarter');
+  return parts.join(' · ');
+}
+
+const otherTeam = (t: Team): Team => (t === 0 ? 1 : 0);
+
+/**
+ * Between two snaps of a clocked game, as a league game runs it (src/league/match.ts): each team the rule manages
+ * (defense first, then offense) may call a timeout (`aiWantsTimeout`), then the offense uses the play clock by the
+ * AI's tempo (`aiSnapSeconds`: milk it ahead late, hurry behind late) and `beforeSnap` takes that time off, ending
+ * the quarter, the half (the other team receives), regulation or overtime when it runs out. `managed`: the teams whose
+ * clock the rule runs (both by default: your coach manages yours). Not while a try waits, nor in a drive-count game.
+ */
+export function betweenSnaps(g: GameState, cfg: ResolvedConfig, managed: readonly Team[] = [0, 1]): GameState {
+  if (!g.clock || g.over || g.try || g.clock.phase === 'final') return g;
+  let clock = g.clock;
+  const timeouts: Team[] = [];
+  const offense = g.series.drive.offense;
+  for (const team of [otherTeam(offense), offense]) {
+    if (managed.includes(team) && aiWantsTimeout(g.series, clock, team, cfg)) {
+      clock = callTimeout(clock, team, cfg);
+      timeouts.push(team);
+    }
+  }
+  const before = clock;
+  const r = beforeSnap(g.series, clock, aiSnapSeconds(g.series, clock, cfg), cfg);
+  const halfQ = Math.ceil(cfg.clock.quarters / 2);
+  const ended: ClockNote['ended'] = r.clock.phase === 'final' ? 'game' : r.clock.quarter === before.quarter ? null : before.quarter === halfQ ? 'half' : 'quarter';
+  const drives: [number, number] = [...g.drives];
+  if (r.series.drive.offense !== offense) drives[r.series.drive.offense] += 1;
+  return { ...g, series: r.series, clock: r.clock, drives, over: r.clock.phase === 'final', clockNote: { timeouts, ended } };
 }
 
 /** A per-play seed from the game's: same game, same plays. */
@@ -204,27 +270,37 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   if (g.try?.option) {
     const t = g.try, r = applyTwoPoint(t.after, play, cfg, t.option!.points), pts = r.kick.points;
     const record: PlayRecord = { offense, playId, outcome: 'continue', yards: 0, headline: pts ? `Try good · +${pts}` : 'Try no good', detail: `${t.option!.points}-point try from the ${t.option!.yardsToGoal}` };
-    return { game: possession({ ...g, try: null, log: [...g.log, record], box: tryBox(g.box, play, tape) }, t.team, r.series, flow), record };
+    // A try is untimed (`clockEventOfKick`); its possession was counted on the touchdown's snap.
+    const clock = g.clock ? afterPlay(t.after, r.series, g.clock, { playSeconds: 0, stop: 'untimed' }, cfg) : g.clock;
+    return { game: possession({ ...g, try: null, log: [...g.log, record], box: tryBox(g.box, play, tape), ...(clock ? { clock } : {}) }, t.team, r.series, flow, cfg), record };
   }
   const series = applyPlay(g.series, play, cfg, tape?.events);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
   const words = describePlay(result, last.outcome, last.yards);
   const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
   const tallied = tape && Object.keys(tape.onField).length ? tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg)) : g.box;
-  const g2: GameState = { ...g, log: [...g.log, record], box: tallied };
+  const clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfPlay(g.series, series, play, cfg), cfg) : g.clock;
+  const g2: GameState = { ...g, log: [...g.log, record], box: tallied, ...(clock ? { clock, clockNote: null } : {}) };
   // XFL: a touchdown is followed by a try; the possession changes once it's run.
   if (last.outcome === 'touchdown' && cfg.specialTeams.tries.mode === 'xfl' && tryOptions(cfg).length) return { game: { ...g2, series, try: { team: offense, after: series, option: null } }, record };
-  return { game: possession(g2, offense, series, flow), record };
+  return { game: possession(g2, offense, series, flow, cfg), record };
 }
 
 /** A try's snap counts in the box score like any other (no yards: it isn't a drive's play). */
 const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape): GameBox => (tape && Object.keys(tape.onField).length ? tallyPlay(b, play, tape.events, tape.onField, 'continue', 0) : b);
 
-/** The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or snaps. */
-function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>): GameState {
+/**
+ * The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or
+ * snaps. A clocked game ends only at the clock's final whistle, and runs the time to the next snap (`betweenSnaps`).
+ */
+function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
   const changed = series.drive.offense !== offense;
   const next = series.drive.offense;
   const drives: [number, number] = [...g.drives];
+  if (g.clock) {
+    if (changed) drives[next] += 1;
+    return betweenSnaps({ ...g, series, drives, over: g.clock.phase === 'final' }, cfg);
+  }
   let over = false;
   if (changed) {
     const limit = next === 1 && flow.theirDrives !== undefined ? flow.theirDrives : flow.drivesPerTeam;

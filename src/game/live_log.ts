@@ -56,7 +56,7 @@ export class LiveLog {
     const s = np.setup, layers = np.layers ?? [];
     if (!np.call) throw new Error('LiveLog.snap needs the defense call (nextPlay sets it)');
     const k = w.play({
-      game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: 0, clock: 0, offense,
+      game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: g.clock?.quarter ?? 0, clock: g.clock ? Math.round(g.clock.secondsLeft * 10) : 0, offense,
       scoreOff: g.series.score[offense], scoreDef: g.series.score[offense === 0 ? 1 : 0],
       down: s.down, distance: s.distance, yardsToGoal: s.yardsToGoal, spotX: s.spotX ?? -1, seed: s.seed, layerSeed: 0,
       program: w.program({ kind: 'engine', id: playId }), origin: 0, family: w.family(`engine:${playId}`), ctx: w.context([-1, -1]),

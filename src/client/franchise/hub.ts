@@ -236,6 +236,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         designs: bookDesigns(state, team.id),
         // The league's own sandbox (never the device's exhibition settings): the game is recorded into it.
         layer: sandboxEngine(sandboxOf(state)),
+        // A real game on the clock: quarters, timeouts and tempo by the league's clock rules.
+        clocked: true,
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
         onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
       })))),
