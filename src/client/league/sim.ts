@@ -13,7 +13,7 @@
  */
 import {
   aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, partsToLogs, pendingJobs, resumeYear, snapshotOf,
-  startYear, stepYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
+  gradePeopleOf, startYear, stepYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
   type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
@@ -160,7 +160,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           report(n, j);
         }
         if (sink) {
-          const m = { parts: j.logs ?? [], season: year, rules: w.rules, info: yearInfo(j) };
+          const m = { parts: j.logs ?? [], season: year, rules: w.rules, info: yearInfo(j), people: gradePeopleOf(j.world ?? w, user) };
           await safely('the season', async () => {
             const st = await sink.state();
             let d: SeasonDigest | null = null;

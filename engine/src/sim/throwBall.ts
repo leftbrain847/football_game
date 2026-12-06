@@ -25,19 +25,35 @@ export const armOf = (qb: Stone, config: ResolvedConfig): number => ratingFactor
 /** Throw-error divisor from the passer's accuracy. */
 export const touchOf = (qb: Stone, config: ResolvedConfig): number => ratingFactor(qb, 'throwAccuracy', config.ratings.effects.throwAccuracy, config.ratings);
 
-/** Ticks from now until the ball would reach `p` (release delay included). */
-function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle): number {
+/**
+ * How much of his ball speed a throw toward `to` keeps (`qb.pocket.throwSpeed`): 1 unless a person is moving him;
+ * on the move, less for his speed and less again for throwing back against the way he runs.
+ */
+export function movingSpeedShare(state: Pick<PlayState, 'qb'>, qb: Pick<Stone, 'pos' | 'vel'>, to: Vec, config: ResolvedConfig): number {
+  if (!state.qb.move) return 1;
+  const T = config.qb.pocket.throwSpeed;
+  const speed = det.hypot(qb.vel.x, qb.vel.y);
+  if (speed < config.sim.restSpeedEpsilon) return 1;
+  const dx = to.x - qb.pos.x, dy = to.y - qb.pos.y;
+  const d = det.hypot(dx, dy);
+  const back = d > 0 ? Math.max(0, -(qb.vel.x * dx + qb.vel.y * dy) / (speed * d)) : 0;
+  return Math.max(T.minShare, 1 - speed * (T.perYdPerS + T.acrossBodyPerYdPerS * back));
+}
+
+/** Ticks from now until the ball would reach `p` (release delay included); `state` with a person moving the QB slows it (`movingSpeedShare`). */
+function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle, state?: Pick<PlayState, 'qb'>): number {
   const d = distance(qb.pos, p);
-  const flightS = (d / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor)) * flightTimeFactor(d, config.qb.flight);
+  const moving = state ? movingSpeedShare(state, qb, p, config) : 1;
+  const flightS = (d / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor * moving)) * flightTimeFactor(d, config.qb.flight);
   return ticksOf(config.qb.releaseMs, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
 }
 
 /** Fixed point of "where will it be when the ball gets there": aim at `at(ticks)`, re-time, repeat. */
-function solveAim(qb: Stone, from: Vec, at: (ticks: number) => Vec, config: ResolvedConfig, style: ThrowStyle): Aim {
-  let ticks = ticksTo(qb, from, config, style);
+function solveAim(qb: Stone, from: Vec, at: (ticks: number) => Vec, config: ResolvedConfig, style: ThrowStyle, state?: Pick<PlayState, 'qb'>): Aim {
+  let ticks = ticksTo(qb, from, config, style, state);
   let target = at(ticks);
   for (let i = 1; i < config.qb.projectionIterations; i++) {
-    ticks = ticksTo(qb, target, config, style);
+    ticks = ticksTo(qb, target, config, style, state);
     target = at(ticks);
   }
   return { target, ticks };
@@ -54,7 +70,7 @@ const futureOf = (r: Stone, state: PlayState, config: ResolvedConfig, traj?: Tra
  */
 export function aimAt(qb: Stone, r: Stone, state: PlayState, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, traj?: Trajectory): Aim {
   const future = futureOf(r, state, config, traj);
-  return solveAim(qb, r.pos, (t) => future.at(t).pos, config, style);
+  return solveAim(qb, r.pos, (t) => future.at(t).pos, config, style, state);
 }
 
 /**
@@ -171,7 +187,7 @@ export function throwToSpot(state: PlayState, spot: Vec, config: ResolvedConfig,
   let target: Stone | null = null;
   for (const d of state.disks) if (isReceiver(d) && (!target || distance(d.pos, to) < distance(target.pos, to))) target = d;
   if (!target) return state;
-  const totalMs = ticksTo(qb, to, config, style) * config.sim.tickMs;
+  const totalMs = ticksTo(qb, to, config, style, state) * config.sim.tickMs;
   const thrown = launch(state, target.id, to, totalMs, config, style);
   return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: target.id, target: to, flightMs: totalMs } } };
 }

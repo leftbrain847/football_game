@@ -170,7 +170,7 @@ export function scrambleChance(qb: Stone, config: ResolvedConfig, record?: Tende
 }
 
 /** He's a runner now. */
-function scrambleNow(state: PlayState, qb: Stone): PlayState {
+export function scrambleNow(state: PlayState, qb: Stone): PlayState {
   const carry: CarryState = { kind: 'run', lane: null, carrierId: qb.id, catchMs: state.timeMs, catchYards: qb.pos.y - state.losY, targetId: qb.id, odds: null, bestY: qb.pos.y, bestMs: state.timeMs };
   return { ...state, yac: carry, qb: { ...state.qb, windup: null }, events: [...state.events, { type: 'scramble', qbId: qb.id, timeMs: state.timeMs }] };
 }
