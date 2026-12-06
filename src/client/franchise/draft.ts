@@ -4,9 +4,9 @@
  * position chips. The table lists every attribute (sticky names, scroll sideways, tap a header to sort): for a
  * rookie class what the league knows of each prospect (src/franchise/draft/known.ts: the scouting model's ranges,
  * blank where unknown), never the truth. One tap on a player selects him and opens his card; the card swipes through
- * the table as sorted and filtered, and carries Draft and ☆. The "Show mine" chip puts your roster and this draft's
- * picks in the same table (marked as yours, same columns and sort), so each prospect sits next to the players he
- * would compete with; the My team sheet lists your roster by position with this draft's picks and what is short
+ * the table as sorted and filtered, and carries Draft and ☆. Your picks in this draft stay listed (marked as yours);
+ * the "Show mine" chip (off when the room opens) adds your roster to the same table (same columns and sort), so each
+ * prospect sits next to the players he would compete with (`roomListed`); the My team sheet lists your roster by position with this draft's picks and what is short
  * (src/franchise/draft/needs.ts). ☆ puts a prospect on your watchlist (src/franchise/draft/watch.ts, kept in the
  * save); the Watchlist chip shows only them, and the Watchlist sheet lists every watched player with where he went.
  *
@@ -15,7 +15,7 @@
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
+  availablePlayers, roomListed, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
@@ -37,8 +37,12 @@ export const DRAFT_UI = {
   simN: 10,
   /** Most picks one "Sim N" may ask for. */
   simNMax: 2000,
-  /** "My team" on when the room opens: your roster and picks in the table beside the prospects. */
-  showMine: true,
+  /**
+   * "Show mine" on when the room opens: your roster from before the draft in the table beside the prospects. Off
+   * (J, 2026-12-06): the list is the prospects and your own picks only; on, your veterans had read as 27- to
+   * 29-year-old prospects. Your picks in this draft are always listed.
+   */
+  showMine: false,
 };
 
 export interface DraftRoomOptions {
@@ -181,7 +185,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawSelection(): void {
     const d = draft(), c = onTheClock(d)!, mine = c.teamId === me;
     const avail = new Set(availablePlayers(d));
-    if (selected && !avail.has(selected) && !(showMine && isMine(selected))) selected = null;
+    if (selected && !roomListed(d, me, rosterIds, showMine).has(selected)) selected = null;
     if (!selected && mine) selected = suggestPick(state);
     const p = selected ? state.players[selected] : undefined;
     if (!p) { selBox.replaceChildren(el('span', { className: 'muted', text: 'Tap a player for his card.' })); return; }
@@ -213,9 +217,10 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   function drawRows(): void {
     const r: ViewResult = runView(table, view), avail = new Set(availablePlayers(draft()));
     myTaken = new Set(me ? picksOf(draft(), me).map((p) => p.playerId) : []);
+    const listed = roomListed(draft(), me, rosterIds, showMine);
     shown = Uint32Array.from([...r.rows].filter((i) => {
       const id = table.players[i]!.id;
-      return watchOnly ? watching.has(id) && avail.has(id) : avail.has(id) || (showMine && isMine(id));
+      return watchOnly ? watching.has(id) && avail.has(id) : listed.has(id);
     }));
     grid.show({ ...r, rows: shown }, view.sort?.by === 'col' ? view.sort : null, view.scope);
   }
