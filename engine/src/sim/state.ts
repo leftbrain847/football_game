@@ -197,7 +197,7 @@ export interface AiMoveMemory {
   /** Tacklers he has decided on this carry (a move or not): each man once. */
   seen: string[];
   /** The move he'll send once `defenderId` is `fireAtMs` (or less) from contact. */
-  plan: { defenderId: string; move: MoveKind; dir: -1 | 1 | undefined; fireAtMs: number } | null;
+  plan: { defenderId: string; move: MoveKind; fireAtMs: number } | null;
 }
 
 /** What the defense can see: the offense and the ball at one moment. */

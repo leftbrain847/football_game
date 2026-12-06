@@ -42,6 +42,8 @@ export interface AlmanacConfig {
   bornNamed: number;
   /** Teams named as the hardest hit by injuries. */
   hurtTeams: number;
+  /** In-season depth chart changes listed on a season's page (the first, by week). */
+  depthShown: number;
   /** Style words: where each leaning splits into low, middle and high (the style's own range, config `style`). */
   style: { runLean: [number, number]; trust: [number, number]; curiosity: [number, number]; copycat: [number, number] };
 }
@@ -71,6 +73,7 @@ export const DEFAULT_ALMANAC_CONFIG: AlmanacConfig = {
   recordAfter: 2,
   bornNamed: 3,
   hurtTeams: 3,
+  depthShown: 12,
   // Splits a third of the way into each range in learn.ts's DEFAULT_ADAPT_CONFIG.style (runLean: about ±0.7 sd).
   style: { runLean: [-0.04, 0.04], trust: [1, 1.5], curiosity: [0.47, 0.73], copycat: [0.43, 0.67] },
 };
@@ -153,6 +156,8 @@ export interface SeasonPage {
   injuries: { league: InjuryTally; hardest: { team: TeamTag; injuries: number; gamesLost: number; seasonEnding: number }[] } | null;
   /** The season's notes, in words. */
   notes: string[];
+  /** The staffs' in-season depth chart changes (the first `depthShown`, by week), each in words; `total` of them in all. */
+  depth: { total: number; rows: { week: number; team: TeamTag; id: PlayerId; text: string }[] };
   /** Plays the staffs drew up after this season that the lore still has (the notes name the first few): each links to its page. */
   newPlays: PlayTag[];
   averages: SeasonSummary['averages'];
@@ -204,6 +209,8 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
     if (a.copied) out.push(`Teams copied ${a.copied} play${a.copied === 1 ? '' : 's'} they saw work for someone else.`);
     if (a.died.length) out.push(`${a.died.length} play${a.died.length === 1 ? '' : 's'} left the league: no team kept ${a.died.length === 1 ? 'it' : 'them'}.`);
   }
+  const dn = depthNote(h.depth);
+  if (dn) out.push(dn);
   if (h.injuries) {
     const l = h.injuries.league;
     out.push(`${l.n} injuries: ${l.seasonEnding} ended a season, ${num(l.gamesLost)} games missed in all.`);
@@ -211,6 +218,21 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
   const m = h.moves;
   out.push(`In the offseason ${m.retired} players retired, ${m.drafted} rookies were drafted and ${m.trades} trade${m.trades === 1 ? '' : 's'} went through.`);
   return out;
+}
+
+/** A season's in-season depth chart changes in one line (counted), or null when there were none. */
+export function depthNote(depth: SeasonSummary['depth']): string | null {
+  if (!depth?.length) return null;
+  const won = depth.filter((d) => d.k === 'promote').length, moved = depth.filter((d) => d.k === 'move').length, trials = depth.filter((d) => d.trial).length;
+  const teams = new Set(depth.map((d) => d.t)).size;
+  const parts = [...(won ? [`${won} backup${won === 1 ? '' : 's'} took the starting job`] : []), ...(moved ? [`${moved} player${moved === 1 ? '' : 's'} started at a new position${trials ? ` (${trials} on a trial)` : ''}`] : [])];
+  return `In season, ${teams} staff${teams === 1 ? '' : 's'} changed ${depth.length === 1 ? 'a starter' : `starters ${depth.length} times`}: ${parts.join(', ')}.`;
+}
+
+/** One in-season change in words: "Jo Smith took over at RB from Al Jones" / "Jo Smith (DE) moved to RB, ahead of Al Jones". */
+export function depthText(d: NonNullable<SeasonSummary['depth']>[number]): string {
+  if (d.k === 'promote') return `${d.name} took over at ${d.slot}${d.out ? ` from ${d.out}` : ''}`;
+  return `${d.name} (${d.from}) moved to ${d.slot}${d.out ? `, ahead of ${d.out}` : ''}${d.trial ? ', a trial' : ''}`;
 }
 
 const MOVE_WORDS: Record<string, [string, string]> = { juke: ['juke', 'jukes'], spin: ['spin', 'spins'], stiffArm: ['stiff-arm', 'stiff-arms'], truck: ['truck', 'trucks'], hurdle: ['hurdle', 'hurdles'] };
@@ -251,8 +273,9 @@ export function seasonPage(src: AlmanacSource, year: number, cfg: AlmanacConfig 
     hardest: Object.entries(h.injuries.teams).sort((a, b) => b[1][3] - a[1][3] || b[1][0] - a[1][0] || (a[0] < b[0] ? -1 : 1)).slice(0, cfg.hurtTeams)
       .map(([id, x]) => ({ team: teamTag(src, id), injuries: x[0], gamesLost: x[3], seasonEnding: x[2] })),
   } : null;
+  const depth = { total: h.depth?.length ?? 0, rows: (h.depth ?? []).slice(0, cfg.depthShown).map((d) => ({ week: d.wk, team: teamTag(src, d.t), id: d.id, text: depthText(d) })) };
   const newPlays = (h.adapt?.born ?? []).flatMap((id) => { const l = src.adapt?.lore[id]; return l ? [{ id, name: l.program.name }] : []; });
-  return { year, champion: h.champion ? teamTag(src, h.champion) : null, final: finalText(src, h), standings, bracket, boards, injuries, notes: seasonNotes(src, year, cfg), newPlays, averages: h.averages };
+  return { year, champion: h.champion ? teamTag(src, h.champion) : null, final: finalText(src, h), standings, bracket, boards, injuries, depth, notes: seasonNotes(src, year, cfg), newPlays, averages: h.averages };
 }
 
 // --- the playbook lore ----------------------------------------------------------------------------------------------

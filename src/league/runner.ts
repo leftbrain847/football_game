@@ -14,7 +14,7 @@ import { mergeWarehouses, type Warehouse } from './playlog';
 import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
-import { afterSeason, coachingOf, type LeagueWorld } from './world';
+import { afterSeason, coachingOf, weekStep, type LeagueWorld } from './world';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
 
@@ -147,8 +147,9 @@ export function withResults(j: YearJob, results: readonly GameResult[]): YearJob
       ({ j: cur, r } = keepLog(cur, res, (cur.season.week + 1) * LOG_ORDER.week + slot));
       const week = [...cur.week, r];
       if (week.length < nextWeekGames(cur.season).length) { cur = { ...cur, week }; continue; }
-      const season = applyWeek(cur.start.franchise, cur.season, week);
-      // The week's film goes to the staffs before the next week is played (a new context: workers get it again).
+      // The week's film goes to the staffs before the next week is played (a new context: workers get it again);
+      // an adaptive league's staffs change their depth charts from it (`weekStep`, as `simYear` does).
+      const step = weekStep(cur.start, cur.cfg), played = applyWeek(cur.start.franchise, cur.season, week), season = step ? step(played) : played;
       cur = afterWeek({ ...cur, season, week: [], context: withFilm(cur.context, season) });
     } else if (cur.stage === 'playoffs' && cur.playoffs) {
       const { jobs, played, fed } = cur.playoffs;

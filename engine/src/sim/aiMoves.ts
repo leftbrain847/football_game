@@ -7,12 +7,13 @@
  * closing, the carrier decides on him once (seeded): whether to try a move (`ai.attempt`, by what the move he'd pick is
  * worth on this man in expected points over no move, `ai.value`), which one (`ai.lean`: log-weights from each move's odds on this man, the two men's real weights,
  * his height, his ratings and the angle), and when (the middle of the move's window plus a timing error that shrinks with his awareness).
- * When the tackler is that close he sends it. A carrier a person drives never gets here. Each move's odds are the
+ * When the tackler is that close he sends it, a juke, spin or stiff-arm to the side where the two stand then
+ * (`aiMoveSide`: no roll). A carrier a person drives never gets here. Each move's odds are the
  * model's (`moveChance`), shrunk toward his own record when the setup carries one (`ai.learn`, `PlaySetup.moveRecords`):
  * a back whose trucks keep working trucks more, one whose jukes keep failing tries fewer.
  */
 import type { ResolvedConfig } from '../config/game';
-import { AI_MOVE_KINDS, type AiMoveKind } from '../config/moves';
+import { AI_MOVE_KINDS, AI_SIDED_KINDS, type AiMoveKind, type AiSidedKind, type MoveKind } from '../config/moves';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { noteDecision, shrunkEpaEdges } from './learning';
 import * as det from '../math/det';
@@ -121,6 +122,29 @@ export function timingSdMs(carrier: Stone, config: ResolvedConfig): number {
   return Math.max(t.minSdMs, t.sdMs * (1 - t.perAwareness * ratingDelta(carrier, 'awareness', config.ratings)));
 }
 
+const isSided = (k: MoveKind): k is AiSidedKind => (AI_SIDED_KINDS as readonly MoveKind[]).includes(k);
+
+/**
+ * The way an engine-run carrier takes a move on this tackler (+1 his right, −1 his left; undefined for a move with no
+ * side), from where the two stand (`moves.ai.side`; no roll, so the play's rng is untouched). His right is his heading
+ * turned clockwise. A tackler off his line by `squareYds` or more has a side: the juke and the spin go away from it,
+ * the stiff-arm's arm toward it (`rule`). A square one: the move goes to the open field (more room to that sideline;
+ * so the stiff-arm is the inside arm), and dead in the middle, his right.
+ */
+export function aiMoveSide(move: MoveKind, carrier: Stone, tackler: Stone, config: ResolvedConfig): -1 | 1 | undefined {
+  if (!isSided(move)) return undefined;
+  const S = config.moves.ai.side;
+  const h = headingOf(carrier);
+  const across = (tackler.pos.x - carrier.pos.x) * h.y - (tackler.pos.y - carrier.pos.y) * h.x;
+  if (Math.abs(across) >= S.squareYds) {
+    const his: -1 | 1 = across > 0 ? 1 : -1;
+    return S.rule[move] === 'toward' ? his : his === 1 ? -1 : 1;
+  }
+  // The field's middle, across his line: positive when it lies to his right.
+  const middle = (config.sport.field.widthYds / 2 - carrier.pos.x) * h.y;
+  return middle < 0 ? -1 : 1;
+}
+
 const memoryOf = (state: PlayState, carrierId: string): AiMoveMemory =>
   state.aiMove && state.aiMove.carrierId === carrierId ? state.aiMove : { carrierId, seen: [], plan: null };
 
@@ -151,10 +175,7 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
     // A normal error from three uniforms (sd of their sum is 1/2).
     const z = (roll() + roll() + roll() - 1.5) * 2;
     const fireAtMs = (w ? (w.fromMs + w.toMs) / 2 : 0) + config.moves.ai.timing.biasMs + z * timingSdMs(carrier, config);
-    // A juke steps away from the side he's coming from (his right is the heading turned clockwise).
-    const h = headingOf(carrier);
-    const across = (tackler.pos.x - carrier.pos.x) * h.y - (tackler.pos.y - carrier.pos.y) * h.x;
-    plan = { defenderId: tackler.id, move, dir: move === 'juke' ? (across > 0 ? -1 : 1) : undefined, fireAtMs };
+    plan = { defenderId: tackler.id, move, fireAtMs };
   }
   // Written down for his record (the host adds the play's EPA): no move (0) or the kind he picked.
   const decided = noteDecision(state, [carrier.id, 'move', plan ? MOVE_OPTIONS.indexOf(plan.move) : 0]);
@@ -184,6 +205,10 @@ export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState 
   const tick = config.sim.tickMs;
   if (!plan || plan.defenderId !== threat.defenderId || (threat.contactMs > plan.fireAtMs + tick / 2 && threat.contactMs >= tick)) return s;
   // Send it now if he can (a move still cooling down: he waits, and gives up once the man is on him).
-  if (canMove(s, config, plan.move)) return { ...startMove(s, plan.move, plan.dir, config), aiMove: { ...mem, plan: null } };
+  if (canMove(s, config, plan.move)) {
+    const tackler = diskOf(s.disks, plan.defenderId);
+    const dir = tackler ? aiMoveSide(plan.move, carrier, tackler, config) : undefined;
+    return { ...startMove(s, plan.move, dir, config), aiMove: { ...mem, plan: null } };
+  }
   return threat.contactMs < tick ? { ...s, aiMove: { ...mem, plan: null } } : s;
 }

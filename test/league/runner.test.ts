@@ -3,8 +3,10 @@ import { generateFranchise } from '../../src/franchise';
 import {
   aheadJobs, finishYear, handleSim, newSimWorker, newWorld, pendingJobs, practiceShares, setRules, simYears, startYear, stepYear, withAhead, withResults,
   afterSeason, playJob, practiceAhead,
-  type AheadGame, type GameResult, type LeagueWorld, type SimReply, type SimRequest, type SimWorkerState, type YearJob,
+  checkpointOf, resumeYear,
+  type AheadGame, type GameResult, type LeagueSimConfig, type LeagueWorld, type SimReply, type SimRequest, type SimWorkerState, type YearJob,
 } from '../../src/league';
+import { transactionsOf } from '../../src/league/transactions';
 import { SMALL } from './fixtures';
 
 // The tiniest league that still has divisions: 4 teams, 3 games, 2 make the playoffs.
@@ -15,7 +17,7 @@ const start = (): LeagueWorld => newWorld(generateFranchise(21, { league: { conf
  * The worker path without threads: `workers` workers, every message structured-cloned both ways (what postMessage
  * does), a week's games dealt round-robin and handed back in reverse order of finishing, the offseason in a worker.
  */
-function viaWorkers(w0: LeagueWorld, years: number, workers: number): LeagueWorld {
+function viaWorkers(w0: LeagueWorld, years: number, workers: number, cfg: LeagueSimConfig = TINY): LeagueWorld {
   const pool: SimWorkerState[] = Array.from({ length: workers }, newSimWorker);
   const send = (i: number, m: SimRequest): SimReply | null => {
     const r = handleSim(pool[i]!, structuredClone(m));
@@ -24,7 +26,7 @@ function viaWorkers(w0: LeagueWorld, years: number, workers: number): LeagueWorl
   };
   let w = w0, id = 0;
   for (let y = 0; y < years; y++) {
-    let j: YearJob = startYear(w, TINY), sent: YearJob['context'] | null = null, key = y * 1000 - 1;
+    let j: YearJob = startYear(w, cfg), sent: YearJob['context'] | null = null, key = y * 1000 - 1;
     let ahead: AheadGame[] = [];
     for (let jobs = aheadJobs(j, workers); jobs.length; ({ j, ahead } = withAhead(j, ahead)), jobs = aheadJobs(j, workers, ahead.map((a) => a.job))) {
       // The context changes once a week (the season's film): every worker gets it again, under a new key.
@@ -57,6 +59,26 @@ describe('the year runner', () => {
     const straight = simYears(w, 2, TINY), parallel = viaWorkers(w, 2, 3);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(straight));
   }, 300_000);
+
+  it('in-season depth charts (staffs changing them week by week): the worker path and a resumed year give the simYears world', () => {
+    // A tiny league's games are short: film thresholds scaled down so staffs change charts from week 1.
+    const cfg: LeagueSimConfig = { ...TINY, calendar: { ...TINY.calendar, regularSeasonWeeks: 6 }, schedule: { ...TINY.schedule, gamesPerSeason: 5, byeWindow: { first: 2, last: 5 } }, inSeason: { fromWeek: 1, minOwnSnaps: 10, bodyMinSnaps: 15, margin: 1, trialChance: 0.3, holdWeeks: 1 } };
+    const w = start(), straight = simYears(w, 2, cfg), parallel = viaWorkers(w, 2, 3, cfg);
+    expect(JSON.stringify(parallel)).toBe(JSON.stringify(straight));
+    // Staffs did change charts, and the ledger kept it.
+    const changed = straight.ledger!.depth.flatMap((d) => d.changes ?? []);
+    expect(changed.length).toBeGreaterThan(0);
+    const kinds = straight.ledger!.tx.flatMap((t) => transactionsOf(straight.ledger!, t.year)).map((t) => t.kind);
+    expect(kinds).toContain('bench');
+    // The second year stopped after its third week and picked up again: the same world.
+    const w1 = simYears(w, 1, cfg);
+    let j = startYear(w1, cfg);
+    while (j.stage === 'season' && j.season.week < 3) j = stepYear(j);
+    const cp = checkpointOf(j, 0)!;
+    let r = resumeYear(w1, cfg, structuredClone(cp.season));
+    while (r.stage !== 'done') r = stepYear(r);
+    expect(JSON.stringify(r.world)).toBe(JSON.stringify(straight));
+  }, 600_000);
 
   it('playoffs a round at once and practice ahead in workers: a two-conference bracket gives the same world as simYears', () => {
     // 8 teams in two conferences, 4 make it from each: two rounds in each conference (played side by side), then the final.
