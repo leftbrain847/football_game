@@ -49,14 +49,16 @@ const EXPECTED = {
   plays: 'b9a150e9806a34907840270f6d00918f',
   inputs: '70d2465ee3799ed3c2dfb03c667afe0b',
   games: '6f7bd77e1ae8076456a7d840a80a405d',
-  // long: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
+  // long: run precision on top of the offseason's quick cut (src/league/adapt/learn.ts `invent.screen`: every idea
+  // practices its first 12 snaps, a clear loser is dropped there, the rest practice on to 32 with the same sum; the
+  // season's history counts the ideas cut). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
   // PLAY_LOG.engineVersion stands; merged on top of AI move sides (#159, which moved plays, inputs and long). Before: AI move
   // sides (above). Before: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: '0aa5ffc85dad7cb38389b903178041c6',
+  long: '18fb6b8dcc8c152dff1d700a1eda637a',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

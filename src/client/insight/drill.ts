@@ -8,7 +8,8 @@ import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
   situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
 } from '../../league/insight';
-import { copyGraph, epaPerPlay, findId, whatChanged, type SeasonRollup } from '../../league/warehouse';
+import { copyGraph, epaPerPlay, findId, gradeSeason, whatChanged, type SeasonRollup } from '../../league/warehouse';
+import type { Warehouse } from '../../league/playlog';
 import { filmPlayer, playViews } from '../league/playview';
 import { chartBox } from '../viz/box';
 import { barList, lineChart, streamChart } from '../viz/charts';
@@ -293,26 +294,46 @@ export function rulePageView(nav: Nav, r: Extract<Route, { k: 'rule' }>): HTMLEl
 
 export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElement {
   const src = nav.src;
+  const note = el('p', { className: 'ins-note', text: 'Replaying the snap…' });
+  const box = el('div', { className: 'ins-later' }, [note]);
+  void (async (): Promise<Node | null> => {
+    // The play exactly as it played out: kept, else the season's rows, else re-simmed from its snapshot (with progress).
+    let wh: Warehouse | null = null, row = r.row, grade: { score: number; reasons: string[] } | null = null, exact = true, remade = false;
+    if (src.recall) {
+      const rc = await src.recall({ season: r.season, row: r.row }, (p) => { if (p.stage === 'regenerate') note.textContent = `Making the season again to find this snap: week ${p.week ?? '?'} of ${p.weeks ?? '?'} (${Math.round(p.share * 100)}%)…`; });
+      ({ wh, row, exact } = rc);
+      grade = rc.grade;
+      remade = rc.from === 'regenerated';
+    } else wh = src.rows ? await src.rows(r.season) : null;
+    if (!wh) return null;
+    // A snap the store didn't keep is graded against its season, when the season's rows are here.
+    if (!grade && !remade) {
+      const all = src.rows ? await src.rows(r.season) : null;
+      const g = all ? gradeSeason(all)[r.row] : undefined;
+      if (g) grade = { score: g.score, reasons: g.reasons.map((x) => x.words) };
+    }
+    const f = snapFacts(wh, row, src.vocabulary);
+    if (!f) return null;
+    // The play's name opens its page (or its family tree here).
+    const playOpen = f.playId ? playGo(nav, f.playId) : null;
+    const shown = wh;
+    const film = (() => { try { return filmPlayer(snapFilm(shown, row)); } catch (e) { return el('p', { className: 'ins-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); } })();
+    return el('div', {}, [
+      el('div', { className: 'ins-film' }, [film]),
+      ...(exact ? [] : [el('p', { className: 'ins-note', text: 'This replay doesn\'t match the record of the snap (another engine version?).' })]),
+      grid([
+        kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · week ${f.week}` : ''}` }),
+        kpi('Offense', f.offense), kpi('Defense', f.defense),
+        kpi('Play', f.program, { sub: f.family, ...(playOpen ? { onClick: playOpen } : {}) }), kpi('Call', f.call),
+        kpi('Result', f.outcome, { sub: `${one(f.yards)} yards · ${epa(f.epa)} points added` }),
+        ...(grade ? [kpi('Grade', `${grade.score} / 100`, { sub: grade.reasons.length ? grade.reasons.join(' · ') : 'An ordinary snap' })] : []),
+      ], 'ins-kpis ins-words'),
+    ]);
+  })().then((n) => box.replaceChildren(n ?? el('p', { className: 'ins-note', text: 'This season\'s plays aren\'t kept on this device any more (only its counts are).' })),
+    (e: unknown) => box.replaceChildren(el('p', { className: 'ins-note', text: `Couldn't replay it: ${e instanceof Error ? e.message : String(e)}` })));
   return page('ins-snap', [
-    head(`Snap · ${r.season}`, 'The play, again', 'Replayed from its logged row: the same snap, tick for tick.'),
-    later(async () => {
-      const wh = src.rows ? await src.rows(r.season) : null;
-      if (!wh) return null;
-      const f = snapFacts(wh, r.row, src.vocabulary);
-      if (!f) return null;
-      // The play's name opens its page (or its family tree here).
-      const playOpen = f.playId ? playGo(nav, f.playId) : null;
-      const film = (() => { try { return filmPlayer(snapFilm(wh, r.row)); } catch (e) { return el('p', { className: 'ins-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); } })();
-      return el('div', {}, [
-        el('div', { className: 'ins-film' }, [film]),
-        grid([
-          kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · week ${f.week}` : ''}` }),
-          kpi('Offense', f.offense), kpi('Defense', f.defense),
-          kpi('Play', f.program, { sub: f.family, ...(playOpen ? { onClick: playOpen } : {}) }), kpi('Call', f.call),
-          kpi('Result', f.outcome, { sub: `${one(f.yards)} yards · ${epa(f.epa)} points added` }),
-        ], 'ins-kpis ins-words'),
-      ]);
-    }, 'Replaying the snap…', 'This season\'s plays aren\'t kept on this device any more (only its counts are).'),
+    head(`Snap · ${r.season}`, 'The play, again', 'Replayed from its logged row: the same snap, tick for tick, every move as it went.'),
+    box,
   ]);
 }
 

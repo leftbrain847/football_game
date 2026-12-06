@@ -7,6 +7,7 @@ import { speedScale } from './yac';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { humanCommand } from './human';
+import { pocketCommand } from './pocket';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
 export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 0): PlayState {
@@ -18,6 +19,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // The defense policy needn't steer the defenders the trenches or the person already do (their commands win below).
   const { commands, memory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
   // After the catch (and while a lateral is in the air), the man with the ball and the blockers take orders; anyone not ordered keeps running the route.
+  // A person moving his QB in the pocket (`qbMove`, sim/pocket.ts): his stick, not his drop.
+  const pocket = state.qb.move ? pocketCommand(state, config) : null;
   const lateralUp = state.ball.status === 'inFlight' && state.ball.lateral !== null;
   const offense = state.yac || lateralUp ? afterCatchPolicy(config.yac.policy).commands(state, config) : {};
   const disks = state.disks.map((d): Stone => {
@@ -26,7 +29,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
     const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config);
     const mine = d.id === humanId ? human : null;
-    const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : (mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const cmd = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.

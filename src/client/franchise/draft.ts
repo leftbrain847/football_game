@@ -50,6 +50,11 @@ export interface DraftRoomOptions {
   onDone: (state: FranchiseState) => void;
   /** "What's working": the rules lab's report for this league (src/client/lab), leaving the room as it stands. */
   report?: (state: FranchiseState) => void;
+  /**
+   * The last pick is in and the caller finishes the draft itself (the offseason's draft room, src/client/franchise/
+   * season.ts: the league's offseason runs on from the picks). Absent: the draft is finished here and saved.
+   */
+  complete?: (state: FranchiseState) => void;
 }
 
 export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): void {
@@ -119,6 +124,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
         note = '';
       } catch (e) { note = (e as Error).message; }
       busy = false;
+      if (isDraftDone(draft()) && o.complete) { status.textContent = 'Draft complete.'; o.complete(state); return; }
       if (isDraftDone(draft())) {
         const done = finishDraft(state);
         status.textContent = 'Draft complete. Setting rosters…';

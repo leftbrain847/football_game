@@ -17,7 +17,8 @@
  */
 import { leagueOf } from '../../league/saved';
 import type { FranchiseState } from '../../franchise';
-import type { SimOptions, SimProgress, SimRun } from './sim';
+import type { SimOptions, SimProgress, SimResult, SimRun } from './sim';
+import type { SeasonStop, StopWhy } from '../../league/myseason';
 
 export const SIM_JOB = {
   /** Hidden at least this long with no progress: the run was paused in the background. */
@@ -72,10 +73,10 @@ export type JobEvent =
   | { type: 'progress' }
   | { type: 'season'; state: FranchiseState }
   | { type: 'resumed'; why: 'background' | 'stall' | 'reopened'; words: string }
-  | { type: 'done'; seasons: number; stopped: boolean; error?: string };
+  | { type: 'done'; seasons: number; stopped: boolean; error?: string; paused?: StopWhy };
 
-/** An unfinished run, as written down. */
-export interface PendingRun { world: string; until: number }
+/** An unfinished run, as written down (with its stop: a season-loop run picked up stops where it would have). */
+export interface PendingRun { world: string; until: number; stop?: SeasonStop }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 
@@ -135,10 +136,18 @@ export function chipWords(p: SimProgress | null): string {
   return `Simming ${p.year} · ${at}`;
 }
 
+/** What a paused season-loop run says (src/client/franchise/season.ts). */
+export const PAUSE_WORDS: Record<StopWhy, string> = {
+  week: 'Week done.',
+  game: 'Your game is next.',
+  draft: 'Season over. The draft is next.',
+};
+
 /** What a finished run says. */
-export function doneWords(r: { seasons: number; stopped: boolean; error?: string }): string {
+export function doneWords(r: { seasons: number; stopped: boolean; error?: string; paused?: StopWhy }): string {
   const n = `${r.seasons} season${r.seasons === 1 ? '' : 's'}`;
   if (r.error) return `The sim stopped: ${r.error}`;
+  if (r.paused) return PAUSE_WORDS[r.paused];
   if (r.stopped) return `Stopped. ${r.seasons ? `${n} kept. ` : ''}Finished weeks are kept: Sim picks up where it stopped.`;
   return `Done: ${n} played.`;
 }
@@ -146,7 +155,9 @@ export function doneWords(r: { seasons: number; stopped: boolean; error?: string
 export function readPending(s: Store): PendingRun | null {
   try {
     const v = JSON.parse(s?.getItem(SIM_JOB.pendingKey) ?? 'null') as Partial<PendingRun> | null;
-    return v && typeof v.world === 'string' && Number.isInteger(v.until) && v.until! > 0 ? { world: v.world, until: v.until! } : null;
+    if (!v || typeof v.world !== 'string' || !Number.isInteger(v.until) || !(v.until! > 0)) return null;
+    const stop = v.stop && typeof v.stop === 'object' && Number.isInteger(v.stop.year) && typeof v.stop.team === 'string' ? v.stop : undefined;
+    return { world: v.world, until: v.until!, ...(stop ? { stop } : {}) };
   } catch { return null; }
 }
 const writePending = (s: Store, p: PendingRun | null): void => {
@@ -157,8 +168,11 @@ const writePending = (s: Store, p: PendingRun | null): void => {
 
 export interface SimJob {
   view(): JobView;
-  /** Sim `seasons` more for `host` (no-op while a run is on). */
-  start(host: SimHost, seasons: number): boolean;
+  /**
+   * Sim `seasons` more for `host` (no-op while a run is on). `stop`: a season-loop run (src/league/myseason/stop.ts)
+   * that ends paused where it says (a week, the person's next game, the draft room).
+   */
+  start(host: SimHost, seasons: number, stop?: SeasonStop): boolean;
   /** The user's Stop: the week in progress is dropped, finished weeks are kept. */
   stop(): void;
   /** A run for this league is on. */
@@ -184,6 +198,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
   let host: SimHost | null = null, leg: SimRun | null = null, running = false;
   let until = 0, seasons = 0, played = 0, progress: SimProgress | null = null, note = '';
   let restarting: 'background' | 'stall' | null = null, userStop = false, ended: Promise<void> = Promise.resolve();
+  let stop: SeasonStop | undefined;
   const w: WatchState = { running: false, visible: true, hiddenAt: null, hiddenStepAt: null, checkFrom: null, lastProgressAt: env.now() };
   const listeners = new Set<(e: JobEvent) => void>();
   const emit = (e: JobEvent): void => { for (const f of [...listeners]) { try { f(e); } catch (x) { console.warn('League sim listener failed.', x); } } };
@@ -195,7 +210,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
   };
 
   const loop = async (): Promise<void> => {
-    let result: { seasons: number; stopped: boolean; error?: string } = { seasons: 0, stopped: false };
+    let result: Omit<SimResult, 'seasons'> & { seasons: number } = { seasons: 0, stopped: false };
     try {
       for (;;) {
         const h = host!, s = h.state(), left = until - historyOf(s);
@@ -212,13 +227,14 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
           await host!.save(next);
           played++;
           emit({ type: 'season', state: next });
-        }, { ...opts, onWeek: (next) => host!.save(next) });
+        }, { ...opts, onWeek: (next) => host!.save(next), ...(stop ? { stop } : {}) });
         const r = await leg.done;
         leg = null;
         if (restarting) { const why = restarting; restarting = null; w.checkFrom = null; say(why); continue; }
+        if (r.paused && !userStop) { result = { seasons: played, stopped: false, paused: r.paused }; break; }
         if (r.error || r.stopped) { result = { seasons: played, stopped: true, ...(r.error ? { error: r.error } : {}) }; break; }
       }
-      if (!userStop && !result.stopped) result = { seasons: played, stopped: false };
+      if (!userStop && !result.stopped && !result.paused) result = { seasons: played, stopped: false };
       if (userStop && !result.error) result = { seasons: played, stopped: true };
     } catch (e) {
       result = { seasons: played, stopped: true, error: (e as Error).message };
@@ -229,14 +245,14 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
     emit({ type: 'done', ...result });
   };
 
-  const begin = (h: SimHost, target: number, why: 'reopened' | null): boolean => {
+  const begin = (h: SimHost, target: number, why: 'reopened' | null, s?: SeasonStop): boolean => {
     if (running) return false;
     const len = historyOf(h.state());
     if (target <= len) return false;
-    host = h; until = target; seasons = target - len; played = 0; progress = null; note = '';
+    host = h; until = target; seasons = target - len; played = 0; progress = null; note = ''; stop = s;
     restarting = null; userStop = false; running = true;
     Object.assign(w, { running: true, hiddenAt: null, hiddenStepAt: null, checkFrom: null, lastProgressAt: env.now() });
-    writePending(env.storage, { world: h.world, until });
+    writePending(env.storage, { world: h.world, until, ...(s ? { stop: s } : {}) });
     emit({ type: 'start' });
     if (why) say(why);
     ended = loop();
@@ -251,7 +267,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
 
   return {
     view: () => ({ running, world: host?.world ?? null, progress, seasons, played, note }),
-    start: (h, n) => begin(h, historyOf(h.state()) + Math.max(1, Math.floor(n)), null),
+    start: (h, n, s) => begin(h, historyOf(h.state()) + Math.max(1, Math.floor(n)), null, s),
     stop() { if (!running) return; userStop = true; leg?.stop(); },
     busy: (world) => running && (world === undefined || host?.world === world),
     adopt(h) { if (host && h.world === host.world) host = h; },
@@ -260,7 +276,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
       const p = readPending(env.storage);
       if (!p || p.world !== h.world) return false;
       if (historyOf(h.state()) >= p.until) { writePending(env.storage, null); return false; }
-      return begin(h, p.until, 'reopened');
+      return begin(h, p.until, 'reopened', p.stop);
     },
     restart,
     hidden() { w.visible = false; if (w.hiddenAt === null) { w.hiddenAt = env.now(); w.hiddenStepAt = null; } },
