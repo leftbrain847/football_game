@@ -178,6 +178,10 @@ import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
+import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import type { TeamStaff } from '../../league/adapt/staff';
+import type { EpModel } from '../../league/adapt/epa';
+import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
@@ -270,6 +274,9 @@ export interface RepRun {
 /** Play rep's test setup is stored apart from the tutorial's (its spots are every spot of a play). */
 export const REP_TEST_SETUP: TestSetupConfig = { ...DEFAULT_TEST_SETUP, storageKey: 'football-game.rep-test.v1' };
 
+/** The Coach's suggestion row's words. */
+export const SUGGEST_WORDS = { head: 'Coach' };
+
 export const REP_COPY = {
   next: 'Next rep ▸',
   changeSide: 'Change side',
@@ -304,6 +311,10 @@ export function runGame(
      * calls the AI's plays, defenses, fourth downs and tries as in a simmed league game. None: the engine's callers.
      */
     staff?: LiveStaff | null;
+    /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
+    coach?: TeamStaff | null;
+    /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
+    ep?: EpModel;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -420,6 +431,11 @@ export function runGame(
       }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
+      // The Coach's suggestion (franchise games): on or off from the next picker.
+      ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
+        suggestOn = on;
+        saveSuggest(diffStore, on);
+      })] : []),
       // The all-22 radar: on or off at once.
       radarPanel(radarOn, (on) => {
         radarOn = on;
@@ -502,6 +518,8 @@ export function runGame(
   // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
   // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
   let radarOn = loadRadar(diffStore);
+  // The Coach's suggestion in your picker (franchise games): on unless stored off.
+  let suggestOn = loadSuggest(diffStore);
   let radarNow: RadarView | null = null;
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
@@ -716,6 +734,7 @@ export function runGame(
         },
         call,
         tut ? undefined : startWatching,
+        tut ? null : suggestRow(),
       ),
     );
     hud.setHint('');
@@ -789,7 +808,7 @@ export function runGame(
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
-    if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
+    if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
     coachIn = [];
     openTrack = {};
@@ -874,6 +893,23 @@ export function runGame(
       showFinal();
     }
     refreshScore();
+  }
+
+  /** The Coach's suggestion (src/game/coach_suggest.ts): your staff's top calls here, each a tap to call it, with its counted reason. */
+  function suggestRow(): HTMLElement | null {
+    if (!opts.coach || !suggestOn || watching || game.try) return null;
+    const engineIds = new Set(cfg().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
+    const list = coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds));
+    if (!list.length) return null;
+    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    return el('div', { className: 'coach-suggest' }, [
+      el('span', { className: 'coach-suggest-head', text: SUGGEST_WORDS.head }),
+      ...list.map((s) => {
+        const b = el('button', { className: 'coach-suggest-pick', onClick: () => call(s.playId) }, [el('span', { className: 'coach-suggest-name', text: name(s.playId) }), el('span', { className: 'coach-suggest-why', text: s.reason })]);
+        b.dataset['play'] = s.playId;
+        return b;
+      }),
+    ]);
   }
 
   /** Your call against their ball: each card drawn on the formation it will line up in. */

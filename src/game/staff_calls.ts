@@ -11,6 +11,8 @@ import { callFourth, callTry } from '../league/adapt/decisions';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, TRY_SITUATION, type BookEntry, type CounterMemo, type Situation, type TeamStaff } from '../league/adapt/staff';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { leagueOf, worldOf } from '../league/saved';
+import { liveFilmsOf, withLiveFilm } from '../league/livefilm';
+import type { EpModel } from '../league/adapt/epa';
 import { playSeed, type AiCaller, type GameState } from './session';
 
 /** A staff as a live game needs it: who it is, the mix it has seen its opponent call, and its film read (cached per game). */
@@ -91,4 +93,16 @@ export function liveStaffOf(state: FranchiseState, you: TeamId, them: TeamId): L
   const adapt = saved ? saved.adapt : worldOf(state).adapt;
   const staff = adapt?.staffs[them];
   return adapt && staff ? { staff, opponentMix: adapt.mix[you] ?? {} } : null;
+}
+
+/** Your team's staff with your own snaps' film (src/league/livefilm.ts): what calls your plays in sims, and the Coach's suggestion. */
+export function yourCoachOf(state: FranchiseState, you: TeamId, them: TeamId): TeamStaff | null {
+  const s = liveStaffOf(state, them, you);
+  return s ? withLiveFilm(s.staff, liveFilmsOf(state)?.[you], state.clock.year) : null;
+}
+
+/** The league's expected-points model (its film), what a live game's snaps are measured with; none before a league has one. */
+export function epOf(state: FranchiseState): EpModel | null {
+  const ep = leagueOf(state)?.adapt?.ep;
+  return ep && Object.keys(ep).length ? ep : null;
 }

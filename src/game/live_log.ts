@@ -11,10 +11,13 @@ import { houseRuling, ruledEvents, type DeepPartial, type GameConfig, type Playe
 import type { KickResult, SeriesState } from '../../engine/src';
 import type { LineupPlayer } from '../franchise';
 import { familyOf } from '../league/adapt/family';
+import { snapEpa, type EpModel } from '../league/adapt/epa';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
 import type { GameState, NextPlay } from './session';
 
 export interface LiveLogGame {
+  /** The expected-points model each snap's EPA is measured with (a league's film; none: the engine's table). */
+  ep?: EpModel;
   /** The game's seed (`GameState.seed`). */
   seed: number;
   home: string;
@@ -23,11 +26,20 @@ export interface LiveLogGame {
   engine: DeepPartial<GameConfig>[];
 }
 
+/** A scrimmage snap's EPA (hundredths, as the tape stores it) from the game before and after it. */
+function epaOf(ep: EpModel, g: GameState, after: GameState): number {
+  const d = g.series.drive, nd = after.try ? after.try.after.drive : after.series.drive, last = after.series.last;
+  const v = snapEpa(ep, d, last?.outcome ?? 'continue', { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === d.offense });
+  return Math.round(v * 100) || 0;
+}
+
 export class LiveLog {
   private readonly w = new LogWriter();
   private taken: { tick: number; input: PlayerInput }[] = [];
+  private readonly ep: EpModel;
 
   constructor(g: LiveLogGame) {
+    this.ep = g.ep ?? {};
     this.w.game({ seed: g.seed, home: g.home, away: g.away, engine: g.engine, schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   }
 
@@ -68,7 +80,8 @@ export class LiveLog {
         : { program: w.program({ kind: 'engine', id: playId }), origin: 0, family: w.family(`engine:${playId}`), ctx: w.context([-1, -1]) }),
       call: w.call(callKeyOf(np.call)), layer: layers.length ? w.layer(JSON.stringify(layers)) : -1,
       unitO: w.unit(SLOTS.slice(0, 11).map(key)), unitD: w.unit(SLOTS.slice(11).map(key)),
-      outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: 0,
+      // The snap's EPA as a league game measures it (a try is scored in points elsewhere: 0 here).
+      outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: kind === 'scrimmage' ? epaOf(this.ep, g, after) : 0,
       carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: play.tick, inputs: taken.length, check: stateCheck(play),
       target: ((t) => (t?.type === 'throw' ? SLOTS.indexOf(t.receiverId as (typeof SLOTS)[number]) : -1))(events.find((e) => e.type === 'throw')),
     });

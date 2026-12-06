@@ -28,6 +28,7 @@ import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
 import { learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
 import { usageDepthCharts } from './usage/depth';
+import { liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -85,7 +86,8 @@ export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean } = 
 export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld =>
   ({ ...w, adapt: on ? (w.adapt ?? newAdaptState(w.franchise, acfg)) : null });
 
-export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: w.adapt.staffs, mix: w.adapt.mix, ep: w.adapt.ep, ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
+/** An adaptive league's coaching for a season; each staff with its team's live film (src/league/livefilm.ts: the snaps you played). */
+export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: w.adapt.ep, ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
