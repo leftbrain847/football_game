@@ -8,7 +8,7 @@ import { ratingDelta } from './ratings';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
-import { tackleChance, tackled } from './yac';
+import { tackleChance, tackleReach, tackled } from './yac';
 
 /**
  * Playing defense: the person controls one defender. The AI plays everyone else, and plays him too whenever the dial
@@ -93,7 +93,7 @@ export function defenderAction(state: PlayState, config: ResolvedConfig): Defend
 /** Chance a dive brings the carrier down from where he is now. */
 export function diveChance(me: Stone, carrier: Stone, state: PlayState, config: ResolvedConfig): number {
   const D = config.defender.dive;
-  const contact = diskParams(config, me).radiusYds + diskParams(config, carrier).radiusYds + config.yac.tackle.marginYds;
+  const contact = tackleReach(config, carrier, me);
   const beyond = Math.max(0, distance(me.pos, carrier.pos) - contact);
   const s = config.line.sack;
   const base = holder(state)

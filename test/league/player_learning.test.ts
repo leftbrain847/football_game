@@ -216,7 +216,9 @@ describe('the next decisions lean the same way (touch or bullet, the back\'s lan
     if (process.env.REPORT) console.log(`cutbacks: ${none.share.toFixed(3)} of ${none.n} runs with no record, ${paid.share.toFixed(3)} when they've paid, ${cost.share.toFixed(3)} when they've cost`);
     expect(none.n).toBeGreaterThan(50);
     expect(paid.share).toBeGreaterThan(none.share + 0.05);
-    expect(cost.share).toBeLessThan(none.share - 0.05);
+    // Down by 0.05, or to none at all when there was less than that to lose (0.041 with no record since the run-precision retune).
+    expect(cost.share).toBeLessThan(none.share);
+    expect(cost.share).toBeLessThanOrEqual(Math.max(0, none.share - 0.05));
   });
 
   it('with AI laterals on, a carrier whose tosses pay tosses more; one whose tosses cost tosses less', { timeout: 180_000 }, () => {
