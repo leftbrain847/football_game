@@ -71,6 +71,35 @@ export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Sto
   return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
 }
 
+/**
+ * Where the tackler comes from and how committed he is (`yac.tackleAngle`): his reach, center to center, and a factor
+ * on his chance. Off (or `scope` `person` and an engine-run carrier): `tackleReach` and 1.
+ */
+export function tackleGeometry(config: ResolvedConfig, carrier: Stone, tackler: Stone): { reach: number; chance: number } {
+  const full = tackleReach(config, carrier, tackler);
+  const A = config.yac.tackleAngle;
+  if (!A.enabled || (A.scope === 'person' && config.yac.carrier.control !== 'player')) return { reach: full, chance: 1 };
+  const body = bodiesOn(config) ? contactYds(carrier, tackler, config) : diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds;
+  const arm = Math.max(0, full - body);
+  const ox = tackler.pos.x - carrier.pos.x, oy = tackler.pos.y - carrier.pos.y;
+  const gap = det.hypot(ox, oy);
+  const cs = det.hypot(carrier.vel.x, carrier.vel.y);
+  const eps = config.sim.restSpeedEpsilon;
+  // +1: he stands square in the carrier's path; −1: he chases from behind; a carrier at rest is met square.
+  const c = cs < eps || gap === 0 ? 1 : (carrier.vel.x * ox + carrier.vel.y * oy) / (cs * gap);
+  const share = c >= 0 ? A.armSide + (A.armFront - A.armSide) * c : A.armSide + (A.armBehind - A.armSide) * -c;
+  const ts = det.hypot(tackler.vel.x, tackler.vel.y);
+  const span = A.fullCommitYps - A.squareYps;
+  const commit = span > 0 ? Math.max(0, Math.min(1, (ts - A.squareYps) / span)) : ts >= A.squareYps ? 1 : 0;
+  // His line is his run relative to the carrier's: closing dead on (a good aim point) while the carrier holds his; a cut
+  // or a carrier past his shoulder turns it off him.
+  const rx = tackler.vel.x - carrier.vel.x, ry = tackler.vel.y - carrier.vel.y;
+  const rs = det.hypot(rx, ry);
+  const cosA = rs < eps || gap === 0 ? 1 : (-rx * ox - ry * oy) / (rs * gap);
+  const off = (commit * (1 - cosA)) / 2;
+  return { reach: body + arm * share * Math.max(0, 1 - A.reachLoss * off), chance: Math.max(0, 1 - A.chanceLoss * off) };
+}
+
 /** A defender held in a run block: his tackle try's factor (`run.engagedTackle`), by how well he's winning it. */
 export function engagedTackleFactor(d: Stone, e: Engagement, disks: Stone[], config: ResolvedConfig): number {
   const E = config.run.engagedTackle;
@@ -188,7 +217,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const held = engagementOf(trenches, d.id);
     const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;
     if (heldFactor <= 0) continue;
-    const dist = distance(d.pos, carrier.pos), reach = tackleReach(config, carrier, d);
+    const dist = distance(d.pos, carrier.pos), geom = tackleGeometry(config, carrier, d), reach = geom.reach;
     // A free defender the engine plays calls his tackle style once the carrier is in his reach, a dive's included (a side draw: no roll).
     let style: TackleStyle = 'wrap';
     if (!held && TS.enabled && d.id !== state.human?.id) {
@@ -204,7 +233,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const roll = nextFloat(rng);
     rng = roll.state;
     const styleFactor = style === 'hit' ? TS.hit.chanceFactor : style === 'dive' ? TS.dive.chanceFactor : 1;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor) return tackled({ ...state, disks, rng, events, ...(decisions ? { decisions } : {}) }, carrier, d, config, style);
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance) return tackled({ ...state, disks, rng, events, ...(decisions ? { decisions } : {}) }, carrier, d, config, style);
     disks[i] = { ...d, stunUntilMs: now + (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs };
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
     if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });

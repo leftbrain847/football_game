@@ -107,9 +107,16 @@ export const DEFAULT_COACH: CoachConfig = {
   },
 };
 
+/** Which note it is (the words' key in `CoachConfig.words`), so a quarter's notes can be counted (src/game/quarter_report.ts). */
+export type CoachKey = Exclude<keyof CoachConfig['words'], 'gain' | 'lateAny'>;
+
 export interface CoachNote {
   text: string;
   tone: 'good' | 'bad' | 'plain';
+  /** Which note it is (`late` covers a move made after the man had him). */
+  key?: CoachKey;
+  /** The move the note is about (move notes only). */
+  move?: MoveKind;
 }
 
 type Ev<T extends SimEvent['type']> = Extract<SimEvent, { type: T }>;
@@ -136,21 +143,21 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   const lost = lastOf(inputs, (i) => i.kind === 'press' && windowOf(moves, i.move) !== null
     && !events.some((e) => e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.matchMs)) as In<'press'> | undefined;
   if (lost && (!move || lost.timeMs > move.timeMs) && events.some((e) => e.type === 'tackle' && Math.abs(e.timeMs - lost.timeMs) <= c.press.lateMs))
-    return { text: lost.ready ? (W.late[lost.move] ?? W.lateAny) : W.cooldown, tone: 'bad' };
+    return lost.ready ? { text: W.late[lost.move] ?? W.lateAny, tone: 'bad', key: 'late', move: lost.move } : { text: W.cooldown, tone: 'bad', key: 'cooldown', move: lost.move };
   if (move) {
     const fact = lastOf(inputs, (i) => i.kind === 'move' && i.move === move.move && i.timeMs === move.timeMs) as In<'move'> | undefined;
     if (move.outcome === 'beat') {
       const beat = W.beat[move.move] ?? '';
       const down = lastOf(events, (e) => e.type === 'ball_down') as Ev<'ball_down'> | undefined;
       const gain = fact && down ? Math.round(down.result.yards - fact.ydsAt) : 0;
-      return { text: gain >= 1 ? W.gain.replace('{beat}', beat).replace('{yds}', String(gain)) : beat, tone: 'good' };
+      return { text: gain >= 1 ? W.gain.replace('{beat}', beat).replace('{yds}', String(gain)) : beat, tone: 'good', key: 'beat', move: move.move };
     }
     const w = windowOf(moves, move.move)!;
     const contact = fact?.contactMs ?? null;
-    if (contact === null || !Number.isFinite(contact)) return { text: W.nobody, tone: 'bad' };
-    if (contact < w.fromMs) return { text: W.late[move.move] ?? W.lateAny, tone: 'bad' };
-    if (contact > w.toMs) return { text: W.early, tone: 'bad' };
-    return { text: W.wonAnyway, tone: 'plain' };
+    if (contact === null || !Number.isFinite(contact)) return { text: W.nobody, tone: 'bad', key: 'nobody', move: move.move };
+    if (contact < w.fromMs) return { text: W.late[move.move] ?? W.lateAny, tone: 'bad', key: 'late', move: move.move };
+    if (contact > w.toMs) return { text: W.early, tone: 'bad', key: 'early', move: move.move };
+    return { text: W.wonAnyway, tone: 'plain', key: 'wonAnyway', move: move.move };
   }
   const thrown = lastOf(events, (e) => e.type === 'throw') as Ev<'throw'> | undefined;
   if (!thrown) return null;
@@ -160,20 +167,20 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   const late = !!rel && rel.peakOpen >= c.late.openAtLeast && rel.open < c.late.closedBelow && rel.timeMs - rel.peakAtMs >= c.late.minMs;
   const covered = !!arr && arr.coverYds <= c.coverYds;
   const behind = !!arr && arr.behindYds >= c.behindYds;
-  if (after.some((e) => e.type === 'interception')) return { text: W.picked, tone: 'bad' };
+  if (after.some((e) => e.type === 'interception')) return { text: W.picked, tone: 'bad', key: 'picked' };
   const caught = after.find((e) => e.type === 'catch') as Ev<'catch'> | undefined;
   if (!caught) {
-    if (late) return { text: W.lateThrow, tone: 'bad' };
-    if (covered) return { text: W.coverage, tone: 'bad' };
-    if (behind) return { text: W.behind, tone: 'bad' };
-    if (arr && arr.behindYds <= -c.aheadYds) return { text: W.ahead, tone: 'bad' };
-    return after.some((e) => e.type === 'incomplete') ? { text: W.dropped, tone: 'plain' } : null;
+    if (late) return { text: W.lateThrow, tone: 'bad', key: 'lateThrow' };
+    if (covered) return { text: W.coverage, tone: 'bad', key: 'coverage' };
+    if (behind) return { text: W.behind, tone: 'bad', key: 'behind' };
+    if (arr && arr.behindYds <= -c.aheadYds) return { text: W.ahead, tone: 'bad', key: 'ahead' };
+    return after.some((e) => e.type === 'incomplete') ? { text: W.dropped, tone: 'plain', key: 'dropped' } : null;
   }
-  if (thrown.style === 'touch' && caught.yards >= c.overTopYds) return { text: W.overTop, tone: 'good' };
-  if (thrown.style === 'bullet' && arr && arr.coverYds <= c.tightYds) return { text: W.tight, tone: 'good' };
-  if (late) return { text: W.caughtLate, tone: 'plain' };
-  if (behind) return { text: W.caughtBehind, tone: 'plain' };
-  return { text: W.onTarget, tone: 'good' };
+  if (thrown.style === 'touch' && caught.yards >= c.overTopYds) return { text: W.overTop, tone: 'good', key: 'overTop' };
+  if (thrown.style === 'bullet' && arr && arr.coverYds <= c.tightYds) return { text: W.tight, tone: 'good', key: 'tight' };
+  if (late) return { text: W.caughtLate, tone: 'plain', key: 'caughtLate' };
+  if (behind) return { text: W.caughtBehind, tone: 'plain', key: 'caughtBehind' };
+  return { text: W.onTarget, tone: 'good', key: 'onTarget' };
 }
 
 /** How open each receiver has been this snap: the latest value, and his best and when. */
