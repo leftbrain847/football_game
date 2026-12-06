@@ -12,8 +12,8 @@
  * - people: a player you follow, a hall of famer, your team.
  * Kicks aren't graded (they replay another way: `recomputeKick`); tries are, as snaps.
  *
- * Then `keepPicks` decides which snaps the store keeps forever (the `keep` chunk): the best few of every game, week
- * and season, within a budget, so the plays worth a look always replay without a re-sim.
+ * Each grade also carries the counted facts behind the win-chance and clutch parts (`GradeFacts`), which the kept
+ * plays' curated lists read (`keep.ts`).
  */
 import { DEFAULT_EPA_TABLE, DEFAULT_GAME_CONFIG, deepMerge, expectedPoints, MOVE_KINDS, type GameConfig } from '../../../engine/src';
 import { COL, MCOL, MOVE_OUTCOMES, outcomeOf, PLAY_KINDS, type Warehouse } from '../playlog';
@@ -87,7 +87,28 @@ export interface PlayGrade {
   parts: number[];
   /** The heaviest reasons, in words. */
   reasons: GradeReason[];
+  /** The counted facts behind it (kicks: all zero/false). */
+  facts: GradeFacts;
 }
+
+/** What a snap did to its game, counted from the score and clock columns. */
+export interface GradeFacts {
+  /** The offense's win chance before and after (`winChance`), and the swing |after − before|. */
+  wpBefore: number;
+  wpAfter: number;
+  swing: number;
+  /** It put the game's eventual winner ahead for good (any time in the game). */
+  goAhead: boolean;
+  /** Last quarter or overtime, inside `leverage.lateSeconds`; the score inside `leverage.closePoints` before the snap. */
+  late: boolean;
+  close: boolean;
+  /** The defense's points went up on the snap (a takeaway returned, a safety). */
+  defScored: boolean;
+  /** Seconds left in the game at the snap (overtime: in the period). */
+  secondsLeft: number;
+}
+
+const NO_FACTS: GradeFacts = { wpBefore: 0, wpAfter: 0, swing: 0, goAhead: false, late: false, close: false, defScored: false, secondsLeft: 0 };
 
 /** The offense's chance to win: its lead plus the expected points of the ball, against a spread that shrinks with the time left. */
 export function winChance(lead: number, secondsLeft: number, gameSeconds: number, sigma: number): number {
@@ -143,7 +164,7 @@ export function gradeSeason(wh: Warehouse, o: { flags?: readonly Flag[]; people?
   // Each game's rows in order, its clock and the score after each row.
   const byGame = new Map<number, number[]>();
   wh.plays.forEach((r, i) => { const g = r[COL.game]!; (byGame.get(g) ?? byGame.set(g, []).get(g)!).push(i); });
-  const out: PlayGrade[] = wh.plays.map((_, row) => ({ row, score: 0, parts: GRADE_PARTS.map(() => 0), reasons: [] }));
+  const out: PlayGrade[] = wh.plays.map((_, row) => ({ row, score: 0, parts: GRADE_PARTS.map(() => 0), reasons: [], facts: NO_FACTS }));
   for (const [g, rows] of byGame) {
     const game = wh.games[g]!;
     const clock = (deepMerge(DEFAULT_GAME_CONFIG, ...game.engine) as GameConfig).clock;
@@ -190,10 +211,8 @@ export function gradeSeason(wh: Warehouse, o: { flags?: readonly Flag[]; people?
       const pc = (x: number): number => Math.min(99, Math.max(1, Math.round(x * 100)));
       add('winChance', swing / cfg.wpFull, `The offense's win chance: ${pc(wpB)}% → ${pc(wpA)}%`);
       // Clutch: this snap put the winner ahead for good, or tied it, late.
-      if (winner >= 0 && late(r, cfg.clutchSeconds)) {
-        const ahead = k === lastNotAhead + 1 && aft[winner]! > aft[1 - winner]! && before[winner]! <= before[1 - winner]!;
-        if (ahead) add('clutch', 1, `Won the game with ${mmss(secs)} left`);
-      }
+      const ahead = winner >= 0 && k === lastNotAhead + 1 && aft[winner]! > aft[1 - winner]! && before[winner]! <= before[1 - winner]!;
+      if (ahead && late(r, cfg.clutchSeconds)) add('clutch', 1, `Won the game with ${mmss(secs)} left`);
       if (!parts.clutch && late(r, cfg.clutchSeconds) && aft[0] === aft[1] && before[0] !== before[1]) add('clutch', cfg.tieShare, `Tied it with ${mmss(secs)} left`);
       const L = cfg.leverage, isLate = late(r, L.lateSeconds), close = Math.abs(leadB) <= L.closePoints;
       const lev = (isLate ? L.late : 0) + (close && isLate ? L.close : close ? L.close / 2 : 0) + (at('down') === 4 ? L.fourth : 0) + (at('yardsToGoal') <= L.nearYds ? L.nearGoal : 0);
@@ -221,47 +240,8 @@ export function gradeSeason(wh: Warehouse, o: { flags?: readonly Flag[]; people?
       g1.parts = GRADE_PARTS.map((p) => Math.round(parts[p] * 10) / 10);
       g1.score = Math.min(100, Math.round(GRADE_PARTS.reduce((s, p) => s + parts[p], 0)));
       g1.reasons = reasons.sort((a, b) => b.points - a.points).slice(0, cfg.maxReasons);
+      g1.facts = { wpBefore: wpB, wpAfter: wpA, swing, goAhead: ahead, late: isLate, close, defScored: aft[1 - off]! > before[1 - off]!, secondsLeft: secs };
     });
   }
   return out;
 }
-
-// --- what the store keeps --------------------------------------------------------------------------------------
-
-export interface KeepConfig {
-  /** The best this many snaps of every game… */
-  perGame: number;
-  /** …of every week… */
-  perWeek: number;
-  /** …and of the season. */
-  perSeason: number;
-  /** Only snaps graded at least this. */
-  minScore: number;
-  /** At most this many graded snaps a season in all (the best first), whatever the league's size. */
-  maxPerSeason: number;
-}
-
-/**
- * Measured on a default 32-team season (46,286 rows, 285 games, `LONG=1 test/league/playgrade.test.ts`): kept plays
- * carry their 22 players as they were (to replay exactly), so a keep chunk is mostly players: 254 kept rows were
- * 203 KB gzipped, 859 were 498 KB. The cap of 120 keeps the season's best (the best snap of every game only where the
- * cap allows: a 32-team season has more games than that): 134 rows with the flags, 104 KB gzipped a season.
- */
-export const DEFAULT_KEEP_CONFIG: KeepConfig = { perGame: 1, perWeek: 5, perSeason: 25, minScore: 25, maxPerSeason: 120 };
-
-/** The snaps (rows) to keep for their grade: the best of every game, week and season, within the budget. */
-export function keepPicks(wh: Warehouse, grades: readonly PlayGrade[], cfg: KeepConfig = DEFAULT_KEEP_CONFIG): number[] {
-  const byScore = (a: PlayGrade, b: PlayGrade): number => b.score - a.score || a.row - b.row;
-  const ok = grades.filter((g) => g.score >= cfg.minScore && wh.plays[g.row]![COL.kind]! < KICK_FROM);
-  const pick = new Set<number>();
-  const best = (groups: Map<number, PlayGrade[]>, n: number): void => { for (const list of groups.values()) list.sort(byScore).slice(0, n).forEach((g) => pick.add(g.row)); };
-  const group = (key: (g: PlayGrade) => number): Map<number, PlayGrade[]> => { const m = new Map<number, PlayGrade[]>(); for (const g of ok) { const k = key(g); (m.get(k) ?? m.set(k, []).get(k)!).push(g); } return m; };
-  best(group((g) => wh.plays[g.row]![COL.game]!), cfg.perGame);
-  best(group((g) => wh.games[wh.plays[g.row]![COL.game]!]?.week ?? -1), cfg.perWeek);
-  best(group(() => 0), cfg.perSeason);
-  return ok.filter((g) => pick.has(g.row)).sort(byScore).slice(0, cfg.maxPerSeason).map((g) => g.row).sort((a, b) => a - b);
-}
-
-/** A grade as the store keeps it: score and reason words. */
-export interface KeptGrade { row: number; score: number; reasons: string[] }
-export const keptGrade = (g: PlayGrade): KeptGrade => ({ row: g.row, score: g.score, reasons: g.reasons.map((x) => x.words) });
