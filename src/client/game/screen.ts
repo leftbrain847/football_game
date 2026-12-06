@@ -55,9 +55,10 @@ import {
   dimsOf,
   blendDots,
   cameraInput,
-  fitCarry,
-  carryTarget,
-  carryTrimStep,
+  aimShot,
+  ballTrimStep,
+  NO_OFFSET,
+  type GroundOffset,
   withCameraMode,
   controlsHelp,
   catchDots,
@@ -671,8 +672,8 @@ export function runGame(
   const rigEase = { ...rigCfg.ease };
   let quickUntil = 0;
   let wasQuick = false;
-  // The carry fit's extra look-ahead (m), from where the carrier was really drawn (`carryTrimStep`).
-  let carryTrim = 0;
+  // The ball-centering correction (m on the ground), from where the rig really looked last frame (`ballTrimStep`).
+  let ballTrim: GroundOffset = NO_OFFSET;
   const rig = createBroadcast({ variant: rigVariant(C.screen.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
@@ -766,11 +767,10 @@ export function runGame(
     const v = viewport();
     return controlSpots(v.w, v.h, C.layout).pad;
   };
-  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the
-   *  pad. A carry (`carry`): the carrier runs up the middle between them, so his band runs to the bottom edge. */
-  const freeBand = (h: number, carry = false): ScreenBand => {
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
+  const freeBand = (h: number): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
-    const bottom = carry ? h : Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
+    const bottom = Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
     return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
   // The pad's arm of the last move that fired, and when (`padLit`).
@@ -1747,6 +1747,7 @@ export function runGame(
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
       rig.snap();
+      ballTrim = NO_OFFSET;
       rigOffense = np.offense;
     }
     const lessonNow = lesson();
@@ -1760,11 +1761,10 @@ export function runGame(
     };
     // The player's camera choice scales J's shot (Auto: unchanged).
     const moded = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
-    // Your carry: the carrier in the lower middle, the field ahead of him in view, clear of both thumbs (src/game/camera.ts
-    // `fitCarry`; `carryTrim` closes the loop on where the moving rig really drew him last frame).
+    // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
+    // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
     const carryFit = stage.kind !== 'theirs' && !!curr.yac;
-    const band = freeBand(h, true);
-    const shotIn = carryFit ? fitCarry(moded, framing, C.screen.camera, band, carryTrim) : moded;
+    const shotIn = aimShot(moded, framing, C.screen.camera, ballTrim, carryFit);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
@@ -1793,12 +1793,7 @@ export function runGame(
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
-    const carried = carryFit && curr.yac ? curr.disks.find((d) => d.id === curr.yac!.carrierId) : undefined;
-    if (carried && shotVariant(C.screen.camera, w / Math.max(1, h)) === 'behind') {
-      venue.camera.updateMatrixWorld();
-      const on = field.screenPoint(venue.camera, carried.pos, 1, w, h);
-      carryTrim = on.behind ? carryTrim : carryTrimStep(carryTrim, on.at.y / h, carryTarget(C.screen.camera, band), dtS, C.screen.camera);
-    } else carryTrim = 0;
+    ballTrim = shotVariant(C.screen.camera, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, C.screen.camera) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
