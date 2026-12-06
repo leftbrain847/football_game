@@ -91,6 +91,8 @@ export class Hud {
   private popTimer = 0;
   private readonly noteEl: HTMLElement;
   private noteTimer = 0;
+  private readonly mileEl: HTMLElement;
+  private mileTimer = 0;
   private helpCallout: HTMLElement | null = null;
   private thumbsEl: HTMLElement | null = null;
   private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
@@ -121,8 +123,10 @@ export class Hud {
     this.popEl.setAttribute('aria-live', 'polite');
     this.noteEl = el('div', { className: 'hud-note' });
     this.noteEl.setAttribute('aria-live', 'polite');
+    this.mileEl = el('div', { className: 'hud-mile' });
+    this.mileEl.setAttribute('aria-live', 'polite');
     this.bottom = el('div', { className: 'hud-bottom' });
-    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.noteEl, this.bottom]);
+    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.mileEl, this.noteEl, this.bottom]);
     this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
     this.root = el('div', { className: 'game' }, [this.phone]);
   }
@@ -254,6 +258,14 @@ export class Hud {
     this.popEl.className = `hud-pop show ${tone}`;
     window.clearTimeout(this.popTimer);
     this.popTimer = window.setTimeout(() => { this.popEl.className = 'hud-pop'; }, ms);
+  }
+
+  /** A milestone's caption (src/franchise/career/milestones.ts): one quiet gold-edged line after the whistle, for `ms`. */
+  milestone(text: string, ms: number): void {
+    this.mileEl.textContent = text;
+    this.mileEl.className = text ? 'hud-mile show' : 'hud-mile';
+    window.clearTimeout(this.mileTimer);
+    if (text && ms > 0) this.mileTimer = window.setTimeout(() => { this.mileEl.className = 'hud-mile'; }, ms);
   }
 
   /** The coaching note (src/game/coach.ts): one quiet line after a snap, for `ms`. */

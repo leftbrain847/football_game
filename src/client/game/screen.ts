@@ -167,7 +167,7 @@ import {
   DEFAULT_WARM,
   type WarmConfig,
 } from '../../game';
-import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
+import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
@@ -346,6 +346,11 @@ export function runGame(
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
     ep?: EpModel;
+    /**
+     * Milestones (a franchise game: players have careers; `gameMilestones` in src/franchise/career/milestones.ts): a
+     * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
+     */
+    milestones?: GameMilestones;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -628,6 +633,9 @@ export function runGame(
   });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
   let watching = false;
+  // This game's milestones so far (none said twice) and the caption the last snap earned.
+  const mileSeen: Milestone[] = [];
+  let mileNow: Milestone | null = null;
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
   let currV: RenderView = renderView(curr, np.config);
@@ -1232,6 +1240,9 @@ export function runGame(
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
+    // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
+    if (mileNow && opts.milestones) hud.milestone(milestoneText(mileNow, opts.milestones.name(mileNow.id), opts.milestones.seed), DEFAULT_MILESTONE_CONFIG.captionMs);
+    mileNow = null;
     actionBtn = null;
     if (r.offense === 1) defPlays++;
     if (r.offense === 0) yourPlays++;
@@ -1378,6 +1389,13 @@ export function runGame(
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
+    // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
+    const M = opts.milestones;
+    if (M && !repRun && !tut) {
+      const hits = snapMilestones(M.start, game.box, res.game.box, mileSeen);
+      mileSeen.push(...hits);
+      mileNow = pickMilestone(hits, M.followed);
+    }
     game = res.game;
     return res.record;
   }

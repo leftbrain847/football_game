@@ -17,7 +17,7 @@ import type { Asset } from '../trade/assets';
 import { ordinal } from '../trade/value';
 import type { TradeSides } from '../trade/evaluate';
 import type { FranchiseState, PlayerId, TeamId } from '../types';
-import { DEFAULT_CAREER_CONFIG, type CareerConfig } from './config';
+import { DEFAULT_CAREER_CONFIG, DEFAULT_MILESTONE_CONFIG, type CareerConfig, type MilestoneConfig } from './config';
 import { addLines, packLine, STAT_KEYS, unpackLine, type GameBox, type StatKey, type StatLine } from './stats';
 
 /** One game played from the hub: season year, home and away team, final score. */
@@ -39,7 +39,12 @@ export type Moment =
   /** Hurt in week `wk` against `vs`: what (an injury id, read as words), weeks out; `se` = for the rest of the season. */
   | { k: 'hurt'; y: number; wk: number; vs: TeamId; what: string; out: number; se?: 1 }
   /** Back from an injury after missing `n` games. */
-  | { k: 'back'; y: number; what: string; n: number };
+  | { k: 'back'; y: number; what: string; n: number }
+  /**
+   * A milestone in a game (src/franchise/career/milestones.ts): a career mark (`n` of stat `st` reached, `MilestoneConfig.marks`) or,
+   * with `lg`, a career-long run (`st` ry) or catch (`st` cy) of `n` yards.
+   */
+  | { k: 'mile'; y: number; g: number; vs: TeamId; st: StatKey; n: number; lg?: 1 };
 
 export interface PlayerCareer {
   /** Games: `[gameNo, side (0 home, 1 away), ...packed stat line]`. */
@@ -48,6 +53,12 @@ export interface PlayerCareer {
   sn: Partial<Record<Position, number>>;
   /** Moments, oldest first (capped at `maxMoments`). */
   m: Moment[];
+  /**
+   * Longest run and catch (`[run, catch, from]`, null = none) over his games in `l` from index `from` on, kept from
+   * the game screen's box (`GameBox.long`). Games before `from` count only when they had no carry or catch
+   * (`careerStart`), so a career long is claimed only when every carry is known.
+   */
+  lg?: [number | null, number | null, number];
 }
 
 export interface CareerData {
@@ -94,9 +105,91 @@ export function inLeagueCareers(state: FranchiseState, through: number | null | 
   return (i) => { const e = games[i]; return !!e?.k && e.y <= through; };
 }
 
+// --- where a career stands before a game (milestones) ------------------------------------------------------------
+
+/** His simmed league seasons as the league keeps them (src/league `CareerTotals`): games and the summed line. */
+export interface LeagueCareerLine { gp: number; line: StatLine }
+
+/**
+ * A career before a game: totals (hub games and simmed league seasons, each game once), games, and, only when every
+ * game he played is one of the hub's (so its line is known), his best game in each stat and his longest run and
+ * catch. Null means not known: no "first 100-yard game" or career long is claimed then.
+ */
+export interface CareerStart {
+  totals: StatLine;
+  games: number;
+  best: StatLine | null;
+  long: [number | null, number | null] | null;
+}
+
+const RA = STAT_KEYS.indexOf('ra') + 2, RC = STAT_KEYS.indexOf('rc') + 2;
+
+/**
+ * Where his career stands now. `league`: his league career totals (seasons folded, plus a season in progress);
+ * `skip`: the hub games those totals already hold (`inLeagueCareers`, plus this season's league games).
+ */
+export function careerStart(state: FranchiseState, id: PlayerId, league: LeagueCareerLine | null = null, skip: (game: number) => boolean = () => false): CareerStart {
+  const c = playerCareer(state, id);
+  const own = careerTotals(c, skip), shared = c.l.filter((g) => skip(g[0]!)).length;
+  const totals = addLines(own.line, league?.line ?? {}), games = own.games + (league?.gp ?? 0);
+  // Every league game of his is a hub game too: then the hub's lines are his whole career, game by game.
+  const complete = !league || league.gp <= shared;
+  if (!complete) return { totals, games, best: null, long: null };
+  const best: StatLine = {};
+  for (const g of c.l) {
+    const l = unpackLine(g.slice(2));
+    for (const k of STAT_KEYS) if ((l[k] ?? 0) > (best[k] ?? 0)) best[k] = l[k]!;
+  }
+  const from = c.lg ? c.lg[2] : c.l.length;
+  const known = c.l.slice(0, from).every((g) => !(g[RA] ?? 0) && !(g[RC] ?? 0));
+  return { totals, games, best, long: known ? [c.lg?.[0] ?? null, c.lg?.[1] ?? null] : null };
+}
+
+/** The highest multiple of `step` that `after` reached and `before` hadn't (0 = none). */
+export function markCrossed(step: number, before: number, after: number): number {
+  if (!(step > 0) || after <= before) return 0;
+  const n = Math.floor(after / step) * step;
+  return n > 0 && n > before ? n : 0;
+}
+
+/** A run (`r`) or catch of `yds` beats his career long `prior` (null = none yet), with `touches` before it. */
+export function beatsLong(yds: number, prior: number | null, touches: number, cfg: MilestoneConfig = DEFAULT_MILESTONE_CONFIG): boolean {
+  return prior !== null && yds > prior && yds >= cfg.longMinYds && touches >= cfg.longMinTouches;
+}
+
+/**
+ * The milestone moments of a whole game for one player: career marks crossed and a career-long run or catch. First
+ * touchdowns and career-best games are already moments of their own (`td`, `big`), so they aren't repeated here.
+ */
+export function gameMileMoments(start: CareerStart, line: StatLine, long: readonly [number | null, number | null] | undefined, at: { y: number; g: number; vs: TeamId }, cfg: MilestoneConfig = DEFAULT_MILESTONE_CONFIG): Moment[] {
+  const out: Moment[] = [];
+  for (const k of STAT_KEYS) {
+    const step = cfg.marks[k];
+    if (step === undefined) continue;
+    const t0 = start.totals[k] ?? 0, n = markCrossed(step, t0, t0 + (line[k] ?? 0));
+    if (n) out.push({ k: 'mile', ...at, st: k, n });
+  }
+  if (start.long && long) {
+    if (long[0] !== null && beatsLong(long[0], start.long[0], start.totals.ra ?? 0, cfg)) out.push({ k: 'mile', ...at, st: 'ry', n: long[0], lg: 1 });
+    if (long[1] !== null && beatsLong(long[1], start.long[1], start.totals.rc ?? 0, cfg)) out.push({ k: 'mile', ...at, st: 'cy', n: long[1], lg: 1 });
+  }
+  return out;
+}
+
+/** His stored longs after a game: kept from the box when it has them, dropped when he carried or caught without them. */
+function nextLongs(cur: PlayerCareer, line: StatLine, long: readonly [number | null, number | null] | undefined): PlayerCareer['lg'] {
+  const touched = (line.ra ?? 0) > 0 || (line.rc ?? 0) > 0;
+  if (!touched) return cur.lg;
+  if (!long) return undefined;
+  const max = (a: number | null | undefined, b: number | null): number | null => (a === null || a === undefined ? b : b === null ? a : Math.max(a, b));
+  return cur.lg ? [max(cur.lg[0], long[0]), max(cur.lg[1], long[1]), cur.lg[2]] : [long[0], long[1], cur.l.length];
+}
+
 // --- following --------------------------------------------------------------------------------------------------------
 
 export const isFollowed = (state: FranchiseState, id: PlayerId): boolean => careerOf(state).follow.includes(id);
+/** The followed players as a set. */
+export const careerFollowSet = (state: FranchiseState): ReadonlySet<PlayerId> => new Set(careerOf(state).follow);
 
 /** Follow or unfollow a player (any player in the league). Past `maxFollowed` a follow is refused (same state back). */
 export function toggleFollow(state: FranchiseState, id: PlayerId, cfg: CareerConfig = DEFAULT_CAREER_CONFIG): FranchiseState {
@@ -119,7 +212,7 @@ function remember(players: Record<PlayerId, PlayerCareer>, id: PlayerId, ms: rea
  * player who took a snap or made a stat gets his line, and the moments the game produced: a debut, touchdowns (the
  * first, or a long one), a career-best game, a position learned.
  */
-export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamId; score: readonly [number, number]; box: GameBox; key?: string }, cfg: CareerConfig = DEFAULT_CAREER_CONFIG): FranchiseState {
+export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamId; score: readonly [number, number]; box: GameBox; key?: string; start?: (id: PlayerId) => CareerStart | undefined }, cfg: CareerConfig = DEFAULT_CAREER_CONFIG, mcfg: MilestoneConfig = DEFAULT_MILESTONE_CONFIG): FranchiseState {
   const teams = [g.home, g.away] as const, year = state.clock.year;
   const snaps = teams.map((t) => gameSnaps(state, t, { ...DEFAULT_REPS_CONFIG, practiceSnaps: 0 }));
   // A position is learned in this game when he still had reps to go before it and none after.
@@ -143,9 +236,13 @@ export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamI
       const n = line[k] ?? 0, floor = cfg.bigGame[k];
       if (floor !== undefined && n >= floor && cur.l.every((gl) => (unpackLine(gl.slice(2))[k] ?? 0) < n)) ms.push({ k: 'big', y: year, g: gameNo, vs, st: k, n });
     }
-    const sn = { ...cur.sn };
+    // Career marks and a career long (`g.start`: his career as the game began, league seasons included; else the hub's).
+    ms.push(...gameMileMoments(g.start?.(id) ?? careerStart(state, id), line, g.box.long?.[id], { y: year, g: gameNo, vs }, mcfg));
+    const sn = { ...cur.sn }, lg = nextLongs(cur, line, g.box.long?.[id]);
     for (const x of snaps.flat()) if (x.id === id) sn[x.position] = (sn[x.position] ?? 0) + x.snaps;
-    players[id] = { ...cur, l: [...cur.l, [gameNo, s, ...packLine(line)]], sn };
+    const next: PlayerCareer = { ...cur, l: [...cur.l, [gameNo, s, ...packLine(line)]], sn };
+    if (lg) next.lg = lg; else delete next.lg;
+    players[id] = next;
     remember(players, id, ms, cfg);
   }
   for (const s of learning) {

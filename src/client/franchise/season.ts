@@ -29,6 +29,7 @@ import { runGame } from '../game/screen';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { leagueOf } from '../../league/saved';
+import { franchiseMilestones } from './milestones';
 import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
 import type { LeagueSeason } from '../../league/season';
 import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
@@ -115,6 +116,8 @@ export function openSeason(o: SeasonScreenOptions): void {
     const rules = leagueOf(state)?.rules ?? sandboxEngine(sandboxOf(state));
     const layer = deepMerge(rules as GameConfig, (job.engine ?? {}) as GameConfig) as DeepPartial<GameConfig>;
     const gameBase = deepMerge(DEFAULT_GAME_CONFIG, layer as GameConfig);
+    // Careers as the game begins: milestone captions on the field, and the career marks it writes.
+    const miles = franchiseMilestones(state);
     runGame(teamOf(me), teamOf(opp), () => {
       markRoute('team');
       draw();
@@ -131,6 +134,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       // Your coach's film and the Coach's suggestion.
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),
+      milestones: miles,
       onFinal: (score, box, log) => {
         if (finished) return;
         finished = true;
@@ -138,7 +142,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         // Who got hurt: the league's injury rule on the snaps you played (the log's team 0 is you).
         const hurt = log ? liveInjuries(now, log, [me, opp], job.seed) : [];
         const g = { ...playedGameOf(now, job, me, score, box, log?.plays.length ?? 0), ...(hurt.length ? { injuries: hurt } : {}) };
-        const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box, key: g.key });
+        const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box, key: g.key, start: miles.start });
         // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are.
         const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, 0, gameBase)) : recorded;
         void o.save(withPlayed(filmed, g)).catch((e: Error) => toast(e.message, 'bad'));

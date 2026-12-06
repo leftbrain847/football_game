@@ -21,3 +21,43 @@ export const DEFAULT_CAREER_CONFIG: CareerConfig = {
   maxFollowed: 24,
   bytesPerGame: 3000,
 };
+
+/** A milestone kind (src/franchise/career/milestones.ts), in the order they outrank each other for the one caption a snap. */
+export const MILESTONE_KINDS = ['firstTd', 'firstTdPass', 'long', 'firstBig', 'bigGame', 'mark', 'today'] as const;
+export type MilestoneKind = (typeof MILESTONE_KINDS)[number];
+/** A count in one game: a stat, or `td` for touchdowns scored (run or catch). */
+export type TodayKey = StatKey | 'td';
+
+/**
+ * Milestones during a game you play or watch: facts counted from his career lines and this game's box, never
+ * invented. Every number documented; change them here.
+ */
+export interface MilestoneConfig {
+  /** Kinds shown for any player on the field (not only followed ones): first touchdown, career long, 100-yard games. */
+  big: Readonly<Record<MilestoneKind, boolean>>;
+  /** Single-game yards that make a big game: 300 passing, 100 rushing, 100 receiving. */
+  game: Partial<Record<StatKey, number>>;
+  /** Career marks, every `n` of a stat: 1,000 rushing or receiving yards, 5,000 passing yards, 10 touchdowns, 10 sacks, 100 tackles, 10 interceptions. */
+  marks: Partial<Record<StatKey, number>>;
+  /** What counts in one game: sacks, interceptions, touchdowns (run or catch, `td`), touchdown passes. */
+  today: readonly TodayKey[];
+  /** ...from this many on: the second sack, interception, touchdown or touchdown pass today (2). */
+  todayFrom: number;
+  /** A career long counts from this many yards (20)... */
+  longMinYds: number;
+  /** ...and only after this many career carries (for a run) or catches (for a catch) before it (10), so a rookie's second carry isn't one. */
+  longMinTouches: number;
+  /** How long the game screen shows a milestone's caption, ms (4500). */
+  captionMs: number;
+}
+
+export const DEFAULT_MILESTONE_CONFIG: MilestoneConfig = {
+  big: { firstTd: true, firstTdPass: true, long: true, firstBig: true, bigGame: true, mark: false, today: false },
+  game: { py: 300, ry: 100, cy: 100 },
+  marks: { ry: 1000, cy: 1000, py: 5000, rt: 10, ct: 10, pt: 25, sk: 10, tk: 100, ik: 10 },
+  today: ['sk', 'ik', 'td', 'pt'],
+  todayFrom: 2,
+  longMinYds: 20,
+  longMinTouches: 10,
+  captionMs: 4500,
+};

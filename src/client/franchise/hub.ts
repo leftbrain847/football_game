@@ -48,6 +48,7 @@ import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
 import { challengeSection } from '../challenge/card';
 import { worthALookSection } from './worth_a_look';
+import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openRoster } from './roster';
@@ -259,6 +260,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const others = state.league.teams.filter((t) => t.id !== team.id);
     // The game's rules as its film reads them (situations by the league's downs and yardage bands).
     const gameBase = deepMerge(DEFAULT_GAME_CONFIG, sandboxEngine(sandboxOf(state)) as GameConfig);
+    // Careers as the game begins: milestone captions on the field, and the career marks it writes.
+    const miles = franchiseMilestones(state);
     sub('Exhibition', returnTo(home),
       hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
@@ -274,10 +277,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         // Your coach's film and the Coach's suggestion: your staff, your snaps included; the league's EP model measures them.
         coach: yourCoachOf(state, team.id, t.id),
         ...(epOf(state) ? { ep: epOf(state)! } : {}),
+        milestones: miles,
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
         // your snaps as your staff's film (src/league/livefilm.ts).
         onFinal: (score, box, log) => {
-          const played = recordGame(state, { home: team.id, away: t.id, score, box });
+          const played = recordGame(state, { home: team.id, away: t.id, score, box, start: miles.start });
           change(log ? addLiveFilm(played, team.id, liveFilmOf(log, 0, gameBase)) : played, true);
         },
       })))),

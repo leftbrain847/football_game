@@ -44,6 +44,27 @@ export interface ScoreMoment {
 export interface GameBox {
   lines: Record<PlayerId, StatLine>;
   scores: ScoreMoment[];
+  /**
+   * Longest run and longest catch this game by player (`[run, catch]`, null = none), kept by the game screen's
+   * snaps (`withLongs`), so careers can know a career long. Absent in league boxes.
+   */
+  long?: Record<PlayerId, [number | null, number | null]>;
+}
+
+/**
+ * The box after a snap with its longs kept: a player whose carries (`ra`) or catches (`rc`) went up on the snap gets
+ * the snap's yards (his `ry` or `cy` change) as a run or catch. Pure; `after` is the snap's `tallyPlay` result.
+ */
+export function withLongs(before: GameBox, after: GameBox): GameBox {
+  let long = before.long ?? {}, changed = false;
+  for (const id of Object.keys(after.lines).sort()) {
+    const b = before.lines[id] ?? {}, a = after.lines[id]!, cur = long[id] ?? [null, null];
+    const next: [number | null, number | null] = [cur[0], cur[1]];
+    if ((a.ra ?? 0) > (b.ra ?? 0)) { const y = (a.ry ?? 0) - (b.ry ?? 0); next[0] = next[0] === null ? y : Math.max(next[0], y); }
+    if ((a.rc ?? 0) > (b.rc ?? 0)) { const y = (a.cy ?? 0) - (b.cy ?? 0); next[1] = next[1] === null ? y : Math.max(next[1], y); }
+    if (next[0] !== cur[0] || next[1] !== cur[1]) { long = { ...long, [id]: next }; changed = true; }
+  }
+  return changed || before.long ? { ...after, long } : after;
 }
 
 export const emptyBox = (): GameBox => ({ lines: {}, scores: [] });
@@ -110,7 +131,7 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
       if (thrower) scores.push({ id: thrower, how: 'throw', yards: gain, brokenTackles: 0, ...(to ? { to } : {}) });
     }
   }
-  return { lines, scores };
+  return { lines, scores, ...(box.long ? { long: box.long } : {}) };
 }
 
 function push(scores: ScoreMoment[], id: PlayerId | null, how: 'run' | 'catch', yards: number, brokenTackles: number): void {
