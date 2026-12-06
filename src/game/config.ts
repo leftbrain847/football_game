@@ -116,6 +116,12 @@ export interface FlowConfig {
   drivesPerTeam: number;
   /** The other team's possessions, if not `drivesPerTeam` (0: the game ends when your drive does, as in the Daily Drive). */
   theirDrives?: number;
+  /**
+   * A clocked game (J, 2026-12-06): the engine's game clock (`clock` in the base config: quarters, play clock,
+   * timeouts) run by the league's rules, the AI's timeouts and tempo included; the game ends at the final whistle and
+   * `drivesPerTeam` no longer ends it. Absent: the drive-count game.
+   */
+  clocked?: boolean;
   /** The game ends after this many snaps of your current drive (the Daily Drive's budget); none = no limit. */
   snapLimit?: number;
   /** The result stays on screen this long before the play picker comes back, in ms. */
