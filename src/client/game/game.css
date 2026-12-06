@@ -132,6 +132,13 @@
 .game .tab { min-height: 34px; padding: 0 16px; background: none; color: var(--g-dim); border: 0; font-size: 13px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.06em; }
 .game .tab.on { background: var(--c-select); color: var(--c-select-ink); }
 .picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+/* The Coach's suggestion (src/game/coach_suggest.ts): one quiet row of your staff's top calls, each with its counted reason. */
+.coach-suggest { display: flex; gap: 6px; align-items: stretch; margin: 0 0 8px; overflow-x: auto; scrollbar-width: none; }
+.coach-suggest-head { flex: 0 0 auto; align-self: center; padding: 0 4px; color: var(--c-select); font-size: 11px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; }
+.game .coach-suggest-pick { flex: 0 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 9px; border-radius: var(--r-md);
+  background: rgba(255, 210, 31, 0.08); border: 1px solid rgba(255, 210, 31, 0.35); color: var(--g-ink); text-align: left; }
+.coach-suggest-name { font-size: 12px; font-weight: var(--fw-bold); white-space: nowrap; }
+.coach-suggest-why { font-size: 10.5px; color: var(--g-dim); white-space: nowrap; }
 .game .play-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-height: 0; padding: 6px 6px 8px; border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--g-line); color: var(--g-ink); text-align: left; font-weight: var(--fw-bold); }
 .game .play-card:active { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); }

@@ -48,8 +48,23 @@ export interface SeasonSummary {
    * histories written before injuries have none.
    */
   injuries?: { league: InjuryTally; teams: Record<TeamId, [number, number, number, number]> };
+  /**
+   * Adaptive league: the staffs' in-season depth chart changes (src/league/usage/inseason.ts), in order: the week it
+   * took effect, the team, who got the job (his name), `promote` (a backup in the slot) or `move` (from another
+   * position, `from`), the slot, the name of the man who lost it, `trial` when the film didn't back it yet.
+   */
+  depth?: DepthNote[];
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
   adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number> };
+}
+
+/** One in-season depth chart change as the history keeps it. */
+export interface DepthNote { wk: number; t: TeamId; id: PlayerId; name: string; k: 'promote' | 'move'; slot: string; from: Position; out?: string; trial?: 1 }
+
+/** A season's in-season depth chart changes, with names as the season began. */
+export function depthNotes(state: FranchiseState, s: LeagueSeason): DepthNote[] {
+  const name = (id: PlayerId): string => { const p = state.players[id]; return p ? fullName(p) : id; };
+  return (s.depth ?? []).map((c) => ({ wk: c.week, t: c.team, id: c.id, name: name(c.id), k: c.kind, slot: c.slot, from: c.from, ...(c.benched ? { out: name(c.benched) } : {}), ...(c.trial ? { trial: 1 as const } : {}) }));
 }
 
 /** A player's league career so far: games, seasons, totals, teams in order. */
@@ -109,8 +124,10 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
   }
   const inj = tallyInjuries(s.injuries ?? []), teams: NonNullable<SeasonSummary['injuries']>['teams'] = {};
   for (const [t, x] of Object.entries(inj.teams)) teams[t] = [x.n, x.notable, x.seasonEnding, x.gamesLost];
+  const depth = depthNotes(state, s);
   return {
     injuries: { league: inj.league, teams },
+    ...(depth.length ? { depth } : {}),
     year: s.year, champion: s.champion, runnerUp, records,
     playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
     averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...withoutUsage(s.tape), matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,
