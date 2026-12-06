@@ -181,6 +181,7 @@ import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/dif
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
+import { snapFaded } from '../../game/hud_fade';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -815,7 +816,10 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    // The clock goes apart (it stays up through the snap fade): the game clock, else the snap or drive count.
+    const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
+    if (stage.kind === 'final') hud.setSituation('Final');
+    else hud.setSituation(`${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)}`, clock);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -1678,9 +1682,9 @@ export function runGame(
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
     if (tut) hud.root.classList.toggle('live', curr.phase === 'live' && !!curr.yac);
-    // While the ball is live the down-and-distance bar steps aside and the score bug dims (J: they sat over the field
-    // downfield); both are back at the whistle.
-    hud.root.classList.toggle('snap-live', curr.phase === 'live');
+    // While the ball is live everything but the clock fades near transparent and the controls you aren't touching dim
+    // (src/game/hud_fade.ts; J, 2026-12-06); all back at the whistle.
+    hud.snapFade(snapFaded(curr.phase));
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
