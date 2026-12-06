@@ -8,10 +8,16 @@
  * gets `wh` at the final whistle (no storage here). Pure: no DOM, no clock.
  */
 import { houseRuling, ruledEvents, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
-import { callKeyOf, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
+import type { KickResult, SeriesState } from '../../engine/src';
+import type { LineupPlayer } from '../franchise';
+import { familyOf } from '../league/adapt/family';
+import { snapEpa, type EpModel } from '../league/adapt/epa';
+import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, stateCheck, type PlayKind, type Warehouse } from '../league/playlog';
 import type { GameState, NextPlay } from './session';
 
 export interface LiveLogGame {
+  /** The expected-points model each snap's EPA is measured with (a league's film; none: the engine's table). */
+  ep?: EpModel;
   /** The game's seed (`GameState.seed`). */
   seed: number;
   home: string;
@@ -20,11 +26,20 @@ export interface LiveLogGame {
   engine: DeepPartial<GameConfig>[];
 }
 
+/** A scrimmage snap's EPA (hundredths, as the tape stores it) from the game before and after it. */
+function epaOf(ep: EpModel, g: GameState, after: GameState): number {
+  const d = g.series.drive, nd = after.try ? after.try.after.drive : after.series.drive, last = after.series.last;
+  const v = snapEpa(ep, d, last?.outcome ?? 'continue', { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === d.offense });
+  return Math.round(v * 100) || 0;
+}
+
 export class LiveLog {
   private readonly w = new LogWriter();
   private taken: { tick: number; input: PlayerInput }[] = [];
+  private readonly ep: EpModel;
 
   constructor(g: LiveLogGame) {
+    this.ep = g.ep ?? {};
     this.w.game({ seed: g.seed, home: g.home, away: g.away, engine: g.engine, schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   }
 
@@ -56,18 +71,34 @@ export class LiveLog {
     const s = np.setup, layers = np.layers ?? [];
     if (!np.call) throw new Error('LiveLog.snap needs the defense call (nextPlay sets it)');
     const k = w.play({
-      game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: 0, clock: 0, offense,
+      game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: g.clock?.quarter ?? 0, clock: g.clock ? Math.round(g.clock.secondsLeft * 10) : 0, offense,
       scoreOff: g.series.score[offense], scoreDef: g.series.score[offense === 0 ? 1 : 0],
-      down: s.down, distance: s.distance, yardsToGoal: s.yardsToGoal, spotX: s.spotX ?? -1, seed: s.seed, layerSeed: 0,
-      program: w.program({ kind: 'engine', id: playId }), origin: 0, family: w.family(`engine:${playId}`), ctx: w.context([-1, -1]),
+      down: s.down, distance: s.distance, yardsToGoal: s.yardsToGoal, spotX: s.spotX ?? -1, seed: s.seed, layerSeed: np.program?.layerSeed ?? 0,
+      // An AI staff's program (src/game/staff_calls.ts) is logged as a league game logs it, so `replayPlay` compiles it again.
+      ...(np.program
+        ? { program: w.program({ kind: 'program', program: np.program.entry.program, inventor: inventorOf(np.program.entry.program) }), origin: PROGRAM_ORIGINS.indexOf(np.program.entry.origin), family: w.family(familyOf(np.program.entry.program)), ctx: w.context([np.program.entry.mastery, -1]) }
+        : { program: w.program({ kind: 'engine', id: playId }), origin: 0, family: w.family(`engine:${playId}`), ctx: w.context([-1, -1]) }),
       call: w.call(callKeyOf(np.call)), layer: layers.length ? w.layer(JSON.stringify(layers)) : -1,
       unitO: w.unit(SLOTS.slice(0, 11).map(key)), unitD: w.unit(SLOTS.slice(11).map(key)),
-      outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: 0,
+      // The snap's EPA as a league game measures it (a try is scored in points elsewhere: 0 here).
+      outcome: outcomeCode(last.outcome), yards: Math.round(last.yards * 100), epa: kind === 'scrimmage' ? epaOf(this.ep, g, after) : 0,
       carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: play.tick, inputs: taken.length, check: stateCheck(play),
       target: ((t) => (t?.type === 'throw' ? SLOTS.indexOf(t.receiverId as (typeof SLOTS)[number]) : -1))(events.find((e) => e.type === 'throw')),
     });
     w.carrierMoves(k, counted, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]));
     for (const t of taken) w.input(k, t.tick, t.input);
     return k;
+  }
+
+  /** A kick (an AI staff's punt or field goal, the kickoff after a good one): a kick row as a league game writes it (`recomputeKick` kicks it again). */
+  kick(g: GameState, kind: PlayKind, seed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): number {
+    const w = this.w, d = g.series.drive, off = d.offense;
+    return w.play({
+      game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: g.clock?.quarter ?? 0, clock: g.clock ? Math.round(g.clock.secondsLeft * 10) : 0, offense: off,
+      scoreOff: g.series.score[off], scoreDef: g.series.score[off === 0 ? 1 : 0], down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, spotX: d.spotX, seed,
+      program: -1, family: -1, ctx: -1, call: -1, layer: -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
+      kicker: who && kind !== 'kickoff' ? w.player({ id: who.id, ratings: who.ratings, ...(who.body ? { body: who.body } : {}) }, who) : -1,
+      kickYds: Math.round(k.kick.distanceYds * 100), returnYds: Math.round(k.kick.returnYds * 100),
+    });
   }
 }
