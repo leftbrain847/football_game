@@ -79,6 +79,13 @@ import {
   digitOfCode,
   downAndDistance,
   aiTry,
+  aiKick,
+  aiPlayOf,
+  aiSnapOf,
+  type AiCaller,
+  type AiPlay,
+  clockNoteWords,
+  clockWords,
   chooseTry,
   finishPlay as finishGamePlay,
   LiveLog,
@@ -172,6 +179,11 @@ import type { Warehouse } from '../../league/playlog';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
+import { staffCaller, type LiveStaff } from '../../game/staff_calls';
+import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import type { TeamStaff } from '../../league/adapt/staff';
+import type { EpModel } from '../../league/adapt/epa';
+import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
@@ -264,6 +276,9 @@ export interface RepRun {
 /** Play rep's test setup is stored apart from the tutorial's (its spots are every spot of a play). */
 export const REP_TEST_SETUP: TestSetupConfig = { ...DEFAULT_TEST_SETUP, storageKey: 'football-game.rep-test.v1' };
 
+/** The Coach's suggestion row's words. */
+export const SUGGEST_WORDS = { head: 'Coach' };
+
 export const REP_COPY = {
   next: 'Next rep ▸',
   changeSide: 'Change side',
@@ -291,12 +306,23 @@ export function runGame(
     layer?: DeepPartial<GameConfig>;
     /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
     rep?: RepRun;
+    /** A clocked game (`FlowConfig.clocked`): quarters, timeouts and tempo run by the league's clock rules (franchise and quick play). */
+    clocked?: boolean;
+    /**
+     * The AI's staff (a franchise game against a team of an adaptive league: src/game/staff_calls.ts `liveStaffOf`): it
+     * calls the AI's plays, defenses, fourth downs and tries as in a simmed league game. None: the engine's callers.
+     */
+    staff?: LiveStaff | null;
+    /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
+    coach?: TeamStaff | null;
+    /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
+    ep?: EpModel;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
   const T = K.touch;
-  const F = C.screen.flow;
+  const F = opts.clocked && !opts.rep && !opts.tutorial ? { ...C.screen.flow, clocked: true } : C.screen.flow;
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
@@ -407,6 +433,11 @@ export function runGame(
       }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
+      // The Coach's suggestion (franchise games): on or off from the next picker.
+      ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
+        suggestOn = on;
+        saveSuggest(diffStore, on);
+      })] : []),
       // The all-22 radar: on or off at once.
       radarPanel(radarOn, (on) => {
         radarOn = on;
@@ -435,7 +466,8 @@ export function runGame(
       .then((kit) => { if (!stopped) field.useKit(kit); })
       .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
-  let game: GameState = newGame(opts.seed ?? randomSeed(), base);
+  let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
+  let game: GameState = newGame(opts.seed ?? randomSeed(), base, F.clocked);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
   let stage: Stage = { kind: 'call' };
@@ -488,14 +520,20 @@ export function runGame(
   // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
   // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
   let radarOn = loadRadar(diffStore);
+  // The Coach's suggestion in your picker (franchise games): on unless stored off.
+  let suggestOn = loadSuggest(diffStore);
   let radarNow: RadarView | null = null;
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   let playId = '';
+  // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
+  const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
+  // The AI's play for the snap on its ball (its staff's program and layer, or an engine play).
+  let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
   const designs = opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
@@ -674,7 +712,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of()) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -704,6 +742,7 @@ export function runGame(
         },
         call,
         tut ? undefined : startWatching,
+        tut ? null : suggestRow(),
       ),
     );
     hud.setHint('');
@@ -762,7 +801,7 @@ export function runGame(
 
   // --- the flow -----------------------------------------------------------------------------------------------------
   /** Set up the next snap. `extra`: its difficulty layer, once the offense's play is known (none in the tutorial). */
-  function newSnap(yourCall: DefenseCall | null = null, extra: DeepPartial<LayeredConfig>[] = []): void {
+  function newSnap(yourCall: DefenseCall | null = null, extra: DeepPartial<LayeredConfig>[] = [], yourOffense: DeepPartial<LayeredConfig> = {}): void {
     if (tut) {
       // The lesson, with your difficulty (the same layer as in a game, on the lesson's own settings) and the test setup's players.
       const l = tut.config.lessons[lessonIx];
@@ -773,11 +812,11 @@ export function runGame(
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
     } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers()]);
-    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : [...extra, ...paceLayers()], watching);
+    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : [...extra, ...paceLayers()], watching, aiSnapOf(game, base, ai, 1, aiPlay, yourOffense));
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
-    if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer] });
+    if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
     coachIn = [];
     openTrack = {};
@@ -827,6 +866,7 @@ export function runGame(
     } else if (s.kind === 'call' && watching) {
       // Watching: the AI calls your play (as it calls theirs), and your try, and snaps it after a moment.
       if (game.try && !game.try.option) game = aiTry(game, base);
+      aiPlay = null;
       newSnap();
       playId = theirCall(game, base);
       applyNow({ type: 'callPlay', playId });
@@ -838,16 +878,20 @@ export function runGame(
       showPicker();
     } else if (s.kind === 'theirs' && s.step === 'call' && watching) {
       // Watching: the AI calls the defense too (and their try), and nobody plays a defender.
-      if (game.try && !game.try.option) game = aiTry(game, base);
+      if (game.try && !game.try.option) game = aiTry(game, base, ai);
+      if (aiKicks()) return;
+      aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
       newSnap();
-      playId = forcedPlay ?? theirCall(game, base);
+      playId = aiPlay.playId;
       applyNow({ type: 'callPlay', playId });
       stage = advance(stage, { type: 'called' });
       theirSnapAt = performance.now() + C.theirPresnapMs;
       watchControls();
     } else if (s.kind === 'theirs' && s.step === 'call') {
-      // Their XFL try: the AI picks it, then you call the defense as on any snap.
-      if (game.try && !game.try.option) game = aiTry(game, base);
+      // Their XFL try: the AI picks it, then you call the defense as on any snap. Fourth down: its staff may kick.
+      if (game.try && !game.try.option) game = aiTry(game, base, ai);
+      if (aiKicks()) return;
+      aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
       newSnap();
       theirSnapAt = null;
       showDefensePicker();
@@ -859,12 +903,29 @@ export function runGame(
     refreshScore();
   }
 
+  /** The Coach's suggestion (src/game/coach_suggest.ts): your staff's top calls here, each a tap to call it, with its counted reason. */
+  function suggestRow(): HTMLElement | null {
+    if (!opts.coach || !suggestOn || watching || game.try) return null;
+    const engineIds = new Set(cfg().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
+    const list = coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds));
+    if (!list.length) return null;
+    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    return el('div', { className: 'coach-suggest' }, [
+      el('span', { className: 'coach-suggest-head', text: SUGGEST_WORDS.head }),
+      ...list.map((s) => {
+        const b = el('button', { className: 'coach-suggest-pick', onClick: () => call(s.playId) }, [el('span', { className: 'coach-suggest-name', text: name(s.playId) }), el('span', { className: 'coach-suggest-why', text: s.reason })]);
+        b.dataset['play'] = s.playId;
+        return b;
+      }),
+    ]);
+  }
+
   /** Your call against their ball: each card drawn on the formation it will line up in. */
   function showDefensePicker(): void {
     const d = game.series.drive;
     const cards = C.defense.plays.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
-      const n = repRun ? repSnap(base, repSpec(call), repN) : nextPlay(game, base, call);
+      const n = repRun ? repSnap(base, repSpec(call), repN) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
@@ -883,7 +944,7 @@ export function runGame(
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
-    playId = repRun ? repPlayId(repRun.play) : (forcedPlay ?? theirCall(game, base));
+    playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai))).playId;
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
     applyNow({ type: 'callPlay', playId });
     coverage = coverageLines(curr, cfg(), C.defense.marks);
@@ -960,7 +1021,7 @@ export function runGame(
   function call(id: string): void {
     if (stage.kind !== 'call') return;
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
-    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')]);
+    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')], designLayer(id)[0] ?? {});
     playId = id;
     applyNow({ type: 'callPlay', playId: id });
     stage = advance(stage, { type: 'called' });
@@ -1056,7 +1117,7 @@ export function runGame(
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
-    hud.showBanner(`${who}${words.headline}`, words.detail, good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    hud.showBanner(`${who}${words.headline}`, withClockNote(words.detail), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -1184,6 +1245,26 @@ export function runGame(
     refreshScore();
   }
 
+  /** Fourth down on their ball: their staff's punt or field goal is kicked now (banner), and the game goes on. */
+  function aiKicks(): boolean {
+    if (repRun || stage.kind !== 'theirs') return false;
+    const k = aiKick(game, base, F, ai, lineups, liveLog ?? undefined);
+    if (!k) return false;
+    game = k.game;
+    hud.showBanner(`${away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), k.record.headline === 'Field goal good' ? 'bad' : 'plain', F.resultHoldMs);
+    stage = advance(stage, { type: 'skipped', next: nextOf(game) });
+    enter(stage);
+    return true;
+  }
+
+  /** The resolved base config (the clock's rules), once. */
+  function cfg0Of(): ReturnType<typeof resolveConfig> { return (cfg0Memo ??= resolveConfig(base)); }
+  /** A result's detail with what the clock did before the next snap (a timeout, the end of a quarter). */
+  function withClockNote(detail: string): string {
+    const w = clockNoteWords(game.clockNote, [home.abbreviation, away.abbreviation]);
+    return w ? (detail ? `${detail} · ${w}` : w) : detail;
+  }
+
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
@@ -1211,11 +1292,11 @@ export function runGame(
 
   function skipDrive(): void {
     if (stage.kind !== 'theirs' || repRun) return;
-    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined);
+    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai);
     game = r.game;
     const last = r.records[r.records.length - 1];
     const yards = r.records.reduce((n, p) => n + p.yards, 0);
-    hud.showBanner(`${away.abbreviation} drive: ${last?.headline ?? 'over'}`, `${r.records.length} plays, ${Math.round(yards)} yards`, last?.outcome === 'touchdown' ? 'bad' : 'plain', F.resultHoldMs);
+    hud.showBanner(`${away.abbreviation} drive: ${last?.headline ?? 'over'}`, withClockNote(`${r.records.length} plays, ${Math.round(yards)} yards`), last?.outcome === 'touchdown' ? 'bad' : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
   }
@@ -1289,7 +1370,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base); credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;
@@ -1315,7 +1396,7 @@ export function runGame(
           el('button', {
             text: 'Play again',
             onClick: () => {
-              game = newGame(randomSeed(), base);
+              game = newGame(randomSeed(), base, F.clocked);
               credited = false;
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });

@@ -389,7 +389,7 @@ export class Hud {
   }
 
   /** The play picker: Run and Pass tabs, five cards each with the play drawn from the real formation. */
-  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void): HTMLElement {
+  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void, suggest: HTMLElement | null = null): HTMLElement {
     const tabBtn = (t: 'run' | 'pass', label: string) => {
       const b = el('button', { className: `tab tab-${t}${t === tab ? ' on' : ''}`, text: label, onClick: () => onTab(t) });
       b.setAttribute('aria-pressed', String(t === tab));
@@ -407,7 +407,7 @@ export class Hud {
         }),
     );
     const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
-    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), grid]);
+    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), ...(suggest ? [suggest] : []), grid]);
   }
 
   /** Your defensive call when they have the ball: the calls as cards with the coverage drawn, and Sim drive. */
