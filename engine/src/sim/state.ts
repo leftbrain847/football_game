@@ -280,6 +280,10 @@ export interface Engagement {
   sinceMs: number;
   /** Run blocks: the way the blocker drives the defender (unit vector); `null` on pass blocks (toward the passer). */
   drive: Vec | null;
+  /** A double team: the side of the first blocker the second goes to (+1 along (-u.y, u.x) of the block's line), picked when he joins (`line.double`). */
+  side?: 1 | -1;
+  /** A double team: where the second man stands now, −1 to 1 of a full place beside the first; slides toward `side`. */
+  lean?: number;
 }
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */

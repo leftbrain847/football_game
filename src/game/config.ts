@@ -63,7 +63,26 @@ export interface CameraConfig {
     threats: number;
     threatYds: number;
     behindYds: number;
+    /**
+     * The least the carry shot shows (J, 2026-12-06: "camera zooms too far in post-handoff leaving no view or reaction
+     * time on side attacking defenders"): `sideYds` either side of him, `aheadYds` downfield of him (with the ball in
+     * the middle, as far behind him too), and every defender within `pursuitYds` of him from any side (`carryKeep`).
+     */
+    sideYds: number;
+    aheadYds: number;
+    pursuitYds: number;
   };
+  /**
+   * The ball in the middle of the screen behind the play (J, 2026-12-06: "ball should always be in the middle of the
+   * screen with camera rotation keeping that 1 and downfield 2 as priorities"; `centerOnBall`, `ballTrimStep`): every
+   * shot looks at the ball (before the snap, in the QB's hands, in the air, carried), the field running up the screen
+   * and the camera turning toward the ball near a sideline (`rig.behind.follow_x`). The rig trails a moving ball, so the
+   * look leads it by `leadS` seconds of its speed plus `deadZoneM` (the rig's dead zone) along its way, for speeds from
+   * `minMoveMps` to `maxMps` (faster is a jump: a new snap); what that leaves is closed on where it was really drawn,
+   * `trimGain` per second, at most `maxTrimM`. `on: false` is the framing rule's own placement (the carrier low, the
+   * route tree banded), as before.
+   */
+  ball: { on: boolean; leadS: number; deadZoneM: number; minMoveMps: number; maxMps: number; trimGain: number; maxTrimM: number };
   /**
    * The player's camera choice (J, 2026-12-04; `withCameraMode`): Auto is the shots above as they are.
    * Tight: the box fills the screen before the snap (the line, the QB and the backs and TEs within `boxYds` of the ball
@@ -85,27 +104,23 @@ export interface CameraConfig {
    * J's framing (2026-12-04; Auto, under the modes): frame the players, never the field. Before the snap and on a pass
    * until the throw the shot is the 22 and the called routes (and the pads above) plus `marginYds` round them, from the
    * rig's usual spot: nothing in it reads the field's width or how far a ball can be thrown. A run (your call, before the
-   * snap, and until the handoff) is the box (`modes.tight`'s box) plus `padYds` either side; once someone carries the
-   * ball, he and his nearest defenders plus `padYds`. Both tight shots narrow the rig's strip to `frameTightM` and get
-   * there fast: the rig eases in `quickEaseS` (instead of its own) for `quickMs` after the shot turns tight. The carry
-   * shot looks `carryAheadM` past him (on your ball), so the tight frame keeps him clear of the dial.
+   * snap, and until the handoff) is the box (`modes.tight`'s box) plus `padYds` either side, its strip narrowed to
+   * `frameTightM` and reached fast: the rig eases in `quickEaseS` (instead of its own) for `quickMs` after the shot turns
+   * tight. Once someone carries the ball, the carry shot (`carry.sideYds`, `aheadYds`, `pursuitYds`; J, 2026-12-06: the
+   * ±1 yd box "zooms too far in post-handoff"), eased at the rig's own pace; on the sideline shot it looks
+   * `carryAheadM` past him.
    */
   frame: { marginYds: number; padYds: number; frameTightM: number; carryAheadM: number; quickEaseS: number; quickMs: number; catchPadYds: number };
   /**
    * Fitting a shot into the part of the screen left free (the tutorial: under the lesson card, over the dial; see
    * `fitBand` in camera.ts). The look-ahead is searched in `minAheadM`..`maxAheadM` so the kept points' middle sits on the
    * band's middle, and the rig's margin grows until they take at most `fill` of the band's height; `rounds` passes of both.
-   * Your carry (`fitCarry`, J 2026-12-05: "the ball carrier spends the whole game in the top 1/4 of the screen"): the
-   * look-ahead is searched (`carrySteps` halvings) so the carrier stands `carryAt` of the way down the free band (under
-   * the HUD; the stick and the flick pad sit in the bottom corners, so it runs to the bottom edge), never lower than
-   * `carryMaxY` of the screen: the lower middle, the field ahead of him in view. The rig is springs and a dead zone, so a
-   * running man pulls ahead of a shot fitted at rest: it looks `leadPerMps` metres further ahead per m/s he runs upfield,
-   * and `carryTrimStep` closes the loop on where he was really drawn (`trimGain` m per screen height per second, at most
-   * `maxTrimM`). Held sideways (the sideline camera) he stands `carryAtX` of the way across from the side he runs from (null: the rig's
-   * own lead), the focus `sideLeadPerMps` m further along per m/s.
-   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`); 3.5 since bodies let a receiver run 0.4 yd nearer the sideline (3 left one dot 2 px off on a slant).
+   * Held sideways with the sideline shot on (`landscapeSideline`, `fitCarry`) your carrier stands `carryAtX` of the way
+   * across from the side he runs from (null: the rig's own lead), the focus `sideLeadPerMps` m further along per m/s.
+   * (Behind the play the ball is in the middle, `ball`; that replaced the carrier held low, `carryAt`, on 2026-12-06.)
+   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`); 3.5 since bodies let a receiver run 0.4 yd nearer the sideline (3 left one dot 2 px off on a slant); 4 since the shot fits evenly round the ball (`centerOnBall`; 3.5 left one dot 1 px over the inset on a slant).
    */
-  band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAt: number; carryMaxY: number; carryAtX: number | null; sideLeadPerMps: number; carrySteps: number; leadPerMps: number; trimGain: number; maxTrimM: number };
+  band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAtX: number | null; sideLeadPerMps: number; carrySteps: number };
 }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
@@ -160,13 +175,14 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     rig: { behind: { back: 40, height: 30, ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
     aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
     defense: { padBehindYds: 6, padPastYds: 3, liveZoom: 0.45, aheadM: { formation: 2, routes: 2, ball: 6, carrier: 6, dead: 6 } },
-    carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19, threats: 2, threatYds: 9, behindYds: 1 },
+    carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19, threats: 2, threatYds: 9, behindYds: 1, sideYds: 11, aheadYds: 10, pursuitYds: 12 },
+    ball: { on: true, leadS: 0.25, deadZoneM: 1.2, minMoveMps: 0.5, maxMps: 40, trimGain: 2, maxTrimM: 6 },
     modes: {
       tight: { zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, padYds: 1, frameTightM: 5, minClearM: 6, presnap: { backM: 9, heightM: 9, aheadM: 6 }, carry: { backM: 11, heightM: 7, aheadM: 2, threats: 3 } },
       wide: { zoom: 0 },
     },
-    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 3.5 },
-    band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAt: 0.54, carryMaxY: 0.64, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14, leadPerMps: 0.5, trimGain: 10, maxTrimM: 8 },
+    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 4 },
+    band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, downBeatMs: 650, pickerEaseMs: 320, pickerRisePx: 28, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

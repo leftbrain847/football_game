@@ -7,6 +7,7 @@ import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
+import { DEFAULT_HUD_FADE, partAlpha, popPlan, type HudFadeConfig } from '../../game/hud_fade';
 import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -94,6 +95,10 @@ export class Hud {
   private readonly mileEl: HTMLElement;
   private mileTimer = 0;
   private helpCallout: HTMLElement | null = null;
+  /** The snap fade (src/game/hud_fade.ts): on while the ball is live. */
+  private faded = false;
+  private fadeCfg: HudFadeConfig = DEFAULT_HUD_FADE;
+  private popAnim: Animation | null = null;
   private thumbsEl: HTMLElement | null = null;
   private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
 
@@ -232,8 +237,26 @@ export class Hud {
     this.sheet = null;
   }
 
-  setSituation(text: string): void {
-    this.situation.textContent = text;
+  /**
+   * The strip under the score bug: the situation and, apart, the game's clock (`clock`: period, time, timeouts; in a
+   * drive-count game the snap or drive count), which stays up through the snap fade while the rest steps aside.
+   */
+  setSituation(text: string, clock = ''): void {
+    const parts: Node[] = [];
+    if (text) parts.push(el('span', { className: 'sit-main', text: clock ? `${text} · ` : text }));
+    if (clock) parts.push(el('span', { className: 'sit-clock', text: clock }));
+    this.situation.replaceChildren(...parts);
+    this.situation.classList.toggle('has-clock', clock !== '');
+  }
+
+  /**
+   * The snap fade (J, 2026-12-06: everything but the clock near transparent while the ball is live): `game.css`'s
+   * `.game.snap-live` fades the DOM parts; the controls on the overlay read `partAlpha` as they're drawn.
+   */
+  snapFade(on: boolean, cfg: HudFadeConfig = DEFAULT_HUD_FADE): void {
+    this.fadeCfg = cfg;
+    this.faded = on && cfg.enabled;
+    this.root.classList.toggle('snap-live', this.faded);
   }
 
   /** The result, big, for `ms` (0 = until replaced). Tone: good, bad or plain. */
@@ -249,15 +272,30 @@ export class Hud {
     this.banner.className = 'hud-banner';
   }
 
-  /** A word that pops over the play for `ms` (a carrier move that met its man: "TRUCK!", "Stuffed"). */
-  pop(text: string, tone: 'good' | 'bad', ms: number): void {
+  /**
+   * A word that pops over the play (a carrier move that met its man: "TRUCK!", "Stuffed"): in, held at full for
+   * `holdMs`, then out (`popPlan`, src/game/hud_fade.ts; Web Animations, no scale or drift with reduced motion). Never
+   * dimmed by the snap fade.
+   */
+  pop(text: string, tone: 'good' | 'bad', holdMs: number): void {
     this.popEl.textContent = text;
-    // Restart the animation: drop the class, force a layout, put it back.
-    this.popEl.className = 'hud-pop';
-    void this.popEl.offsetWidth;
+    this.popAnim?.cancel();
+    this.popAnim = null;
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const plan = popPlan(holdMs, reduced, this.fadeCfg.pop);
     this.popEl.className = `hud-pop show ${tone}`;
+    if (typeof this.popEl.animate === 'function') {
+      this.popAnim = this.popEl.animate(
+        plan.frames.map((f) => ({ offset: f.offset, opacity: f.opacity, transform: `translateY(${f.y}px) scale(${f.scale})` })),
+        { duration: plan.totalMs, easing: 'ease-out', fill: 'forwards' },
+      );
+    }
     window.clearTimeout(this.popTimer);
-    this.popTimer = window.setTimeout(() => { this.popEl.className = 'hud-pop'; }, ms);
+    this.popTimer = window.setTimeout(() => {
+      this.popEl.className = 'hud-pop';
+      this.popAnim?.cancel();
+      this.popAnim = null;
+    }, plan.totalMs);
   }
 
   /** A milestone's caption (src/franchise/career/milestones.ts): one quiet gold-edged line after the whistle, for `ms`. */
@@ -482,7 +520,7 @@ export class Hud {
     };
     x.save();
     x.translate(centre.x, centre.y);
-    x.globalAlpha = active ? 1 : look.dimAlpha;
+    x.globalAlpha = (active ? 1 : look.dimAlpha) * partAlpha('stick', this.faded, knob !== null, this.fadeCfg);
     // Base: the pad's glass, its rim brighter in the sprint zone.
     this.glass(x, disc(R), R, { top: C.glassTop, bottom: C.glassBottom, rim: pace?.sprint ? look.sprintRing : C.rim }, pad);
     // The two-speed stick: the inner ring (jog inside, sprint past it), a quiet hairline.
@@ -556,7 +594,7 @@ export class Hud {
     };
     x.save();
     x.translate(geo.centre.x, geo.centre.y);
-    x.globalAlpha = active ? ring.alpha : ring.dimAlpha;
+    x.globalAlpha = (active ? ring.alpha : ring.dimAlpha) * partAlpha('slingRing', this.faded, pull !== null, this.fadeCfg);
     // The band: an annulus of glass (outer one way, inner the other, so the middle stays clear for the play).
     const band = () => {
       x.beginPath();
@@ -696,7 +734,7 @@ export class Hud {
     const L = c.outerR + 4, B = c.barHalfW;
     x.save();
     x.translate(centre.x, centre.y);
-    x.globalAlpha = active ? 1 : c.dimAlpha;
+    x.globalAlpha = (active ? 1 : c.dimAlpha) * partAlpha('pad', this.faded, lit !== null, this.fadeCfg);
     x.save();
     x.rotate((c.tiltDeg * Math.PI) / 180);
     // Glass: tint, grain, glare, shade and a lit rim, the light from above on screen whatever the tilt.
