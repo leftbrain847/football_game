@@ -245,3 +245,26 @@ export function isStandardSet(cfg: FormationRulesConfig = DEFAULT_FORMATION_RULE
 export function ruleSetKey(cfg: FormationRulesConfig = DEFAULT_FORMATION_RULES): string {
   return isStandardSet(cfg) ? 'std' : activeRules(cfg).map((a) => `${a.id}:${a.value}`).join(',');
 }
+
+/** What a player's marker in the designer says: he may catch a pass, may because he reported, or may not. */
+export type Eligibility = 'eligible' | 'reported' | 'ineligible';
+
+/**
+ * Each player's eligibility under the league's set (keys as `LinedUp.key`; the QB is left out): covered men and
+ * unreported 50–79s/90–99s are ineligible, a reported one is `reported`, everyone else eligible. Rules turned off and
+ * the "anyone can catch" house rule count. Pure: the designer's markers read it live.
+ */
+export function eligibilityOf(f: FormationView, cfg: FormationRulesConfig = DEFAULT_FORMATION_RULES, g: LegalityGeometry = LEGALITY_GEOMETRY): Record<string, Eligibility> {
+  const out: Record<string, Eligibility> = {};
+  const any = houseOn(cfg, 'anyEligible');
+  const covered = settingOf(cfg, 'covered') === 'off' ? [] : coveredOf(f, g);
+  const numbers = settingOf(cfg, 'numbers') !== 'off';
+  for (const m of f.men) {
+    if (m.key === 'qb') continue;
+    if (any) out[m.key] = 'eligible';
+    else if (covered.includes(m)) out[m.key] = 'ineligible';
+    else if (numbers && isIneligibleNumber(m.number)) out[m.key] = m.reported ? 'reported' : 'ineligible';
+    else out[m.key] = 'eligible';
+  }
+  return out;
+}

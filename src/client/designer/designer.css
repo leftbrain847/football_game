@@ -11,6 +11,24 @@
 .dz-yard { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.15; }
 .dz-los { stroke: rgba(120, 190, 255, 0.85); stroke-width: 0.3; }
 .dz-ol { fill: #c9d1da; stroke: #11161c; stroke-width: 0.15; }
+.dz-lm { cursor: grab; }
+.dz-lm.on .dz-ol { stroke: #ffffff; stroke-width: 0.45; }
+.dz-olnum { font-size: 1.1px; font-weight: var(--fw-heavy); text-anchor: middle; fill: #0b0f14; pointer-events: none; }
+.dz-num { font-size: 1.05px; font-weight: var(--fw-bold); text-anchor: middle; fill: rgba(255, 255, 255, 0.85); pointer-events: none; }
+
+/* Eligibility markers: E eligible, R reported, ✕ ineligible. */
+.dz-elig { pointer-events: none; }
+.dz-elig circle { stroke: #0b0f14; stroke-width: 0.12; }
+.dz-elig text { font-size: 0.95px; font-weight: var(--fw-heavy); text-anchor: middle; fill: #0b0f14; }
+.dz-elig.eligible circle { fill: var(--c-good); }
+.dz-elig.reported circle { fill: var(--c-accent); }
+.dz-elig.ineligible circle { fill: var(--c-surface-3); }
+.dz-elig.ineligible text { fill: var(--c-ink-2); }
+
+/* The players a tapped broken rule names. */
+.dz-man.hl .dz-body, .dz-qb.hl .dz-body, .dz-lm.hl .dz-ol { stroke: var(--c-bad); stroke-width: 0.6; }
+.dz-man.hl .dz-hit, .dz-qb.hl .dz-hit, .dz-lm.hl .dz-hit { fill: var(--c-bad-soft); }
+.dz-route.lm { stroke-dasharray: 0.9 0.4; }
 
 .dz-man, .dz-qb { cursor: grab; }
 .dz-hit { fill: transparent; }
@@ -42,6 +60,11 @@
 .dz-legal p, .dz-legal ul { margin: 0; }
 .dz-legal ul { padding-left: 1.1em; }
 .dz-legal li + li { margin-top: 4px; }
+.dz-legal-head { margin: 0 0 var(--sp-2); font-weight: var(--fw-bold); }
+.dz-legal ul { list-style: none; padding: 0; }
+.dz-why { display: block; width: 100%; min-height: 44px; padding: var(--sp-2) var(--sp-3); text-align: left; font: inherit; font-size: var(--fs-sm); color: var(--c-ink); background: var(--c-surface-1); border: 1px solid var(--c-line); border-radius: var(--r-sm); }
+.dz-why.on { border-color: var(--c-bad); background: var(--c-bad-soft); }
+.dz-num-in { width: 5em; min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink); font: inherit; font-size: var(--fs-md); }
 
 .dz-actions { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
 .dz-actions > button { flex: 1 1 0; }

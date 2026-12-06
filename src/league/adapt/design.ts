@@ -170,6 +170,18 @@ export function linemenOf(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG)
   return d.line ? d.line.map((l) => ({ ...l, at: { ...l.at } })) : lineSpots(d, base).map((at) => ({ at, route: null }));
 }
 
+/** A typed jersey number: one or two digits (0–99); blank or anything else = the usual one (`undefined`). */
+export function parseNumber(text: string): number | undefined {
+  const t = text.trim();
+  return /^\d{1,2}$/.test(t) ? Number(t) : undefined;
+}
+
+/** A man or lineman with his number set, or back to the usual one (`undefined`). */
+export function withNumber<T extends { number?: number }>(x: T, n: number | undefined): T {
+  const { number: _old, ...rest } = x;
+  return (n === undefined ? rest : { ...rest, number: n }) as T;
+}
+
 /** A lineman's number. */
 export const linemanNumber = (d: PlayDesign, i: number): number => d.line?.[i]?.number ?? defaultNumber('OL', i);
 
