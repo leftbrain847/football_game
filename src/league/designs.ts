@@ -5,7 +5,9 @@
  * the user takes it back) and in the league's lore marked as the user's, so every staff sees it on film, can copy it
  * (a copy keeps the program and its id) and grow new plays from it (`BookEntry.parent` names it). Pure.
  */
+import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
+import { programViolations } from './adapt/legality/view';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import { legalityOf, programOf, type PlayDesign } from './adapt/design';
 import type { PlayProgram } from './adapt/program';
@@ -97,9 +99,9 @@ export type GiveResult = { ok: true; state: FranchiseState; teams: TeamId[] } | 
 export function giveDesign(state: FranchiseState, id: string, teams: readonly TeamId[], cfg: DesignBookConfig = DEFAULT_DESIGN_BOOK, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): GiveResult {
   const d = designOf(state, id);
   if (!d) return { ok: false, reasons: ['That play is gone.'] };
-  const reasons = legalityOf(d);
-  if (reasons.length) return { ok: false, reasons };
   let league = leagueFor(state, acfg);
+  const reasons = legalityOf(d, leagueRulesOf(state));
+  if (reasons.length) return { ok: false, reasons };
   if (!league.adapt) return { ok: false, reasons: ['The league plays the standard book (the adaptive league is off), so it has no playbooks to add to.'] };
   let s = state;
   let program = leagueProgramOf(s, d);
@@ -140,6 +142,36 @@ export function takeBack(state: FranchiseState, id: string, teams: readonly Team
     if (st) staffs[t] = { ...st, book: st.book.filter((e) => !(e.origin === 'user' && mine(e.program.id))) };
   }
   return withLeague(state, { ...league, adapt: { ...league.adapt, staffs } });
+}
+
+/** The game the league plays under its commissioner's rules (formation rules included): what designs are held to. */
+export function leagueRulesOf(state: FranchiseState): GameConfig {
+  const rules = leagueOf(state)?.rules;
+  return rules ? deepMerge(DEFAULT_GAME_CONFIG, rules) : DEFAULT_GAME_CONFIG;
+}
+
+export interface Benched { id: string; name: string; teams: TeamId[]; reasons: string[] }
+
+/**
+ * Plays the user gave that the league's formation rules now make illegal: still in the books (and on file), never
+ * called (`playPriors` benches them), each with why. Empty when every given play is legal.
+ */
+export function benchedDesigns(state: FranchiseState): Benched[] {
+  const a = leagueOf(state)?.adapt;
+  if (!a) return [];
+  const base = leagueRulesOf(state);
+  const byId = new Map<string, Benched>();
+  for (const st of Object.values(a.staffs)) {
+    for (const e of st.book) {
+      if (e.origin !== 'user') continue;
+      const v = programViolations(e.program, base);
+      if (!v.length) continue;
+      const b = byId.get(e.program.id) ?? { id: e.program.id, name: e.program.name, teams: [], reasons: v.map((x) => x.text) };
+      b.teams.push(st.teamId);
+      byId.set(e.program.id, b);
+    }
+  }
+  return [...byId.values()].map((b) => ({ ...b, teams: b.teams.sort() })).sort((x, y) => (x.id < y.id ? -1 : 1));
 }
 
 /** A team's designed plays as its book holds them (program and mastery): what the game screen's play picker adds. */

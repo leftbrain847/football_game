@@ -9,7 +9,11 @@ import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { COL, LogWriter, mergeWarehouses, packWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { packLines, playerSeasonsOf, type PlayerInfo, type PlayerWeek } from '../warehouse/lines';
 import { emptyDictionary, buildSeasonIndex, packSeasonIndex, type Dictionary } from '../warehouse/season_index';
-import { keepRows, rollupOf, seasonFlags, type Flag, type SeasonRollup } from '../warehouse/rollup';
+import { rollupOf, seasonFlags, type Flag, type SeasonRollup } from '../warehouse/rollup';
+import { careerOf } from '../../franchise/career/record';
+import type { LeagueWorld } from '../world';
+import { DEFAULT_GRADE_CONFIG, gradeSeason, type GradeConfig, type GradePeople } from '../warehouse/grade';
+import { DEFAULT_KEEP_CONFIG, keepPicks, keptGrade, type KeepConfig, type KeptGrade, type LeagueBest } from '../warehouse/keep';
 
 /** The league's warehouse state across seasons (the store's `dict` chunk). */
 export interface LeagueDigestState {
@@ -20,11 +24,30 @@ export interface LeagueDigestState {
   seen: { families: string[]; programs: string[] };
   /** Seasons digested, in order. */
   seasons: number[];
+  /**
+   * The league's records over the seasons digested (the rollups' longest play and biggest play, in the season index's
+   * units: whole yards, hundredths of points). Absent in states written before it: then no league record is claimed until
+   * it is rebuilt from the rollups (`digestStateOf`).
+   */
+  best?: LeagueBest;
 }
 
-export const newDigestState = (): LeagueDigestState => ({ kind: 'league-digest', v: 1, dict: emptyDictionary(), seen: { families: [], programs: [] }, seasons: [] });
+export const newDigestState = (): LeagueDigestState => ({ kind: 'league-digest', v: 1, dict: emptyDictionary(), seen: { families: [], programs: [] }, seasons: [], best: { longest: -128, biggestEpa: -32768, seasons: 0 } }); // below anything the index's Int8 yards and Int16 EPA hold
 
-/** Flagged plays kept forever (the `keep` chunk): their rows and replay inputs, and where they were in the season. */
+/** The best with one more season's records. */
+function withRecords(best: LeagueBest | undefined, r: SeasonRollup): LeagueBest | undefined {
+  if (!best) return undefined;
+  return {
+    longest: Math.max(best.longest, r.records.longest?.yards ?? best.longest),
+    biggestEpa: Math.max(best.biggestEpa, r.records.biggestEpa?.epa ?? best.biggestEpa),
+    seasons: best.seasons + 1,
+  };
+}
+
+/**
+ * Kept plays (the `keep` chunk): their rows and replay inputs, and where they were in the season. `flags` lists every
+ * flag of the season (firsts, records, starred) as pointers; only starred ones force a play to be kept.
+ */
 export interface KeptPlays {
   kind: 'kept-plays';
   season: number;
@@ -32,6 +55,11 @@ export interface KeptPlays {
   rows: number[];
   flags: Flag[];
   plays: PackedWarehouse;
+  /**
+   * The play grade of every kept row (warehouse/grade.ts), in `rows` order, with the lists that kept it and why
+   * (warehouse/keep.ts; chunks from before the curated lists have none). Absent in chunks written before grades.
+   */
+  grades?: KeptGrade[];
 }
 
 export interface SeasonDigest {
@@ -55,12 +83,14 @@ export interface SeasonDigest {
  */
 export function digestStateOf(rollups: readonly SeasonRollup[]): LeagueDigestState {
   const st = newDigestState(), fam = new Set<string>(), prog = new Set<string>();
+  let best = st.best;
   for (const r of [...rollups].sort((a, b) => a.season - b.season)) {
     for (const f of Object.keys(r.familyFirst)) fam.add(f);
     for (const p of Object.keys(r.programTeams)) prog.add(p);
     st.seasons.push(r.season);
+    best = withRecords(best, r);
   }
-  return { ...st, seen: { families: [...fam], programs: [...prog] } };
+  return { ...st, seen: { families: [...fam], programs: [...prog] }, ...(best ? { best } : {}) };
 }
 
 /**
@@ -113,18 +143,28 @@ export function pickPlays(wh: Warehouse, rows: readonly number[]): Warehouse {
  * A season's digest from its games' logs in season order (`yearLog`'s parts, or the merged log), the rules it was
  * played under and its box scores. `state` is not changed; the grown one is in the result.
  */
-export function digestSeason(log: Warehouse | readonly Warehouse[], state: LeagueDigestState, o: { season: number; rules: DeepPartial<GameConfig>; weeks: readonly PlayerWeek[]; info?: Record<string, PlayerInfo>; starred?: Flag[] }): SeasonDigest {
+export function digestSeason(log: Warehouse | readonly Warehouse[], state: LeagueDigestState, o: { season: number; rules: DeepPartial<GameConfig>; weeks: readonly PlayerWeek[]; info?: Record<string, PlayerInfo>; starred?: Flag[]; people?: GradePeople; grade?: GradeConfig; keepCfg?: KeepConfig }): SeasonDigest {
   const wh = Array.isArray(log) ? mergeWarehouses(log as readonly Warehouse[]) : (log as Warehouse);
   const dict: Dictionary = { teams: [...state.dict.teams], families: [...state.dict.families], programs: [...state.dict.programs], calls: [...state.dict.calls] };
   const idx = buildSeasonIndex(wh, dict, { season: o.season });
   const rollup = rollupOf(idx, dict, { rules: o.rules });
   const seen = { families: new Set(state.seen.families), programs: new Set(state.seen.programs) };
   const flags = [...seasonFlags(rollup, seen), ...(o.starred ?? []).filter((f) => f.season === o.season)];
-  const rows = keepRows(flags).map((k) => k.row);
-  const keep: KeptPlays = { kind: 'kept-plays', season: o.season, rows, flags, plays: packWarehouse(pickPlays(wh, rows)) };
+  // The grade picks the season's best snaps to keep too; the names in its words come from the season's players.
+  const names: Record<string, string> = { ...Object.fromEntries(Object.entries(o.info ?? {}).map(([id, p]) => [id, p.name])), ...(o.people?.names ?? {}) };
+  const grades = gradeSeason(wh, { flags, people: { ...o.people, names }, cfg: o.grade ?? DEFAULT_GRADE_CONFIG });
+  // Curated (warehouse/keep.ts): starred, the season's top by importance and insanity, your players' and team's best, filled by grade.
+  const picks = keepPicks(wh, grades, { flags, people: { ...o.people, names }, best: state.best ?? null, cfg: o.keepCfg ?? DEFAULT_KEEP_CONFIG });
+  const rows = picks.map((p) => p.row);
+  const keep: KeptPlays = { kind: 'kept-plays', season: o.season, rows, flags, plays: packWarehouse(pickPlays(wh, rows)), grades: picks.map((p) => keptGrade(grades[p.row]!, p)) };
   return {
     season: o.season, rows: packWarehouse(wh), index: packSeasonIndex(idx, dict), rollup, keep, plays: wh.plays.length,
     weeks: packLines('weeks', o.weeks), lines: packLines('seasons', playerSeasonsOf(o.weeks, o.info)),
-    state: { kind: 'league-digest', v: 1, dict, seen: { families: [...seen.families], programs: [...seen.programs] }, seasons: [...state.seasons.filter((s) => s !== o.season), o.season] },
+    state: { kind: 'league-digest', v: 1, dict, seen: { families: [...seen.families], programs: [...seen.programs] }, seasons: [...state.seasons.filter((s) => s !== o.season), o.season], ...(state.best ? { best: withRecords(state.best, rollup)! } : {}) },
   };
+}
+
+/** Who matters to the player, for the play grade: the players he follows, the hall of fame, his team. */
+export function gradePeopleOf(w: Pick<LeagueWorld, 'franchise' | 'hall'>, team: string | null): GradePeople {
+  return { follow: [...careerOf(w.franchise).follow], hall: w.hall.map((h) => h.id), team };
 }

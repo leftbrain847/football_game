@@ -207,11 +207,12 @@ describe('the run game', () => {
   it('a run block can be beaten at the snap (penetration): the defender is free at once', () => {
     const always = fullConfig({ run: { penetration: { chance: 1, perPower: 0, minFactor: 1 } } });
     let s = feed(play(always), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], always);
-    for (let i = 0; i < 6; i++) s = step(s, [], always);
+    // Blocks start when the bodies meet (`body.collision`, about 0.35 s after the snap), so look half a second on.
+    for (let i = 0; i < 10; i++) s = step(s, [], always);
     expect(s.line!.engagements).toHaveLength(0);
     expect(Object.keys(s.line!.freeUntil).length).toBeGreaterThan(0);
     const never = fullConfig({ run: { penetration: { chance: 0 } } });
-    expect(idle(feed(play(never), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], never), 6, never).line!.engagements.length).toBeGreaterThan(0);
+    expect(idle(feed(play(never), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], never), 10, never).line!.engagements.length).toBeGreaterThan(0);
   });
 
   it('zone: each lineman goes to the blocker whose play-side gap he is in, and the play-side linebacker gets a climber', () => {

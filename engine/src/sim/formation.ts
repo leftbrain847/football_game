@@ -11,6 +11,10 @@ export interface FormationSpot {
   side: Side;
   role: DiskRole;
   pos: Vec;
+  /** A lineman who reported eligible (`formation.eligibleLine`): he runs a route. */
+  eligible?: true;
+  /** A lineman split out past `line.splitReachYds`: a downfield blocker, not in the trenches. */
+  split?: true;
 }
 
 /** `count` evenly spaced values from `a` to `b` (just the midpoint when count is 1). */
@@ -127,7 +131,17 @@ function offenseSpots(config: ResolvedConfig, losY: number, cx: number): Formati
     }
   }
 
-  lineXs.forEach((x, i) => spots.push({ id: `o${receivers + 1 + i}`, side: 'offense', role: 'OL', pos: { x, y: lineY('OL') } }));
+  lineXs.forEach((x, i) => {
+    const at = f.lineSpots?.[i];
+    const spot: FormationSpot = { id: `o${receivers + 1 + i}`, side: 'offense', role: 'OL', pos: { x, y: lineY('OL') } };
+    if (at) {
+      // A designed line: each lineman where he's drawn (in bounds by the formation margin), on the line or off it.
+      spot.pos = { x: Math.min(width - f.sidelineMarginYds, Math.max(f.sidelineMarginYds, cx + at.x)), y: at.y <= 0 ? lineY('OL') : losY - at.y };
+      if (Math.abs(spot.pos.x - cx) > config.line.splitReachYds) spot.split = true;
+    }
+    if (f.eligibleLine?.includes(i)) spot.eligible = true;
+    spots.push(spot);
+  });
 
   return spots.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
 }
@@ -168,7 +182,7 @@ function bandSpots(config: ResolvedConfig, losY: number, cx: number): FormationS
  * Backs in the backfield don't count.
  */
 function coverOrder(offense: FormationSpot[], cx: number): FormationSpot[] {
-  const split = offense.filter((o) => o.role === 'WR' || o.role === 'TE');
+  const split = offense.filter((o) => o.role === 'WR' || o.role === 'TE' || o.eligible || o.split);
   const side = (left: boolean) =>
     split.filter((o) => (o.pos.x < cx) === left).sort((a, b) => Math.abs(b.pos.x - cx) - Math.abs(a.pos.x - cx) || compareIds(a.id, b.id));
   const left = side(true);
@@ -199,8 +213,13 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   // Linemen across the offense's actual line (an unbalanced line pulls them to its long side).
   const line = lineXsOf(config, cx);
   const dlHalf = lineHalfWidth(config) + a.dlWidenYds;
-  const left = config.formation.unbalanced ? (line[0] ?? cx) - a.dlWidenYds : cx - dlHalf;
-  const right = config.formation.unbalanced ? (line[line.length - 1] ?? cx) + a.dlWidenYds : cx + dlHalf;
+  // A designed line: over the linemen in the trenches as they stand (split ones get a corner, below).
+  const held = config.formation.lineSpots ? offense.filter((o) => o.role === 'OL' && !o.split && !o.eligible).map((o) => o.pos.x) : [];
+  // Never narrower than the standard front (a lone center still faces four men across the usual width).
+  const mid = held.length ? (Math.min(...held) + Math.max(...held)) / 2 : cx;
+  const half = held.length ? Math.max(dlHalf, (Math.max(...held) - Math.min(...held)) / 2 + a.dlWidenYds) : dlHalf;
+  const left = held.length ? mid - half : config.formation.unbalanced ? (line[0] ?? cx) - a.dlWidenYds : cx - dlHalf;
+  const right = held.length ? mid + half : config.formation.unbalanced ? (line[line.length - 1] ?? cx) + a.dlWidenYds : cx + dlHalf;
   for (const x of spread(left, right, pkg.counts.DL)) add('DL', x, onLine(config, losY, 'DL', 'defense'));
   for (const x of spread(cx - a.lbSpanYds / 2, cx + a.lbSpanYds / 2, pkg.counts.LB)) add('LB', x, losY + k * a.lbDepthYds);
 

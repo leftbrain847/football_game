@@ -1,7 +1,7 @@
 {
   "engine": "3d_engine",
-  "version": "0.26.0",
-  "commit": "3517b77e8a9c679adb537fc8e781e545d8c58bdb",
+  "version": "0.27.0",
+  "commit": "f56b25b3d9c3d05dfe95ecbc303867da17ecb4ea",
   "branch": "main",
   "dirty": false,
   "kits": [
@@ -13,7 +13,7 @@
     "modern"
   ],
   "files": {
-    "README.md": "8db5a752679b3c9cdb1c98144f263fc1cb7ff7a7aa4bf4e3accfca5447887ee4",
+    "README.md": "e7530f8208023b7e2f877f49d656c9a6d55f799155dd7b9cda75c5e36b213d42",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "broadcast.js": "e5f0705e4dc9b0e44a4a404dd16d50bff03a649cdcb326021ca017a010881293",
     "budget.js": "b9ceda8b6c0760e7419ead10961be9d0adb73f95b82e24ed77d63387fee124f4",
@@ -132,7 +132,7 @@
     "portrait.js": "c8e1cbfc684ff6ed81b63c09eeb61cdc4256a0fe5a70f51a5939e1138705ca5d",
     "specs.js": "806c178130f8e91417026844ddba863f0c6994bd26b66eec7cf804b0ff8ebf29",
     "stadium_plan.js": "2c995309b204f51286893630d12f059b5f8a339a4339ddb288a60e6caf777123",
-    "stadiums.js": "539fbe1cf890a64f05ffa4c8c7ae82690a14b68073f8207cbae33c85aefd6991",
+    "stadiums.js": "c10723d335d50e7c022d6dec3702015bbd9e24126008ae418507f536bdfd408d",
     "stick.js": "907ec7713f8e3094bf70c9268c5b3e4655c0b734972b060f374e367f96447bd2",
     "town_plan.js": "f11fb7032f6d3d077bb1ece3d46272531d80fd2fb6158ee2b226d5157b23446a",
     "towns.js": "b56cc4a1d080820280eae4979a155ebf51609104a951d2f89a28603f7f343125",

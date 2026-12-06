@@ -29,7 +29,8 @@ describe('the five runs', () => {
         for (const seed of [1, 2, 3]) {
           const r = run(cfg, id, seed, dir);
           expect(events(r).find((e) => e.type === 'handoff')).toMatchObject({ fromId: 'o0', toId: 'o5' });
-          expect(r.state.result?.kind === 'run' || r.state.result?.outcome === 'touchdown').toBe(true);
+          // (A lost fumble also ends a run: fumbles are on by default.)
+          expect(r.state.result?.kind === 'run' || r.state.result?.kind === 'fumbleLost' || r.state.result?.outcome === 'touchdown').toBe(true);
           expect(Number.isFinite(r.state.result?.yards)).toBe(true);
         }
       }
@@ -162,8 +163,10 @@ describe('tackling', () => {
     if (tackle?.type === 'tackle') expect(r.state.result?.yards).toBeCloseTo(tackle.yards);
   });
 
-  it('fumbles are off by default; on, a lost fumble is a turnover', () => {
-    for (let seed = 1; seed <= 20; seed++) expect(events(run(cfg, 'power', seed)).some((e) => e.type === 'fumble')).toBe(false);
+  it('fumbles off: none; on, a lost fumble is a turnover', () => {
+    // (On by default at a small chance a tackle, so "off" is asked for.)
+    const off = fullConfig({ yac: { fumbles: { enabled: false } } });
+    for (let seed = 1; seed <= 20; seed++) expect(events(run(off, 'power', seed)).some((e) => e.type === 'fumble')).toBe(false);
     const loose = fullConfig({ yac: { fumbles: { enabled: true, chancePerTackle: 1, offenseRecoveryChance: 0 } } });
     const r = run(loose, 'power', 1);
     expect(r.state.result).toMatchObject({ kind: 'fumbleLost', outcome: 'fumble' });

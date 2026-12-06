@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import proField from '3d_engine/kits/football/presets/pro_field.json';
+import proStadium from '3d_engine/kits/football/presets/pro_bowl.json';
+import { buildStadium, planField, useKit, VENUE_LIGHT } from '3d_engine/index.js';
+import { gridiron } from '3d_engine/kits/football/field.js';
+import { schema } from '3d_engine/kits/football/schema.js';
+import { DEFAULT_FIELD_LOOK, FIELD_LOOK, litTint, lookColors, lookFieldSpec, lookHasLogo, lookMarks, lookPaint, lookTints, lookTurf, parseFieldLook } from '../../src/game/field_look';
+import { DEFAULT_TOY_LOOK, TOY_LOOK, toyColour } from '../../src/game/toy';
+import { loadFieldLook, saveFieldLook, swatchTree } from '../../src/client/field_look';
+import { walk } from '../../src/client/teams/svg';
+
+const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+const base = proField as Record<string, any>;
+const MARKS: { ball: { color: string; lace: string }; losColor: string; gainColor: string; shadow: { radiusM: number; opacity: number; color?: string | null }; ballShadow: { radiusM: number; perM: number; opacity: number; color?: string | null } } = { ball: { color: '#6b3a1e', lace: '#f2f2ee' }, losColor: '#3f7cff', gainColor: '#ffd21f', shadow: { radiusM: 0.55, opacity: 0.35 }, ballShadow: { radiusM: 0.32, perM: 0.03, opacity: 0.55 } };
+const HEX = /^#[0-9a-f]{6}$/;
+const luma = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+const look = (id: string) => FIELD_LOOK.looks.find((l) => l.id === id)!;
+
+describe('field look', () => {
+  it('offers the four looks, Broadcast first and the default; a stored id reads back, anything else is Broadcast', () => {
+    expect(FIELD_LOOK.looks.map((l) => l.id)).toEqual(['broadcast', 'toyBlack', 'toyGray', 'blueRed', 'lightDark']);
+    expect(DEFAULT_FIELD_LOOK.id).toBe('broadcast');
+    expect(FIELD_LOOK.key).toBe('football-game.field-look.v1');
+    for (const l of FIELD_LOOK.looks) expect(parseFieldLook(l.id)).toBe(l);
+    for (const bad of ['', 'ToyBlack', null, 3, undefined]) expect(parseFieldLook(bad)).toBe(DEFAULT_FIELD_LOOK);
+    const s = mem();
+    expect(loadFieldLook(s as never).id).toBe('broadcast');
+    saveFieldLook(s as never, look('toyGray'));
+    expect(loadFieldLook(s as never).id).toBe('toyGray');
+    const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); }, removeItem: () => {} };
+    expect(loadFieldLook(broken as never)).toBe(DEFAULT_FIELD_LOOK);
+    expect(() => saveFieldLook(broken as never, look('toyBlack'))).not.toThrow();
+  });
+
+  it('each swatch draws the look\'s own colors as attributes, no style', () => {
+    for (const l of FIELD_LOOK.looks) {
+      const nodes = walk(swatchTree(l));
+      for (const n of nodes) for (const k of Object.keys(n.attrs)) expect(k).not.toMatch(/^(style|on)/i);
+      const fills = new Set(nodes.map((n) => n.attrs['fill']).filter(Boolean));
+      expect(fills).toEqual(new Set([l.swatch.field, l.swatch.line, l.swatch.offense, l.swatch.defense]));
+    }
+  });
+
+  it('Broadcast changes nothing: the same field spec object, the same marks, the screen\'s tints, no paint', () => {
+    const b = DEFAULT_FIELD_LOOK;
+    expect(lookFieldSpec(base, b)).toBe(base);
+    expect(lookMarks(MARKS, b)).toBe(MARKS);
+    expect(lookTints(['#ff8a5c', '#5cc8ff'], b)).toEqual(['#ff8a5c', '#5cc8ff']);
+    expect(lookPaint(b, null)).toBeNull();
+    expect(lookHasLogo(b)).toBe(true);
+    expect(b.venue).toMatchObject({ light: 'venue', stands: true });
+    expect(b.flat).toBe(false);
+    expect(litTint('#ff8a5c', b, 1)).toBe('#ff8a5c');
+  });
+
+  it('every look resolves: every color is #rrggbb, its field spec validates and plans the same field as the pro preset', () => {
+    useKit({ name: 'football', fields: { styles: { gridiron } }, schema });
+    const plan = planField(base);
+    for (const l of FIELD_LOOK.looks) {
+      for (const c of lookColors(l)) expect(c, `${l.id} ${c}`).toMatch(HEX);
+      const spec = lookFieldSpec(base, l);
+      const p = planField(spec);
+      expect({ goals: p.goals, turf: p.turf, play: p.play, unit: p.unit_m }, l.id).toEqual({ goals: plan.goals, turf: plan.turf, play: plan.play, unit: plan.unit_m });
+      expect(base['turf'].color).toBe('#41603a'); // the preset itself is never touched
+    }
+  });
+
+  it('the dark looks: flat dark turf, quiet lines, no end zone paint or logo, the studio with no stands', () => {
+    for (const id of ['toyBlack', 'toyGray', 'blueRed', 'lightDark']) {
+      const l = look(id), spec = lookFieldSpec(base, l) as Record<string, any>;
+      expect(l.flat).toBe(true);
+      expect(l.venue).toMatchObject({ light: 'studio', stands: false });
+      expect(luma(spec['turf'].color)).toBeLessThan(0.2);
+      expect(luma(spec['lines'].color)).toBeGreaterThan(luma(spec['turf'].color));
+      expect(luma(l.venue.background)).toBeLessThan(luma(spec['turf'].color) + 1e-9);
+      expect(luma(spec['lines'].color)).toBeLessThan(0.35);
+      expect(spec['turf']).toMatchObject({ pattern: 'none', wear: 0, kind: 'artificial' });
+      expect(spec['end_zone']).toMatchObject({ fill: false, text_a: '', text_b: '' });
+      expect(spec['team_area'].on).toBe(false);
+      expect(lookHasLogo(l)).toBe(false);
+      // other parts of each override keep the preset's (widths, hashes)
+      expect(spec['lines'].width).toBe(base['lines'].width);
+      expect(spec['hashes']).toBe(base['hashes']);
+    }
+    expect(look('toyBlack').field!.numbers!.on).toBe(false);
+    expect(look('toyGray').field!.numbers).toEqual({ on: true, color: '#34373e' });
+    expect(look('toyBlack').field!.turf!.color).toBe('#0d0f12');
+    expect(look('toyBlack').venue.background).toBe('#07080a');
+    expect(look('toyGray').field!.turf!.color).toBe('#2a2d33');
+    expect(look('toyGray').venue.background).toBe('#1b1d21');
+  });
+
+  it('dark looks\' marks read on dark: a light ball, a light line of scrimmage, light pools for shadows, neutral tints, a gold lit color', () => {
+    for (const id of ['toyBlack', 'toyGray', 'blueRed', 'lightDark']) {
+      const l = look(id), m = lookMarks(MARKS, l);
+      const turf = l.field!.turf!.color!;
+      expect(luma(m.ball.color) - luma(turf), id).toBeGreaterThan(0.6);
+      expect(luma(m.losColor) - luma(turf)).toBeGreaterThan(0.6);
+      // the line of scrimmage is neutral (not the offense's blue)
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(m.losColor.slice(i, i + 2), 16));
+      expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!)).toBeLessThan(12);
+      expect(m.shadow.color && luma(m.shadow.color)).toBeGreaterThan(0.5);
+      expect(m.ballShadow.color && luma(m.ballShadow.color)).toBeGreaterThan(0.5);
+      expect(m.shadow.radiusM).toBe(MARKS.shadow.radiusM);
+      const tints = lookTints(['#ff8a5c'], l);
+      expect(new Set(tints).size).toBe(1);
+      expect(litTint(tints[0]!, l, 0)).toBe(tints[0]);
+      expect(litTint(tints[0]!, l, 1)).toBe(l.marks!.lit);
+      expect(litTint(tints[0]!, l, 9)).toBe(l.marks!.lit);
+      const half = litTint(tints[0]!, l, 0.5);
+      expect(half).not.toBe(tints[0]);
+      expect(half).not.toBe(l.marks!.lit);
+      expect(litTint(tints[0]!, l, Number.NaN)).toBe(tints[0]);
+    }
+  });
+
+  it('paint: Black and Gray paint each team in its color, Blue v red stays a choice, Light on dark is light v soft red; a rep keeps its own toy choice', () => {
+    expect(look('toyBlack').paint).toBe('teams');
+    expect(look('toyGray').paint).toBe('teams');
+    expect(look('blueRed').paint).toEqual(DEFAULT_TOY_LOOK.colours);
+    const teams = [{ primary: '#0b2545', secondary: '#f2a900' }, { primary: '#8c1d24', secondary: '#ffffff' }] as [{ primary: string; secondary: string }, { primary: string; secondary: string }];
+    const tp = lookPaint(look('toyBlack'), null, teams) as { team: [string, string] };
+    expect(tp.team).toHaveLength(2);
+    expect(lookPaint(look('toyBlack'), null)).toBeNull(); // no teams known: uniforms
+    expect(lookPaint(look('blueRed'), null, teams)).toEqual(DEFAULT_TOY_LOOK.colours);
+    expect(lookTurf(look('toyGray'))).toBe('#2a2d33');
+    const ld = look('lightDark').paint as { offense: string; defense: string };
+    expect(ld.offense).toBe('#ecebe6');
+    expect(luma(ld.defense)).toBeGreaterThan(luma('#a8564d'));
+    const army = TOY_LOOK.looks.find((t) => t.id === 'army')!;
+    const rep = { offense: toyColour(army, 'offense'), defense: toyColour(army, 'defense') };
+    for (const l of FIELD_LOOK.looks) expect(lookPaint(l, rep)).toBe(rep);
+    const off = TOY_LOOK.looks.find((t) => t.id === 'off')!;
+    expect(lookPaint(look('toyBlack'), { offense: toyColour(off, 'offense'), defense: toyColour(off, 'defense') })).toEqual({ offense: null, defense: null });
+  });
+
+  it('the studio venue: no stands but the same plan for the camera rig, and a flat background', () => {
+    const field = planField(base);
+    const full = buildStadium(proStadium as Record<string, unknown>, { field, device: 'phone' });
+    const bare = buildStadium(proStadium as Record<string, unknown>, { field, device: 'phone', stands: false });
+    expect(bare.plan).toEqual(full.plan);
+    expect(bare.boards).toEqual([]);
+    expect(() => { bare.cheer(1); bare.update(0.1); }).not.toThrow();
+    expect(typeof VENUE_LIGHT.studio['background']).toBe('number');
+  });
+
+  it('is client only: nothing in the engine, league, franchise or teams can reach it', () => {
+    const sources = {
+      ...import.meta.glob<string>('../../src/{league,franchise,teams}/**/*.ts', { query: '?raw', import: 'default', eager: true }),
+      ...import.meta.glob<string>('../../engine/src/**/*.ts', { query: '?raw', import: 'default', eager: true }),
+    };
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
+    for (const [f, text] of Object.entries(sources)) expect(text, f).not.toMatch(/field_look|team_paint/);
+  });
+});

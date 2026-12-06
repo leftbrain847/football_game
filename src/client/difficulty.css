@@ -20,3 +20,9 @@
 /* In the game: the same rows on the dark glass sheet, the choice in gold. */
 .game .diff-panel, .game .diff-row { --diff-ink: var(--g-ink); --diff-dim: var(--g-dim); --diff-off: var(--g-dim); --diff-line: var(--g-line); --diff-track: rgba(255, 255, 255, 0.06);
   --diff-on: var(--g-gold); --diff-on-ink: #10151c; --diff-on-line: transparent; }
+
+/* Field look (field_look.ts): each choice a swatch over its name. */
+.diff-seg button.diff-opt.fl-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px var(--sp-1); }
+.fl-swatch { width: 44px; height: 26px; display: block; border-radius: 4px; box-shadow: 0 0 0 1px var(--diff-line, var(--c-line)); }
+.fl-name { display: block; font-size: var(--fs-xs, 0.75rem); }
+.settings .diff-field-look > .diff-label { display: none; }

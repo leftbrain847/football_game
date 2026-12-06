@@ -14,10 +14,12 @@ import { yacTick } from './yac';
 import { moveTick, setPace, startMove } from './moves';
 import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
+import { separate } from './collide';
 import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
+import { pocketCross, setQbMove } from './pocket';
 
 /**
  * Advance the play by `dt` ms (default one tick), as whole fixed ticks so the
@@ -64,6 +66,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style);
       else if (input.type === 'throwAway') s = throwAway(s, config);
       else if (input.type === 'scramble') s = startScramble(s, config);
+      else if (input.type === 'qbMove') s = setQbMove(s, input.x, input.y, config);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
@@ -72,10 +75,14 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
+  // A person's QB moving in the pocket who crosses the line is a runner now (sim/pocket.ts).
+  if (s.phase === 'live' && s.qb.move) s = pocketCross(s);
 
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
   if (s.phase === 'live') s = trenchTick(s, config);
+  // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
+  if (s.phase === 'live') s = separate(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
   if (s.phase === 'live') s = moveTick(s, config);

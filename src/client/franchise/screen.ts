@@ -103,6 +103,17 @@ function showNew(onExit: () => void, mode: StartMode): void {
   );
 }
 
+/**
+ * A franchise built elsewhere (the Monthly Challenge, src/client/challenge): saved at once in a free slot under
+ * `name`, then the draft room or the hub, as a new franchise opens.
+ */
+export async function openBuiltFranchise(state: FranchiseState, name: string, onExit: () => void): Promise<void> {
+  const b = await saves(), free = freeSlot(await listSlots(b));
+  let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
+  if (free) try { slot = await saveFranchise(b, free, state, name, nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }
+  showHome(state, slot, onExit, [note]);
+}
+
 /** Your team's hub (./hub.ts), or the draft room while a draft is on (it opens the hub when the draft ends). */
 function showHome(state: FranchiseState, slot: string | null, onExit: () => void, notes: string[]): void {
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;

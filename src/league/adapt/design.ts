@@ -2,10 +2,11 @@
  * The play designer's model: a play as the user draws it (`PlayDesign`), the legality check, and the program it
  * compiles to (`programOf`: a `PlayProgram` with origin `user`, run by the engine and the league like any other).
  *
- * J: "If it's legal it ships and there's no such thing as broken." So `legalityOf` checks only the rules of football
- * the engine plays (seven on the line, covered receivers aren't eligible, nobody past the ball, one man per spot, the
- * snap goes to the QB unless it's a direct-snap run) and the engine's own limits (five eligibles, in bounds from either
- * hash, a run needs a back to carry it, route length). Nothing is judged on whether it's any good: the league finds out.
+ * J: "If it's legal it ships and there's no such thing as broken." So `violationsOf` checks only the league's formation
+ * rules (`./legality`: the standard rules as the commissioner left them, plus any house rules; docs/play-legality.md)
+ * and the engine's own limits (five players besides the QB and the line, in bounds from either hash, one man per spot,
+ * the snap goes to the QB unless it's a direct-snap run, a run needs a back to carry it, route length), each in plain
+ * words with the players involved. Nothing is judged on whether it's any good: the league finds out.
  *
  * Coordinates are the field from the ball: x yards toward the offense's right, y yards downfield (negative = the
  * backfield; 0 = on the line). Drawn routes and run paths are points on that field, as drawn. Pure, no DOM.
@@ -24,8 +25,11 @@ import {
 import { roomOf } from './field';
 import { depthOf } from './mutate';
 import { ROUTE_LIBRARY, RUN_LIBRARY, designSlots, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
+import { checkFormation } from './legality/rules';
+import { defaultNumber, lineLabel } from './legality/view';
+import type { FormationView, LinedUp, Pt, Violation } from './legality/types';
 
-export interface Pt { x: number; y: number }
+export type { Pt, Violation };
 
 export type DesignRoute = { kind: 'library'; id: string } | { kind: 'drawn'; points: Pt[]; end: PathEnd };
 
@@ -33,6 +37,21 @@ export interface DesignMan {
   role: ReceiverRole;
   /** His spot: y 0 = on the line, ≤ −1 = off it. */
   at: Pt;
+  route: DesignRoute | null;
+  /** Jersey number (0–99). Absent: his position group's usual one (`manNumber`). */
+  number?: number;
+  /** Reported a change of eligibility (a man wearing 50–79 or 90–99 who goes out for a pass). */
+  reported?: boolean;
+}
+
+/** A lineman as drawn: anywhere on the field; blocks (the scheme's assignment from where he stands) or reports eligible and runs a route. */
+export interface DesignLineman {
+  at: Pt;
+  /** Jersey number. Absent: the usual one for his place (72, 66, 55, 64, 77 left to right). */
+  number?: number;
+  /** Reported a change of eligibility (he wears 50–79, so he must to catch a pass). */
+  reported?: boolean;
+  /** His route (he goes out for a pass); `null`: he blocks. */
   route: DesignRoute | null;
 }
 
@@ -48,7 +67,11 @@ export interface PlayDesign {
   /** The five eligibles besides the QB (the line is the engine's five). */
   men: DesignMan[];
   qb: Pt;
+  /** The QB's jersey number. Absent: 12. */
+  qbNumber?: number;
   unbalanced: -1 | 0 | 1;
+  /** The five linemen as drawn, left to right (absent: the engine's line, balanced or unbalanced, everyone blocking). */
+  line?: DesignLineman[];
   pass: { action: QbAction; fake: string | null; reads: number[] };
   /** `scheme`: a run from the engine's library (its blocking and timing); `dir`: −1 left, +1 right; `path`: the carrier's, as drawn (null: the scheme's). */
   run: { scheme: string; dir: -1 | 1; carrier: number; path: Pt[] | null };
@@ -57,6 +80,8 @@ export interface PlayDesign {
 export interface DesignLimits {
   /** Players closer than this (yards, centre to centre) stand on each other. */
   minGapYds: number;
+  /** Linemen closer than this to each other stand on each other (they line up shoulder to shoulder, 1.6 apart). */
+  lineGapYds: number;
   /** A man in the backfield is at least this far off the line (yards); closer is half on it. */
   offLineYds: number;
   /** The QB is at least this far behind the ball (yards; under centre). */
@@ -73,7 +98,7 @@ export interface DesignLimits {
   maxName: number;
 }
 
-export const DESIGN_LIMITS: DesignLimits = { minGapYds: 1.5, offLineYds: 1, qbMinDepthYds: 1, qbOffsetYds: 0.5, sidelineYds: 1, maxPoints: 8, maxDepthYds: 15, maxName: 40 };
+export const DESIGN_LIMITS: DesignLimits = { lineGapYds: 1.2, minGapYds: 1.5, offLineYds: 1, qbMinDepthYds: 1, qbOffsetYds: 0.5, sidelineYds: 1, maxPoints: 8, maxDepthYds: 15, maxName: 40 };
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
@@ -131,69 +156,142 @@ export function coveredMen(d: PlayDesign): number[] {
 
 const isDirect = (scheme: string): boolean => !!RUN_LIBRARY.find((r) => r.id === scheme)?.directSnap;
 
-/** Everything that makes a design illegal, in plain words (empty: it's legal and it ships). */
-export function legalityOf(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS): string[] {
-  const out: string[] = [];
-  const cfg = resolveConfig(base);
-  if (d.men.length !== 5) return [`A play has five eligible players besides the QB; this one has ${d.men.length}.`];
-  d.men.forEach((m, i) => { if (!['WR', 'TE', 'RB'].includes(m.role)) out.push(`${manLabel(d, i)} has to be a WR, TE or RB.`); });
+/** His jersey number: as set, else his position group's usual one (by order among the five). */
+export function manNumber(d: PlayDesign, i: number): number {
+  const m = d.men[i];
+  if (!m) return 0;
+  if (m.number !== undefined) return m.number;
+  const n = d.men.slice(0, i).filter((o) => o.role === m.role).length;
+  return defaultNumber(m.role, n);
+}
+
+/** The five linemen as the design has them: as drawn, else the engine's line (blocking, usual numbers). */
+export function linemenOf(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG): DesignLineman[] {
+  return d.line ? d.line.map((l) => ({ ...l, at: { ...l.at } })) : lineSpots(d, base).map((at) => ({ at, route: null }));
+}
+
+/** A typed jersey number: one or two digits (0–99); blank or anything else = the usual one (`undefined`). */
+export function parseNumber(text: string): number | undefined {
+  const t = text.trim();
+  return /^\d{1,2}$/.test(t) ? Number(t) : undefined;
+}
+
+/** A man or lineman with his number set, or back to the usual one (`undefined`). */
+export function withNumber<T extends { number?: number }>(x: T, n: number | undefined): T {
+  const { number: _old, ...rest } = x;
+  return (n === undefined ? rest : { ...rest, number: n }) as T;
+}
+
+/** A lineman's number. */
+export const linemanNumber = (d: PlayDesign, i: number): number => d.line?.[i]?.number ?? defaultNumber('OL', i);
+
+/** The design with its line drawn (the engine's line as the start), so linemen can be moved one by one. */
+export const withLine = (d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG): PlayDesign => (d.line ? d : { ...d, line: linemenOf(d, base) });
+
+/** The QB's number. */
+export const qbNumber = (d: PlayDesign): number => d.qbNumber ?? defaultNumber('QB', 0);
+
+/** Who takes the snap: the carrier on a direct-snap run, else the QB (`qb` or `m<i>`). */
+export const snapTaker = (d: PlayDesign): string => (d.kind === 'run' && isDirect(d.run.scheme) ? `m${d.run.carrier}` : 'qb');
+
+/** The engine's five linemen for this design (balanced or unbalanced), left to right, on the line. */
+export function lineSpots(d: Pick<PlayDesign, 'unbalanced' | 'line'>, base: GameConfig = DEFAULT_GAME_CONFIG): Pt[] {
+  if (d.line) return d.line.map((l) => ({ ...l.at }));
+  return lineXsOf(resolveConfig(base, { formation: { unbalanced: d.unbalanced } }), 0).map((x) => ({ x: r1(x), y: 0 }));
+}
+
+/** The design as the formation rules read it: the QB, the five linemen and the five others, with numbers and jobs. */
+export function viewOfDesign(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG): FormationView {
+  const taker = snapTaker(d);
+  const line = lineSpots(d, base);
+  const men: LinedUp[] = [
+    { key: 'qb', label: 'the QB', role: 'QB', number: qbNumber(d), reported: false, at: d.qb, catches: false, ...(taker === 'qb' ? { takesSnap: true } : {}) },
+    ...linemenOf(d, base).map((l, i): LinedUp => ({ key: `ol${i}`, label: lineLabel(i, line.length), role: 'OL', number: linemanNumber(d, i), reported: !!l.reported, at: l.at, catches: d.kind === 'pass' && !!l.route })),
+    ...d.men.map((m, i): LinedUp => ({
+      key: `m${i}`, label: manLabel(d, i), role: m.role, number: manNumber(d, i), reported: !!m.reported, at: m.at,
+      catches: d.kind === 'pass' && (!!m.route || d.pass.reads.includes(i)), ...(taker === `m${i}` ? { takesSnap: true } : {}),
+    })),
+  ];
+  return { kind: d.kind, men };
+}
+
+/**
+ * Everything that makes a design illegal: the league's formation rules (`base.formationRules`: the standard rules,
+ * changed and added to by the commissioner) and the engine's own limits (`engine: true`), each in plain words with the
+ * players it is about. Empty: it's legal and it ships.
+ */
+export function violationsOf(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS): Violation[] {
+  const out: Violation[] = [];
+  const eng = (rule: string, text: string, players: string[] = []): void => { out.push({ rule, text, players, engine: true }); };
+  if (d.men.length !== 5) return [{ rule: 'engine.five', text: `A play has five players besides the QB and the line; this one has ${d.men.length}.`, players: [], engine: true }];
+  d.men.forEach((m, i) => { if (!['WR', 'TE', 'RB'].includes(m.role)) eng('engine.roles', `${manLabel(d, i)} has to be a WR, TE or RB.`, [`m${i}`]); });
   const label = (i: number): string => manLabel(d, i);
-  // Nobody past the ball; off the line means a yard off it.
-  d.men.forEach((m, i) => {
-    if (m.at.y > 0) out.push(`${label(i)} lines up past the ball: offside.`);
-    else if (m.at.y < 0 && m.at.y > -lim.offLineYds) out.push(`${label(i)} is half on the line: put him on it or at least ${lim.offLineYds} yard off it.`);
-    else if (m.at.y < -lim.maxDepthYds) out.push(`${label(i)} is more than ${lim.maxDepthYds} yards deep.`);
-  });
-  if (d.qb.y > -lim.qbMinDepthYds) out.push(`The QB has to be at least ${lim.qbMinDepthYds} yard behind the ball (under center).`);
-  // Seven on the line: the five linemen and at least two more.
-  const lineN = cfg.formation.lineCount + d.men.filter(onLine).length;
-  if (lineN < 7) out.push(`Only ${lineN} on the line: the rules need at least 7 (the ${cfg.formation.lineCount} linemen and ${7 - cfg.formation.lineCount} more). Put ${7 - lineN} more on the line.`);
-  // Covered receivers can't go out for a pass.
-  const covered = new Set(coveredMen(d));
-  for (const i of covered) {
-    const m = d.men[i]!, outer = d.men.map((o, j) => ({ o, j })).filter(({ o }) => onLine(o) && (o.at.x < 0) === (m.at.x < 0)).sort((a, b) => Math.abs(b.o.at.x) - Math.abs(a.o.at.x))[0]!;
-    if (d.kind === 'pass' && (m.route || d.pass.reads.includes(i))) out.push(`${label(i)} is covered up on the line by ${label(outer.j)}, so he isn't an eligible receiver: give him no route, or move him off the line or outside.`);
-  }
+  d.men.forEach((m, i) => { if (m.at.y < -lim.maxDepthYds) eng('engine.depth', `${label(i)} is more than ${lim.maxDepthYds} yards deep.`, [`m${i}`]); });
+  d.men.forEach((m, i) => { const n = m.number; if (n !== undefined && (!Number.isInteger(n) || n < 0 || n > 99)) eng('engine.number', `${label(i)}'s number has to be 0 to 99.`, [`m${i}`]); });
+  if (d.qb.y > -lim.qbMinDepthYds) eng('engine.qbDepth', `The QB has to be at least ${lim.qbMinDepthYds} yard behind the ball (under center).`, ['qb']);
   // On the field (with the ball in the middle; on a hash a wide man keeps the sideline margin, as receivers align by the numbers).
   const room = roomOf(base);
-  d.men.forEach((m, i) => { if (Math.abs(m.at.x) > room + 0.05) out.push(`${label(i)} is off the field: keep him within ${Math.floor(room)} yards of the ball.`); });
-  if (Math.abs(d.qb.x) > qbRoomOf(base, lim) + 0.05) out.push(`The QB is out of bounds when the ball is on the far hash: keep him within ${Math.floor(qbRoomOf(base, lim))} yards of the ball.`);
+  d.men.forEach((m, i) => { if (Math.abs(m.at.x) > room + 0.05) eng('engine.field', `${label(i)} is off the field: keep him within ${Math.floor(room)} yards of the ball.`, [`m${i}`]); });
+  if (Math.abs(d.qb.x) > qbRoomOf(base, lim) + 0.05) eng('engine.field', `The QB is out of bounds when the ball is on the far hash: keep him within ${Math.floor(qbRoomOf(base, lim))} yards of the ball.`, ['qb']);
   // One man per spot (the linemen included).
-  const line = lineXsOf(resolveConfig(base, { formation: { unbalanced: d.unbalanced } }), 0);
-  const who: { name: string; p: Pt }[] = [{ name: 'the QB', p: d.qb }, ...d.men.map((m, i) => ({ name: label(i), p: m.at }))];
+  const line = lineSpots(d, base);
+  const who: { key: string; name: string; p: Pt }[] = [{ key: 'qb', name: 'the QB', p: d.qb }, ...d.men.map((m, i) => ({ key: `m${i}`, name: label(i), p: m.at }))];
   for (let a = 0; a < who.length; a++) {
     for (let b = a + 1; b < who.length; b++) {
       const dx = who[a]!.p.x - who[b]!.p.x, dy = who[a]!.p.y - who[b]!.p.y;
-      if (dx * dx + dy * dy < lim.minGapYds * lim.minGapYds) out.push(`${who[a]!.name} and ${who[b]!.name} are standing on each other.`);
+      if (dx * dx + dy * dy < lim.minGapYds * lim.minGapYds) eng('engine.spacing', `${who[a]!.name} and ${who[b]!.name} are standing on each other.`, [who[a]!.key, who[b]!.key]);
     }
     const p = who[a]!.p;
-    if (p.y > -lim.minGapYds && line.some((x) => Math.abs(x - p.x) < lim.minGapYds)) out.push(`${who[a]!.name === 'the QB' ? 'The QB' : who[a]!.name} is standing on a lineman.`);
+    const on = line.findIndex((l) => Math.abs(l.x - p.x) < lim.minGapYds && Math.abs(l.y - p.y) < lim.minGapYds);
+    if (on >= 0) eng('engine.spacing', `${who[a]!.name === 'the QB' ? 'The QB' : who[a]!.name} is standing on a lineman.`, [who[a]!.key, `ol${on}`]);
+  }
+  if (d.line) {
+    if (d.line.length !== 5) eng('engine.line', `The line has five men; this one has ${d.line.length}.`);
+    d.line.forEach((l, i) => {
+      const k = `ol${i}`, n = lineLabel(i);
+      if (Math.abs(l.at.x) > room + 0.05) eng('engine.field', `${n} is off the field: keep him within ${Math.floor(room)} yards of the ball.`, [k]);
+      if (l.at.y < -lim.maxDepthYds) eng('engine.depth', `${n} is more than ${lim.maxDepthYds} yards deep.`, [k]);
+      if (l.number !== undefined && (!Number.isInteger(l.number) || l.number < 0 || l.number > 99)) eng('engine.number', `${n}'s number has to be 0 to 99.`, [k]);
+      for (let j = i + 1; j < d.line!.length; j++) {
+        const o = d.line![j]!;
+        if ((o.at.x - l.at.x) ** 2 + (o.at.y - l.at.y) ** 2 < lim.lineGapYds ** 2) eng('engine.spacing', `${n} and ${lineLabel(j)} are standing on each other.`, [k, `ol${j}`]);
+      }
+      const r = l.route;
+      if (r && r.kind === 'library' && !ROUTE_LIBRARY.some((x) => x.id === r.id)) eng('engine.route', `${n}'s route isn't one the game knows.`, [k]);
+      if (r && r.kind === 'drawn' && (r.points.length === 0 || r.points.length > lim.maxPoints)) eng('engine.route', `${n}'s route needs 1 to ${lim.maxPoints} points.`, [k]);
+    });
+    if (d.qb.y > -lim.minGapYds && d.line.some((l) => Math.abs(l.at.x - d.qb.x) < lim.minGapYds && Math.abs(l.at.y - d.qb.y) < lim.minGapYds)) eng('engine.spacing', 'The QB is standing on a lineman.', ['qb']);
   }
   // The snap.
   const direct = d.kind === 'run' && isDirect(d.run.scheme);
-  if (Math.abs(d.qb.x) > lim.qbOffsetYds && !direct) out.push('The ball is snapped to the QB: with him split out, only a direct-snap run works. Put him behind the center or pick a direct-snap run.');
+  if (Math.abs(d.qb.x) > lim.qbOffsetYds && !direct) eng('engine.snap', 'The ball is snapped to the QB: with him split out, only a direct-snap run works. Put him behind the center or pick a direct-snap run.', ['qb']);
   // Routes the engine can run.
   d.men.forEach((m, i) => {
     const r = m.route;
     if (!r) return;
-    if (r.kind === 'library' && !ROUTE_LIBRARY.some((x) => x.id === r.id)) out.push(`${label(i)}'s route isn't one the game knows.`);
-    if (r.kind === 'drawn' && r.points.length === 0) out.push(`${label(i)}'s route has no points: draw it or pick one.`);
-    if (r.kind === 'drawn' && r.points.length > lim.maxPoints) out.push(`${label(i)}'s route has more than ${lim.maxPoints} points.`);
+    if (r.kind === 'library' && !ROUTE_LIBRARY.some((x) => x.id === r.id)) eng('engine.route', `${label(i)}'s route isn't one the game knows.`, [`m${i}`]);
+    if (r.kind === 'drawn' && r.points.length === 0) eng('engine.route', `${label(i)}'s route has no points: draw it or pick one.`, [`m${i}`]);
+    if (r.kind === 'drawn' && r.points.length > lim.maxPoints) eng('engine.route', `${label(i)}'s route has more than ${lim.maxPoints} points.`, [`m${i}`]);
   });
   if (d.kind === 'pass') {
-    if (d.pass.fake !== null && !RUN_LIBRARY.some((r) => r.id === d.pass.fake && !r.directSnap)) out.push('The play-action fake has to be a handoff run.');
-    if (!QB_ACTIONS.includes(d.pass.action)) out.push(`The QB action "${d.pass.action}" isn't one the game knows.`);
-    for (const i of d.pass.reads) if (!d.men[i]) out.push('A read names a player who isn\'t on the field.');
+    if (d.pass.fake !== null && !RUN_LIBRARY.some((r) => r.id === d.pass.fake && !r.directSnap)) eng('engine.fake', 'The play-action fake has to be a handoff run.');
+    if (!QB_ACTIONS.includes(d.pass.action)) eng('engine.qbAction', `The QB action "${d.pass.action}" isn't one the game knows.`, ['qb']);
+    for (const i of d.pass.reads) if (!d.men[i]) eng('engine.reads', 'A read names a player who isn\'t on the field.');
   } else {
-    if (!RUN_LIBRARY.some((r) => r.id === d.run.scheme)) out.push(`The run "${d.run.scheme}" isn't one the game knows.`);
+    if (!RUN_LIBRARY.some((r) => r.id === d.run.scheme)) eng('engine.run', `The run "${d.run.scheme}" isn't one the game knows.`);
     const c = d.men[d.run.carrier];
-    if (!d.men.some((m) => m.role === 'RB')) out.push('A run needs a back (RB) to carry it: make one of the five a back.');
-    else if (!c || c.role !== 'RB') out.push(`The ball carrier has to be a back (RB): make ${c ? label(d.run.carrier) : 'him'} a back or pick another carrier.`);
-    if (d.run.path && d.run.path.length === 0) out.push('The run path has no points: draw it or use the scheme\'s.');
-    if (d.run.path && d.run.path.length > lim.maxPoints) out.push(`The run path has more than ${lim.maxPoints} points.`);
+    if (!d.men.some((m) => m.role === 'RB')) eng('engine.carrier', 'A run needs a back (RB) to carry it: make one of the five a back.');
+    else if (!c || c.role !== 'RB') eng('engine.carrier', `The ball carrier has to be a back (RB): make ${c ? label(d.run.carrier) : 'him'} a back or pick another carrier.`, c ? [`m${d.run.carrier}`] : []);
+    if (d.run.path && d.run.path.length === 0) eng('engine.path', 'The run path has no points: draw it or use the scheme\'s.');
+    if (d.run.path && d.run.path.length > lim.maxPoints) eng('engine.path', `The run path has more than ${lim.maxPoints} points.`);
   }
-  return [...new Set(out)];
+  const rules = checkFormation(viewOfDesign(d, base), base.formationRules);
+  const seen = new Set<string>();
+  return [...rules, ...out].filter((v) => (seen.has(v.text) ? false : (seen.add(v.text), true)));
 }
+
+/** Everything that makes a design illegal, in plain words (empty: it's legal and it ships). */
+export const legalityOf = (d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS): string[] => violationsOf(d, base, lim).map((v) => v.text);
 
 export const isLegal = (d: PlayDesign, base?: GameConfig): boolean => legalityOf(d, base).length === 0;
 
@@ -248,6 +346,16 @@ export function programOf(d: PlayDesign): PlayProgram {
     ...(Math.abs(d.qb.x) > DESIGN_LIMITS.qbOffsetYds ? { qbSpot: { x: r1(d.qb.x), y: r1(-d.qb.y) } } : {}),
     ...(d.unbalanced ? { unbalanced: d.unbalanced } : {}),
   };
+  // A drawn line: each lineman's spot (the engine's `formation.lineSpots`).
+  if (d.line) formation.line = { spots: d.line.map((l) => ({ x: r1(l.at.x) + 0, y: r1(-l.at.y) + 0 })) };
+  // Numbers and reports go with the program only when the user set any (the rules read them; the engine doesn't).
+  if (d.qbNumber !== undefined || men.some((m) => m.number !== undefined || m.reported) || d.line?.some((l) => l.number !== undefined || l.reported)) {
+    const md: PlayDesign = { ...d, men };
+    formation.jerseys = {
+      qb: qbNumber(d), men: men.map((_, i) => manNumber(md, i)), reported: men.map((m) => !!m.reported),
+      ...(d.line ? { line: d.line.map((_, i) => linemanNumber(d, i)), lineReported: d.line.map((l) => !!l.reported) } : {}),
+    };
+  }
   const name = d.name.trim().slice(0, DESIGN_LIMITS.maxName) || 'My play';
   if (d.kind === 'run') {
     const strong = strongOf({ men }), dir = d.run.dir;
@@ -263,9 +371,11 @@ export function programOf(d: PlayDesign): PlayProgram {
   const readSlots: ReceiverSlot[] = [];
   for (const i of reads) { const s = slots[i]; if (s && !readSlots.includes(s)) readSlots.push(s); }
   const routes = slotRoutesOf(formation, perPlayer);
+  // Linemen who go out: their routes (the engine's `eligibleLine`).
+  const linePlayer = d.line?.some((l) => l.route) ? d.line.map((l) => routeGene({ role: 'TE', at: l.at, route: l.route })) : undefined;
   return {
     id: d.id, name, kind: 'pass', origin: 'user', formation,
-    pass: { routes, perPlayer, qbSlideId: d.pass.action, fakeRunId: d.pass.fake, reads: readSlots, depth: depthOf(routes) },
+    pass: { routes, perPlayer, ...(linePlayer ? { linePlayer } : {}), qbSlideId: d.pass.action, fakeRunId: d.pass.fake, reads: readSlots, depth: depthOf(routes) },
   };
 }
 
@@ -299,6 +409,21 @@ export function moveMan(d: PlayDesign, i: number, to: Pt): PlayDesign {
   const men = d.men.map((x, j) => (j === i ? { ...x, at: { ...to }, route } : x));
   const path = d.run.path && d.run.carrier === i ? shift(d.run.path, dx, dy) : d.run.path;
   return { ...d, men, run: { ...d.run, path } };
+}
+
+/** Move lineman `i` (the line is drawn from the engine's if it wasn't yet; his drawn route moves with him). */
+export function moveLineman(d: PlayDesign, i: number, to: Pt): PlayDesign {
+  const w = withLine(d), l = w.line![i];
+  if (!l) return d;
+  const dx = to.x - l.at.x, dy = to.y - l.at.y;
+  const route = l.route?.kind === 'drawn' ? { ...l.route, points: shift(l.route.points, dx, dy) } : l.route;
+  return { ...w, line: w.line!.map((x, j) => (j === i ? { ...x, at: { ...to }, route } : x)) };
+}
+
+/** Lineman `i`'s route on the field, from his spot (as `routeShown`). */
+export function lineRouteShown(d: PlayDesign, i: number): Pt[] {
+  const l = d.line?.[i];
+  return l ? routeShown({ ...d, men: [{ role: 'TE', at: l.at, route: l.route }] }, 0) : [];
 }
 
 /** Man `i`'s route on the field, from his spot: a library route mirrored to his side of the ball, a drawn one as drawn. */

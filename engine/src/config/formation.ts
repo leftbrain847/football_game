@@ -100,6 +100,18 @@ export interface FormationConfig {
    * default.
    */
   receiverSpots: ({ x: number; y: number } | null)[] | null;
+  /**
+   * Each lineman's spot, left to right as the line is built (x from the ball, y yards behind the line; 0 = on it):
+   * linemen split out wide, a swinging gate, an empty line. A lineman further than `line.splitReachYds` from the ball
+   * is a split blocker: he doesn't pass-protect or run-block in the trenches, a corner lines up over him, and he blocks
+   * downfield like a receiver once the ball is carried. `null` = the line as built (the default).
+   */
+  lineSpots: ({ x: number; y: number } | null)[] | null;
+  /**
+   * Linemen (indices into the line, left to right) who reported eligible: they run a route (`PassPlayDef.routesById`
+   * with their ids) and the QB may throw to them, like any receiver. `null` = none (the default).
+   */
+  eligibleLine: number[] | null;
 }
 
 export const DEFENSE_PACKAGES: DefensePackage[] = [
@@ -137,4 +149,6 @@ export const DEFAULT_FORMATION: FormationConfig = {
   qbSpot: null,
   backSpots: null,
   receiverSpots: null,
+  lineSpots: null,
+  eligibleLine: null,
 };

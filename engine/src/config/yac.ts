@@ -56,6 +56,12 @@ export interface YacConfig {
   tackle: {
     /** A free defender within (both radii + this) of the carrier can tackle, in yards; 0 = the circles must touch. */
     marginYds: number;
+    /**
+     * The reach of a tackle, center to center, in yards (J, 2026-12-06: "the interactions between players are too
+     * imprecise"): a man's arms close on the carrier from this far. Null: both disk radii + `marginYds`, the disks' old
+     * reach (2.2–2.4 yd: tackles were made from 2.36 yd at the median). A dive adds `tackleStyle.dive.reachYds`.
+     */
+    reachYds: number | null;
     /** Chance per tick of contact that the tackle holds, for neutral players. */
     chancePerTick: number;
     /** Added to it at a 100 tackling (taken off at 0). */
@@ -69,7 +75,7 @@ export interface YacConfig {
     /** The chance never drops below / rises above these. */
     minChance: number;
     maxChance: number;
-    /** Forward progress: the carrier falls this far forward when he's tackled, in yards… */
+    /** Forward progress: the carrier falls this far forward when he's tackled, in yards (below 0: a standing man is stood up)… */
     fallForwardYds: number;
     /** …plus his upfield speed (yd/s) times this many seconds (he drives on through the contact)… */
     momentumS: number;
@@ -149,7 +155,7 @@ export interface YacConfig {
 export const DEFAULT_YAC: YacConfig = {
   enabled: true,
   policy: 'heuristic',
-  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.87, runSpeedFactor: 0.98 },
+  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.87, runSpeedFactor: 1 },
   block: { engageMarginYds: 0.4, durationMs: 400, cooldownMs: 1200, defenderSlow: 0.75, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
   // Tackling (realism harness, test/realism): a defender in reach rolls every tick, and each miss is a `brokenTackle`.
   // At 0.85 per tick (0.7 from behind, 0.3 through a block) full games charted about 19 broken tackles a team; pros
@@ -158,8 +164,17 @@ export const DEFAULT_YAC: YacConfig = {
   // 18.6 points. Blocking knobs barely moved that; the back's speed did. So a back on a designed run keeps nearly all
   // his speed (`runSpeedFactor` 0.9 → 0.98; traffic still slows him; at 1 a straight-ahead back outruns the pile) and
   // a chase from behind stays at 0.7: 4.3 a carry, 21.7 points, about 8.7 broken tackles (realism batch, 150 games).
+  // Run precision (J, 2026-12-06: "Players score TDs yet don't pass the 2 yard line"): tackles were made from the disks'
+  // reach, 2.36 yd center to center at the median, and the ball then spotted 1.67 yd (up to 3) ahead of the carrier's
+  // body, so a back hit at the 3 scored. Now a tackle reaches 1.7 yd (arms and a step) and the spot is his body plus
+  // what his momentum and strength carry on: −0.2 + 0.15 s × upfield speed (…), never past 1.75 (0.64 yd at the
+  // median). 40 league games: 25.29 → 25.85 ppg, 4.53 → 4.66 yd a carry (test/game/run_precision_engine.test.ts).
+  // Bodies in space (J, 2026-12-06, `body.collision`): the pile is bodies now, so it holds a back who runs into it
+  // without slowing him; a back on a designed run keeps all his speed (`runSpeedFactor` 0.98 → 1). 40 league games:
+  // 4.18 → 4.41 yd a carry with bodies (0.98 left them short of 4.2).
   tackle: {
     marginYds: 0.5,
+    reachYds: 1.7,
     chancePerTick: 0.95,
     perTackling: 0.15,
     perStrength: 0.05,
@@ -167,10 +182,10 @@ export const DEFAULT_YAC: YacConfig = {
     perCarrierStrength: 0.05,
     minChance: 0.2,
     maxChance: 0.97,
-    fallForwardYds: 0.5,
-    momentumS: 0.2,
+    fallForwardYds: -0.2,
+    momentumS: 0.15,
     fallPerStrengthYds: 0.75,
-    maxFallYds: 3,
+    maxFallYds: 1.75,
     fromBehindFactor: 0.7,
     blockedFactor: 0.5,
     missStunMs: 350,

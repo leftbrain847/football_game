@@ -1,7 +1,8 @@
 import type { ResolvedConfig } from '../config/game';
 import { distance, type Vec } from '../math/vec';
 import { diskParams } from '../sim/diskParams';
-import { isActiveDefender, isReceiver, passerOf, type PlayState, type Stone } from '../sim/state';
+import { aroundBodies } from '../sim/collide';
+import { isActiveDefender, isFieldBlocker, isReceiver, passerOf, type PlayState, type Stone } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import { afterCatchOf } from '../sim/yac';
 import { lineActive } from '../sim/trenches';
@@ -79,6 +80,8 @@ export const heuristicAfterCatch: AfterCatchPolicy = {
       if (lane && man.pos.y < lane.untilY && (!steering || centred)) aim = { x: lane.x, y: lane.untilY + config.yac.carrier.lookaheadYds };
       else if (steering && !(centred && state.yac?.kind === 'run')) aim = steeredAim(man, state.control, config);
       else aim = carrierAim(man, defenders, config);
+      // An engine-run carrier steers round the bodies in his way (`body.collision.avoid`); a person's goes where he's steered.
+      if (!steering || centred) aim = aroundBodies(man, aim, state, config);
       out[man.id] = { type: 'seek', point: aim, speed: manSpeed, arrive: false };
     }
     const qb = passerOf(state);
@@ -87,7 +90,7 @@ export const heuristicAfterCatch: AfterCatchPolicy = {
     const taken = new Set<string>();
     // Players blocking in the trenches on a run are left to them.
     const trenches = lineActive(state) && state.line?.mode === 'run' ? state.line : null;
-    const blockers = state.disks.filter((d) => isReceiver(d) && d.id !== man.id && afterCatchOf(d) === 'block' && trenches?.assignments[d.id] === undefined);
+    const blockers = state.disks.filter((d) => isFieldBlocker(d) && d.id !== man.id && afterCatchOf(d) === 'block' && trenches?.assignments[d.id] === undefined);
     let escorts = 0;
     for (const b of blockers) {
       const speed = diskParams(config, b).maxSpeed;

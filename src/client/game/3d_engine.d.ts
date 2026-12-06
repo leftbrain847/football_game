@@ -43,7 +43,9 @@ declare module '3d_engine/index.js' {
     dispose(): void;
   }
   export interface VenueLight { look: Json; sun: DirectionalLight | null; lights: DirectionalLight[]; dispose(): void }
-  export type VenueTime = 'day' | 'golden' | 'overcast' | 'night';
+  export type VenueTime = 'day' | 'golden' | 'overcast' | 'night' | 'studio';
+  /** The lighting presets (studio: `background` a flat color, `key` one white light, no environment map). */
+  export const VENUE_LIGHT: Record<VenueTime, Json>;
 
   export const PHONE: boolean;
   export const LOOK: Json;
@@ -51,9 +53,9 @@ declare module '3d_engine/index.js' {
   export function buildField(spec: Json, opts?: { device?: Device; renderer?: WebGLRenderer; logo?: HTMLCanvasElement | null; textures?: boolean; seed?: number }): BuiltField;
   export function planField(spec: Json): FieldPlan;
   export function fieldPoint(plan: FieldPlan, along: number, across?: number): { x: number; y: number; z: number };
-  export function buildStadium(spec: Json, opts?: { field?: FieldPlan; device?: Device; renderer?: WebGLRenderer }): BuiltStadium;
+  export function buildStadium(spec: Json, opts?: { field?: FieldPlan; device?: Device; renderer?: WebGLRenderer; stands?: boolean }): BuiltStadium;
   export function drawBoardDefault(canvas: HTMLCanvasElement, text?: string): void;
-  export function lightVenue(scene: Scene, renderer: WebGLRenderer, preset?: VenueTime, plan?: BuiltStadium['plan'] | null, opts?: { device?: Device }): VenueLight;
+  export function lightVenue(scene: Scene, renderer: WebGLRenderer, preset?: VenueTime | Json, plan?: BuiltStadium['plan'] | null, opts?: { device?: Device }): VenueLight;
   export interface XYZ { x: number; y: number; z: number }
   export interface BroadcastInput { focus: { x: number; z: number }; keep: { x: number; y?: number; z: number }[]; zoom: number; dir: number; aspect: number }
   export interface Broadcast {
@@ -139,6 +141,8 @@ declare module '3d_engine/figures.js' {
   /** The same assets from bytes the caller supplies (no request code): skins and normal as data: URLs, bytes or paths read through `read`. */
   export function readFigureAssets(o: { body: string; read: (path: string) => Promise<ArrayBuffer>; skins?: Record<string, string>; normal?: string; textures?: boolean }): Promise<unknown>;
   export function teamCache(): unknown;
+  /** A body spec's gear for an outfit (sewn once, cached on the assets): what `makeFigure` spends most of its time on. */
+  export function gearFor(assets: unknown, spec: unknown, outfit: unknown): unknown;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
 declare module '3d_engine/motion.js' {

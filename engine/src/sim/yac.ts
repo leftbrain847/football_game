@@ -1,3 +1,4 @@
+import { bodiesOn, bodyRadius, contactYds, sizeOf } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import type { AfterCatch } from '../config/path';
 import { nextFloat } from '../math/rng';
@@ -5,7 +6,7 @@ import { distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { goalLineY } from './field';
-import { isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
+import { isFieldBlocker, isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
@@ -61,6 +62,14 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
 
 /** The carrier goes down (for `sim/moves.ts`: a slide). */
 export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState => down(state, carrier, reason, config);
+
+/** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
+export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
+  // Bodies (`body.collision`): the two bodies plus the tackler's arms.
+  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds;
+  const t = config.yac.tackle;
+  return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
+}
 
 /** A defender held in a run block: his tackle try's factor (`run.engagedTackle`), by how well he's winning it. */
 export function engagedTackleFactor(d: Stone, e: Engagement, disks: Stone[], config: ResolvedConfig): number {
@@ -148,7 +157,8 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const now = state.timeMs;
   const carrier = diskOf(state.disks, yac.carrierId);
   if (!carrier) return state;
-  const r = diskParams(config, carrier).radiusYds;
+  // The sideline takes his body (`body.collision`), else his disk.
+  const r = sizeOf(config, carrier);
 
   if (carrier.pos.y >= goalLineY(config.sport)) return down(state, carrier, 'touchdown', config);
   if (y.sidelineEndsPlay && (carrier.pos.x <= r + EDGE_EPS_YDS || carrier.pos.x >= config.sport.field.widthYds - r - EDGE_EPS_YDS)) {
@@ -178,7 +188,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const held = engagementOf(trenches, d.id);
     const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;
     if (heldFactor <= 0) continue;
-    const dist = distance(d.pos, carrier.pos), reach = r + diskParams(config, d).radiusYds + y.tackle.marginYds;
+    const dist = distance(d.pos, carrier.pos), reach = tackleReach(config, carrier, d);
     // A free defender the engine plays calls his tackle style once the carrier is in his reach, a dive's included (a side draw: no roll).
     let style: TackleStyle = 'wrap';
     if (!held && TS.enabled && d.id !== state.human?.id) {
@@ -203,14 +213,15 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   // New blocks: each free blocker engages the nearest free defender in reach.
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
-    if (!b || !isReceiver(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
-    const br = diskParams(config, b).radiusYds + y.block.engageMarginYds;
+    if (!b || !isFieldBlocker(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
+    const bodies = bodiesOn(config);
+    const br = bodies ? bodyRadius(b, config) + config.body.collision.contactMarginYds : diskParams(config, b).radiusYds + y.block.engageMarginYds;
     let ti = -1;
     let best = Number.POSITIVE_INFINITY;
     disks.forEach((d, i) => {
       if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now) || inLine(d.id)) return;
       const dist = distance(b.pos, d.pos);
-      if (dist <= br + diskParams(config, d).radiusYds && dist < best) {
+      if (dist <= br + (bodies ? bodyRadius(d, config) : diskParams(config, d).radiusYds) && dist < best) {
         best = dist;
         ti = i;
       }

@@ -42,21 +42,31 @@ const EXPECTED = {
   // again, as shown); stiff-armed and spun men are out 1.1 s like a
   // juked one (they turned and made the tackle on most of the moves that beat them). Before that: engine-run carriers
   // make moves (`moves.ai`, sim/aiMoves.ts); before that a person's carrier moves only.
-  plays: '0d185bf48e16cb7fb9456be8942133e8',
-  inputs: '247e046241763a922746fa5c378f120c',
+  // Run precision (2026-12-06, all four): a tackle reaches 1.7 yd center to center (`yac.tackle.reachYds`, was the
+  // disks' 2.2–2.4) and the ball is spotted at the carrier's body plus a smaller fall forward (−0.2 + 0.15 s × upfield
+  // speed, at most 1.75; was 0.5 + 0.2 s ×, at most 3); an AI carrier's move side is read from where the tackler comes
+  // from (`moves.ai.side.fromS`). Before that, as below.
+  // Bodies in space (2026-12-06, all four): every player is a circle the size of his body and no two overlap
+  // (`body.collision`, sim/collide.ts); blocks start with hands on (both bodies + 0.5 yd, was 2.5 yd for run blocks), a
+  // blocker blocks the free man he runs into, a gap scheme's puller runs along behind the line; a tackle reaches both
+  // bodies + an arm; an engine-run carrier steers round bodies; a back on a designed run keeps all his speed (0.98 → 1);
+  // a scattered throw stays inside the sideline. Review fixes: no push carries the carrier over the goal line or out of
+  // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
+  plays: 'b11f44bdabd5e5e08c8cf3ce4404d3a4',
+  inputs: '72abab556462ee07c34caa4c2e001896',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
-  // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2). Plays and inputs unchanged. Before that, games: the one chooser (below).
-  games: 'ed7fe9b51ccb24d20fbe10f23e7c1c70',
-  // long: fourth down by win probability (above). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
+  // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2).
+  games: '2f42f7942bb1487a4111b47142af51b5',
+  // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
   // PLAY_LOG.engineVersion stands; merged on top of AI move sides (#159, which moved plays, inputs and long). Before: AI move
   // sides (above). Before: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: '4eb5617c06ea1f4ae40f078446a6db7f',
+  long: 'bac785c777bb054e7fd664a4835e011b',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

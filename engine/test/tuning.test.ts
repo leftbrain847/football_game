@@ -203,6 +203,8 @@ describe('after the catch and in the run game', () => {
     const run = fullConfig();
     let st = feed(play(run), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], run);
     while (!st.yac && st.phase === 'live') st = step(st, [], run);
+    // Blocks start when the bodies meet (`body.collision`): read once the line has met (still behind it).
+    while (st.phase === 'live' && (st.line?.engagements.length ?? 0) < 2 && st.disks.find((d) => d.id === st.yac!.carrierId)!.pos.y < st.losY - 2) st = step(st, [], run);
     const lane = st.yac!.lane!;
     // Drop a free defender right on his lane: he looks for another.
     const blocker = st.disks.find((d) => d.side === 'defense' && d.role === 'S')!;

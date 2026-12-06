@@ -295,6 +295,12 @@ export interface ContactPickConfig {
   beatMs: Partial<Record<MoveKind, number>>;
   /** A whistle with no tackle (forward progress stopped, the clock on his carry ran out): the nearest defender within this (yd) takes him down. */
   whistleReachYds: number;
+  /**
+   * A touchdown on forward progress (J, 2026-12-06): the engine spots the ball over the plane while his body is short of
+   * it, with no tackle event. When the spot is more than `aheadYds` ahead of his body (and no catch made it), the nearest
+   * defender within `reachYds` takes him down, so the pile is drawn (and slid onto the spot) instead of a man stopping short.
+   */
+  progressTd: { aheadYds: number; reachYds: number };
 }
 
 export const DEFAULT_CONTACT_PICK: ContactPickConfig = {
@@ -308,6 +314,7 @@ export const DEFAULT_CONTACT_PICK: ContactPickConfig = {
   meet: { truck: { m: 1.05, waitS: 0.6, passed: true }, shoved: { m: 1.15, waitS: 0.6, passed: true }, ripped: { m: 1.1, waitS: 0.6, passed: true }, miss: { m: 1.7, waitS: 0.7, passed: false } },
   beatMs: Object.fromEntries(Object.entries(DEFAULT_MOVES.moves).map(([k, m]) => [k, m.beatMs])),
   whistleReachYds: 1.8,
+  progressTd: { aheadYds: 0.25, reachYds: 3.5 },
 };
 
 /** What a contact reads of a player: the engine's view of him (field yards, yd/s, facing in radians). */
@@ -355,7 +362,7 @@ const rankOf = (k: Contact) => (k.holds === 'both' ? 3 : k.holds === 'a' ? 2 : 1
  * a stronger one (a tackle over a block) wins. `memory` (recent dives) is returned updated.
  */
 export function contactsOf(
-  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null } },
+  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec } },
   memory: ContactMemory,
   c: ContactPickConfig = DEFAULT_CONTACT_PICK,
 ): { contacts: Contact[]; memory: ContactMemory } {
@@ -414,10 +421,13 @@ export function contactsOf(
         break;
       case 'ball_down': {
         // Forward progress: the man on him when the whistle went brings him down.
-        const cid = view.ball.carrierId ?? e.result.targetId;
+        const cid = view.ball.carrierId ?? e.result.winnerId ?? e.result.targetId;
         const car = cid ? by.get(cid) : undefined;
-        if (e.result.reason !== 'whistle' || !car || out.some((k) => k.bId === car.id)) break;
-        let best: ContactBody | null = null, bd = c.whistleReachYds;
+        if (!car || out.some((k) => k.bId === car.id)) break;
+        // A touchdown spotted ahead of his body (forward progress over the plane) is a tackle too; one he ran or caught in isn't.
+        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch');
+        if (e.result.reason !== 'whistle' && !progress) break;
+        let best: ContactBody | null = null, bd = progress ? c.progressTd.reachYds : c.whistleReachYds;
         for (const p of view.players) {
           const d = Math.hypot(p.pos.x - car.pos.x, p.pos.y - car.pos.y);
           if (p.side === 'defense' && d <= bd) {
@@ -465,11 +475,28 @@ export interface ContactTimingConfig {
    * carrier passes beside him, never through him.
    */
   knock: Partial<Record<ContactKind, { backPerMps: number; sideM: number; s: number }>>;
+  /**
+   * The pile goes down on the spot (J, 2026-12-06: "Players score TDs yet don't pass the 2 yard line"): a whistle-ending
+   * pair (a tackle, a sack, forward progress) slides as a whole so the ball in the carrier's hand comes to rest exactly
+   * where the sim spotted it, eased in over this share of the pair's clip (the fall carries it there).
+   */
+  spotShare: number;
+  /**
+   * A beaten man the sim already has back in the play (a missed tackle is out 0.4 s, his clip and get-up take 2 s or
+   * more) is let go once the sim has him this far (m) from where he's drawn: he gets up at once (or, still in his clip,
+   * runs) and catches up, so nobody is drawn lying 20 yards from where the sim plays him.
+   */
+  leashM: number;
+  /** Let go on the leash while lying, he's up in at most this long (s): the sim already has him running. */
+  leashGetUpS: number;
 }
 
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25,
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
+  spotShare: 0.8,
+  leashM: 3,
+  leashGetUpS: 0.4,
 };
 
 /** The knock at `t` s into a contact: the eased share (0–1) of its full offset. */
@@ -479,7 +506,7 @@ export const knockShare = (t: number, s: number): number => {
 };
 
 /** How fast a get-up `getUpS` long plays: `getUpRate`, faster if that would take more than `getUpMaxS`. */
-export const getUpRateOf = (getUpS: number, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): number => Math.max(c.getUpRate, getUpS / c.getUpMaxS);
+export const getUpRateOf = (getUpS: number, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING, cut = false): number => Math.max(c.getUpRate, getUpS / (cut ? Math.min(c.getUpMaxS, c.leashGetUpS) : c.getUpMaxS));
 
 export type ContactStage = 'pair' | 'down' | 'getup' | 'release' | 'done';
 
@@ -488,8 +515,19 @@ export type ContactStage = 'pair' | 'down' | 'getup' | 'release' | 'done';
  * gone, his clip's last frame for good; if the sim still plays him, down (the last frame) for `lieS`, up (`getUpS` at
  * `getUpRateOf`), and back to the sim over `releaseS` (`releaseSeconds`). `k`: how far through the stage (0–1).
  */
-export function contactStage(t: number, s: { duration: number; lying: boolean; live: boolean; getUpS: number; releaseS: number; lieS?: number }, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): { stage: ContactStage; k: number } {
+export function contactStage(t: number, s: { duration: number; lying: boolean; live: boolean; getUpS: number; releaseS: number; lieS?: number; cutS?: number | null }, c: ContactTimingConfig = DEFAULT_CONTACT_TIMING): { stage: ContactStage; k: number } {
   const k = (x: number, len: number) => (len > 0 ? Math.min(1, Math.max(0, x / len)) : 1);
+  // Let go on the leash (`leashM`) at `cutS`: lying, he gets up at once (`leashGetUpS`); in his clip or already getting
+  // up, he runs back to the sim.
+  if (s.live && s.cutS !== undefined && s.cutS !== null && t >= s.cutS) {
+    let u = t - s.cutS;
+    if (contactStage(s.cutS, { ...s, cutS: null }, c).stage === 'down') {
+      const up = s.getUpS / getUpRateOf(s.getUpS, c, true);
+      if (u < up) return { stage: 'getup', k: k(u, up) };
+      u -= up;
+    }
+    return u < s.releaseS ? { stage: 'release', k: k(u, s.releaseS) } : { stage: 'done', k: 1 };
+  }
   if (t < s.duration) return { stage: 'pair', k: k(t, s.duration) };
   let u = t - s.duration;
   // The whistle went: each holds his clip's last frame (lying or not). Cross-fading into the get-up's first frame instead

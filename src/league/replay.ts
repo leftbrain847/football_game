@@ -23,6 +23,22 @@ export interface ReplayedPlay {
  * replay is the same with or without them.
  */
 export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean; each?: (s: PlayState, config: ResolvedConfig) => void; observe?: (s: PlayState) => void } = {}): ReplayedPlay {
+  const { config, setup, inputs } = snapOf(wh, i, o);
+  const events: SimEvent[] = [];
+  const watch = (s: PlayState): void => { o.each?.(s, config); o.observe?.(s); };
+  const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); watch(s); return []; }, log: false });
+  watch(res.state);
+  return { state: res.state, events: [...events, ...res.state.events] };
+}
+
+/** What row `i` gives the engine: the snap's resolved config, its setup and its inputs by tick (what `replayPlay` runs). */
+export interface LoggedSnap { config: ResolvedConfig; setup: PlaySetup; inputs: { tick: number; input: PlayerInput }[] }
+
+/**
+ * The snap of row `i` as the engine takes it, without running it: a host that steps the engine itself (a screen
+ * playing it back tick by tick) hands these to `runPlay`/`step` and gets the same states `replayPlay` does.
+ */
+export function snapOf(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean } = {}): LoggedSnap {
   const r = wh.plays[i];
   if (!r) throw new Error(`no play ${i}`);
   if (isKickRow(r)) throw new Error(`play ${i} is a kick (${PLAY_KINDS[r[COL.kind]!]}): recomputeKick plays it again`);
@@ -57,11 +73,7 @@ export function replayPlay(wh: Warehouse, i: number, o: { allowOtherEngine?: boo
   const inputs: { tick: number; input: PlayerInput }[] = at('inputs') > 0
     ? wh.inputs.filter((x) => x[0] === i).map((x) => inputOf(wh, x))
     : [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }];
-  const events: SimEvent[] = [];
-  const watch = (s: PlayState): void => { o.each?.(s, config); o.observe?.(s); };
-  const res = runPlay({ config, setup, inputs, inputsAt: (s) => { events.push(...s.events); watch(s); return []; }, log: false });
-  watch(res.state);
-  return { state: res.state, events: [...events, ...res.state.events] };
+  return { config, setup, inputs };
 }
 
 /** The game's base config for row `i` (the engine version checked). */

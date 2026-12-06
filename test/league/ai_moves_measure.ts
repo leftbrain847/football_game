@@ -33,7 +33,7 @@ const add = (into: Record<string, MoveLine>, k: string, v: MoveLine): void => {
 export const bodyClass = (lb: number): 'big' | 'mid' | 'small' => (lb >= 225 ? 'big' : lb < 205 ? 'small' : 'mid');
 
 /** The first `games` games of a 32-team league's first season, standard play (no staffs). */
-export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesConfig>, seed = 2027, from?: { franchise: FranchiseState; tendencies?: Record<string, Tendencies>; learn: boolean }): MoveReport {
+export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesConfig>, seed = 2027, from?: { franchise: FranchiseState; tendencies?: Record<string, Tendencies>; learn: boolean }, engine: object = {}): MoveReport {
   const f = from?.franchise ?? generateFranchise(seed);
   const s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG);
   const list = [];
@@ -43,7 +43,7 @@ export function measureMoves(games: number, ai: boolean | DeepPartial<AiMovesCon
   const byKind: Record<string, MoveLine> = {}, contact: Record<string, MoveLine> = {};
   const byBody: MoveReport['byBody'] = { big: {}, mid: {}, small: {} };
   for (const g of list) {
-    const r = playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { moves: { ai: { ...(typeof ai === 'boolean' ? { enabled: ai } : ai), ...(from ? { learn: { enabled: from.learn } } : {}) } } }, ...(from?.tendencies ? { tendencies: from.tendencies } : {}) });
+    const r = playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { ...engine, moves: { ai: { ...(typeof ai === 'boolean' ? { enabled: ai } : ai), ...(from ? { learn: { enabled: from.learn } } : {}) } } }, ...(from?.tendencies ? { tendencies: from.tendencies } : {}) });
     pts += r.score[0] + r.score[1];
     for (const l of Object.values(r.box.lines)) {
       ry += l.ry ?? 0;

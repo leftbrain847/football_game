@@ -41,7 +41,7 @@ export const PLAY_LOG = {
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: '0d185bf4-ed7fe9b5',
+  engineVersion: 'b11f44bd-2f42f794',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
@@ -187,7 +187,7 @@ type MoveEvent = Extract<SimEvent, { type: 'move' }>;
 export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
-export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace'] as const satisfies readonly PlayerInput['type'][];
+export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove'] as const satisfies readonly PlayerInput['type'][];
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
@@ -340,7 +340,7 @@ export class LogWriter {
     switch (i.type) {
       case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); break;
       case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); break;
-      case 'steer': case 'defSteer': r.x = i.x; r.y = i.y; break;
+      case 'steer': case 'defSteer': case 'qbMove': r.x = i.x; r.y = i.y; break;
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
       case 'pace': r.x = i.share; break;
@@ -372,7 +372,7 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
   switch (type) {
     case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never) }; break;
     case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never) }; break;
-    case 'steer': case 'defSteer': input = { type, x, y }; break;
+    case 'steer': case 'defSteer': case 'qbMove': input = { type, x, y }; break;
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
     case 'pace': input = { type, share: x }; break;
