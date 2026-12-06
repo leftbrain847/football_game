@@ -64,9 +64,11 @@ describe('box score (AI v AI, neutral ratings)', () => {
     expect(win).toBeGreaterThan(lose + 0.5);
   });
 
-  it('ratings still matter: a strong line against a weak front runs better and gives up fewer sacks', { timeout: 60_000 }, () => {
-    const strong = rates(simGame({ plays: 400, ratings: ratingsByRole({ OL: { passBlock: 90, runBlock: 90, strength: 90 }, DL: { passRush: 30, blockShedding: 30, strength: 30 } }) }));
-    const weak = rates(simGame({ plays: 400, ratings: ratingsByRole({ OL: { passBlock: 30, runBlock: 30, strength: 30 }, DL: { passRush: 90, blockShedding: 90, strength: 90 } }) }));
+  // 1200 plays each (was 400, 2026-12-06): at 400 the sack gap swung with any change to the play's rolls (main 6.3
+  // points, 3.6 with momentum on a turn); at 1200 both give 5.1 (strong 1.3 / 1.4%, weak 6.4 / 6.6%).
+  it('ratings still matter: a strong line against a weak front runs better and gives up fewer sacks', { timeout: 180_000 }, () => {
+    const strong = rates(simGame({ plays: 1200, ratings: ratingsByRole({ OL: { passBlock: 90, runBlock: 90, strength: 90 }, DL: { passRush: 30, blockShedding: 30, strength: 30 } }) }));
+    const weak = rates(simGame({ plays: 1200, ratings: ratingsByRole({ OL: { passBlock: 30, runBlock: 30, strength: 30 }, DL: { passRush: 90, blockShedding: 90, strength: 90 } }) }));
     expect(strong.ypCarry).toBeGreaterThan(weak.ypCarry + 1.5);
     expect(weak.sackPct).toBeGreaterThan(strong.sackPct + 5);
   });

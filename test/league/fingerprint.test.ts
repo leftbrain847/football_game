@@ -52,13 +52,13 @@ const EXPECTED = {
   // bodies + an arm; an engine-run carrier steers round bodies; a back on a designed run keeps all his speed (0.98 → 1);
   // a scattered throw stays inside the sideline. Review fixes: no push carries the carrier over the goal line or out of
   // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
-  plays: 'f9418cba122524e0bb9e7108c4fab74c',
-  inputs: 'a7e2d3c15ef154dff960d5ca60e80129',
+  plays: 'f47eed31a334a1cd5768e7279f5fa8c5',
+  inputs: '153cf4e1a46d97c33ac097c6b7d2cb18',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
   // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2).
-  games: '509a788e2bfdc984fc6c0511ad9da9bb',
+  games: 'b77a21c3a28ea77fbbd6eb091039932a',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -66,7 +66,7 @@ const EXPECTED = {
   // sides (above). Before: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: 'add9852f72329608a47d5ac0c575e27e',
+  long: 'bd2277625ac9c3cb961a8e07130b077f',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

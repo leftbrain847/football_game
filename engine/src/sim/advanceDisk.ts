@@ -25,7 +25,7 @@ export function advanceDisk(
   command?: SteerCommand,
   speedScale = 1,
   turnScale = 1,
-  carrier = false,
+  carrier: boolean | 'exempt' = false,
 ): Stone {
   const base = diskParams(config, disk);
   // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
@@ -47,7 +47,8 @@ export function advanceDisk(
   const tc = config.sim.turnCost;
   // A coverage defender before the catch already pays for momentum by his plant and drive (`defense.plant`).
   const covering = !carrier && cmd.type === 'seek' && cmd.plant === true;
-  const agility = tc.enabled && (tc.who === 'all' || carrier) && !covering ? base.turnRate * route : undefined;
+  // `'exempt'`: a carrier in a move runs the move's own speed and turn: no turn cost on top.
+  const agility = tc.enabled && carrier !== 'exempt' && (tc.who === 'all' || carrier) && !covering ? base.turnRate * route : undefined;
   // The field's edges hold his body (`body.collision`), else his disk.
   const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading, agility), bodiesOn(config) ? bodyRadius(disk, config) : params.radiusYds, config);
   const { pos, vel, crossedLos } = applyLos(moved, disk, params.radiusYds, phase, losY, config);

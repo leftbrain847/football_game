@@ -38,7 +38,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
     const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1);
-    return advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier);
+    return advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier);
   });
   // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).
   return advanceMs ? { ...state, disks, defense: memory, tick: state.tick + 1, timeMs: state.timeMs + advanceMs } : { ...state, disks, defense: memory };

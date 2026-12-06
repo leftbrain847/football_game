@@ -130,7 +130,9 @@ describe('move animation: stiff-arm', () => {
 
   it('held: the arm he asked for goes out and the man rips through it (which arm he rips with: soloClip, below)', () => {
     for (const dir of arms) {
-      const r = runUntil('stiffArm', 'held', { seed: 4, dir });
+      // From seed 5: since momentum on a turn (`sim.turnCost`) seed 4's held stiff-arm is tackled on the spot (the
+      // held arm's exposure, `failTackleFactor`), so it draws a tackle, not a rip; this test is about the rip.
+      const r = runUntil('stiffArm', 'held', { seed: 5, dir });
       expect(r.frames[0]!.carrier.upper).toBe(upperOf(dir));
       expect(kinds(r).has('ripped')).toBe(true);
       expect(r.frames.some((f) => f.tackler.action === 'rush_rip' || f.tackler.action === 'rush_rip_l')).toBe(true);

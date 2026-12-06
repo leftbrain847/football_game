@@ -92,7 +92,9 @@ describe('held sideways: the carrier carryAtX across, not at the edge over the p
     expect(rows.length).toBeGreaterThan(2);
     for (const { x0, x1 } of rows) {
       expect(Math.abs(x1 - cam.band.carryAtX!)).toBeLessThan(0.03);
-      expect(x0).toBeLessThan(0.25);
+      // Well short of carryAtX (0.25 before momentum on a turn, `sim.turnCost`: the back now slows through his bend to
+      // the hole, so the rig's speed lead puts him a little less far toward the edge, 0.258 at most).
+      expect(x0).toBeLessThan(cam.band.carryAtX! - 0.1);
     }
   });
 });
