@@ -1,10 +1,10 @@
 // The game screen's camera, tick by tick, as screen.ts runs it (not at rest): the framing rule (`cameraInput`), the
-// carry fit (`fitCarry`), 3d_engine's broadcast rig with its springs and dead zone and the screen's quick ease, then
+// ball centered (`aimShot`, closed by `ballTrimStep`), 3d_engine's broadcast rig with its springs and dead zone and the screen's quick ease, then
 // every point projected to a 390 x 844 phone. Used by test/game/carry_frame.test.ts and test/game/throw_dots.test.ts.
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { renderView, step, type PlayerInput, type PlayState, type RenderView, type ResolvedConfig } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { cameraInput, carryTarget, carryTrimStep, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, fitCarry, rigConfig, shotVariant, toWorld, withCameraMode, type CameraConfig, type CameraMode, type FramingInput, type ScreenBand } from '../../src/game';
+import { aimShot, ballTrimStep, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, NO_OFFSET, rigConfig, shotVariant, toWorld, withCameraMode, type CameraConfig, type CameraMode, type FramingInput, type GroundOffset, type ScreenBand } from '../../src/game';
 
 type P = { x: number; y: number; z: number };
 export const W = 390;
@@ -37,6 +37,14 @@ export interface Frame {
   carrier: { x: number; y: number } | null;
   /** Each catch dot's screen spot (px), before the throw. */
   dots: { x: number; y: number }[];
+  /** The ball's screen spot (px). */
+  ball: { x: number; y: number };
+  /** While someone carries: each defender within `nearYds` of the carrier (not down), on screen or not. */
+  near: { x: number; y: number; on: boolean }[];
+  /** The ground seen across the screen at the ball's depth (yards). */
+  acrossYds: number;
+  /** The screen spot of the point 10 yd downfield of the ball (px): which way is downfield on the screen. */
+  up: { x: number; y: number };
 }
 
 export interface RunOpts {
@@ -52,7 +60,7 @@ export interface RunOpts {
   keepDots?: boolean;
   /** Feed the catch dots to the framing (the fix) or not (as before). */
   dotsInFrame?: boolean;
-  /** Close the carry loop (`carryTrimStep`) or not (as before). */
+  /** Close the ball-centering loop (`ballTrimStep`), as the screen does (default on). */
   trim?: boolean;
   cam?: CameraConfig;
   mode?: CameraMode;
@@ -61,6 +69,8 @@ export interface RunOpts {
   framesPerTick?: number;
   /** The screen (CSS px): portrait 390 x 844 unless given; wider than tall is the sideline camera only with `cam.landscapeSideline`. */
   screen?: { w: number; h: number };
+  /** Defenders this close to the carrier (yards) are listed in `Frame.near`. */
+  nearYds?: number;
 }
 
 /** Snap the play and run it to the whistle, drawing every frame as the screen does. */
@@ -80,7 +90,7 @@ export function runScreenCamera(o: RunOpts): Frame[] {
   let prev: RenderView | null = null;
   let wasQuick = false;
   let quickLeft = 0;
-  let trim = 0;
+  let trim: GroundOffset = NO_OFFSET;
   const out: Frame[] = [];
   for (let k = 0; k < (o.maxTicks ?? 400) && s.phase === 'live'; k++) {
     const view = renderView(s, config);
@@ -91,9 +101,9 @@ export function runScreenCamera(o: RunOpts): Frame[] {
       ...(o.dotsInFrame ? { catchPoints: dots } : {}),
     };
     const moded = withCameraMode(cameraInput(framing, cam, sw / sh), o.mode ?? 'auto', framing, cam);
-    let last: { carrier: { x: number; y: number } | null; dots: { x: number; y: number }[] } = { carrier: null, dots: [] };
+    let last: Omit<Frame, 'view'> = { carrier: null, dots: [], ball: { x: 0, y: 0 }, near: [], acrossYds: 0, up: { x: 0, y: 0 } };
     for (let f = 0; f < fpt; f++) {
-      const fit = s.yac ? fitCarry(moded, framing, cam, o.band, o.trim ? trim : 0) : moded;
+      const fit = aimShot(moded, framing, cam, trim, !!s.yac);
       rigCfg.behind['ahead'] = fit.ahead;
       rigCfg.frame['tight'] = fit.frameTight ?? rigTight;
       rigCfg.frame['margin'] = fit.margin ?? rigMargin;
@@ -110,8 +120,14 @@ export function runScreenCamera(o: RunOpts): Frame[] {
       const at = projector(shot, sw, sh);
       const c = view.players.find((p) => p.id === view.ball.carrierId);
       const carrier = s.yac && c ? at(toWorld(c.pos, 1, 0, size, yardM)) : null;
-      if (o.trim && shotVariant(cam, sw / sh) === 'behind') trim = s.yac && carrier ? carryTrimStep(trim, carrier.y / sh, carryTarget(cam, o.band), dtS, cam) : 0;
-      last = { carrier, dots: dots.map((d) => at(toWorld(d, 0, 0, size, yardM))) };
+      if (o.trim !== false && shotVariant(cam, sw / sh) === 'behind') trim = ballTrimStep(trim, framing, shot, dtS, cam);
+      const ball = at(toWorld(view.ball.pos, view.ball.height, 0, size, yardM));
+      const near = s.yac && c ? view.players.filter((p) => p.side === 'defense' && Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y) <= (o.nearYds ?? 10)).map((p) => {
+        const q = at(toWorld(p.pos, 1, 0, size, yardM));
+        return { ...q, on: q.x >= 0 && q.x <= sw && q.y >= 0 && q.y <= sh };
+      }) : [];
+      const b1 = at(toWorld({ x: view.ball.pos.x + 1, y: view.ball.pos.y }, view.ball.height, 0, size, yardM));
+      last = { carrier, dots: dots.map((d) => at(toWorld(d, 0, 0, size, yardM))), ball, near, acrossYds: sw / Math.max(1e-6, Math.abs(b1.x - ball.x)), up: at(toWorld({ x: view.ball.pos.x, y: view.ball.pos.y + 10 }, view.ball.height, 0, size, yardM)) };
     }
     out.push({ view, ...last });
     prev = view;

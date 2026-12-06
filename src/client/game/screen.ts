@@ -18,6 +18,8 @@ import {
   DEFAULT_GAME_CONFIG,
   deepMerge,
   resolveConfig,
+  applyPlay,
+  houseRuling,
   tryOptions,
   isReceiver,
   renderView,
@@ -55,9 +57,10 @@ import {
   dimsOf,
   blendDots,
   cameraInput,
-  fitCarry,
-  carryTarget,
-  carryTrimStep,
+  aimShot,
+  ballTrimStep,
+  NO_OFFSET,
+  type GroundOffset,
   withCameraMode,
   controlsHelp,
   catchDots,
@@ -179,6 +182,7 @@ import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/dif
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
+import { snapFaded } from '../../game/hud_fade';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -199,6 +203,9 @@ import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap'
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
+import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
+import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
+import { quarterCard } from './quarter_card';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
@@ -483,6 +490,11 @@ export function runGame(
         suggestOn = on;
         saveSuggest(diffStore, on);
       })] : []),
+      // The quarter report (clocked games): from the next quarter's end.
+      ...(F.clocked ? [quarterReportPanel(qrOn, (on) => {
+        qrOn = on;
+        saveQuarterReport(diffStore, on);
+      })] : []),
       // The all-22 radar: on or off at once.
       radarPanel(radarOn, (on) => {
         radarOn = on;
@@ -607,6 +619,13 @@ export function runGame(
   let radarOn = loadRadar(diffStore);
   // The Coach's suggestion in your picker (franchise games): on unless stored off.
   let suggestOn = loadSuggest(diffStore);
+  // The quarter report (src/game/quarter_report.ts): clocked games, on unless stored off. The snaps you played this
+  // game by quarter, and the last quarter already reported (or passed over while watching).
+  let qrOn = loadQuarterReport(diffStore);
+  let qrTally: QuarterTally = {};
+  let qrShown = 0;
+  /** The quarter card's Continue while it shows (keys go to it and nothing else). */
+  let qrGo: (() => void) | null = null;
   let radarNow: RadarView | null = null;
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
@@ -673,8 +692,8 @@ export function runGame(
   const rigEase = { ...rigCfg.ease };
   let quickUntil = 0;
   let wasQuick = false;
-  // The carry fit's extra look-ahead (m), from where the carrier was really drawn (`carryTrimStep`).
-  let carryTrim = 0;
+  // The ball-centering correction (m on the ground), from where the rig really looked last frame (`ballTrimStep`).
+  let ballTrim: GroundOffset = NO_OFFSET;
   const rig = createBroadcast({ variant: rigVariant(C.screen.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
@@ -768,11 +787,10 @@ export function runGame(
     const v = viewport();
     return controlSpots(v.w, v.h, C.layout).pad;
   };
-  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the
-   *  pad. A carry (`carry`): the carrier runs up the middle between them, so his band runs to the bottom edge. */
-  const freeBand = (h: number, carry = false): ScreenBand => {
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
+  const freeBand = (h: number): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
-    const bottom = carry ? h : Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
+    const bottom = Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
     return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
   // The pad's arm of the last move that fired, and when (`padLit`).
@@ -800,7 +818,10 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    // The clock goes apart (it stays up through the snap fade): the game clock, else the snap or drive count.
+    const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
+    if (stage.kind === 'final') hud.setSituation('Final');
+    else hud.setSituation(`${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)}`, clock);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -1059,6 +1080,7 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
+    if (quarterCardBefore(s)) return;
     stage = s;
     if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
@@ -1114,6 +1136,27 @@ export function runGame(
       showFinal();
     }
     refreshScore();
+  }
+
+  /**
+   * A quarter ended since the last card: before the next call (or the final) its report, counted from the snaps you
+   * played in it; Continue goes on to `s`. Watching passes the quarter over; the tutorial and reps have no clock.
+   */
+  function quarterCardBefore(s: Stage): boolean {
+    if (!game.clock || tut || repRun || !(s.kind === 'call' || s.kind === 'final' || (s.kind === 'theirs' && s.step === 'call'))) return false;
+    const q = endedQuarter(game.clock, qrShown);
+    if (q === null) return false;
+    qrShown = q;
+    const r = qrOn && !watching ? quarterReport(qrTally, q, cfg0Of().clock.quarters) : null;
+    if (!r) return false;
+    stage = s;
+    hud.setHint('');
+    qrGo = () => {
+      qrGo = null;
+      enter(s);
+    };
+    hud.controls(quarterCard(r, () => qrGo?.()));
+    return true;
   }
 
   /** The Coach's suggestion (src/game/coach_suggest.ts): your staff's top calls here, each a tap to call it, with its counted reason. */
@@ -1484,6 +1527,12 @@ export function runGame(
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
+    // The quarter report counts the scrimmage snaps you played (not watched, simmed or a try), by the quarter they were in.
+    if (game.clock && !watching && !game.try && !tut && !repRun) {
+      const last = res.record;
+      const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+    }
     liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
     const M = opts.milestones;
@@ -1595,7 +1644,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;
@@ -1622,6 +1671,8 @@ export function runGame(
             text: 'Play again',
             onClick: () => {
               game = newGame(randomSeed(), base, F.clocked);
+              qrTally = {};
+              qrShown = 0;
               credited = false;
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });
@@ -1661,9 +1712,9 @@ export function runGame(
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
     if (tut) hud.root.classList.toggle('live', curr.phase === 'live' && !!curr.yac);
-    // While the ball is live the down-and-distance bar steps aside and the score bug dims (J: they sat over the field
-    // downfield); both are back at the whistle.
-    hud.root.classList.toggle('snap-live', curr.phase === 'live');
+    // While the ball is live everything but the clock fades near transparent and the controls you aren't touching dim
+    // (src/game/hud_fade.ts; J, 2026-12-06); all back at the whistle.
+    hud.snapFade(snapFaded(curr.phase));
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
@@ -1777,6 +1828,7 @@ export function runGame(
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
       rig.snap();
+      ballTrim = NO_OFFSET;
       rigOffense = np.offense;
     }
     const lessonNow = lesson();
@@ -1790,11 +1842,10 @@ export function runGame(
     };
     // The player's camera choice scales J's shot (Auto: unchanged).
     const moded = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
-    // Your carry: the carrier in the lower middle, the field ahead of him in view, clear of both thumbs (src/game/camera.ts
-    // `fitCarry`; `carryTrim` closes the loop on where the moving rig really drew him last frame).
+    // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
+    // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
     const carryFit = stage.kind !== 'theirs' && !!curr.yac;
-    const band = freeBand(h, true);
-    const shotIn = carryFit ? fitCarry(moded, framing, C.screen.camera, band, carryTrim) : moded;
+    const shotIn = aimShot(moded, framing, C.screen.camera, ballTrim, carryFit);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
@@ -1823,12 +1874,7 @@ export function runGame(
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
-    const carried = carryFit && curr.yac ? curr.disks.find((d) => d.id === curr.yac!.carrierId) : undefined;
-    if (carried && shotVariant(C.screen.camera, w / Math.max(1, h)) === 'behind') {
-      venue.camera.updateMatrixWorld();
-      const on = field.screenPoint(venue.camera, carried.pos, 1, w, h);
-      carryTrim = on.behind ? carryTrim : carryTrimStep(carryTrim, on.at.y / h, carryTarget(C.screen.camera, band), dtS, C.screen.camera);
-    } else carryTrim = 0;
+    ballTrim = shotVariant(C.screen.camera, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, C.screen.camera) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
@@ -2280,6 +2326,14 @@ export function runGame(
         e.preventDefault();
         hud.hideThumbs();
         snapNow();
+      }
+      return;
+    }
+    // The quarter card: Enter, Space or Esc goes on; other keys wait.
+    if (qrGo) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        qrGo();
       }
       return;
     }
