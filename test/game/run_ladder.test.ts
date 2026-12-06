@@ -33,9 +33,11 @@ describe('the Running game ladder, a person carrying', () => {
 });
 
 describe('tackle distance: a person\'s carrier is tackled from the same reach as an engine-run one', () => {
-  it('center to center at the tackle, the engine as built (All-Pro): the same within 0.1 yd at p50 and p90', () => {
-    const person = runLadder({ run: 'allPro', pass: 'allPro' }, 200, 3, true);
-    const engine = runLadder({ run: 'allPro', pass: 'allPro' }, 200, 3, false);
+  // The angle rule (yac.tackleAngle, scope 'person') changes a person's carrier's reach on purpose; this holds the rest
+  // of the path equal, so it runs with the rule off.
+  it('center to center at the tackle, All-Pro, the angle rule off: the same within 0.1 yd at p50 and p90', () => {
+    const person = runLadder({ run: 'allPro', pass: 'allPro' }, 200, 3, true, DEFAULT_DIFFICULTY, false);
+    const engine = runLadder({ run: 'allPro', pass: 'allPro' }, 200, 3, false, DEFAULT_DIFFICULTY, false);
     expect(person.tackles.length).toBeGreaterThan(150);
     expect(engine.tackles.length).toBeGreaterThan(150);
     for (const p of [0.5, 0.9]) expect(Math.abs(pct(person.tackles, p) - pct(engine.tackles, p))).toBeLessThan(0.1);
