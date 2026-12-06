@@ -247,6 +247,7 @@ export class FieldPlay {
   private newContacts(kit: PlayerKit): Contacts {
     const c = new Contacts(kit);
     c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
+    c.handOf = (id) => this.figures.get(id)?.fig.hand?.() ?? null;
     return c;
   }
 
@@ -372,7 +373,9 @@ export class FieldPlay {
       sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(a.facing, p.facing, alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
-    const held = live ? this.contacts.update(curr, dtS, shown, sim) : new Map();
+    // A dead ball's spot: a whistle-ending pile goes down with the ball in the carrier's hand on it.
+    const spot = curr.ball.status === 'dead' ? this.w(curr.ball.pos) : null;
+    const held = live ? this.contacts.update(curr, dtS, shown, sim, spot ? { x: spot.x, z: spot.z } : null) : new Map();
     for (const p of curr.players) {
       const f = this.figures.get(p.id);
       const s = sim.get(p.id);
