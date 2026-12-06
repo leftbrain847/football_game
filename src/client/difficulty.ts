@@ -2,7 +2,7 @@
  * Difficulty settings on screen and in storage: the Settings screen from the title, and the same two rows in a sheet
  * during a game. The rules live in src/game/difficulty.ts; only the game screen turns the choice into a config layer.
  */
-import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
+import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, migrateDifficulty, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
 import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
@@ -17,7 +17,11 @@ import { el, render } from './ui';
 import { BUILD_WORDS } from './build_stamp';
 import './difficulty.css';
 
-export const DIFFICULTY_STORE = { key: 'football-game.difficulty.v1' };
+/**
+ * `key`: the choice under today's names. `legacyKey`: a choice saved before the ladder moved up one name (2026-12-06),
+ * read once as the same strength under its new name (`migrateDifficulty`), written to `key` and removed.
+ */
+export const DIFFICULTY_STORE = { key: 'football-game.difficulty.v2', legacyKey: 'football-game.difficulty.v1' };
 
 export const DIFFICULTY_COPY = {
   settings: 'Settings',
@@ -41,7 +45,14 @@ export const storage = (): KeyValue | null => {
 export function loadDifficulty(store: KeyValue | null, d: DifficultyConfig = DEFAULT_DIFFICULTY): DifficultySettings {
   if (!store) return { ...d.defaults };
   try {
-    return parseDifficulty(JSON.parse(store.getItem(DIFFICULTY_STORE.key) ?? '{}'), d);
+    const now = store.getItem(DIFFICULTY_STORE.key);
+    if (now !== null) return parseDifficulty(JSON.parse(now), d);
+    const old = store.getItem(DIFFICULTY_STORE.legacyKey);
+    if (old === null) return { ...d.defaults };
+    const moved = migrateDifficulty(JSON.parse(old), d);
+    saveDifficulty(store, moved);
+    (store as Partial<Pick<Storage, 'removeItem'>>).removeItem?.(DIFFICULTY_STORE.legacyKey);
+    return moved;
   } catch {
     return { ...d.defaults };
   }
