@@ -182,6 +182,8 @@ import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
+import { lookPaint, lookTints } from '../../game/field_look';
+import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -310,7 +312,9 @@ export function runGame(
   const app = document.getElementById('app');
   app?.replaceChildren(hud.root);
   // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
-  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field));
+  // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
+  let fieldLook = loadFieldLook(storage());
+  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), fieldLook);
   const sound = new Sound(C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
@@ -410,6 +414,14 @@ export function runGame(
         radarOn = on;
         saveRadar(diffStore, on);
       }),
+      // The field look: field, venue, paint and marks at once (receiver tints from the next snap).
+      fieldLookPanel(fieldLook, (l) => {
+        fieldLook = l;
+        saveFieldLook(diffStore, l);
+        venue.setLook(l);
+        field.setLook(l);
+        paintFigures();
+      }),
       // Play rep: the toy colours or the uniforms, at once.
       ...(repRun ? [toyLookPanel(toyLook, (l) => {
         toyLook = l;
@@ -474,7 +486,11 @@ export function runGame(
   // the gear's Players row puts the uniforms back. Only reps are painted.
   let toyLook = loadToyLook(diffStore);
   const toyColours = () => ({ offense: toyColour(toyLook, 'offense'), defense: toyColour(toyLook, 'defense') });
-  if (repRun) field.setSolid(toyColours());
+  // Painted figures: a rep's own toy choice, else the field look's paint (team colors lifted against its turf, fixed
+  // colors, or none: uniforms).
+  const paintFigures = () => field.setSolid(lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]));
+  field.setLook(fieldLook);
+  paintFigures();
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
@@ -792,7 +808,7 @@ export function runGame(
     lateralTaps = null;
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
-    tints = receiverTints(keys, K, C.tints);
+    tints = receiverTints(keys, K, lookTints(C.tints, fieldLook));
     field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
   }
 

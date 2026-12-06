@@ -4,13 +4,14 @@
  * the venue's light and the finished-frame look. Plus the renderer and the camera.
  */
 import * as THREE from 'three';
-import { buildField, buildStadium, lightVenue, makeComposer, LOOK, PHONE, useKit, type BuiltField, type BuiltStadium, type Device, type VenueLight, type VenueTime } from '3d_engine/index.js';
+import { buildField, buildStadium, lightVenue, makeComposer, LOOK, PHONE, useKit, VENUE_LIGHT, type BuiltField, type BuiltStadium, type Device, type VenueLight, type VenueTime } from '3d_engine/index.js';
 import { gridiron } from '3d_engine/kits/football/field.js';
 import { schema } from '3d_engine/kits/football/schema.js';
 import proField from '3d_engine/kits/football/presets/pro_field.json';
 import proStadium from '3d_engine/kits/football/presets/pro_bowl.json';
 import { mostReadable, type TeamSpec } from '../../teams';
 import { fitFieldSpec, type FieldDims } from '../../game/field_spec';
+import { DEFAULT_FIELD_LOOK, lookFieldSpec, lookHasLogo, type FieldLook } from '../../game/field_look';
 
 export interface StageConfig {
   time: VenueTime;
@@ -74,8 +75,7 @@ export class Stage {
   readonly renderer: any;
   readonly scene: any;
   readonly camera: any;
-  readonly field: BuiltField;
-  readonly stadium: BuiltStadium;
+  private built: { field: BuiltField; stadium: BuiltStadium };
   private light: VenueLight;
   private composer: any = null;
   private look: Record<string, unknown> = LOOK;
@@ -83,7 +83,7 @@ export class Stage {
   readonly device: Device = PHONE ? 'phone' : 'desktop';
   private readonly post: boolean;
 
-  constructor(readonly canvas: HTMLCanvasElement, home: TeamSpec, away: TeamSpec, private readonly cfg: StageConfig = DEFAULT_STAGE, dims?: FieldDims) {
+  constructor(readonly canvas: HTMLCanvasElement, private readonly home: TeamSpec, private readonly away: TeamSpec, private readonly cfg: StageConfig = DEFAULT_STAGE, private readonly dims?: FieldDims, look: FieldLook = DEFAULT_FIELD_LOOK) {
     footballKit();
     this.post = cfg.post === 'always' || (cfg.post === 'desktop' && this.device === 'desktop');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.post, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -91,13 +91,51 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, 0.5, cfg.camera.near, cfg.camera.far);
-    this.field = buildField(fieldSpec(home, away, dims), { device: this.device, renderer: this.renderer, logo: logoCanvas(home, cfg.logoPx) });
-    this.scene.add(this.field.group);
-    const bowl = proStadium as Record<string, any>;
-    this.stadium = buildStadium({ ...bowl, crowd: { ...bowl.crowd, home_color: home.palette.primary, away_color: away.palette.primary }, bowl: { ...bowl.bowl, ribbon: home.palette.primary } }, { field: this.field.plan, device: this.device, renderer: this.renderer });
-    this.scene.add(this.stadium.group);
-    this.light = lightVenue(this.scene, this.renderer, cfg.time, this.stadium.plan, { device: this.device });
+    this.built = this.buildVenue(look);
+    this.light = this.lightFor(look);
     this.look = { ...LOOK, ...this.light.look };
+  }
+
+  get field(): BuiltField { return this.built.field; }
+  get stadium(): BuiltStadium { return this.built.stadium; }
+
+  /** The field and stadium under a look (src/game/field_look.ts): its field spec, flat colors, and stands or none. */
+  private buildVenue(look: FieldLook): { field: BuiltField; stadium: BuiltStadium } {
+    const { home, away } = this;
+    const field = buildField(lookFieldSpec(fieldSpec(home, away, this.dims), look), {
+      device: this.device, renderer: this.renderer, logo: lookHasLogo(look) ? logoCanvas(home, this.cfg.logoPx) : null, ...(look.flat ? { textures: false } : {}),
+    });
+    this.scene.add(field.group);
+    const bowl = proStadium as Record<string, any>;
+    const stadium = buildStadium({ ...bowl, crowd: { ...bowl.crowd, home_color: home.palette.primary, away_color: away.palette.primary }, bowl: { ...bowl.bowl, ribbon: home.palette.primary } }, { field: field.plan, device: this.device, renderer: this.renderer, stands: look.venue.stands });
+    this.scene.add(stadium.group);
+    return { field, stadium };
+  }
+
+  /** The venue's own light (`cfg.time`), or the studio with the look's flat background. */
+  private lightFor(look: FieldLook): VenueLight {
+    const preset = look.venue.light === 'studio' ? { ...VENUE_LIGHT.studio, background: parseInt(look.venue.background.slice(1), 16) } : this.cfg.time;
+    return lightVenue(this.scene, this.renderer, preset, this.stadium.plan, { device: this.device });
+  }
+
+  /**
+   * Change the look at once: the field, the stands and the light are built again (the field's plan is the same, so the
+   * camera rig needs nothing). The players and marks are FieldPlay's (`setLook` there).
+   */
+  setLook(look: FieldLook): void {
+    this.light.dispose();
+    for (const part of [this.built.field, this.built.stadium]) {
+      this.scene.remove(part.group);
+      part.dispose();
+    }
+    this.built = this.buildVenue(look);
+    this.light = this.lightFor(look);
+    this.look = { ...LOOK, ...this.light.look };
+    if (this.post && this.size.w > 0) {
+      const { w, h } = this.size;
+      this.size = { w: 0, h: 0 };
+      this.resize(w, h);
+    }
   }
 
   /** Size the drawing buffer to the canvas's box (CSS px). No inline styles: CSS sizes the canvas. */

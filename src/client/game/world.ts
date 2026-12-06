@@ -16,6 +16,7 @@ import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Root2 } from './players';
 import { Contacts } from './contact';
 import { paintSolid } from './toy';
+import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import type { FigureBody } from '../../franchise/bridge';
 
 export interface MarksConfig {
@@ -44,9 +45,12 @@ export interface MarksConfig {
   snapFlightMs: number;
   /** The ball: half-length and radius, metres, and its leather colour. */
   ball: { halfLengthM: number; radiusM: number; color: string; lace: string };
-  /** Blob shadows under each player, and under the ball in the air (it grows and fades as the ball climbs). */
-  shadow: { radiusM: number; opacity: number };
-  ballShadow: { radiusM: number; perM: number; opacity: number };
+  /**
+   * Blob shadows under each player, and under the ball in the air (it grows and fades as the ball climbs). A `color`
+   * makes the blob a soft pool of light in that color instead (the field look's dark fields, where a shadow can't show).
+   */
+  shadow: { radiusM: number; opacity: number; color?: string | null };
+  ballShadow: { radiusM: number; perM: number; opacity: number; color?: string | null };
   /** The ball carried: forward, to the side and up from the carrier's feet, metres. */
   carry: { fwd: number; side: number; up: number };
   /** A body a contact moves is shown moving no faster than this (m/s): a one-frame jump is not a sprint. */
@@ -173,7 +177,12 @@ export class FieldPlay {
   private readonly gain: any;
   private routes: any[] = [];
   /** The toy-soldier look (Play rep): each side's solid colour, or null for the uniforms. */
-  private solid: Record<'offense' | 'defense', string | null> | null = null;
+  private solid: FigurePaint = null;
+  /** The field look's marks: the base marks it starts from, and the look (its lit color for open dots). */
+  private readonly baseMarks: MarksConfig;
+  private fieldLook: FieldLook = DEFAULT_FIELD_LOOK;
+  /** Each receiver's lit share this frame (0-1: how far his dot has turned to the lit color), for his ring. */
+  private readonly litShare = new Map<string, number>();
   private routeKey = '';
   private readonly dots = new Map<string, { disc: any; ring: any; glow: any }>();
   private readonly tintRings = new Map<string, any>();
@@ -196,9 +205,10 @@ export class FieldPlay {
     private readonly size: FieldSize,
     private readonly yardM: number,
     private readonly endZoneYds: number,
-    private readonly m: MarksConfig = DEFAULT_MARKS,
+    private m: MarksConfig = DEFAULT_MARKS,
   ) {
     scene.add(this.group);
+    this.baseMarks = m;
     this.teams = this.makeTeams();
     this.contacts = this.newContacts(kit);
     const b = m.ball;
@@ -210,7 +220,7 @@ export class FieldPlay {
     this.ball.add(lace);
     this.group.add(this.ball);
     this.shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.ballShadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: m.ballShadow.opacity, depthWrite: false, color: 0x000000 }));
+    this.ballShadow = new THREE.Mesh(this.shadowGeo, this.blobMat(m.ballShadow));
     this.ballShadow.renderOrder = 3;
     this.group.add(this.ballShadow);
     const widthM = size.widthYds * yardM;
@@ -266,10 +276,37 @@ export class FieldPlay {
     if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
   }
 
-  /** Paint each side one solid colour (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
-  setSolid(colours: Record<'offense' | 'defense', string | null> | null): void {
-    this.solid = colours && (colours.offense || colours.defense) ? colours : null;
+  /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
+  setSolid(colours: FigurePaint): void {
+    this.solid = colours && ('team' in colours || colours.offense || colours.defense) ? colours : null;
     if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+  }
+
+  /** A blob under a player or the ball: a dark shadow, or a soft pool of light when the look gives it a color. */
+  private blobMat(b: { opacity: number; color?: string | null }): any {
+    return b.color
+      ? new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, opacity: b.opacity, depthWrite: false, toneMapped: false, color: new THREE.Color(b.color) })
+      : new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: b.opacity, depthWrite: false, color: 0x000000 });
+  }
+
+  /**
+   * The field look's marks (src/game/field_look.ts): the ball, the lines, the blobs and the lit receiver, at once. The
+   * figures' paint is `setSolid`'s.
+   */
+  setLook(look: FieldLook): void {
+    this.fieldLook = look;
+    this.m = lookMarks(this.baseMarks, look);
+    const [leather, lace] = this.ball.children;
+    leather?.material.color.set(this.m.ball.color);
+    lace?.material.color.set(this.m.ball.lace);
+    this.los.material.color.set(this.m.losColor);
+    this.gain.material.color.set(this.m.gainColor);
+    this.ballShadow.material.dispose();
+    this.ballShadow.material = this.blobMat(this.m.ballShadow);
+    for (const f of this.figures.values()) {
+      f.shadow.material.dispose();
+      f.shadow.material = this.blobMat(this.m.shadow);
+    }
   }
 
   private w(p: Vec, hYds = 0) {
@@ -301,10 +338,11 @@ export class FieldPlay {
         bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
         ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
       });
-      const paint = this.solid?.[p.side] ?? null;
+      const s = this.solid;
+      const paint = !s ? null : 'team' in s ? s.team[team] : s[p.side];
       const toy = paint ? paintSolid(fig.root, paint) : null;
       this.group.add(fig.root);
-      const shadow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: this.m.shadow.opacity, depthWrite: false, color: 0x000000 }));
+      const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
       shadow.scale.setScalar(this.m.shadow.radiusM * 2);
       this.group.add(shadow);
       this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy });
@@ -481,10 +519,15 @@ export class FieldPlay {
 
   private drawDots(o: Overlay, curr: RenderView): void {
     const seen = new Set<string>();
+    this.litShare.clear();
     for (const d of o.dots) {
       seen.add(d.receiverId);
       let g = this.dots.get(d.receiverId);
-      const tint = o.tints[d.receiverId] ?? '#ffffff';
+      const look = dotLook(d.open, this.m.dotLook);
+      // A look with a lit color turns the dot toward it as it opens (its glow's share of full).
+      const share = this.m.dotLook.glow > 0 ? look.glow / this.m.dotLook.glow : 0;
+      this.litShare.set(d.receiverId, share);
+      const tint = litTint(o.tints[d.receiverId] ?? '#ffffff', this.fieldLook, share);
       if (!g) {
         const glow = new THREE.Mesh(this.shadowGeo, new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, color: new THREE.Color(tint) }));
         g = { disc: new THREE.Mesh(this.dotGeo, overlayMat(tint, 0.5)), ring: new THREE.Mesh(this.ringGeo, overlayMat(tint, 0.5)), glow };
@@ -497,7 +540,6 @@ export class FieldPlay {
       for (const part of [g.disc, g.ring, g.glow]) part.material.color.set(tint);
       const q = this.w(d.at, (this.m.lift * 3) / this.yardM);
       const k = this.grow(q, o);
-      const look = dotLook(d.open, this.m.dotLook);
       g.disc.position.set(q.x, q.y, q.z);
       g.ring.position.set(q.x, q.y, q.z);
       g.glow.position.set(q.x, q.y - this.m.lift, q.z);
@@ -537,8 +579,9 @@ export class FieldPlay {
     const tinted = new Set<string>();
     if (o.showTints)
       for (const p of curr.players) {
-        const tint = o.tints[p.id];
-        if (!tint) continue;
+        const own = o.tints[p.id];
+        if (!own) continue;
+        const tint = litTint(own, this.fieldLook, this.litShare.get(p.id) ?? 0);
         tinted.add(p.id);
         let r = this.tintRings.get(p.id);
         if (!r) {
