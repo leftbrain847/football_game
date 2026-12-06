@@ -245,7 +245,7 @@ export interface KeepConfig {
  * Measured on a default 32-team season (46,286 rows, 285 games, `LONG=1 test/league/playgrade.test.ts`): kept plays
  * carry their 22 players as they were (to replay exactly), so a keep chunk is mostly players: 254 kept rows were
  * 203 KB gzipped, 859 were 498 KB. The cap of 120 keeps the season's best (the best snap of every game only where the
- * cap allows: a 32-team season has more games than that).
+ * cap allows: a 32-team season has more games than that): 134 rows with the flags, 104 KB gzipped a season.
  */
 export const DEFAULT_KEEP_CONFIG: KeepConfig = { perGame: 1, perWeek: 5, perSeason: 25, minScore: 25, maxPerSeason: 120 };
 
