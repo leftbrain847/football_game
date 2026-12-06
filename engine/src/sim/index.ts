@@ -34,3 +34,4 @@ export * from './progression';
 export * from './moveDisks';
 export * from './body';
 export * from './qbTick';
+export * from './pocket';

@@ -163,7 +163,9 @@ import {
 import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
-import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
+import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
+import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
+import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK,padArmOf, padLit, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
@@ -600,6 +602,12 @@ export function runGame(
   let thumb: { heading: Vec; knob: Vec } | null = null;
   // The steering thumb's gestures: carrier moves from the stick itself (src/game/stick_moves.ts).
   let stick = newStick();
+  // In the pocket the same thumb on the stick moves the QB (src/game/pocket_stick.ts); `null` when it isn't.
+  let pocket: PocketStickState | null = null;
+  const pocketIn = (r: { state: PocketStickState; inputs: PlayerInput[] }) => {
+    pocket = r.state;
+    pending.push(...r.inputs);
+  };
   const stickAt = (p: { x: number; y: number }, now: number) => {
     const c = dialCentre();
     return { x: (p.x - c.x) / T.dial.radiusPx, y: (p.y - c.y) / T.dial.radiusPx, at: now };
@@ -1476,6 +1484,12 @@ export function runGame(
   }
 
   function update(now: number): void {
+    // The stick in the pocket: held past the rim he tucks it; once he's a runner (that, or across the line) it steers him.
+    if (pocket && !curr.yac) pocketIn(pocketTick(pocket, now));
+    else if (pocket) {
+      pocket = null;
+      if (thumb) sendSteer();
+    }
     // The stick's moves that come from waiting: a truck's double window, a slide.
     {
       const r = stickTick(stick, now, MV.stick);
@@ -1590,13 +1604,15 @@ export function runGame(
     }
     venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
-    // While you hold the ball on a pass the dial shows too: grab it to scramble.
+    // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
     // The stick (bottom right) and the flick pad (bottom left) stay on screen through every snap you play, dimmed when
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
-    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, DEFAULT_STICK_LOOK, C.pad);
+    const inPocket = !watching && yours() && momentOf(curr) === 'throw';
+    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
+    drawSlingRingNow(w, h, performance.now());
     if (controlsOn && !defending()) hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, padLit(padLast, performance.now(), C.pad));
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
@@ -1604,6 +1620,17 @@ export function runGame(
   }
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
+  /** The slingshot's ring round the QB (src/game/sling_ring.ts) while you hold the ball on a pass: the reference for the pull. */
+  function drawSlingRingNow(w: number, h: number, now: number): void {
+    const qb = qbOf();
+    if (watching || !yours() || !qb || curr.call.type !== 'pass' || curr.yac || !qbHolds() || !(stage.kind === 'presnap' || stage.kind === 'live')) return;
+    const at = field.screenOf(venue.camera, currV, [qb.id], w, h)[0]?.at;
+    if (!at) return;
+    const geo = ringGeometry(at, w, h, T);
+    const pull = sling ? ringPull(sling.pull, geo, T, sling.samples, now) : null;
+    hud.drawSlingRing(geo, pull, canAim(), DEFAULT_SLING_RING, C.pad);
+  }
+
   function drawPointers(w: number, h: number): void {
     const before = yours() && !watching && curr.call.type === 'pass' && (curr.phase === 'presnap' || (curr.phase === 'live' && qbHolds()));
     if (before) {
@@ -1856,15 +1883,13 @@ export function runGame(
       if (hit) return select(hit);
       if (selectedId) return select(null);
     }
-    // Holding the ball on a pass: grab the dial to tuck it and run (a scramble), then steer him like any carrier.
+    // Holding the ball on a pass: the stick moves him in the pocket (past its rim and held, or across the line, he runs).
     if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null) {
       const c = dialCentre();
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
-        pending.push({ type: 'scramble' });
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
-        sendSteer();
-        stick = stickStep(stick, stickAt(p, now), now, MV.stick).state;
+        pocketIn(pocketStep(POCKET_IDLE, stickAt(p, now)));
         return;
       }
     }
@@ -1912,7 +1937,10 @@ export function runGame(
       while (sling.samples.length > 2 && now - (sling.samples[0]?.at ?? now) > T.sling.releaseWindowMs * 2) sling.samples.shift();
       sling.pull = { x: p.x - sling.start.x, y: p.y - sling.start.y };
     }
-    if (e.pointerId === steerTouch) {
+    if (e.pointerId === steerTouch && pocket && !curr.yac) {
+      thumb = dialSteer(p, dialCentre(), T);
+      pocketIn(pocketStep(pocket, stickAt(p, now)));
+    } else if (e.pointerId === steerTouch) {
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();
       if (!defending()) {
@@ -1927,6 +1955,13 @@ export function runGame(
     touches.delete(e.pointerId);
     const now = performance.now();
     const p = local(e);
+    if (e.pointerId === steerTouch && pocket) {
+      pocketIn(pocketStep(pocket, null));
+      pocket = null;
+      steerTouch = null;
+      thumb = null;
+      return;
+    }
     if (e.pointerId === steerTouch) {
       steerTouch = null;
       thumb = null;
@@ -2133,6 +2168,7 @@ export function runGame(
     sling = null;
     steerTouch = null;
     thumb = null;
+    pocket = null;
     stick = newStick();
     mouseSteer = null;
     touches.clear();

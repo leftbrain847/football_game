@@ -15,6 +15,11 @@ export type PlayerInput =
   | { type: 'throwAway' }
   /** The QB tucks it and runs (while he holds the ball on a pass, before he's thrown): from then on he's the carrier. */
   | { type: 'scramble' }
+  /**
+   * The person moves his QB in the pocket while he holds the ball on a pass (sim/pocket.ts, `qb.pocket`): x across, y
+   * downfield, length up to 1 = a share of his pocket speed; 0,0 = set his feet. He can still throw; across the line he's a runner.
+   */
+  | { type: 'qbMove'; x: number; y: number }
   /** Steer the ball carrier after the catch: a direction (x across, y downfield); 0,0 = straight upfield. */
   | { type: 'steer'; x: number; y: number }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */

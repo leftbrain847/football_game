@@ -186,6 +186,15 @@ export interface QbPolicyConfig {
    * record: the chance alone (and the same single roll).
    */
   scramble: { enabled: boolean; afterMs: number; angles: number[]; aheadYds: number; clearYds: number; clearBlockedYds: number; marginS: number; chance: number; perSpeed: number; perElusiveness: number; learn: LearnPrior & { perEpa: number; maxShift: number } };
+  /**
+   * A person moving his QB in the pocket (the `qbMove` input, sim/pocket.ts; the engine's own QB never sends it, so off
+   * it nothing changes). While he holds the ball on a pass the stick moves him at up to `speedShare` of his top speed
+   * within `boxYds` of the ball's spot across the field (step up, slide, drift) and `rolloutSpeedShare` outside it (a
+   * rollout); he can throw at any moment. A throw on the move already misses wider (`accuracy.onTheMove`); it also
+   * comes out slower: ball speed × (1 − speed × (`throwSpeed.perYdPerS` + `acrossBodyPerYdPerS` × how far back against
+   * his run the throw goes)), never under `minShare`. He becomes a runner (tuck, no more throws) once he crosses the line.
+   */
+  pocket: { enabled: boolean; speedShare: number; rolloutSpeedShare: number; boxYds: number; aheadYds: number; throwSpeed: { perYdPerS: number; acrossBodyPerYdPerS: number; minShare: number } };
   /** A free (unblocked) rusher closing on the passer. */
   pressure: {
     /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it once he feels it. */
@@ -262,6 +271,8 @@ export const DEFAULT_QB: QbPolicyConfig = {
   releaseMs: 250,
   throwAwayWindup: true,
   scramble: { enabled: true, afterMs: 4500, angles: [0, -35, 35, -70, 70], aheadYds: 4, clearYds: 3, clearBlockedYds: 1.8, marginS: 0.2, chance: 0.5, perSpeed: 0.6, perElusiveness: 0.4, learn: { enabled: true, priorTries: 12, perEpa: 4, maxShift: 2.5 } },
+  // About a jog in the pocket, three quarters of a sprint on a rollout; a throw at 6 yd/s comes out ~12% slower, ~30% thrown back across him.
+  pocket: { enabled: true, speedShare: 0.5, rolloutSpeedShare: 0.8, boxYds: 4, aheadYds: 10, throwSpeed: { perYdPerS: 0.02, acrossBodyPerYdPerS: 0.03, minShare: 0.6 } },
   pressure: {
     radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100,
     choice: { enabled: true, priorTries: 12, modelWeight: 3, forcePrior: 0.5, leanPerEpa: 4, maxShift: 2.5 },
