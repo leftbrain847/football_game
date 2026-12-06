@@ -102,6 +102,33 @@ export interface YacConfig {
    * miss stuns him × `missStunFactor` (on the ground), a made one lets the carrier fall `fallYds` further forward.
    * `enabled: false`: no call, every tackle a wrap.
    */
+  /**
+   * Tackle geometry and commitment (J, 2026-12-06: "Tackles may initiate from too far away"; sim/yac.ts
+   * `tackleGeometry`). The arms' part of the reach (past both bodies, `body.collision.armYds`; with bodies off, past
+   * the disks) depends on where the tackler comes from relative to the carrier's run: × `armFront` square in front of
+   * him, × `armSide` beside him, × `armBehind` from behind (an arm tackle from an awkward angle reaches less), blended
+   * by the cosine between them. A tackler running is committed to his line (his aim point): from `squareYps` (square
+   * and balanced: none) to `fullCommitYps` (fully). The carrier off that line (`off`: (1 − cos of the angle between his
+   * run and the carrier) / 2, so 0 dead on, 0.5 square across, 1 behind his back, × how committed) costs him
+   * `chanceLoss` × off of his chance and `reachLoss` × off of his arms: a sharp cut, or a carrier past his shoulder,
+   * beats a committed man; a square one keeps his tackle. A dive still adds `tackleStyle.dive.reachYds` on top (the
+   * shoestring reaches further). `scope`: `person` (the default) only on a carrier a person drives
+   * (`carrier.control: 'player'`), so simmed games play as before; `all` every carrier (on 40 league games: 25.9 ppg and 4.43
+   * yd a carry without it; arms 1/0.85/0.6 with losses 0.5 from 2 to 6 yd/s, 41.6 and 7.35; arms 1.1/1/0.8 with these
+   * losses, 28.8 and 5.05: the league's tackling is a sharp dial). `enabled: false`: the reach and chance as before,
+   * bit for bit.
+   */
+  tackleAngle: {
+    enabled: boolean;
+    scope: 'person' | 'all';
+    armFront: number;
+    armSide: number;
+    armBehind: number;
+    squareYps: number;
+    fullCommitYps: number;
+    chanceLoss: number;
+    reachLoss: number;
+  };
   tackleStyle: LearnedChoice & {
     enabled: boolean;
     hit: { chanceFactor: number; stopYds: number; fumbleFactor: number };
@@ -191,6 +218,9 @@ export const DEFAULT_YAC: YacConfig = {
     missStunMs: 350,
     stunSlow: 0.4,
   },
+  // Head on, his arms reach as today (about 1.65 yd center to center for two average bodies); beside him 0.85 of them,
+  // from behind 0.6. Committed from 3 yd/s, fully at 7; dead off his line he keeps 3/4 of his chance and his arms.
+  tackleAngle: { enabled: true, scope: 'person', armFront: 1, armSide: 0.85, armBehind: 0.6, squareYps: 3, fullCommitYps: 7, chanceLoss: 0.25, reachLoss: 0.25 },
   // A hit holds 0.85 as often (about four misses for every one a wrap gives up at the standard 0.95 a tick), for a
   // yard less and twice the fumbles; a dive gets there 0.6 yd sooner at 0.8 of the chance and stays down 2.5 times as
   // long when it misses. 3 vs 0: 91% wrap with no record.
