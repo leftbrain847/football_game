@@ -22,6 +22,7 @@ import { playGo, playNameLink, staffSection } from './people';
 import { factRow, grid, head, kpi, legend, link, section, table, later, type Nav, type Route } from './shell';
 import { ruleMarkers } from './story';
 import { delta, epa, int, lb, one, pct, span, unitWords } from './words';
+import { watch3dButton } from '../game/watch3d';
 
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const within = (rs: readonly SeasonRollup[], from: number, to: number): SeasonRollup[] => rs.filter((r) => r.season >= from && r.season <= to);
@@ -317,7 +318,7 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
     // The play's name opens its page (or its family tree here).
     const playOpen = f.playId ? playGo(nav, f.playId) : null;
     const shown = wh;
-    const film = (() => { try { return filmPlayer(snapFilm(shown, row)); } catch (e) { return el('p', { className: 'ins-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); } })();
+    const film = (() => { try { return el('div', {}, [filmPlayer(snapFilm(shown, row)), watch3dButton(shown, row, nav.ctx.look, `${f.offense} against ${f.defense} · ${f.situation}`)]); } catch (e) { return el('p', { className: 'ins-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); } })();
     return el('div', {}, [
       el('div', { className: 'ins-film' }, [film]),
       ...(exact ? [] : [el('p', { className: 'ins-note', text: 'This replay doesn\'t match the record of the snap (another engine version?).' })]),

@@ -18,6 +18,7 @@ import { storeParts } from '../plays/source';
 import type { PlaysStore } from '../plays/store';
 import { el } from '../ui';
 import { playName, type OpenPlay } from '../league/play_link';
+import { franchiseLook, watch3dButton } from '../game/watch3d';
 
 /** The week's play and where its film comes from (`wh` row `row`; null: no film left on this device). */
 export interface WeekFind { pick: WeekPlay; wh: Warehouse | null; row: number; from: 'part' | 'rows' | 'keep' | 'index' }
@@ -58,7 +59,8 @@ export function playOfWeekCard(state: FranchiseState, f: WeekFind, openPlay?: Op
   const yards = f.wh ? f.wh.plays[f.row]![COL.yards]! / 100 : p.yards;
   const film = (() => {
     if (!f.wh) return el('p', { className: 'ui-note', text: 'This snap\'s film isn\'t on this device any more (League › Data › Make again brings the season\'s plays back).' });
-    try { return filmPlayer(snapFilm(f.wh, f.row)); } catch (e) { return el('p', { className: 'ui-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); }
+    const title = facts ? `${facts.offense} against ${facts.defense} · ${facts.situation}` : undefined;
+    try { return el('div', {}, [filmPlayer(snapFilm(f.wh, f.row)), watch3dButton(f.wh, f.row, franchiseLook(() => state), title)]); } catch (e) { return el('p', { className: 'ui-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); }
   })();
   return card([
     el('div', { className: 'fr-potw-head' }, [

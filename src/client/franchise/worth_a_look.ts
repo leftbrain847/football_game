@@ -14,6 +14,7 @@ import { filmPlayer } from '../league/playview';
 import { keptAlong, noteSeen, recallFromStore, seenPlays } from '../plays/recall';
 import type { PlaysStore } from '../plays/store';
 import { el } from '../ui';
+import { franchiseLook, watch3dButton } from '../game/watch3d';
 
 /** One suggestion: grade, teams, situation, reasons; tap to watch. */
 function pickCard(state: FranchiseState, store: PlaysStore, p: WorthPick, facts: ReturnType<typeof snapFacts>): HTMLElement {
@@ -24,7 +25,7 @@ function pickCard(state: FranchiseState, store: PlaysStore, p: WorthPick, facts:
     film.replaceChildren(el('p', { className: 'ui-note', text: 'Replaying the play…' }));
     recallFromStore(store, lineageOf(state), p).then((r) => {
       noteSeen(p);
-      film.replaceChildren(filmPlayer(snapFilm(r.wh, r.row)), ...(r.exact ? [] : [el('p', { className: 'ui-note', text: 'This replay doesn\'t match the record (another engine version?).' })]));
+      film.replaceChildren(filmPlayer(snapFilm(r.wh, r.row)), watch3dButton(r.wh, r.row, franchiseLook(() => state), facts ? `${facts.offense} against ${facts.defense} · ${facts.situation}` : undefined), ...(r.exact ? [] : [el('p', { className: 'ui-note', text: 'This replay doesn\'t match the record (another engine version?).' })]));
       open.remove();
     }, (e: unknown) => { film.replaceChildren(el('p', { className: 'ui-note', text: `The play couldn't be replayed: ${e instanceof Error ? e.message : String(e)}` })); open.disabled = false; });
   });
