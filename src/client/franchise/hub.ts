@@ -46,6 +46,7 @@ import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
+import { challengeSection } from '../challenge/card';
 import { worthALookSection } from './worth_a_look';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
@@ -331,6 +332,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('Season', seasonLine(), season, true),
         tile('Exhibition', 'Any opponent, outside the season. Your depth chart takes the field.', play),
       ]),
+      challengeSection(state),
       seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore, (id) => openPlay(id, returnTo(home))) : null,
       seasons ? worthALookSection(state, playsStore) : null,
       section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [
