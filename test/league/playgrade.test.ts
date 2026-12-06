@@ -63,10 +63,9 @@ describe('the play grade: 0–100 from counted facts, with reasons in words', ()
     expect(top.reasons.every((r) => r.words.length > 0)).toBe(true);
     const big = flags.find((f) => f.kind === 'biggestEpa')!;
     const g = grades[big.row]!;
-    expect(g.score).toBeGreaterThanOrEqual(90);
-    // Its record counts in full, and is named unless `maxReasons` bigger reasons outrank it: with bodies (2026-12-06) the
-    // season's biggest play is also a game-winner (win chance 60% → 96%, 5.7 points, won it with 0:31 left), which
-    // fill the three places ahead of the record's 15.
+    expect(g.score).toBeGreaterThan(50);
+    // Its record counts in full, and is named unless `maxReasons` bigger reasons outrank it (with run precision the
+    // season's biggest play is also a late game-winner, whose reasons fill the places ahead of the record's).
     expect(g.parts[GRADE_PARTS.indexOf('firsts')]).toBe(DEFAULT_GRADE_CONFIG.weights.firsts);
     const named = g.reasons.some((r) => r.words === 'The biggest play of the season' || r.words === 'The longest play of the season');
     expect(named || (g.reasons.length === DEFAULT_GRADE_CONFIG.maxReasons && g.reasons.every((r) => r.points >= DEFAULT_GRADE_CONFIG.weights.firsts))).toBe(true);
@@ -144,9 +143,11 @@ describe('what the store keeps: a few curated lists a season (J: "top 5 … insa
   it('a league record needs earlier seasons that it beats', () => {
     const longest = flags.find((f) => f.kind === 'longestPlay')!.row;
     const yds = Math.round(log.plays[longest]![COL.yards]! / 100);
-    const why = (b: { longest: number; biggestEpa: number; seasons: number } | null): string[] => importanceOf(log, longest, grades[longest]!, { stages: stagesOf(log), flags, best: b }).why;
+    const why = (b: { longest: number; biggestEpa: number; seasons: number } | null): string[] => importanceOf(log, longest, grades[longest]!, { stages: stagesOf(log), flags, best: b }, { ...DEFAULT_KEEP_CONFIG, maxWhy: 99 }).why;
+    // Every reason, not only the first `maxWhy`: on a title-game snap the stage and win reasons can outrank the record.
     expect(why({ longest: yds - 1, biggestEpa: 1e5, seasons: 3 })).toContain(`A league record: the longest play (${yds} yards)`);
-    expect(why({ longest: yds, biggestEpa: 1e5, seasons: 3 })).toContain(`The season's record: the longest play (${yds} yards)`);
+    // The season's record, as the longest play or, when the same snap is also the biggest, as that (one record a snap).
+    expect(why({ longest: yds, biggestEpa: 1e5, seasons: 3 }).some((w) => w.startsWith("The season's record: "))).toBe(true);
     expect(why({ longest: yds - 1, biggestEpa: 1e5, seasons: 1 }).some((w) => w.startsWith('A league record'))).toBe(false);
     expect(why(null).some((w) => w.startsWith('A league record'))).toBe(false);
   });

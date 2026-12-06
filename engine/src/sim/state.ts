@@ -72,6 +72,10 @@ export interface Stone {
   stunUntilMs: number | null;
   /** Defenders: can't be blocked again until this time (just shed a block), ms. */
   shedUntilMs: number | null;
+  /** A lineman who reported eligible (`formation.eligibleLine`): a receiver for routes and throws. */
+  eligible?: true;
+  /** A lineman split out wide (`formation.lineSpots`, `line.splitReachYds`): blocks downfield, not in the trenches. */
+  split?: true;
 }
 
 export type BallState =
@@ -385,7 +389,13 @@ export function diskOf<T extends Pick<Stone, 'id'>>(disks: readonly T[], id: str
 export const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** An offense player who runs routes and may catch a pass (not the passer, not a lineman). */
-export const isReceiver = (d: Stone): boolean => d.side === 'offense' && isReceiverRole(d.role);
+export const isReceiver = (d: Stone): boolean => d.side === 'offense' && (isReceiverRole(d.role) || d.eligible === true);
+
+/** Blocks downfield once the ball is carried: a receiver, or a lineman split out wide. */
+export const isFieldBlocker = (d: Stone): boolean => isReceiver(d) || d.split === true;
+
+/** In the trenches: not a lineman gone out for a pass, nor one split out wide. */
+export const inTrenches = (d: Stone): boolean => d.eligible !== true && d.split !== true;
 /** The passer. */
 export const passerOf = (state: Pick<PlayState, 'disks'>): Stone | undefined => state.disks.find((d) => d.role === 'QB');
 

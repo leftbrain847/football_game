@@ -44,7 +44,7 @@ const memo = new Map<string, FormationView>();
 
 /** The program lined up by the engine, as the rules read it. */
 export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CONFIG, cfg: ProgramViewConfig = PROGRAM_VIEW): FormationView {
-  const key = `${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${JSON.stringify(p.formation)}|${p.kind}|${JSON.stringify(p.pass?.perPlayer?.map((r) => !!r) ?? Object.keys(p.pass?.routes ?? {}).sort())}|${p.run?.runId ?? ''}`;
+  const key = `${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${JSON.stringify(p.formation)}|${p.kind}|${JSON.stringify(p.pass?.perPlayer?.map((r) => !!r) ?? Object.keys(p.pass?.routes ?? {}).sort())}|${JSON.stringify(p.pass?.linePlayer?.map((r) => !!r) ?? null)}|${p.run?.runId ?? ''}`;
   const hit = memo.get(key);
   if (hit) return hit;
   const rc = resolveConfig(base, compileProgram(p, 1, 0));
@@ -54,16 +54,18 @@ export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CO
   const direct = p.kind === 'run' && !!RUN_LIBRARY.find((r) => r.id === p.run?.runId)?.directSnap;
   const carrier = spots.filter((s) => s.role === 'RB').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))[0]?.id;
   const counts: Record<string, number> = {};
-  const ols = spots.filter((s) => s.role === 'OL').sort((a, b) => a.pos.x - b.pos.x);
+  const ols = spots.filter((s) => s.role === 'OL').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+  const receivers = spots.length - 1 - ols.length;
   const men: LinedUp[] = spots.map((s) => {
     const role = s.role as LegalRole;
     const back = losY - s.pos.y;
     // A designed spot is read as drawn (the engine sets a man on the line just off the ball, like any end).
-    const drawn = s.role !== 'QB' && s.role !== 'OL' ? p.formation.spots?.[Number(s.id.slice(1)) - 1] : undefined;
+    const drawn = s.role === 'OL' ? p.formation.line?.spots[ols.indexOf(s)] : s.role !== 'QB' ? p.formation.spots?.[Number(s.id.slice(1)) - 1] : undefined;
     const at = drawn ? { x: r1(drawn.x), y: drawn.y <= 0 ? 0 : -r1(drawn.y) } : { x: r1(s.pos.x - cx), y: back < cfg.onLineYds ? 0 : -r1(back) };
     if (role === 'OL') {
       const i = ols.indexOf(s);
-      return { key: `ol${i}`, label: lineLabel(i, ols.length), role, number: defaultNumber('OL', i), reported: false, at, catches: false };
+      const j = p.formation.jerseys, k = Number(s.id.slice(1)) - receivers - 1;
+      return { key: `ol${i}`, label: lineLabel(i, ols.length), role, number: j?.line?.[k] ?? defaultNumber('OL', i), reported: !!j?.lineReported?.[k], at, catches: p.kind === 'pass' && !!p.pass?.linePlayer?.[k] };
     }
     const j = p.formation.jerseys;
     if (role === 'QB') return { key: 'qb', label: 'the QB', role, number: j?.qb ?? defaultNumber('QB', 0), reported: false, at, catches: false, takesSnap: !direct };

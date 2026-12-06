@@ -27,7 +27,15 @@ export interface PlaySetup extends Situation {
 }
 
 /** A player at rest on its spot, with nothing selected. */
-function makeStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>, setup: PlaySetup): Stone {
+function makeStone(spot: FormationSpot, setup: PlaySetup): Stone {
+  const s = plainStone(spot, setup);
+  // A designed line's flags (rare): only then does a stone carry them, so every other play keeps its one shape.
+  if (spot.eligible) s.eligible = true;
+  if (spot.split) s.split = true;
+  return s;
+}
+
+function plainStone(spot: Pick<Stone, 'id' | 'side' | 'role' | 'pos'>, setup: PlaySetup): Stone {
   const ratings = setup.ratings?.[spot.id] ?? {};
   const body = setup.bodies?.[spot.id];
   const routeTree = setup.routeTrees?.[spot.id] ?? null;
