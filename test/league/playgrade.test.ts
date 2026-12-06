@@ -59,7 +59,14 @@ describe('the play grade: 0–100 from counted facts, with reasons in words', ()
     expect(top.reasons.length).toBeGreaterThan(0);
     expect(top.reasons.every((r) => r.words.length > 0)).toBe(true);
     const big = flags.find((f) => f.kind === 'biggestEpa')!;
-    expect(grades[big.row]!.reasons.map((r) => r.words)).toContain('The biggest play of the season');
+    const g = grades[big.row]!;
+    expect(g.score).toBeGreaterThanOrEqual(90);
+    // Its record counts in full, and is named unless `maxReasons` bigger reasons outrank it: with bodies (2026-12-06) the
+    // season's biggest play is also a game-winner (win chance 60% → 96%, 5.7 points, won it with 0:31 left), which
+    // fill the three places ahead of the record's 15.
+    expect(g.parts[GRADE_PARTS.indexOf('firsts')]).toBe(DEFAULT_GRADE_CONFIG.weights.firsts);
+    const named = g.reasons.some((r) => r.words === 'The biggest play of the season' || r.words === 'The longest play of the season');
+    expect(named || (g.reasons.length === DEFAULT_GRADE_CONFIG.maxReasons && g.reasons.every((r) => r.points >= DEFAULT_GRADE_CONFIG.weights.firsts))).toBe(true);
   });
 
   it('a snap with a followed player says so; a game-winner is the only one in its game', () => {
