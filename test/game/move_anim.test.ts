@@ -151,14 +151,14 @@ describe('move animation: stiff-arm', () => {
 });
 
 describe('move animation: spin', () => {
-  it('turns the way he asked: his right is the clip as 3d_engine has it, his left its mirror (the ball in his right)', () => {
+  it('turns the way he asked: his left is the clip as 3d_engine has it, his right its mirror (the ball in his right)', () => {
     for (const dir of [1, -1] as const) {
       const r = runMove('spin', { seed: 5, dir });
       const f0 = r.frames[0]!;
-      expect(f0.carrier.clip).toBe(dir > 0 ? 'spin' : 'spin_l');
+      expect(f0.carrier.clip).toBe(dir > 0 ? 'spin_l' : 'spin');
       const during = r.frames.filter((f) => f.carrier.action === f0.carrier.clip && f.t > 0.2).map((f) => f.carrier.ballSide);
       expect(during.length).toBeGreaterThan(3);
-      if (dir > 0) expect(Math.min(...during)).toBeGreaterThan(0.99);
+      if (dir < 0) expect(Math.min(...during)).toBeGreaterThan(0.99);
       else expect(Math.max(...during)).toBeLessThan(-0.9);
     }
   });

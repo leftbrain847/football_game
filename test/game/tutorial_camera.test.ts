@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { createPlay, renderView, step, type PlayState } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { cameraInput, isCarry, DEFAULT_SCREEN, DEFAULT_TUTORIAL, lessonKeep, lessonPlay, rigConfig, toWorld, type ScreenBand } from '../../src/game';
+import { cameraInput, centerOnBall, isCarry, DEFAULT_SCREEN, DEFAULT_TUTORIAL, lessonKeep, lessonPlay, rigConfig, toWorld, type ScreenBand } from '../../src/game';
 
 type P = { x: number; y: number; z: number };
 const W = 390;
@@ -45,7 +45,9 @@ function lessonShot(i: number, ticks: number, band: ScreenBand | undefined = BAN
   for (let k = 0; k < ticks; k++) s = step(s, [], config);
   const view = renderView(s, config);
   const keep = lessonKeep(lesson, view);
-  const input = cameraInput({ view, prev: null, offense: 0, routePoints: view.playType === 'pass' ? routes : [], ballTarget: null, size, yardM, tickMs: config.sim.tickMs, keep, ...(band ? { band } : {}) }, cam, W / H);
+  const framing = { view, prev: null, offense: 0 as const, routePoints: view.playType === 'pass' ? routes : [], ballTarget: null, size, yardM, tickMs: config.sim.tickMs, keep, ...(band ? { band } : {}) };
+  // As the screen hands it to the rig: the ball in the middle (`centerOnBall`), the fit grown to clear the lesson card.
+  const input = centerOnBall(cameraInput(framing, cam, W / H), framing, cam);
   const rigCfg = rigConfig(BROADCAST, cam.rig) as { behind: Record<string, number>; frame: Record<string, number> };
   rigCfg.behind['ahead'] = input.ahead;
   if (input.frameTight !== undefined) rigCfg.frame['tight'] = input.frameTight;
@@ -65,9 +67,9 @@ function lessonShot(i: number, ticks: number, band: ScreenBand | undefined = BAN
 describe('the tutorial camera on a portrait phone', () => {
   for (const [i, l] of DEFAULT_TUTORIAL.lessons.entries()) {
     for (const ticks of [0, 10]) {
-      it(`${l.id}, ${ticks} ticks after the snap: its players in the free band, the QB in the middle, the box centred`, () => {
+      it(`${l.id}, ${ticks} ticks after the snap: its players in the free band, the ball in the middle`, () => {
         const { at, w, view, keep } = lessonShot(i, ticks);
-        // Once the back has it, the carry shot (tight on him and his nearest tacklers) takes over: not this test's.
+        // Once the back has it, the carry shot takes over: not this test's (test/game/carry_thumb.test.ts).
         if (isCarry(view)) return expect(l.id).toBe('run');
         const kept = view.players.filter((p) => keep.some((k) => k.x === p.pos.x && k.y === p.pos.y));
         // the passing lessons keep everyone; the run keeps the back, the QB and the first tackler (the rest are 35+ yards out).
@@ -80,18 +82,15 @@ describe('the tutorial camera on a portrait phone', () => {
           expect(q.y).toBeGreaterThanOrEqual(BAND.top * H);
           expect(q.y).toBeLessThanOrEqual(BAND.bottom * H);
         }
-        const qb = view.players.find((p) => p.role === 'QB')!;
-        expect(Math.abs(at(w(qb.pos, 1)).x - W / 2)).toBeLessThan(W * 0.1);
-        // The players' box sits in the middle of the free band, not crammed under the card.
-        const ys = pts.map((q) => q.y);
-        const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
-        const band = (BAND.bottom - BAND.top) * H;
-        expect(Math.abs(mid - ((BAND.top + BAND.bottom) / 2) * H)).toBeLessThan(band * 0.15);
+        // J (2026-12-06): the ball in the middle of the screen (it replaced the players' box centered in the band).
+        const ball = at(w(view.ball.pos, view.ball.height));
+        expect(Math.abs(ball.x - W / 2)).toBeLessThan(W * 0.02);
+        expect(Math.abs(ball.y - H / 2)).toBeLessThan(H * 0.02);
       });
     }
   }
 
-  it('without a band (games), the wide shot is the rig\'s own: no margin or centring', () => {
+  it('without a band (games), the framing rule leaves the margin and look-ahead to the rig', () => {
     const { view } = lessonShot(2, 0, undefined);
     const { config, setup, lesson } = lessonPlay(DEFAULT_TUTORIAL, 2);
     const s = step(createPlay(config, setup), [{ type: 'callPlay', playId: lesson.playId }], config);

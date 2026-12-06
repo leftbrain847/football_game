@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView, type Team } from '../../engine/src';
-import { boxOf, cameraInput, carryFocus, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { aimOnGround, boxOf, cameraInput, carryFocus, carryKeep, centerOnBall, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
 
 const cam = DEFAULT_SCREEN.camera;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
@@ -103,7 +103,9 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.run!);
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.after_catch!);
     expect(tight.behind).toEqual({ back: cam.carry.backM, height: cam.carry.heightM });
-    expect(tight).toMatchObject({ quick: true, frameTight: cam.frame.frameTightM });
+    // J (2026-12-06: "zooms too far in post-handoff"): no narrowed strip and no quick ease once he carries.
+    expect(tight.quick).toBeUndefined();
+    expect(tight.frameTight).toBeUndefined();
     expect(tight.behind!.back).toBeLessThan(pre.behind!.back);
     // Led along his run: the focus is ahead of him the way he's going, no further than the cap.
     const c = v.players.find((p) => p.id === v.ball.carrierId)!;
@@ -139,23 +141,24 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(sawCarry).toBe(true);
   });
 
-  it('the rig frames the carry shot tighter than the run shot', () => {
+  it('the carry shot keeps room round him and every defender closing from any side (J, 2026-12-06)', () => {
     let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }], [{ type: 'snap' }]);
     while (s.phase === 'live' && !s.yac) s = step(s, [], cfg);
+    s = idle(s, 6);
     const v = renderView(s, cfg);
-    const B = BROADCAST as unknown as Record<string, Record<string, number>>;
-    const fovOf = (inp: ReturnType<typeof cameraInput>, back: number, height: number) => {
-      const rig = createBroadcast({ variant: 'behind', cfg: { ...B, behind: { ...B['behind'], back, height }, frame: { ...B['frame'], ...cam.rig['frame'] } } });
-      let shot = rig.update(inp, 1 / 60);
-      for (let k = 0; k < 120; k++) shot = rig.update(inp, 1 / 60);
-      return { fov: shot.fov, dist: Math.hypot(shot.pos.x - shot.look.x, shot.pos.y - shot.look.y, shot.pos.z - shot.look.z) };
-    };
-    const carry = cameraInput(input(v), cam, PORTRAIT);
-    const run = { ...carry, zoom: FOOTBALL_CAMERA.run! };
-    const a = fovOf(carry, cam.carry.backM, cam.carry.heightM);
-    const b = fovOf(run, cam.rig['behind']!['back']!, cam.rig['behind']!['height']!);
-    // Less ground across the frame: the same angle of view covers a narrower strip from a closer camera.
-    expect(a.dist * a.fov).toBeLessThan(b.dist * b.fov);
+    const c = v.players.find((p) => p.id === v.ball.carrierId)!;
+    const keep = carryKeep(v, c, cam);
+    expect(keep).toContainEqual({ x: c.pos.x - cam.carry.sideYds, y: c.pos.y });
+    expect(keep).toContainEqual({ x: c.pos.x + cam.carry.sideYds, y: c.pos.y });
+    expect(keep).toContainEqual({ x: c.pos.x, y: c.pos.y + cam.carry.aheadYds });
+    const close = v.players.filter((p) => p.side === 'defense' && p.action !== 'down' && Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y) <= cam.carry.pursuitYds);
+    expect(close.length).toBeGreaterThan(0);
+    for (const d of close) expect(keep).toContainEqual(d.pos);
+    // Behind him too: the old shot kept only the men ahead.
+    const far = v.players.filter((p) => p.side === 'defense' && Math.hypot(p.pos.x - c.pos.x, p.pos.y - c.pos.y) > cam.carry.pursuitYds + cam.frame.padYds + 1);
+    for (const d of far) expect(keep).not.toContainEqual(d.pos);
+    // As the rig gets it (world metres): the same points, one each.
+    expect(cameraInput(input(v), cam, PORTRAIT).keep.length).toBe(keep.length);
   });
 
   it('on defense: the formation before the snap, wide until the handoff (a run gives nothing away), then tight on the carrier', () => {
@@ -238,5 +241,30 @@ describe('the carry shot shows who is coming', () => {
     const view = { players: [p('c', 'offense', 20, 50), p('a', 'defense', 22, 53), p('b', 'defense', 18, 55), p('far', 'defense', 20, 70), p('behind', 'defense', 20, 45), p('down', 'defense', 21, 51, 'down'), p('third', 'defense', 25, 56)] };
     expect(carryThreats(view, carrier, cam)).toEqual([{ x: 22, y: 53 }, { x: 18, y: 55 }]);
     expect(carryThreats(view, carrier, { ...cam, carry: { ...cam.carry, threats: 0 } })).toEqual([]);
+  });
+});
+
+describe('the ball in the middle (J, 2026-12-06)', () => {
+  it('aimOnGround: the look on the line from the camera through the ball, at the look height', () => {
+    const cam3 = { x: 0, y: 30, z: -40 };
+    expect(aimOnGround({ x: 5, y: 1, z: 10 }, cam3, 1)).toEqual({ x: 5, z: 10 });
+    // A ball 10 m up is seen further downfield on the ground.
+    const hi = aimOnGround({ x: 0, y: 11, z: 10 }, cam3, 1);
+    expect(hi.z).toBeGreaterThan(10);
+    expect(hi.x).toBeCloseTo(0);
+  });
+  it('centerOnBall: the focus on the ball, zoom held at 1; off, or on the sideline shot, the shot as it was', () => {
+    const s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'mesh' }]);
+    const v = renderView(s, cfg);
+    const i = input(v);
+    const shot = cameraInput(i, cam, PORTRAIT);
+    const c = centerOnBall(shot, i, cam);
+    const ball = toWorld(v.ball.pos, v.ball.height, 0, i.size, i.yardM);
+    expect(c.zoom).toBe(1);
+    expect(c.ahead).toBe(0);
+    expect(c.focus.x).toBeCloseTo(ball.x, 5);
+    expect(Math.abs(c.focus.z - ball.z)).toBeLessThan(0.1);
+    expect(centerOnBall(shot, i, { ...cam, ball: { ...cam.ball, on: false } })).toBe(shot);
+    expect(centerOnBall({ ...shot, aspect: 2 }, i, { ...cam, landscapeSideline: true })).toEqual({ ...shot, aspect: 2 });
   });
 });

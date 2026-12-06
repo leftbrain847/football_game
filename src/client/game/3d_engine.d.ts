@@ -203,3 +203,5 @@ declare module '3d_engine/kits/football/bodies.js' {
 declare module '*?url' { const url: string; export default url; }
 declare module '*?raw' { const text: string; export default text; }
 declare module '*?inline' { const dataUrl: string; export default dataUrl; }
+/** tools/gz_inline.mjs: the file gzipped, as base64. */
+declare module '*?gz' { const packed: string; export default packed; }
