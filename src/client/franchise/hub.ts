@@ -39,6 +39,9 @@ import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
+import { epOf, liveStaffOf, yourCoachOf } from '../../game/staff_calls';
+import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
+import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import { usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
@@ -229,6 +232,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   function play(): void {
     if (waitForSim()) return;
     const others = state.league.teams.filter((t) => t.id !== team.id);
+    // The game's rules as its film reads them (situations by the league's downs and yardage bands).
+    const gameBase = deepMerge(DEFAULT_GAME_CONFIG, sandboxEngine(sandboxOf(state)) as GameConfig);
     sub('Play a game', returnTo(home),
       hero('Pick the opponent', 'Both teams play their saved depth charts. The result goes into your franchise.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
@@ -237,8 +242,19 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         designs: bookDesigns(state, team.id),
         // The league's own sandbox (never the device's exhibition settings): the game is recorded into it.
         layer: sandboxEngine(sandboxOf(state)),
-        // A finished game goes into the save: snaps (moved players learn their new position), box score, moments.
-        onFinal: (score, box) => change(recordGame(state, { home: team.id, away: t.id, score, box }), true),
+        // A real game on the clock: quarters, timeouts and tempo by the league's clock rules.
+        clocked: true,
+        // Their staff calls their plays, defenses, fourth downs and tries, as in the league's own games.
+        staff: liveStaffOf(state, team.id, t.id),
+        // Your coach's film and the Coach's suggestion: your staff, your snaps included; the league's EP model measures them.
+        coach: yourCoachOf(state, team.id, t.id),
+        ...(epOf(state) ? { ep: epOf(state)! } : {}),
+        // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
+        // your snaps as your staff's film (src/league/livefilm.ts).
+        onFinal: (score, box, log) => {
+          const played = recordGame(state, { home: team.id, away: t.id, score, box });
+          change(log ? addLiveFilm(played, team.id, liveFilmOf(log, 0, gameBase)) : played, true);
+        },
       })))),
     );
   }
