@@ -212,3 +212,19 @@ button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); b
 .lg-play-link:hover, .lg-play-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 .lg-new-plays { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
 .lg-foot { margin-top: 12px; }
+
+/* What changed (what_changed.ts): the biggest counted shifts after a sim, each a tap to its evidence. */
+.wc-box { margin: var(--sp-3) 0 0; }
+.wc-card { display: flex; flex-direction: column; gap: var(--sp-2); border-color: var(--c-accent-line); }
+.wc-head { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.wc-txt { flex: 1; min-width: 0; }
+.wc-title { margin: 0; font-size: 1rem; color: var(--c-ink); }
+.wc-sub { margin: 2px 0 0; color: var(--c-ink-3); font-size: 0.85rem; }
+button.ghost.wc-x { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0; background: transparent; border-color: transparent; color: var(--c-ink-3); }
+.wc-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.wc-lines li + li { border-top: 1px solid var(--c-line); }
+button.wc-line { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-2) 0; background: transparent; border: 0; color: var(--c-ink-2); text-align: left; font: inherit; font-size: 0.9rem; line-height: 1.35; }
+button.wc-line:hover .wc-line-text { color: var(--c-ink); }
+.wc-line-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wc-chev { flex: 0 0 auto; color: var(--c-accent); font-size: 1.2rem; }
+.wc-none { margin: 0; color: var(--c-ink-3); font-size: 0.9rem; }

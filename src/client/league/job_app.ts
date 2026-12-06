@@ -11,6 +11,8 @@ import { playsSink } from '../plays/seasons';
 import { playsStore } from '../plays/store';
 import { chipWords, newSimJob, SIM_JOB, type SimJob } from './job';
 import { simSeasons } from './sim';
+import { noteSimmed } from './what_changed';
+import { leagueOf } from '../../league/saved';
 
 const storage = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 
@@ -45,11 +47,16 @@ export function leagueSim(): SimJob {
       if (wakeWanted()) { wake?.release(); wake = holdWake(); }
     }
     if (e.type === 'resumed') toast(e.words, 'plain', 4000);
+    // Each simmed season joins the What changed card (the hub shows it until dismissed; the League panel at the run's end).
+    if (e.type === 'season') {
+      const world = j.view().world, last = leagueOf(e.state)?.history.at(-1);
+      if (world && last) noteSimmed(world, last.year);
+    }
     if (e.type === 'done') {
       if (timer) clearInterval(timer);
       timer = null;
       wake?.release(); wake = null;
-      toast(j.view().note, e.error ? 'bad' : 'plain', 4000);
+      toast(`${j.view().note}${e.seasons && !e.error ? ' What changed is on your hub.' : ''}`, e.error ? 'bad' : 'plain', 4000);
     }
     chip();
   });

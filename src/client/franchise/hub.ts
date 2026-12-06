@@ -29,7 +29,8 @@ import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
-import { mountExplore, storeSource, type NavMemo } from '../insight';
+import { leagueSource, mountExplore, storeSource, type NavMemo } from '../insight';
+import { whatChangedBox } from '../league/what_changed';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
@@ -223,6 +224,18 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
   }); };
 
+  /**
+   * What changed over the seasons last simmed (src/client/league/what_changed.ts), until dismissed: each line opens its
+   * evidence page in the League section, Back lands on its Story.
+   */
+  const whatChanged = (): HTMLElement | null => {
+    const l = leagueOf(state);
+    if (!l) return null;
+    const almanac = { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt };
+    return whatChangedBox(world, () => playsStore().then((store) => leagueSource(store, state, almanac, { label: state.league.name })),
+      (t) => { markRoute('league'); openLeague({ ...leagueOptions(), insight: t }); }, { inSection: true });
+  };
+
   /** A page under the hub: app bar with the team as kicker, back to the hub as it was left (`back`: made on leaving it). */
   function sub(title: string, back: () => void, ...children: (Node | null)[]): void {
     render(page(appBar({ kicker: teamName(team), title, back: { label: 'Back to the hub', onClick: back } }), children, 'fr'));
@@ -333,6 +346,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('Exhibition', 'Any opponent, outside the season. Your depth chart takes the field.', play),
       ]),
       challengeSection(state),
+      seasons ? whatChanged() : null,
       seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore, (id) => openPlay(id, returnTo(home))) : null,
       seasons ? worthALookSection(state, playsStore) : null,
       section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [
