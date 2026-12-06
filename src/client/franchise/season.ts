@@ -18,7 +18,7 @@ import {
 } from '../../franchise';
 import { teamName, type TeamSpec } from '../../teams';
 import {
-  draftRoomOf, gameKey, playedFor, recordWords, seasonDraftFrom, seasonView, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
+  draftRoomOf, gameKey, liveInjuries, playedFor, recordWords, seasonDraftFrom, seasonView, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
 import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
@@ -26,6 +26,12 @@ import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
 import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { runGame } from '../game/screen';
+import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
+import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
+import { leagueOf } from '../../league/saved';
+import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
+import type { LeagueSeason } from '../../league/season';
+import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { el, render } from '../ui';
 import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
@@ -69,6 +75,17 @@ export function playedGameOf(state: FranchiseState, job: GameJob, team: TeamId, 
   return { key: gameKey(job), year: job.season ?? state.clock.year, week: job.week ?? 0, home: job.home, away: job.away, score, box, snaps, plays };
 }
 
+/**
+ * The opponent's staff for a league game you play (src/game/staff_calls.ts), with this season's film so far and your
+ * play mix as it has seen it this season: what its staff reads in the same week's simmed games (season.ts `staffsOf`).
+ * Null in a standard league.
+ */
+export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: TeamId, opp: TeamId): LiveStaff | null {
+  const base = liveStaffOf(state, me, opp);
+  if (!base || !season.tape) return base;
+  return { staff: withSeasonFilm(base.staff, season.tape), opponentMix: mixInSeason(base.opponentMix, season.tape, me) };
+}
+
 export function openSeason(o: SeasonScreenOptions): void {
   const team0 = o.state().league.teams.find((t) => t.id === o.state().userTeamId) ?? o.state().league.teams[0]!;
   const me = team0.id;
@@ -93,6 +110,11 @@ export function openSeason(o: SeasonScreenOptions): void {
     const theirs = v.season.charts?.[opp];
     const week = withInjuries(withCharts(state, theirs ? { [opp]: theirs } : undefined), v.season.injuries);
     let finished = false;
+    // The league's rules for this season (its sandbox and rulebook as the year plays them) and the game's own
+    // overrides (a playoff game's overtime); no league saved yet: the sandbox as set.
+    const rules = leagueOf(state)?.rules ?? sandboxEngine(sandboxOf(state));
+    const layer = deepMerge(rules as GameConfig, (job.engine ?? {}) as GameConfig) as DeepPartial<GameConfig>;
+    const gameBase = deepMerge(DEFAULT_GAME_CONFIG, layer as GameConfig);
     runGame(teamOf(me), teamOf(opp), () => {
       markRoute('team');
       draw();
@@ -101,12 +123,25 @@ export function openSeason(o: SeasonScreenOptions): void {
       seed: job.seed,
       lineups: matchLineups(week, me, opp),
       designs: bookDesigns(state, me),
-      layer: sandboxEngine(sandboxOf(state)),
+      layer,
+      // A league game on the clock, as the league plays its games.
+      clocked: true,
+      // Their staff calls their plays, defenses, fourth downs and tries, with this season's film so far (as the sim's games do).
+      staff: seasonStaffOf(state, v.season, me, opp),
+      // Your coach's film and the Coach's suggestion.
+      coach: yourCoachOf(state, me, opp),
+      ...(epOf(state) ? { ep: epOf(state)! } : {}),
       onFinal: (score, box, log) => {
         if (finished) return;
         finished = true;
-        const now = o.state(), g = playedGameOf(now, job, me, score, box, log?.plays.length ?? 0);
-        void o.save(withPlayed(recordGame(now, { home: job.home, away: job.away, score: g.score, box }), g)).catch((e: Error) => toast(e.message, 'bad'));
+        const now = o.state();
+        // Who got hurt: the league's injury rule on the snaps you played (the log's team 0 is you).
+        const hurt = log ? liveInjuries(now, log, [me, opp], job.seed) : [];
+        const g = { ...playedGameOf(now, job, me, score, box, log?.plays.length ?? 0), ...(hurt.length ? { injuries: hurt } : {}) };
+        const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box, key: g.key });
+        // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are.
+        const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, 0, gameBase)) : recorded;
+        void o.save(withPlayed(filmed, g)).catch((e: Error) => toast(e.message, 'bad'));
       },
     });
   }
@@ -212,11 +247,12 @@ export function openSeason(o: SeasonScreenOptions): void {
       }),
       statRow([
         statTile({ label: 'Record', value: recordWords(rec) }),
-        statTile({ label: 'Points for', value: rec?.pf ?? 0 }),
-        statTile({ label: 'Points against', value: rec?.pa ?? 0 }),
+        statTile({ label: 'Scored', value: rec?.pf ?? 0 }),
+        statTile({ label: 'Allowed', value: rec?.pa ?? 0 }),
       ]),
       thisWeek(v),
-      el('div', { className: 'se-run' }, simming ? [status, button('Stop', () => o.sim.stop(), 'danger')] : [status]),
+      // The run's progress and Stop, only while one is on (an empty line would leave a gap).
+      ...(simming ? [el('div', { className: 'se-run' }, [status, button('Stop', () => o.sim.stop(), 'danger')])] : []),
       schedule(v),
       el('div', { className: 'se-links' }, [button('Standings and the league ▸', o.league, 'secondary')]),
     ], 'fr se'));

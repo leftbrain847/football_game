@@ -8,6 +8,7 @@
 import type { GameBox } from '../../franchise/career/stats';
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import { emptyTape, type GameResult } from '../match';
+import type { GameInjury } from '../injury';
 import { pendingJobs, withResults, type YearJob } from '../runner';
 import type { GameJob } from '../season';
 import { PLAYED_KEY } from '../store/rewind';
@@ -26,6 +27,8 @@ export interface PlayedGame {
   snaps: Record<PlayerId, number>;
   /** Scrimmage plays in the game (0 when unknown). */
   plays: number;
+  /** Who was hurt in it (./injuries.ts, the sim's own rule on the snaps played); absent: none. */
+  injuries?: GameInjury[];
 }
 
 /** What the franchise keeps: the year, and its played games by key. */
@@ -50,14 +53,14 @@ export function withPlayed(state: FranchiseState, g: PlayedGame): FranchiseState
 
 /**
  * A played game as the season takes a result. What the game screen doesn't give is left out: no tape (the staffs'
- * film has no snaps from it), no injuries, no learned decision records, and each side's run/pass calls as zero. A
+ * film has no snaps from it), no learned decision records, and each side's run/pass calls as zero. A
  * tie stands in the regular season; in the playoffs the higher seed (the home team) goes through.
  */
 export function resultOf(g: PlayedGame): GameResult {
   const [h, a] = g.score;
   return {
     home: g.home, away: g.away, score: [h, a], winner: h > a ? g.home : a > h ? g.away : null, overtime: false, plays: g.plays,
-    box: g.box, calls: [{ run: 0, pass: 0 }, { run: 0, pass: 0 }], tape: emptyTape(), injuries: [], snaps: g.snaps,
+    box: g.box, calls: [{ run: 0, pass: 0 }, { run: 0, pass: 0 }], tape: emptyTape(), injuries: g.injuries ?? [], snaps: g.snaps,
   };
 }
 

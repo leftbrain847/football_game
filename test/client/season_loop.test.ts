@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { draftOf, emptyBox, isDraftDone, makePick, simRest, simToUserPick, suggestPick, availablePlayers, type FranchiseState } from '../../src/franchise';
-import { checkpointIn } from '../../src/league';
+import { draftOf, emptyBox, recordGame, isDraftDone, makePick, simRest, simToUserPick, suggestPick, availablePlayers, type FranchiseState } from '../../src/franchise';
+import { moveStatsProvider } from '../../src/franchise/explore';
+import { checkpointIn, leagueOf } from '../../src/league';
 import { draftRoomOf, gameKey, seasonDraftFrom, seasonView, withPlayed, withSeasonDraft, type SeasonStop } from '../../src/league/myseason';
 import { openPool } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimResult } from '../../src/client/league/sim';
@@ -65,7 +66,9 @@ describe('the season loop', () => {
     const a = await first(), v = seasonView(a, a.userTeamId!, TINY), job = v.mine!;
     expect(job).toBeTruthy();
     const me = a.userTeamId!, home = job.home === me;
-    const g = playedGameOf(a, job, me, [41, 3], emptyBox(), 0);
+    // Hurt in it: your starting QB, out three weeks (the game screen's injuries, src/league/myseason/injuries.ts).
+    const qb = a.rosters[me]!.active.find((id) => a.players[id]!.position === 'QB')!, opp = home ? job.away : job.home;
+    const g = { ...playedGameOf(a, job, me, [41, 3], emptyBox(), 0), injuries: [{ id: qb, team: me, vs: opp, tier: 'mid' as const, kind: 'sprained_ankle', weeks: 3, play: 10 }] };
     expect(g.score).toEqual(home ? [41, 3] : [3, 41]);
     const week = job.week!;
     const played = (await leg(withPlayed(a, g), { week: week + 1 })).state, simmed = (await leg(a, { week: week + 1 })).state;
@@ -75,6 +78,10 @@ describe('the season loop', () => {
     const others = (s: FranchiseState) => lines(s).filter((x) => x !== undefined && !(x.home === job.home && x.away === job.away));
     expect(others(played)).toEqual(others(simmed));
     expect(others(played).length).toBeGreaterThan(0);
+    // His injury is in the season's ledger, as a simmed game's would be.
+    const ledger = checkpointIn(played)!.season.injuries.find((i) => i.id === qb && i.wk === week);
+    expect(ledger).toMatchObject({ team: me, vs: opp, weeks: 3, kind: 'sprained_ankle' });
+    expect(checkpointIn(simmed)!.season.injuries.some((i) => i.id === qb && i.wk === week && i.kind === 'sprained_ankle')).toBe(false);
     // The standings count it: a 41–3 win for you.
     expect(checkpointIn(played)!.season.records[me]!.w).toBe(v.season.records[me]!.w + 1);
   }, 300_000);
@@ -148,4 +155,29 @@ describe('the season loop through the sim job', () => {
     expect(rowWords({ week: 1, kind: 'game', opponent: 'chi', home: false, result: { us: 24, them: 17, outcome: 'W', ot: true }, key: 'k', next: false }, ab)).toEqual({ what: 'at CHI', result: 'W 24–17 OT' });
     expect(rowWords({ week: 2, kind: 'bye', opponent: null, home: false, result: null, key: null, next: true }, ab)).toEqual({ what: 'Bye', result: '' });
   });
+
+  it('a game you play counts once in a player’s career moves: the hub’s record and the league’s seasons never both', async () => {
+    let s = mine();
+    for (let i = 0; i < 4 && !seasonView(s, s.userTeamId!, TINY).mine; i++) s = (await leg(s, { week: seasonView(s, s.userTeamId!, TINY).season.week + 2 })).state;
+    const me = s.userTeamId!, job = seasonView(s, me, TINY).mine!;
+    const rb = s.rosters[me]!.active.find((id) => s.players[id]!.position === 'RB')!;
+    const box = { ...emptyBox(), lines: { [rb]: { ra: 12, ry: 80, jk: 5, jkw: 3 } } };
+    const before = moveStatsProvider(s, leagueOf(s)?.careers ?? {}).get(rb)?.['mvTries'] ?? 0;
+    const g = playedGameOf(s, job, me, [21, 14], box, 0);
+    s = withPlayed(recordGame(s, { home: job.home, away: job.away, score: g.score, box, key: g.key }), g);
+    // In season: the hub's record holds it (the league's careers fold a season in at its end).
+    expect(moveStatsProvider(s, leagueOf(s)?.careers ?? {}).get(rb)!['mvTries']).toBe(before + 5);
+    // The season over and the offseason run: the league's careers hold it now, and it still counts once.
+    s = (await leg(s, { draft: true })).state;
+    s = (await leg(s, {})).state;
+    expect(seasonView(s, me, TINY).year).toBe(job.season! + 1);
+    const lg = leagueOf(s)!, through = lg.history.at(-1)!.year;
+    expect(through).toBe(job.season);
+    // The league's own count (no hub record at all) holds his 5 jukes from the game you played.
+    const leagueOnly = moveStatsProvider({ ...s, extra: { ...s.extra, career: undefined } }, lg.careers).get(rb)!['mvTries']!;
+    expect(lg.careers[rb]!.line.jk ?? 0).toBeGreaterThanOrEqual(5);
+    // Before the fix the explorer added the hub's copy too (measured: 14 = 9 + 5).
+    expect(moveStatsProvider(s, lg.careers).get(rb)!['mvTries']).toBe(leagueOnly + 5);
+    expect(moveStatsProvider(s, lg.careers, undefined, through).get(rb)!['mvTries']).toBe(leagueOnly);
+  }, 300_000);
 });

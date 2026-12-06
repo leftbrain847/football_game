@@ -62,7 +62,7 @@ export interface ExplorerContext extends SheetContext {
 export function openExplorer(o: ExplorerOptions): void {
   const state = exploreHooks().franchise();
   // The Moves set: careers from the hub's games plus the simmed league's totals.
-  const table: Table = buildTable(sourceFromFranchise(state, { stats: moveStatsProvider(state, leagueOf(state)?.careers ?? {}) }));
+  const table: Table = buildTable(sourceFromFranchise(state, { stats: moveStatsProvider(state, leagueOf(state)?.careers ?? {}, undefined, leagueOf(state)?.history.at(-1)?.year ?? null) }));
   const views = o.views ?? deviceViews;
   let view: View = PRESETS[0]!.view, saved = views.load(), compare: number[] = [];
   let result = runView(table, view);
