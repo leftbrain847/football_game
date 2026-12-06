@@ -6,13 +6,14 @@
  * before/after comparison on 40 games (`REPORT=1` prints it).
  */
 import { describe, expect, it } from 'vitest';
-import { AI_MOVE_KINDS, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
+import { AI_MOVE_KINDS, aiMoveSide, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
 import { measureMoves } from './ai_moves_measure';
 import { measureMoveValues, summarize } from './move_value_measure';
 import { generateFranchise } from '../../src/franchise';
 import { MOVE_STAT_KEYS } from '../../src/franchise/career/stats';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, moveKeyOf, packWarehouse, playGame, unpackWarehouse } from '../../src/league';
 import { MOVE_KINDS } from '../../engine/src';
+import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../src/game';
 
 const LONG = !!process.env.LONG;
 const REPORT = !!process.env.REPORT;
@@ -23,17 +24,20 @@ const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolv
 /** Every tackler he meets gets a move (so the one-on-ones measure the choice and the odds, not the attempt rate). */
 const ALWAYS = configOf({ moves: { ai: { attempt: { min: 1, max: 1 } } } });
 
-/** A handed-off run at full speed, one tackler (playing `role`) 8 yards straight ahead and closing, everyone else far away. */
-function oneOnOne(cfg: ResolvedConfig, seed: number, carrier: Who, role: DiskRole, tackler: Who): PlayState {
+/**
+ * A handed-off run at full speed, one tackler (playing `role`) 8 yards ahead and closing, everyone else far away. The
+ * carrier at `x` across the field (26: just left of the middle), the tackler `dx` yards to the carrier's right (he runs +y).
+ */
+function oneOnOne(cfg: ResolvedConfig, seed: number, carrier: Who, role: DiskRole, tackler: Who, x = 26, dx = 0): PlayState {
   let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], cfg);
   for (let i = 0; i < 80 && !s.yac; i++) s = step(s, [], cfg);
   const c = s.disks.find((d) => d.id === s.yac?.carrierId)!;
-  const at = { x: 26, y: c.pos.y };
+  const at = { x, y: c.pos.y };
   const disks = s.disks.map((d): Stone =>
     d.id === c.id
       ? { ...d, pos: at, vel: { x: 0, y: 7 }, ...carrier }
       : d.id === 'd8'
-        ? { ...d, role, pos: { x: at.x, y: at.y + 8 }, vel: { x: 0, y: -5 }, block: null, stunUntilMs: null, ...tackler }
+        ? { ...d, role, pos: { x: at.x + dx, y: at.y + 8 }, vel: { x: 0, y: -5 }, block: null, stunUntilMs: null, ...tackler }
         : { ...d, pos: { x: d.side === 'defense' ? 2 : 50, y: at.y - 15 }, vel: { x: 0, y: 0 }, path: null, block: null },
   );
   return { ...s, disks, line: null, moves: undefined, aiMove: undefined };
@@ -117,6 +121,69 @@ describe('AI carrier moves: one on one', () => {
     const b = firstMove(ALWAYS, oneOnOne(ALWAYS, 5, SMALL, 'CB', CORNER));
     expect(a).not.toBeNull();
     expect(b).toEqual(a);
+  });
+});
+
+describe('AI carrier moves: which way', () => {
+  /** Only `kind` (every tackler gets one). */
+  const only = (kind: 'juke' | 'spin' | 'stiffArm') =>
+    configOf({ moves: { ai: { attempt: { min: 1, max: 1 }, lean: Object.fromEntries(AI_MOVE_KINDS.filter((k) => k !== kind).map((k) => [k, { prior: -50 }])) } } });
+  const dirs = (kind: 'juke' | 'spin' | 'stiffArm', x: number, dx: number): number[] => {
+    const cfg = only(kind);
+    const out: number[] = [];
+    for (let seed = 1; seed <= 12; seed++) {
+      const e = firstMove(cfg, oneOnOne(cfg, seed, SMALL, 'CB', CORNER, x, dx));
+      if (e?.move === kind) out.push(e.dir);
+    }
+    return out;
+  };
+
+  // The harness's back bends his course toward the hole (a little to his right), so the man is put 5 yd off his line.
+  it('a juke and a spin go away from the side the tackler comes from, the stiff-arm at him', () => {
+    for (const [kind, fromRight] of [['juke', -1], ['spin', -1], ['stiffArm', 1]] as const) {
+      const right = dirs(kind, 26, 5), left = dirs(kind, 26, -5);
+      expect(right.length, kind).toBeGreaterThan(8);
+      expect(left.length, kind).toBeGreaterThan(8);
+      expect(new Set(right), `${kind}, tackler on his right`).toEqual(new Set([fromRight]));
+      expect(new Set(left), `${kind}, tackler on his left`).toEqual(new Set([-fromRight]));
+    }
+  });
+
+  it('aiMoveSide: by his heading, square goes to the open field, no side for the truck or the hurdle (moves.ai.side)', () => {
+    const at = (x: number, y: number, vx = 0, vy = 7) => ({ pos: { x, y }, vel: { x: vx, y: vy }, facing: Math.atan2(vy, vx) }) as unknown as Stone;
+    const cfg = configOf();
+    const all = (c: Stone, t: Stone, k = cfg) => (['juke', 'spin', 'stiffArm'] as const).map((m) => aiMoveSide(m, c, t, k));
+    expect(aiMoveSide('truck', at(26, 40), at(28, 45), cfg)).toBeUndefined();
+    expect(aiMoveSide('hurdle', at(26, 40), at(28, 45), cfg)).toBeUndefined();
+    // Upfield (+y), +x is his right: a man there gets the juke and spin to the left and the right arm.
+    expect(all(at(26, 40), at(28, 45))).toEqual([-1, -1, 1]);
+    expect(all(at(26, 40), at(24, 45))).toEqual([1, 1, -1]);
+    // Running back toward his own goal (−y), +x is his left.
+    expect(all(at(26, 40, 0, -7), at(28, 35))).toEqual([1, 1, -1]);
+    // Square: to the open field (the stiff-arm the inside arm), dead in the middle his right; turned with his heading.
+    expect(all(at(8, 40), at(8.2, 45))).toEqual([1, 1, 1]);
+    expect(all(at(45, 40), at(44.8, 45))).toEqual([-1, -1, -1]);
+    expect(all(at(cfg.sport.field.widthYds / 2, 40), at(cfg.sport.field.widthYds / 2, 45))).toEqual([1, 1, 1]);
+    expect(all(at(8, 40, 0, -7), at(8, 35))).toEqual([-1, -1, -1]);
+    // 0.4 yd off his line is square at the default 0.5, a side at 0.3.
+    expect(aiMoveSide('juke', at(10, 40), at(10.4, 45), cfg)).toBe(1);
+    expect(aiMoveSide('juke', at(10, 40), at(10.4, 45), configOf({ moves: { ai: { side: { squareYds: 0.3 } } } }))).toBe(-1);
+    // A rule flipped in config flips the way.
+    expect(aiMoveSide('juke', at(26, 40), at(28, 45), configOf({ moves: { ai: { side: { rule: { juke: 'toward' } } } } }))).toBe(1);
+  });
+
+  it('the screen plays his sided moves as the engine says: left ones are the mirrored clips (Watch, Sim drive)', () => {
+    const play = (kind: 'juke' | 'spin' | 'stiffArm', dx: number): string => {
+      const cfg = only(kind);
+      const e = firstMove(cfg, oneOnOne(cfg, 3, SMALL, 'CB', CORNER, 26, dx * 2.5))!;
+      expect(e.move).toBe(kind);
+      const input: MotionInput = { id: e.carrierId, role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: e.timeMs, tick: 50, speedMps: 7, backward: false, carrying: true, events: [e] };
+      return pickMotion(newPickState(), input, DEFAULT_MOTION_PICK).pick.action;
+    };
+    // The man on his right: juke and spin to his left (the captured juke, the mirrored spin), the right arm.
+    expect([play('juke', 2), play('spin', 2), play('stiffArm', 2)]).toEqual(['juke', 'spin_l', 'stiff_arm']);
+    // On his left: juke and spin to his right, the left arm.
+    expect([play('juke', -2), play('spin', -2), play('stiffArm', -2)]).toEqual(['juke_r', 'spin', 'stiff_arm_l']);
   });
 });
 
