@@ -31,7 +31,7 @@ describe('motion picks', () => {
     const ev = (move: 'spin' | 'stiffArm', dir: -1 | 0 | 1): SimEvent => ({ type: 'move', carrierId: 'rb', move, dir, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 });
     const act = (move: 'spin' | 'stiffArm', dir: -1 | 0 | 1) => pickMotion(newPickState(), { ...base, events: [ev(move, dir)] }, C).pick.action;
     // The keyed spin turns him to his right; the stiff-arm is the right arm (the ball in the left).
-    expect([act('spin', 1), act('spin', 0), act('spin', -1)]).toEqual(['spin', 'spin', 'spin_l']);
+    expect([act('spin', 1), act('spin', 0), act('spin', -1)]).toEqual(['spin_l', 'spin', 'spin']);
     expect([act('stiffArm', 1), act('stiffArm', 0), act('stiffArm', -1)]).toEqual(['stiff_arm', 'stiff_arm', 'stiff_arm_l']);
     expect([moveAction('juke', 1), moveAction('juke', -1), moveAction('truck', -1), moveAction('hurdle', 1)]).toEqual(['juke_r', 'juke', 'truck', 'hurdle']);
   });

@@ -199,10 +199,10 @@ describe('AI carrier moves: which way', () => {
       const input: MotionInput = { id: e.carrierId, role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: e.timeMs, tick: 50, speedMps: 7, backward: false, carrying: true, events: [e] };
       return pickMotion(newPickState(), input, DEFAULT_MOTION_PICK).pick.action;
     };
-    // The man on his right: juke and spin to his left (the captured juke, the mirrored spin), the right arm.
-    expect([play('juke', 2), play('spin', 2), play('stiffArm', 2)]).toEqual(['juke', 'spin_l', 'stiff_arm']);
+    // The man on his right: juke and spin to his left (the captured juke, the captured spin), the right arm.
+    expect([play('juke', 2), play('spin', 2), play('stiffArm', 2)]).toEqual(['juke', 'spin', 'stiff_arm']);
     // On his left: juke and spin to his right, the left arm.
-    expect([play('juke', -2), play('spin', -2), play('stiffArm', -2)]).toEqual(['juke_r', 'spin', 'stiff_arm_l']);
+    expect([play('juke', -2), play('spin', -2), play('stiffArm', -2)]).toEqual(['juke_r', 'spin_l', 'stiff_arm_l']);
   });
 });
 
