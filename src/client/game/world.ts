@@ -13,7 +13,7 @@ import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
-import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Root2 } from './players';
+import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
 import { Contacts } from './contact';
 import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
@@ -261,20 +261,83 @@ export class FieldPlay {
     return c;
   }
 
-  private makeTeams(): [unknown, unknown] {
+  private makeTeams(kit: PlayerKit = this.kit): [unknown, unknown] {
     const look = (i: 0 | 1) => ({ uniform: resolveUniform(this.sides[i], this.sets[i]), team: this.sides[i] });
-    return [this.kit.team(look(0)), this.kit.team(look(1))];
+    return [kit.team(look(0)), kit.team(look(1))];
   }
 
   private last: { view: RenderView; offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody> } | null = null;
 
-  /** Swap the players' kit (the real gear once it has loaded): the current play's players are rebuilt in it. */
-  useKit(kit: PlayerKit): void {
+  /**
+   * Swap the players' kit (the real gear once it has loaded). `rebuild`: the current play's players are rebuilt in it
+   * now; false leaves them as they are until the next `setPlay` (the screen swaps between plays). `teams`: the kit's
+   * teams from `warmJobs`, so their caches carry over.
+   */
+  useKit(kit: PlayerKit, rebuild = true, teams?: [unknown, unknown]): void {
+    for (const f of this.figures.values()) {
+      f.fig.dispose();
+      f.toy?.dispose();
+      f.shadow.removeFromParent();
+    }
+    this.figures.clear();
     if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
     this.kit = kit;
     this.contacts = this.newContacts(kit);
-    this.teams = this.makeTeams();
-    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+    this.teams = teams ?? this.makeTeams();
+    if (rebuild && this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+  }
+
+  /**
+   * The slow part of building the current play's players in `kit`, one job per player (src/game/warm.ts runs them in
+   * slices between frames), and the kit's teams to hand `useKit` after. A kit with nothing to warm gives no jobs.
+   */
+  warmJobs(kit: PlayerKit): { jobs: (() => void)[]; teams: [unknown, unknown] } {
+    const teams = this.makeTeams(kit);
+    const last = this.last;
+    if (!kit.warm || !last) return { jobs: [], teams };
+    const warm = kit.warm.bind(kit);
+    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], this.optionsOf(p, i, last.offense, last.numbers, last.bodies))), teams };
+  }
+
+  /**
+   * Compile the kit's shaders before its players are shown: one figure of each side's (its gear already warm) built off
+   * the field and handed to `compile` (the renderer's `compileAsync` with the scene's lights, which links the programs
+   * in parallel where the browser can), then disposed. Without it the first frame after the swap linked them all at once.
+   */
+  async precompile(kit: PlayerKit, teams: [unknown, unknown], compile: (o: unknown) => Promise<unknown>): Promise<void> {
+    const last = this.last;
+    if (!last) return;
+    const g = new THREE.Group();
+    const figs: PlayerFigure[] = [];
+    for (const team of [0, 1] as const) {
+      const i = last.view.players.findIndex((p) => this.teamOf(p, last.offense) === team);
+      const p = last.view.players[i];
+      if (!p) continue;
+      const fig = kit.player(teams[team], this.optionsOf(p, i, last.offense, last.numbers, last.bodies));
+      figs.push(fig);
+      g.add(fig.root);
+    }
+    try {
+      await compile(g);
+    } finally {
+      for (const f of figs) f.dispose();
+    }
+  }
+
+  private teamOf(p: RenderView['players'][number], offense: Team): Team {
+    return p.side === 'offense' ? offense : offense === 0 ? 1 : 0;
+  }
+
+  /** How player `p` (the `i`th in the view) is built: his role, jersey, skin tone, bulk and body. */
+  private optionsOf(p: RenderView['players'][number], i: number, offense: Team, numbers: Record<string, number>, bodies: Record<string, FigureBody>): PlayerOptions {
+    const team = this.teamOf(p, offense);
+    return {
+      role: p.role,
+      number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
+      skin: SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
+      bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
+      ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
+    };
   }
 
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
@@ -331,14 +394,8 @@ export class FieldPlay {
     this.contacts.reset();
     if (!this.teams) return;
     view.players.forEach((p, i) => {
-      const team: Team = p.side === 'offense' ? offense : offense === 0 ? 1 : 0;
-      const fig = this.kit.player(this.teams![team], {
-        role: p.role,
-        number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
-        skin: SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
-        bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
-        ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
-      });
+      const team: Team = this.teamOf(p, offense);
+      const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies));
       const s = this.solid;
       const paint = !s ? null : 'team' in s ? s.team[team] : s[p.side];
       const toy = paint ? paintSolid(fig.root, paint) : null;

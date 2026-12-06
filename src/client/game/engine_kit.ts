@@ -4,7 +4,7 @@
  * and events). Loaded on demand; the game shows the stand-ins until it's ready and if it fails.
  */
 import * as THREE from 'three';
-import { readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
+import { gearFor, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
 import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
@@ -123,6 +123,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       return { cache: teamCache(), uniform: look.team ? kitUniform(look.uniform, look.team) : (look.uniform as unknown as Record<string, unknown>) };
     },
     player,
+    // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so `player` reuses it).
+    warm(t: unknown, opts: PlayerOptions) {
+      gearFor(assets, figureBody(opts).spec, footballOutfit((t as EngineTeam).uniform, { number: opts.number }));
+    },
     disposeTeam() {},
     contact: kitContact(meta, cfg.clipSec),
   };

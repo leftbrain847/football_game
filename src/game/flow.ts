@@ -78,3 +78,13 @@ export function advance(stage: Stage, e: FlowEvent): Stage {
 export const onField = (s: Stage): boolean => s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result' || (s.kind === 'theirs' && s.step !== 'call');
 /** Does the person control the offense right now? */
 export const youHaveIt = (s: Stage): boolean => s.kind === 'call' || s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result';
+
+/**
+ * The beat before a picker comes back after a whistle (J, 2026-12-06): on a down past first, `downBeatMs` of the new
+ * line-up with nothing over it, then the picker eases in over `pickerEaseMs`. A first down (a new set of downs, a
+ * score's kickoff, a turnover), a pending try or anything not straight after a whistle: none, as before.
+ */
+export function callBeat(next: { down: number; tryPending: boolean; afterWhistle: boolean }, flow: { downBeatMs: number; pickerEaseMs: number }): { beatMs: number; easeMs: number } {
+  if (!next.afterWhistle || next.tryPending || next.down <= 1) return { beatMs: 0, easeMs: 0 };
+  return { beatMs: Math.max(0, flow.downBeatMs), easeMs: Math.max(0, flow.pickerEaseMs) };
+}

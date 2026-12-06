@@ -63,7 +63,7 @@ describe('your carry: the carrier clear of the steering thumb', () => {
 
 describe('held sideways: the carrier carryAtX across, not at the edge over the pad', () => {
   const LW = 844, LH = 390;
-  const camL = { ...cam, band: { ...cam.band, sideLeadPerMps: 0 } };
+  const camL = { ...cam, landscapeSideline: true, band: { ...cam.band, sideLeadPerMps: 0 } };
   const ix = DEFAULT_TUTORIAL.lessons.findIndex((l) => l.id === 'run');
   const { config, setup, lesson } = lessonPlay(DEFAULT_TUTORIAL, ix);
   let s: PlayState = step(createPlay(config, setup), [{ type: 'callPlay', playId: lesson.playId }], config);

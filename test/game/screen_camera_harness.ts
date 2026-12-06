@@ -4,7 +4,7 @@
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { renderView, step, type PlayerInput, type PlayState, type RenderView, type ResolvedConfig } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { cameraInput, carryTarget, carryTrimStep, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, fitCarry, rigConfig, toWorld, withCameraMode, type CameraConfig, type CameraMode, type FramingInput, type ScreenBand } from '../../src/game';
+import { cameraInput, carryTarget, carryTrimStep, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, fitCarry, rigConfig, shotVariant, toWorld, withCameraMode, type CameraConfig, type CameraMode, type FramingInput, type ScreenBand } from '../../src/game';
 
 type P = { x: number; y: number; z: number };
 export const W = 390;
@@ -59,7 +59,7 @@ export interface RunOpts {
   maxTicks?: number;
   /** Screen frames drawn per sim tick. */
   framesPerTick?: number;
-  /** The screen (CSS px): portrait 390 x 844 unless given; wider than tall is the sideline camera. */
+  /** The screen (CSS px): portrait 390 x 844 unless given; wider than tall is the sideline camera only with `cam.landscapeSideline`. */
   screen?: { w: number; h: number };
 }
 
@@ -73,7 +73,7 @@ export function runScreenCamera(o: RunOpts): Frame[] {
   const rigMargin = rigCfg.frame['margin']!;
   const rigEase = { ...rigCfg.ease };
   const sw = o.screen?.w ?? W, sh = o.screen?.h ?? H;
-  const rig = createBroadcast({ variant: sw > sh ? 'sideline' : 'behind', cfg: rigCfg });
+  const rig = createBroadcast({ variant: shotVariant(cam, sw / sh), cfg: rigCfg });
   const fpt = o.framesPerTick ?? 3;
   const dtS = config.sim.tickMs / 1000 / fpt;
   let s = step(o.state, [{ type: 'snap' }], config);
@@ -110,7 +110,7 @@ export function runScreenCamera(o: RunOpts): Frame[] {
       const at = projector(shot, sw, sh);
       const c = view.players.find((p) => p.id === view.ball.carrierId);
       const carrier = s.yac && c ? at(toWorld(c.pos, 1, 0, size, yardM)) : null;
-      if (o.trim && sh > sw) trim = s.yac && carrier ? carryTrimStep(trim, carrier.y / sh, carryTarget(cam, o.band), dtS, cam) : 0;
+      if (o.trim && shotVariant(cam, sw / sh) === 'behind') trim = s.yac && carrier ? carryTrimStep(trim, carrier.y / sh, carryTarget(cam, o.band), dtS, cam) : 0;
       last = { carrier, dots: dots.map((d) => at(toWorld(d, 0, 0, size, yardM))) };
     }
     out.push({ view, ...last });
