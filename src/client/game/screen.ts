@@ -18,6 +18,8 @@ import {
   DEFAULT_GAME_CONFIG,
   deepMerge,
   resolveConfig,
+  applyPlay,
+  houseRuling,
   tryOptions,
   isReceiver,
   renderView,
@@ -198,6 +200,9 @@ import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
+import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
+import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
+import { quarterCard } from './quarter_card';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
@@ -481,6 +486,11 @@ export function runGame(
         suggestOn = on;
         saveSuggest(diffStore, on);
       })] : []),
+      // The quarter report (clocked games): from the next quarter's end.
+      ...(F.clocked ? [quarterReportPanel(qrOn, (on) => {
+        qrOn = on;
+        saveQuarterReport(diffStore, on);
+      })] : []),
       // The all-22 radar: on or off at once.
       radarPanel(radarOn, (on) => {
         radarOn = on;
@@ -605,6 +615,13 @@ export function runGame(
   let radarOn = loadRadar(diffStore);
   // The Coach's suggestion in your picker (franchise games): on unless stored off.
   let suggestOn = loadSuggest(diffStore);
+  // The quarter report (src/game/quarter_report.ts): clocked games, on unless stored off. The snaps you played this
+  // game by quarter, and the last quarter already reported (or passed over while watching).
+  let qrOn = loadQuarterReport(diffStore);
+  let qrTally: QuarterTally = {};
+  let qrShown = 0;
+  /** The quarter card's Continue while it shows (keys go to it and nothing else). */
+  let qrGo: (() => void) | null = null;
   let radarNow: RadarView | null = null;
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
@@ -1029,6 +1046,7 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
+    if (quarterCardBefore(s)) return;
     stage = s;
     if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
@@ -1084,6 +1102,27 @@ export function runGame(
       showFinal();
     }
     refreshScore();
+  }
+
+  /**
+   * A quarter ended since the last card: before the next call (or the final) its report, counted from the snaps you
+   * played in it; Continue goes on to `s`. Watching passes the quarter over; the tutorial and reps have no clock.
+   */
+  function quarterCardBefore(s: Stage): boolean {
+    if (!game.clock || tut || repRun || !(s.kind === 'call' || s.kind === 'final' || (s.kind === 'theirs' && s.step === 'call'))) return false;
+    const q = endedQuarter(game.clock, qrShown);
+    if (q === null) return false;
+    qrShown = q;
+    const r = qrOn && !watching ? quarterReport(qrTally, q, cfg0Of().clock.quarters) : null;
+    if (!r) return false;
+    stage = s;
+    hud.setHint('');
+    qrGo = () => {
+      qrGo = null;
+      enter(s);
+    };
+    hud.controls(quarterCard(r, () => qrGo?.()));
+    return true;
   }
 
   /** The Coach's suggestion (src/game/coach_suggest.ts): your staff's top calls here, each a tap to call it, with its counted reason. */
@@ -1454,6 +1493,12 @@ export function runGame(
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
+    // The quarter report counts the scrimmage snaps you played (not watched, simmed or a try), by the quarter they were in.
+    if (game.clock && !watching && !game.try && !tut && !repRun) {
+      const last = res.record;
+      const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+    }
     liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
     const M = opts.milestones;
@@ -1565,7 +1610,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;
@@ -1592,6 +1637,8 @@ export function runGame(
             text: 'Play again',
             onClick: () => {
               game = newGame(randomSeed(), base, F.clocked);
+              qrTally = {};
+              qrShown = 0;
               credited = false;
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });
@@ -2250,6 +2297,14 @@ export function runGame(
         e.preventDefault();
         hud.hideThumbs();
         snapNow();
+      }
+      return;
+    }
+    // The quarter card: Enter, Space or Esc goes on; other keys wait.
+    if (qrGo) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        qrGo();
       }
       return;
     }
