@@ -57,13 +57,14 @@ export const MOVE_ACTION: Partial<Record<MoveKind, string>> = {
 /**
  * The moves that go a way, each as 3d_engine has it and its mirror for the other way (the engine's `dir`: +1 his right,
  * −1 his left, 0 none asked for → the clip as it is). The captured juke plants the right foot and breaks to his left, so
- * a juke to his right plays `juke_r`; the spin turns him to his right, so a spin to his left plays `spin_l`; the
+ * a juke to his right plays `juke_r`; a spin to his left plays the captured spin and a spin to his right `spin_l` (J,
+ * 2026-12-06: the sides read backwards the other way round, so the clips were swapped); the
  * stiff-arm is the right arm (the ball in the left), so his left arm plays `stiff_arm_l` (the ball in the right). The
  * view flip keeps the sides (`hitAngleOf`), so the engine's right is the figure's right.
  */
 export const MOVE_MIRRORS: Partial<Record<MoveKind, { side: -1 | 1; mirror: string }>> = {
   juke: { side: -1, mirror: 'juke_r' },
-  spin: { side: 1, mirror: 'spin_l' },
+  spin: { side: -1, mirror: 'spin_l' },
   stiffArm: { side: 1, mirror: 'stiff_arm_l' },
 };
 
