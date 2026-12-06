@@ -6,7 +6,7 @@
  * before/after comparison on 40 games (`REPORT=1` prints it).
  */
 import { describe, expect, it } from 'vitest';
-import { AI_MOVE_KINDS, aiMoveSide, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
+import { AI_MOVE_KINDS, aiMoveSide, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone } from '../../engine/src';
 import { measureMoves } from './ai_moves_measure';
 import { measureMoveValues, summarize } from './move_value_measure';
 import { generateFranchise } from '../../src/franchise';
@@ -128,22 +128,42 @@ describe('AI carrier moves: which way', () => {
   /** Only `kind` (every tackler gets one). */
   const only = (kind: 'juke' | 'spin' | 'stiffArm') =>
     configOf({ moves: { ai: { attempt: { min: 1, max: 1 }, lean: Object.fromEntries(AI_MOVE_KINDS.filter((k) => k !== kind).map((k) => [k, { prior: -50 }])) } } });
-  const dirs = (kind: 'juke' | 'spin' | 'stiffArm', x: number, dx: number): number[] => {
+  /**
+   * Each move of `kind` over 12 seeds, with where the tackler stood across the carrier's line (+: his right; he runs
+   * +y) on the tick it was sent. The harness's tackler often overruns the back and runs him down from behind, and an
+   * AI back's timing error can send the move late, with the man square behind him (then the open field decides).
+   */
+  const sided = (kind: 'juke' | 'spin' | 'stiffArm', x: number, dx: number) => {
     const cfg = only(kind);
-    const out: number[] = [];
+    const out: { dir: number; across: number; rule: number | undefined; e: Extract<SimEvent, { type: 'move' }> }[] = [];
     for (let seed = 1; seed <= 12; seed++) {
-      const e = firstMove(cfg, oneOnOne(cfg, seed, SMALL, 'CB', CORNER, x, dx));
-      if (e?.move === kind) out.push(e.dir);
+      let s = oneOnOne(cfg, seed, SMALL, 'CB', CORNER, x, dx);
+      for (let k = 0; k < 160 && s.phase !== 'resolved'; k++) {
+        const before = s;
+        s = step(s, [], cfg);
+        const e = s.events.find((v) => v.type === 'move');
+        if (e?.type !== 'move') continue;
+        const c = before.disks.find((d) => d.id === e.carrierId)!, t = before.disks.find((d) => d.id === 'd8')!;
+        if (e.move === kind) out.push({ dir: e.dir!, across: t.pos.x - c.pos.x, rule: aiMoveSide(kind, c, t, cfg), e });
+        break;
+      }
     }
     return out;
   };
+  /** The ways of the moves sent with the man clearly (`squareYds` + 0.25) on the `dx` side. */
+  const dirs = (kind: 'juke' | 'spin' | 'stiffArm', x: number, dx: number): number[] =>
+    sided(kind, x, dx).filter((m) => Math.abs(m.across) > ALWAYS.moves.ai.side.squareYds + 0.25 && Math.sign(m.across) === Math.sign(dx)).map((m) => m.dir);
 
   // The harness's back bends his course toward the hole (a little to his right), so the man is put 5 yd off his line.
   it('a juke and a spin go away from the side the tackler comes from, the stiff-arm at him', () => {
     for (const [kind, fromRight] of [['juke', -1], ['spin', -1], ['stiffArm', 1]] as const) {
       const right = dirs(kind, 26, 5), left = dirs(kind, 26, -5);
-      expect(right.length, kind).toBeGreaterThan(8);
-      expect(left.length, kind).toBeGreaterThan(8);
+      const all = [...sided(kind, 26, 5), ...sided(kind, 26, -5)];
+      expect(all.length, kind).toBeGreaterThan(16);
+      // Every one went the way the rule reads the two men on the tick he sent it (`aiMoveSide`).
+      for (const m of all) expect(m.dir, kind).toBe(m.rule);
+      // And most were sent with the man still clearly on that side (the rest late, square behind him).
+      expect(right.length + left.length, kind).toBeGreaterThanOrEqual(16);
       expect(new Set(right), `${kind}, tackler on his right`).toEqual(new Set([fromRight]));
       expect(new Set(left), `${kind}, tackler on his left`).toEqual(new Set([-fromRight]));
     }
@@ -174,8 +194,7 @@ describe('AI carrier moves: which way', () => {
 
   it('the screen plays his sided moves as the engine says: left ones are the mirrored clips (Watch, Sim drive)', () => {
     const play = (kind: 'juke' | 'spin' | 'stiffArm', dx: number): string => {
-      const cfg = only(kind);
-      const e = firstMove(cfg, oneOnOne(cfg, 3, SMALL, 'CB', CORNER, 26, dx * 2.5))!;
+      const e = sided(kind, 26, dx * 2.5).find((m) => Math.abs(m.across) > 0.75 && Math.sign(m.across) === Math.sign(dx))!.e;
       expect(e.move).toBe(kind);
       const input: MotionInput = { id: e.carrierId, role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: e.timeMs, tick: 50, speedMps: 7, backward: false, carrying: true, events: [e] };
       return pickMotion(newPickState(), input, DEFAULT_MOTION_PICK).pick.action;

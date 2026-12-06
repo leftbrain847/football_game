@@ -297,6 +297,8 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
+  /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
+  pullers?: string[];
 }
 
 /** The defender the person controls (playing defense). */

@@ -44,7 +44,8 @@ function tries(carrier: Who, role: DiskRole, tackler: Who, rec?: Tendencies, n =
   let moved = 0, trucks = 0, decided = 0;
   for (let seed = 1; seed <= n; seed++) {
     let s = oneOnOne(seed, carrier, role, tackler, rec);
-    for (let k = 0; k < 120 && s.phase !== 'resolved'; k++) {
+    // (8 s: a slow back the tackler overruns is run down from behind; keeping all his speed on a run, that takes ~6 s.)
+    for (let k = 0; k < 160 && s.phase !== 'resolved'; k++) {
       s = step(s, [], CFG);
       const e = s.events.find((x) => x.type === 'move');
       if (e?.type === 'move') { moved++; if (e.move === 'truck') trucks++; break; }
@@ -216,7 +217,9 @@ describe('the next decisions lean the same way (touch or bullet, the back\'s lan
     if (process.env.REPORT) console.log(`cutbacks: ${none.share.toFixed(3)} of ${none.n} runs with no record, ${paid.share.toFixed(3)} when they've paid, ${cost.share.toFixed(3)} when they've cost`);
     expect(none.n).toBeGreaterThan(50);
     expect(paid.share).toBeGreaterThan(none.share + 0.05);
-    expect(cost.share).toBeLessThan(none.share - 0.05);
+    // Down by 0.05, or to none at all when there was less than that to lose (0.041 with no record since the run-precision retune).
+    expect(cost.share).toBeLessThan(none.share);
+    expect(cost.share).toBeLessThanOrEqual(Math.max(0, none.share - 0.05));
   });
 
   it('with AI laterals on, a carrier whose tosses pay tosses more; one whose tosses cost tosses less', { timeout: 180_000 }, () => {

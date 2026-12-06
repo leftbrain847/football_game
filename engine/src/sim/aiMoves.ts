@@ -135,7 +135,10 @@ export function aiMoveSide(move: MoveKind, carrier: Stone, tackler: Stone, confi
   if (!isSided(move)) return undefined;
   const S = config.moves.ai.side;
   const h = headingOf(carrier);
-  const across = (tackler.pos.x - carrier.pos.x) * h.y - (tackler.pos.y - carrier.pos.y) * h.x;
+  // Where he comes from: his spot `fromS` back along his path relative to the carrier.
+  const ox = tackler.pos.x - carrier.pos.x - (tackler.vel.x - carrier.vel.x) * S.fromS;
+  const oy = tackler.pos.y - carrier.pos.y - (tackler.vel.y - carrier.vel.y) * S.fromS;
+  const across = ox * h.y - oy * h.x;
   if (Math.abs(across) >= S.squareYds) {
     const his: -1 | 1 = across > 0 ? 1 : -1;
     return S.rule[move] === 'toward' ? his : his === 1 ? -1 : 1;

@@ -152,7 +152,12 @@ describe('league sims fill the play log', () => {
     // Played on, the branch's season is the original's: same franchise, same rows and lines.
     let next: FranchiseState | null = null;
     await simSeasons(branch, 1, () => {}, async (x) => { next = x; }, { config: TINY, workers: 0, sink: playsSink(st, r.lineage.world) }).done;
-    const strip = (x: FranchiseState): unknown => ({ ...x, extra: { ...x.extra, plays: null } });
+    // Without the store lineage (key order aside: a branch's `extra` has it from the start, the original's gets it later).
+    const strip = (x: FranchiseState): unknown => {
+      const { plays: _lineage, ...extra } = x.extra as Record<string, unknown>;
+      void _lineage;
+      return { ...x, extra };
+    };
     expect(JSON.stringify(strip(next!))).toBe(JSON.stringify(strip(after2)));
     for (const kind of ['rows', 'lines', 'rollup', 'index'] as const) expect(JSON.stringify(await st.get({ world: r.lineage.world, kind, season: y2 }))).toBe(JSON.stringify(await st.get({ world, kind, season: y2 })));
     // The branch reads the first season from the original.

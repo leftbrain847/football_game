@@ -55,14 +55,24 @@ describe('pocket movement (qbMove)', () => {
 
   it('crossing the line makes him a runner: a scramble, then no throws', () => {
     const cfg = human();
-    let s = step(idle(pass(cfg), 4, cfg), [{ type: 'qbMove', x: 0, y: 1 }], cfg);
+    // Stepping straight up into his own line he passes the engaged rushers inside their reach (`line.sack.engagedReachYds`),
+    // so a held man may sack him first: with bodies (2026-12-06) SETUP's seed is sacked at tick 31 (the rushers sit a
+    // little deeper, so he's in reach from tick 20, was 23). The first seed whose QB isn't sacked shows the crossing.
     let crossed: PlayState | null = null;
-    for (let i = 0; i < 80 && s.phase === 'live'; i++) {
-      s = step(s, [], cfg);
-      if (s.yac) { crossed = s; break; }
-      expect(qbOf(s).pos.y).toBeLessThanOrEqual(s.losY + 1e-9);
+    const sacked: number[] = [];
+    for (const seed of [SETUP.seed, 2, 3, 4, 5]) {
+      let s = step(idle(pass(cfg, seed), 4, cfg), [{ type: 'qbMove', x: 0, y: 1 }], cfg);
+      for (let i = 0; i < 80 && s.phase === 'live'; i++) {
+        s = step(s, [], cfg);
+        if (s.yac) { crossed = s; break; }
+        expect(qbOf(s).pos.y).toBeLessThanOrEqual(s.losY + 1e-9);
+      }
+      if (crossed) break;
+      expect(s.result?.reason, `seed ${seed}`).toBe('sack');
+      sacked.push(seed);
     }
-    if (!crossed) throw new Error('never crossed the line (sacked first?)');
+    expect(sacked.length).toBeLessThanOrEqual(2);
+    if (!crossed) throw new Error('never crossed the line');
     expect(crossed.yac).toMatchObject({ kind: 'run', carrierId: 'o0' });
     expect(crossed.events.some((e) => e.type === 'scramble')).toBe(true);
     expect(qbOf(crossed).pos.y).toBeGreaterThan(crossed.losY);

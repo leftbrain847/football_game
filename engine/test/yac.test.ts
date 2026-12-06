@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, goalLineY, heuristicAfterCatch, speedScale, startYac, step, yacTick, type PlayState } from '../src';
+import { bodyRadius } from '../src/sim/collide';
 import { disk, feed, gameConfig, idle, play } from './helpers';
 
 /** A live play with o1 already carrying the ball from a catch at its current spot. */
@@ -68,9 +69,11 @@ describe('after the catch', () => {
     const { c, s } = caught({ formation: { defenseCount: 1 } });
     const at = (x: number, y: number) => ({ ...s, disks: s.disks.map((d) => (d.id === 'o1' ? { ...d, pos: { x, y } } : d)) });
     expect(yacTick(at(20, goalLineY(c.sport) + 1), c).result?.reason).toBe('touchdown');
-    expect(yacTick(at(0.5, s.losY + 5), c).result?.reason).toBe('outOfBounds');
+    // The sideline reads his body (WR 0.31 yd), so 0.5 yd in is still in and 0.2 is out.
+    expect(yacTick(at(0.5, s.losY + 5), c).phase).toBe('live');
+    expect(yacTick(at(0.2, s.losY + 5), c).result?.reason).toBe('outOfBounds');
     const walls = gameConfig({ qb: { policy: 'player' }, formation: { defenseCount: 1 }, yac: { sidelineEndsPlay: false } });
-    expect(yacTick(at(0.5, s.losY + 5), walls).phase).toBe('live');
+    expect(yacTick(at(0.2, s.losY + 5), walls).phase).toBe('live');
     const far = s.disks.map((d) => (d.side === 'defense' ? { ...d, pos: { x: 1, y: 1 } } : d));
     expect(yacTick({ ...s, disks: far, timeMs: s.yac!.catchMs + c.yac.maxMs }, c).result?.reason).toBe('whistle');
   });
@@ -114,7 +117,7 @@ describe('sideline walls (when the sideline doesn’t end the play)', () => {
     for (let i = 0; i < 10 && s.phase === 'live'; i++) {
       s = step(s, [], c);
       if (disk(s, 'o1').vel.x > 0) bounced = true;
-      expect(disk(s, 'o1').pos.x).toBeGreaterThanOrEqual(c.disks.roles.WR.radiusYds - 1e-9);
+      expect(disk(s, 'o1').pos.x).toBeGreaterThanOrEqual(bodyRadius(disk(s, 'o1'), c) - 1e-9);
     }
     expect(s.phase).toBe('live');
     expect(bounced).toBe(true);
