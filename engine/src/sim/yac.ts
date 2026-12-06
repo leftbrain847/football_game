@@ -62,6 +62,12 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
 /** The carrier goes down (for `sim/moves.ts`: a slide). */
 export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState => down(state, carrier, reason, config);
 
+/** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
+export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
+  const t = config.yac.tackle;
+  return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
+}
+
 /** A defender held in a run block: his tackle try's factor (`run.engagedTackle`), by how well he's winning it. */
 export function engagedTackleFactor(d: Stone, e: Engagement, disks: Stone[], config: ResolvedConfig): number {
   const E = config.run.engagedTackle;
@@ -178,7 +184,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const held = engagementOf(trenches, d.id);
     const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;
     if (heldFactor <= 0) continue;
-    const dist = distance(d.pos, carrier.pos), reach = r + diskParams(config, d).radiusYds + y.tackle.marginYds;
+    const dist = distance(d.pos, carrier.pos), reach = tackleReach(config, carrier, d);
     // A free defender the engine plays calls his tackle style once the carrier is in his reach, a dive's included (a side draw: no roll).
     let style: TackleStyle = 'wrap';
     if (!held && TS.enabled && d.id !== state.human?.id) {

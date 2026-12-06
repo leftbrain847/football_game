@@ -130,6 +130,12 @@ export interface AiMoveSideConfig {
    * arm), and dead in the middle of the field, his right.
    */
   squareYds: number;
+  /**
+   * The side he comes from: where the tackler was this long ago (s) along his path relative to the carrier, so a man
+   * closing from the left who is square or just behind him at the move is still on the left (run precision,
+   * 2026-12-06: with a tackle's reach of 1.7 yd the move goes later, often with the man square). 0: where he stands now.
+   */
+  fromS: number;
 }
 
 
@@ -253,7 +259,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   timing: { biasMs: 0, sdMs: 220, perAwareness: 0.5, minSdMs: 40 },
   // Juke and spin away from the man, the stiff-arm at him; within half a yard of his line he's square (about a body's
   // width: neither shoulder is the obvious side), so the move goes to the open field.
-  side: { rule: { juke: 'away', spin: 'away', stiffArm: 'toward' }, squareYds: 0.5 },
+  side: { rule: { juke: 'away', spin: 'away', stiffArm: 'toward' }, squareYds: 0.5, fromS: 0.3 },
   // Measured on 40 league games (7,060 decisions, every kind forced at each; test/league/move_value_measure.ts).
   value: {
     juke: { hit: 0.67, gain: 0.374, cost: 0.023 },

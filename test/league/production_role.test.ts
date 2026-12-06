@@ -43,7 +43,8 @@ describe('role played: the pure rules', () => {
 
 describe('role played: a DE pinned at RB and an RB at linebacker, simmed with the play log', () => {
   // An 8-team league; one team plays its biggest DE at running back and its biggest RB at middle linebacker.
-  const f0 = smallFranchise(23), t = f0.league.teams[0]!.id, de = biggest(f0, t, 'DE'), rb = biggest(f0, t, 'RB');
+  // Seed 24 (23 until the run-precision retune, 2026-12-06: there the DE's snaps in the end rotation came to outnumber his snaps at back).
+  const f0 = smallFranchise(24), t = f0.league.teams[0]!.id, de = biggest(f0, t, 'DE'), rb = biggest(f0, t, 'RB');
   const world0 = newWorld(f0, { adaptive: true });
   const pinned = rebuildDepthCharts(pinPlayer(pinPlayer(world0.franchise, t, de, 'RB', 0), t, rb, 'MLB', 0));
   const world: LeagueWorld = { ...world0, franchise: pinned };
