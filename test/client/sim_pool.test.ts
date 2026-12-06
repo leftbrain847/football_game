@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
-import type { SimRequest } from '../../src/league';
-import { openPool, poolSize } from '../../src/client/league/pool';
+import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
+import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions } from '../../src/client/league/sim';
 import { mine, standIn, TINY } from './sim_fixtures';
 
@@ -27,7 +27,22 @@ describe('league sim workers', () => {
     expect(contexts % 3).toBe(0);
     expect(contexts).toBeGreaterThanOrEqual(3);
     expect(log).toContain('offseason');
+    // After the year's first context only the week's film and records go out; the staffs' practice is split among the workers.
+    expect(log.filter((t) => t === 'contextPatch').length).toBeGreaterThan(0);
+    expect(log.filter((t) => t === 'practice').length).toBe(3);
   }, 300_000);
+
+  it('a context patch: only the fields that changed, none when the franchise did', () => {
+    const franchise = mine(), game = TINY.game, film = emptyTape(), film2 = emptyTape();
+    expect(contextPatch({ franchise, game, film }, { franchise, game, film: film2 })).toEqual({ film: film2 });
+    expect(contextPatch({ franchise, game, film }, { franchise: { ...franchise }, game, film })).toBeNull();
+    expect(contextPatch({ franchise, game }, { franchise, game, film })).toBeNull();
+  });
+
+  it('a patch on a context the worker never had leaves it with none: its next game is refused', () => {
+    const st = handleSim(newSimWorker(), { type: 'contextPatch', key: 2, from: 1, patch: {} }).state;
+    expect(st.context).toBeNull();
+  });
 
   it('a worker that fails mid-season: the year goes on on the main thread, same result', async () => {
     const main = await run({ workers: 0 });

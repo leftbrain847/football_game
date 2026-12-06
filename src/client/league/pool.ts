@@ -5,7 +5,7 @@
  * caller then carries on on the main thread (sim.ts).
  */
 import { makeSimWorker } from './sim_worker_url';
-import type { GameContext, GameJob, GameResult, LeagueWorld, SeasonDigest, SimReply, SimRequest, YearJob } from '../../league';
+import { practiceShares, type GameContext, type GameJob, type GameResult, type LeagueWorld, type SeasonDigest, type SimReply, type SimRequest, type YearJob } from '../../league';
 
 export const POOL = {
   /** Workers: one per core but one (the page keeps a core), at least `min`, at most `max`. */
@@ -41,12 +41,27 @@ export interface WorkerLike {
 }
 
 
+/**
+ * The fields of `next` that aren't the very same objects as in `prev` (null when it shares too little, or has other
+ * keys: send it whole). `{ ...prev, ...patch }` then has every field of `next`, the same values.
+ */
+export function contextPatch(prev: GameContext, next: GameContext): Partial<GameContext> | null {
+  const a = Object.keys(prev), b = Object.keys(next);
+  if (a.length !== b.length || b.some((k) => !(k in prev))) return null;
+  const patch: Record<string, unknown> = {};
+  for (const k of b) if ((prev as unknown as Record<string, unknown>)[k] !== (next as unknown as Record<string, unknown>)[k]) patch[k] = (next as unknown as Record<string, unknown>)[k];
+  // The franchise is what's worth not sending: a context with a new one goes whole.
+  return 'franchise' in patch ? null : (patch as Partial<GameContext>);
+}
+
 /** A pool of `size` workers, or null where workers can't be made. */
 export function openPool(size: number, make: (() => WorkerLike) | null = makeSimWorker): SimPool | null {
   if (!make) return null;
   let workers: WorkerLike[];
   try { workers = Array.from({ length: size }, make); } catch { return null; }
   let nextId = 0, broken: Error | null = null;
+  /** The context every worker has now (they all get each one, in order). */
+  let last: { key: number; context: GameContext } | null = null;
   const waiting = new Map<number, { ok: (r: SimReply) => void; fail: (e: Error) => void }>();
   const busy = new Set<number>();
   const queue: SimRequest[] = [];
@@ -84,7 +99,13 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
   });
   return {
     size,
-    setContext(key, context) { if (!broken) for (const w of workers) w.postMessage({ type: 'context', key, context }); },
+    setContext(key, context) {
+      if (broken) return;
+      // Each week only the film and the decision records change (`withFilm`): send those, not the whole franchise again.
+      const patch = last ? contextPatch(last.context, context) : null;
+      for (const w of workers) w.postMessage(patch && last ? { type: 'contextPatch', key, from: last.key, patch } : { type: 'context', key, context });
+      last = { key, context };
+    },
     async play(key, jobs, onEach) {
       let done = 0;
       return Promise.all(jobs.map(async (job) => {
@@ -95,7 +116,15 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
       }));
     },
     async offseason(j) {
-      const r = await ask({ type: 'offseason', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg });
+      // An adaptive league's staffs practice their new ideas (most of the offseason's work): every worker works out a
+      // share of the teams' practice ahead, then one worker runs the offseason looking the scores up (same world).
+      let practice: [string, number][] | undefined;
+      const shares = size > 1 ? practiceShares(j, size) : [];
+      if (shares.length > 1) {
+        const replies = await Promise.all(shares.map((teams) => ask({ type: 'practice', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, teams })));
+        practice = replies.flatMap((r) => { if (r.type !== 'practice') throw new Error('a sim worker answered out of turn'); return r.entries; });
+      }
+      const r = await ask({ type: 'offseason', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, ...(practice ? { practice } : {}) });
       if (r.type !== 'offseason') throw new Error('a sim worker answered out of turn');
       return r.world;
     },
