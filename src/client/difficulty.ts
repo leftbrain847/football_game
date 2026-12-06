@@ -8,6 +8,8 @@ import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
 import { PACE_CHOICE, loadPace, pacePanel, savePace } from './pace';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, saveCameraMode } from './camera_mode';
+import { fieldLookPanel, loadFieldLook, saveFieldLook } from './field_look';
+import { FIELD_LOOK } from '../game/field_look';
 import { SUGGEST_CHOICE, loadSuggest, saveSuggest, suggestPanel } from './coach_suggest';
 import { appBar, page } from './kit';
 import { card, pageHeader, section } from './ds/components';
@@ -118,6 +120,7 @@ export function showSettings(onBack: () => void): void {
       section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
       section({ title: PACE_CHOICE.heading }, [card([pacePanel(loadPace(store), (p) => savePace(store, p))], { className: 'settings-card' })]),
       section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => saveCameraMode(store, m))], { className: 'settings-card' })]),
+      section({ title: FIELD_LOOK.heading }, [card([fieldLookPanel(loadFieldLook(store), (l) => saveFieldLook(store, l))], { className: 'settings-card' })]),
       section({ title: SUGGEST_CHOICE.heading }, [card([suggestPanel(loadSuggest(store), (on) => saveSuggest(store, on))], { className: 'settings-card' })]),
       el('p', { className: 'build-stamp', text: BUILD_WORDS }),
     ], 'settings'),

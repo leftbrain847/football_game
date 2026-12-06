@@ -203,6 +203,8 @@ import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
+import { lookPaint, lookTints } from '../../game/field_look';
+import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -365,7 +367,9 @@ export function runGame(
   const app = document.getElementById('app');
   app?.replaceChildren(hud.root);
   // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
-  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field));
+  // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
+  let fieldLook = loadFieldLook(storage());
+  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), fieldLook);
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
   let venueReady = false;
@@ -478,6 +482,14 @@ export function runGame(
         radarOn = on;
         saveRadar(diffStore, on);
       }),
+      // The field look: field, venue, paint and marks at once (receiver tints from the next snap).
+      fieldLookPanel(fieldLook, (l) => {
+        fieldLook = l;
+        saveFieldLook(diffStore, l);
+        venue.setLook(l);
+        field.setLook(l);
+        paintFigures();
+      }),
       // Play rep: the toy colours or the uniforms, at once.
       ...(repRun ? [toyLookPanel(toyLook, (l) => {
         toyLook = l;
@@ -571,7 +583,11 @@ export function runGame(
   // the gear's Players row puts the uniforms back. Only reps are painted.
   let toyLook = loadToyLook(diffStore);
   const toyColours = () => ({ offense: toyColour(toyLook, 'offense'), defense: toyColour(toyLook, 'defense') });
-  if (repRun) field.setSolid(toyColours());
+  // Painted figures: a rep's own toy choice, else the field look's paint (team colors lifted against its turf, fixed
+  // colors, or none: uniforms).
+  const paintFigures = () => field.setSolid(lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]));
+  field.setLook(fieldLook);
+  paintFigures();
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
@@ -846,6 +862,7 @@ export function runGame(
   function takeOver(): void {
     if (!watching) return;
     watching = false;
+    pickerAt = null;
     if (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) {
       theirSnapAt = null;
       stage = advance(stage, { type: 'recall' });
@@ -856,11 +873,24 @@ export function runGame(
     } else hud.controls();
   }
 
-  function watchControls(afterWhistle = false): void {
+  function watchControls(afterWhistle = false, easeMs = 0): void {
     const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
     const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
-    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next]));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next])));
     hud.setHint('');
+  }
+
+  /** Watching, the next snap lined up: the same beat as the pickers after a down past first (`callBeat`), then the
+   *  Watching row eases in, and the snap comes `theirPresnapMs` after the beat. */
+  function watchSoon(): void {
+    const d = game.series.drive;
+    const b = callBeat({ down: d.down, tryPending: false, afterWhistle }, F);
+    afterWhistle = false;
+    theirSnapAt = performance.now() + b.beatMs + C.theirPresnapMs;
+    if (b.beatMs <= 0) return watchControls();
+    hud.controls();
+    hud.setHint('');
+    pickerAt = { at: performance.now() + b.beatMs, easeMs: b.easeMs };
   }
 
   function presnapControls(): void {
@@ -916,7 +946,7 @@ export function runGame(
     lateralTaps = null;
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
-    tints = receiverTints(keys, K, C.tints);
+    tints = receiverTints(keys, K, lookTints(C.tints, fieldLook));
     if (kitReady) {
       field.useKit(kitReady.kit, false, kitReady.teams);
       kitReady = null;
@@ -952,8 +982,7 @@ export function runGame(
       playId = theirCall(game, base);
       applyNow({ type: 'callPlay', playId });
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = performance.now() + C.theirPresnapMs;
-      watchControls();
+      watchSoon();
     } else if (s.kind === 'call') {
       newSnap();
       pickerSoon(showPicker);
@@ -966,8 +995,7 @@ export function runGame(
       playId = aiPlay.playId;
       applyNow({ type: 'callPlay', playId });
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = performance.now() + C.theirPresnapMs;
-      watchControls();
+      watchSoon();
     } else if (s.kind === 'theirs' && s.step === 'call') {
       // Their XFL try: the AI picks it, then you call the defense as on any snap. Fourth down: its staff may kick.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
@@ -1596,7 +1624,8 @@ export function runGame(
     if (pickerAt && now >= pickerAt.at) {
       const ease = pickerAt.easeMs;
       pickerAt = null;
-      if (stage.kind === 'call' && !watching) showPicker(ease);
+      if (watching && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) watchControls(false, ease);
+      else if (stage.kind === 'call' && !watching) showPicker(ease);
       else if (stage.kind === 'theirs' && stage.step === 'call' && !watching) showDefensePicker(ease);
     }
     if (cheerUntil && now > cheerUntil) {
