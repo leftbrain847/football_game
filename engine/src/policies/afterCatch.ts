@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../config/game';
 import { distance, type Vec } from '../math/vec';
 import { diskParams } from '../sim/diskParams';
+import { aroundBodies } from '../sim/collide';
 import { isActiveDefender, isReceiver, passerOf, type PlayState, type Stone } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import { afterCatchOf } from '../sim/yac';
@@ -35,6 +36,7 @@ function carrierAim(c: Stone, defenders: Stone[], config: ResolvedConfig): Vec {
   const len = det.hypot(dx, dy) || 1;
   return { x: c.pos.x + (dx / len) * k.lookaheadYds, y: c.pos.y + (dy / len) * k.lookaheadYds };
 }
+
 
 /** The person steers: the carrier heads where the control points (straight upfield when it's centred). */
 function steeredAim(c: Stone, control: Vec, config: ResolvedConfig): Vec {
@@ -79,6 +81,8 @@ export const heuristicAfterCatch: AfterCatchPolicy = {
       if (lane && man.pos.y < lane.untilY && (!steering || centred)) aim = { x: lane.x, y: lane.untilY + config.yac.carrier.lookaheadYds };
       else if (steering && !(centred && state.yac?.kind === 'run')) aim = steeredAim(man, state.control, config);
       else aim = carrierAim(man, defenders, config);
+      // An engine-run carrier steers round the bodies in his way (`body.collision.avoid`); a person's goes where he's steered.
+      if (!steering || centred) aim = aroundBodies(man, aim, state, config);
       out[man.id] = { type: 'seek', point: aim, speed: manSpeed, arrive: false };
     }
     const qb = passerOf(state);

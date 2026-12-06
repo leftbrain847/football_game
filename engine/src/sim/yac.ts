@@ -1,3 +1,4 @@
+import { bodiesOn, bodyRadius, contactYds } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import type { AfterCatch } from '../config/path';
 import { nextFloat } from '../math/rng';
@@ -64,6 +65,8 @@ export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' |
 
 /** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
 export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
+  // Bodies (`body.collision`): the two bodies plus the tackler's arms.
+  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds;
   const t = config.yac.tackle;
   return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
 }
@@ -210,13 +213,14 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
     if (!b || !isReceiver(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
-    const br = diskParams(config, b).radiusYds + y.block.engageMarginYds;
+    const bodies = bodiesOn(config);
+    const br = bodies ? bodyRadius(b, config) + config.body.collision.contactMarginYds : diskParams(config, b).radiusYds + y.block.engageMarginYds;
     let ti = -1;
     let best = Number.POSITIVE_INFINITY;
     disks.forEach((d, i) => {
       if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now) || inLine(d.id)) return;
       const dist = distance(b.pos, d.pos);
-      if (dist <= br + diskParams(config, d).radiusYds && dist < best) {
+      if (dist <= br + (bodies ? bodyRadius(d, config) : diskParams(config, d).radiusYds) && dist < best) {
         best = dist;
         ti = i;
       }
