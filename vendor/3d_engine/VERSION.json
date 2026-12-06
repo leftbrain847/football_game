@@ -1,7 +1,7 @@
 {
   "engine": "3d_engine",
-  "version": "0.27.0",
-  "commit": "f56b25b3d9c3d05dfe95ecbc303867da17ecb4ea",
+  "version": "0.28.0",
+  "commit": "0519b44a49fc0f90d94a9f653ba038ba2218f54a",
   "branch": "main",
   "dirty": false,
   "kits": [
@@ -13,7 +13,7 @@
     "modern"
   ],
   "files": {
-    "README.md": "e7530f8208023b7e2f877f49d656c9a6d55f799155dd7b9cda75c5e36b213d42",
+    "README.md": "0e12d0b2785fbc6caf23564f9285d0e1587c67b372b08542e6ba2205e14d34f4",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "broadcast.js": "e5f0705e4dc9b0e44a4a404dd16d50bff03a649cdcb326021ca017a010881293",
     "budget.js": "b9ceda8b6c0760e7419ead10961be9d0adb73f95b82e24ed77d63387fee124f4",
@@ -61,8 +61,8 @@
     "kits/football/assets/players/body.json": "a05c558408403a198886bcc3314595cd1cd1f6dba50b3ad15f981e75ab844696",
     "kits/football/assets/players/body.morphs.bin": "4bebfbcd4255eeea8fde6109f468c80ad94394e5f4284929696eddba2b5ce76b",
     "kits/football/assets/players/body.morphs.json": "8854d1c5b66bebbf7e2be3d1f920e94b2fd2617dae5ba20b4187875dbcb499f8",
-    "kits/football/assets/players/motions.bin": "465b6aabbd853a60aea029e70d4d85abb670b653d0143fc9bd90a13c53174ae5",
-    "kits/football/assets/players/motions.gltf": "4155cb481af3060897916d902baf1005c72fd3c70fe577c462b009de92ba046e",
+    "kits/football/assets/players/motions.bin": "70e65e27de74ce83df13de132c68a5a10874bdcc0ba6848aa5631ae6ee6433ee",
+    "kits/football/assets/players/motions.gltf": "fc248f733959ba5a408cec62a7f5696fd8d8750450148087184d5b89747bf305",
     "kits/football/assets/players/motions.json": "e8dc449c077d529d59dfaa2e0647161d61f8338f67b8c4803dccfcfc772211cb",
     "kits/football/assets/players/skin_dark.webp": "7946c3bbd502e4da7cae64acc893e49912c0de7880f8daf36eb93b36d6f1bb05",
     "kits/football/assets/players/skin_light.webp": "c307269bed96ba89d4888060946a9dea02506adf3737f18ad1ea7f633169fdb4",
@@ -77,7 +77,7 @@
     "kits/football/motion/contact.js": "f5f5adf88a2eeaa57d28216fc38b82da813b77bc4cf3036d21bfa8354892d6ba",
     "kits/football/motion/gait.js": "a48c4720d9fce49b2415ff569d8f204ed6c9602056c07bac1bb47f8faa012dd9",
     "kits/football/motion/index.js": "c18669c03aace6029a2cd2588c3b4fe2d655a66d090357a4045b63ddc46e791e",
-    "kits/football/motion/keys.js": "ccd29876f3095871f0bc36e3abf20df81e4d326f11b87f044bc4a1119a7d080e",
+    "kits/football/motion/keys.js": "54690525d96cd6d51a369d903e2a87946bba2acac4beb809a8fdcd9b5e9aec6c",
     "kits/football/motions.js": "907add17e95bf7bf99970b5646dda886cf6efbd35445d33fc8128e7bef68d8ad",
     "kits/football/outfit.js": "99a94d5b8378d9217ade1c00e9b161c79666ddbef27504e0dba34da9d1a0ca25",
     "kits/football/presets/college_field.json": "a691dc96c3f03bf40430e8a6bbbd7f974a33f69c1713f6d5c3cac14bbbbf8809",
