@@ -3,6 +3,7 @@ import type { DiskParams } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
 import { applyLos, reflectFieldEdges } from './boundaries';
 import { diskParams } from './diskParams';
+import { bodiesOn, bodyRadius } from './collide';
 import { ratingFactor } from './ratings';
 import { followPath } from './pathFollow';
 import type { Stone, Phase } from './state';
@@ -40,7 +41,8 @@ export function advanceDisk(
   // His heading as last worked out (the angle of the same velocity, so the same number), else integrate works it out.
   const seen = headings.get(disk.id);
   const heading = seen !== undefined && seen.x === disk.vel.x && seen.y === disk.vel.y ? seen.angle : undefined;
-  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading), params.radiusYds, config);
+  // The field's edges hold his body (`body.collision`), else his disk.
+  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading), bodiesOn(config) ? bodyRadius(disk, config) : params.radiusYds, config);
   const { pos, vel, crossedLos } = applyLos(moved, disk, params.radiusYds, phase, losY, config);
   let facing = disk.facing;
   if (length(vel) > config.sim.restSpeedEpsilon) {

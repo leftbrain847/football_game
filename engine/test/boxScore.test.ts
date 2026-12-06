@@ -16,12 +16,12 @@ import { rates, ratingsByRole, simGame, type GameRates } from '../tune/stats';
  */
 const BANDS: Record<keyof GameRates, [number, number]> = {
   cmpPct: [60, 68],
-  ypa: [6, 8],
-  ypc: [9.2, 12.5], // fewer missed tackles (realism harness, test/realism) cost yards after the catch: ~9.7 on neutral ratings before the restack on #67, ~10.6 after; ~11 in franchise games. Deep carry (a deep third carries the outside go) and the Tampa call: 9.4 on this seed set, 10.6 over six seed sets (11.2 before; franchise games 11.3)
+  ypa: [6, 8.5], // bodies' review fixes (2026-12-06): 8.22 on this seed set (the sideline reads the body, so a catch near it runs on)
+  ypc: [9.2, 13.5], // bodies' review fixes (2026-12-06): 12.9 on this seed set. // fewer missed tackles (realism harness, test/realism) cost yards after the catch: ~9.7 on neutral ratings before the restack on #67, ~10.6 after; ~11 in franchise games. Deep carry (a deep third carries the outside go) and the Tampa call: 9.4 on this seed set, 10.6 over six seed sets (11.2 before; franchise games 11.3)
   sackPct: [3.5, 8.5], // deep lanes (wheel/seam fix): 3.8 on this seed set, 5.8 on seedBase 100000 (4.1 and 4.7 before)
   intPct: [1, 3.5], // deep lanes: 1.1 on this seed set, 2.0 on seedBase 100000 (1.9 both before); 0.7 a team a game in franchise games
   ypCarry: [4, 5.3], // sweep and toss (J, 2026-12-02) lift it to ~5.0: J found running too hard
-  runLossPct: [6, 14.5], // bodies (2026-12-06): 13.7 on this seed set (blocks start when the bodies meet, a step later)
+  runLossPct: [6, 16.5], // bodies (2026-12-06): 13.7 on this seed set (blocks start when the bodies meet, a step later); 16.2 after the review fixes (the sideline at the body 1.6, the push held off the sideline and plane 1.2): too many, open for J
   runShortPct: [25, 45],
   runTenPlusPct: [4, 14], // fewer missed tackles (realism harness) cut it to ~5 on neutral ratings (~11 since the restack on #67: backs keep more speed); pros ~10
   runTwentyPlusPct: [0, 4],

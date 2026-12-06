@@ -50,10 +50,11 @@ const EXPECTED = {
   // (`body.collision`, sim/collide.ts); blocks start with hands on (both bodies + 0.5 yd, was 2.5 yd for run blocks), a
   // blocker blocks the free man he runs into, a gap scheme's puller runs along behind the line; a tackle reaches both
   // bodies + an arm; an engine-run carrier steers round bodies; a back on a designed run keeps all his speed (0.98 → 1);
-  // a scattered throw stays inside the sideline.
-  plays: '62560b93d42d8446fbb57ef446015bfb',
-  inputs: '415631e234fa09919e59db92cd3f536c',
-  games: '591ba548d324e506bae00d0d4c19799f',
+  // a scattered throw stays inside the sideline. Review fixes: no push carries the carrier over the goal line or out of
+  // bounds, the sideline reads his body, only his cover man yields to a receiver, and the bend picks the roomier side.
+  plays: '278d83a538d77c15b5813c142883caa8',
+  inputs: '3c7c9832267e3d8fade777efbd31d99d',
+  games: 'a48a9a8760aa6b6aecc45da49652751f',
   // long: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -61,7 +62,7 @@ const EXPECTED = {
   // sides (above). Before: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: 'ac9e515e1c6c4389458f7b98b55a5dc4',
+  long: '88bf09e17d720aca0643d3ebd4070422',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

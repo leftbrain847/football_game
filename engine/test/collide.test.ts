@@ -11,6 +11,7 @@ import {
   createPlay,
   DEFAULT_GAME_CONFIG,
   deepMerge,
+  goalLineY,
   resolveConfig,
   separate,
   step,
@@ -71,13 +72,56 @@ describe('bodies', () => {
     // Deterministic: the same state, the same push.
     expect(separate({ ...base, disks: base.disks.map((d) => (d.id === big.id ? big : d.id === small.id ? small : d)) }, CFG)).toEqual(s);
     // A pass before the throw: the covering man gives way to the receiver on his route.
-    const pass = step(createPlay(CFG, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], CFG);
+    const pass = step(step(createPlay(CFG, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], CFG), [], CFG);
     const wr = pass.disks.find((d) => d.role === 'WR' && d.path?.kind === 'route')!;
-    const cb = pass.disks.find((d) => d.role === 'CB')!;
+    // The man covering him: man on him, or a zone defender.
+    const cb = pass.disks.find((d) => { const a = pass.defense.assignments?.[d.id]; return d.side === 'defense' && !pass.line?.rushers.includes(d.id) && (a?.type === 'zone' || (a?.type === 'man' && a.targetId === wr.id)); })!;
     const placed = { ...pass, line: null, disks: pass.disks.map((d, i) => (d.id === wr.id ? { ...d, pos: { x: 40, y: 50 } } : d.id === cb.id ? { ...d, pos: { x: 40.2, y: 50 } } : far(d, i))) };
     const after = separate(placed, CFG);
     expect(after.disks.find((d) => d.id === wr.id)!.pos).toEqual({ x: 40, y: 50 });
     expect(after.disks.find((d) => d.id === cb.id)!.pos.x).toBeGreaterThan(40.2);
+  });
+
+  it("a push never carries the ball over the goal line or out of bounds, and keeps everyone on the field", () => {
+    let s = step(createPlay(CFG, { seed: 1, down: 1, distance: 1, yardsToGoal: 1 }), [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], CFG);
+    for (let k = 0; k < 80 && !s.yac; k++) s = step(s, [], CFG);
+    expect(s.yac).toBeTruthy();
+    const cid = s.yac!.carrierId;
+    const goal = goalLineY(CFG.sport);
+    const far = (d: Stone, i: number): Stone => ({ ...d, pos: { x: 2 + i * 2, y: 40 }, vel: { x: 0, y: 0 } });
+    const base = { ...s, line: null, disks: s.disks.map(far) };
+    const ol = base.disks.find((d) => d.side === 'offense' && d.role === 'OL')!;
+    // His own lineman driving into his back at the 0.1: he stays short of the plane.
+    const atGoal = { ...base, disks: base.disks.map((d) => (d.id === cid ? { ...d, pos: { x: 26, y: goal - 0.1 }, vel: { x: 0, y: 1 } } : d.id === ol.id ? { ...d, pos: { x: 26, y: goal - 0.5 }, vel: { x: 0, y: 6 } } : d)) };
+    const pushed = separate(atGoal, CFG);
+    expect(pushed.disks.find((d) => d.id === cid)!.pos.y).toBeLessThan(goal);
+    expect(pushed.disks.find((d) => d.id === ol.id)!.pos.y).toBeLessThan(goal - 0.1);
+    // Hit side-on a yard from the sideline: he isn't pushed out of bounds before the tackle roll.
+    const lb = base.disks.find((d) => d.side === 'defense' && d.role === 'LB')!;
+    const side = { ...base, disks: base.disks.map((d) => (d.id === cid ? { ...d, pos: { x: 1, y: 60 }, vel: { x: 0, y: 7 } } : d.id === lb.id ? { ...d, pos: { x: 1.3, y: 60 }, vel: { x: -8, y: 0 }, body: { heightIn: 75, weightLb: 260 } } : d)) };
+    const hit = separate(side, CFG);
+    const c = hit.disks.find((d) => d.id === cid)!;
+    expect(c.pos.x).toBeLessThan(1);
+    expect(c.pos.x).toBeGreaterThan(bodyRadius(c, CFG) + 0.01);
+    // Half a yard in, the push would take him over: he holds his ground (the defender takes the push).
+    const tight = { ...side, disks: side.disks.map((d) => (d.id === cid ? { ...d, pos: { x: 0.5, y: 60 } } : d.id === lb.id ? { ...d, pos: { x: 0.8, y: 60 } } : d)) };
+    const held = separate(tight, CFG);
+    expect(held.disks.find((d) => d.id === cid)!.pos.x).toBe(0.5);
+    // Nobody is pushed off the field: a defender at the sideline hit by a heavier man stays on it.
+    const edge = { ...base, disks: base.disks.map((d) => (d.id === lb.id ? { ...d, pos: { x: 0.4, y: 70 } } : d.id === ol.id ? { ...d, pos: { x: 0.8, y: 70 }, vel: { x: -6, y: 0 } } : d)) };
+    const kept = separate(edge, CFG).disks.find((d) => d.id === lb.id)!;
+    expect(kept.pos.x).toBeGreaterThanOrEqual(bodyRadius(kept, CFG) - 1e-9);
+  });
+
+  it("before the throw only the man covering a receiver gives way to him; a rusher doesn't", () => {
+    const pass = step(createPlay(CFG, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], CFG);
+    const far = (d: Stone, i: number): Stone => ({ ...d, pos: { x: 2 + i * 2, y: 5 }, vel: { x: 0, y: 0 } });
+    const wr = pass.disks.find((d) => d.role === 'WR' && d.path?.kind === 'route')!;
+    const rusher = pass.disks.find((d) => pass.line?.rushers.includes(d.id) && d.role === 'DL')!;
+    const placed = { ...pass, line: { ...pass.line!, engagements: [] }, disks: pass.disks.map((d, i) => (d.id === wr.id ? { ...d, pos: { x: 40, y: 50 } } : d.id === rusher.id ? { ...d, pos: { x: 40.2, y: 50 } } : far(d, i))) };
+    const after = separate(placed, CFG);
+    // A rusher is no cover man: the two share the push by inertia (the heavier lineman moves less).
+    expect(after.disks.find((d) => d.id === wr.id)!.pos.x).toBeLessThan(40);
   });
 
   it('across many snaps no two bodies overlap past the tolerance, and no two opponents not blocking each other are within 0.6 yd', { timeout: 120_000 }, () => {
@@ -154,5 +198,14 @@ describe('bodies', () => {
     expect(aim.x).toBeLessThan(26);
     const open = { ...state, disks: [c, man('o1', 'OL', 29, 41.5)] } as PlayState;
     expect(aroundBodies(c, { x: 26, y: 46 }, open, CFG)).toEqual({ x: 26, y: 46 });
+    // Dead on: toward the side with more room to its sideline (he runs +y, so his right is +x).
+    const W = CFG.sport.field.widthYds, buf = CFG.yac.carrier.sidelineBufferYds;
+    const deadOn = (x: number) => aroundBodies({ ...c, pos: { x, y: 40 } }, { x, y: 46 }, { ...state, disks: [{ ...c, pos: { x, y: 40 } }, man('o1', 'OL', x, 41.5)] } as PlayState, CFG).x;
+    expect(deadOn(10)).toBeGreaterThan(10);
+    expect(deadOn(W - 10)).toBeLessThan(W - 10);
+    // The bend never takes him inside the sideline buffer.
+    const nearEdge = W - buf - 0.2;
+    const bent = aroundBodies({ ...c, pos: { x: nearEdge, y: 40 } }, { x: nearEdge, y: 46 }, { ...state, disks: [{ ...c, pos: { x: nearEdge, y: 40 } }, man('o1', 'OL', nearEdge - 0.3, 41)] } as PlayState, CFG);
+    expect(bent.x).toBeLessThanOrEqual(W - buf);
   });
 });

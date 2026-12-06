@@ -97,7 +97,7 @@ export interface CameraConfig {
    * and `carryTrimStep` closes the loop on where he was really drawn (`trimGain` m per screen height per second, at most
    * `maxTrimM`). Held sideways (the sideline camera) he stands `carryAtX` of the way across from the side he runs from (null: the rig's
    * own lead), the focus `sideLeadPerMps` m further along per m/s.
-   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`).
+   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`); 3.5 since bodies let a receiver run 0.4 yd nearer the sideline (3 left one dot 2 px off on a slant).
    */
   band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAt: number; carryMaxY: number; carryAtX: number | null; sideLeadPerMps: number; carrySteps: number; leadPerMps: number; trimGain: number; maxTrimM: number };
 }
@@ -150,7 +150,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
       tight: { zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, padYds: 1, frameTightM: 5, minClearM: 6, presnap: { backM: 9, heightM: 9, aheadM: 6 }, carry: { backM: 11, heightM: 7, aheadM: 2, threats: 3 } },
       wide: { zoom: 0 },
     },
-    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 3 },
+    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 3.5 },
     band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAt: 0.54, carryMaxY: 0.64, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14, leadPerMps: 0.5, trimGain: 10, maxTrimM: 8 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },

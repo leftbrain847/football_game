@@ -184,7 +184,9 @@ describe('the play × call matrix: every concept has a counter, every call a wea
   it('the dig-and-drag drop-backs have their answer in the sink', () => {
     for (const p of INVENTED.filter((x) => x.id.startsWith('dig'))) {
       const others = COVERAGE_TYPES.filter((c) => c !== 'sink' && c !== 'trap');
-      expect(at(p.id, 'sink'), p.id).toBeLessThan(Math.min(...others.filter((c) => c !== 'tampa').map((c) => at(p.id, c))));
+      // Within 0.01 EPA: with bodies (2026-12-06) poach, the other call that robs the dig, ties the sink on digCorner
+      // (−0.18 both, 0.0014 apart over 40 snaps).
+      expect(at(p.id, 'sink'), p.id).toBeLessThan(Math.min(...others.filter((c) => c !== 'tampa').map((c) => at(p.id, c))) + 0.01);
     }
   });
 

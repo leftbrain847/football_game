@@ -1,6 +1,9 @@
+import { DEFAULT_BODY } from '../config/body';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
+import { weightOf } from './body';
 import { diskParams } from './diskParams';
+import { fieldLength, goalLineY } from './field';
 import type { Engagement, PlayState, Stone } from './state';
 
 /**
@@ -22,10 +25,10 @@ export function bodyRadius(p: Pick<Stone, 'role' | 'body'>, config: Pick<Resolve
 /** Bodies on: the collision model is on. */
 export const bodiesOn = (config: Pick<ResolvedConfig, 'body'>): boolean => config.body.collision.enabled;
 
-/** Two bodies touching, center to center (yd). */
 /** The room he takes up (yd): his body with bodies on, else his disk. */
 export const sizeOf = (config: ResolvedConfig, d: Stone): number => (bodiesOn(config) ? bodyRadius(d, config) : diskParams(config, d).radiusYds);
 
+/** Two bodies touching, center to center (yd). */
 export const contactYds = (a: Pick<Stone, 'role' | 'body'>, b: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number => bodyRadius(a, config) + bodyRadius(b, config);
 
 /** Whether the pair can bump (`collision.offenseTeammates`, `defenseTeammates`; never the passer with a teammate). */
@@ -37,7 +40,22 @@ function bumps(a: Stone, b: Stone, carrying: boolean, config: ResolvedConfig): b
 }
 
 /** One body in the step: where he is and how hard he is to move. */
-interface Body { x: number; y: number; r: number; w: number; yields: boolean; route: boolean }
+interface Body { x: number; y: number; r: number; w: number; route: boolean }
+
+/**
+ * Whether defender `d` gives way to the receiver `r` on his route (`collision.receiverRight`): only the man covering
+ * him (man on him, or a zone defender, one not rushing); rushers and blitzers never.
+ */
+function covers(d: Stone, r: Stone, state: PlayState): boolean {
+  if (d.side !== 'defense') return false;
+  if (state.line?.rushers.includes(d.id)) return false;
+  const a = state.defense.assignments?.[d.id];
+  if (!a) return false;
+  return a.type === 'zone' || a.targetId === r.id;
+}
+
+/** Inertia's pound: at `body.lbPerUnit`'s standard a pound is a pound; a larger one (weight counts less) evens men out. */
+const INERTIA_REF_LB = 220;
 
 /**
  * Push overlapping bodies apart. Engaged blocks move with their men (their contact point follows), so the trenches'
@@ -60,7 +78,7 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
   const bodies: Body[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const d = disks[i]!;
-    bodies[i] = { x: d.pos.x, y: d.pos.y, r: bodyRadius(d, config), w: -1, yields: coverage && d.side === 'defense', route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
+    bodies[i] = { x: d.pos.x, y: d.pos.y, r: bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
   }
   // Inertia, worked out only for men in an overlap.
   const inertia = (i: number): number => {
@@ -68,7 +86,9 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
     if (b.w < 0) {
       const d = disks[i]!;
       const speed = Math.sqrt(d.vel.x * d.vel.x + d.vel.y * d.vel.y);
-      b.w = (d.body?.weightLb ?? config.body.neutral[d.role].weightLb) * (1 + C.momentumPerMps * speed) * (engaged.has(d.id) || d.block ? C.engagedFactor : 1);
+      // His weight as `body.lbPerUnit` counts it (the sandbox's "weight matters" 0× makes every man the same).
+      const lb = INERTIA_REF_LB + (weightOf(d, config) - INERTIA_REF_LB) * (DEFAULT_BODY.lbPerUnit / config.body.lbPerUnit);
+      b.w = (lb > 1 ? lb : 1) * (1 + C.momentumPerMps * speed) * (engaged.has(d.id) || d.block ? C.engagedFactor : 1);
     }
     return b.w;
   };
@@ -93,8 +113,8 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
         const nx = d > 1e-9 ? dx / d : 1, ny = d > 1e-9 ? dy / d : 0;
         // Shares: a covering man gives way to a receiver on his route; else by inertia.
         let sa: number;
-        if (a.yields && b.route) sa = 1;
-        else if (b.yields && a.route) sa = 0;
+        if (b.route && covers(da, db, state)) sa = 1;
+        else if (a.route && covers(db, da, state)) sa = 0;
         else {
           const wa = inertia(i), wb = inertia(j);
           sa = wb / (wa + wb);
@@ -110,12 +130,33 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
     if (!any) break;
   }
   if (!moved) return state;
+  // The field's rules hold after a push: nobody is pushed off the field, an offense man past the line isn't pushed back
+  // behind it, and the ball carrier is never pushed out of bounds or over the goal line (only his own legs do that).
+  const W = config.sport.field.widthYds, L = fieldLength(config.sport), goal = goalLineY(config.sport);
+  const carrierId = state.ball.status === 'held' ? state.ball.carrierId : null;
+  const oneWay = config.sport.los.oneWayAfterSnap;
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i]!, d = disks[i]!;
+    if (b.x === d.pos.x && b.y === d.pos.y) continue;
+    const r = sizeOf(config, d);
+    if (d.id === carrierId) {
+      if (outOfBounds(b.x, r, W) && !outOfBounds(d.pos.x, r, W)) b.x = d.pos.x;
+      if (b.y >= goal && d.pos.y < goal) b.y = d.pos.y;
+    }
+    b.x = b.x < r ? (d.pos.x < r ? d.pos.x : r) : b.x > W - r ? (d.pos.x > W - r ? d.pos.x : W - r) : b.x;
+    b.y = b.y < r ? (d.pos.y < r ? d.pos.y : r) : b.y > L - r ? (d.pos.y > L - r ? d.pos.y : L - r) : b.y;
+    if (oneWay && d.side === 'offense' && d.crossedLos && b.y < state.losY && d.pos.y >= state.losY) b.y = state.losY;
+  }
   const next = disks.map((d, i): Stone => {
     const b = bodies[i]!;
     return b.x === d.pos.x && b.y === d.pos.y ? d : { ...d, pos: { x: b.x, y: b.y } };
   });
   return { ...state, disks: next, ...(state.line && engagements.length > 0 ? { line: { ...state.line, engagements: followContacts(engagements, disks, next) } } : {}) };
 }
+
+/** The sideline rule as the after-the-catch tick reads it (`yac.sidelineEndsPlay`): his center within his size + a hair of it. */
+const EDGE_EPS_YDS = 1e-6;
+const outOfBounds = (x: number, r: number, W: number): boolean => x <= r + EDGE_EPS_YDS || x >= W - r - EDGE_EPS_YDS;
 
 /** Each block's contact point moves by the mean of its men's pushes. */
 function followContacts(engagements: readonly Engagement[], before: readonly Stone[], after: readonly Stone[]): Engagement[] {
@@ -142,7 +183,8 @@ function followContacts(engagements: readonly Engagement[], before: readonly Sto
 /**
  * Bodies in his way (`body.collision.avoid`): every other body within `lookaheadYds` ahead along his line to the aim,
  * whose center is inside both radii + `clearYds` of that line, pushes the aim aside, to the side it is not on (dead
- * on: toward the side with more of the others' room, else his right), more the nearer and the more square it is.
+ * on: toward the side with more room to its sideline, level: his right), more the nearer and the more square it is.
+ * The bent aim stays `yac.carrier.sidelineBufferYds` inside the sidelines (or where the aim already was).
  * `inWay` picks the bodies that count: for a carrier (the default) free defenders closing on him are left to the tackle
  * and his moves; a blocker on his way to his man goes round everyone else (`lineCommands`).
  */
@@ -155,6 +197,10 @@ export function aroundBodies(c: Stone, aim: Vec, state: PlayState, config: Resol
   if (len === 0) return aim;
   const hx = ax / len, hy = ay / len;
   const rc = bodyRadius(c, config);
+  // A body dead on: + turns him left (his left is (−hy, hx)), toward the side with more room to its sideline; level: right.
+  const W0 = config.sport.field.widthYds;
+  const leftRoom = -hy > 0 ? W0 - c.pos.x : -hy < 0 ? c.pos.x : 0, rightRoom = -hy > 0 ? c.pos.x : -hy < 0 ? W0 - c.pos.x : 0;
+  const deadOn = leftRoom > rightRoom ? 1 : -1;
   let side = 0;
   for (const d of state.disks) {
     if (d.id === c.id) continue;
@@ -166,12 +212,15 @@ export function aroundBodies(c: Stone, aim: Vec, state: PlayState, config: Resol
     const clear = rc + bodyRadius(d, config) + A.clearYds;
     if (across >= clear || across <= -clear) continue;
     const push = (1 - along / A.lookaheadYds) * (1 - (across < 0 ? -across : across) / clear);
-    side += across > 0 ? -push : across < 0 ? push : -push;
+    side += across > 0 ? -push : across < 0 ? push : deadOn * push;
   }
   if (side === 0) return aim;
   const s = side * A.weight;
-  // Turn the aim across his line by `s` (in units of the aim's length).
-  return { x: c.pos.x + (hx + -hy * s) * len, y: c.pos.y + (hy + hx * s) * len };
+  // Turn the aim across his line by `s` (in units of the aim's length), held inside the sideline buffer.
+  const W = config.sport.field.widthYds, buf = config.yac.carrier.sidelineBufferYds;
+  const lo = aim.x < buf ? aim.x : buf, hi = aim.x > W - buf ? aim.x : W - buf;
+  const x = c.pos.x + (hx + -hy * s) * len;
+  return { x: x < lo ? lo : x > hi ? hi : x, y: c.pos.y + (hy + hx * s) * len };
 }
 
 /** Whether he's locked in a block in the trenches. */

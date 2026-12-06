@@ -37,7 +37,6 @@ function carrierAim(c: Stone, defenders: Stone[], config: ResolvedConfig): Vec {
   return { x: c.pos.x + (dx / len) * k.lookaheadYds, y: c.pos.y + (dy / len) * k.lookaheadYds };
 }
 
-
 /** The person steers: the carrier heads where the control points (straight upfield when it's centred). */
 function steeredAim(c: Stone, control: Vec, config: ResolvedConfig): Vec {
   const len = det.hypot(control.x, control.y);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyLos, fieldLength, reflectFieldEdges, step, type PathDef } from '../src';
+import { bodyRadius } from '../src/sim/collide';
 import { config, disk, feed, play } from './helpers';
 
 const cfg = config();
@@ -31,8 +32,10 @@ describe('field edges', () => {
     for (let i = 0; i < 60; i++) {
       s = step(s, [], c);
       const o1 = disk(s, 'o1');
-      expect(o1.pos.x).toBeGreaterThanOrEqual(r);
-      expect(o1.pos.x).toBeLessThanOrEqual(c.sport.field.widthYds - r);
+      // With bodies on, the edge reads his body, not the disk.
+      const rb = bodyRadius(o1, c);
+      expect(o1.pos.x).toBeGreaterThanOrEqual(rb - 1e-9);
+      expect(o1.pos.x).toBeLessThanOrEqual(c.sport.field.widthYds - rb + 1e-9);
       if (Math.sign(o1.vel.x) === -outward) bounced = true;
     }
     expect(bounced).toBe(true);

@@ -1,4 +1,4 @@
-import { bodiesOn, bodyRadius, contactYds } from './collide';
+import { bodiesOn, bodyRadius, contactYds, sizeOf } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import type { AfterCatch } from '../config/path';
 import { nextFloat } from '../math/rng';
@@ -157,7 +157,8 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const now = state.timeMs;
   const carrier = diskOf(state.disks, yac.carrierId);
   if (!carrier) return state;
-  const r = diskParams(config, carrier).radiusYds;
+  // The sideline takes his body (`body.collision`), else his disk.
+  const r = sizeOf(config, carrier);
 
   if (carrier.pos.y >= goalLineY(config.sport)) return down(state, carrier, 'touchdown', config);
   if (y.sidelineEndsPlay && (carrier.pos.x <= r + EDGE_EPS_YDS || carrier.pos.x >= config.sport.field.widthYds - r - EDGE_EPS_YDS)) {
