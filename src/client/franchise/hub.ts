@@ -29,7 +29,8 @@ import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
-import { mountExplore, storeSource, type NavMemo } from '../insight';
+import { leagueSource, mountExplore, storeSource, type NavMemo } from '../insight';
+import { whatChangedBox } from '../league/what_changed';
 import { playsStore } from '../plays/store';
 import { worldKey } from '../../league/store/chunks';
 import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
@@ -48,6 +49,7 @@ import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
 import { challengeSection } from '../challenge/card';
 import { worthALookSection } from './worth_a_look';
+import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openRoster } from './roster';
@@ -224,6 +226,18 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
   }); };
 
+  /**
+   * What changed over the seasons last simmed (src/client/league/what_changed.ts), until dismissed: each line opens its
+   * evidence page in the League section, Back lands on its Story.
+   */
+  const whatChanged = (): HTMLElement | null => {
+    const l = leagueOf(state);
+    if (!l) return null;
+    const almanac = { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt };
+    return whatChangedBox(world, () => playsStore().then((store) => leagueSource(store, state, almanac, { label: state.league.name })),
+      (t) => { markRoute('league'); openLeague({ ...leagueOptions(), insight: t }); }, { inSection: true });
+  };
+
   /** A page under the hub: app bar with the team as kicker, back to the hub as it was left (`back`: made on leaving it). */
   function sub(title: string, back: () => void, ...children: (Node | null)[]): void {
     render(page(appBar({ kicker: teamName(team), title, back: { label: 'Back to the hub', onClick: back } }), children, 'fr'));
@@ -260,6 +274,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const others = state.league.teams.filter((t) => t.id !== team.id);
     // The game's rules as its film reads them (situations by the league's downs and yardage bands).
     const gameBase = deepMerge(DEFAULT_GAME_CONFIG, sandboxEngine(sandboxOf(state)) as GameConfig);
+    // Careers as the game begins: milestone captions on the field, and the career marks it writes.
+    const miles = franchiseMilestones(state);
     sub('Exhibition', returnTo(home),
       hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
@@ -275,10 +291,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         // Your coach's film and the Coach's suggestion: your staff, your snaps included; the league's EP model measures them.
         coach: yourCoachOf(state, team.id, t.id),
         ...(epOf(state) ? { ep: epOf(state)! } : {}),
+        milestones: miles,
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
         // your snaps as your staff's film (src/league/livefilm.ts).
         onFinal: (score, box, log) => {
-          const played = recordGame(state, { home: team.id, away: t.id, score, box });
+          const played = recordGame(state, { home: team.id, away: t.id, score, box, start: miles.start });
           change(log ? addLiveFilm(played, team.id, liveFilmOf(log, 0, gameBase)) : played, true);
         },
       })))),
@@ -334,6 +351,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('Exhibition', 'Any opponent, outside the season. Your depth chart takes the field.', play),
       ]),
       challengeSection(state),
+      seasons ? whatChanged() : null,
       seasons || state.extra?.['leagueYear'] ? playOfWeekSection(state, playsStore, (id) => openPlay(id, returnTo(home))) : null,
       seasons ? worthALookSection(state, playsStore) : null,
       section({ title: 'Your team' }, [el('div', { className: 'ui-grid fr-hub' }, [

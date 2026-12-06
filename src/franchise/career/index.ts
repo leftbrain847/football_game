@@ -4,3 +4,4 @@ export * from './stats';
 export * from './record';
 export * from './memory';
 export * from './moves';
+export * from './milestones';

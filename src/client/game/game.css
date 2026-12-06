@@ -136,6 +136,14 @@
 /* On a phone (J, 2026-12-06: the reasons spilled over their chips at 390 px): the chips share the row's width, a name
    and a reason each wrap to two lines at most (then an ellipsis), the head takes its own line, so every line stays
    inside its chip. */
+.clock-row { display: flex; gap: 6px; margin: 0 0 8px; }
+.game .clock-btn { flex: 0 0 auto; min-height: 36px; }
+.game .clock-btn[disabled] { opacity: 0.4; }
+.game .hurry-btn.on { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); color: var(--c-select); }
+.hurry-row { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 8px; min-width: 0; }
+.hurry-head { flex: 0 0 100%; padding: 0 2px; color: var(--c-select); font-size: 11px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; }
+.game .hurry-pick { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 5px 9px; border-radius: var(--r-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: rgba(255, 210, 31, 0.08); border: 1px solid rgba(255, 210, 31, 0.35); color: var(--g-ink); font-size: 12px; font-weight: var(--fw-bold); }
 .coach-suggest { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: stretch; margin: 0 0 8px; min-width: 0; }
 .coach-suggest-head { flex: 0 0 100%; box-sizing: border-box; padding: 0 2px; color: var(--c-select); font-size: 11px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; }
 .game .coach-suggest-pick { flex: 1 1 0; min-width: 0; max-width: 100%; overflow: hidden; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 9px; border-radius: var(--r-md);
@@ -254,6 +262,12 @@
 .hud-note.good { border-left-color: var(--g-good); }
 .hud-note.bad { border-left-color: var(--g-bad); }
 .hud-note:empty { visibility: hidden; }
+/* A milestone's caption (src/franchise/career/milestones.ts): the note's quiet line, gold-edged, just above it. */
+.hud-mile { position: absolute; left: 50%; bottom: calc(max(12px, var(--safe-b)) + 192px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  padding: 7px 14px; border-radius: var(--r-pill); background: rgba(7, 10, 15, 0.8); border: 1px solid var(--g-line); border-left: 3px solid var(--g-gold);
+  color: var(--g-ink); font-size: 14px; font-weight: var(--fw-semi); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; }
+.hud-mile.show { opacity: 0.96; }
+.hud-mile:empty { visibility: hidden; }
 
 /* The tutorial's Test setup sheet (src/client/test_setup.ts): one row per spot, the picker or the custom player under it. */
 .game .ts-open { margin-top: var(--sp-5); width: 100%; }

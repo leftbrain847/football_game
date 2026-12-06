@@ -29,7 +29,22 @@ export const PHRASES: Record<string, readonly string[]> = {
   hurt: ['Left the game against {vs} with a {what}; out {out}.', 'Hurt against {vs} in week {wk}: a {what}, out {out}.'],
   hurtSeason: ['A {what} against {vs} in week {wk} ended his season.', 'Lost for the season to a {what} against {vs}.'],
   back: ['Back from his {what} after missing {n}.', 'Returned from a {what}; missed {n}.'],
+  mark: ['Reached {n} career {units} against {vs}.', 'Passed {n} career {units} against {vs}.'],
+  long: ['A career-long {n}-yard {play} against {vs}.', 'Went {n} yards on a {play} against {vs}, the longest of his career.'],
 };
+
+/** A stat counted in milestones, as one and as many: "rushing yard", "rushing yards". */
+export const STAT_UNITS: Partial<Record<StatKey, readonly [string, string]>> = {
+  py: ['passing yard', 'passing yards'], ry: ['rushing yard', 'rushing yards'], cy: ['receiving yard', 'receiving yards'],
+  pt: ['touchdown pass', 'touchdown passes'], rt: ['rushing touchdown', 'rushing touchdowns'], ct: ['receiving touchdown', 'receiving touchdowns'],
+  sk: ['sack', 'sacks'], tk: ['tackle', 'tackles'], ik: ['interception', 'interceptions'], pa: ['pass', 'passes'], ra: ['carry', 'carries'], rc: ['catch', 'catches'],
+};
+
+/** A whole number with thousands commas, the same on every device: 1000 → "1,000". */
+export function withCommas(n: number): string {
+  const s = String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return n < 0 ? `-${s}` : s;
+}
 
 /** An injury id in words: `torn_ACL` → "torn ACL". */
 export const injuryWords = (kind: string): string => kind.replace(/_/g, ' ');
@@ -75,6 +90,10 @@ export function sentenceOf(state: FranchiseState, playerId: PlayerId, m: Moment)
     case 'learned': v['pos'] = m.pos; v['ovr'] = String(m.ovr); break;
     case 'hurt': v['vs'] = city(m.vs); v['wk'] = String(m.wk); v['what'] = injuryWords(m.what); v['out'] = plural(m.out, 'week'); if (m.se) kind = 'hurtSeason'; break;
     case 'back': v['what'] = injuryWords(m.what); v['n'] = plural(m.n, 'game'); break;
+    case 'mile':
+      v['vs'] = city(m.vs); v['n'] = withCommas(m.n); v['units'] = STAT_UNITS[m.st]?.[1] ?? m.st; v['play'] = m.st === 'cy' ? 'catch' : 'run';
+      kind = m.lg ? 'long' : 'mark';
+      break;
   }
   const options = PHRASES[kind] ?? ['{kind}'];
   return fill(options[deriveSeed(state.seed, 'memory', playerId, JSON.stringify(m)) % options.length]!, v);

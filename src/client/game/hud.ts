@@ -91,6 +91,8 @@ export class Hud {
   private popTimer = 0;
   private readonly noteEl: HTMLElement;
   private noteTimer = 0;
+  private readonly mileEl: HTMLElement;
+  private mileTimer = 0;
   private helpCallout: HTMLElement | null = null;
   private thumbsEl: HTMLElement | null = null;
   private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
@@ -121,8 +123,10 @@ export class Hud {
     this.popEl.setAttribute('aria-live', 'polite');
     this.noteEl = el('div', { className: 'hud-note' });
     this.noteEl.setAttribute('aria-live', 'polite');
+    this.mileEl = el('div', { className: 'hud-mile' });
+    this.mileEl.setAttribute('aria-live', 'polite');
     this.bottom = el('div', { className: 'hud-bottom' });
-    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.noteEl, this.bottom]);
+    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.mileEl, this.noteEl, this.bottom]);
     this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
     this.root = el('div', { className: 'game' }, [this.phone]);
   }
@@ -254,6 +258,14 @@ export class Hud {
     this.popEl.className = `hud-pop show ${tone}`;
     window.clearTimeout(this.popTimer);
     this.popTimer = window.setTimeout(() => { this.popEl.className = 'hud-pop'; }, ms);
+  }
+
+  /** A milestone's caption (src/franchise/career/milestones.ts): one quiet gold-edged line after the whistle, for `ms`. */
+  milestone(text: string, ms: number): void {
+    this.mileEl.textContent = text;
+    this.mileEl.className = text ? 'hud-mile show' : 'hud-mile';
+    window.clearTimeout(this.mileTimer);
+    if (text && ms > 0) this.mileTimer = window.setTimeout(() => { this.mileEl.className = 'hud-mile'; }, ms);
   }
 
   /** The coaching note (src/game/coach.ts): one quiet line after a snap, for `ms`. */
@@ -399,7 +411,7 @@ export class Hud {
   }
 
   /** The play picker: Run and Pass tabs, five cards each with the play drawn from the real formation. */
-  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void, suggest: HTMLElement | null = null): HTMLElement {
+  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void, suggest: HTMLElement | null = null, top: readonly HTMLElement[] = []): HTMLElement {
     const tabBtn = (t: 'run' | 'pass', label: string) => {
       const b = el('button', { className: `tab tab-${t}${t === tab ? ' on' : ''}`, text: label, onClick: () => onTab(t) });
       b.setAttribute('aria-pressed', String(t === tab));
@@ -417,11 +429,11 @@ export class Hud {
         }),
     );
     const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
-    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), ...(suggest ? [suggest] : []), grid]);
+    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), ...top, ...(suggest ? [suggest] : []), grid]);
   }
 
   /** Your defensive call when they have the ball: the calls as cards with the coverage drawn, and Sim drive. */
-  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void, onWatch?: () => void, simLabel = 'Sim drive ▸▸'): HTMLElement {
+  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void, onWatch?: () => void, simLabel = 'Sim drive ▸▸', top: readonly HTMLElement[] = []): HTMLElement {
     const grid = el(
       'div',
       { className: 'picker-grid def-grid' },
@@ -433,7 +445,7 @@ export class Hud {
     );
     const sim = el('button', { className: 'ghost small sim', text: simLabel, onClick: onSim });
     const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
-    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, sim]), grid]);
+    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, sim]), ...top, grid]);
   }
 
   /** Route chips for the receiver picked pre-snap. */

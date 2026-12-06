@@ -86,6 +86,13 @@ import {
   type AiPlay,
   clockNoteWords,
   clockWords,
+  canCallTimeout,
+  canHurry,
+  DEFAULT_YOUR_CLOCK,
+  quickCalls,
+  setHurry,
+  timeoutLabel,
+  yourTimeout,
   chooseTry,
   finishPlay as finishGamePlay,
   LiveLog,
@@ -167,7 +174,7 @@ import {
   DEFAULT_WARM,
   type WarmConfig,
 } from '../../game';
-import { figureBodiesOf, jerseysOf, shortName, type GameBox } from '../../franchise';
+import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
@@ -336,12 +343,19 @@ export function runGame(
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
     ep?: EpModel;
+    /**
+     * Milestones (a franchise game: players have careers; `gameMilestones` in src/franchise/career/milestones.ts): a
+     * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
+     */
+    milestones?: GameMilestones;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   const K = C.controls;
   const T = K.touch;
   const F = opts.clocked && !opts.rep && !opts.tutorial ? { ...C.screen.flow, clocked: true } : C.screen.flow;
+  // Your own Timeout and Hurry-up (clocked games): keys and words.
+  const YC = DEFAULT_YOUR_CLOCK;
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
@@ -398,7 +412,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -618,6 +632,9 @@ export function runGame(
   });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
   let watching = false;
+  // This game's milestones so far (none said twice) and the caption the last snap earned.
+  const mileSeen: Milestone[] = [];
+  let mileNow: Milestone | null = null;
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
   let currV: RenderView = renderView(curr, np.config);
@@ -781,7 +798,7 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of()) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
+    hud.setSituation(stage.kind === 'final' ? 'Final' : `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)} · ${F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`}`);
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -812,9 +829,69 @@ export function runGame(
         call,
         tut ? undefined : startWatching,
         tut ? null : suggestRow(),
+        [...yourClockRow('offense'), ...hurryRow()],
       )),
     );
     hud.setHint('');
+  }
+
+  // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pickers --------------------
+  /** Your Timeout (and on your ball the Hurry-up) over a picker: clocked games only, never while watching or in reps. */
+  function yourClockRow(side: 'offense' | 'defense'): HTMLElement[] {
+    if (!game.clock || watching || repRun || tut || game.over || game.try) return [];
+    const left = game.clock.timeouts[0];
+    const to = el('button', { className: 'ghost small clock-btn', text: timeoutLabel(left, YC), onClick: () => pressTimeout() });
+    if (!canCallTimeout(game)) to.setAttribute('disabled', '');
+    const parts: HTMLElement[] = [to];
+    if (side === 'offense' && canHurry(game)) {
+      const on = !!game.hurry;
+      const h = el('button', { className: `ghost small clock-btn hurry-btn${on ? ' on' : ''}`, text: on ? YC.words.hurryOff : YC.words.hurryOn, onClick: () => toggleHurry() });
+      h.setAttribute('aria-pressed', String(on));
+      parts.push(h);
+    }
+    return [el('div', { className: 'clock-row' }, parts)];
+  }
+  /** With the hurry-up on: your last calls, one tap each (newest first). */
+  function hurryRow(): HTMLElement[] {
+    if (!game.hurry || watching || tut || repRun) return [];
+    const ids = new Set([...cfg().plays.entries.map((p) => p.id), ...designs.map((d) => d.program.id)]);
+    const list = quickCalls(game.log, (id) => ids.has(id), YC.quickCalls);
+    if (!list.length) return [];
+    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    return [el('div', { className: 'hurry-row' }, [
+      el('span', { className: 'hurry-head', text: YC.words.quickHead }),
+      ...list.map((id) => {
+        const b = el('button', { className: 'hurry-pick', text: name(id), onClick: () => call(id) });
+        b.dataset['play'] = id;
+        return b;
+      }),
+    ])];
+  }
+  /** Your timeout: the clock stops as the AI's timeouts stop it (session.ts `yourTimeout`); the picker stays up. */
+  function pressTimeout(): void {
+    const onCall = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call');
+    if (!onCall || !canCallTimeout(game)) return;
+    game = yourTimeout(game, cfg0Of());
+    refreshScore();
+    callout(YC.words.timeoutCalled);
+    refreshClockRow();
+  }
+  /** Your hurry-up on or off (on your ball): on, this snap comes fast and the quick row shows your last calls. */
+  function toggleHurry(): void {
+    if (stage.kind !== 'call') return;
+    const on = !game.hurry;
+    if (on && !canHurry(game)) return;
+    game = setHurry(game, cfg0Of(), on);
+    refreshScore();
+    if (on) callout(YC.words.hurryCalled);
+    showPicker();
+  }
+  /** The picker's clock row again (a timeout called): in place, so the cards stay as they are. */
+  function refreshClockRow(): void {
+    const old = document.querySelector('.game .clock-row');
+    const side = stage.kind === 'call' ? 'offense' : 'defense';
+    const row = yourClockRow(side)[0];
+    if (old && row) old.replaceWith(row);
   }
 
   // The beat before a picker after a whistle on a down past first (`callBeat`): when it shows, and how it eases in.
@@ -823,6 +900,11 @@ export function runGame(
   /** A picker now, or after the beat. */
   function pickerSoon(show: (easeMs: number) => void): void {
     const d = game.series.drive;
+    // No huddle: your picker comes straight up.
+    if (game.hurry && d.offense === 0 && !watching) {
+      afterWhistle = false;
+      return show(0);
+    }
     const b = callBeat({ down: d.down, tryPending: !!game.try && !game.try.option, afterWhistle }, F);
     afterWhistle = false;
     if (b.beatMs <= 0) return show(0);
@@ -845,6 +927,8 @@ export function runGame(
   function startWatching(): void {
     if (tut || watching) return;
     watching = true;
+    // Watching hands your clock back to your coach's rule: no hurry-up of yours carries on.
+    if (game.hurry) game = setHurry(game, cfg0Of(), false);
     enter(stage);
   }
 
@@ -1031,7 +1115,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense, () => changeSide(), undefined, REP_COPY.runInstead));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching, undefined, yourClockRow('defense'))));
     hint('Pick a defense, or sim the drive');
   }
 
@@ -1222,6 +1306,9 @@ export function runGame(
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
+    // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
+    if (mileNow && opts.milestones) hud.milestone(milestoneText(mileNow, opts.milestones.name(mileNow.id), opts.milestones.seed), DEFAULT_MILESTONE_CONFIG.captionMs);
+    mileNow = null;
     actionBtn = null;
     if (r.offense === 1) defPlays++;
     if (r.offense === 0) yourPlays++;
@@ -1368,6 +1455,13 @@ export function runGame(
   function finishPlay(state: PlayState): PlayRecord {
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
+    // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
+    const M = opts.milestones;
+    if (M && !repRun && !tut) {
+      const hits = snapMilestones(M.start, game.box, res.game.box, mileSeen);
+      mileSeen.push(...hits);
+      mileNow = pickMilestone(hits, M.followed);
+    }
     game = res.game;
     return res.record;
   }
@@ -2170,6 +2264,9 @@ export function runGame(
       return;
     }
     const digit = digitOfCode(e.code);
+    // Your clock from a picker: O a timeout, H the hurry-up (clocked games).
+    if (YC.keys.timeout.includes(key) && (stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call'))) return pressTimeout();
+    if (YC.keys.hurry.includes(key) && stage.kind === 'call') return toggleHurry();
     if (stage.kind === 'call') {
       const list = [...cfg().plays.entries.filter((p) => p.type === tab), ...designs.filter((d) => d.program.kind === tab).map((d) => d.program)];
       if (digit !== null && list[digit - 1]) call(list[digit - 1]!.id);
