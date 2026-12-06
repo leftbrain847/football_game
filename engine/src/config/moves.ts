@@ -113,6 +113,25 @@ export interface PaceConfig {
 export const AI_MOVE_KINDS = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const satisfies readonly MoveKind[];
 export type AiMoveKind = (typeof AI_MOVE_KINDS)[number];
 
+/** The AI kinds that go one way or the other (`ActiveMove.dir`): the juke's hop, the spin's turn, the stiff-arm's arm. */
+export const AI_SIDED_KINDS = ['juke', 'spin', 'stiffArm'] as const satisfies readonly AiMoveKind[];
+export type AiSidedKind = (typeof AI_SIDED_KINDS)[number];
+
+/**
+ * Which way an engine-run carrier takes a sided move (`AiMovesConfig.side`), read off where the tackler stands when he
+ * sends it (no roll). `away`: away from the tackler's side (the juke and the spin: into the room he leaves); `toward`:
+ * to the tackler's side (the stiff-arm: the arm nearest the man, the ball tucked in the other).
+ */
+export interface AiMoveSideConfig {
+  rule: Record<AiSidedKind, 'away' | 'toward'>;
+  /**
+   * A tackler less than this far (yd) off the carrier's line, across it, is square: then the move goes to the open
+   * field (the side with more room to the sideline; the stiff-arm's arm is the inside one, the ball in the sideline
+   * arm), and dead in the middle of the field, his right.
+   */
+  squareYds: number;
+}
+
 
 /** One kind's pull in the AI's choice: a log-weight, summed and turned into odds with `exp` (0 everywhere = even odds). */
 export interface AiMoveLean {
@@ -180,6 +199,8 @@ export interface AiMovesConfig {
    * the window, so a wide miss fades the move's chance (`timingShare`) exactly as a person's would.
    */
   timing: { biasMs: number; sdMs: number; perAwareness: number; minSdMs: number };
+  /** Which way a juke, a spin or a stiff-arm goes (`AiMoveSideConfig`, sim/aiMoves.ts `aiMoveSide`). */
+  side: AiMoveSideConfig;
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -230,6 +251,9 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
     hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perOwnUnit: -1, perInch: 0.05, ratings: { agility: 0.6 }, perSquare: 0.5 },
   },
   timing: { biasMs: 0, sdMs: 220, perAwareness: 0.5, minSdMs: 40 },
+  // Juke and spin away from the man, the stiff-arm at him; within half a yard of his line he's square (about a body's
+  // width: neither shoulder is the obvious side), so the move goes to the open field.
+  side: { rule: { juke: 'away', spin: 'away', stiffArm: 'toward' }, squareYds: 0.5 },
   // Measured on 40 league games (7,060 decisions, every kind forced at each; test/league/move_value_measure.ts).
   value: {
     juke: { hit: 0.67, gain: 0.374, cost: 0.023 },
