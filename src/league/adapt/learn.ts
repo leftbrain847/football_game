@@ -18,6 +18,7 @@ import {
   type GameConfig,
   type PlaySetup,
   type PlayState,
+  type ResolvedConfig,
   type SimEvent,
 } from '../../../engine/src';
 import { lineupFor, matchLineups, withPersonnel } from '../../franchise';
@@ -87,6 +88,14 @@ export interface AdaptConfig {
     snaps: number;
     /** An idea is kept when its practice EPA per snap beats the yardstick's by this much. */
     keepMargin: number;
+    /**
+     * The quick cut (J, 2026-12-06: "I don't want to cut innovation but would love to speed up sims"): every idea first
+     * runs the first `snaps` of its practice; one whose EPA per snap there falls more than `margin` short of the keep bar
+     * (the yardstick + `keepMargin`) is dropped, and only the rest run the remaining practice snaps. The screen's snaps
+     * are the full practice's first ones (same seeds, same situations, the sum carried on), so an idea that passes the
+     * screen gets exactly the score full practice gives it. `snaps` 0 (or at least `invent.snaps`) turns it off.
+     */
+    screen: { snaps: number; margin: number };
   };
   book: {
     /**
@@ -119,7 +128,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   filmSd: 0.1,
   mastery: { practice: 0.15, perShare: 1.5, copied: 0.35, invented: 0.5 },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2, speedFit: 4 },
-  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, keepMargin: 0.1 },
+  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, keepMargin: 0.1, screen: { snaps: 12, margin: 0.5 } },
   book: { max: 20, keepKind: 2 },
   style: { runLeanSd: 0.06, trust: [0.5, 2], curiosity: [0.2, 1], copycat: [0.2, 0.9] },
   caller: DEFAULT_CALLER_CONFIG,
@@ -258,11 +267,18 @@ export function mixInSeason(lastSeason: Readonly<Record<string, number>> | undef
 
 /** Practice: the EPA per snap of `program` over a fixed set of practice snaps against the team's own defense. */
 export function practiceScore(state: FranchiseState, teamId: TeamId, program: PlayProgram, mastery: number, seed: number, rules: DeepPartial<GameConfig>, game: GameSimConfig, ep: EpModel = {}, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): number {
-  const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), rc = resolveConfig(base);
-  const lineups = matchLineups(state, teamId, teamId);
+  return practiceTotal(state, teamId, program, mastery, seed, rules, game, ep, cfg) / cfg.invent.snaps;
+}
+
+/**
+ * Practice snaps `from` to `to` (end excluded; the whole practice by default), their EPA added onto `total`: the running
+ * sum of the snaps before `from`. Snap i is the same whatever the range, so the screen's first snaps carried on to the
+ * end give exactly the full practice's sum.
+ */
+export function practiceTotal(state: FranchiseState, teamId: TeamId, program: PlayProgram, mastery: number, seed: number, rules: DeepPartial<GameConfig>, game: GameSimConfig, ep: EpModel = {}, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, from = 0, to = cfg.invent.snaps, total = 0, prep: PracticePrep = practicePrep(state, teamId, rules, game)): number {
+  const { base, rc, lineups } = prep;
   if (!lineups) return 0;
-  let total = 0;
-  for (let i = 0; i < cfg.invent.snaps; i++) {
+  for (let i = from; i < to; i++) {
     const s = deriveSeed(seed, 'practice', i);
     // Situations cycle through the downs and distances a play gets called on.
     const down = 1 + (i % 3), distance = [10, 7, 4, 2][i % 4]!, ytg = 20 + ((i * 17) % 60);
@@ -280,8 +296,24 @@ export function practiceScore(state: FranchiseState, teamId: TeamId, program: Pl
     const nd = after.drive;
     total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);
   }
-  return total / cfg.invent.snaps;
+  return total;
 }
+
+/**
+ * What every practice snap of one team shares (the rules merged and resolved, the team's lineups against itself): about
+ * 10 ms to build, so the offseason builds it once per staff instead of once per practice.
+ */
+export interface PracticePrep { base: GameConfig; rc: ResolvedConfig; lineups: ReturnType<typeof matchLineups> }
+export function practicePrep(state: FranchiseState, teamId: TeamId, rules: DeepPartial<GameConfig>, game: GameSimConfig): PracticePrep {
+  const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
+  return { base, rc: resolveConfig(base), lineups: matchLineups(state, teamId, teamId) };
+}
+
+/** The screen's snaps for this config, or 0 when the quick cut is off. */
+export const screenSnaps = (cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): number => {
+  const n = cfg.invent.screen?.snaps ?? 0;
+  return n > 0 && n < cfg.invent.snaps ? Math.floor(n) : 0;
+};
 
 /** Does a team's roster fit a program? Its formation's backs and tight ends exist, and a deep pass has the speed. */
 export function fits(state: FranchiseState, teamId: TeamId, p: PlayProgram, speedMedian: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): boolean {
@@ -299,7 +331,11 @@ export function topSpeed(state: FranchiseState, teamId: TeamId): number {
   return wrs.length ? wrs.reduce((a, x) => a + x.ratings.speed, 0) / wrs.length : 0;
 }
 
-export interface OffseasonReport { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[] }
+export interface OffseasonReport {
+  invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[];
+  /** Ideas dropped at the quick cut's screen, before full practice (only while the screen is on). */
+  cut?: number;
+}
 
 /**
  * Practice scores already worked out for this offseason (`practiceScore` is pure: the same team, play, mastery and
@@ -310,8 +346,11 @@ export interface OffseasonReport { invented: number; tried: number; copied: numb
  */
 export type PracticeMemo = Map<string, number>;
 
-/** A practice score's key in a `PracticeMemo`: the team, the seed, the mastery and the play as data. */
-export const practiceKey = (teamId: TeamId, program: PlayProgram, mastery: number, seed: number): string => `${teamId}|${seed}|${mastery}|${JSON.stringify(program)}`;
+/**
+ * A practice entry's key in a `PracticeMemo`: the team, the seed, the mastery, the play as data and the snaps it covers
+ * (the entry is the running EPA sum through snap `to`; one from a later `from` carries on from the screen's sum).
+ */
+export const practiceKey = (teamId: TeamId, program: PlayProgram, mastery: number, seed: number, from = 0, to?: number): string => `${teamId}|${seed}|${mastery}|${from}-${to ?? ''}|${JSON.stringify(program)}`;
 
 /** Options for `adaptOffseason`: a practice memo to read and fill, and (filling one ahead) the teams to work through. */
 export interface AdaptOffseasonOptions {
@@ -336,17 +375,23 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const speeds = state.league.teams.map((t) => topSpeed(state, t.id)).sort((x, y) => x - y), speedMedian = speeds[Math.floor(speeds.length / 2)] ?? 0;
   const leagueSnaps = Object.values(tape.plays).reduce((x, l) => x + l[0], 0);
   const proof = Math.max(cfg.copy.minProof, cfg.copy.proofShare * leagueSnaps);
-  const report: OffseasonReport = { invented: 0, tried: 0, copied: 0, dropped: 0, born: [], died: [] };
+  const report: OffseasonReport = { invented: 0, tried: 0, copied: 0, dropped: 0, born: [], died: [], ...(screenSnaps(cfg) ? { cut: 0 } : {}) };
   const staffs: Record<TeamId, TeamStaff> = {};
   const memo = o.practice;
-  const practice = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel): number => {
-    if (!memo) return practiceScore(state, t, program, mastery, pseed, rules, game, ep, cfg);
-    const k = practiceKey(t, program, mastery, pseed), hit = memo.get(k);
+  // Practice sums (snaps `from` to `to`, carried on from `total`, the sum of the snaps before), looked up when a host
+  // worked them out ahead. A later range's entry is keyed on the same play and seed, so its `total` is always the same.
+  const preps = new Map<TeamId, PracticePrep>();
+  const prepOf = (t: TeamId): PracticePrep => { let p = preps.get(t); if (!p) preps.set(t, p = practicePrep(state, t, rules, game)); return p; };
+  const practiced = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel, from: number, to: number, total: number): number => {
+    if (!memo) return practiceTotal(state, t, program, mastery, pseed, rules, game, ep, cfg, from, to, total, prepOf(t));
+    const k = practiceKey(t, program, mastery, pseed, from, to), hit = memo.get(k);
     if (hit !== undefined) return hit;
-    const v = practiceScore(state, t, program, mastery, pseed, rules, game, ep, cfg);
+    const v = practiceTotal(state, t, program, mastery, pseed, rules, game, ep, cfg, from, to, total, prepOf(t));
     memo.set(k, v);
     return v;
   };
+  const full = cfg.invent.snaps, screen = screenSnaps(cfg);
+  const practice = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel): number => practiced(t, program, mastery, pseed, ep, 0, full, 0) / full;
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
   for (const t of teamIds) {
@@ -396,8 +441,15 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
         yard[kind] = best ? practice(t, best.program, best.mastery, pseed, ep) : 0;
       }
       report.tried++;
-      const mine = practice(t, idea, cfg.mastery.invented, pseed, ep);
-      if (mine < yard[kind]! + cfg.invent.keepMargin) continue;
+      const bar = yard[kind]! + cfg.invent.keepMargin;
+      let mine: number;
+      if (screen) {
+        // The quick cut: the first `screen` snaps; a clear loser goes now, the rest carry the same sum on to the end.
+        const first = practiced(t, idea, cfg.mastery.invented, pseed, ep, 0, screen, 0);
+        if (first / screen < bar - cfg.invent.screen.margin) { report.cut = (report.cut ?? 0) + 1; continue; }
+        mine = practiced(t, idea, cfg.mastery.invented, pseed, ep, screen, full, first) / full;
+      } else mine = practice(t, idea, cfg.mastery.invented, pseed, ep);
+      if (mine < bar) continue;
       idea.name = playName(rand, names);
       names.add(idea.name);
       book.push({ program: idea, mastery: cfg.mastery.invented, since: year, origin: 'invented', parent });
