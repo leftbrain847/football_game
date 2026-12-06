@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { callDefense, playSetupOf, type GameConfig } from '../../engine/src';
-import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, difficultyLayer, edgeOf, parseDifficulty, type DifficultyId, type DifficultySettings } from '../../src/game/difficulty';
+import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, difficultyLayer, edgeOf, LEGACY_DIFFICULTY_IDS, migrateDifficulty, parseDifficulty, type DifficultyId, type DifficultySettings } from '../../src/game/difficulty';
 import { nextPlay, playSeed } from '../../src/game';
 import { base, measure, situation } from './difficulty_harness';
 
@@ -8,28 +8,54 @@ const LEVELS: DifficultyId[] = DEFAULT_DIFFICULTY.levels.map((l) => l.id);
 const at = (run: DifficultyId, pass: DifficultyId): DifficultySettings => ({ run, pass });
 
 describe('difficulty: the model', () => {
-  it('four levels, easiest to hardest, Pro on both by default', () => {
-    expect(LEVELS).toEqual(['rookie', 'pro', 'allPro', 'legend']);
+  it('five levels, easiest to hardest, Pro (the old Rookie) on both by default', () => {
+    expect(LEVELS).toEqual(['rookie', 'pro', 'allPro', 'legend', 'hallOfFame']);
+    expect(DEFAULT_DIFFICULTY.levels.map((l) => l.label)).toEqual(['Rookie', 'Pro', 'All-Pro', 'Legend', 'Hall of Fame']);
     expect(DEFAULT_DIFFICULTY.defaults).toEqual({ run: 'pro', pass: 'pro' });
     for (const a of DIFFICULTY_AXES) {
       const steps = LEVELS.map((l) => DEFAULT_DIFFICULTY.steps[a][l]);
-      expect(DEFAULT_DIFFICULTY.steps[a].pro).toBe(0);
+      expect(DEFAULT_DIFFICULTY.steps[a].allPro).toBe(0);
       for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
     }
   });
 
-  it('Pro is an empty layer: on both sides of the ball, for both settings', () => {
-    for (const a of DIFFICULTY_AXES) for (const side of ['offense', 'defense'] as const) expect(difficultyLayer(base, at('pro', 'pro'), a, side)).toEqual({});
+  it('All-Pro is an empty layer: on both sides of the ball, for both settings', () => {
+    for (const a of DIFFICULTY_AXES) for (const side of ['offense', 'defense'] as const) expect(difficultyLayer(base, at('allPro', 'allPro'), a, side)).toEqual({});
   });
 
-  it('Pro resolves to exactly today\'s config, snap by snap (your ball and theirs)', () => {
+  it('the names moved up one: each level is the old one-easier level exactly (J, 2026-12-06)', () => {
+    // Before: rookie -0.5, pro 0, allPro 1, legend 2 steps, no reach cut. Each old name's strength is now the next name's.
+    const old: Record<string, number> = { rookie: -0.5, pro: 0, allPro: 1, legend: 2 };
+    for (const [was, now] of Object.entries(LEGACY_DIFFICULTY_IDS))
+      for (const a of DIFFICULTY_AXES) {
+        expect(DEFAULT_DIFFICULTY.steps[a][now]).toBe(old[was]);
+        expect(DEFAULT_DIFFICULTY.reach[a][now]).toBe(0);
+      }
+    expect(migrateDifficulty({ run: 'rookie', pass: 'legend' })).toEqual({ run: 'pro', pass: 'hallOfFame' });
+    expect(migrateDifficulty({ run: 'pro', pass: 'allPro' })).toEqual({ run: 'allPro', pass: 'legend' });
+    expect(migrateDifficulty({ run: 'hallOfFame', pass: 'constructor' })).toEqual({ run: 'pro', pass: 'pro' });
+    expect(migrateDifficulty(null)).toEqual({ run: 'pro', pass: 'pro' });
+  });
+
+  it('Rookie shortens a tackler\'s reach for your carrier on your ball only, and never lengthens it', () => {
+    const arm = base.body.collision.armYds;
+    const mine = difficultyLayer(base, at('rookie', 'pro'), 'run', 'offense');
+    expect(mine.body?.collision?.armYds).toBeCloseTo(arm - DEFAULT_DIFFICULTY.reach.run.rookie, 9);
+    expect(mine.body?.collision?.armYds).toBeLessThan(arm);
+    // Defending, your tacklers keep the engine's reach; other levels and the pass setting leave it alone.
+    expect(difficultyLayer(base, at('rookie', 'pro'), 'run', 'defense').body).toBeUndefined();
+    for (const l of LEVELS.filter((x) => x !== 'rookie')) expect(difficultyLayer(base, at(l, l), 'run', 'offense').body).toBeUndefined();
+    expect(difficultyLayer(base, at('rookie', 'rookie'), 'pass', 'offense').body).toBeUndefined();
+  });
+
+  it('All-Pro resolves to exactly today\'s config, snap by snap (your ball and theirs)', () => {
     for (let i = 0; i < 40; i++) {
       for (const offense of [0, 1] as const) {
         const g = situation(i, 3, offense);
         const yourCall = offense === 1 ? callDefense(playSetupOf(g.series, playSeed(g)), base, i) : null;
         const today = nextPlay(g, base, yourCall);
         for (const a of DIFFICULTY_AXES) {
-          const layered = nextPlay(g, base, yourCall, null, [difficultyLayer(base, at('pro', 'pro'), a, offense === 0 ? 'offense' : 'defense')]);
+          const layered = nextPlay(g, base, yourCall, null, [difficultyLayer(base, at('allPro', 'allPro'), a, offense === 0 ? 'offense' : 'defense')]);
           expect(JSON.stringify(layered)).toBe(JSON.stringify(today));
         }
       }
@@ -45,6 +71,7 @@ describe('difficulty: the model', () => {
 
   it('defending, the edge flips to their offense (scaled by defendScale)', () => {
     expect(edgeOf(at('legend', 'pro'), 'run', 'offense')).toBe(DEFAULT_DIFFICULTY.steps.run.legend);
+    expect(DEFAULT_DIFFICULTY.steps.run.legend).toBeGreaterThan(0);
     expect(edgeOf(at('legend', 'pro'), 'run', 'defense')).toBe(-DEFAULT_DIFFICULTY.steps.run.legend * DEFAULT_DIFFICULTY.defendScale);
     const harder = difficultyLayer(base, at('pro', 'legend'), 'pass', 'offense');
     const flipped = difficultyLayer(base, at('pro', 'legend'), 'pass', 'defense');
@@ -64,6 +91,7 @@ describe('difficulty: the model', () => {
 
   it('stored values are read back safely: unknown or missing levels fall back to Pro', () => {
     expect(parseDifficulty({ run: 'legend', pass: 'rookie' })).toEqual({ run: 'legend', pass: 'rookie' });
+    expect(parseDifficulty({ run: 'hallOfFame', pass: 'allPro' })).toEqual({ run: 'hallOfFame', pass: 'allPro' });
     expect(parseDifficulty({ run: 'godMode' })).toEqual({ run: 'pro', pass: 'pro' });
     expect(parseDifficulty(null)).toEqual({ run: 'pro', pass: 'pro' });
     expect(parseDifficulty('legend')).toEqual({ run: 'pro', pass: 'pro' });
@@ -86,7 +114,7 @@ describe('difficulty: harder is harder, each setting on its own', () => {
     for (let i = 1; i < ypa.length; i++) expect(ypa[i]!).toBeLessThan(ypa[i - 1]!);
   }, SLOW);
 
-  // Defending, Rookie is only a quarter step (-0.5 x defendScale), about 0.1 yards a carry: with the defensive counter
+  // Defending, Pro (the old Rookie) is only a quarter step (-0.5 x defendScale), about 0.1 yards a carry: with the defensive counter
   // calls (sink, trap, run blitz, Tampa) in the AI's menu, 200 or 400 snaps no longer keep that clear of noise; 1200 do.
   const N_DEFEND = 1200;
 
@@ -95,7 +123,7 @@ describe('difficulty: harder is harder, each setting on its own', () => {
       const y = LEVELS.map((l) => measure(a, a === 'run' ? at(l, 'pro') : at('pro', l), N_DEFEND, SEED, 'defense').perPlay);
       for (let i = 1; i < y.length; i++) expect(y[i]!).toBeGreaterThan(y[i - 1]!);
     }
-  }, SLOW);
+  }, 3 * SLOW); // five levels x 1200 snaps x 2 settings: about 45 s alone, much longer under a loaded full suite
 
   it('the Running game setting never moves pass results, and the Passing game setting never moves runs', () => {
     expect(measure('pass', at('rookie', 'allPro'), 80, SEED)).toEqual(measure('pass', at('legend', 'allPro'), 80, SEED));
