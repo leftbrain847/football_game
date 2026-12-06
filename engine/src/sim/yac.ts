@@ -5,7 +5,7 @@ import { distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { goalLineY } from './field';
-import { isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
+import { isFieldBlocker, isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
@@ -203,7 +203,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   // New blocks: each free blocker engages the nearest free defender in reach.
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
-    if (!b || !isReceiver(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
+    if (!b || !isFieldBlocker(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
     const br = diskParams(config, b).radiusYds + y.block.engageMarginYds;
     let ti = -1;
     let best = Number.POSITIVE_INFINITY;
