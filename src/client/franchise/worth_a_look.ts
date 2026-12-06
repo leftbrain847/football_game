@@ -1,6 +1,7 @@
 /**
  * "Worth a look" on the franchise hub: the top-graded plays the player hasn't opened yet (src/league/store/worth.ts
- * picks them from the keep chunks), each with its grade, the situation and why it's worth a look. A tap recalls the
+ * picks them from the keep chunks), each with its grade, the situation, the list that kept it (the season's wildest
+ * plays, its biggest moments, a player you follow, your team) and why it's worth a look. A tap recalls the
  * play exactly (src/client/plays/recall.ts: it is kept, so no re-sim) and plays its film; it is then seen and the
  * next one takes its place on the next visit.
  */
@@ -36,6 +37,7 @@ function pickCard(state: FranchiseState, store: PlaysStore, p: WorthPick, facts:
       ]),
       open,
     ]),
+    ...(p.lists.length ? [el('p', { className: 'fr-worth-lists', text: p.lists.join(' · ') })] : []),
     el('ul', { className: 'fr-worth-why' }, p.reasons.map((r) => el('li', { text: r }))),
     film,
   ], { className: 'fr-worth' });
@@ -43,7 +45,7 @@ function pickCard(state: FranchiseState, store: PlaysStore, p: WorthPick, facts:
 
 /** The hub's section: a placeholder at once, the list when the store has been read; gone when there's nothing. */
 export function worthALookSection(state: FranchiseState, store: () => Promise<PlaysStore>): HTMLElement {
-  const box = section({ title: 'Worth a look', sub: 'The best plays you haven\'t seen, by their grade' }, [skeleton(3, 'Finding plays worth a look')]);
+  const box = section({ title: 'Worth a look', sub: 'The season\'s wildest plays, biggest moments and your players\' best, not yet seen' }, [skeleton(3, 'Finding plays worth a look')]);
   box.classList.add('fr-worth-sec');
   void store().then(async (s) => {
     const kept = await keptAlong(s, lineageOf(state));

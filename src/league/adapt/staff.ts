@@ -25,6 +25,7 @@ import {
 import type { TeamId } from '../../franchise/types';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
+import { programLegal } from './legality/view';
 import { DEFAULT_ADAPTIVE_CONFIG, chooseWeights, decide, expish, pickIndex, rulePriors, shrink, type AdaptiveConfig, type Belief, type Chooser } from './choose';
 
 export interface BookEntry {
@@ -181,7 +182,11 @@ export function playPriors(staff: Pick<TeamStaff, 'book' | 'style'>, sit: Situat
   const band = yardageBand(sit.distance, base), dw = base.offenseCaller.depthWeights[band];
   const lean = Math.max(-cfg.runLeanCap, Math.min(cfg.runLeanCap, staff.style.runLean));
   const run = Math.max(0, Math.min(1, base.offenseCaller.runChance[band] + lean));
-  const raw = staff.book.map((e) => (0.25 + 0.75 * e.mastery) * (e.program.kind === 'pass' ? dw[e.program.pass!.depth] ?? 1 : 1));
+  // A play the league's formation rules make illegal is benched: kept in the book, never called (`benched`). A book
+  // with no legal play left calls as before, so a team always has an offense.
+  const legal = staff.book.map((e) => programLegal(e.program, base));
+  const anyLegal = legal.some(Boolean);
+  const raw = staff.book.map((e, i) => (anyLegal && !legal[i] ? 0 : (0.25 + 0.75 * e.mastery) * (e.program.kind === 'pass' ? dw[e.program.pass!.depth] ?? 1 : 1)));
   let runs = 0, passes = 0;
   staff.book.forEach((e, i) => { if (e.program.kind === 'run') runs += raw[i]!; else passes += raw[i]!; });
   const rs = passes > 0 ? run : 1, ps = runs > 0 ? 1 - run : 1;

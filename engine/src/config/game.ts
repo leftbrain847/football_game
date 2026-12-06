@@ -25,6 +25,7 @@ import { DEFAULT_CLOCK, type ClockConfig } from './clock';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
 import { DEFAULT_CUSTOM_RULES, type CustomRulesConfig } from './customRules';
+import { DEFAULT_FORMATION_RULES, type FormationRulesConfig } from './formationRules';
 
 /** The domains that sport and difficulty layers may override. */
 export interface LayeredConfig {
@@ -56,6 +57,8 @@ export interface LayeredConfig {
   clock: ClockConfig;
   /** House rules: WHEN … THEN … from a fixed catalogue (`config/customRules.ts`); empty by default. */
   customRules: CustomRulesConfig;
+  /** Formation rules the play designer and the staffs hold plays to (`config/formationRules.ts`); empty = standard. The engine doesn't read it. */
+  formationRules: FormationRulesConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -91,6 +94,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   specialTeams: DEFAULT_SPECIAL_TEAMS,
   clock: DEFAULT_CLOCK,
   customRules: DEFAULT_CUSTOM_RULES,
+  formationRules: DEFAULT_FORMATION_RULES,
   difficulty: DEFAULT_DIFFICULTY,
 };
 

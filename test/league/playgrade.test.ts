@@ -6,8 +6,11 @@ import {
   COL, DEFAULT_WORTH_CONFIG, digestSeason, finishYear, markSeen, worthALook, MCOL, newDigestState, newWorld, pendingJobs, PLAY_KINDS, playKeyId, recallPlay, snapshotOf, startYear, stepYear,
   unpackWarehouse, yearInfo, yearLog, yearWeeks, type KeptPlays, type LeagueWorld, type RecallParts, type SeasonSnapshot, type Warehouse, type YearJob,
 } from '../../src/league';
-import { DEFAULT_GRADE_CONFIG, DEFAULT_KEEP_CONFIG, GRADE_PARTS, gradeSeason, keepPicks, winChance, involvedOf, seasonFlags, emptySeen, rollupOf, buildSeasonIndex, emptyDictionary } from '../../src/league/warehouse';
-import { createPlay, step, type PlayerInput } from '../../engine/src';
+import { DEFAULT_GRADE_CONFIG, DEFAULT_KEEP_CONFIG, GRADE_PARTS, gradeSeason, importanceOf, insanityOf, keepPicks, seasonTables, stagesOf, star, winChance, involvedOf, seasonFlags, emptySeen, rollupOf, buildSeasonIndex, emptyDictionary } from '../../src/league/warehouse';
+import { digestStateOf } from '../../src/league/store/digest';
+import { INPUT_TYPES, MOVE_OUTCOMES } from '../../src/league/playlog';
+import { PLAYOFF_WEEK } from '../../src/league/season';
+import { createPlay, MOVE_KINDS, SERIES_OUTCOMES, step, type PlayerInput } from '../../engine/src';
 import { stateCheck } from '../../src/league/playlog';
 import { SMALL } from './fixtures';
 
@@ -30,7 +33,7 @@ const someCarrier = ((): string => {
   const r = log.plays.filter((x) => x[COL.kind] === 0 && x[COL.carrier]! >= 0 && x[COL.carrier]! < 11)[40]!;
   return log.players[log.units[r[COL.unitO]!]![r[COL.carrier]!]!]!.id;
 })();
-const people = { follow: [someCarrier], team: w0.franchise.userTeamId ?? null };
+const people = { follow: [someCarrier], team: w0.franchise.userTeamId ?? log.games[0]!.home };
 const d = digestSeason(log, newDigestState(), { season, rules: w0.rules, weeks: yearWeeks(y), info: yearInfo(y), people });
 const dict = emptyDictionary();
 const flags = seasonFlags(rollupOf(buildSeasonIndex(log, dict, { season }), dict, { rules: w0.rules }), emptySeen());
@@ -85,29 +88,101 @@ describe('the play grade: 0–100 from counted facts, with reasons in words', ()
   });
 });
 
-describe('what the store keeps: the best of every game, week and season, within the budget', () => {
-  it('keeps the flagged plays and the graded picks, with their grades', () => {
-    const picks = keepPicks(log, grades);
-    expect(picks.every((r) => d.keep.rows.includes(r))).toBe(true);
-    expect(d.keep.grades?.length).toBe(d.keep.rows.length);
-    expect(d.keep.grades!.every((g, k) => g.row === d.keep.rows[k])).toBe(true);
-    const games = log.games.length, weeks = new Set(log.games.map((g) => g.week)).size, K = DEFAULT_KEEP_CONFIG;
-    expect(picks.length).toBeLessThanOrEqual(Math.min(K.maxPerSeason, games * K.perGame + weeks * K.perWeek + K.perSeason));
-    expect(picks.every((r) => grades[r]!.score >= K.minScore)).toBe(true);
-    // Every game keeps its best snap when it grades high enough.
-    for (let g = 0; g < games; g++) {
-      const best = grades.filter((x) => log.plays[x.row]![COL.game] === g && log.plays[x.row]![COL.kind]! < 2).sort((a, b) => b.score - a.score || a.row - b.row)[0];
-      if (best && best.score >= K.minScore) expect(picks).toContain(best.row);
-    }
+describe('what the store keeps: a few curated lists a season (J: "top 5 … insanity … importance … followed … 15-25 total")', () => {
+  const K = DEFAULT_KEEP_CONFIG;
+  const picks = keepPicks(log, grades, { flags, people });
+  const listOf = (l: string): number[] => picks.filter((p) => p.lists.includes(l as never)).map((p) => p.row);
+  const snapRows = log.plays.map((_, i) => i).filter((i) => log.plays[i]![COL.kind]! < PLAY_KINDS.indexOf('kickoff'));
+  const best = (score: (i: number) => number): number => snapRows.map((i) => ({ i, s: score(i) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || x.i - y.i)[0]!.i;
+
+  it('a real season keeps 15–25 plays, each with the lists that kept it and why', () => {
+    expect(d.keep.rows.length).toBeGreaterThanOrEqual(K.min);
+    expect(d.keep.rows.length).toBeLessThanOrEqual(K.max);
+    expect(d.keep.rows).toEqual(picks.map((p) => p.row));
+    expect(d.keep.grades!.every((g, k) => g.row === d.keep.rows[k] && g.lists!.length > 0 && g.why!.length > 0)).toBe(true);
+    expect(listOf('insanity').length).toBe(K.insanity);
+    expect(listOf('importance').length).toBe(K.importance);
   });
 
-  it('the cap holds whatever the league: a tight budget keeps the best', () => {
-    const cfg = { ...DEFAULT_KEEP_CONFIG, maxPerSeason: 5 };
-    const p = keepPicks(log, grades, cfg);
-    expect(p.length).toBe(5);
-    const min = Math.min(...p.map((r) => grades[r]!.score));
-    const pool = new Set(keepPicks(log, grades));
-    expect([...pool].filter((r) => !p.includes(r)).every((r) => grades[r]!.score <= min)).toBe(true);
+  it('the insanity list\'s top play is the brute-force wildest snap of the season', () => {
+    const W = K.insanityWeights, beat = MOVE_OUTCOMES.indexOf('beat'), lateral = INPUT_TYPES.indexOf('lateral');
+    const wild = (i: number): number => {
+      const r = log.plays[i]!, o = SERIES_OUTCOMES[r[COL.outcome]!], scr = r[COL.kind] === 0;
+      const won = log.moves.filter((m) => m[MCOL.play] === i && m[MCOL.outcome] === beat && MOVE_KINDS[m[MCOL.move]!] !== 'burst' && MOVE_KINDS[m[MCOL.move]!] !== 'protect' && MOVE_KINDS[m[MCOL.move]!] !== 'slide').length;
+      const lat = log.inputs.filter((x) => x[0] === i && x[2] === lateral).length;
+      const take = scr && (o === 'interception' || o === 'fumbleLost');
+      return (scr && o === 'touchdown' ? W.touchdown : 0) + won * W.moveWon + (r[COL.missBy]! >= 0 ? W.brokenTackle : 0) + lat * W.lateral
+        + Math.max(0, r[COL.yards]! / 100 - W.longFromYds) * W.perYard + (take ? W.takeaway + (grades[i]!.facts.defScored ? W.takeawayScore : 0) : 0) + (o === 'safety' ? W.safety : 0);
+    };
+    const top = best(wild);
+    expect(listOf('insanity')).toContain(top);
+    const t = seasonTables(log);
+    expect(insanityOf(log, top, grades[top]!, t).score).toBeCloseTo(wild(top), 9);
+    expect(Math.max(...snapRows.map((i) => insanityOf(log, i, grades[i]!, t).score))).toBeCloseTo(wild(top), 9);
+    expect(picks.find((p) => p.row === top)!.why.length).toBeGreaterThan(0);
+  });
+
+  it('the importance list\'s top play is the brute-force biggest moment: title game, playoff winners, late swings, records', () => {
+    const W = K.importanceWeights;
+    const weeks = log.games.map((g) => g.week ?? -1), last = Math.max(...weeks);
+    expect(last).toBeGreaterThanOrEqual(PLAYOFF_WEEK);
+    const stage = (g: number): 'regular' | 'playoff' | 'title' => (weeks[g]! < PLAYOFF_WEEK ? 'regular' : weeks[g] === last ? 'title' : 'playoff');
+    const big = (i: number): number => {
+      const r = log.plays[i]!, f = grades[i]!.facts, st = stage(r[COL.game]!), m = W.stage[st];
+      const swing = Math.min(1, f.swing / W.swingFull) * W.swing * (f.late && f.close ? 1 : W.swingElsewhere) * m;
+      const won = f.goAhead && (st !== 'regular' || (f.late && f.secondsLeft <= W.clutchSeconds)) ? W.winner * m : 0;
+      const rec = flags.some((x) => x.row === i && (x.kind === 'longestPlay' || x.kind === 'biggestEpa')) ? W.seasonRecord : 0;
+      return swing + won + rec;
+    };
+    const top = best(big);
+    expect(listOf('importance')).toContain(top);
+    // The title game's decider (the snap that put its winner ahead for good) is on the list.
+    const decider = snapRows.find((i) => stage(log.plays[i]![COL.game]!) === 'title' && grades[i]!.facts.goAhead);
+    if (decider !== undefined) expect(picks.find((p) => p.row === decider)?.why).toContain('Won the title game');
+  });
+
+  it('a league record needs earlier seasons that it beats', () => {
+    const longest = flags.find((f) => f.kind === 'longestPlay')!.row;
+    const yds = Math.round(log.plays[longest]![COL.yards]! / 100);
+    const why = (b: { longest: number; biggestEpa: number; seasons: number } | null): string[] => importanceOf(log, longest, grades[longest]!, { stages: stagesOf(log), flags, best: b }).why;
+    expect(why({ longest: yds - 1, biggestEpa: 1e5, seasons: 3 })).toContain(`A league record: the longest play (${yds} yards)`);
+    expect(why({ longest: yds, biggestEpa: 1e5, seasons: 3 })).toContain(`The season's record: the longest play (${yds} yards)`);
+    expect(why({ longest: yds - 1, biggestEpa: 1e5, seasons: 1 }).some((w) => w.startsWith('A league record'))).toBe(false);
+    expect(why(null).some((w) => w.startsWith('A league record'))).toBe(false);
+  });
+
+  it("the followed player's best plays and your team's are kept", () => {
+    const his = snapRows.filter((i) => involvedOf(log, i, log.moves.filter((m) => m[MCOL.play] === i)).includes(someCarrier));
+    const want = his.sort((x, y) => grades[y]!.score - grades[x]!.score || x - y).slice(0, K.followed);
+    expect(listOf('followed')).toEqual([...want].sort((x, y) => x - y));
+    expect(want.every((r) => d.keep.rows.includes(r))).toBe(true);
+    const ours = listOf('team');
+    expect(ours.length).toBe(K.team);
+    expect(ours.every((r) => { const g = log.games[log.plays[r]![COL.game]!]!; return g.home === people.team || g.away === people.team; })).toBe(true);
+  });
+
+  it('a thin season fills to the minimum by grade; the cap holds; starred plays are kept on top and never cut', () => {
+    const thin = keepPicks(log, grades, { cfg: { ...K, insanity: 1, importance: 1 } });
+    expect(thin.length).toBe(K.min);
+    expect(thin.filter((p) => !p.lists.includes('grade')).length).toBeLessThanOrEqual(2);
+    const tight = keepPicks(log, grades, { flags, people, cfg: { ...K, min: 3, max: 3 } });
+    expect(tight.length).toBe(3);
+    expect(tight.every((p) => p.lists.includes('importance'))).toBe(true);
+    // A dull snap, starred: kept whatever the cap, in the digest too.
+    const dull = [...snapRows].sort((x, y) => grades[x]!.score - grades[y]!.score || x - y).find((i) => !picks.some((p) => p.row === i))!;
+    const starred = star([], { season, row: dull, note: 'mine' });
+    const t2 = keepPicks(log, grades, { flags: [...flags, ...starred], people, cfg: { ...K, min: 3, max: 3 } });
+    expect(t2.length).toBe(4);
+    expect(t2.find((p) => p.row === dull)).toMatchObject({ lists: ['starred'], why: ['Starred: mine'] });
+    const d2 = digestSeason(log, newDigestState(), { season, rules: w0.rules, weeks: yearWeeks(y), info: yearInfo(y), people, starred });
+    expect(d2.keep.rows).toContain(dull);
+    expect(d2.keep.rows.length).toBe(d.keep.rows.length + 1);
+  });
+
+  it('the digest state carries the league\'s records season to season, and rebuilds them from rollups', () => {
+    const r = d.rollup.records;
+    expect(d.state.best).toEqual({ longest: r.longest!.yards, biggestEpa: r.biggestEpa!.epa, seasons: 1 });
+    expect(digestStateOf([d.rollup]).best).toEqual(d.state.best);
   });
 });
 
@@ -174,6 +249,12 @@ describe('recall any play, exactly as it played out', () => {
   });
 });
 
+// The measured season's people: your team (else the first game's home team) and the carrier of its 40th scrimmage snap followed.
+function measurePeople(wh: Warehouse, w: LeagueWorld): { team: string; follow: string[] } {
+  const r = wh.plays.filter((x) => x[COL.kind] === 0 && x[COL.carrier]! >= 0 && x[COL.carrier]! < 11)[40]!;
+  return { team: w.franchise.userTeamId ?? wh.games[0]!.home, follow: [wh.players[wh.units[r[COL.unitO]!]![r[COL.carrier]!]!]!.id] };
+}
+
 // LONG=1: a real season (the default 32-team adaptive league): the grade's spread and what the keep chunk costs.
 describe.skipIf(!process.env['LONG'])('measured on a default season', () => {
   it("grade distribution and keep size", async () => {
@@ -181,14 +262,15 @@ describe.skipIf(!process.env['LONG'])('measured on a default season', () => {
     let j = startYear(w, undefined, { log: true });
     while (pendingJobs(j).length) j = stepYear(j);
     const wh = yearLog(j)!, yr = w.franchise.clock.year;
-    const dg = digestSeason(wh, newDigestState(), { season: yr, rules: w.rules, weeks: yearWeeks(j), info: yearInfo(j), people: { team: w.franchise.userTeamId ?? null } });
+    const dg = digestSeason(wh, newDigestState(), { season: yr, rules: w.rules, weeks: yearWeeks(j), info: yearInfo(j), people: measurePeople(wh, w) });
     const g = gradeSeason(wh).filter((x) => wh.plays[x.row]![COL.kind]! < 2).map((x) => x.score).sort((a, b) => a - b);
     const q = (p: number): number => g[Math.min(g.length - 1, Math.floor(p * g.length))]!;
     const bands = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90].map((b) => `${b}-${b + 9}: ${g.filter((s) => s >= b && s < b + 10).length}`);
     const keepBytes = JSON.stringify(dg.keep).length, rowsBytes = JSON.stringify(dg.rows).length;
-    const report = (`plays ${wh.plays.length}, snaps ${g.length}, games ${wh.games.length}\nquantiles p50 ${q(0.5)} p90 ${q(0.9)} p99 ${q(0.99)} p99.9 ${q(0.999)} max ${g[g.length - 1]}\n${bands.join(' | ')}\nkept ${dg.keep.rows.length} rows (${dg.keep.flags.length} flags), keep chunk ${(keepBytes / 1024).toFixed(0)} KB JSON vs rows ${(rowsBytes / 1024).toFixed(0)} KB\ntop: ${JSON.stringify(dg.keep.grades!.slice().sort((a, b) => b.score - a.score).slice(0, 5))}`);
+    const report = (`plays ${wh.plays.length}, snaps ${g.length}, games ${wh.games.length}\nquantiles p50 ${q(0.5)} p90 ${q(0.9)} p99 ${q(0.99)} p99.9 ${q(0.999)} max ${g[g.length - 1]}\n${bands.join(' | ')}\nkept ${dg.keep.rows.length} rows (${dg.keep.flags.length} flags; lists ${JSON.stringify(dg.keep.grades!.map((x) => x.lists))}), keep chunk ${(keepBytes / 1024).toFixed(0)} KB JSON vs rows ${(rowsBytes / 1024).toFixed(0)} KB\ntop: ${JSON.stringify(dg.keep.grades!.slice().sort((a, b) => b.score - a.score).slice(0, 5))}`);
     if (process.env["MEASURE_OUT"]) writeFileSync(process.env["MEASURE_OUT"], `${report}\nkeep gzip ${await gzKb(dg.keep)} KB, rows gzip ${await gzKb(dg.rows)} KB\n`);
-    expect(dg.keep.rows.length).toBeLessThanOrEqual(DEFAULT_KEEP_CONFIG.maxPerSeason + dg.keep.flags.length);
+    expect(dg.keep.rows.length).toBeLessThanOrEqual(DEFAULT_KEEP_CONFIG.max);
+    expect(dg.keep.rows.length).toBeGreaterThanOrEqual(DEFAULT_KEEP_CONFIG.min);
   }, 3_600_000);
 });
 
@@ -203,6 +285,13 @@ describe('worth a look: the best kept plays not yet seen', () => {
     expect(worthALook(kept, new Set(seen))[0]).toMatchObject({ season: 2030, row: 0 });
     expect(markSeen(seen, { season: 2031, row: 0 })).toEqual(seen);
     expect(markSeen(Array.from({ length: 5 }, (_, i) => `1:${i}`), { season: 2, row: 0 }, { ...DEFAULT_WORTH_CONFIG, seenMax: 3 })).toEqual(['1:3', '1:4', '2:0']);
+  });
+  it('a play a curated list kept is suggested whatever its grade, with the list in words and its why first', () => {
+    const kept: KeptPlays = { ...k(2032, [10, 90]), grades: [{ row: 0, score: 10, reasons: ['g'], lists: ['insanity'], why: ['A touchdown'] }, { row: 1, score: 90, reasons: ['h'], lists: ['grade'], why: [] }] };
+    const p = worthALook([kept], new Set());
+    expect(p.map((x) => x.row)).toEqual([1, 0]);
+    expect(p[1]).toMatchObject({ lists: ["One of the season's wildest plays"], reasons: ['A touchdown', 'g'] });
+    expect(p[0]!.lists).toEqual([]);
   });
   it('the real season suggests its top kept plays, with reasons', () => {
     const p = worthALook([d.keep], new Set());
