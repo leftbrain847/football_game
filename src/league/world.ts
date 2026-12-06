@@ -10,7 +10,9 @@ import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
-import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason } from './season';
+import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
+import { inSeasonDepth } from './usage/inseason';
+import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
 import { addMoments } from '../franchise/career/record';
@@ -91,6 +93,17 @@ export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? {
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
   usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), franchise: w.franchise }, ucfg);
 
+/**
+ * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
+ * their depth charts from the film (src/league/usage/inseason.ts). None for a standard league or with usage off.
+ */
+export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> = DEFAULT_LEAGUE_SIM_CONFIG, base: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+  const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
+  if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
+  const input = { franchise: w.franchise, usage: w.usage, trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
+  return (s) => inSeasonDepth(input, s, ucfg);
+}
+
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
 export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
@@ -157,7 +170,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
 export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
-  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w), w.tendencies ?? {});
+  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w), w.tendencies ?? {}, weekStep(w, cfg));
   return afterSeason(w, season, ruled, cfg, fcfg);
 }
 
@@ -192,10 +205,13 @@ export interface AfterSeasonOptions {
 function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, fcfg: FranchiseConfig, acfg: AdaptConfig) {
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
-  const franchise = addMoments(withInjuries(w.franchise, season.injuries), injuryMoments(season.injuries, season.year, cfg.game.injury));
-  // The season's weekly depth charts and injury moves go into the ledger.
-  const keep = cfg.history.ledgerSeasons ?? 3, out = season.out ?? [];
-  const ledger = withMoves(addToLedger(w.ledger ?? emptyLedger(), null, { year: season.year, charts: openingCharts(w.franchise), out }, keep), season.year, injuryMoves(season.injuries, season.year, out), keep);
+  // So do the in-season depth chart changes (promoted, benched, moved: src/league/usage/inseason.ts).
+  const franchise = addMoments(withInjuries(w.franchise, season.injuries), [...injuryMoments(season.injuries, season.year, cfg.game.injury), ...depthMoments(season.depth, season.year)]);
+  // The season's weekly depth charts (the opening chart, the staffs' changes, who was out) and its moves go into the ledger.
+  const keep = cfg.history.ledgerSeasons ?? 3, out = season.out ?? [], changes = season.depth ?? [];
+  const depthSeason = { year: season.year, charts: openingCharts(w.franchise), out, ...(changes.length ? { changes: changes.map((c) => ({ week: c.week, team: c.team, lists: c.lists })) } : {}) };
+  const moves = [...injuryMoves(season.injuries, season.year, out), ...depthMoves(changes, season.year)].sort((a, b) => a.week - b.week);
+  const ledger = withMoves(addToLedger(w.ledger ?? emptyLedger(), null, depthSeason, keep), season.year, moves, keep);
   // An adaptive league's staffs study who played where (src/league/usage) before the offseason's moves.
   const usage = w.adapt && DEFAULT_USAGE_CONFIG.enabled ? learnUsage(w.usage, season.tape.usage, w.franchise, w.franchise) : undefined;
   const withCareers: LeagueWorld = { ...w, franchise, careers: addCareers(w.careers, season), ledger, ...(usage ? { usage } : {}) };

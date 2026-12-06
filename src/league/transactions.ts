@@ -1,21 +1,23 @@
 /**
  * The league's transactions and weekly depth charts (pure), kept for the newest seasons on the world
  * (`LeagueWorld.ledger`). Transactions are read off the rosters around each offseason step (cap.ts `settle`) plus
- * the season's injuries (hurt, back); weekly depth charts are the depth chart the season opened with and who was
- * out each week (the ledger `weekState` used for that week's games), so a week's chart is exact without storing 22
+ * the season's injuries (hurt, back) and the staffs' in-season depth chart changes (promote, bench, move); weekly
+ * depth charts are the depth chart the season opened with, those changes, and who was out each week (the ledger `weekState` used for that week's games), so a week's chart is exact without storing 22
  * copies. Stored as tuples (`TX_FIELDS`) to keep the save small.
  */
-import type { DepthSlot } from '../franchise/depth';
+import { isDepthSlot, type DepthSlot } from '../franchise/depth';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { isOut, type SeasonInjury } from './injury';
 
-export const TX_KINDS = ['draft', 'sign', 'resign', 'release', 'expire', 'trade', 'retire', 'hurt', 'back'] as const;
+/** Stored by index: new kinds go on the end. `promote`, `bench`, `move`: in-season depth chart changes (src/league/usage/inseason.ts). */
+export const TX_KINDS = ['draft', 'sign', 'resign', 'release', 'expire', 'trade', 'retire', 'hurt', 'back', 'promote', 'bench', 'move'] as const;
 export type TxKind = (typeof TX_KINDS)[number];
 
 /**
  * One move. `year` is the season it belongs to (offseason moves belong to the season they prepare for), `week` 0 the
  * offseason, else the regular-season week. `team` the team he joined (null: none), `from` the one he left. Money in
  * thousands: `apy` and `years` of the deal he signed, `dead` the dead money a release charged. `weeks` out (hurt).
+ * `slot`: the depth chart slot of an in-season change (promoted to, benched at, moved to).
  */
 export interface Transaction {
   year: number;
@@ -28,13 +30,19 @@ export interface Transaction {
   years?: number;
   dead?: number;
   weeks?: number;
+  slot?: DepthSlot;
 }
 
 /** The order of a stored transaction's fields. */
-export const TX_FIELDS = ['week', 'kind', 'player', 'team', 'from', 'apy', 'years', 'dead', 'weeks'] as const;
-export type TxRow = [number, number, string, string, string, number, number, number, number];
+export const TX_FIELDS = ['week', 'kind', 'player', 'team', 'from', 'apy', 'years', 'dead', 'weeks', 'slot'] as const;
+/** A stored transaction; the slot is on the end only when there is one (rows from before it have nine fields). */
+export type TxRow = [number, number, string, string, string, number, number, number, number, string?];
 
-export const packTx = (t: Transaction): TxRow => [t.week, TX_KINDS.indexOf(t.kind), t.player, t.team ?? '', t.from ?? '', t.apy ?? 0, t.years ?? 0, t.dead ?? 0, t.weeks ?? 0];
+export const packTx = (t: Transaction): TxRow => {
+  const r: TxRow = [t.week, TX_KINDS.indexOf(t.kind), t.player, t.team ?? '', t.from ?? '', t.apy ?? 0, t.years ?? 0, t.dead ?? 0, t.weeks ?? 0];
+  if (t.slot) r.push(t.slot);
+  return r;
+};
 
 export function unpackTx(year: number, r: TxRow): Transaction {
   const t: Transaction = { year, week: r[0], kind: TX_KINDS[r[1]] ?? 'sign', player: r[2], team: r[3] || null, from: r[4] || null };
@@ -42,6 +50,7 @@ export function unpackTx(year: number, r: TxRow): Transaction {
   if (r[6]) t.years = r[6];
   if (r[7]) t.dead = r[7];
   if (r[8]) t.weeks = r[8];
+  if (r[9] && isDepthSlot(r[9])) t.slot = r[9];
   return t;
 }
 
@@ -51,6 +60,8 @@ export interface DepthSeason {
   charts: Record<TeamId, Partial<Record<DepthSlot, PlayerId[]>>>;
   /** `out[w - 1]` = players out for week w's games. */
   out: PlayerId[][];
+  /** In-season changes in order: from `week` on, the team's listed slots are these (src/league/usage/inseason.ts). */
+  changes?: { week: number; team: TeamId; lists: Partial<Record<DepthSlot, PlayerId[]>> }[];
 }
 
 export interface TxSeason { year: number; rows: TxRow[] }
@@ -92,9 +103,11 @@ export function openingCharts(state: FranchiseState): DepthSeason['charts'] {
   return out;
 }
 
-/** A team's depth chart in week `w` (1-based): the opening chart without the players out that week. */
+/** A team's depth chart in week `w` (1-based): the opening chart with the staff's changes so far, without the players out that week. */
 export function chartInWeek(d: DepthSeason, team: TeamId, w: number): Partial<Record<DepthSlot, PlayerId[]>> {
-  const out = new Set(d.out[w - 1] ?? []), chart = d.charts[team] ?? {}, res: Partial<Record<DepthSlot, PlayerId[]>> = {};
+  const out = new Set(d.out[w - 1] ?? []), res: Partial<Record<DepthSlot, PlayerId[]>> = {};
+  let chart = d.charts[team] ?? {};
+  for (const c of d.changes ?? []) if (c.team === team && c.week <= w) chart = { ...chart, ...c.lists };
   for (const [k, ids] of Object.entries(chart) as [DepthSlot, PlayerId[]][]) res[k] = ids.filter((id) => !out.has(id));
   return res;
 }

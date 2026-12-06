@@ -62,6 +62,34 @@ export interface UsageConfig {
     /** A body untried at a slot (fewer snaps than `bodies.minSnaps`) counts as this edge (overall points): curiosity. */
     curiosity: number;
   };
+  /**
+   * In season (J, 2026-12-06): after each regular-season week every staff reads its usage film again (career plus the
+   * season so far) and may change its chart for the next week: promote a backup over the starter in his slot, or move a
+   * man across positions (the offseason's `moves` rule), stricter than the offseason (more film, a bigger margin, few
+   * changes a week, rare trials). Pins always win; the hurt stay where they are (the injury ledger sits them).
+   */
+  inSeason: {
+    /** Off: charts change only in the offseason (as before). */
+    enabled: boolean;
+    /** No change before this many regular-season weeks are played (a week's film is too little to read). */
+    fromWeek: number;
+    /** At most this many changes a team a week (promotions and moves together, trials included). */
+    maxPerWeek: number;
+    /** Overall points (position-weighted for a move) a change must gain: a backup's score over the starter's. */
+    margin: number;
+    /** Each man's own snaps at the slot (career, decayed, plus the season so far) before his evidence counts. */
+    minOwnSnaps: number;
+    /** Snaps a body needs at a position before a man is moved there on its strength alone. */
+    bodyMinSnaps: number;
+    /** Backups looked at for a promotion: the first this many in the starter's slot who start nowhere else on his side. */
+    promoteDepth: number;
+    /** Chance a team tries one man somewhere new in a week (seeded per league, team, year and week). */
+    trialChance: number;
+    /** A change stands this many weeks: its men and slot aren't changed again before then (no flip-flopping on a week's noise). */
+    holdWeeks: number;
+    /** Putting back a man who lost that slot earlier this season takes this gain (overall points), not `margin`. */
+    undoMargin: number;
+  };
   /** Rotation shares: logit(prior share) moved by the shrunk on/off EPA edge of each slot's starter. */
   rotation: {
     /** Snaps with the starter off (resting) of prior at no edge. */
@@ -128,6 +156,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
     maxPerTeam: 2,
   },
   explore: { chance: 0.35, slots: ['RB', 'RB2', 'H', 'Y', 'LE', 'RE', 'SLB', 'SS'], maxGap: 10, curiosity: 3 },
+  inSeason: { enabled: true, fromWeek: 3, maxPerWeek: 1, margin: 4, minOwnSnaps: 200, bodyMinSnaps: 300, promoteDepth: 2, trialChance: 0.02, holdWeeks: 4, undoMargin: 8 },
   rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },
   targets: { valueExp: 0.5, usedSnaps: 40, usedWeight: 0.5, cushion: 1 },

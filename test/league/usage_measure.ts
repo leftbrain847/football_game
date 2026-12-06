@@ -47,3 +47,25 @@ export function draftedEarly(w: LeagueWorld, year: number, rounds = 3): Partial<
   for (const p of Object.values(w.franchise.players)) if (p.draft?.year === year && p.draft.round <= rounds) out[p.position] = (out[p.position] ?? 0) + 1;
   return out;
 }
+
+/** One season's in-season depth chart changes (src/league/usage/inseason.ts), counted from the history. */
+export interface InSeasonLine { year: number; changes: number; promote: number; move: number; trial: number; perTeam: number; teamsChanged: number; flips: number; ppg: number }
+
+/**
+ * A small adaptive league over `years` seasons and its staffs' in-season depth chart changes: by kind, a team a season,
+ * teams that changed any, flips (the job handed back to a man who lost it earlier that season), and points a game.
+ * `cfg` should give staffs real film a week (full-length games).
+ */
+export function inSeasonReport(years: number, cfg: LeagueSimConfig, seed = 11): InSeasonLine[] {
+  let w = newWorld(smallFranchise(seed), { adaptive: true });
+  const out: InSeasonLine[] = [];
+  for (let y = 0; y < years; y++) {
+    w = simYears(w, 1, cfg);
+    const h = w.history[w.history.length - 1]!, d = h.depth ?? [], teams = w.franchise.league.teams.length;
+    const lost = new Set<string>();
+    let flips = 0;
+    for (const c of d) { if (lost.has(`${c.t}|${c.slot}|${c.name}`)) flips++; if (c.out) lost.add(`${c.t}|${c.slot}|${c.out}`); }
+    out.push({ year: h.year, changes: d.length, promote: d.filter((c) => c.k === 'promote').length, move: d.filter((c) => c.k === 'move' && !c.trial).length, trial: d.filter((c) => c.trial).length, perTeam: +(d.length / teams).toFixed(2), teamsChanged: new Set(d.map((c) => c.t)).size, flips, ppg: h.averages.points });
+  }
+  return out;
+}
