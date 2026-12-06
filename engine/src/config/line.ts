@@ -21,6 +21,8 @@ export interface LineConfig {
   };
   /** Offense roles that pass-protect. */
   protectors: OffenseRole[];
+  /** A lineman lined up further than this from the ball (yards, across; a designed line only) is a split blocker: downfield, not in the trenches. */
+  splitReachYds: number;
   /** A blocker engages a rusher within (both radii + this), in yards. */
   engageMarginYds: number;
   /** Most blockers on one rusher (2 = a double team). */
@@ -97,6 +99,7 @@ export interface RushMove {
 export const DEFAULT_LINE: LineConfig = {
   power: { passRush: 0.7, passBlock: 0.7, strength: 0.3 },
   protectors: ['OL'],
+  splitReachYds: 8,
   engageMarginYds: 0.3,
   maxBlockersPerRusher: 2,
   doubleTeamWeight: 0.6,

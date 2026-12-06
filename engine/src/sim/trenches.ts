@@ -8,7 +8,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
-import { compareIds, diskIndex, diskOf, holder, type Engagement, type LineState, type PlayState, type Stone } from './state';
+import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
 import * as det from '../math/det';
@@ -103,7 +103,7 @@ function assign(blockers: Stone[], defenders: Stone[], cost: (b: Stone, d: Stone
  */
 function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   const rushers = rushersOf(state, config);
-  const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d));
+  const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d) && inTrenches(d));
   if (rushers.length === 0 || protectors.length === 0) return null;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
   const order = [...rushers].sort((a, b) => {
@@ -134,7 +134,8 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
 function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): LineState | null {
   const R = config.run;
   const front = runFront(state, config);
-  const blockers = state.disks.filter((d) => d.side === 'offense' && hasRole(R.blockers, d));
+  // A run's blockers: an eligible lineman blocks too (nobody runs a route), a split one blocks downfield instead.
+  const blockers = state.disks.filter((d) => d.side === 'offense' && hasRole(R.blockers, d) && d.split !== true);
   if (front.length === 0 || blockers.length === 0) return null;
   const playSide = (x: number) => (x - state.spotX) * dir;
   const depth = (d: Stone) => Math.max(0, d.pos.y - state.losY) * R.depthCostPerYd;

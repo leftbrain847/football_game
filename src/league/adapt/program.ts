@@ -50,7 +50,9 @@ export interface FormationGene {
    * A designed play's jersey numbers and reports (the formation rules read them; the engine doesn't): the QB's, and
    * each receiver's in `receivers` order. Absent: every man wears his position group's usual number, nobody reported.
    */
-  jerseys?: { qb: number; men: number[]; reported: boolean[] };
+  jerseys?: { qb: number; men: number[]; reported: boolean[]; line?: number[]; lineReported?: boolean[] };
+  /** A drawn line: each lineman's spot, left to right (the engine's `formation.lineSpots`). Absent: the line as built. */
+  line?: { spots: Spot[] };
 }
 
 export interface PassGene {
@@ -67,6 +69,8 @@ export interface PassGene {
    * families and mutations read it as they always have.
    */
   perPlayer?: (RouteGene | null)[];
+  /** Linemen who report eligible and go out: each lineman's route, left to right (`null` = he blocks). */
+  linePlayer?: (RouteGene | null)[];
 }
 
 /** A designed run's carrier path: points from the ball (x toward the play side, y past the line), and its hole. */
@@ -128,6 +132,13 @@ export function baseBook(): PlayProgram[] {
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 /**
+ * A lineman who reports eligible and runs a route catches like a big man: the engine's OL role has no catch reach (0),
+ * so he gets these as his own disk params (`disks.overrides` by his id). Between a QB's (1.5 yd, 0.3) and a back's
+ * (3.9 yd, 0.55); a tight end has 5.1 yd and 0.65.
+ */
+export const LINE_RECEIVER = { catchRadiusYds: 3, contestAttribute: 0.35 } as const;
+
+/**
  * The config layer for one snap of `p`: the play as the only entry of the book (called by the id `p.id`), its routes,
  * the run primitives it may use, and its formation. `mastery` (0–1) and `seed` set how cleanly it's run.
  */
@@ -137,6 +148,7 @@ export function compileProgram(p: PlayProgram, mastery: number, seed: number, cf
   if (p.formation.spots) formation['receiverSpots'] = p.formation.spots.map((s) => ({ x: s.x, y: s.y }));
   if (p.formation.qbSpot) formation['qbSpot'] = { x: p.formation.qbSpot.x, y: p.formation.qbSpot.y };
   if (p.formation.unbalanced) formation['unbalanced'] = p.formation.unbalanced;
+  if (p.formation.line) formation['lineSpots'] = p.formation.line.spots.map((s) => ({ x: s.x, y: s.y }));
   const runs = { plays: RUN_LIBRARY };
   if (p.kind === 'run' && p.run) {
     const d = p.run.design, scheme = RUN_LIBRARY.find((r) => r.id === p.run!.runId);
@@ -172,6 +184,23 @@ export function compileProgram(p: PlayProgram, mastery: number, seed: number, cf
       if (r) routes.push(path(id, r));
       byId[`o${i + 1}`] = r ? id : null;
     });
+    // Linemen going out (ids after the five receivers): eligible, each on his own route.
+    const eligible: number[] = [];
+    g.linePlayer?.forEach((r, i) => {
+      if (!r) return;
+      const id = `${p.id}#L${i}`;
+      routes.push(path(id, r));
+      byId[`o${p.formation.receivers.length + 1 + i}`] = id;
+      eligible.push(i);
+    });
+    if (eligible.length) {
+      formation['eligibleLine'] = eligible;
+      // A lineman's role has no hands (catch reach 0): one who goes out gets a big man's (`LINE_RECEIVER`), by his id.
+      const overrides: Record<string, unknown> = {};
+      for (const i of eligible) overrides[`o${p.formation.receivers.length + 1 + i}`] = { ...LINE_RECEIVER };
+      def.routesById = byId;
+      return { formation, disks: { overrides }, run: runs, routes: { entries: [...ROUTE_LIBRARY, ...routes] }, plays: { entries: [def] } } as DeepPartial<LayeredConfig>;
+    }
     def.routesById = byId;
   }
   return { formation, run: runs, routes: { entries: [...ROUTE_LIBRARY, ...routes] }, plays: { entries: [def] } } as DeepPartial<LayeredConfig>;
