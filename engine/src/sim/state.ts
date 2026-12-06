@@ -242,6 +242,11 @@ export interface QbState {
   pressuredSinceMs: number | null;
   /** Play-elapsed ms since which the current read's window has been open (or since he got to it, while it isn't), `null` before. */
   readSinceMs: number | null;
+  /**
+   * A person moving his QB in the pocket (`qbMove`, sim/pocket.ts): x across, y downfield, length up to 1 (a share of
+   * his pocket speed); 0,0 = set his feet. Absent: he runs his drop (every engine-run QB).
+   */
+  move?: Vec;
 }
 
 /** The carry after a catch or a handoff. */
