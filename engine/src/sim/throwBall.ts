@@ -149,7 +149,9 @@ export function launch(
   const { rng } = aimed;
   // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line.
   const range = rangeYds(armOf(qb, config), config.qb.flight), far = distance(qb.pos, aimed.to);
-  const to = far > range ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
+  const reached = far > range ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
+  // The scatter never carries the target past a sideline (the aim was held inside it).
+  const to = { x: clamp(reached.x, 0, config.sport.field.widthYds), y: reached.y };
   const arriveMs = state.timeMs + totalMs;
   const thrown: PlayState = {
     ...state,

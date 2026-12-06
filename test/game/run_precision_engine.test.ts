@@ -5,7 +5,7 @@
  * `maxFallYds`. Measured on logged league games replayed from the play log (`run_precision_measure.ts`; `REPORT=1` prints).
  */
 import { describe, expect, it } from 'vitest';
-import { aiMoveSide, DEFAULT_GAME_CONFIG, deepMerge, fallForward, resolveConfig, tackleReach, type Stone } from '../../engine/src';
+import { aiMoveSide, contactYds, DEFAULT_GAME_CONFIG, deepMerge, fallForward, resolveConfig, tackleReach, type Stone } from '../../engine/src';
 import { dist, loggedGames, measureSim } from './run_precision_measure';
 
 const CFG = resolveConfig(DEFAULT_GAME_CONFIG);
@@ -13,10 +13,13 @@ const T = CFG.yac.tackle;
 const man = (id: string, role: Stone['role'], vy = 0): Stone => ({ id, role, side: id.startsWith('d') ? 'defense' : 'offense', pos: { x: 20, y: 50 }, vel: { x: 0, y: vy } }) as Stone;
 
 describe('run precision: the engine', () => {
-  it("a tackle's reach is the config's, center to center; null keeps the disks' old reach", () => {
-    expect(tackleReach(CFG, man('o5', 'RB'), man('d5', 'LB'))).toBe(T.reachYds);
-    const old = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { tackle: { reachYds: null } } }));
-    expect(tackleReach(old, man('o5', 'RB'), man('d5', 'LB'))).toBeCloseTo(old.disks.roles.RB.radiusYds + old.disks.roles.LB.radiusYds + T.marginYds, 9);
+  it("a tackle's reach: both bodies plus an arm (`body.collision`); without bodies the config's reach, and null the disks' old one", () => {
+    const c = man('o5', 'RB'), d = man('d5', 'LB');
+    expect(tackleReach(CFG, c, d)).toBeCloseTo(contactYds(c, d, CFG) + CFG.body.collision.armYds, 9);
+    const disks = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { body: { collision: { enabled: false } } }));
+    expect(tackleReach(disks, c, d)).toBe(T.reachYds);
+    const old = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { body: { collision: { enabled: false } }, yac: { tackle: { reachYds: null } } }));
+    expect(tackleReach(old, c, d)).toBeCloseTo(old.disks.roles.RB.radiusYds + old.disks.roles.LB.radiusYds + T.marginYds, 9);
   });
 
   it('forward progress: his momentum carries him on, never past maxFallYds; a standing man is stood up', () => {
@@ -42,10 +45,14 @@ describe('run precision: the engine', () => {
     const gap = dist(m.tackleGap), fall = dist(m.fall), td = dist(m.tdShort);
     if (process.env.REPORT) console.log(JSON.stringify({ gap, miss: dist(m.missGap), fall, td, runBlock: dist(m.runBlockGap), overlap: m.overlapTicks / m.ticks }));
     // Measured on the state before the tick that made it: the two close up to a tick's running (≈ 0.75 yd) inside it.
-    expect(gap.p50).toBeLessThan(T.reachYds! + 0.4);
+    expect(gap.p50).toBeLessThan(contactYds(man('o5', 'RB'), man('d5', 'LB'), CFG) + CFG.body.collision.armYds + 0.4);
     expect(gap.p50).toBeLessThan(2.1); // was 2.36
     expect(fall.max).toBeLessThanOrEqual(T.maxFallYds + 1e-9);
     expect(fall.p50).toBeLessThan(1); // was 1.67
     expect(td.max).toBeLessThanOrEqual(T.maxFallYds + 1e-9);
+    // Bodies (`body.collision`): two opponents not blocking each other are never inside 0.6 yd (was about 19% of live ticks).
+    expect(m.overlapTicks / m.ticks).toBeLessThan(0.002);
+    // Run blocks start with hands on, not from 2.5 yd.
+    expect(dist(m.runBlockGap).p90).toBeLessThan(1.8);
   }, 120_000);
 });

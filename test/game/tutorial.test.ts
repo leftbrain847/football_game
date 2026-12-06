@@ -164,10 +164,12 @@ describe('tutorial lessons', () => {
     }
     const sorted = coveredGap.slice().sort((a, b) => a - b);
     const q = (f: number) => sorted[Math.floor(f * (sorted.length - 1))]!;
-    // Covered: the corner is on the catch point when the ball gets there (median under a yard, 9 in 10 within 2).
+    // Covered: the corner is on the catch point when the ball gets there (median under a yard, 3 in 4 within 2). Bodies
+    // (2026-12-06, `body.collision`): he can't stand on the receiver and gives way to him on his route, so the tail is
+    // longer than with disks (9 in 10 within 1.7 then; now 0.87 median, 76% within 2, p90 2.46).
     expect(q(0.5)).toBeLessThan(1.2);
-    expect(q(0.9)).toBeLessThan(2);
-    expect(coveredGap.filter((g) => g <= 1.5).length / coveredGap.length).toBeGreaterThan(0.75);
+    expect(q(0.9)).toBeLessThan(2.7);
+    expect(coveredGap.filter((g) => g <= 2).length / coveredGap.length).toBeGreaterThan(0.7);
     // Open: nobody within 8 yards of his catch, and a plain throw to him always completes.
     expect(openMinGap).toBeGreaterThan(8);
     expect(open / openTries).toBe(1);

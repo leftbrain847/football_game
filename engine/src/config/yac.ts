@@ -155,7 +155,7 @@ export interface YacConfig {
 export const DEFAULT_YAC: YacConfig = {
   enabled: true,
   policy: 'heuristic',
-  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.87, runSpeedFactor: 0.98 },
+  carrier: { avoidRadiusYds: 7, avoidWeight: 1.6, ignoreBehindYds: 1, avoidAlongWeight: 0.25, minUpfield: 0.2, sidelineBufferYds: 3, lookaheadYds: 6, control: 'auto', steeredTurnFactor: 2.5, speedFactor: 0.87, runSpeedFactor: 1 },
   block: { engageMarginYds: 0.4, durationMs: 400, cooldownMs: 1200, defenderSlow: 0.75, blockerSlow: 0.35, leadYds: 1.2, behindCostPerYd: 4, escortAheadYds: 4, escortSpreadYds: 3 },
   // Tackling (realism harness, test/realism): a defender in reach rolls every tick, and each miss is a `brokenTackle`.
   // At 0.85 per tick (0.7 from behind, 0.3 through a block) full games charted about 19 broken tackles a team; pros
@@ -169,6 +169,9 @@ export const DEFAULT_YAC: YacConfig = {
   // body, so a back hit at the 3 scored. Now a tackle reaches 1.7 yd (arms and a step) and the spot is his body plus
   // what his momentum and strength carry on: −0.2 + 0.15 s × upfield speed (…), never past 1.75 (0.64 yd at the
   // median). 40 league games: 25.29 → 25.85 ppg, 4.53 → 4.66 yd a carry (test/game/run_precision_engine.test.ts).
+  // Bodies in space (J, 2026-12-06, `body.collision`): the pile is bodies now, so it holds a back who runs into it
+  // without slowing him; a back on a designed run keeps all his speed (`runSpeedFactor` 0.98 → 1). 40 league games:
+  // 4.18 → 4.41 yd a carry with bodies (0.98 left them short of 4.2).
   tackle: {
     marginYds: 0.5,
     reachYds: 1.7,

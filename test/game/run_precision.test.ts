@@ -100,8 +100,10 @@ describe('run precision: logged league snaps, drawn as the screen draws them', (
         }
       }
     expect(dist(free).max).toBe(0);
-    // The leash plus the frames it takes to see it.
-    expect(dist(live).max).toBeLessThan(T.leashM / yardM + 1.5);
+    // The leash plus the frames it takes to see it, plus the get-up of a man let go lying (`leashGetUpS`) while the sim
+    // already runs him: bodies (2026-12-06) gave one such snap, a defender beaten by a broken tackle, cut at 3.3 yd and
+    // run away at ~9 yd/s for the 0.33 s he takes to get up: 7.45 yd at the most.
+    expect(dist(live).max).toBeLessThan(T.leashM / yardM + 1.5 + T.leashGetUpS * 9);
     expect(dist(rest).max).toBeLessThan(0.01);
     expect(rest.length).toBeGreaterThan(50);
     // Under the disks' reach this game had two (backs spotted over the plane from the 1.3); with the engine's smaller fall

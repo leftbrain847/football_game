@@ -44,7 +44,8 @@ function tries(carrier: Who, role: DiskRole, tackler: Who, rec?: Tendencies, n =
   let moved = 0, trucks = 0, decided = 0;
   for (let seed = 1; seed <= n; seed++) {
     let s = oneOnOne(seed, carrier, role, tackler, rec);
-    for (let k = 0; k < 120 && s.phase !== 'resolved'; k++) {
+    // (8 s: a slow back the tackler overruns is run down from behind; keeping all his speed on a run, that takes ~6 s.)
+    for (let k = 0; k < 160 && s.phase !== 'resolved'; k++) {
       s = step(s, [], CFG);
       const e = s.events.find((x) => x.type === 'move');
       if (e?.type === 'move') { moved++; if (e.move === 'truck') trucks++; break; }
