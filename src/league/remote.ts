@@ -10,6 +10,7 @@ import type { YearLogPart } from './runner';
 import { digestSeason, type LeagueDigestState, type SeasonDigest } from './store/digest';
 import type { PlayerInfo } from './warehouse/lines';
 import type { Flag } from './warehouse/rollup';
+import type { GradePeople } from './warehouse/grade';
 import type { GameResult } from './match';
 import { playJob, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { afterSeason, practiceAhead, type LeagueWorld } from './world';
@@ -29,7 +30,7 @@ export type SimRequest =
   /** Practice scores for some staffs' offseason, ahead of it (`practiceAhead`): each worker a share of the teams. */
   | { type: 'practice'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; teams: TeamId[] }
   /** What the store keeps of a finished season (store/digest.ts), from its games' logs and player rows. */
-  | { type: 'digest'; id: number; parts: YearLogPart[]; state: LeagueDigestState; season: number; rules: DeepPartial<GameConfig>; info: Record<string, PlayerInfo>; starred?: Flag[] };
+  | { type: 'digest'; id: number; parts: YearLogPart[]; state: LeagueDigestState; season: number; rules: DeepPartial<GameConfig>; info: Record<string, PlayerInfo>; starred?: Flag[]; people?: GradePeople };
 
 export type SimReply =
   | { id: number; type: 'game'; result: GameResult }
@@ -39,9 +40,9 @@ export type SimReply =
   | { id: number; type: 'error'; message: string };
 
 /** A season's digest from its parts (in any order: sorted by their place in the season), here or in a worker. */
-export function digestOfParts(m: { parts: readonly YearLogPart[]; state: LeagueDigestState; season: number; rules: DeepPartial<GameConfig>; info: Record<string, PlayerInfo>; starred?: Flag[] }): SeasonDigest {
+export function digestOfParts(m: { parts: readonly YearLogPart[]; state: LeagueDigestState; season: number; rules: DeepPartial<GameConfig>; info: Record<string, PlayerInfo>; starred?: Flag[]; people?: GradePeople }): SeasonDigest {
   const parts = [...m.parts].sort((a, b) => a.order - b.order);
-  return digestSeason(parts.map((p) => p.log), m.state, { season: m.season, rules: m.rules, weeks: parts.flatMap((p) => p.rows ?? []), info: m.info, ...(m.starred ? { starred: m.starred } : {}) });
+  return digestSeason(parts.map((p) => p.log), m.state, { season: m.season, rules: m.rules, weeks: parts.flatMap((p) => p.rows ?? []), info: m.info, ...(m.starred ? { starred: m.starred } : {}), ...(m.people ? { people: m.people } : {}) });
 }
 
 /** A worker's memory between messages: the year's context. */

@@ -15,6 +15,7 @@
 import type { AlmanacSource } from '../almanac';
 import type { SeasonSummary } from '../history';
 import type { Warehouse } from '../playlog';
+import type { PlayKey, RecallProgress, RecalledPlay } from '../store/recall';
 import { buildSeasonIndex, emptyDictionary, rollupOf, type Dictionary, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { bodyLabel, callLabel, familyKind, familyLabel, programLabel, teamWords } from './labels';
 
@@ -118,6 +119,11 @@ export interface InsightSource {
   playerSeasons?(season: number): Promise<PlayerSeasonRow[] | null>;
   /** A season's full play rows (a snap's replay and film; absent when the host keeps none). */
   rows?(season: number): Promise<Warehouse | null>;
+  /**
+   * Any snap again, exactly (store/recall.ts: kept plays, else rows, else a re-sim of its season from the snapshot),
+   * with its grade when the store kept one. Absent when the host keeps no plays store.
+   */
+  recall?(key: PlayKey, onProgress?: (p: RecallProgress) => void): Promise<RecalledPlay>;
   /** The league's history as the almanac reads it (hall, lore, leaders). */
   almanac?(): AlmanacSource | null;
 }
@@ -179,6 +185,7 @@ export function partsSource(o: {
   index?: (season: number) => Promise<SeasonIndex | null>;
   playerSeasons?: (season: number) => Promise<PlayerSeasonRow[] | null>;
   rows?: (season: number) => Promise<Warehouse | null>;
+  recall?: (key: PlayKey, onProgress?: (p: RecallProgress) => void) => Promise<RecalledPlay>;
   almanac?: AlmanacSource | null;
 }): InsightSource {
   const rollups = [...o.rollups].sort((a, b) => a.season - b.season), seasons = rollups.map((r) => r.season);
@@ -192,6 +199,7 @@ export function partsSource(o: {
     seasonLines: () => lines,
     ...(o.playerSeasons ? { playerSeasons: o.playerSeasons } : {}),
     ...(o.rows ? { rows: o.rows } : {}),
+    ...(o.recall ? { recall: o.recall } : {}),
     ...(o.almanac !== undefined ? { almanac: () => o.almanac ?? null } : {}),
   };
 }

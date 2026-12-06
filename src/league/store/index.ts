@@ -8,3 +8,5 @@ export * from './digest';
 export * from './rewind';
 export * from './snapcodec';
 export * from './timeline';
+export * from './recall';
+export * from './worth';
