@@ -76,7 +76,7 @@ export function startGameFlow(onExit: () => void): void {
     pickScreen('Step 2 of 2', 'Pick the opponent', 'Any team but yours. Kickoff follows.', home, (away) => {
       // Quick play has no portraits: clear a franchise's face source, whose player ids would name other people here.
       setFaceSource(null);
-      runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), layer: exhibitionLayer(storage()) });
+      runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), layer: exhibitionLayer(storage()), clocked: true });
     }, () => startGameFlow(onExit));
   }, onExit);
 }
