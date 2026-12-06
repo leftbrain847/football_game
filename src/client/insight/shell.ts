@@ -8,6 +8,7 @@ import { colourSlots, factTarget, factWords, type InsightSource } from '../../le
 import { captureView, keepScroll, restoreView, type ViewState } from '../nav/keep';
 import { stackBack, stackGo, stackLeft, stackOf, stackSwap, type PageStack } from '../nav/view_state';
 import { el } from '../ui';
+import type { Watch3dLook } from '../game/watch3d';
 import './insight.css';
 
 /** Every page of the section. */
@@ -50,6 +51,8 @@ export interface InsightCtx {
   rewindTo?: (season: number) => void;
   /** A rewound file: the file it came from and the season it branched on (src/client/insight/whatif.ts). Absent: not rewound. */
   whatIf?: { from: number; load: () => Promise<InsightSource | null> };
+  /** Who the teams and players are in a snap's "Watch in 3D" (their uniforms, positions and jerseys). Absent: plain teams, neutral builds. */
+  look?: Watch3dLook;
 }
 
 /** The section's state while it's on screen. */

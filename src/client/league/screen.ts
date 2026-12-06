@@ -29,6 +29,7 @@ import { leagueSource, mountLeague, originalSource, type NavMemo, type Route } f
 import { branchOf } from '../../league/insight';
 import type { InsightSource } from '../../league/insight';
 import { canWake, setWakeWanted, wakeWanted } from '../wake_lock';
+import { franchiseLook } from '../game/watch3d';
 import './league.css';
 
 export interface LeagueScreenOptions {
@@ -270,6 +271,7 @@ export function openLeague(o: LeagueScreenOptions): void {
       insightAt = null;
       const nav = mountLeague(host, {
         source,
+        look: franchiseLook(o.state),
         // Faces from the portrait service (players still in the league and hall of famers; others have none).
         face: (id, size) => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
         // A player still in the league: his franchise page, coming back to the League section where he was opened.

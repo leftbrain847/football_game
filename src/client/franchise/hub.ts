@@ -54,6 +54,7 @@ import { openRoster } from './roster';
 import { openSeason, weekLabel } from './season';
 import { seasonView } from '../../league/myseason';
 import { carryYear } from '../../league/store/rewind';
+import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
@@ -205,7 +206,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       const at = exploreAt;
       exploreAt = null;
       const nav = mountExplore(host, {
-        source, rewindTo: (season) => rewind(season, returnTo(insightExplore)),
+        source, look: franchiseLook(() => state), rewindTo: (season) => rewind(season, returnTo(insightExplore)),
         openPlay: (id) => (playRowOf(state, id) ? () => { const memo = nav.memo(); openPlay(id, () => { exploreAt = memo; insightExplore(); })?.(); } : null),
       }, at);
     }, (e: unknown) => { if (host.isConnected) host.replaceChildren(emptyState('!', 'Couldn’t read the plays', e instanceof Error ? e.message : String(e))); });

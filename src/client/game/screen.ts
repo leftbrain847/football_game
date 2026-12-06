@@ -198,6 +198,7 @@ import { defenseDiagram, playDiagram, routeLines } from './diagram';
 import { Hud } from './hud';
 import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
+import { loadRealPlayers } from './real_players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
@@ -301,19 +302,8 @@ export const REP_COPY = {
   reps: (n: number) => `${n} rep${n === 1 ? '' : 's'}`,
 };
 
-/**
- * 3d_engine's real players, loaded once a page (their own chunk) and kept: every game after the first reuses the parsed
- * bodies, clips and the gear already sewn for each body (cached on the kit's assets). `preloadRealPlayers` starts it
- * early (the quick game's team picker), so a game's first snap isn't waiting on the download and parse.
- */
-let realPlayers: Promise<PlayerKit> | null = null;
-function loadRealPlayers(): Promise<PlayerKit> {
-  realPlayers ??= import('./engine_kit').then((m) => m.loadEngineKit()).catch((e: unknown) => {
-    realPlayers = null;
-    throw e;
-  });
-  return realPlayers;
-}
+// 3d_engine's real players load once a page (./real_players.ts); `preloadRealPlayers` starts it early (the quick game's
+// team picker), so a game's first snap isn't waiting on the download and parse.
 export function preloadRealPlayers(): void {
   if (DEFAULT_GAME_SCREEN.realPlayers) void loadRealPlayers().catch(() => undefined);
 }
