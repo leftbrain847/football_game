@@ -78,6 +78,7 @@ export function showMenu(): void {
       el('div', { className: 'title-tiles' }, [
         menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
         menuTile('Daily Gauntlet', GAUNTLET_UI.words.tile, () => showGauntlet(showMenu, 'daily')),
+        menuTile('Season Gauntlet', GAUNTLET_UI.words.seasonTile, () => showGauntlet(showMenu, 'season')),
         menuTile(CHALLENGE_UI.words.kicker, CHALLENGE_UI.words.tile, () => showChallenge(showMenu)),
         menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),

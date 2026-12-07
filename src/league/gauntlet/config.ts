@@ -80,6 +80,13 @@ export interface GauntletConfig {
     /** Groups XP can raise (kicking never). */
     groups: readonly RatingGroup[];
   };
+  /**
+   * Season stages: a small league (`divisions` × `teamsPerDivision`, one conference) whose games are `quarterSeconds`
+   * a quarter, `games` each over `weeks` weeks (byes in `byeWindow`); make the top `playoffTeams` to clear. Your team
+   * is average men around your five (the snap stages' team); the other teams are the league's own. No playoffs are
+   * played (the stage is decided by the standings). Chosen so a stage sims in a few seconds on one core.
+   */
+  season: { divisions: number; teamsPerDivision: number; quarterSeconds: number; games: number; weeks: number; byeWindow: { first: number; last: number }; playoffTeams: number };
   /** Shared result: a stage cleared on the first try, the second, later, the stage you fell on. */
   squares: { first: string; second: string; later: string; fell: string };
 }
@@ -128,6 +135,7 @@ export const DEFAULT_GAUNTLET: GauntletConfig = {
     maxPerPlayer: 40,
     groups: ['athletic', 'power', 'blocking', 'receiving', 'passing', 'carrying', 'coverage'],
   },
+  season: { divisions: 2, teamsPerDivision: 4, quarterSeconds: 60, games: 6, weeks: 7, byeWindow: { first: 2, last: 6 }, playoffTeams: 4 },
   squares: { first: '🟩', second: '🟨', later: '🟧', fell: '🟥' },
 };
 
