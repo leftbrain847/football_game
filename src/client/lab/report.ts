@@ -46,7 +46,7 @@ export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boole
         el('b', { className: 'num', text: g.pref ? `${g.pref > 0 ? '+' : '−'}${Math.round(Math.abs(g.pref) * 100)}%` : 'as usual' }),
       ]))),
     ]),
-    el('p', { className: 'lab-note', text: `How it works: ${here.snaps} designed snaps (runs, short, medium and deep passes, screens, play action against ${DEFAULT_LAB_CONFIG.defenses.length} defensive calls and ${DEFAULT_LAB_CONFIG.situations.length} situations) played by two teams of average starters, then again with each group ${DEFAULT_LAB_CONFIG.ratingSwing} rating points better and worse. Every snap is the real engine under the league’s rules; a success gains 40% of the distance on first down, 60% on second, all of it on third and fourth.` }),
+    el('p', { className: 'lab-note', text: `How it works: ${here.snaps} designed snaps (runs, short, medium and deep passes, screens, play action against ${DEFAULT_LAB_CONFIG.defenses.length} defensive calls and ${DEFAULT_LAB_CONFIG.situations.length} situations) played by two teams of average starters, then again with each group ${DEFAULT_LAB_CONFIG.ratingSwing} rating points better and worse. Every snap is the real engine under the league’s rules; a success gains 40% of the distance on first down, 60% on second, all of it on third and fourth. Kicks and tries aren’t in it, so rules for them don’t show here, and ball carriers lateral only as often as the league’s AI laterals start (in a season, coaches learn how often laterals pay).` }),
   ]);
 }
 
