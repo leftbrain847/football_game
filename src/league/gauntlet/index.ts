@@ -191,7 +191,8 @@ export function bendsLayer(bends: readonly GauntletBend[]): DeepPartial<GameConf
 function spotOn(bends: readonly GauntletBend[], yardsToGoal: number, distance: number, cfg: GauntletConfig): { yardsToGoal: number; distance: number } {
   const len = deepMerge(DEFAULT_GAME_CONFIG, bendsLayer(bends) as GameConfig).sport.field.lengthYds;
   const ytg = Math.max(1, Math.min(yardsToGoal, Math.floor(len - cfg.spotMarginYds)));
-  return { yardsToGoal: ytg, distance: Math.max(1, Math.min(distance, ytg)) };
+  const toGo = Math.max(distance, ...bends.map((b) => b.toGo ?? 0));
+  return { yardsToGoal: ytg, distance: Math.max(1, Math.min(toGo, ytg)) };
 }
 
 /** What every gauntlet game needs: ratings past 100 and below 0 count, and bodies as heavy as the pool's. */
