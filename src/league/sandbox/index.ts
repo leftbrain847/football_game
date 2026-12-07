@@ -108,6 +108,33 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   return { ...w, franchise, rules, adapt };
 }
 
+/**
+ * The engine settings house rules will be played under: the league's rulebook (the commissioner's part of `leagueRules`)
+ * with any rulebook picks still pending (`book`, rulebook id → value), then the sandbox's own engine part. Outside a
+ * league pass `{}` for both: the standard rulebook.
+ */
+export function pendingConfig(leagueRules: DeepPartial<GameConfig>, book: Readonly<Record<string, RuleValue>>, s: SandboxSettings): GameConfig {
+  const rules = withRules(rulebookPart(leagueRules), book);
+  return deepMerge(deepMerge(DEFAULT_GAME_CONFIG, rules as GameConfig), sandboxEngine(s) as GameConfig);
+}
+
+/** Conditions that need a lateral: they fire only on snaps where somebody laterals. */
+export const LATERAL_CONDITIONS: readonly string[] = ['lateral', 'lateralCaught', 'droppedLateral'];
+
+/**
+ * Notes on a house rule that can fire but may rarely do so, in words (never a refusal): a lateral condition while AI
+ * carriers start never lateraling (`aiLaterals` unset or 0). `league`: coaches there learn laterals; exhibition AI doesn't.
+ */
+export function houseRuleNotes(rule: CustomRule, s: SandboxSettings, league: boolean): string[] {
+  const out: string[] = [];
+  if (!(s.aiLaterals ?? 0) && rule.when.some((c) => LATERAL_CONDITIONS.includes(c.id))) {
+    out.push(league
+      ? 'AI ball carriers start never lateraling, so in sims this fires only once a coach learns that laterals pay (or raise "AI laterals to start"). Your own laterals on the game screen count.'
+      : 'AI ball carriers never lateral at this setting, so this fires only on your own laterals (or raise "AI laterals to start").');
+  }
+  return out;
+}
+
 /** House rules that can never fire, each with its reasons in words (nothing is refused for balance). */
 export function houseRuleProblems(rules: readonly CustomRule[], config: Pick<GameConfig, 'sport'> = DEFAULT_GAME_CONFIG): { index: number; problems: string[] }[] {
   return rules.map((r, index) => ({ index, problems: ruleProblems(r, config) })).filter((x) => x.problems.length > 0);

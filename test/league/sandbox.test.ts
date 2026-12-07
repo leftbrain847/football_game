@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlay, deepMerge, DEFAULT_GAME_CONFIG, resolveConfig, runPlay, startSeries, type DeepPartial, type GameConfig, type SimEvent } from '../../engine/src';
+import { applyPlay, deepMerge, DEFAULT_GAME_CONFIG, resolveConfig, runPlay, startSeries, type DeepPartial, type GameConfig, type SimEvent, type CustomRule } from '../../engine/src';
 import { POSITIONS, SANDBOX_PLAYER_BOUNDS } from '../../src/franchise';
 import { addScoutingClass } from '../../src/league/offseason';
 import { playGame } from '../../src/league/match';
 import { newWorld } from '../../src/league/world';
-import { ruleChanges } from '../../src/league/rulebook';
+import { ruleChanges, withRules } from '../../src/league/rulebook';
 import {
   applySandbox, coachLimits, coachValue, COACH_PARAMS, limitsOf, MEASURES, PHYSICS, physicsLayer, physicsLimits, physicsOfRules,
   quantile, reshapePlayer, SANDBOX_LIMITS, SANDBOX_PRESETS, sandboxEngine, shapeStaffs, standardCoachDist, standardDist, tidySandbox,
-  valueAt, withPreset, withSandbox, type Dist,
+  valueAt, withPreset, withSandbox, houseRuleNotes, houseRuleProblems, pendingConfig, type Dist,
 } from '../../src/league/sandbox';
 import { SMALL, smallFranchise } from './fixtures';
 
@@ -209,5 +209,34 @@ describe('presets', () => {
       const g = playGame(f, a!.id, b!.id, 3, { config: { ...SMALL.game, engine } });
       expect(g.score.every((s) => Number.isFinite(s) && s >= 0), id).toBe(true);
     }
+  });
+});
+
+describe('house rules against the rules they will play under', () => {
+  const fourthDown: CustomRule = { when: [{ id: 'down', n: 4 }, { id: 'touchdown' }], then: { id: 'offensePoints', n: 2 } };
+  const downs3 = withRules({}, { downs: 3 });
+
+  it('reads the league rulebook, pending picks and the sandbox together', () => {
+    expect(pendingConfig({}, {}, {}).sport.series.downsPerSeries).toBe(4);
+    expect(pendingConfig(downs3, {}, {}).sport.series.downsPerSeries).toBe(3);
+    expect(pendingConfig({}, { downs: 3 }, {}).sport.series.downsPerSeries).toBe(3);
+    // A pending pick overrides the league's rule; the sandbox's own engine part goes on top.
+    expect(pendingConfig(downs3, { downs: 4 }, {}).sport.series.downsPerSeries).toBe(4);
+    expect(pendingConfig({}, {}, { aiLaterals: 0.004 }).yac.lateral.aiChancePerTick).toBe(0.004);
+  });
+
+  it('flags a rule that can never fire under the pending downs, not the standard ones', () => {
+    expect(houseRuleProblems([fourthDown], pendingConfig({}, {}, {}))).toEqual([]);
+    const ps = houseRuleProblems([fourthDown], pendingConfig(downs3, {}, {}));
+    expect(ps[0]?.problems.join(' ')).toMatch(/no down 4 with 3 downs/);
+    expect(houseRuleProblems([fourthDown], pendingConfig({}, { downs: 3 }, {}))).toHaveLength(1);
+  });
+
+  it('notes lateral rules that rarely fire while AI carriers start never lateraling', () => {
+    const lat: CustomRule = { when: [{ id: 'lateralCaught' }], then: { id: 'offensePoints', n: 3 } };
+    expect(houseRuleNotes(lat, {}, true).join(' ')).toMatch(/coach learns/);
+    expect(houseRuleNotes(lat, {}, false).join(' ')).toMatch(/your own laterals/);
+    expect(houseRuleNotes(lat, { aiLaterals: 0.002 }, true)).toEqual([]);
+    expect(houseRuleNotes(fourthDown, {}, true)).toEqual([]);
   });
 });
