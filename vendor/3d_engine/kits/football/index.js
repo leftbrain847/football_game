@@ -2,7 +2,7 @@
 // the gridiron marking style for fields, field and stadium presets (kits/football/presets/), the broadcast framing
 // rule (camera.js: playFraming), and the players: uniforms, body types, gear and the helmet (src/figures.js builds
 // them, passing THREE and the engine's gear helpers in). Imports nothing from src/.
-// Register with useKit(footballKit), on top of the default kit or on a clean core (core.js).
+// Register with useKit(footballKit), alone or on top of other kits.
 //
 //   const assets = await loadFigureAssets(footballKit.figures);                         // src/figures.js
 //   const fig = makeFigure(assets, { spec: bodySpec('lineman'), skin: 'dark', outfit: footballOutfit(uniform, { number: 72, name: 'Okafor' }), team, names });
