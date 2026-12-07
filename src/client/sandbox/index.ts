@@ -14,7 +14,7 @@ import type { FranchiseState } from '../../franchise/types';
 import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, worldOf } from '../../league/saved';
 import {
-  AI_LATERAL_MAX, AUTO_LATERALS, needsLaterals, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
+  AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
   houseRuleProblems, limitsOf, measureText, physicsLimits, physicsWords, sandboxOf, standardCoachDist, standardDist,
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
@@ -199,16 +199,15 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   function rules(): HTMLElement {
     const list = (draft.houseRules ??= []);
     const lat = el('input', { className: 'sb-range' });
-    const latNow = draft.aiLaterals ?? (needsLaterals(list) ? AUTO_LATERALS : 0);
-    lat.type = 'range'; lat.min = '0'; lat.max = String(AI_LATERAL_MAX); lat.step = '0.005'; lat.value = String(latNow);
+    lat.type = 'range'; lat.min = '0'; lat.max = String(AI_LATERAL_MAX); lat.step = '0.002'; lat.value = String(draft.aiLaterals ?? 0);
     lat.setAttribute('aria-label', 'AI laterals');
-    const latWords = el('span', { className: 'sb-dial-val num', text: latText(latNow) });
+    const latWords = el('span', { className: 'sb-dial-val num', text: latText(draft.aiLaterals ?? 0) });
     lat.addEventListener('input', () => { const v = Number(lat.value); latWords.textContent = latText(v); edit((s) => { s.aiLaterals = v; }); });
     const cards = list.map((r, i) => ruleCard(r, i));
     const add = button('Add a house rule', () => { list.push({ when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } }); edit(() => {}, true); }, 'secondary');
     return el('div', { className: 'sb-rules' }, [
       el('p', { className: 'sb-lede', text: 'A house rule: when every condition happens on a snap, the outcome replaces what the play did. The first rule that matches wins. Built from the lists below, never code.' }),
-      el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals' }), latWords]), el('p', { className: 'sb-ed-help', text: draft.aiLaterals === undefined && needsLaterals(list) ? `How often a ball carrier the computer runs pitches it to a teammate. Raised to ${latText(AUTO_LATERALS)} (about 6 a game) because a rule needs laterals; set it to Never to keep them off.` : 'How often a ball carrier the computer runs pitches it to a teammate. Today: never, so lateral rules only fire when someone laterals; a lateral rule raises it for you.' }), lat]),
+      el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' }), lat]),
       ...cards,
       add,
     ]);
