@@ -43,6 +43,8 @@ export interface LeagueScreenOptions {
   backLabel: string;
   /** A player still in the league: his page. */
   openPlayer: (id: PlayerId, back: () => void) => void;
+  /** League rules (the Sandbox with the rulebook as a tab): house rules, physics, bodies, coaches; Back runs `back`. */
+  leagueRules?: (back: () => void) => void;
   /** The play designer, coming back to `back`. */
   designer?: (back: () => void) => void;
   /** Go back in time (src/client/plays/rewind_screen.ts), on `season` if given, coming back to `back`. */
@@ -246,10 +248,16 @@ export function openLeague(o: LeagueScreenOptions): void {
     tabs.classList.add('lg-tabs');
     const body = tab === 'story' ? (src ? storyTab(src) : empty('◎', 'No seasons yet', 'Sim a few seasons and this tab tells what became of football: the eras, what each rule change did, the bodies that won. Every fact links to its evidence.'))
       : tab === 'data' ? dataTab({ world: worldKey(s), state: o.state, store: playsStore, busy, redraw: () => { tab = 'data'; home(); }, ...(o.rewind ? { rewind: () => goBack(null, returnTo(toHome('data'))) } : {}) })
-      : tab === 'rules' ? rulesTab({
-      state: o.state, busy, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
-      review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
-    }) : tab === 'plays' && !src ? el('div', {}, [designRow(), empty('▤', 'No film yet', 'Sim a season and every play gets a history. Designed plays you give to teams show up here once they run.')])
+      : tab === 'rules' ? el('div', {}, [
+      ...(o.leagueRules ? [el('div', { className: 'ui-card lg-rules-more' }, [
+        el('p', { text: 'House rules, physics, bodies and coaches are on League rules, with this rulebook.' }),
+        el('button', { className: 'secondary', text: 'All league rules ▸', onClick: () => o.leagueRules!(() => { tab = 'rules'; home(); }) }),
+      ])] : []),
+      rulesTab({
+        state: o.state, busy, onConfirm: o.onChange, redraw: () => { tab = 'rules'; home(); },
+        review: (kids, back) => page(back, 'Back to the rules', 'Commissioner', 'Review', ...kids),
+      }),
+    ]) : tab === 'plays' && !src ? el('div', {}, [designRow(), empty('▤', 'No film yet', 'Sim a season and every play gets a history. Designed plays you give to teams show up here once they run.')])
       : !src ? empty('◎', 'No seasons yet', 'Sim a season and the league starts keeping its history: champions, records, the plays that win and the players who last.')
       : tab === 'seasons' ? seasons(src) : tab === 'plays' ? plays(src) : tab === 'styles' ? styles(src) : hall(src);
     onTop = false;
