@@ -2,6 +2,7 @@
  * Measures for the gauntlet's bends (not a test file): one engine-called snap from your 35, 1st and 10, by build.
  * `MEASURE="standard;bombs;noRun+bombs" N=600 npx vitest run test/league/gauntlet_deep.test.ts --reporter=verbose` prints
  * the clear rate (%) of every build on each bend list. Each build is the five average men for their positions with one trade made (ratings on the franchise scale).
+ * The QB, TE and tall-receiver builds (J, 2026-12-07) were measured against every bend tried for them: CLAUDE.md, "Pinpoint".
  */
 import { POSITION_SPECS, type Position } from '../../src/franchise';
 import { deriveSeed } from '../../src/franchise/seeds';
@@ -9,7 +10,7 @@ import { RATING_GROUPS, type RatingGroup } from '../../src/league/sandbox';
 import { DEFAULT_GAUNTLET, GAUNTLET_SPECS, PICK_ORDER, simSnapStage, type Gauntlet, type GauntletBend, type PoolPlayer } from '../../src/league/gauntlet';
 import type { RatingKey, Ratings } from '../../engine/src';
 
-type Trade = { groups?: Partial<Record<RatingGroup, number>>; weightLb?: number };
+type Trade = { groups?: Partial<Record<RatingGroup, number>>; weightLb?: number; heightIn?: number };
 /** Builds: changes on top of average men, by pick index (0 QB, 1–2 WR, 3 TE, 4 RB). */
 export const BUILDS: Record<string, Partial<Record<number, Trade>>> = {
   avg: {},
@@ -17,13 +18,17 @@ export const BUILDS: Record<string, Partial<Record<number, Trade>>> = {
   lightBack: { 4: { weightLb: 175, groups: { athletic: 30, carrying: 30 } } },
   deep: { 1: { groups: { athletic: 40, receiving: -15 } }, 2: { groups: { athletic: 40, receiving: -15 } } },
   sureHands: { 1: { groups: { receiving: 40, athletic: -15 } }, 2: { groups: { receiving: 40, athletic: -15 } } },
+  strongArm: { 0: { groups: { passing: 40, athletic: -15 } } },
+  mobileQb: { 0: { groups: { athletic: 40, carrying: 20, passing: -15 } } },
+  bigTe: { 3: { weightLb: 300, groups: { blocking: 40, power: 30, athletic: -20 } } },
+  tallWrs: { 1: { heightIn: 79, weightLb: 235, groups: { receiving: 25, power: 15, athletic: -20 } }, 2: { heightIn: 79, weightLb: 235, groups: { receiving: 25, power: 15, athletic: -20 } } },
 };
 
 function man(pos: Position, i: number, t: Trade = {}): PoolPlayer {
   const spec = POSITION_SPECS[pos];
   const ratings = { ...spec.baseline } as Ratings;
   for (const [g, d] of Object.entries(t.groups ?? {})) for (const k of RATING_GROUPS[g as RatingGroup] as readonly RatingKey[]) if (ratings[k] !== undefined) ratings[k] += d!;
-  return { id: `b-${i}`, pos: pos as PoolPlayer['pos'], firstName: 'A', lastName: 'B', jersey: 10 + i, heightIn: Math.round(spec.heightIn.mean), weightLb: t.weightLb ?? Math.round(spec.weightLb.mean), ratings, tag: '', round: 0 };
+  return { id: `b-${i}`, pos: pos as PoolPlayer['pos'], firstName: 'A', lastName: 'B', jersey: 10 + i, heightIn: t.heightIn ?? Math.round(spec.heightIn.mean), weightLb: t.weightLb ?? Math.round(spec.weightLb.mean), ratings, tag: '', round: 0 };
 }
 
 /** A one-stage gauntlet on these bends with the build's five as the pool. */

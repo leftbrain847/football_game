@@ -153,6 +153,9 @@ export const DEFAULT_GAUNTLET: GauntletConfig = {
     // J, 2026-12-07: a bend where deep, fast receivers are worth drafting. A ball nearly twice as fast (the sandbox's
     // throw speed at its planned top) and 20 yards to go: measured in CLAUDE.md ("Long bombs").
     { id: 'bombs', group: 'flight', title: 'Long bombs', badge: 'Bombs', icon: '🚀', kinds: SNAP, blurb: 'Passes fly nearly twice as fast, and you need 20 yards: go deep.', sandbox: { physics: { throwSpeed: 40 } }, toGo: 20, fit: { pos: { WR: 4 }, groups: { athletic: 0.5, passing: 0.3 }, weight: -0.5 } },
+    // J, 2026-12-07: a bend where a sharp-armed quarterback is worth drafting. Throws scatter 2.5× as wide (the
+    // sandbox's throw scatter) and designed runs are dead (so the back can't carry it): measured in CLAUDE.md ("Pinpoint").
+    { id: 'pinpoint', group: 'play', title: 'Pinpoint passing', badge: 'Pinpoint', icon: '💪', kinds: SNAP, blurb: 'Throws scatter wide and designed runs are ruled dead: only a sharp arm gets it there.', sandbox: { houseRules: [NO_RUNS], physics: { throwScatter: 2.5 } }, fit: { pos: { QB: 6, RB: -8 }, groups: { passing: 0.8 } } },
     { id: 'threeDowns', group: 'downs', title: 'Three downs', badge: '3 downs', icon: '3️⃣', kinds: SEASON, blurb: 'Three plays to make ten yards.', rulebook: { downs: 3 }, fit: { groups: { passing: 0.3, receiving: 0.2 } } },
     { id: 'fifteen', group: 'downs', title: '15 to go', badge: 'Go 15', icon: '📏', kinds: SEASON, blurb: 'Fifteen yards for a first down.', rulebook: { firstDown: 15 }, fit: { groups: { passing: 0.4, receiving: 0.3 } } },
     { id: 'trucks', group: 'contact', title: 'Runaway trucks', badge: 'Trucks', icon: '🚚', kinds: SEASON, blurb: 'A carrier’s weight and speed count triple in a tackle, the tackler’s half.', rulebook: { truck: 3, tacklerSize: 0.5 }, fit: { groups: { power: 0.5 }, weight: 2.5 } },
