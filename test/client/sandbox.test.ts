@@ -149,6 +149,7 @@ describe('exhibition settings stay out of league games and the tutorial', () => 
     const src = (p: string): string => readFileSync(`src/client/${p}`, 'utf8');
     expect(src('game/pick.ts')).toContain('layer: exhibitionLayer(storage())');
     for (const p of ['franchise/hub.ts', 'tutorial.ts', 'daily.ts', 'game/screen.ts']) expect(src(p), p).not.toMatch(/exhibitionLayer\(|import[^;]*exhibitionLayer/);
-    expect(src('franchise/hub.ts')).toContain('layer: sandboxEngine(sandboxOf(state))');
+    expect(src('franchise/hub.ts')).toContain('layer: rules,');
+    expect(src('franchise/hub.ts')).toContain('const rules = leagueLayerOf(state)');
   });
 });

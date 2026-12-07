@@ -23,12 +23,10 @@ import {
 import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
-import { bookDesigns } from '../../league/designs';
-import { sandboxEngine, sandboxOf } from '../../league/sandbox';
+import { bookDesigns, leagueLayerOf } from '../../league/designs';
 import { runGame } from '../game/screen';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
-import { leagueOf } from '../../league/saved';
 import { franchiseMilestones } from './milestones';
 import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
 import type { LeagueSeason } from '../../league/season';
@@ -113,7 +111,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     let finished = false;
     // The league's rules for this season (its sandbox and rulebook as the year plays them) and the game's own
     // overrides (a playoff game's overtime); no league saved yet: the sandbox as set.
-    const rules = leagueOf(state)?.rules ?? sandboxEngine(sandboxOf(state));
+    const rules = leagueLayerOf(state);
     const layer = deepMerge(rules as GameConfig, (job.engine ?? {}) as GameConfig) as DeepPartial<GameConfig>;
     const gameBase = deepMerge(DEFAULT_GAME_CONFIG, layer as GameConfig);
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
@@ -127,6 +125,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       lineups: matchLineups(week, me, opp),
       designs: bookDesigns(state, me),
       layer,
+      leagueRules: true,
       // A league game on the clock, as the league plays its games.
       clocked: true,
       // Their staff calls their plays, defenses, fourth downs and tries, with this season's film so far (as the sim's games do).

@@ -23,6 +23,8 @@ import {
   applyTwoPoint,
   tryOptions,
   xflTryCall,
+  conversionCall,
+  extraPoint,
   twoPointSetup,
   callDefense,
   callOffense,
@@ -71,8 +73,14 @@ export interface GameState {
   log: PlayRecord[];
   /** Franchise box score (careers): stat lines of the players on the field, from the engine's events. Empty in quick play. */
   box: GameBox;
-  /** An XFL try under way (`specialTeams.tries.mode` = `xfl`): none otherwise. */
+  /** A try under way: an XFL try (`specialTeams.tries.mode` = `xfl`), or with `kickTries` the extra point or two. None otherwise. */
   try?: PendingTry | null;
+  /**
+   * Standard tries on the screen (`specialTeams.tries.mode` = `kick`): after a touchdown the scorer kicks the extra
+   * point or goes for two, as a league game does (`newGame`'s `kickTries`: league games). Absent: under `kick` a
+   * touchdown is six and there is no try, as quick play's "None" setting has it.
+   */
+  kickTries?: boolean;
   /**
    * A clocked game (`FlowConfig.clocked`): the engine's game clock, run by the league's rules (`afterPlay`, the AI's
    * timeouts and tempo, `beforeSnap`); the game ends at its final whistle instead of after the drives. None: the
@@ -108,11 +116,24 @@ export interface ClockGap { series: SeriesState; clock: GameClock; drives: [numb
 /** Timeouts called before the next snap (in order) and the period that ended, if one did. */
 export interface ClockNote { timeouts: Team[]; ended: 'quarter' | 'half' | 'game' | null }
 
-/** An XFL try: who scored, the game as it stands after the touchdown (their kickoff to come), and the option once picked. */
+/** A try: who scored, the game as it stands after the touchdown (their kickoff to come), and the option once picked. */
 export interface PendingTry {
   team: Team;
   after: SeriesState;
-  option: ConversionOption | null;
+  option: TryChoice | null;
+}
+
+/** A try's option: points and the snap's spot, or the extra point's kick (`kick`: no snap, `kickTry` kicks it). */
+export interface TryChoice extends ConversionOption { kick?: boolean }
+
+/**
+ * The try's options on the screen, in order: XFL's tiers (`tryOptions`), or under the standard rules the extra point
+ * (index 0) and the two-point snap (index 1), the order the league's staffs call them in (`tryOptionsOf`).
+ */
+export function tryChoices(cfg: ResolvedConfig): readonly TryChoice[] {
+  if (cfg.specialTeams.tries.mode === 'xfl') return tryOptions(cfg);
+  const X = cfg.specialTeams.extraPoint, T = cfg.specialTeams.twoPoint;
+  return [{ points: X.points, yardsToGoal: X.distanceYds, kick: true }, { points: T.points, yardsToGoal: T.yardsToGoal }];
 }
 
 /**
@@ -133,17 +154,22 @@ export interface AiCaller {
 /** An AI play: the id the engine runs, and for a book program its layer, entry and the seed it was compiled with (the play log's). */
 export interface AiPlay { playId: string; layer?: DeepPartial<LayeredConfig>; entry?: BookEntry; layerSeed?: number }
 
-/** The AI picks its XFL try when one is waiting to be chosen (`xflTryCall`: the score, and the time left in a clocked game). */
+/**
+ * The AI picks its try when one is waiting to be chosen: its staff, else the engine's rule (XFL: `xflTryCall`; the
+ * standard try: `conversionCall`'s trailing-by list), by the score and the time left in a clocked game.
+ */
 export function aiTry(g: GameState, base: GameConfig, ai: AiCaller | null = null): GameState {
   if (!g.try || g.try.option) return g;
-  const cfg = resolveConfig(base);
-  return chooseTry(g, cfg, ai ? ai.tryPick(g, cfg) : xflTryCall(g.try.after, cfg, g.clock ? callContext(g.clock, cfg) : undefined));
+  const cfg = resolveConfig(base), ctx = g.clock ? callContext(g.clock, cfg) : undefined;
+  const rule = cfg.specialTeams.tries.mode === 'xfl' ? xflTryCall(g.try.after, cfg, ctx) : conversionCall(g.try.after, cfg, ctx) === 'two' ? 1 : 0;
+  return chooseTry(g, cfg, ai ? ai.tryPick(g, cfg) : rule);
 }
 
-/** Pick the try (an index into `tryOptions`): the scorer lines up for one snap from its spot. */
+/** Pick the try (an index into `tryChoices`): the scorer lines up for one snap from its spot, or (the extra point) kicks it with `kickTry`. */
 export function chooseTry(g: GameState, cfg: ResolvedConfig, index: number): GameState {
-  const option = tryOptions(cfg)[index];
+  const option = tryChoices(cfg)[index];
   if (!g.try || g.try.option || !option) return g;
+  if (option.kick) return { ...g, try: { ...g.try, option } };
   const s = twoPointSetup(g.try.after, cfg, 0, option.yardsToGoal);
   const drive = { offense: g.try.team, down: s.down, distance: s.distance, yardsToGoal: s.yardsToGoal, spotX: s.spotX ?? g.try.after.drive.spotX, plays: 0 };
   return { ...g, series: { ...g.try.after, drive }, try: { ...g.try, option } };
@@ -153,9 +179,9 @@ export function chooseTry(g: GameState, cfg: ResolvedConfig, index: number): Gam
 export const YOU_PLAY: DeepPartial<LayeredConfig> = { qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } };
 
 /** A new game; `clocked`: with the engine's game clock (`GameState.clock`). */
-export function newGame(seed: number, base: GameConfig, clocked = false): GameState {
+export function newGame(seed: number, base: GameConfig, clocked = false, kickTries = false): GameState {
   const cfg = resolveConfig(base), series = startSeries(cfg);
-  return { seed, series, drives: [1, 0], over: false, log: [], box: emptyBox(), ...(clocked ? { clock: startClock(series, cfg), clockNote: null } : {}) };
+  return { seed, series, drives: [1, 0], over: false, log: [], box: emptyBox(), ...(clocked ? { clock: startClock(series, cfg), clockNote: null } : {}), ...(kickTries ? { kickTries: true } : {}) };
 }
 
 /** The clock words for the situation line: "Q2 3:41 · TO 3–2" (timeouts yours–theirs), and `hurry` (your hurry-up's word) while it's on. */
@@ -351,6 +377,22 @@ export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'd
   return { game: possession(g2, offense, series, flow, cfg), record, call };
 }
 
+/**
+ * The extra point, once it's the try picked (`TryChoice.kick`): the scorer's kicker kicks it as a league game does
+ * (`extraPoint`, the play log's `extraPoint` row), untimed, then the kickoff stands. Null: no kick is waiting.
+ */
+export function kickTry(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord } | null {
+  const t = g.try;
+  if (!t?.option?.kick) return null;
+  const cfg = resolveConfig(base), seed = Math.imul(playSeed(g), 19) >>> 0;
+  const men = lineups ? kickersOf(lineups[t.team]) : { kicker: {}, punter: {} };
+  const k = extraPoint(t.after, cfg, seed, men.kicker);
+  log?.kick({ ...g, series: t.after }, 'extraPoint', seed, lineups ? lineups[t.team].slots.K[0] : undefined, k);
+  const record: PlayRecord = { offense: t.team, playId: 'extraPoint', outcome: 'continue', yards: 0, headline: k.kick.blocked ? 'Extra point blocked' : k.kick.good ? 'Extra point good' : 'Extra point no good', detail: '' };
+  const clock = g.clock ? afterPlay(t.after, k.series, g.clock, { playSeconds: 0, stop: 'untimed' }, cfg) : g.clock;
+  return { game: possession({ ...g, try: null, log: [...g.log, record], ...(clock ? { clock } : {}) }, t.team, k.series, flow, cfg), record };
+}
+
 /** Who to name in a play's words: the players on the field (franchise rosters; empty in quick play) and the defender you play. */
 export interface PlayNames {
   onField?: Readonly<Record<string, Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>>>;
@@ -437,8 +479,9 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   const tallied = tape && Object.keys(tape.onField).length ? withLongs(g.box, tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg))) : g.box;
   const clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfPlay(g.series, series, play, cfg), cfg) : g.clock;
   const g2: GameState = { ...g, log: [...g.log, record], box: tallied, ...(clock ? { clock, clockNote: null } : {}) };
-  // XFL: a touchdown is followed by a try; the possession changes once it's run.
-  if (last.outcome === 'touchdown' && cfg.specialTeams.tries.mode === 'xfl' && tryOptions(cfg).length) return { game: { ...g2, series, try: { team: offense, after: series, option: null } }, record };
+  // A touchdown is followed by a try (XFL, or the standard one in a league game); the possession changes once it's run.
+  const tries = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg).length > 0 : !!g.kickTries;
+  if (last.outcome === 'touchdown' && tries) return { game: { ...g2, series, try: { team: offense, after: series, option: null } }, record };
   return { game: possession(g2, offense, series, flow, cfg), record };
 }
 
@@ -469,6 +512,8 @@ function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick
 /** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
 export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null): { game: GameState; record: PlayRecord } {
   const g = aiTry(g0, base, ai);
+  const pat = kickTry(g, base, flow, lineups, log);
+  if (pat) return pat;
   const kicked = aiKick(g, base, flow, ai, lineups, log);
   if (kicked) return kicked;
   const play = aiPlayOf(g, base, ai);

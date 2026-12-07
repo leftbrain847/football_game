@@ -31,7 +31,7 @@ export type FlowEvent =
   | { type: 'whistle' }
   /** After a result: on to whatever the game says comes next. */
   | { type: 'continue'; next: Next }
-  /** Their drive, simmed to its end. */
+  /** Their drive simmed to its end, or a kick (theirs, or the extra point) with no snap. */
   | { type: 'skipped'; next: Next }
   | { type: 'restart' };
 
@@ -53,6 +53,8 @@ export function advance(stage: Stage, e: FlowEvent): Stage {
     case 'pickOpponent':
       return e.type === 'opponentChosen' ? enter(e.next) : stage;
     case 'call':
+      // A try kicked (the extra point) moves on with no snap, as their kick does.
+      if (e.type === 'skipped') return enter(e.next);
       return e.type === 'called' ? { kind: 'presnap' } : stage;
     case 'presnap':
       if (e.type === 'snapped') return { kind: 'live' };
