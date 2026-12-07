@@ -78,8 +78,8 @@ function play(move: Move, seed: number, lag: number, rest = false, offsetX = mov
   return { state: s, at: -1, sent };
 }
 
-/** ↗ stiff-arm is his right arm (the clip as it is), ← juke breaks left (the captured juke), ↙ spins him left (the spin's mirror), the clockwise circle right. */
-const CLIP: Record<Move, string> = { truck: 'truck', stiffArm: 'stiff_arm', juke: 'juke', spin: 'spin_l', circle: 'spin' };
+/** ↗ stiff-arm is his right arm (the clip as it is), ← juke breaks left (the captured juke), ↙ spins him left (the captured spin), the clockwise circle right (its mirror). */
+const CLIP: Record<Move, string> = { truck: 'truck', stiffArm: 'stiff_arm', juke: 'juke', spin: 'spin', circle: 'spin_l' };
 
 describe('carrier moves, from the gesture to the screen', () => {
   for (const move of ['truck', 'stiffArm', 'juke', 'spin'] as const) {
@@ -111,7 +111,7 @@ describe('carrier moves, from the gesture to the screen', () => {
     const other: [Sample[], string, number, string][] = [
       [line(42, -42), 'stiffArm', 3, 'stiff_arm'], [line(-42, -42), 'stiffArm', -3, 'stiff_arm_l'],
       [line(70, 0), 'juke', 0, 'juke_r'], [line(-70, 0), 'juke', 0, 'juke'],
-      [line(42, 42), 'spin', 0, 'spin'], [line(-42, 42), 'spin', 0, 'spin_l'],
+      [line(42, 42), 'spin', 0, 'spin_l'], [line(-42, 42), 'spin', 0, 'spin'],
     ];
     for (const [g, move, offsetX, clip] of other) {
       let s = oneOnOne(7, offsetX);

@@ -11,6 +11,7 @@ import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
 import { DEFAULT_TWO_THUMBS } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
+import { DEFAULT_PRESNAP } from './presnap';
 import { DEFAULT_YOUR_CLOCK, type YourClockConfig } from './your_clock';
 
 export type HelpMode = 'touch' | 'keys';
@@ -58,11 +59,13 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
         ? [
             { action: 'Call a play', how: 'Tap a card' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
+            { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
             { action: 'Snap', how: 'Tap Hike' },
           ]
         : [
             { action: 'Call a play', how: `1–9 · ${keyLabel('tab')}: Run / Pass` },
             { action: 'Change a route', how: `Shift + ${receivers}, then 1–9` },
+            { action: 'Audible', how: `1–${DEFAULT_PRESNAP.audibles} with no receiver picked` },
             { action: 'Snap', how: keys(c.hike) },
             { action: 'Change the play', how: keys(c.back) },
           ],

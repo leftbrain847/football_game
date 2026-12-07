@@ -189,8 +189,9 @@ export class Contacts {
         const st = stageOf(releaseS);
         switch (st.stage) {
           case 'pair': {
-            const late = m.who === 'b' && run.t < run.pair.delayB;
-            out.set(m.id, { root: placed[m.who], force: late ? null : { action: run.pair.action[m.who] } });
+            // Before his half starts he runs (b on to the hit; a his lunge to his place): his own gait at the drawn speed.
+            const late = run.t < (m.who === 'b' ? run.pair.delayB : (run.pair.delayA ?? 0));
+            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who] } });
             m.last = placed[m.who];
             return true;
           }
@@ -261,7 +262,7 @@ export class Contacts {
     if (c.kind === 'block' && busy.length > 0) return;
     for (const r of busy) r.members = r.members.filter((m) => m.id !== c.aId && m.id !== c.bId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
-    const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) });
+    const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, { lungeMps: this.timing.lungeMps });
     if (!pair) return;
     const held: ('a' | 'b')[] = c.holds === 'both' ? ['a', 'b'] : c.holds === 'a' ? ['a'] : ['a', 'b'];
     // Knocked off the carrier's line: back along his heading, to the side a stands on (where the pair puts him).

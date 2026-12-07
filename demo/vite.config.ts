@@ -3,6 +3,7 @@ import config from '../app.config.json';
 import { ENGINE_3D, THREE_URL_FREE } from '../vite.config';
 import { buildStamp } from '../tools/build_stamp.mjs';
 import { thirdPartyNotices } from '../licences/notices.mjs';
+import { gzInline } from '../tools/gz_inline.mjs';
 
 // The sprint demo: the whole app in one page that runs with no server (a Claude artifact, or the public sprint
 // site). One JS chunk and one stylesheet, which demo/inline.mjs folds into a single file. Solo apps build their
@@ -11,7 +12,7 @@ export default defineConfig({
   root: 'demo',
   base: './',
   mode: 'demo',
-  plugins: [THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
+  plugins: [gzInline(), THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
   // One page, no files beside it: no League sim, Explore scan, rules lab or Roster Grader worker files (all run on the page).
   resolve: {
     alias: [
