@@ -526,6 +526,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
   // Engaged pairs: move, place, and roll for the shed.
   let rng = rngT;
+  const hole = run ? runAim(state, config) : ball.pos;
   const kept: Engagement[] = [];
   for (const e of engagements) {
     const r = get(e.rusherId);
@@ -559,12 +560,32 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     // Face each other across the block.
     const toBlocker = angleOf({ x: -u.x, y: -u.y });
     put({ ...r, pos: { x: contact.x + u.x * rr, y: contact.y + u.y * rr }, vel, facing: toBlocker });
+    // The second man fits in beside the first, along the perpendicular (-u.y, u.x): `side` is picked when he joins (on
+    // a run away from the hole, the carrier or the play's hole before the handoff, so he walls it off without standing
+    // in it; on a pass the side he came from) and changes only once the hole is clearly on his side
+    // (`line.double.flipYds`); `lean` is where he stands now, sliding to `side` at `line.double.slideYdsPerS`. (Reading
+    // the side by x every tick put him on the other side each tick whenever the drive ran upfield: J's "pulling
+    // lineman glitches side to side", 2026-12-06.)
+    const second = blockers[1];
+    let side = e.side;
+    let lean = e.lean;
+    if (second) {
+      const D = L.double;
+      const across = (q: Vec): number => (q.x - contact.x) * -u.y + (q.y - contact.y) * u.x;
+      if (side === undefined) lean = side = (run ? -across(hole) : across(second.pos)) < 0 ? -1 : 1;
+      else if (run && across(hole) * side > D.flipYds) side = side === 1 ? -1 : 1;
+      // His path round the first man (below) is 2r·(l, 1 − l²) for lean l: d/dl has length 2r·√(1 + 4l²).
+      const at = lean ?? side;
+      const step = (D.slideYdsPerS * dt) / (2 * sizeOf(config, second) * Math.sqrt(1 + 4 * at * at));
+      lean = at < side ? Math.min(side, at + step) : Math.max(side, at - step);
+    }
     blockers.forEach((b, i) => {
       const rb = sizeOf(config, b);
-      // The second man fits in beside the first, on the side he came from.
-      const side = b.pos.x < contact.x ? -1 : 1;
-      const off = i === 0 ? 0 : 2 * rb * side;
-      put({ ...b, pos: { x: contact.x - u.x * rb - u.y * off, y: contact.y - u.y * rb + u.x * off }, vel, facing: angleOf(u) });
+      // Beside the first man, or on his way round behind him (a parabola, two bodies back at the middle) while he slides.
+      const l = i === 0 ? 0 : lean ?? 1;
+      const off = i === 0 ? 0 : 2 * rb * l;
+      const back = rb + (i === 0 ? 0 : 2 * rb * (1 - l * l));
+      put({ ...b, pos: { x: contact.x - u.x * back - u.y * off, y: contact.y - u.y * back + u.x * off }, vel, facing: angleOf(u) });
     });
 
     const shed = run ? config.run.shed : L.shed;
@@ -587,7 +608,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       emit({ type: 'shed', rusherId: e.rusherId, timeMs: now });
       continue;
     }
-    kept.push({ ...e, contact });
+    kept.push(side === undefined ? { ...e, contact } : { ...e, contact, side, ...(lean !== undefined ? { lean } : {}) });
   }
   engagements = kept;
 

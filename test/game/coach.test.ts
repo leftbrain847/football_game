@@ -14,13 +14,13 @@ const arr = (behindYds: number, coverYds: number): CoachInput => ({ kind: 'arriv
 describe('coachNote: moves', () => {
   it('a move that beat its man, with the yards it gained after', () => {
     expect(coachNote([mv('juke', 'beat', 2000), down(7, 3000)], [fact('juke', 2000, 200, 3)], moves)?.text).toBe('Juke beat him: +4 yd');
-    expect(coachNote([mv('truck', 'beat', 2000), down(9, 3000)], [fact('truck', 2000, 100, 3)], moves)).toEqual({ text: 'Trucked him: +6 yd', tone: 'good' });
+    expect(coachNote([mv('truck', 'beat', 2000), down(9, 3000)], [fact('truck', 2000, 100, 3)], moves)).toMatchObject({ text: 'Trucked him: +6 yd', tone: 'good', key: 'beat', move: 'truck' });
     expect(coachNote([mv('spin', 'beat', 2000), down(3, 3000)], [fact('spin', 2000, 200, 3)], moves)?.text).toBe(W.beat.spin);
   });
 
   it('too early: the man was further off than the window', () => {
     const w = moves.moves.juke.window!;
-    expect(coachNote([mv('juke', 'whiff', 2000)], [fact('juke', 2000, w.toMs + w.slackMs + 50)], moves)).toEqual({ text: W.early, tone: 'bad' });
+    expect(coachNote([mv('juke', 'whiff', 2000)], [fact('juke', 2000, w.toMs + w.slackMs + 50)], moves)).toMatchObject({ text: W.early, tone: 'bad', key: 'early', move: 'juke' });
   });
 
   it('too late: he was already on you (by the window), or a press the engine never played with the tackle on it', () => {
@@ -57,7 +57,7 @@ describe('coachNote: throws', () => {
   const catchE = (yards: number): SimEvent => ({ type: 'catch', receiverId: 'o1', timeMs: 1600, yards });
   const inc: SimEvent = { type: 'incomplete', targetId: 'o1', timeMs: 1600 };
   it('late: he had been open and the window had closed at the release', () => {
-    expect(coachNote([thrown('bullet'), inc], [rel(0.1, 0.9, 400), arr(0, 3)], moves)).toEqual({ text: W.lateThrow, tone: 'bad' });
+    expect(coachNote([thrown('bullet'), inc], [rel(0.1, 0.9, 400), arr(0, 3)], moves)).toMatchObject({ text: W.lateThrow, tone: 'bad', key: 'lateThrow' });
     expect(coachNote([thrown('bullet'), catchE(8)], [rel(0.1, 0.9, 400), arr(0, 3)], moves)?.text).toBe(W.caughtLate);
   });
   it('behind him, out in front of him, into coverage, picked off', () => {
@@ -68,7 +68,7 @@ describe('coachNote: throws', () => {
     expect(coachNote([thrown('bullet'), catchE(8)], [rel(0.9, 0.9, 900), arr(2, 4)], moves)?.text).toBe(W.caughtBehind);
   });
   it('touch over the top, a bullet into a tight window, on time', () => {
-    expect(coachNote([thrown('touch'), catchE(30)], [rel(0.8, 0.8, 1000), arr(0, 3)], moves)).toEqual({ text: W.overTop, tone: 'good' });
+    expect(coachNote([thrown('touch'), catchE(30)], [rel(0.8, 0.8, 1000), arr(0, 3)], moves)).toMatchObject({ text: W.overTop, tone: 'good', key: 'overTop' });
     expect(coachNote([thrown('bullet'), catchE(8)], [rel(0.5, 0.6, 900), arr(0, 2)], moves)?.text).toBe(W.tight);
     expect(coachNote([thrown('bullet'), catchE(8)], [rel(0.8, 0.8, 1000), arr(0, 6)], moves)?.text).toBe(W.onTarget);
   });

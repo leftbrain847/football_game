@@ -2,7 +2,8 @@
 // three.js, no clock): the same calls give the same answer, so a game's presentation layer or a test can call it.
 //
 //   const pc = pairedContact('tackle', tackler, carrier, { speed: 6.5 })    // tackler / carrier: { x, z, heading }
-//   setAction(tacklerMotion, pc.a.action); setAction(carrierMotion, pc.b.action)   // at pc.b.delay for b
+//   setAction(tacklerMotion, pc.a.action); setAction(carrierMotion, pc.b.action)   // at pc.a.delay / pc.b.delay
+//       (before pc.a.delay the tackler lunges: he runs at pc.lead.mps to his place, see CONTACT.lunge)
 //   each frame t (s since the pair began): const at = placeAt(pc, t, { a: whereSimPutA, b: whereSimPutB })
 //       (a body whose clip records its own travel, the broken tackle's stumble, moves by it when meta is given)
 //       -> { a: { x, z, heading }, b: { x, z, heading } }: set each figure's root there (src/motion.js createMotion with
@@ -46,6 +47,14 @@ export const CONTACT = {
   travelCoast: 0.3,
   /** Clip lengths (s) when no motions meta is given (motions.json's own win): the time each pair's longer half takes. */
   fallbackDuration: 1.1,
+  /** The lunge lead-in: when the sim fires a hit with a (the tackler) short of his place in the pair, he covers the gap
+   *  with steps of his own before his clip starts, instead of the warp sliding him there. His root runs from where the sim
+   *  had him to his place in a straight line at one speed (`pc.lead.mps`; the game shows his run at it, so the gait's
+   *  feet plant), and the whole pair waits for him (`pc.a.delay`, `pc.b.delay`, `contactAt` all move by `pc.lead.s`;
+   *  b runs on with the skid at his speed meanwhile). lead.s = gap / mps, mps = o.lungeMps ?? `mps`, held under
+   *  `maxS` (a longer gap is covered faster, never slower); a gap under `minGap` (m) has no lead: the pair as before,
+   *  exactly. Kinds without it: none. */
+  lunge: { mps: 6.5, maxS: 0.35, minGap: 0.05, kinds: ['tackle'] },
 };
 
 const wrap = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
@@ -84,8 +93,10 @@ export function alignedRoot(align, b) {
  * winner ('a' | 'b': a block's shove), meta (motions.json, for the clip lengths), scale ({ a, b }: each body's overall
  * scale, bodies.js bodyOf; default 1: the pair's offset scales by the mean of the two, and each body's own travel and
  * rest by his own), cfg }.
- * -> { pair, kind, side, angle, a: { action, x, z, heading }, b: { action, x, z, heading, delay }, align, contactAt,
- *      duration, carry, speed, start: { a, b } } where a and b are each player's place in the pair (b where he is).
+ * lungeMps (a's own speed into the hit, for the lunge lead-in: CONTACT.lunge) }.
+ * -> { pair, kind, side, angle, a: { action, x, z, heading, delay }, b: { action, x, z, heading, delay }, align,
+ *      contactAt, duration, carry, speed, lead: { s, mps, gap }, start: { a, b } } where a and b are each player's place
+ *      in the pair (b where he is). a.delay: when a's clip starts (the lunge's lead; before it he runs, see lead).
  */
 export function pairedContact(kind, a, b, o = {}) {
   const cfg = o.cfg || CONTACT;
@@ -118,7 +129,33 @@ export function pairedContact(kind, a, b, o = {}) {
     const dx = (A.x - placedA.x) * k, dz = (A.z - placedA.z) * k;
     out.a.x += dx; out.a.z += dz; out.b.x += dx; out.b.z += dz;
   }
+  // the lunge: a covers the gap to his place with steps before the pair's clips start
+  out.lead = leadOf(kind, out, o, cfg);
+  out.a.delay = out.lead.s;
+  if (out.lead.s > 0) { out.b.delay += out.lead.s; out.contactAt += out.lead.s; out.duration += out.lead.s; }
   return out;
+}
+
+/** The lunge lead-in for a pair (CONTACT.lunge): { s (seconds a runs before his clip), mps (his root's world speed on the
+ *  way, the skid included: what the game shows his run at), gap (m from where the sim had him to his place) }; s 0 when
+ *  there is none. a meets his place as it moves with b's skid: the soonest s with |gap + skid velocity × s| = mps × s,
+ *  held under maxS (no catching him, or a long gap: he goes faster). */
+function leadOf(kind, pc, o, cfg) {
+  const L = cfg.lunge, dx = pc.a.x - pc.start.a.x, dz = pc.a.z - pc.start.a.z, gap = Math.hypot(dx, dz);
+  if (!L || !L.kinds?.includes(kind) || pc.swapped || !(gap >= L.minGap)) return { s: 0, mps: 0, gap };
+  const m = Number.isFinite(o.lungeMps) && o.lungeMps > 0 ? o.lungeMps : L.mps;
+  const carried = pc.carry === 'both' || pc.carry === 'a', v = carried ? pc.speed : 0;
+  const vx = Math.sin(pc.start.b.heading) * v, vz = Math.cos(pc.start.b.heading) * v;
+  // (V·V − m²) s² + 2 D·V s + D·D = 0, the smallest positive root
+  const qa = vx * vx + vz * vz - m * m, qb = 2 * (dx * vx + dz * vz), qc = gap * gap;
+  let s = Infinity;
+  if (Math.abs(qa) < 1e-9) { if (qb < 0) s = -qc / qb; }
+  else {
+    const disc = qb * qb - 4 * qa * qc;
+    if (disc >= 0) for (const r of [(-qb - Math.sqrt(disc)) / (2 * qa), (-qb + Math.sqrt(disc)) / (2 * qa)]) if (r > 0 && r < s) s = r;
+  }
+  s = Math.min(L.maxS, s);
+  return { s, mps: Math.hypot(dx / s + vx, dz / s + vz), gap };
 }
 
 /** The pair's body scales as { a, b } in the pair's own order (a block's winner swaps them); each defaults to 1. */
@@ -141,12 +178,14 @@ export function skidAt(pc, t) {
  * heading. -> { a: { x, z, heading }, b: { x, z, heading } }.
  */
 export function placeAt(pc, t, from = pc.start) {
-  const w = ease(t / Math.max(1e-6, pc.cfg.warp)), d = skidAt(pc, t), hx = Math.sin(pc.start.b.heading), hz = Math.cos(pc.start.b.heading);
+  const lead = pc.lead?.s ?? 0, w = ease(t / Math.max(1e-6, pc.cfg.warp)), d = skidAt(pc, t), hx = Math.sin(pc.start.b.heading), hz = Math.cos(pc.start.b.heading);
   const at = (who) => {
     const to = pc[who], f = from[who] || to, carried = pc.carry === 'both' || pc.carry === who, tr = pc.travel?.[who];
+    // a lunging: straight to his place at one speed (his steps carry him), his heading turned to it over the warp
+    const k = who === 'a' && lead > 0 ? Math.min(1, Math.max(0, t / lead)) : w;
     let mx = carried ? hx * d : 0, mz = carried ? hz * d : 0;
-    if (tr) { const [x, z] = travelAt(tr, t - (who === 'b' ? pc.b.delay : 0), pc.cfg), c = Math.cos(to.heading), s = Math.sin(to.heading); mx = c * x + s * z; mz = -s * x + c * z; }
-    return { x: f.x + (to.x - f.x) * w + mx, z: f.z + (to.z - f.z) * w + mz, heading: wrap(f.heading + wrap(to.heading - f.heading) * w) };
+    if (tr) { const [x, z] = travelAt(tr, t - (pc[who].delay ?? 0), pc.cfg), c = Math.cos(to.heading), s = Math.sin(to.heading); mx = c * x + s * z; mz = -s * x + c * z; }
+    return { x: f.x + (to.x - f.x) * k + mx, z: f.z + (to.z - f.z) * k + mz, heading: wrap(f.heading + wrap(to.heading - f.heading) * w) };
   };
   return { a: at('a'), b: at('b') };
 }

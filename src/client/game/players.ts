@@ -43,8 +43,10 @@ export interface ContactPair {
   /** a's root in b's body space. */
   align: { x: number; z: number; yaw: number };
   action: { a: string; b: string };
-  /** b starts his half this long after a (the shoestring: the dive lands first), s. */
+  /** b starts his half this long after the pair begins (the shoestring: the dive lands first; a's lunge), s. */
   delayB: number;
+  /** a starts his half this long after the pair begins (his lunge: until then he runs to his place), s; absent 0. */
+  delayA?: number;
   /** a plays his half on his sim spot (a stiff-armed man ripping through the arm): the pair sets his action, not his root. */
   follow?: boolean;
   /** Where each root goes `t` s in, eased in from `from` (where each was shown when it began). */
@@ -82,6 +84,11 @@ export interface PlayerFigure {
    * (3d_engine's mirrored moves tuck it in the right arm). Absent: the carry's own side (`WorldMetrics.carry.side`).
    */
   ballSide?(): number;
+  /**
+   * The ball out in his hands after a catch or an interception, until he tucks it: where it is between his hands (world
+   * metres) and how tucked it is (0 in his hands … 1 in the carry, eased; `tuckStep`). Absent or null: tucked.
+   */
+  caught?(): { at: { x: number; y: number; z: number }; tucked: number } | null;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
   dispose(): void;
@@ -97,7 +104,7 @@ export interface PlayerKit {
   /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
   warm?(team: unknown, opts: PlayerOptions): void;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
-  contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }): ContactPair | null;
+  contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number }): ContactPair | null;
 }
 
 /** Body measurements of the stand-in, metres. */
