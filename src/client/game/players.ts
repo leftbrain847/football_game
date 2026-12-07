@@ -43,8 +43,10 @@ export interface ContactPair {
   /** a's root in b's body space. */
   align: { x: number; z: number; yaw: number };
   action: { a: string; b: string };
-  /** b starts his half this long after a (the shoestring: the dive lands first), s. */
+  /** b starts his half this long after the pair begins (the shoestring: the dive lands first; a's lunge), s. */
   delayB: number;
+  /** a starts his half this long after the pair begins (his lunge: until then he runs to his place), s; absent 0. */
+  delayA?: number;
   /** a plays his half on his sim spot (a stiff-armed man ripping through the arm): the pair sets his action, not his root. */
   follow?: boolean;
   /** Where each root goes `t` s in, eased in from `from` (where each was shown when it began). */
@@ -102,7 +104,7 @@ export interface PlayerKit {
   /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
   warm?(team: unknown, opts: PlayerOptions): void;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
-  contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }): ContactPair | null;
+  contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number }): ContactPair | null;
 }
 
 /** Body measurements of the stand-in, metres. */

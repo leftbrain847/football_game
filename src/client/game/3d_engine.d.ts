@@ -172,11 +172,13 @@ declare module '3d_engine/kits/football/contact.js' {
   export interface PairedContact {
     pair: string; kind: string; side: string; angle: number; swapped: boolean; loop: boolean;
     align: { x: number; z: number; yaw: number }; contactAt: number; duration: number; carry: string; speed: number;
-    a: ContactRoot & { action: string }; b: ContactRoot & { action: string; delay: number };
+    a: ContactRoot & { action: string; delay: number }; b: ContactRoot & { action: string; delay: number };
+    /** The tackler's lunge lead-in (CONTACT.lunge): he runs `s` seconds at `mps` to cover `gap` m before his clip. */
+    lead: { s: number; mps: number; gap: number };
     start: { a: ContactRoot; b: ContactRoot };
   }
   export const CONTACT: { front: number; behind: number; warp: number; [k: string]: unknown };
-  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; scale?: { a: number; b: number }; cfg?: Record<string, unknown> }): PairedContact;
+  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; scale?: { a: number; b: number }; lungeMps?: number; cfg?: Record<string, unknown> }): PairedContact;
   export function placeAt(pc: PairedContact, t: number, from?: { a?: ContactRoot; b?: ContactRoot }): { a: ContactRoot; b: ContactRoot };
   export function restAt(pc: PairedContact, who: 'a' | 'b', meta?: unknown, t?: number): ContactRoot & { action: 'down' | 'down_back' | null };
   export function hitAngle(from: { x: number; z: number }, on: ContactRoot): number;
