@@ -51,7 +51,11 @@ export const GAUNTLET_UI = {
     TE: ['hands', 'speed', 'strength', 'runBlock'],
     RB: ['speed', 'elusiveness', 'strength', 'hands'],
   } as Record<PoolPlayer['pos'], RatingKey[]>,
-  short: { throwPower: 'ARM', throwAccuracy: 'ACC', speed: 'SPD', awareness: 'AWR', hands: 'HND', routeRunning: 'RTE', elusiveness: 'ELU', strength: 'STR', runBlock: 'BLK' } as Partial<Record<RatingKey, string>>,
+  /** Short names for the cards and the XP sheet: every key of a group XP can raise has one (a test holds it). */
+  short: {
+    throwPower: 'ARM', throwAccuracy: 'ACC', speed: 'SPD', acceleration: 'ACL', agility: 'AGI', awareness: 'AWR', hands: 'HND', routeRunning: 'RTE',
+    elusiveness: 'ELU', ballSecurity: 'BSC', strength: 'STR', runBlock: 'BLK', passBlock: 'PBK', coverage: 'COV', passRush: 'PRS', blockShedding: 'SHD', tackling: 'TKL',
+  } as Partial<Record<RatingKey, string>>,
   /** XP buttons: points a tap. */
   steps: [1, 5],
   words: {
@@ -89,14 +93,21 @@ export function showGauntlet(onExit: () => void, spec: keyof typeof GAUNTLET_SPE
   const g = dailyGauntlet(today(), GAUNTLET_SPECS[spec]);
   if (!view || view.g.date !== g.date || view.g.spec.id !== g.spec.id) view = { g, draft: emptyDraft(), run: null, line: null, onExit };
   view.onExit = onExit;
+  drawn = '';
   draw();
 }
 
+/** Which screen was drawn last (draft, a stage, the result): a new one starts at the top of the page. */
+let drawn = '';
+
 function draw(): void {
   const v = view!;
+  const st = v.run ? runState(v.g, v.run) : null;
+  const key = !v.run ? 'draft' : st!.over ? 'over' : `stage${st!.stage}`;
   if (!v.run) drawDraft(v);
-  else if (runState(v.g, v.run).over) drawOver(v, v.run);
+  else if (st!.over) drawOver(v, v.run);
   else drawRun(v, v.run);
+  if (key !== drawn) { drawn = key; window.scrollTo(0, 0); }
 }
 
 const back = (v: View) => appBar({ title: '', back: { label: 'Back to the menu', onClick: v.onExit } });
