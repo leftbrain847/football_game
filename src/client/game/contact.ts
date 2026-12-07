@@ -128,6 +128,13 @@ export class Contacts {
     return this.pending.map((p) => ({ kind: p.c.kind, aId: p.c.aId, bId: p.c.bId }));
   }
 
+  /** Seconds (animation time) until every whistle-ending pair (tackle, sack, a pile) has played out and settled: 0 when none plays. */
+  endingLeftS(): number {
+    let left = 0;
+    for (const r of this.runs) if (r.c.holds === 'both' && !r.pair.loop) left = Math.max(left, r.pair.duration + Contacts.SETTLE_S - r.t);
+    return Math.max(0, left);
+  }
+
   /** The ball carrier a whistle-ending pair holds (the ball goes down in his hand), if any. */
   downedCarrier(): string | null {
     const r = this.runs.find((x) => x.c.holds === 'both');

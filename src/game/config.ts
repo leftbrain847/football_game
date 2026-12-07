@@ -147,6 +147,14 @@ export interface FlowConfig {
    * `pickerEaseMs` (rising `pickerRisePx`). First downs, scores, tries and a new drive keep their own flow (`callBeat`).
    */
   downBeatMs: number;
+  /**
+   * The ending seen (J, 2026-12-07: "Some tackles still spawn the playbook immediately — like before I even know what
+   * happened"): after any whistle (first downs included) no tap or key goes on, and the picker doesn't come, until
+   * `endSeenMs` have passed and the whistle's tackle or pile clip has played out, waiting for the clip at most
+   * `endSettleMaxMs`. Both are game time: at 0.5× they last twice as long (`endingSeen`).
+   */
+  endSeenMs: number;
+  endSettleMaxMs: number;
   pickerEaseMs: number;
   pickerRisePx: number;
   /** The other team's plays run this many times faster than real time (1: you play defense in real time; Sim drive skips). */
@@ -184,5 +192,5 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 4 },
     band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14 },
   },
-  flow: { drivesPerTeam: 4, resultHoldMs: 1900, downBeatMs: 650, pickerEaseMs: 320, pickerRisePx: 28, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
+  flow: { drivesPerTeam: 4, resultHoldMs: 1900, downBeatMs: 650, endSeenMs: 900, endSettleMaxMs: 3500, pickerEaseMs: 320, pickerRisePx: 28, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },
 };

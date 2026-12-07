@@ -174,12 +174,14 @@ import {
   runSlice,
   canSwapKit,
   callBeat,
+  endingSeen,
+  mayGoOn,
   DEFAULT_WARM,
   type WarmConfig,
 } from '../../game';
 import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
-import { thumbSides, thumbsLine } from '../../game/two_thumbs';
+import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
@@ -188,6 +190,7 @@ import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, stora
 import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
+import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -425,7 +428,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape())) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -481,6 +484,11 @@ export function runGame(
       speedPanel(gameSpeed, (s) => {
         gameSpeed = s;
         if (opening.saves) saveSpeed(diffStore, s);
+      }),
+      // The stick's side: at once (the next frame draws both controls where they now sit).
+      controlsSidePanel(controlsSide, (c) => {
+        controlsSide = c;
+        saveControlsSide(diffStore, c);
       }),
       // Pace: the stick from the next touch, auto patience from the next snap.
       pacePanel(pace, (p) => {
@@ -591,6 +599,8 @@ export function runGame(
   // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
   // zone and the share last sent to the engine (a new snap starts at full speed).
   let pace = loadPace(diffStore);
+  // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up.
+  let controlsSide = loadControlsSide(diffStore);
   let paceNow: PaceZone = 'free';
   let sentPace = 1;
   /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
@@ -796,12 +806,12 @@ export function runGame(
   /** The steering stick, bottom right (`controlSpots`). */
   const dialCentre = () => {
     const v = viewport();
-    return controlSpots(v.w, v.h, C.layout).stick;
+    return controlSpots(v.w, v.h, C.layout, controlsSide).stick;
   };
   /** The flick pad, bottom left. */
   const padCentre = () => {
     const v = viewport();
-    return controlSpots(v.w, v.h, C.layout).pad;
+    return controlSpots(v.w, v.h, C.layout, controlsSide).pad;
   };
   /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
   const freeBand = (h: number): ScreenBand => {
@@ -1110,9 +1120,9 @@ export function runGame(
       const l = lesson();
       if (l?.thumbs && touchFirst && !thumbsSeen.has(lessonIx)) {
         thumbsSeen.add(lessonIx);
-        const sides = thumbSides(landscape());
+        const sides = thumbSides(landscape(), controlsSide);
         const W = tut.config.thumbs;
-        hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: W.more, go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
+        hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
       } else snapNow();
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();
@@ -1561,6 +1571,11 @@ export function runGame(
     return res.record;
   }
 
+  /** After a whistle: has its ending been seen, so a tap or key may go on (`endingSeen`: first downs included)? */
+  function endSeen(now = performance.now()): boolean {
+    return whistledAt === null || endingSeen({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS() }, F);
+  }
+
   function goOn(): void {
     if (repRun) return nextRep();
     if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
@@ -1738,7 +1753,7 @@ export function runGame(
       const ch = lesson()?.carryHint;
       if (ch) hud.setHint(say(ch), true);
     } else if (!prev.yac && curr.yac && yours() && !watching && curr.phase === 'live') {
-      if (carries < MV.hintCarries) hud.setHint(touchFirst ? MV.hint.touch : MV.hint.keys);
+      if (carries < MV.hintCarries) hud.setHint(touchFirst ? sideWords(MV.hint.touch, controlsSide) : MV.hint.keys);
       carries++;
     }
     const only = lesson()?.onlyDot ?? null;
@@ -1799,8 +1814,7 @@ export function runGame(
       snapNow();
     }
     if (whistledAt !== null && !devPaused && !repRun && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
-      const hold = tut ? tut.config.verdictMs : F.resultHoldMs;
-      if (now - whistledAt >= hold) goOn();
+      if (mayGoOn({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS(), tapped: false, holdMs: tut ? tut.config.verdictMs : F.resultHoldMs }, F)) goOn();
     }
     if (pickerAt && now >= pickerAt.at) {
       const ease = pickerAt.easeMs;
@@ -2150,14 +2164,15 @@ export function runGame(
       if (Math.hypot(at.x - c.x, at.y - c.y) <= T.dial.grabRadiusPx) return;
     }
     if (watching) {
-      if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) goOn();
+      if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen()) goOn();
       return;
     }
     const p = local(e);
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
-    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return goOn();
+    // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
         const hit = defenderAt(p);
@@ -2360,7 +2375,7 @@ export function runGame(
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
       if (key === 't') takeOver();
-      else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key))) goOn();
+      else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key)) && endSeen()) goOn();
       return;
     }
     const digit = digitOfCode(e.code);
@@ -2383,7 +2398,8 @@ export function runGame(
     if (stage.kind === 'final') return;
     if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key))) {
       e.preventDefault();
-      return goOn();
+      if (endSeen()) goOn();
+      return;
     }
     if (defending() && curr.phase === 'live') {
       if (K.steer[key]) {

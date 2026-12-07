@@ -15,7 +15,7 @@
  * Pure: no DOM. Offsets are CSS px from the pad's centre, y down.
  */
 import type { MoveKind } from '../../engine/src';
-import { THUMB_FLICKS, type FlickWay } from './two_thumbs';
+import { DEFAULT_CONTROLS_SIDE, THUMB_FLICKS, type ControlsSide, type FlickWay } from './two_thumbs';
 
 export type PadArm = FlickWay;
 
@@ -253,8 +253,13 @@ export const DEFAULT_CONTROLS_LAYOUT: ControlsLayout = {
   landscape: { stickFromSidePx: 112, stickFromBottomPx: 104, padFromSidePx: 104, padFromBottomPx: 96 },
 };
 
-/** Where the stick and the pad sit on a screen `w` × `h` (CSS px): stick bottom right, pad bottom left, either way up. */
-export function controlSpots(w: number, h: number, c: ControlsLayout = DEFAULT_CONTROLS_LAYOUT): { stick: { x: number; y: number }; pad: { x: number; y: number } } {
+/**
+ * Where the stick and the pad sit on a screen `w` × `h` (CSS px): stick bottom right, pad bottom left, either way up;
+ * `side` 'stickLeft' (J, 2026-12-07: "L and R stick / d pad to flip") mirrors both across the screen.
+ */
+export function controlSpots(w: number, h: number, c: ControlsLayout = DEFAULT_CONTROLS_LAYOUT, side: ControlsSide = DEFAULT_CONTROLS_SIDE): { stick: { x: number; y: number }; pad: { x: number; y: number } } {
   const l = w > h ? c.landscape : c;
-  return { stick: { x: w - l.stickFromSidePx, y: h - l.stickFromBottomPx }, pad: { x: l.padFromSidePx, y: h - l.padFromBottomPx } };
+  const stick = { x: w - l.stickFromSidePx, y: h - l.stickFromBottomPx }, pad = { x: l.padFromSidePx, y: h - l.padFromBottomPx };
+  if (side !== 'stickLeft') return { stick, pad };
+  return { stick: { x: w - stick.x, y: stick.y }, pad: { x: w - pad.x, y: pad.y } };
 }

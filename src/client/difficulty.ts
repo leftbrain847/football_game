@@ -7,6 +7,7 @@ import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
 import { PACE_CHOICE, loadPace, pacePanel, savePace } from './pace';
+import { CONTROLS_SIDE, controlsSidePanel, loadControlsSide, saveControlsSide } from './controls_side';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, saveCameraMode } from './camera_mode';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from './field_look';
 import { FIELD_LOOK } from '../game/field_look';
@@ -130,6 +131,7 @@ export function showSettings(onBack: () => void): void {
       ]),
       section({ title: TRIES.heading }, [card([triesPanel(loadTries(store), (t) => saveTries(store, t))], { className: 'settings-card' })]),
       section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
+      section({ title: CONTROLS_SIDE.heading }, [card([controlsSidePanel(loadControlsSide(store), (c) => saveControlsSide(store, c))], { className: 'settings-card' })]),
       section({ title: PACE_CHOICE.heading }, [card([pacePanel(loadPace(store), (p) => savePace(store, p))], { className: 'settings-card' })]),
       section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => saveCameraMode(store, m))], { className: 'settings-card' })]),
       section({ title: FIELD_LOOK.heading }, [card([fieldLookPanel(loadFieldLook(store), (l) => saveFieldLook(store, l))], { className: 'settings-card' })]),
