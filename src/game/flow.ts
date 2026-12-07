@@ -80,6 +80,26 @@ export const onField = (s: Stage): boolean => s.kind === 'presnap' || s.kind ===
 export const youHaveIt = (s: Stage): boolean => s.kind === 'call' || s.kind === 'presnap' || s.kind === 'live' || s.kind === 'result';
 
 /**
+ * Has the play's ending been seen (J, 2026-12-07)? `sinceMs` real ms since the whistle, `speed` the game speed,
+ * `clipLeftS` the whistle's tackle or pile clip still to play (animation s). Not before `endSeenMs` of game time, nor
+ * while that clip plays (for at most `endSettleMaxMs` of game time).
+ */
+export function endingSeen(s: { sinceMs: number; speed: number; clipLeftS: number }, flow: { endSeenMs: number; endSettleMaxMs: number }): boolean {
+  const k = 1 / Math.max(0.05, s.speed);
+  if (s.sinceMs < flow.endSeenMs * k) return false;
+  return s.clipLeftS <= 0 || s.sinceMs >= flow.endSettleMaxMs * k;
+}
+
+/**
+ * After a whistle: may the game go on to what's next? `tapped` (a tap or key) once the ending is seen (`endingSeen`);
+ * by itself once `holdMs` (real ms) have passed too.
+ */
+export function mayGoOn(s: { sinceMs: number; speed: number; clipLeftS: number; tapped: boolean; holdMs: number }, flow: { endSeenMs: number; endSettleMaxMs: number }): boolean {
+  if (!endingSeen(s, flow)) return false;
+  return s.tapped || s.sinceMs >= s.holdMs;
+}
+
+/**
  * The beat before a picker comes back after a whistle (J, 2026-12-06): on a down past first, `downBeatMs` of the new
  * line-up with nothing over it, then the picker eases in over `pickerEaseMs`. A first down (a new set of downs, a
  * score's kickoff, a turnover), a pending try or anything not straight after a whistle: none, as before.

@@ -9,7 +9,7 @@ import type { MoveKind } from '../../engine/src';
 import { DEFAULT_CONTROLS, type ControlsConfig } from './controls';
 import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_controls';
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
-import { DEFAULT_TWO_THUMBS } from './two_thumbs';
+import { DEFAULT_TWO_THUMBS, sideWords, type ControlsSide } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
 import { DEFAULT_PRESNAP } from './presnap';
 import { DEFAULT_YOUR_CLOCK, type YourClockConfig } from './your_clock';
@@ -47,7 +47,7 @@ const SPEED = { action: 'Speed', how: 'He always runs full speed' };
 const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
-export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
+export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean; side?: ControlsSide } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
   const touch = mode === 'touch';
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
@@ -75,7 +75,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       rows: touch
         ? [
             { action: 'Throw', how: 'Pull back anywhere, let go on a dot' },
-            { action: 'Move or throw', how: POCKET_HELP.how },
+            { action: 'Move or throw', how: sideWords(POCKET_HELP.how, pace.side) },
             { action: 'Tuck and run', how: POCKET_HELP.tuck },
             { action: 'Touch pass', how: 'Hold still, then let go' },
             { action: 'Bullet', how: 'Let go mid-flick' },

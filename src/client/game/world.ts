@@ -408,6 +408,11 @@ export class FieldPlay {
     this.routeKey = '';
   }
 
+  /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
+  endingLeftS(): number {
+    return this.contacts.endingLeftS();
+  }
+
   /** Where each player is on screen (CSS px), for taps. */
   screenOf(camera: any, view: RenderView, ids: readonly string[], w: number, h: number): { id: string; at: Vec }[] {
     const v = new THREE.Vector3();
