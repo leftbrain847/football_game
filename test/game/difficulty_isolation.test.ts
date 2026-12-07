@@ -27,7 +27,7 @@ const DIFFICULTY_MODULES = ['src/game/difficulty.ts', 'src/client/difficulty.ts'
 /** AI-vs-AI football and everything it is built from. */
 const AI_ROOTS = ['engine/src/', 'src/league/', 'src/franchise/', 'src/teams/'];
 /** The only files allowed to import the difficulty modules directly. */
-const ALLOWED_IMPORTERS = ['src/client/game/screen.ts', 'src/client/difficulty.ts', 'src/client/menu.ts'];
+const ALLOWED_IMPORTERS = ['src/client/game/screen.ts', 'src/client/difficulty.ts', 'src/client/menu.ts', 'src/game/shared_level.ts'];
 
 /** `a/b/../c/./d` → `a/c/d`. */
 function normalize(path: string): string {
@@ -66,7 +66,7 @@ function reachable(starts: string[]): Set<string> {
 
 /** The run realism sliders (J, 2026-12-06, src/game/run_realism.ts): held apart the same way. */
 const REALISM_MODULES = ['src/game/run_realism.ts', 'src/client/run_realism.ts'];
-const REALISM_IMPORTERS = ['src/client/game/screen.ts', 'src/client/run_realism.ts'];
+const REALISM_IMPORTERS = ['src/client/game/screen.ts', 'src/client/run_realism.ts', 'src/game/shared_level.ts'];
 
 describe('run realism isolation: structural', () => {
   it('nothing under engine/src, src/league, src/franchise or src/teams reaches it; src/game does not re-export it; only the screen imports it', () => {

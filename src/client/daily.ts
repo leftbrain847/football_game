@@ -66,7 +66,7 @@ function play(ch: DailyChallenge, onExit: () => void): void {
   const C = DEFAULT_GAME_SCREEN;
   const config = { ...C, screen: { ...C.screen, flow: { ...C.screen.flow, drivesPerTeam: 1, theirDrives: 0, snapLimit: ch.snaps } } };
   runGame(home, away, () => showDaily(onExit), {
-    seed: ch.seed, base, config, lineups: matchLineups(leagueRosters(), home.id, away.id),
+    seed: ch.seed, base, config, lineups: matchLineups(leagueRosters(), home.id, away.id), sharedScore: 'the Daily Drive',
     finalCard: (game, again, menu) => resultCard(ch, game, again, menu),
   });
 }

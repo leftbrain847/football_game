@@ -193,6 +193,7 @@ import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
+import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
@@ -345,6 +346,12 @@ export function runGame(
     layer?: DeepPartial<GameConfig>;
     /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
     rep?: RepRun;
+    /**
+     * A shared score (the Daily Drive, a Daily Gauntlet snap): everyone plays it at the same level, so the stored
+     * difficulty, run realism and auto patience are not read; the defaults play (`sharedLevel`), and the gear sheet says
+     * so. The name of the mode, for the sheet's words.
+     */
+    sharedScore?: string;
     /** No Watch ▸ or Sim ▸▸ (a gauntlet snap stage: the AI never plays your snap). */
     noWatch?: boolean;
     /** A clocked game (`FlowConfig.clocked`): quarters, timeouts and tempo run by the league's clock rules (franchise and quick play). */
@@ -474,7 +481,7 @@ export function runGame(
     blur();
     sheetAt = hold();
     hud.showSheet(DIFFICULTY_COPY.settings, [
-      difficultyPanel(difficulty, (s) => {
+      shared ? el('p', { className: 'sheet-foot shared-level', text: sharedLevelWords(shared) }) : difficultyPanel(difficulty, (s) => {
         difficulty = s;
         saveDifficulty(diffStore, s);
       }),
@@ -492,14 +499,14 @@ export function runGame(
       }),
       // Pace: the stick from the next touch, auto patience from the next snap.
       pacePanel(pace, (p) => {
-        pace = p;
+        pace = shared ? { ...p, auto: false } : p;
         savePace(diffStore, p);
       }),
       // Run realism (test): from the next snap.
-      runRealismPanel(realism, (r) => {
+      ...(shared ? [] : [runRealismPanel(realism, (r) => {
         realism = r;
         saveRunRealism(diffStore, r);
-      }),
+      })]),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
       // The Coach's suggestion (franchise games): on or off from the next picker.
@@ -591,14 +598,15 @@ export function runGame(
   // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
   const diffStore = storage();
-  let difficulty = loadDifficulty(diffStore);
+  const shared = opts.sharedScore ?? null;
+  let difficulty = shared ? sharedLevel.difficulty : loadDifficulty(diffStore);
   // Game speed (../game_speed.ts): the sim, the animation and the camera all run at this share of real time. The
   // tutorial opens at its own (0.5×) whatever is saved; changed in its gear sheet, it holds for that run, never saved.
   const opening = openingSpeed(diffStore, opts.tutorial ? opts.tutorial.config.speed : null);
   let gameSpeed = opening.speed;
   // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
   // zone and the share last sent to the engine (a new snap starts at full speed).
-  let pace = loadPace(diffStore);
+  let pace = shared ? { ...loadPace(diffStore), auto: false } : loadPace(diffStore);
   // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up.
   let controlsSide = loadControlsSide(diffStore);
   let paceNow: PaceZone = 'free';
@@ -607,7 +615,7 @@ export function runGame(
   const paceLayers = (): DeepPartial<LayeredConfig>[] => (pace.auto && !watching ? [autoPaceLayer(true) as DeepPartial<LayeredConfig>] : []);
   // Run realism (test) (../run_realism.ts, src/game/run_realism.ts): the gear sheet's sliders, on every snap the screen
   // plays (Watch too; never Sim drive), from the next snap.
-  let realism = loadRunRealism(diffStore);
+  let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return Object.keys(l).length ? [l] : [];

@@ -269,7 +269,7 @@ function playStage(v: View, run: GauntletRun, stage: Stage): void {
     if (result) finishTry(v, { ...result, inputs }, lineOf(result.cleared, result.outcome, result.yards));
     else draw();
   }, {
-    seed, base, config, lineups, noWatch,
+    seed, base, config, lineups, noWatch, sharedScore: 'this gauntlet',
     onFinal: (_s, _b, log) => { inputs = log ? log.inputs.map((r) => [...r]) : []; },
     finalCard: (game, _again, menu) => {
       result = snapResult(game.log);
