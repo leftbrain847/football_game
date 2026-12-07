@@ -68,6 +68,7 @@
 .sb-sentence { margin: 0; color: var(--c-ink-2); font-size: var(--fs-sm); }
 .sb-problems { margin: 0; padding-left: var(--sp-4); color: var(--c-warn); font-size: var(--fs-xs); }
 .sb-problems:empty { display: none; }
+.sb-problems .sb-note { color: var(--c-ink-3); }
 .sb-rule-actions { display: flex; gap: var(--sp-2); }
 .sb-try { font-size: var(--fs-xs); color: var(--c-ink-2); }
 .sb-try p { margin: var(--sp-1) 0 0; }
