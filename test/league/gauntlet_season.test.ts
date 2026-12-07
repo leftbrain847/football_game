@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PICK_ORDER, attemptSeed, dailyGauntlet, GAUNTLET_SPECS, type Gauntlet } from '../../src/league/gauntlet';
+import { DEFAULT_GAUNTLET, PICK_ORDER, attemptSeed, dailyGauntlet, GAUNTLET_SPECS, type Gauntlet } from '../../src/league/gauntlet';
 import { seasonStageGame, simSeasonStage, standingLine } from '../../src/league/gauntlet/season';
 
 const g = dailyGauntlet('2026-12-07', GAUNTLET_SPECS.season);
@@ -20,7 +20,7 @@ describe('a season stage of the gauntlet', () => {
     const a = simSeasonStage(sg);
     const ms = performance.now() - t0;
     if (process.env['PRINT']) process.stderr.write(`season stage: ${Math.round(ms)} ms, ${standingLine(a.standing)}\n`);
-    expect(a.standing.w + a.standing.l + a.standing.t).toBe(6);
+    expect(a.standing.w + a.standing.l + a.standing.t).toBe(DEFAULT_GAUNTLET.season.games);
     expect(a.standing.rank).toBeGreaterThanOrEqual(1);
     expect(standingLine(a.standing)).toMatch(/of 8: (in|out of) the playoffs$/);
     // Same try, same season; the same league on another try, a different season.

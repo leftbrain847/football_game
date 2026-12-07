@@ -24,7 +24,15 @@ export interface GameSimConfig {
   weightBinLb: number;
   injury: InjuryConfig;
   rotation: RotationConfig;
+  /**
+   * Game plans by team (J, 2026-12-07, the gauntlet's season stages): a team's engine caller with `runShift` added to
+   * its run chance (held to 0.05–0.95) and its go chart × `risk`. Absent (every league): the callers as ever.
+   */
+  plans?: Readonly<Record<string, GamePlan>>;
 }
+
+/** A team's game plan on the engine's own levers (see `GameSimConfig.plans`). */
+export interface GamePlan { runShift: number; risk: number }
 
 /** What kind of contact a player was in on a snap (match.ts reads them off the engine's events). */
 export type ContactKind = 'tackled' | 'tackler' | 'sacked' | 'missed' | 'engaged';

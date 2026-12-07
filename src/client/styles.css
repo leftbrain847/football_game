@@ -389,3 +389,6 @@ body.shell .gauntlet-dock { bottom: calc(var(--nav-h) + var(--safe-b)); }
 .gauntlet-xp-row i { grid-column: 1; grid-row: 2; font-style: normal; font-size: var(--fs-2xs); color: var(--c-ink-3); }
 .gauntlet-xp-row .gauntlet-xp-btn { grid-row: span 2; }
 .gauntlet-progress { width: 100%; height: 8px; accent-color: var(--c-accent); }
+.gauntlet-feed { list-style: none; margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--c-ink-2); background: var(--c-surface-1); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.gauntlet-open { opacity: 0.6; }
+.gauntlet-plan { margin-bottom: var(--sp-3); }

@@ -19,7 +19,19 @@ export interface GauntletBend extends ChallengeBend {
   icon: string;
   /** Stage kinds it can appear in (a rulebook bend about downs means nothing on a single snap). */
   kinds: readonly StageKind[];
+  /** The builds it rewards, as the AI drafters read it (`BendFit`); absent: nothing. */
+  fit?: BendFit;
 }
+
+/**
+ * What a bend rewards, in overall points an AI drafter adds to a man's value on a stage with it (J, 2026-12-07:
+ * "AI picks by a simple fit-to-the-day's-bends value"): `groups` × his rating points over his position's standard in
+ * that group (the mean over its keys), `weight` per 10 lb over his position's mean, `pos` flat by position.
+ */
+export interface BendFit { groups?: Partial<Record<RatingGroup, number>>; weight?: number; pos?: Partial<Record<GauntletPos, number>> }
+
+/** A season stage's game plan (J, 2026-12-07): the league's own levers, `runShift` on the caller's run chance, `risk` on the go chart. */
+export interface GauntletPlan { id: string; label: string; runShift: number; risk: number }
 
 export type StageKind = 'snap' | 'season';
 
@@ -42,9 +54,20 @@ export interface GauntletSpec {
 }
 
 export interface GauntletConfig {
-  /** Players in the day's pool by position, and how many you draft at each. */
+  /**
+   * Players in the day's pool by position, and how many you draft at each. The pool comes out in rounds (one a
+   * pick): a position's men are split evenly over the rounds, and within a round their talent is drawn stratified
+   * (one from each slice of the talent curve), so every round brings very good and very bad men.
+   */
   pool: Record<GauntletPos, number>;
   picks: Record<GauntletPos, number>;
+  /**
+   * The snake draft (J, 2026-12-07: "AI teams draft against you from the same pool"): `teams` drafters (you and the
+   * AI), your seat drawn from the day; each AI takes the man with the best value at a position it still needs (his
+   * overall + the bends' `fit` over the gauntlet's stages, + seeded noise of sd `noise` points), from the men out so
+   * far (this round's and earlier rounds' leftovers).
+   */
+  draft: { teams: number; noise: number };
   /**
    * How wild the pool is. Each player's rating groups are drawn as standard scores, spread `spread`, then centered so
    * they sum to his talent (drawn with `talentSd`): every man is great at something and bad at something. A group's
@@ -84,9 +107,12 @@ export interface GauntletConfig {
    * Season stages: a small league (`divisions` × `teamsPerDivision`, one conference) whose games are `quarterSeconds`
    * a quarter, `games` each over `weeks` weeks (byes in `byeWindow`); make the top `playoffTeams` to clear. Your team
    * is average men around your five (the snap stages' team); the other teams are the league's own. No playoffs are
-   * played (the stage is decided by the standings). Chosen so a stage sims in a few seconds on one core.
+   * played (the stage is decided by the standings). Chosen (J, 2026-12-07: "longer games so skill beats luck") so a
+   * strong drafted five clears most of the time and a weak one almost never, with a stage under ~10 s on one core.
    */
   season: { divisions: number; teamsPerDivision: number; quarterSeconds: number; games: number; weeks: number; byeWindow: { first: number; last: number }; playoffTeams: number };
+  /** Season stages: the game plans you pick from before a try (the first is the default). */
+  plans: GauntletPlan[];
   /** Shared result: a stage cleared on the first try, the second, later, the stage you fell on. */
   squares: { first: string; second: string; later: string; fell: string };
 }
@@ -99,30 +125,31 @@ const BOTH: readonly StageKind[] = ['snap', 'season'];
 const SEASON: readonly StageKind[] = ['season'];
 
 export const DEFAULT_GAUNTLET: GauntletConfig = {
-  pool: { QB: 4, WR: 6, TE: 4, RB: 4 },
+  pool: { QB: 10, WR: 20, TE: 10, RB: 10 },
   picks: { QB: 1, WR: 2, TE: 1, RB: 1 },
-  variance: { spread: 1.3, talentSd: 0.35, iqrScale: 3, weightIqrScale: 6, heightIqrScale: 3, keyNoise: 0.25, bodySpread: 1.2, weightSpeedTrade: 0.35, heightWithWeight: 0.5, weightLb: [120, 650], heightIn: [60, 90] },
+  draft: { teams: 8, noise: 4 },
+  variance: { spread: 1.3, talentSd: 1, iqrScale: 3, weightIqrScale: 6, heightIqrScale: 3, keyNoise: 0.25, bodySpread: 1.2, weightSpeedTrade: 0.35, heightWithWeight: 0.5, weightLb: [120, 650], heightIn: [60, 90] },
   tagBodyZ: 1.3,
   bends: [
-    { id: 'noPass', group: 'play', title: 'No forward passes', badge: 'No passes', icon: '🚫', kinds: BOTH, blurb: 'Every forward pass is ruled incomplete. Screens behind the passer and laterals still count.', sandbox: { houseRules: [NO_FORWARD_PASS] } },
-    { id: 'noRun', group: 'play', title: 'No runs', badge: 'Pass only', icon: '🎯', kinds: BOTH, blurb: 'A designed run is ruled dead: throw it, or let your quarterback scramble.', sandbox: { houseRules: [NO_RUNS] } },
-    { id: 'screens', group: 'play', title: 'Screens move the chains', badge: 'Screens', icon: '↩️', kinds: BOTH, blurb: 'A catch behind the line is an automatic first down.', sandbox: { houseRules: [SCREENS_MOVE] } },
-    { id: 'breakOne', group: 'rules', title: 'Break a tackle, move the chains', badge: 'Break one', icon: '💥', kinds: BOTH, blurb: 'A broken tackle is an automatic first down.', sandbox: { houseRules: [BREAK_ONE] } },
-    { id: 'moon', group: 'weather', title: 'Moon game', badge: 'Moon', icon: '🌙', kinds: BOTH, blurb: 'A sixth of the gravity and no air: passes float, nobody plants a foot.', preset: 'moon' },
-    { id: 'mud', group: 'weather', title: 'Mud bowl', badge: 'Mud', icon: '🟫', kinds: BOTH, blurb: 'Slow and slippery: nobody cuts, the ball squirts loose and passes die.', preset: 'mud' },
-    { id: 'gale', group: 'weather', title: 'Hurricane', badge: 'Gale', icon: '🌀', kinds: BOTH, blurb: 'A gale across the field: deep balls are lottery tickets.', preset: 'hurricane' },
-    { id: 'turbo', group: 'weather', title: 'Turbo', badge: 'Turbo', icon: '⚡', kinds: BOTH, blurb: 'Everyone runs a third faster.', sandbox: { physics: { topSpeed: 1.35 } } },
-    { id: 'heavy', group: 'contact', title: 'Weight counts triple', badge: 'Heavy', icon: '🦣', kinds: BOTH, blurb: 'Every pound counts in blocks, tackles and falls, with momentum to match.', sandbox: { physics: { massEffect: 3, momentum: 2 } } },
-    { id: 'sticky', group: 'contact', title: 'Sure tackling', badge: 'Sure tackles', icon: '🧲', kinds: BOTH, blurb: 'A defender in reach brings the carrier down far more often.', sandbox: { physics: { tackleForce: 1.8 } } },
-    { id: 'slippery', group: 'contact', title: 'Arm tackles', badge: 'Slippery', icon: '🧈', kinds: BOTH, blurb: 'Tacklers grab air: half the usual hold.', sandbox: { physics: { tackleForce: 0.5 } } },
-    { id: 'bigHands', group: 'ball', title: 'Big hands', badge: 'Big hands', icon: '🙌', kinds: BOTH, blurb: 'Everyone reaches farther for the ball.', sandbox: { physics: { catchRadius: 1.6 } } },
-    { id: 'smallHands', group: 'ball', title: 'Small hands', badge: 'Small hands', icon: '🤏', kinds: BOTH, blurb: 'Nobody reaches far for a ball, and throws scatter.', sandbox: { physics: { catchRadius: 0.6, throwScatter: 1.5 } } },
-    { id: 'fumbles', group: 'ball', title: 'Butterfingers', badge: 'Fumbles', icon: '🫳', kinds: BOTH, blurb: 'Tackles knock the ball loose four times as often.', sandbox: { physics: { fumbles: 4 } } },
-    { id: 'narrow', group: 'field', title: 'Narrow field', badge: 'Narrow', icon: '↔️', kinds: BOTH, blurb: 'Sidelines 35 yards apart: nowhere to run around anybody.', sandbox: { physics: { fieldWidth: 35 } } },
-    { id: 'wide', group: 'field', title: 'Wide field', badge: 'Wide', icon: '🏟️', kinds: BOTH, blurb: 'Sidelines 80 yards apart: room for speed.', sandbox: { physics: { fieldWidth: 80 } } },
-    { id: 'threeDowns', group: 'downs', title: 'Three downs', badge: '3 downs', icon: '3️⃣', kinds: SEASON, blurb: 'Three plays to make ten yards.', rulebook: { downs: 3 } },
-    { id: 'fifteen', group: 'downs', title: '15 to go', badge: 'Go 15', icon: '📏', kinds: SEASON, blurb: 'Fifteen yards for a first down.', rulebook: { firstDown: 15 } },
-    { id: 'trucks', group: 'contact', title: 'Runaway trucks', badge: 'Trucks', icon: '🚚', kinds: SEASON, blurb: 'A carrier’s weight and speed count triple in a tackle, the tackler’s half.', rulebook: { truck: 3, tacklerSize: 0.5 } },
+    { id: 'noPass', group: 'play', title: 'No forward passes', badge: 'No passes', icon: '🚫', kinds: BOTH, blurb: 'Every forward pass is ruled incomplete. Screens behind the passer and laterals still count.', sandbox: { houseRules: [NO_FORWARD_PASS] }, fit: { pos: { QB: -12, WR: -12, TE: -4 }, groups: { carrying: 0.5, power: 0.3, athletic: 0.2 } } },
+    { id: 'noRun', group: 'play', title: 'No runs', badge: 'Pass only', icon: '🎯', kinds: BOTH, blurb: 'A designed run is ruled dead: throw it, or let your quarterback scramble.', sandbox: { houseRules: [NO_RUNS] }, fit: { pos: { RB: -10 }, groups: { passing: 0.6, receiving: 0.4 } } },
+    { id: 'screens', group: 'play', title: 'Screens move the chains', badge: 'Screens', icon: '↩️', kinds: BOTH, blurb: 'A catch behind the line is an automatic first down.', sandbox: { houseRules: [SCREENS_MOVE] }, fit: { groups: { receiving: 0.3, athletic: 0.3, carrying: 0.2 } } },
+    { id: 'breakOne', group: 'rules', title: 'Break a tackle, move the chains', badge: 'Break one', icon: '💥', kinds: BOTH, blurb: 'A broken tackle is an automatic first down.', sandbox: { houseRules: [BREAK_ONE] }, fit: { groups: { power: 0.5, carrying: 0.4 }, weight: 1 } },
+    { id: 'moon', group: 'weather', title: 'Moon game', badge: 'Moon', icon: '🌙', kinds: BOTH, blurb: 'A sixth of the gravity and no air: passes float, nobody plants a foot.', preset: 'moon', fit: { groups: { power: 0.3, athletic: 0.2, passing: 0.2 } } },
+    { id: 'mud', group: 'weather', title: 'Mud bowl', badge: 'Mud', icon: '🟫', kinds: BOTH, blurb: 'Slow and slippery: nobody cuts, the ball squirts loose and passes die.', preset: 'mud', fit: { groups: { carrying: 0.5, athletic: 0.2 } } },
+    { id: 'gale', group: 'weather', title: 'Hurricane', badge: 'Gale', icon: '🌀', kinds: BOTH, blurb: 'A gale across the field: deep balls are lottery tickets.', preset: 'hurricane', fit: { pos: { QB: -4, WR: -4 }, groups: { carrying: 0.4, power: 0.3 } } },
+    { id: 'turbo', group: 'weather', title: 'Turbo', badge: 'Turbo', icon: '⚡', kinds: BOTH, blurb: 'Everyone runs a third faster.', sandbox: { physics: { topSpeed: 1.35 } }, fit: { groups: { athletic: 0.6 }, weight: -0.5 } },
+    { id: 'heavy', group: 'contact', title: 'Weight counts triple', badge: 'Heavy', icon: '🦣', kinds: BOTH, blurb: 'Every pound counts in blocks, tackles and falls, with momentum to match.', sandbox: { physics: { massEffect: 3, momentum: 2 } }, fit: { groups: { power: 0.4 }, weight: 2.5 } },
+    { id: 'sticky', group: 'contact', title: 'Sure tackling', badge: 'Sure tackles', icon: '🧲', kinds: BOTH, blurb: 'A defender in reach brings the carrier down far more often.', sandbox: { physics: { tackleForce: 1.8 } }, fit: { groups: { power: 0.3, carrying: 0.3 }, weight: 0.5 } },
+    { id: 'slippery', group: 'contact', title: 'Arm tackles', badge: 'Slippery', icon: '🧈', kinds: BOTH, blurb: 'Tacklers grab air: half the usual hold.', sandbox: { physics: { tackleForce: 0.5 } }, fit: { groups: { athletic: 0.4, carrying: 0.3 } } },
+    { id: 'bigHands', group: 'ball', title: 'Big hands', badge: 'Big hands', icon: '🙌', kinds: BOTH, blurb: 'Everyone reaches farther for the ball.', sandbox: { physics: { catchRadius: 1.6 } }, fit: { groups: { receiving: 0.2, passing: 0.2 } } },
+    { id: 'smallHands', group: 'ball', title: 'Small hands', badge: 'Small hands', icon: '🤏', kinds: BOTH, blurb: 'Nobody reaches far for a ball, and throws scatter.', sandbox: { physics: { catchRadius: 0.6, throwScatter: 1.5 } }, fit: { groups: { receiving: 0.5, passing: 0.4 } } },
+    { id: 'fumbles', group: 'ball', title: 'Butterfingers', badge: 'Fumbles', icon: '🫳', kinds: BOTH, blurb: 'Tackles knock the ball loose four times as often.', sandbox: { physics: { fumbles: 4 } }, fit: { groups: { carrying: 0.6 } } },
+    { id: 'narrow', group: 'field', title: 'Narrow field', badge: 'Narrow', icon: '↔️', kinds: BOTH, blurb: 'Sidelines 35 yards apart: nowhere to run around anybody.', sandbox: { physics: { fieldWidth: 35 } }, fit: { groups: { power: 0.4 }, weight: 1 } },
+    { id: 'wide', group: 'field', title: 'Wide field', badge: 'Wide', icon: '🏟️', kinds: BOTH, blurb: 'Sidelines 80 yards apart: room for speed.', sandbox: { physics: { fieldWidth: 80 } }, fit: { groups: { athletic: 0.6 }, weight: -0.5 } },
+    { id: 'threeDowns', group: 'downs', title: 'Three downs', badge: '3 downs', icon: '3️⃣', kinds: SEASON, blurb: 'Three plays to make ten yards.', rulebook: { downs: 3 }, fit: { groups: { passing: 0.3, receiving: 0.2 } } },
+    { id: 'fifteen', group: 'downs', title: '15 to go', badge: 'Go 15', icon: '📏', kinds: SEASON, blurb: 'Fifteen yards for a first down.', rulebook: { firstDown: 15 }, fit: { groups: { passing: 0.4, receiving: 0.3 } } },
+    { id: 'trucks', group: 'contact', title: 'Runaway trucks', badge: 'Trucks', icon: '🚚', kinds: SEASON, blurb: 'A carrier’s weight and speed count triple in a tackle, the tackler’s half.', rulebook: { truck: 3, tacklerSize: 0.5 }, fit: { groups: { power: 0.5 }, weight: 2.5 } },
   ],
   spotMarginYds: 5,
   tries: { mode: 'refill', perStage: 3, shared: 6 },
@@ -135,7 +162,13 @@ export const DEFAULT_GAUNTLET: GauntletConfig = {
     maxPerPlayer: 40,
     groups: ['athletic', 'power', 'blocking', 'receiving', 'passing', 'carrying', 'coverage'],
   },
-  season: { divisions: 2, teamsPerDivision: 4, quarterSeconds: 60, games: 6, weeks: 7, byeWindow: { first: 2, last: 6 }, playoffTeams: 4 },
+  season: { divisions: 2, teamsPerDivision: 4, quarterSeconds: 300, games: 8, weeks: 9, byeWindow: { first: 2, last: 8 }, playoffTeams: 4 },
+  plans: [
+    { id: 'balanced', label: 'Balanced', runShift: 0, risk: 1 },
+    { id: 'run', label: 'Run heavy', runShift: 0.25, risk: 1 },
+    { id: 'pass', label: 'Pass heavy', runShift: -0.25, risk: 1 },
+    { id: 'aggressive', label: 'Go for it', runShift: 0, risk: 2.5 },
+  ],
   squares: { first: '🟩', second: '🟨', later: '🟧', fell: '🟥' },
 };
 
