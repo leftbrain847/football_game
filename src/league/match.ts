@@ -39,6 +39,7 @@ import {
   type DefenseCall,
   type GameClock,
   type GameConfig,
+  type LayeredConfig,
   type PlaySetup,
   type PlayState,
   type ResolvedConfig,
@@ -61,7 +62,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } fr
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey } from './adapt/choose';
-import { callFourth, callTry, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, TRY_DECISION } from './adapt/decisions';
+import { callFourth, callLateral, callTry, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
@@ -336,7 +337,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const tag = typeof o.log === 'object' ? o.log : {};
   if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here, and what came of it. */
-  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker }): void => {
+  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: DeepPartial<LayeredConfig> | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker }): void => {
     if (!logW) return;
     const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
     const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}), ...(p.tendencies ? { tendencies: p.tendencies } : {}) }, p) : -1; };
@@ -348,7 +349,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       scoreOff: series.score[r.offense], scoreDef: series.score[r.offense === 0 ? 1 : 0],
       down: r.raw.down, distance: r.raw.distance, yardsToGoal: r.raw.yardsToGoal, spotX: r.raw.spotX ?? -1, seed: r.raw.seed, layerSeed: r.layerSeed,
       program: prog, origin: PROGRAM_ORIGINS.indexOf(r.entry ? r.entry.origin : 'engine'), family: logW.family(r.entry ? familyOf(r.entry.program) : `engine:${r.playId}`),
-      ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: -1,
+      ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: r.extra ? logW.layer(JSON.stringify([r.extra])) : -1,
       unitO: logW.unit(SLOTS.slice(0, 11).map(key)), unitD: logW.unit(SLOTS.slice(11).map(key)),
       outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: 0, check: stateCheck(r.play),
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
@@ -468,6 +469,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     const team = offense === 0 ? home : away;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
     const pkgNote: { packageSituation?: string } = {};
+    let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     if (o.staffs) {
       const off = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       const call = callProgram(off.staff, sit, base, s * 13);
@@ -475,6 +477,15 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       entry = call.entry;
       dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
       pc = resolveConfig(base, call.layer, defenseLayer(dcall), familiarityLayer(def.staff, playId, teams, base, fam));
+      // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
+      const lat = callLateral(off.staff, series, cfg, ctx, s);
+      if (lat) {
+        latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
+        if (lat.rate !== cfg.yac.lateral.aiChancePerTick) {
+          latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
+          pc = resolveConfig(base, call.layer, defenseLayer(dcall), familiarityLayer(def.staff, playId, teams, base, fam), latLayer);
+        }
+      }
     } else {
       dcall = callDefense(raw, base, s * 7);
       pc = resolveConfig(base, defenseLayer(dcall));
@@ -509,6 +520,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         const dec = (tape.decisions ??= {});
         if (fourthKey) addTapeLine(dec, fourthKey, line);
         if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
+        if (latKey) addTapeLine(dec, latKey, line);
       }
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
@@ -522,7 +534,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
       }
       if (logW) {
-        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, ...(tracker ? { tracker } : {}) });
+        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra: latLayer, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, ...(tracker ? { tracker } : {}) });
       }
     }
     step(after, clockEventOfPlay(series, after, play, pc));

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, fourthDownCall, resolveConfig, startSeries, conversionCall, type SeriesState } from '../../engine/src';
 import { chooseWeights, decide, decisionKey, decisionValues, DEFAULT_ADAPTIVE_CONFIG, rulePriors } from '../../src/league/adapt/choose';
-import { callFourth, callTry, FOURTH_DECISION, fourthSituation, TRY_DECISION } from '../../src/league/adapt/decisions';
+import { callFourth, callLateral, callTry, FOURTH_DECISION, fourthSituation, LATERAL_DECISION, TRY_DECISION } from '../../src/league/adapt/decisions';
 import { emptyTape, mergeTape } from '../../src/league/match';
 import { DEFAULT_ADAPT_CONFIG, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
 import { callCounter, type TeamStaff } from '../../src/league/adapt/staff';
@@ -120,5 +120,31 @@ describe('decide', () => {
     const film = { [decisionKey('d', 's', 'a')]: [500, 200] as [number, number], [decisionKey('d', 's', 'b')]: [500, -200] as [number, number] };
     expect(share((r) => decide(film, 'd', 's', ['a', 'b'], [1, 1], { trust: 1 }, r, A, true), 'b')).toBeGreaterThan(0.9);
     expect(share((r) => decide(film, 'd', 's', ['a', 'b'], [1, 1], { trust: 1 }, r, A), 'a')).toBeGreaterThan(0.9);
+  });
+});
+
+describe('how often to lateral, through the chooser', () => {
+  const s = fourth(10, 75);
+  const often = (st: TeamStaff, c = cfg, sr = s) => share((r) => callLateral(st, sr, c, { secondsLeft: 1800 }, Math.floor(r * 2 ** 31))!.option, 'often');
+  it('no film: the league dial (off) with novel tries; film that says laterals pay moves it', () => {
+    const no = callLateral(staff(), s, cfg, { secondsLeft: 1800 }, 1)!;
+    expect(no.sit).toBe('normal');
+    expect(often(staff())).toBeLessThan(A.novel);
+    expect(often(staff())).toBeGreaterThan(0);
+    const film = { [decisionKey(LATERAL_DECISION, 'normal', 'often')]: [300, 300 * 1.3] as [number, number], [decisionKey(LATERAL_DECISION, 'normal', 'off')]: [3000, 3000 * 0.2] as [number, number] };
+    expect(often(staff(film))).toBeGreaterThan(0.5);
+  });
+  it('the off option plays at the dial; a set dial is the prior at its own value', () => {
+    for (let i = 0; i < 50; i++) { const c = callLateral(staff(), s, cfg, { secondsLeft: 1800 }, i)!; if (c.option === 'off') expect(c.rate).toBe(0); }
+    const dialed = resolveConfig(DEFAULT_GAME_CONFIG, { yac: { lateral: { aiChancePerTick: 0.012 } } });
+    const picks = Array.from({ length: 200 }, (_, i) => callLateral(staff(), s, dialed, { secondsLeft: 1800 }, i)!);
+    expect(picks.filter((p) => p.option === 'often').length).toBeGreaterThan(150);
+    for (const p of picks) if (p.option === 'often') expect(p.rate).toBe(0.012);
+  });
+  it('late and behind is its own situation; laterals off in the engine: no call', () => {
+    const behind = { ...s, score: [0, 7] as [number, number] };
+    expect(callLateral(staff(), behind, cfg, { secondsLeft: 60 }, 1)!.sit).toBe('lateBehind');
+    expect(callLateral(staff(), behind, cfg, { secondsLeft: 600 }, 1)!.sit).toBe('normal');
+    expect(callLateral(staff(), s, resolveConfig(DEFAULT_GAME_CONFIG, { yac: { lateral: { enabled: false } } }), { secondsLeft: 60 }, 1)).toBeNull();
   });
 });

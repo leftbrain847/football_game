@@ -41,7 +41,7 @@ export const PLAY_LOG = {
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: '4bd72db0-89e44d31',
+  engineVersion: '4bd72db0-fdc3dfb3',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
@@ -540,6 +540,8 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
       prev = Number.isInteger(v) ? v : 0;
     }
   });
+  // A table reads exactly its bytes: one that runs short (or long) is damaged, not zeros.
+  if (at.i !== b.length) throw new Error(`packed table: read ${at.i} of ${b.length} bytes`);
   return rows;
 }
 

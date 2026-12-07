@@ -38,6 +38,7 @@ import { chooserOf, DEFAULT_CALLER_CONFIG, unit, type CallerConfig, type TeamSta
 
 export const FOURTH_DECISION = 'fourth';
 export const TRY_DECISION = 'try';
+export const LATERAL_DECISION = 'lat';
 /** Fourth down's film in win probability (ΔWP × `pointsPerWp`), kept apart from the EPA film (`FOURTH_DECISION`). */
 export const FOURTH_WP_DECISION = 'fourthWp';
 
@@ -73,9 +74,22 @@ export interface DecisionsConfig {
   minFieldGoalChance: number;
   /** Fourth down by win probability. */
   wp: FourthWpConfig;
+  /**
+   * How often the staff's engine-run carriers lateral on a snap (J, 2026-12-07: "the AI decides how often they lateral
+   * the way they do anything else; it just defaults to off"): each option a chance a tick (`yac.lateral.aiChancePerTick`,
+   * `rates` in `options` order). The prior is the league's own dial (the sandbox's AI laterals, 0 = off): the option
+   * nearest it, played at the dial's exact value; the others are novel. Situations: `lateBehind` (the offense trailing
+   * with `lateSeconds` or less left) and `normal`. Film: the snap's EPA. A player's own record moves the chance on top.
+   */
+  lateral: { options: string[]; rates: number[]; lateSeconds: number };
 }
 
-export const DEFAULT_DECISIONS_CONFIG: DecisionsConfig = { fourth: { distanceEdges: [1, 3, 6], fieldEdges: [10, 25, 40, 60] }, minFieldGoalChance: 0.05, wp: DEFAULT_FOURTH_WP_CONFIG };
+export const DEFAULT_DECISIONS_CONFIG: DecisionsConfig = {
+  fourth: { distanceEdges: [1, 3, 6], fieldEdges: [10, 25, 40, 60] },
+  minFieldGoalChance: 0.05,
+  wp: DEFAULT_FOURTH_WP_CONFIG,
+  lateral: { options: ['off', 'rare', 'often'], rates: [0, 0.002, 0.01], lateSeconds: 120 },
+};
 
 const bucket = (v: number, edges: readonly number[]): number => { const i = edges.findIndex((e) => v <= e); return i === -1 ? edges.length : i; };
 const marginOf = (series: SeriesState, team: 0 | 1): number => series.score[team] - series.score[team === 0 ? 1 : 0];
@@ -254,4 +268,21 @@ export function callTry(staff: TeamStaff, series: SeriesState, config: ResolvedC
   const a = cfg.adaptive;
   const option = decide(staff.decisions, TRY_DECISION, sit, opts, rulePriors(opts, rule, a), chooserOf(staff.style), unit(seed, 6), a);
   return { option, index: opts.indexOf(option), sit };
+}
+
+/**
+ * The staff's lateral rate for a snap (`DecisionsConfig.lateral`): the option and the chance a tick it plays at. Null
+ * when laterals are off in the engine (`yac.lateral.enabled`).
+ */
+export function callLateral(staff: TeamStaff, series: SeriesState, config: ResolvedConfig, ctx: CallContext, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, dcfg: DecisionsConfig = DEFAULT_DECISIONS_CONFIG): { option: string; rate: number; sit: string } | null {
+  const k = config.yac.lateral, L = dcfg.lateral;
+  if (!k.enabled) return null;
+  const dial = Math.max(0, k.aiChancePerTick);
+  const far = (r: number): number => (dial === 0 || r === 0 ? (dial === r ? 0 : Infinity) : Math.abs(Math.log(r / dial)));
+  const rule = L.options.reduce((best, o, i) => (far(L.rates[i]!) < far(L.rates[L.options.indexOf(best)]!) ? o : best), L.options[0]!);
+  const off = series.drive.offense, behind = series.score[off] < series.score[off === 0 ? 1 : 0];
+  const sit = behind && ctx.secondsLeft !== null && ctx.secondsLeft <= L.lateSeconds ? 'lateBehind' : 'normal';
+  const a = cfg.adaptive;
+  const option = decide(staff.decisions, LATERAL_DECISION, sit, L.options, rulePriors(L.options, rule, a), chooserOf(staff.style), unit(seed, 7), a);
+  return { option, rate: option === rule ? dial : L.rates[L.options.indexOf(option)]!, sit };
 }
