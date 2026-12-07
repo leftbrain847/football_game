@@ -10,7 +10,7 @@
  * A run is fully described by its record (`GauntletRun`: date, spec, picks, attempts with their inputs, spends):
  * `runState` folds it, so a host can verify a run later by re-simming each attempt from its seed. Pure.
  */
-import { DEFAULT_GAME_CONFIG, RATING_KEYS, deepMerge, runPlay, type DeepPartial, type GameConfig, type RatingKey, type Ratings } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, RATING_KEYS, deepMerge, runPlay, type DeepPartial, type SimEvent, type GameConfig, type RatingKey, type Ratings } from '../../../engine/src';
 import { POSITION_SPECS, RATING_FLOOR, overallOf, toEngineRatings, type ChartSlot, type LineupPlayer, type Position, type TeamLineup } from '../../franchise';
 import { DEFAULT_RATING_MAP } from '../../franchise/ratings';
 import { FIRST_NAMES, LAST_NAMES } from '../../franchise/names';
@@ -41,6 +41,8 @@ export interface PoolPlayer {
   ratings: Ratings;
   /** One or two words for his build ("Giant", "Burner"…). */
   tag: string;
+  /** The draft round he comes out in (from 0). */
+  round: number;
 }
 
 /** One stage, filled in for the day. */
@@ -95,13 +97,13 @@ const TAGS: Record<RatingGroup, string> = {
   coverage: 'Smart', passing: 'Cannon', carrying: 'Slippery', kicking: 'Leg',
 };
 
-/** One pool player, drawn from his own seed. */
-function drawPlayer(seed: number, pos: GauntletPos, n: number, cfg: GauntletConfig): PoolPlayer {
+/** One pool player, drawn from his own seed, his talent from slice `slice` of `slices` of the talent curve. */
+function drawPlayer(seed: number, pos: GauntletPos, n: number, round: number, slice: number, slices: number, cfg: GauntletConfig): PoolPlayer {
   const r = stream(seed), V = cfg.variance;
   const groups = groupsOf(pos);
   const weightZ = gauss(r) * V.bodySpread;
   const heightZ = V.heightWithWeight * weightZ + Math.sqrt(1 - V.heightWithWeight ** 2) * gauss(r) * V.bodySpread;
-  const talent = gauss(r) * V.talentSd;
+  const talent = normalInv(Math.min(1 - 1e-6, Math.max(1e-6, (slice + r()) / slices))) * V.talentSd;
   const raw = groups.map(() => gauss(r) * V.spread);
   const ath = groups.indexOf('athletic');
   if (ath >= 0) raw[ath]! -= V.weightSpeedTrade * weightZ;
@@ -121,16 +123,27 @@ function drawPlayer(seed: number, pos: GauntletPos, n: number, cfg: GauntletConf
   const tag = weightZ > cfg.tagBodyZ ? 'Giant' : weightZ < -cfg.tagBodyZ ? 'Featherweight' : TAGS[top];
   const [lo, hi] = POSITION_SPECS[pos].numbers[0] ?? [1, 99];
   return {
-    id: `g-${pos}-${n}`, pos, tag, heightIn, weightLb, ratings,
+    id: `g-${pos}-${n}`, pos, tag, round, heightIn, weightLb, ratings,
     firstName: FIRST_NAMES[Math.floor(r() * FIRST_NAMES.length)]!, lastName: LAST_NAMES[Math.floor(r() * LAST_NAMES.length)]!,
     jersey: lo + ((n * 7 + Math.floor(r() * (hi - lo + 1))) % (hi - lo + 1)),
   };
 }
 
-/** The day's pool: `cfg.pool` players at each drafted position, the same for everyone that day. */
+/**
+ * The day's pool: `cfg.pool` players at each drafted position, the same for everyone that day. Man n of a position
+ * comes out in round n mod rounds (one round a pick); a round's men at a position take one slice each of the talent
+ * curve, in a seeded order, so every round has stars and busts.
+ */
 export function gauntletPool(seed: number, cfg: GauntletConfig = DEFAULT_GAUNTLET): PoolPlayer[] {
-  const out: PoolPlayer[] = [];
-  for (const pos of ['QB', 'WR', 'TE', 'RB'] as const) for (let n = 0; n < cfg.pool[pos]; n++) out.push(drawPlayer(deriveSeed(seed, 'pool', pos, n), pos, n, cfg));
+  const out: PoolPlayer[] = [], rounds = PICK_ORDER.length;
+  for (const pos of ['QB', 'WR', 'TE', 'RB'] as const) {
+    const per = Math.max(1, Math.ceil(cfg.pool[pos] / rounds));
+    for (let n = 0; n < cfg.pool[pos]; n++) {
+      const round = n % rounds, j = Math.floor(n / rounds);
+      const slice = (j + (deriveSeed(seed, 'slice', pos, round) % per)) % per;
+      out.push(drawPlayer(deriveSeed(seed, 'pool', pos, n), pos, n, round, slice, per, cfg));
+    }
+  }
   return out;
 }
 
@@ -263,11 +276,17 @@ export function gauntletLineup(pool: readonly PoolPlayer[], picks: readonly stri
 }
 
 /** One try of a stage, as the record keeps it. `inputs`: what the host needs to replay it (a snap's live inputs). */
-export interface Attempt { stage: number; n: number; seed: number; cleared: boolean; outcome: string; yards?: number; inputs?: readonly unknown[] }
+export interface Attempt {
+  stage: number; n: number; seed: number; cleared: boolean; outcome: string; yards?: number; inputs?: readonly unknown[];
+  /** A season stage's game plan id (`GauntletConfig.plans`; absent: the first). */
+  plan?: string;
+}
 
 /** A whole run: everything that decides it. */
 export interface GauntletRun {
   date: string; spec: string; picks: string[]; attempts: Attempt[]; spends: Spend[];
+  /** Your picks in the order you made them (the AI drafts around them: ./draft.ts `draftBoard`). */
+  draft?: string[];
   /** Ended by hand ("End this run"): over where it stands, falling on the stage up, recorded like any finish. */
   ended?: boolean;
 }
@@ -275,10 +294,10 @@ export interface GauntletRun {
 /** End a run where it stands (J, 2026-12-06: to the result and the day's best, as finishing does). */
 export const endRun = (run: GauntletRun): GauntletRun => ({ ...run, ended: true });
 
-export const newRun = (g: Gauntlet, picks: readonly string[]): GauntletRun => {
+export const newRun = (g: Gauntlet, picks: readonly string[], draft?: readonly string[]): GauntletRun => {
   const p = draftProblems(g.pool, picks);
   if (p.length) throw new Error(p.join(' '));
-  return { date: g.date, spec: g.spec.id, picks: [...picks], attempts: [], spends: [] };
+  return { date: g.date, spec: g.spec.id, picks: [...picks], attempts: [], spends: [], ...(draft ? { draft: [...draft] } : {}) };
 };
 
 /** Try n (from 1) of a stage's seed: the same for everyone, so a run can be checked by re-simming it. */
@@ -433,7 +452,9 @@ export function simSnapStage(g: Gauntlet, stage: Stage, picks: readonly string[]
   const game = newGame(seed, base);
   const n = nextPlay(game, base, null, lineups, [], true);
   const playId = theirCall(game, base);
-  const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
-  const { record } = finishPlay(game, r.state, playId, n.config, SNAP_FLOW);
+  // The play's events, every tick (a house rule reads them: "no forward passes" needs the throw).
+  const events: SimEvent[] = [];
+  const r = runPlay({ config: n.config, setup: n.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (st) => { events.push(...st.events); return []; }, log: false });
+  const { record } = finishPlay(game, r.state, playId, n.config, SNAP_FLOW, { events, onField: {} });
   return { outcome: record.outcome, yards: record.yards, cleared: snapCleared(record.outcome) };
 }

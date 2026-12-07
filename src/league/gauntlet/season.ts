@@ -8,55 +8,74 @@ import { deepMerge, type GameConfig } from '../../../engine/src';
 import { POSITION_SPECS, baselineRatings, type FranchiseState, type TeamId } from '../../franchise';
 import { generateFranchise } from '../../franchise/generate';
 import { deriveSeed } from '../../franchise/seeds';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type GamePlan, type LeagueSimConfig } from '../config';
 import { newSeason, playWeek, rankTeams, seedConferences, type LeagueSeason } from '../season';
 import { regularSeasonOver } from '../season';
 import { SANDBOX_LIMITS } from '../sandbox';
-import { DEFAULT_GAUNTLET, type GauntletConfig } from './config';
+import { DEFAULT_GAUNTLET, type GauntletConfig, type GauntletPlan } from './config';
 import { GAUNTLET_ENGINE, PICK_SLOTS, bendsLayer, boughtOf, spentRatings, type Gauntlet, type Spend, type Stage } from './index';
 
 /** A season stage ready to sim: the league (your team set up), the sim settings under the stage's rules, your team. */
 export interface SeasonStageGame { state: FranchiseState; cfg: LeagueSimConfig; team: TeamId }
 
 /** The league settings a season stage sims with (short games, few weeks, its playoff line). */
-export function seasonSimConfig(stage: Stage, cfg: GauntletConfig = DEFAULT_GAUNTLET): LeagueSimConfig {
+export function seasonSimConfig(stage: Stage, cfg: GauntletConfig = DEFAULT_GAUNTLET, plans?: Record<TeamId, GamePlan>): LeagueSimConfig {
   const S = cfg.season, D = DEFAULT_LEAGUE_SIM_CONFIG;
   const engine = deepMerge(deepMerge({ clock: { quarterSeconds: S.quarterSeconds } } as GameConfig, GAUNTLET_ENGINE as GameConfig), bendsLayer(stage.bends) as GameConfig);
   return {
     ...D,
-    game: { ...D.game, engine },
+    game: { ...D.game, engine, ...(plans ? { plans } : {}) },
     calendar: { ...D.calendar, regularSeasonWeeks: S.weeks },
     schedule: { ...D.schedule, gamesPerSeason: S.games, byeWindow: S.byeWindow },
     playoffs: { ...D.playoffs, perConference: S.playoffTeams, byes: 0 },
   };
 }
 
-/** The stage's league with your team: the five where the chart starts QB, X, Z, Y and RB, everyone else on it average. */
-export function seasonStageGame(g: Gauntlet, stage: Stage, picks: readonly string[], spends: readonly Spend[], seed: number, cfg: GauntletConfig = DEFAULT_GAUNTLET): SeasonStageGame {
+/** A season stage's game plan by id (unknown or none: the first, Balanced). */
+export const planOf = (id: string | undefined, cfg: GauntletConfig = DEFAULT_GAUNTLET): GauntletPlan => cfg.plans.find((p) => p.id === id) ?? cfg.plans[0]!;
+
+/** What else a season stage reads: the AI teams' fives (from the draft, in seat order) and your game plan's id. */
+export interface SeasonStageOptions { others?: readonly (readonly string[])[]; plan?: string }
+
+/**
+ * The stage's league (J, 2026-12-07: "Only QB, RB, WR and TE differ between teams"): every man on every team is an
+ * average man for his position (the position baseline, the mean body), then each team's five are written over its
+ * chart's starters at QB, X, Z, Y, RB: yours (spends included) on your team, the AI drafters' on the others (league
+ * order, seat order). Your game plan rides the sim settings (`GameSimConfig.plans`).
+ */
+export function seasonStageGame(g: Gauntlet, stage: Stage, picks: readonly string[], spends: readonly Spend[], seed: number, opts: SeasonStageOptions = {}, cfg: GauntletConfig = DEFAULT_GAUNTLET): SeasonStageGame {
   if (stage.kind !== 'season') throw new Error('not a season stage');
   const S = cfg.season, leagueSeed = deriveSeed(g.seed, 'season', stage.index);
   const built = generateFranchise(leagueSeed, { league: { conferences: 1, divisionsPerConference: S.divisions, teamsPerDivision: S.teamsPerDivision } });
   const teams = built.league.teams;
   const team = teams[leagueSeed % teams.length]!.id;
   const players = { ...built.players };
-  const roster = built.rosters[team]!;
-  for (const id of [...roster.active, ...roster.practice, ...roster.reserve]) {
-    const p = players[id];
-    if (!p) continue;
-    const spec = POSITION_SPECS[p.position];
-    players[id] = { ...p, ratings: baselineRatings(p.position), heightIn: Math.round(spec.heightIn.mean), weightLb: Math.round(spec.weightLb.mean), injury: null };
+  for (const t of teams) {
+    const roster = built.rosters[t.id]!;
+    for (const id of [...roster.active, ...roster.practice, ...roster.reserve]) {
+      const p = players[id];
+      if (!p) continue;
+      const spec = POSITION_SPECS[p.position];
+      players[id] = { ...p, ratings: baselineRatings(p.position), heightIn: Math.round(spec.heightIn.mean), weightLb: Math.round(spec.weightLb.mean), injury: null };
+    }
   }
-  const chart = built.depthCharts[team]!, bought = boughtOf(spends);
-  picks.forEach((pid, i) => {
-    const mine = g.pool.find((x) => x.id === pid)!, slot = PICK_SLOTS[i]! as keyof typeof chart.slots;
-    const starter = chart.slots[slot]?.[0];
-    const p = starter ? players[starter] : undefined;
-    if (!p) return;
-    players[p.id] = { ...p, firstName: mine.firstName, lastName: mine.lastName, jersey: mine.jersey, heightIn: mine.heightIn, weightLb: mine.weightLb, ratings: spentRatings(mine, bought[i]!) };
-  });
+  const write = (teamId: TeamId, five: readonly string[], bought: readonly Record<string, number>[]): void => {
+    const chart = built.depthCharts[teamId]!;
+    five.forEach((pid, i) => {
+      const mine = g.pool.find((x) => x.id === pid), slot = PICK_SLOTS[i]! as keyof typeof chart.slots;
+      const starter = chart.slots[slot]?.[0];
+      const p = starter ? players[starter] : undefined;
+      if (!p || !mine) return;
+      players[p.id] = { ...p, firstName: mine.firstName, lastName: mine.lastName, jersey: mine.jersey, heightIn: mine.heightIn, weightLb: mine.weightLb, ratings: spentRatings(mine, bought[i] ?? {}) };
+    });
+  };
+  write(team, picks, boughtOf(spends));
+  teams.filter((t) => t.id !== team).forEach((t, k) => { const five = opts.others?.[k]; if (five) write(t.id, five, []); });
   // Ratings past 100 and below 0 count through the sandbox's wide rating map (bridge.ts `ratingMapOf`).
   const extra = { ...built.extra, sandbox: { ratingMax: SANDBOX_LIMITS.engine.ratingMapMax, ratingMin: SANDBOX_LIMITS.engine.ratingMapMin } };
-  return { state: { ...built, players, extra, userTeamId: team, seed }, cfg: seasonSimConfig(stage, cfg), team };
+  const plan = planOf(opts.plan, cfg);
+  const plans = plan.runShift || plan.risk !== 1 ? { [team]: { runShift: plan.runShift, risk: plan.risk } } : undefined;
+  return { state: { ...built, players, extra, userTeamId: team, seed }, cfg: seasonSimConfig(stage, cfg, plans), team };
 }
 
 /** Where your team stands: its record, its rank, and whether it's in the playoff line. */

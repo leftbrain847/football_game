@@ -303,6 +303,9 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const lineups: [TeamLineup, TeamLineup] = [full[0], full[1]];
   const injuries: GameInjury[] = [], snaps: Record<PlayerId, number> = {}, I = cfgSim.injury;
   const teamIds = [home, away] as const;
+  // Game plans (the gauntlet's season stages): a team's run chance shifted, its go chart scaled; none: the base.
+  const plans = [cfgSim.plans?.[home], cfgSim.plans?.[away]] as const;
+  const callBase = plans.map((pl) => (pl && pl.runShift ? { ...base, offenseCaller: { ...base.offenseCaller, runChance: Object.fromEntries(Object.entries(base.offenseCaller.runChance).map(([k, v]) => [k, Math.min(0.95, Math.max(0.05, v + pl.runShift))])) as typeof base.offenseCaller.runChance } } : base));
   /** Roll every contact of a snap; the hurt leave the game. */
   const contactRolls = (contacts: readonly Contact[], onField: Record<string, LineupPlayer>, offense: Team, n: number, sub: string): void => {
     contacts.forEach((c, i) => {
@@ -442,7 +445,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         call = f.call;
         fourthKey = decisionKey(FOURTH_DECISION, f.sit, call);
         if (f.view && o.wp) wpFourth = { key: decisionKey(FOURTH_WP_DECISION, f.sit, call), team: offense, before: f.view.before, model: o.wp };
-      } else call = fourthDownCall(series, cfg, ctx);
+      } else call = fourthDownCall(series, cfg, ctx, {}, plans[offense]?.risk ?? 1);
       if (call !== 'go') {
         const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
         if (fourthKey) {
@@ -475,7 +478,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     } else {
       dcall = callDefense(raw, base, s * 7);
       pc = resolveConfig(base, defenseLayer(dcall));
-      playId = callOffense(raw, base, s * 13);
+      playId = callOffense(raw, callBase[offense]!, s * 13);
     }
     const { setup, onField } = personnel(pc, raw, offense, s);
     const tracker = logW ? new Tracker() : undefined;

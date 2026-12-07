@@ -33,7 +33,8 @@ import {
   type PoolPlayer,
   type Stage,
 } from '../../league/gauntlet';
-import { draftDone, emptyDraft, snapGame, snapResult, toggleDraft, type DraftSlots } from '../../league/gauntlet/play';
+import { snapGame, snapResult } from '../../league/gauntlet/play';
+import { draftBoard, fiveOf, needs, options, type Board } from '../../league/gauntlet/draft';
 import type { RatingKey } from '../../../engine/src';
 import { today } from '../daily';
 import { SEASON_RUNNER } from './season';
@@ -41,7 +42,7 @@ import { allTeams } from '../game/pick';
 import { DEFAULT_GAME_SCREEN, runGame } from '../game/screen';
 import { el, render } from '../ui';
 import { appBar, page, sheet, toast } from '../kit';
-import { button, card, pageHeader, section, statRow, statTile } from '../ds/components';
+import { button, card, pageHeader, section, segmented, statRow, statTile } from '../ds/components';
 
 export const GAUNTLET_UI = {
   storageKey: 'football-game:gauntlet',
@@ -62,7 +63,15 @@ export const GAUNTLET_UI = {
   words: {
     tile: 'Draft 5 wild players. Survive the bends.',
     seasonTile: 'Draft 5. Make the playoffs, season after season.',
-    draftSub: 'Draft a QB, two receivers, a tight end and a back. The rest of the team is average. Every stage bends the rules.',
+    draftSub: 'A snake draft against 7 AI teams: a QB, two receivers, a tight end and a back. Everyone else on every team is average. Every stage bends the rules.',
+    round: (r: number, of: number) => `Round ${r} of ${of}`,
+    yourTurn: 'Your pick',
+    seat: (n: number) => `You pick ${ordinal(n)} in round 1, then the order snakes back.`,
+    took: (seat: number, name: string, pos: string, ovr: number) => `Team ${seat + 1} took ${name} (${pos} ${ovr})`,
+    newMan: 'New',
+    filled: 'Filled',
+    undo: 'Undo my last pick',
+    plan: 'Game plan',
     start: 'Start the run ▸',
     play: 'Play the snap ▸',
     upgrade: (xp: number) => `Spend XP (${xp})`,
@@ -83,16 +92,18 @@ export const GAUNTLET_UI = {
   },
 };
 
+const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 
 /** What the screen holds for this visit: the day's gauntlet, your draft, the run in progress and its last line. */
-interface View { g: Gauntlet; draft: DraftSlots; run: GauntletRun | null; line: string | null; onExit: () => void }
+interface View { g: Gauntlet; mine: string[]; plan: string; run: GauntletRun | null; line: string | null; onExit: () => void }
 let view: View | null = null;
 
 /** The gauntlet for today (`spec`: 'daily' or 'season'): the draft, or the run you left. */
 export function showGauntlet(onExit: () => void, spec: keyof typeof GAUNTLET_SPECS = 'daily'): void {
   const g = dailyGauntlet(today(), GAUNTLET_SPECS[spec]);
-  if (!view || view.g.date !== g.date || view.g.spec.id !== g.spec.id) view = { g, draft: emptyDraft(), run: null, line: null, onExit };
+  if (!view || view.g.date !== g.date || view.g.spec.id !== g.spec.id) view = { g, mine: [], plan: DEFAULT_GAUNTLET.plans[0]!.id, run: null, line: null, onExit };
   view.onExit = onExit;
   drawn = '';
   draw();
@@ -142,21 +153,44 @@ function playerRow(p: PoolPlayer, place: string | null, ratings = p.ratings, onC
   return onClick ? el('button', { className: `gauntlet-player${place ? ' picked' : ''}`, onClick }, kids) : el('div', { className: 'gauntlet-player' }, kids);
 }
 
+/** The AI picks made since your last one (the board's picks after it), newest last. */
+function sinceMine(b: Board): Board['picks'] {
+  let at = -1;
+  b.picks.forEach((p, i) => { if (p.seat === b.you) at = i; });
+  return b.picks.slice(at + 1);
+}
+
 function drawDraft(v: View): void {
-  const { g } = v, W = GAUNTLET_UI.words;
+  const { g } = v, W = GAUNTLET_UI.words, rounds = PICK_ORDER.length;
   const best = readGauntletHistory(storage()?.getItem(GAUNTLET_UI.storageKey) ?? null).best[`${g.spec.id}:${g.date}`];
-  const placeOf = (id: string): string | null => { const i = v.draft.indexOf(id); return i < 0 ? null : `${PICK_ORDER[i]}${PICK_ORDER.filter((x, j) => x === PICK_ORDER[i] && j < i).length ? '2' : ''}`; };
-  const tap = (id: string) => () => { v.draft = toggleDraft(g, v.draft, id); draw(); };
-  const groups = (['QB', 'WR', 'TE', 'RB'] as const).map((pos) => section({ title: `${pos} · pick ${DEFAULT_GAUNTLET.picks[pos]}` },
-    [el('div', { className: 'gauntlet-pool' }, g.pool.filter((p) => p.pos === pos).sort((a, b) => poolOverall(b) - poolOverall(a)).map((p) => playerRow(p, placeOf(p.id), p.ratings, tap(p.id))))]));
-  const go = button(W.start, () => { v.run = newRun(g, v.draft); v.line = null; draw(); }, 'primary', 'gauntlet-go');
-  go.disabled = !draftDone(v.draft);
+  const board = draftBoard(g, v.mine), done = !board.next, round = board.next?.round ?? rounds - 1;
+  const five = fiveOf(g.pool, v.mine), need = needs(g.pool, v.mine);
+  const open = done ? [] : options(g.pool, board.picks, board.you, round);
+  const name = (p: PoolPlayer): string => `${p.firstName} ${p.lastName}`;
+  const yours = el('div', { className: 'gauntlet-pool' }, five.map((id, i) => {
+    const p = g.pool.find((x) => x.id === id);
+    return p ? playerRow(p, `${PICK_ORDER[i]}`) : el('div', { className: 'gauntlet-player gauntlet-open' }, [el('span', { className: 'gauntlet-player-pos', text: PICK_ORDER[i]! }), el('span', { className: 'gauntlet-player-name', text: '—' })]);
+  }));
+  const feed = sinceMine(board).map((pk) => { const p = g.pool.find((x) => x.id === pk.id)!; return el('li', { text: W.took(pk.seat, name(p), p.pos, Math.round(poolOverall(p))) }); });
+  const tap = (id: string) => () => { v.mine = [...v.mine, id]; draw(); window.scrollTo(0, 0); };
+  const groups = done ? [] : (['QB', 'WR', 'TE', 'RB'] as const).map((pos) => {
+    const men = open.filter((p) => p.pos === pos).sort((a, b) => poolOverall(b) - poolOverall(a));
+    const title = `${pos}${need.has(pos) ? '' : ` · ${W.filled}`}`;
+    return need.has(pos) && men.length ? section({ title }, [el('div', { className: 'gauntlet-pool' }, men.map((p) => playerRow(p.round === round ? { ...p, tag: `${W.newMan} · ${p.tag}` } : p, null, p.ratings, tap(p.id))))]) : null;
+  }).filter((x): x is HTMLElement => !!x);
+  const go = button(W.start, () => { v.run = newRun(g, five, v.mine); v.line = null; draw(); }, 'primary', 'gauntlet-go');
+  go.disabled = !done || !!board.problem;
+  const undo = button(W.undo, () => { v.mine = v.mine.slice(0, -1); draw(); }, 'quiet');
+  undo.disabled = !v.mine.length;
   render(page(back(v), [
-    pageHeader({ kicker: `${g.spec.title} · ${g.date}`, title: 'Draft your five', sub: W.draftSub, big: true }),
+    pageHeader({ kicker: `${g.spec.title} · ${g.date}`, title: done ? 'Your five' : W.round(round + 1, rounds), sub: v.mine.length ? (done ? undefined : W.yourTurn) : `${W.draftSub} ${W.seat(board.you + 1)}`, big: true }),
     stageStrip(g),
     ...(best ? [statRow([statTile({ label: W.best, value: `${best.depth} of ${best.of}` })])] : []),
+    ...(feed.length ? [el('ul', { className: 'gauntlet-feed' }, feed)] : []),
     ...groups,
-    el('div', { className: 'gauntlet-dock' }, [go]),
+    section({ title: 'Your five' }, [yours]),
+    ...(v.mine.length ? [el('div', { className: 'menu-actions gauntlet-actions' }, [undo])] : []),
+    ...(done ? [el('div', { className: 'gauntlet-dock' }, [go])] : []),
   ], 'gauntlet'));
 }
 
@@ -171,6 +205,7 @@ function drawRun(v: View, run: GauntletRun): void {
     stageStrip(g, st.stage),
     card([badges(stage)], { className: 'gauntlet-stage' }),
     ...(v.line ? [el('p', { className: 'gauntlet-line', text: v.line })] : []),
+    ...(stage.kind === 'season' ? [section({ title: W.plan }, [el('div', { className: 'gauntlet-plan' }, [segmented(DEFAULT_GAUNTLET.plans.map((p) => ({ id: p.id, label: p.label })), v.plan, (id) => { v.plan = id; draw(); }, W.plan)])])] : []),
     statRow([statTile({ label: 'Tries', value: W.tries(st.triesLeft) }), statTile({ label: 'XP', value: st.xp.left })]),
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       play,
@@ -207,7 +242,7 @@ function spendSheet(v: View): void {
 }
 
 /** The season runner, when the season stages are wired (src/client/gauntlet/season.ts). */
-export interface SeasonStageRunner { label: string; rule: string; run: (g: Gauntlet, run: GauntletRun, stage: Stage, seed: number, done: (a: Omit<Attempt, 'stage' | 'n' | 'seed'>) => void) => void }
+export interface SeasonStageRunner { label: string; rule: string; run: (g: Gauntlet, run: GauntletRun, stage: Stage, seed: number, plan: string, done: (a: Omit<Attempt, 'stage' | 'n' | 'seed'>) => void) => void }
 let seasonRunner: SeasonStageRunner | null = SEASON_RUNNER;
 export const setSeasonRunner = (r: SeasonStageRunner): void => { seasonRunner = r; };
 
@@ -223,7 +258,7 @@ function finishTry(v: View, a: Omit<Attempt, 'stage' | 'n' | 'seed'>, line: stri
 
 function playStage(v: View, run: GauntletRun, stage: Stage): void {
   const st = runState(v.g, run), seed = attemptSeed(v.g, stage.index, st.nextTry);
-  if (stage.kind === 'season') { seasonRunner?.run(v.g, run, stage, seed, (a) => finishTry(v, a, a.outcome)); return; }
+  if (stage.kind === 'season') { seasonRunner?.run(v.g, run, stage, seed, v.plan, (a) => finishTry(v, a, a.outcome)); return; }
   const { base, lineups, flow, noWatch } = snapGame(v.g, stage, run.picks, run.spends);
   const { league } = allTeams(), home = league[v.g.seed % league.length]!, away = league[(v.g.seed + 1) % league.length]!;
   const C = DEFAULT_GAME_SCREEN;
@@ -264,8 +299,8 @@ function drawOver(v: View, run: GauntletRun): void {
     note,
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       share,
-      button(W.again, () => { v.run = newRun(g, run.picks); v.line = null; draw(); }, 'secondary'),
-      button(W.redraft, () => { v.run = null; v.line = null; draw(); }, 'quiet'),
+      button(W.again, () => { v.run = newRun(g, run.picks, run.draft); v.line = null; draw(); }, 'secondary'),
+      button(W.redraft, () => { v.run = null; v.mine = []; v.line = null; draw(); }, 'quiet'),
     ]),
   ], 'gauntlet'));
 }
