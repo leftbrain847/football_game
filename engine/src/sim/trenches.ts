@@ -371,7 +371,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     const fit = line.mode === 'run' ? fitPoint(r, ball, state, config) : null;
     // A passer on the move gets an angle taken on him too (`defense.contain.leadPasser`).
     const lead = ball.role !== 'QB' || (config.defense.contain.enabled && config.defense.contain.leadPasser);
-    const point = fit ?? (lead ? pursuitPoint(r.pos, ball.pos, ball.vel, speed, config) : ball.pos);
+    const point = fit ?? (lead ? pursuitPoint(r.pos, ball.pos, ball.vel, speed, config, ball.id === state.yac?.carrierId) : ball.pos);
     out[id] = { type: 'seek', point, speed, arrive: false };
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;

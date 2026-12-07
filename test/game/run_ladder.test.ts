@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_DIFFICULTY, type DifficultyId } from '../../src/game/difficulty';
 import { base } from './difficulty_harness';
 import { pct, runLadder } from './run_ladder_harness';
+import { DEFAULT_RUN_REALISM_SETTINGS, runRealismLayer } from '../../src/game/run_realism';
 
 const LEVELS: DifficultyId[] = DEFAULT_DIFFICULTY.levels.map((l) => l.id);
 const N = 300, SEED = 7, SLOW = 180_000;
@@ -41,5 +42,23 @@ describe('tackle distance: a person\'s carrier is tackled from the same reach as
     expect(person.tackles.length).toBeGreaterThan(150);
     expect(engine.tackles.length).toBeGreaterThan(150);
     for (const p of [0.5, 0.9]) expect(Math.abs(pct(person.tackles, p) - pct(engine.tackles, p))).toBeLessThan(0.1);
+  }, SLOW);
+});
+
+describe('the Running game ladder with run realism at 1× (the game screen\'s default sliders)', () => {
+  // J (2026-12-06): runs gained far too much once tackles read the angle (#193: All-Pro 13.7 yd a carry); the five
+  // realism knobs (src/game/run_realism.ts) at 1× bring it back with defense, not by weakening the angle rule.
+  const runs = LEVELS.map((l) => runLadder({ run: l, pass: 'pro' }, N, SEED, true, DEFAULT_DIFFICULTY, true, [runRealismLayer(DEFAULT_RUN_REALISM_SETTINGS)]));
+  if (process.env['LADDER_REPORT']) runs.forEach((r, i) => console.log(`realism 1×, ${LEVELS[i]}: ${r.ypc.toFixed(2)} yd a carry`));
+
+  it('yards a carry fall level by level, Rookie still 2+ over Pro', () => {
+    for (let i = 1; i < runs.length; i++) expect(runs[i]!.ypc).toBeLessThan(runs[i - 1]!.ypc);
+    expect(runs[0]!.ypc - runs[1]!.ypc).toBeGreaterThan(2);
+  }, SLOW);
+
+  it('All-Pro about 6–7 yards a carry (5–8)', () => {
+    const allPro = runs[LEVELS.indexOf('allPro')]!.ypc;
+    expect(allPro).toBeGreaterThan(5);
+    expect(allPro).toBeLessThan(8);
   }, SLOW);
 });

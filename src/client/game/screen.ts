@@ -188,6 +188,8 @@ import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, stora
 import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
+import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
+import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
@@ -485,6 +487,11 @@ export function runGame(
         pace = p;
         savePace(diffStore, p);
       }),
+      // Run realism (test): from the next snap.
+      runRealismPanel(realism, (r) => {
+        realism = r;
+        saveRunRealism(diffStore, r);
+      }),
       // The camera choice applies at once (the rig eases to the new shot).
       cameraPanel(camMode, setCamMode),
       // The Coach's suggestion (franchise games): on or off from the next picker.
@@ -588,6 +595,13 @@ export function runGame(
   let sentPace = 1;
   /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
   const paceLayers = (): DeepPartial<LayeredConfig>[] => (pace.auto && !watching ? [autoPaceLayer(true) as DeepPartial<LayeredConfig>] : []);
+  // Run realism (test) (../run_realism.ts, src/game/run_realism.ts): the gear sheet's sliders, on every snap the screen
+  // plays (Watch too; never Sim drive), from the next snap.
+  let realism = loadRunRealism(diffStore);
+  const realismLayers = (): DeepPartial<LayeredConfig>[] => {
+    const l = runRealismLayer(realism);
+    return Object.keys(l).length ? [l] : [];
+  };
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
@@ -1041,12 +1055,12 @@ export function runGame(
       const l = tut.config.lessons[lessonIx];
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
-      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers()]);
+      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers()]);
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers()]);
-    else np = nextPlay(game, base, yourCall, lineups, watching ? [] : [...extra, ...paceLayers()], watching, aiSnapOf(game, base, ai, 1, aiPlay, yourOffense));
+    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
+    else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, ai, 1, aiPlay, yourOffense));
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).

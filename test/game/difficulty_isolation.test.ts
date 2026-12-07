@@ -11,6 +11,7 @@ import { applyPlay, callDefense, callOffense, defenseLayer, playSetupOf, resolve
 import { generateFranchise, type FranchiseState } from '../../src/franchise';
 import { DEFAULT_SCREEN, newGame, simTheirDrive, type GameState } from '../../src/game';
 import { DIFFICULTY_STORE, loadDifficulty, saveDifficulty } from '../../src/client/difficulty';
+import { saveRunRealism } from '../../src/client/run_realism';
 import { base } from './difficulty_harness';
 
 /** Every source file, by its path from the repo root (`src/game/difficulty.ts`). */
@@ -62,6 +63,21 @@ function reachable(starts: string[]): Set<string> {
   }
   return seen;
 }
+
+/** The run realism sliders (J, 2026-12-06, src/game/run_realism.ts): held apart the same way. */
+const REALISM_MODULES = ['src/game/run_realism.ts', 'src/client/run_realism.ts'];
+const REALISM_IMPORTERS = ['src/client/game/screen.ts', 'src/client/run_realism.ts'];
+
+describe('run realism isolation: structural', () => {
+  it('nothing under engine/src, src/league, src/franchise or src/teams reaches it; src/game does not re-export it; only the screen imports it', () => {
+    expect(REALISM_MODULES.every((m) => m in SOURCES)).toBe(true);
+    const reach = reachable(Object.keys(SOURCES).filter((f) => AI_ROOTS.some((r) => f.startsWith(r))));
+    expect(REALISM_MODULES.filter((m) => reach.has(m))).toEqual([]);
+    expect(reachable(['src/game/index.ts']).has(REALISM_MODULES[0]!)).toBe(false);
+    const importers = Object.keys(SOURCES).filter((f) => importsOf(f).some((i) => REALISM_MODULES.includes(i)));
+    expect(importers.every((f) => REALISM_IMPORTERS.includes(f))).toBe(true);
+  });
+});
 
 describe('difficulty isolation: structural', () => {
   it('nothing under engine/src, src/league, src/franchise or src/teams reaches a difficulty module, even indirectly', () => {
@@ -166,6 +182,9 @@ describe('difficulty isolation: AI-vs-AI results are bit-identical whatever is s
     const hardest = JSON.stringify(runAll());
     storeDifficulty('hallOfFame', 'rookie');
     const split = JSON.stringify(runAll());
+    // Run realism's sliders stored at their ends change nothing either.
+    saveRunRealism(g.window!.localStorage, { breakdown: 2, leverage: 2, armTackle: 2, turnCost: 2, fatigue: 2 });
+    expect(JSON.stringify(runAll())).toBe(none);
     expect(easiest).toBe(none);
     expect(hardest).toBe(none);
     expect(split).toBe(none);

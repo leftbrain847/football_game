@@ -208,7 +208,7 @@ function techniqueBreak(a: Assignment, config: ResolvedConfig): { reactMs: numbe
 function pursue(d: Stone, seen: Observation, carrierId: string, speed: number, config: ResolvedConfig): SteerCommand {
   const c = seen.offense.find((o) => o.id === carrierId);
   if (!c) return { type: 'stop' };
-  return { type: 'seek', point: pursuitPoint(d.pos, c.pos, c.vel, speed, config), speed, arrive: false };
+  return { type: 'seek', point: pursuitPoint(d.pos, c.pos, c.vel, speed, config, true), speed, arrive: false };
 }
 
 /**

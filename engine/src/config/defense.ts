@@ -343,7 +343,9 @@ export interface DefensePolicyConfig {
   /** After a catch: 0 = chase the carrier where he is, 1 = full intercept angle on where he's going. */
   pursuitLead: number;
   /** Solving the intercept angle: refinement passes, and the speed floor (yd/s) that keeps a standing defender's estimate finite. */
-  pursuit: { iterations: number; minSpeed: number };
+  pursuit: { iterations: number; minSpeed: number; leverage: LeverageConfig };
+  /** Breaking down before contact (`BreakdownConfig`). */
+  breakdown: BreakdownConfig;
   /** Drills: once the ball is carried, a defender further than this from the carrier (yards) holds his depth and mirrors him across the field (his lane); null = everyone chases. */
   pursuitRangeYds: number | null;
   disguise: DisguiseRules;
@@ -432,7 +434,8 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
     },
   },
   pursuitLead: 1,
-  pursuit: { iterations: 3, minSpeed: 1 },
+  pursuit: { iterations: 3, minSpeed: 1, leverage: { strength: 0, lateralShare: 0.03, deepYds: 0.1 } },
+  breakdown: { strength: 0, rangeYds: 5, slowShare: 0.2, squareShare: 1, mirrorS: 0.3 },
   pursuitRangeYds: null,
   ballBreak: { underneathReactMs: 150, underneathRangeYds: 9, deepReactMs: 350, deepRangeYds: 20, arrive: true },
   // 3 vs 0: with no record 95% play the ball (as all did), 5% the man. The man's 0.15 is half again his odds at
@@ -450,3 +453,34 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   tampa: { depthYds: 14 },
   poach: { depthYds: 12, minDepthYds: 5, maxDepthYds: 15, acrossRatio: 1, leadS: 0.4, cushionYds: 0.5, windowYds: 5, reactMs: 150 },
 };
+
+/**
+ * Leverage pursuit (J, 2026-12-06, a UAT knob: "realistic defense"): once the ball is carried (a catch or a handoff),
+ * a pursuer gives up `strength` × `lateralShare` of his intercept point's lead across the field (he doesn't overrun
+ * the carrier's line, so a cutback meets him or the next man) and aims `strength` × `deepYds` further downfield (an
+ * inside-out angle between the carrier and the goal). `strength` 0 (the default) is the old aim exactly.
+ */
+export interface LeverageConfig {
+  strength: number;
+  /** Share of the across-field lead given up at strength 1 (held to 1). */
+  lateralShare: number;
+  /** Yards further downfield (toward the goal the offense attacks) at strength 1. */
+  deepYds: number;
+}
+
+/**
+ * Breaking down (J, 2026-12-06, a UAT knob): an engine-run defender closing on the ball carrier from in front or the
+ * side (not chasing from behind) within `rangeYds` slows and squares up, so he arrives under control. At distance
+ * r the closeness is k = 1 − r / `rangeYds`; his asked speed × (1 − min(0.9, `strength` × `slowShare` × k)) and his aim
+ * moves from his pursuit point by min(1, `strength` × `squareShare` × k) onto his own depth on the carrier's line
+ * `mirrorS` ahead (he stops closing and mirrors him: square, the front angle of `yac.tackleAngle`, under control). Not a man in a block or the trenches, not a person's defender.
+ * `strength` 0 (the default) changes nothing.
+ */
+export interface BreakdownConfig {
+  strength: number;
+  rangeYds: number;
+  slowShare: number;
+  squareShare: number;
+  /** How far ahead (s) on the carrier's run across the field he mirrors to. */
+  mirrorS: number;
+}
