@@ -4,7 +4,7 @@ import { POSITIONS, SANDBOX_PLAYER_BOUNDS } from '../../src/franchise';
 import { addScoutingClass } from '../../src/league/offseason';
 import { playGame } from '../../src/league/match';
 import { newWorld } from '../../src/league/world';
-import { ruleChanges, withRules } from '../../src/league/rulebook';
+import { RULEBOOK, ruleChanges, ruleValue, withRule, withRules } from '../../src/league/rulebook';
 import {
   applySandbox, coachLimits, coachValue, COACH_PARAMS, limitsOf, MEASURES, PHYSICS, physicsLayer, physicsLimits, physicsOfRules,
   quantile, reshapePlayer, SANDBOX_LIMITS, SANDBOX_PRESETS, sandboxEngine, shapeStaffs, standardCoachDist, standardDist, tidySandbox,
@@ -238,5 +238,26 @@ describe('house rules against the rules they will play under', () => {
     expect(houseRuleNotes(lat, {}, false).join(' ')).toMatch(/your own laterals/);
     expect(houseRuleNotes(lat, { aiLaterals: 0.002 }, true)).toEqual([]);
     expect(houseRuleNotes(fourthDown, {}, true)).toEqual([]);
+  });
+});
+
+describe('the touchback spot has one writer (rules audit #1)', () => {
+  const tb = (r: DeepPartial<GameConfig>): unknown => (r as GameConfig).specialTeams?.kickoff?.touchbackYardsToGoal;
+  const rule = RULEBOOK.find((r) => r.id === 'touchback')!;
+  it('the field length scales it, and setting the field back takes the scaled spot with it', () => {
+    const w = newWorld(smallFranchise(5));
+    const short = applySandbox(w, { physics: { fieldLength: 60 } });
+    expect(tb(short.rules)).toBeLessThan(DEFAULT_GAME_CONFIG.specialTeams.kickoff.touchbackYardsToGoal);
+    // Not the commissioner's: the rulebook part leaves it out.
+    expect(ruleValue(short.rules, rule)).not.toBe(DEFAULT_GAME_CONFIG.specialTeams.kickoff.touchbackYardsToGoal);
+    const back = applySandbox(short, {});
+    expect(tb(back.rules)).toBeUndefined();
+    expect(back.rules).toEqual({});
+  });
+  it("the commissioner's own pick wins over the field length's", () => {
+    const w = newWorld(smallFranchise(5));
+    const picked = { ...w, rules: withRule({}, rule, 70) };
+    expect(tb(applySandbox(picked, { physics: { fieldLength: 60 } }).rules)).toBe(70);
+    expect(tb(withPreset({ rules: picked.rules, sandbox: { physics: { fieldLength: 60 } } }, SANDBOX_PRESETS[0]!).rules)).toBe(70);
   });
 });

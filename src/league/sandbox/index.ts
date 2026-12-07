@@ -88,9 +88,18 @@ export function sandboxEngine(s: SandboxSettings): DeepPartial<GameConfig> {
   return out as DeepPartial<GameConfig>;
 }
 
-/** Only the commissioner's rulebook part of a league's rules. */
-export const rulebookPart = (rules: DeepPartial<GameConfig>): DeepPartial<GameConfig> =>
-  RULEBOOK.reduce<DeepPartial<GameConfig>>((acc, r) => withRule(acc, r, ruleValue(rules, r)), {});
+const at = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+
+/**
+ * Only the commissioner's rulebook part of a league's rules. `sandboxWrites` is the engine part the league's sandbox
+ * wrote (`sandboxEngine` of its saved settings): a rule whose every path holds exactly what the sandbox wrote there came
+ * from the sandbox, not the commissioner, so it isn't part of the rulebook (the field length's scaled touchback spot).
+ */
+export const rulebookPart = (rules: DeepPartial<GameConfig>, sandboxWrites: DeepPartial<GameConfig> = {}): DeepPartial<GameConfig> =>
+  RULEBOOK.reduce<DeepPartial<GameConfig>>((acc, r) => {
+    const fromSandbox = r.paths.every((p) => { const w = at(sandboxWrites, p); return w !== undefined && JSON.stringify(w) === JSON.stringify(at(rules, p)); });
+    return fromSandbox ? acc : withRule(acc, r, ruleValue(rules, r));
+  }, {});
 
 /**
  * A league with the sandbox applied: saved in the franchise; engine settings into the rules (next season on, with the
@@ -102,8 +111,10 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   let franchise = withSandbox(w.franchise, t);
   if (opts.reshapeNow && t.players) franchise = reshapePlayers(franchise, t.players);
   const engine = sandboxEngine(t);
-  const book = rulebookPart(w.rules);
-  const rules = (Object.keys(engine).length ? deepMerge(book as GameConfig, engine) : book) as DeepPartial<GameConfig>;
+  // The commissioner's rules as set by hand (not what the old sandbox wrote), on top of the sandbox's engine part: where
+  // both write a path (a touchback spot the field length scales), the commissioner's own pick wins.
+  const book = rulebookPart(w.rules, sandboxEngine(sandboxOf(w.franchise)));
+  const rules = (Object.keys(engine).length ? deepMerge(engine as GameConfig, book) : book) as DeepPartial<GameConfig>;
   const adapt = w.adapt && t.coaches ? shapeStaffs(w.adapt, w.franchise.seed, t.coaches) : w.adapt;
   return { ...w, franchise, rules, adapt };
 }
@@ -220,5 +231,6 @@ export function withPreset(current: { rules: DeepPartial<GameConfig>; sandbox: S
     physics: { ...s.physics, ...p.settings.physics },
     houseRules: [...(s.houseRules ?? []), ...(p.settings.houseRules ?? [])],
   });
-  return { rules: p.rulebook ? withRules(rulebookPart(current.rules), p.rulebook) : rulebookPart(current.rules), sandbox };
+  const book = rulebookPart(current.rules, sandboxEngine(s));
+  return { rules: p.rulebook ? withRules(book, p.rulebook) : book, sandbox };
 }

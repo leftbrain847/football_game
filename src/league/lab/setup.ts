@@ -27,8 +27,8 @@ export const setupRules = (state: FranchiseState): DeepPartial<GameConfig> => le
  * value) over the league's rulebook, and the sandbox's engine settings on top.
  */
 export function rulesOf(state: FranchiseState, sandbox: SandboxSettings, rulebook: Record<string, RuleValue> = {}): DeepPartial<GameConfig> {
-  const book = withRules(rulebookPart(setupRules(state)), rulebook), engine = sandboxEngine(sandbox);
-  return (Object.keys(engine).length ? deepMerge(book as GameConfig, engine as GameConfig) : book) as DeepPartial<GameConfig>;
+  const book = withRules(rulebookPart(setupRules(state), sandboxEngine(sandboxOf(state))), rulebook), engine = sandboxEngine(sandbox);
+  return (Object.keys(engine).length ? deepMerge(engine as GameConfig, book as GameConfig) : book) as DeepPartial<GameConfig>;
 }
 
 /**
@@ -42,7 +42,7 @@ export function applySetup(state: FranchiseState, sandbox: SandboxSettings, rule
   // A new league's staffs date from the season it plays (the clock sits in the year before while the draft is on).
   const d = draftOf(state);
   const league = leagueOf(state) ?? leagueFor(d ? { ...state, clock: { year: d.seasonYear, phase: 'preseason', week: 0 } } : state);
-  let w = { ...league, franchise: state, rules: withRules(rulebookPart(league.rules), rulebook) };
+  let w = { ...league, franchise: state, rules: withRules(rulebookPart(league.rules, sandboxEngine(sandboxOf(state))), rulebook) };
   w = applySandbox(w, sandbox, { reshapeNow: true });
   const { franchise, ...rest } = w;
   return withLeague(franchise, rest);
