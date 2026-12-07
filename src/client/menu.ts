@@ -16,6 +16,7 @@ import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { openSandbox } from './sandbox';
 import { startTutorial } from './tutorial';
 import { showDaily } from './daily';
+import { GAUNTLET_UI, showGauntlet } from './gauntlet/screen';
 import { showChallenge } from './challenge/screen';
 import { CHALLENGE_UI } from './challenge/history';
 import { DEFAULT_TUTORIAL } from '../game';
@@ -76,6 +77,7 @@ export function showMenu(): void {
       el('button', { className: 'menu-play', onClick: () => startGameFlow(showMenu) }, [el('b', { text: 'Play' }), el('span', { text: 'Quick game · any two teams' })]),
       el('div', { className: 'title-tiles' }, [
         menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
+        menuTile('Daily Gauntlet', GAUNTLET_UI.words.tile, () => showGauntlet(showMenu, 'daily')),
         menuTile(CHALLENGE_UI.words.kicker, CHALLENGE_UI.words.tile, () => showChallenge(showMenu)),
         menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),

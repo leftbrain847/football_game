@@ -353,3 +353,35 @@ button.daily-play { min-height: var(--tap-lg); }
 
 /* Which build this page is (src/client/build_stamp.ts): small, quiet, selectable so it can be copied into a report. */
 .build-stamp { margin: var(--sp-3) 0 0; font-size: var(--fs-2xs); color: var(--c-ink-3); text-align: center; letter-spacing: 0.02em; user-select: text; }
+
+/* The Daily Gauntlet (src/client/gauntlet/screen.ts). */
+.gauntlet-strip { display: flex; flex-wrap: wrap; gap: var(--sp-1); list-style: none; margin: 0 0 var(--sp-4); padding: 0; }
+.gauntlet-strip-stage { display: flex; align-items: center; gap: 4px; padding: 2px var(--sp-2); border: 1px solid var(--c-line-2); border-radius: var(--r-pill); background: var(--c-surface-1); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.gauntlet-strip-stage b { color: var(--c-ink-3); font-weight: var(--fw-semi); }
+.gauntlet-strip-stage.on { border-color: var(--c-accent-line); background: var(--c-accent-soft); color: var(--c-ink); }
+.gauntlet-strip-stage.done { opacity: 0.55; }
+.gauntlet-badges { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.gauntlet-badge { display: grid; grid-template-columns: auto 1fr; column-gap: var(--sp-2); align-items: baseline; }
+.gauntlet-badge-icon { grid-row: span 2; font-size: 26px; line-height: 1; }
+.gauntlet-badge b { font-size: var(--fs-md); color: var(--c-accent); }
+.gauntlet-badge-blurb { font-size: var(--fs-sm); color: var(--c-ink-2); }
+.gauntlet-pool { display: grid; gap: var(--sp-1); }
+.gauntlet-player { display: grid; grid-template-columns: 3em 1fr; gap: 2px var(--sp-2); align-items: center; width: 100%; text-align: left; padding: var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface-1); color: var(--c-ink); min-height: var(--tap); }
+.gauntlet-player.picked { border-color: var(--c-accent-line); background: var(--c-accent-soft); }
+.gauntlet-player-pos { grid-row: span 2; font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink-3); }
+.gauntlet-player.picked .gauntlet-player-pos { color: var(--c-accent); }
+.gauntlet-player-name { display: flex; flex-direction: column; min-width: 0; }
+.gauntlet-player-name span { font-size: var(--fs-xs); color: var(--c-ink-3); }
+.gauntlet-player-ratings { display: flex; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
+.gauntlet-player-ratings span { display: flex; gap: 4px; align-items: baseline; }
+.gauntlet-player-ratings i { font-style: normal; font-size: var(--fs-2xs); color: var(--c-ink-3); letter-spacing: var(--tracking-label); }
+.gauntlet-dock { position: sticky; bottom: 0; padding: var(--sp-3) 0; background: linear-gradient(transparent, var(--c-bg) 40%); }
+.gauntlet-go { width: 100%; min-height: var(--tap-lg); }
+.gauntlet-line { font-size: var(--fs-md); color: var(--c-ink-2); margin: var(--sp-3) 0; }
+.gauntlet-actions { margin-top: var(--sp-4); }
+.gauntlet .ds-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gauntlet-share { white-space: pre-wrap; font-family: inherit; font-size: var(--fs-md); background: var(--c-surface-1); border: 1px solid var(--c-line); border-radius: var(--r-md); padding: var(--sp-3); }
+.gauntlet-xp-player { display: grid; gap: var(--sp-1); margin: var(--sp-3) 0; }
+.gauntlet-xp-row { display: grid; grid-template-columns: 1fr auto auto; gap: 2px var(--sp-2); align-items: center; }
+.gauntlet-xp-row i { grid-column: 1; grid-row: 2; font-style: normal; font-size: var(--fs-2xs); color: var(--c-ink-3); }
+.gauntlet-xp-row .gauntlet-xp-btn { grid-row: span 2; }
