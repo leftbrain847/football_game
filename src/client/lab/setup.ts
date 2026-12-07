@@ -152,9 +152,9 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
 
   function playTest(): void {
     const [red, blue] = playTestTeams(), rules = setupRules(state);
-    // Made-up players: no portraits.
+    // Made-up players: no portraits. The league's pending rules, tries included, never the device's.
     setFaceSource(null);
-    runGame(red, blue, () => { setFaceSource(state); home(); }, { lineups: playTestLineups(), layer: rules });
+    runGame(red, blue, () => { setFaceSource(state); home(); }, { lineups: playTestLineups(), layer: rules, leagueRules: true });
   }
 
   home();

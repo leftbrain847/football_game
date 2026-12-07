@@ -1,7 +1,8 @@
 /**
  * The try after a touchdown in games you play on the game screen: XFL (no kick: go for 1 from the 2, 2 from the 5 or
  * 3 from the 10, the engine's `sport.conversion.tiered`) or none (a touchdown is six; the screen has no kicking game).
- * Stored in localStorage; read when a game opens. The league's own rule is the commissioner's (`tries` in the rulebook).
+ * Stored in localStorage; read when a quick game opens. A league game (Exhibition, a season game, the play test) plays
+ * its league's rule instead (the commissioner's `tries`; `runGame`'s `leagueRules`).
  */
 import { el } from './ui';
 import type { KeyValue } from './teams/store';
@@ -11,7 +12,7 @@ export const TRIES = {
   options: [{ id: 'xfl', label: 'XFL: 1, 2 or 3' }, { id: 'none', label: 'None' }] as const,
   default: 'xfl' as const,
   heading: 'Try after a touchdown',
-  note: 'XFL: no kick. Go for 1 from the 2, 2 from the 5 or 3 from the 10. None: a touchdown is six.',
+  note: 'XFL: no kick. Go for 1 from the 2, 2 from the 5 or 3 from the 10. None: a touchdown is six. Franchise games play their league’s rule.',
 };
 
 export type TriesSetting = (typeof TRIES.options)[number]['id'];

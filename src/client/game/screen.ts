@@ -20,7 +20,6 @@ import {
   resolveConfig,
   applyPlay,
   houseRuling,
-  tryOptions,
   isReceiver,
   renderView,
   type PlayDef,
@@ -97,6 +96,8 @@ import {
   timeoutLabel,
   yourTimeout,
   chooseTry,
+  kickTry,
+  tryChoices,
   finishPlay as finishGamePlay,
   LiveLog,
   fromWorld,
@@ -343,6 +344,12 @@ export function runGame(
     /** Engine settings on top of the tries setting when `base` isn't given: quick play passes the sandbox's exhibition
      *  settings (`exhibitionLayer`), a franchise game its league's sandbox. None: the standard game (the tutorial). */
     layer?: DeepPartial<GameConfig>;
+    /**
+     * A league game (Exhibition or a season game): `layer` is the league's whole rule set, so the device's tries
+     * setting doesn't apply, and under the standard try the scorer kicks the extra point or goes for two
+     * (`GameState.kickTries`), as the league's simmed games do.
+     */
+    leagueRules?: boolean;
     /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
     rep?: RepRun;
     /** No Watch ▸ or Sim ▸▸ (a gauntlet snap stage: the AI never plays your snap). */
@@ -375,7 +382,7 @@ export function runGame(
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
-  const engineLayer: DeepPartial<GameConfig> = opts.base ?? deepMerge<GameConfig>(triesLayer(loadTries(storage())) as GameConfig, (opts.layer ?? {}) as GameConfig);
+  const engineLayer: DeepPartial<GameConfig> = opts.base ?? (opts.leagueRules ? opts.layer ?? {} : deepMerge<GameConfig>(triesLayer(loadTries(storage())) as GameConfig, (opts.layer ?? {}) as GameConfig));
   const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
   const sport = base.sport;
   const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
@@ -577,7 +584,7 @@ export function runGame(
       .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
   let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
-  let game: GameState = newGame(opts.seed ?? randomSeed(), base, F.clocked);
+  let game: GameState = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
   let stage: Stage = { kind: 'call' };
@@ -990,11 +997,11 @@ export function runGame(
     pickerAt = { at: performance.now() + b.beatMs, easeMs: b.easeMs };
   }
 
-  /** Your XFL try: 1, 2 or 3 points, each from its own spot; then call the play as usual. */
+  /** Your try: XFL's 1, 2 or 3 points, each from its own spot, or the extra point or two; a snap is called as usual, a kick is kicked. */
   function showTryPicker(): void {
     const cfg0 = resolveConfig(base);
-    const options = tryOptions(cfg0).map((o, i) => el('button', { className: 'try-opt', onClick: () => { game = chooseTry(game, cfg0, i); enter(stage); } }, [
-      el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: `from the ${o.yardsToGoal}` }),
+    const options = tryChoices(cfg0).map((o, i) => el('button', { className: 'try-opt', onClick: () => { game = chooseTry(game, cfg0, i); if (!tryKicked()) enter(stage); } }, [
+      el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: o.kick ? 'kick it' : `from the ${o.yardsToGoal}` }),
     ]));
     hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Touchdown! Go for…' })]), el('div', { className: 'try-grid' }, options)]));
     hud.setHint('');
@@ -1129,6 +1136,7 @@ export function runGame(
     } else if (s.kind === 'call' && watching) {
       // Watching: the AI calls your play (as it calls theirs), and your try, and snaps it after a moment.
       if (game.try && !game.try.option) game = aiTry(game, base);
+      if (tryKicked()) return;
       aiPlay = null;
       newSnap();
       playId = theirCall(game, base);
@@ -1141,7 +1149,7 @@ export function runGame(
     } else if (s.kind === 'theirs' && s.step === 'call' && watching) {
       // Watching: the AI calls the defense too (and their try), and nobody plays a defender.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
-      if (aiKicks()) return;
+      if (tryKicked() || aiKicks()) return;
       aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
       newSnap();
       playId = aiPlay.playId;
@@ -1151,7 +1159,7 @@ export function runGame(
     } else if (s.kind === 'theirs' && s.step === 'call') {
       // Their XFL try: the AI picks it, then you call the defense as on any snap. Fourth down: its staff may kick.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
-      if (aiKicks()) return;
+      if (tryKicked() || aiKicks()) return;
       aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
       newSnap();
       theirSnapAt = null;
@@ -1542,6 +1550,19 @@ export function runGame(
     return true;
   }
 
+  /** The extra point, when it's the try picked (yours or theirs): kicked at once, a banner, then on to the kickoff. */
+  function tryKicked(): boolean {
+    const scorer = game.try?.team;
+    const k = kickTry(game, base, F, lineups, liveLog ?? undefined);
+    if (!k) return false;
+    game = k.game;
+    const good = k.record.headline === 'Extra point good';
+    hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
+    stage = advance(stage, { type: 'skipped', next: nextOf(game) });
+    enter(stage);
+    return true;
+  }
+
   /** The resolved base config (the clock's rules), once. */
   function cfg0Of(): ReturnType<typeof resolveConfig> { return (cfg0Memo ??= resolveConfig(base)); }
   /** A result's detail with what the clock did before the next snap (a timeout, the end of a quarter). */
@@ -1675,7 +1696,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked); qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules); qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;
@@ -1701,7 +1722,7 @@ export function runGame(
           el('button', {
             text: 'Play again',
             onClick: () => {
-              game = newGame(randomSeed(), base, F.clocked);
+              game = newGame(randomSeed(), base, F.clocked, !!opts.leagueRules);
               qrTally = {};
               qrShown = 0;
               credited = false;

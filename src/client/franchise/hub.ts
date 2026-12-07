@@ -36,7 +36,6 @@ import { worldKey } from '../../league/store/chunks';
 import { pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openNflData } from '../nfldata';
 import { graderSection } from '../nfldata/grade';
-import { sandboxEngine, sandboxOf } from '../../league/sandbox';
 import { openDesigner } from '../designer/designer';
 import { openSandbox } from '../sandbox';
 import { leagueOf } from '../../league/saved';
@@ -44,7 +43,7 @@ import { epOf, liveStaffOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import { usableCheckpoint } from '../../league';
-import { bookDesigns } from '../../league/designs';
+import { bookDesigns, leagueLayerOf } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
 import { challengeSection } from '../challenge/card';
@@ -273,7 +272,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     if (waitForSim()) return;
     const others = state.league.teams.filter((t) => t.id !== team.id);
     // The game's rules as its film reads them (situations by the league's downs and yardage bands).
-    const gameBase = deepMerge(DEFAULT_GAME_CONFIG, sandboxEngine(sandboxOf(state)) as GameConfig);
+    const rules = leagueLayerOf(state), gameBase = deepMerge(DEFAULT_GAME_CONFIG, rules as GameConfig);
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
     const miles = franchiseMilestones(state);
     sub('Exhibition', returnTo(home),
@@ -282,8 +281,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         lineups: matchLineups(state, team.id, t.id),
         // Plays you designed and gave your team: cards in your play picker.
         designs: bookDesigns(state, team.id),
-        // The league's own sandbox (never the device's exhibition settings): the game is recorded into it.
-        layer: sandboxEngine(sandboxOf(state)),
+        // The league's own rules (never the device's settings: its tries included), as its season games play them.
+        layer: rules,
+        leagueRules: true,
         // A real game on the clock: quarters, timeouts and tempo by the league's clock rules.
         clocked: true,
         // Their staff calls their plays, defenses, fourth downs and tries, as in the league's own games.
