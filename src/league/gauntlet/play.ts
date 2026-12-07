@@ -33,11 +33,14 @@ export function toggleDraft(g: Pick<Gauntlet, 'pool'>, draft: DraftSlots, id: st
 
 export const draftDone = (draft: DraftSlots): boolean => draft.every(Boolean);
 
-/** A snap stage's game: its base config, the two lineups (yours, average men) and the one-snap flow. */
-export function snapGame(g: Gauntlet, stage: Stage, picks: readonly string[], spends: readonly Spend[] = []): { base: GameConfig; lineups: Lineups; flow: typeof SNAP_FLOW } {
+/**
+ * A snap stage's game: its base config, the two lineups (yours, average men), the one-snap flow, and `noWatch`: the
+ * game screen offers no Watch or Sim on it, so the AI never plays your snap.
+ */
+export function snapGame(g: Gauntlet, stage: Stage, picks: readonly string[], spends: readonly Spend[] = []): { base: GameConfig; lineups: Lineups; flow: typeof SNAP_FLOW; noWatch: true } {
   if (stage.kind !== 'snap') throw new Error('not a snap stage');
   const base = deepMerge(DEFAULT_GAME_CONFIG, stageLayer(stage) as GameConfig);
-  return { base, lineups: [gauntletLineup(g.pool, picks, spends), averageLineup('gauntlet-defense')], flow: SNAP_FLOW };
+  return { base, lineups: [gauntletLineup(g.pool, picks, spends), averageLineup('gauntlet-defense')], flow: SNAP_FLOW, noWatch: true };
 }
 
 /** Your snap's result from the game log (your first play); none played reads as a miss. */

@@ -266,7 +266,14 @@ export function gauntletLineup(pool: readonly PoolPlayer[], picks: readonly stri
 export interface Attempt { stage: number; n: number; seed: number; cleared: boolean; outcome: string; yards?: number; inputs?: readonly unknown[] }
 
 /** A whole run: everything that decides it. */
-export interface GauntletRun { date: string; spec: string; picks: string[]; attempts: Attempt[]; spends: Spend[] }
+export interface GauntletRun {
+  date: string; spec: string; picks: string[]; attempts: Attempt[]; spends: Spend[];
+  /** Ended by hand ("End this run"): over where it stands, falling on the stage up, recorded like any finish. */
+  ended?: boolean;
+}
+
+/** End a run where it stands (J, 2026-12-06: to the result and the day's best, as finishing does). */
+export const endRun = (run: GauntletRun): GauntletRun => ({ ...run, ended: true });
 
 export const newRun = (g: Gauntlet, picks: readonly string[]): GauntletRun => {
   const p = draftProblems(g.pool, picks);
@@ -310,7 +317,7 @@ export function runState(g: Gauntlet, run: GauntletRun, cfg: GauntletConfig = DE
   }
   const left = T.mode === 'refill' ? T.perStage - stageMisses : T.shared - misses;
   const won = cleared >= g.stages.length;
-  const over = won || left <= 0;
+  const over = won || left <= 0 || !!run.ended;
   if (over && !won) fell = cleared;
   const earned = xpEarned(g.stages.slice(0, cleared).map((s) => s.kind), cfg);
   const spent = spendsCost(run.spends, cfg);
