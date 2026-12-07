@@ -89,9 +89,9 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>) {
       },
     };
   };
-  return (c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number }): ContactPair | null => {
+  return (c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null => {
     if (SOLO[c.kind]) return solo(c, a, b, scale?.a ?? 1);
-    const pc = pairedContact(c.kind as 'tackle' | 'truck' | 'broken' | 'block', a, b, { angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, ...(o?.lungeMps ? { lungeMps: o.lungeMps } : {}), cfg: { ...CONTACT, front: c.frontRad } });
+    const pc = pairedContact(c.kind as 'tackle' | 'truck' | 'broken' | 'block', a, b, { angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, ...(o?.lungeMps ? { lungeMps: o.lungeMps } : {}), cfg: { ...CONTACT, front: c.frontRad, ...(o?.lungeMaxS ? { lunge: { ...(CONTACT.lunge as Record<string, unknown>), maxS: o.lungeMaxS } } : {}) } });
     return {
       duration: pc.duration,
       loop: pc.loop,
@@ -99,6 +99,7 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>) {
       action: { a: pc.a.action, b: pc.b.action },
       delayB: pc.b.delay,
       delayA: pc.a.delay,
+      contactS: pc.contactAt,
       place: (t, from) => placeAt(pc, t, from),
       rest(who) {
         const r = restAt(pc, who, meta);

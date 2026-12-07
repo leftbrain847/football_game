@@ -80,9 +80,9 @@ describe('run precision: the leash', () => {
 });
 
 describe('run precision: logged league snaps, drawn as the screen draws them', () => {
-  it('nobody free is drawn off his sim spot; a held man the sim plays stays near it; every pile rests on the spot', () => {
+  it('nobody free is drawn off his sim spot (a closing tackler leans in, no more); a held man the sim plays stays near it; every pile rests on the spot', () => {
     const whs = loggedGames(1);
-    const free: number[] = [], live: number[] = [], rest: number[] = [];
+    const free: number[] = [], lean: number[] = [], live: number[] = [], rest: number[] = [];
     let progressTds = 0;
     for (const wh of whs)
       for (let i = 0; i < wh.plays.length; i++) {
@@ -92,7 +92,7 @@ describe('run precision: logged league snaps, drawn as the screen draws them', (
         replayPlay(wh, i, { each: (s, c) => { st.push(s); cfg = c; } });
         if (!st.some((s) => s.yac)) continue;
         const d = drawSnap(st, cfg!);
-        for (const row of d.gaps) for (const g of row) if (g.phase === 'live') (g.held ? live : free).push(g.yd);
+        for (const row of d.gaps) for (const g of row) if (g.phase === 'live') (g.held ? live : g.kind === 'clear' ? lean : free).push(g.yd);
         if (d.rest) rest.push(d.rest.total);
         if (d.td && d.td.rootShort > C.progressTd.aheadYds) {
           progressTds++;
@@ -100,6 +100,9 @@ describe('run precision: logged league snaps, drawn as the screen draws them', (
         }
       }
     expect(dist(free).max).toBe(0);
+    // A defender closing on the carrier leans in toward him (`lean`, the reach before the hit), at most `lean.maxYds`.
+    expect(lean.length).toBeGreaterThan(0);
+    expect(dist(lean).max).toBeLessThanOrEqual(T.lean.maxYds + 1e-9);
     // The leash plus the frames it takes to see it, plus the get-up of a man let go lying (`leashGetUpS`) while the sim
     // already runs him: bodies (2026-12-06) gave one such snap, a defender beaten by a broken tackle, cut at 3.3 yd and
     // run away at ~9 yd/s for the 0.33 s he takes to get up: 7.45 yd at the most.
