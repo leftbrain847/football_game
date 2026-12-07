@@ -163,8 +163,7 @@ describe('AI carrier moves: which way', () => {
       // Every one went the way the rule reads the two men on the tick he sent it (`aiMoveSide`).
       for (const m of all) expect(m.dir, kind).toBe(m.rule);
       // And most were sent with the man still clearly on that side (the rest late, square behind him).
-      // (Most: with momentum on a turn, `sim.turnCost`, 15 of 24 jukes; it was 16+.)
-      expect(right.length + left.length, kind).toBeGreaterThan(all.length / 2);
+      expect(right.length + left.length, kind).toBeGreaterThanOrEqual(16);
       expect(new Set(right), `${kind}, tackler on his right`).toEqual(new Set([fromRight]));
       expect(new Set(left), `${kind}, tackler on his left`).toEqual(new Set([-fromRight]));
     }

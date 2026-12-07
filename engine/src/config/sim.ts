@@ -29,6 +29,22 @@ export interface SimConfig {
   plant: { brakeFactor: number; freeTurnFraction: number };
   /** Momentum on a turn (`TurnCostConfig`): off = a disk keeps all its speed through a turn (bar `cutSpeedFloor`'s target). */
   turnCost: TurnCostConfig;
+  /** Tiring on a long run (`FatigueConfig`). */
+  fatigue: FatigueConfig;
+}
+
+/**
+ * Fatigue in a snap (J, 2026-12-06, a UAT knob): every player counts the yards he runs at `fullShare` or more of his
+ * top speed this snap (`Stone.fullRunYds`); once the ball is carried, past `freeYds` his top speed falls `perYd` ×
+ * `strength` a yard, at most `maxLoss` (strength × the loss is held to it). Each snap starts fresh. `strength` 0 (the
+ * default): nothing is counted, nothing changes.
+ */
+export interface FatigueConfig {
+  strength: number;
+  fullShare: number;
+  freeYds: number;
+  perYd: number;
+  maxLoss: number;
 }
 
 /**
@@ -66,5 +82,6 @@ export const DEFAULT_SIM: SimConfig = {
   losGapYds: 0.25,
   restSpeedEpsilon: 0.05,
   plant: { brakeFactor: 1.5, freeTurnFraction: 0.3 },
-  turnCost: { enabled: true, perRad: 0.15, refTurnRate: 4, brakeFactor: 1.5, carrierPlant: true, who: 'all' },
+  fatigue: { strength: 0, fullShare: 0.85, freeYds: 20, perYd: 0.006, maxLoss: 0.25 },
+  turnCost: { enabled: false, perRad: 0.15, refTurnRate: 4, brakeFactor: 1.5, carrierPlant: true, who: 'all' },
 };

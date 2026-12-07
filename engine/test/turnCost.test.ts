@@ -74,8 +74,8 @@ describe('the ball carrier plants on a cut past 90° (sim.turnCost.carrierPlant)
   };
 
   it('brakes along his line instead of curving round', () => {
-    const planted = reversed(fullConfig({ sim: { turnCost: { carrierPlant: true } } }));
-    const curved = reversed(fullConfig({ sim: { turnCost: { carrierPlant: false } } }));
+    const planted = reversed(fullConfig({ sim: { turnCost: { enabled: true, carrierPlant: true } } }));
+    const curved = reversed(fullConfig({ sim: { turnCost: { enabled: true, carrierPlant: false } } }));
     expect(planted.heading).toBeCloseTo(-Math.PI / 2, 9);
     expect(planted.speed).toBeLessThan(8);
     expect(Math.abs(curved.heading + Math.PI / 2)).toBeGreaterThan(0.01);

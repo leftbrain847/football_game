@@ -4,7 +4,7 @@
  * a simple thumb: upfield, leaning away from the nearest free defender ahead of him. Also reads the center-to-center
  * distance between the carrier and the man who tackled him, on the tick of the tackle, and his body contact distance.
  */
-import { createPlay, distance, step, type PlayState, type ResolvedConfig, type Stone } from '../../engine/src';
+import { createPlay, distance, step, type DeepPartial, type LayeredConfig, type PlayState, type ResolvedConfig, type Stone } from '../../engine/src';
 import { contactYds } from '../../engine/src/sim/collide';
 import { difficultyLayer, type DifficultyConfig, type DifficultySettings, DEFAULT_DIFFICULTY } from '../../src/game/difficulty';
 import { nextPlay } from '../../src/game';
@@ -29,15 +29,15 @@ export function thumb(s: PlayState, seeYds = 6): { x: number; y: number } {
 
 export interface RunStats { carries: number; yards: number; ypc: number; tackles: number[]; contact: number[] }
 
-/** `person`: the thumb drives the carrier (the game screen); false: the engine runs him (the league's path). */
-export function runLadder(settings: DifficultySettings, snaps: number, seed = 1, person = true, d: DifficultyConfig = DEFAULT_DIFFICULTY, angle = true): RunStats {
+/** `layers`: more snap layers after the difficulty's (the screen's run realism, `src/game/run_realism.ts`). `person`: the thumb drives the carrier (the game screen); false: the engine runs him (the league's path). */
+export function runLadder(settings: DifficultySettings, snaps: number, seed = 1, person = true, d: DifficultyConfig = DEFAULT_DIFFICULTY, angle = true, layers: DeepPartial<LayeredConfig>[] = []): RunStats {
   const plays = base.plays.entries.filter((p) => p.type === 'run');
   let yards = 0;
   const tackles: number[] = [], contact: number[] = [];
   for (let i = 0; i < snaps; i++) {
     const g = situation(i, seed, 0);
     const playId = plays[i % plays.length]!.id;
-    const n = nextPlay(g, base, null, null, [difficultyLayer(base, settings, 'run', 'offense', d)]);
+    const n = nextPlay(g, base, null, null, [difficultyLayer(base, settings, 'run', 'offense', d), ...layers]);
     const own: ResolvedConfig = angle ? n.config : { ...n.config, yac: { ...n.config.yac, tackleAngle: { ...n.config.yac.tackleAngle, enabled: false } } };
     const config: ResolvedConfig = person ? own : { ...own, qb: { ...own.qb, policy: 'heuristic' }, yac: { ...own.yac, carrier: { ...own.yac.carrier, control: 'auto' } } };
     let s = step(createPlay(config, n.setup), [{ type: 'callPlay', playId }], config);

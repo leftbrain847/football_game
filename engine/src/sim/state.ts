@@ -74,6 +74,8 @@ export interface Stone {
   shedUntilMs: number | null;
   /** A lineman who reported eligible (`formation.eligibleLine`): a receiver for routes and throws. */
   eligible?: true;
+  /** Yards run this snap at full speed (`sim.fatigue`); absent while fatigue is off or before he runs flat out. */
+  fullRunYds?: number;
   /** A lineman split out wide (`formation.lineSpots`, `line.splitReachYds`): blocks downfield, not in the trenches. */
   split?: true;
 }
@@ -267,6 +269,8 @@ export interface CarryState {
   /** Furthest upfield the current carrier has taken it, and when (the forward-progress whistle; a lateral catch starts it afresh). */
   bestY: number;
   bestMs: number;
+  /** An arm tackle he ran through (`yac.armTackle`): his top speed × `factor` until `untilMs`. Absent: none. */
+  armSlow?: { untilMs: number; factor: number };
 }
 
 /** One rusher locked up with one or more blockers. */

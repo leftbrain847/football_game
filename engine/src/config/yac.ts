@@ -159,6 +159,13 @@ export interface YacConfig {
      */
     learn: LearnPrior & { perEpa: number; maxShift: number };
   };
+  /**
+   * An arm tackle (J, 2026-12-06, a UAT knob): a free defender's missed tackle from the side or behind still costs the
+   * carrier speed: `strength` × `slowShare` × (1 − c) / 2 of his top speed for `durationMs` and of his speed at once
+   * (c: +1 met square in front, −1 from straight behind, as `yac.tackleAngle` reads the angle). `strength` 0 (the
+   * default): a miss costs him nothing, as before.
+   */
+  armTackle: { strength: number; slowShare: number; durationMs: number };
   /** A tackle may knock the ball loose (lost fumbles end drives). */
   fumbles: {
     enabled: boolean;
@@ -229,6 +236,7 @@ export const DEFAULT_YAC: YacConfig = {
     hit: { chanceFactor: 0.85, stopYds: 1, fumbleFactor: 2 },
     dive: { reachYds: 0.6, chanceFactor: 0.8, missStunFactor: 2.5, fallYds: 0.5 },
   },
+  armTackle: { strength: 0, slowShare: 0.4, durationMs: 500 },
   fumbles: { enabled: true, chancePerTackle: 0.015, perBallSecurity: 0.012, perTacklerStrength: 0.005, offenseRecoveryChance: 0.5 },
   lateral: { enabled: true, speedYdsPerS: 22, catchRadiusScale: 1, catchBonus: 1, forwardToleranceYds: 0.5, aiChancePerTick: 0, aiMaxYds: 12, learn: { enabled: true, priorTries: 12, perEpa: 4, maxShift: 2.5 } },
   maxMs: 15000,

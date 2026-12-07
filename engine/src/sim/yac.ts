@@ -38,7 +38,7 @@ export function afterCatchOf(d: Stone): AfterCatch {
 /** Speed multiplier for a player this tick: held up in a block, or stumbling after a missed tackle. */
 export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry: CarryState | null = null): number {
   const y = config.yac;
-  if (d.id === carry?.carrierId) return carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor;
+  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1);
   if (d.block && d.block.untilMs > now) return d.side === 'defense' ? y.block.defenderSlow : y.block.blockerSlow;
   if (active(d.stunUntilMs, now)) return y.tackle.stunSlow;
   return 1;
@@ -210,6 +210,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   let rng = state.rng;
   const TS = y.tackleStyle;
   let decisions = state.decisions;
+  let slowed = yac.armSlow;
   for (let i = 0; i < disks.length; i++) {
     const d = disks[i];
     if (!d || d.side !== 'defense' || active(d.stunUntilMs, now)) continue;
@@ -237,6 +238,14 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     disks[i] = { ...d, stunUntilMs: now + (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs };
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
     if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
+    // An arm tackle from the side or behind still costs him speed (`yac.armTackle`).
+    if (!held && y.armTackle.strength > 0) {
+      const was = slowed;
+      slowed = armTackleSlow(carrier, d, now, config, was);
+      const cut = slowed && slowed !== was ? slowed.factor / (was && was.untilMs > now ? was.factor : 1) : 1;
+      const ci = cut < 1 ? disks.findIndex((x) => x.id === carrier.id) : -1;
+      if (ci >= 0) disks[ci] = { ...disks[ci]!, vel: { x: disks[ci]!.vel.x * cut, y: disks[ci]!.vel.y * cut } };
+    }
   }
 
   // New blocks: each free blocker engages the nearest free defender in reach.
@@ -265,10 +274,27 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
 
   // Forward progress: the whistle blows after `maxMs` in all, or `stallMs` without gaining ground.
   const gained = carrier.pos.y > yac.bestY;
-  const carry = gained ? { ...yac, bestY: carrier.pos.y, bestMs: now } : yac;
+  const slowYac = slowed === yac.armSlow ? yac : { ...yac, armSlow: slowed! };
+  const carry = gained ? { ...slowYac, bestY: carrier.pos.y, bestMs: now } : slowYac;
   const next = { ...state, disks, rng, events, yac: carry, ...(decisions ? { decisions } : {}) };
   const stalled = y.stallMs > 0 && now - carry.bestMs >= y.stallMs;
   return now - yac.catchMs >= y.maxMs || stalled ? down(next, carrier, 'whistle', config) : next;
+}
+
+/**
+ * An arm tackle he ran through (`yac.armTackle`): a miss from the side or behind takes `strength` × `slowShare` ×
+ * (1 − c) / 2 of his top speed for `durationMs` (c: +1 met square in front, −1 from straight behind; a front miss costs
+ * nothing), his current speed cut the same at once. A second one while slowed keeps the bigger cut, the later end.
+ */
+export function armTackleSlow(carrier: Stone, d: Stone, now: number, config: ResolvedConfig, was: CarryState['armSlow']): CarryState['armSlow'] {
+  const A = config.yac.armTackle;
+  const ox = d.pos.x - carrier.pos.x, oy = d.pos.y - carrier.pos.y;
+  const gap = det.hypot(ox, oy), cs = det.hypot(carrier.vel.x, carrier.vel.y);
+  const c = cs < config.sim.restSpeedEpsilon || gap === 0 ? 1 : (carrier.vel.x * ox + carrier.vel.y * oy) / (cs * gap);
+  const loss = Math.min(0.9, A.strength * A.slowShare * ((1 - c) / 2));
+  if (loss <= 0) return was;
+  const factor = Math.min(1 - loss, was && was.untilMs > now ? was.factor : 1);
+  return { untilMs: now + A.durationMs, factor };
 }
 
 /**

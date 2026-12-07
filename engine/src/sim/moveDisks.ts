@@ -8,6 +8,7 @@ import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
+import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
 export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 0): PlayState {
@@ -27,9 +28,10 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config);
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config);
     const mine = d.id === humanId ? human : null;
-    const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? commands[d.id] ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
+    const asked = d.side === 'defense' ? (mine ?? line[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const lifted = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
@@ -38,7 +40,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
     const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1);
-    return advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier);
+    return countRun(d, advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier), config);
   });
   // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).
   return advanceMs ? { ...state, disks, defense: memory, tick: state.tick + 1, timeMs: state.timeMs + advanceMs } : { ...state, disks, defense: memory };

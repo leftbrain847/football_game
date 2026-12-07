@@ -26,3 +26,11 @@
 .fl-swatch { width: 44px; height: 26px; display: block; border-radius: 4px; box-shadow: 0 0 0 1px var(--diff-line, var(--c-line)); }
 .fl-name { display: block; font-size: var(--fs-xs, 0.75rem); }
 .settings .diff-field-look > .diff-label { display: none; }
+
+/* Run realism (test) (run_realism.ts): a slider a knob, its value at the right. Tokens only. */
+.rr-panel { gap: var(--sp-3); }
+.rr-row { display: flex; flex-direction: column; gap: var(--sp-1); }
+.rr-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.rr-name { font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--diff-ink, var(--c-ink)); }
+.rr-value { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--diff-on, var(--c-accent)); }
+.rr-range { width: 100%; min-height: 44px; margin: 0; accent-color: var(--diff-on, var(--c-accent)); }
