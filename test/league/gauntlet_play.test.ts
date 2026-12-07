@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runPlay } from '../../engine/src';
 import { finishPlay, newGame, nextPlay, theirCall } from '../../src/game/session';
-import { PICK_ORDER, attemptSeed, dailyGauntlet } from '../../src/league/gauntlet';
+import { PICK_ORDER, addAttempt, attemptSeed, dailyGauntlet, emptyGauntletHistory, endRun, newRun, recordRun, runState, shareText } from '../../src/league/gauntlet';
 import { draftDone, emptyDraft, snapGame, snapResult, toggleDraft } from '../../src/league/gauntlet/play';
 
 const g = dailyGauntlet('2026-12-07');
@@ -46,5 +46,23 @@ describe('playing the Daily Gauntlet', () => {
     expect(snapResult([{ offense: 0, outcome: 'continue', yards: 3 }]).cleared).toBe(false);
     expect(snapResult([{ offense: 0, outcome: 'interception', yards: 0 }]).cleared).toBe(false);
     expect(snapResult([]).cleared).toBe(false);
+  });
+});
+
+describe('gauntlet polish (J, 2026-12-06)', () => {
+  const picks = [of('QB')[0]!, of('WR')[0]!, of('WR')[1]!, of('TE')[0]!, of('RB')[0]!];
+  it('"End this run" ends it where it stands: over, fallen on the stage up, recorded as the day\'s best', () => {
+    const run = addAttempt(g, newRun(g, picks), { cleared: true, outcome: 'firstDown' });
+    expect(runState(g, run).over).toBe(false);
+    const st = runState(g, endRun(run));
+    expect([st.over, st.won, st.cleared, st.fell]).toEqual([true, false, 1, 1]);
+    expect(shareText(g, st)).toContain(`Stage 1 of ${g.stages.length}`);
+    const rec = recordRun(emptyGauntletHistory(), g, endRun(run));
+    expect(rec.best).toBe(true);
+    expect(Object.values(rec.history.best)[0]!.depth).toBe(1);
+  });
+  it('a snap stage offers no Watch or Sim: the AI never plays your snap', () => {
+    const stage = g.stages.find((s) => s.kind === 'snap')!;
+    expect(snapGame(g, stage, picks).noWatch).toBe(true);
   });
 });

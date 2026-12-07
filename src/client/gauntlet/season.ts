@@ -13,9 +13,15 @@ import type { SeasonStageRunner } from './screen';
 
 const S = DEFAULT_GAUNTLET.season;
 
+/** "a" or "an" before a number said aloud: an 8, an 11, an 18, an 80; a 6, a 12. */
+export function articleFor(n: number): 'a' | 'an' {
+  const d = String(Math.abs(Math.trunc(n)));
+  return d.startsWith('8') || (d.length % 3 === 2 && d.startsWith('11')) || (d.length % 3 === 2 && d.startsWith('18')) ? 'an' : 'a';
+}
+
 export const SEASON_STAGE_UI = {
   label: 'Sim the season ▸',
-  rule: `Sim a season of a ${S.divisions * S.teamsPerDivision}-team league: finish in the top ${S.playoffTeams} to clear it.`,
+  rule: `Sim a season of ${articleFor(S.divisions * S.teamsPerDivision)} ${S.divisions * S.teamsPerDivision}-team league: finish in the top ${S.playoffTeams} to clear it.`,
   simming: (week: number, weeks: number) => `Week ${week} of ${weeks}`,
 };
 
@@ -29,6 +35,8 @@ export const SEASON_RUNNER: SeasonStageRunner = {
     const line = el('p', { className: 'gauntlet-line', text: 'Kickoff…' });
     render(page(null, [pageHeader({ kicker: `${g.spec.title} · Stage ${stage.index + 1}`, title: 'Simming the season', big: true }), bar, line], 'gauntlet'));
     const step = (): void => {
+      // Left the page mid-season (the nav or the browser's back): stop, and the try doesn't count.
+      if (!bar.isConnected) return;
       const r = it.next();
       if (r.done) {
         const st = seasonStanding(sg, r.value);

@@ -15,6 +15,7 @@ import {
   badgeLine,
   boughtOf,
   dailyGauntlet,
+  endRun,
   groupsOf,
   newRun,
   poolOverall,
@@ -51,7 +52,11 @@ export const GAUNTLET_UI = {
     TE: ['hands', 'speed', 'strength', 'runBlock'],
     RB: ['speed', 'elusiveness', 'strength', 'hands'],
   } as Record<PoolPlayer['pos'], RatingKey[]>,
-  short: { throwPower: 'ARM', throwAccuracy: 'ACC', speed: 'SPD', awareness: 'AWR', hands: 'HND', routeRunning: 'RTE', elusiveness: 'ELU', strength: 'STR', runBlock: 'BLK' } as Partial<Record<RatingKey, string>>,
+  /** Short names for the cards and the XP sheet: every key of a group XP can raise has one (a test holds it). */
+  short: {
+    throwPower: 'ARM', throwAccuracy: 'ACC', speed: 'SPD', acceleration: 'ACL', agility: 'AGI', awareness: 'AWR', hands: 'HND', routeRunning: 'RTE',
+    elusiveness: 'ELU', ballSecurity: 'BSC', strength: 'STR', runBlock: 'BLK', passBlock: 'PBK', coverage: 'COV', passRush: 'PRS', blockShedding: 'SHD', tackling: 'TKL',
+  } as Partial<Record<RatingKey, string>>,
   /** XP buttons: points a tap. */
   steps: [1, 5],
   words: {
@@ -89,14 +94,21 @@ export function showGauntlet(onExit: () => void, spec: keyof typeof GAUNTLET_SPE
   const g = dailyGauntlet(today(), GAUNTLET_SPECS[spec]);
   if (!view || view.g.date !== g.date || view.g.spec.id !== g.spec.id) view = { g, draft: emptyDraft(), run: null, line: null, onExit };
   view.onExit = onExit;
+  drawn = '';
   draw();
 }
 
+/** Which screen was drawn last (draft, a stage, the result): a new one starts at the top of the page. */
+let drawn = '';
+
 function draw(): void {
   const v = view!;
+  const st = v.run ? runState(v.g, v.run) : null;
+  const key = !v.run ? 'draft' : st!.over ? 'over' : `stage${st!.stage}`;
   if (!v.run) drawDraft(v);
-  else if (runState(v.g, v.run).over) drawOver(v, v.run);
+  else if (st!.over) drawOver(v, v.run);
   else drawRun(v, v.run);
+  if (key !== drawn) { drawn = key; window.scrollTo(0, 0); }
 }
 
 const back = (v: View) => appBar({ title: '', back: { label: 'Back to the menu', onClick: v.onExit } });
@@ -163,7 +175,7 @@ function drawRun(v: View, run: GauntletRun): void {
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       play,
       ...(st.xp.left > 0 ? [button(W.upgrade(st.xp.left), () => spendSheet(v), 'secondary')] : []),
-      button(W.quit, () => { v.run = null; draw(); }, 'quiet'),
+      button(W.quit, () => { v.run = endRun(v.run!); v.line = null; draw(); }, 'quiet'),
     ]),
     section({ title: 'Your five' }, [el('div', { className: 'gauntlet-pool' }, picks.map((p, i) => playerRow(p, null, spentRatings(p, bought[i]!))))]),
   ], 'gauntlet'));
@@ -212,7 +224,7 @@ function finishTry(v: View, a: Omit<Attempt, 'stage' | 'n' | 'seed'>, line: stri
 function playStage(v: View, run: GauntletRun, stage: Stage): void {
   const st = runState(v.g, run), seed = attemptSeed(v.g, stage.index, st.nextTry);
   if (stage.kind === 'season') { seasonRunner?.run(v.g, run, stage, seed, (a) => finishTry(v, a, a.outcome)); return; }
-  const { base, lineups, flow } = snapGame(v.g, stage, run.picks, run.spends);
+  const { base, lineups, flow, noWatch } = snapGame(v.g, stage, run.picks, run.spends);
   const { league } = allTeams(), home = league[v.g.seed % league.length]!, away = league[(v.g.seed + 1) % league.length]!;
   const C = DEFAULT_GAME_SCREEN;
   const config = { ...C, screen: { ...C.screen, flow: { ...C.screen.flow, ...flow } } };
@@ -222,7 +234,7 @@ function playStage(v: View, run: GauntletRun, stage: Stage): void {
     if (result) finishTry(v, { ...result, inputs }, lineOf(result.cleared, result.outcome, result.yards));
     else draw();
   }, {
-    seed, base, config, lineups,
+    seed, base, config, lineups, noWatch,
     onFinal: (_s, _b, log) => { inputs = log ? log.inputs.map((r) => [...r]) : []; },
     finalCard: (game, _again, menu) => {
       result = snapResult(game.log);

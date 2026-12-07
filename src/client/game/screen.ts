@@ -340,6 +340,8 @@ export function runGame(
     layer?: DeepPartial<GameConfig>;
     /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
     rep?: RepRun;
+    /** No Watch ▸ or Sim ▸▸ (a gauntlet snap stage: the AI never plays your snap). */
+    noWatch?: boolean;
     /** A clocked game (`FlowConfig.clocked`): quarters, timeouts and tempo run by the league's clock rules (franchise and quick play). */
     clocked?: boolean;
     /**
@@ -850,7 +852,7 @@ export function runGame(
           showPicker();
         },
         call,
-        tut ? undefined : startWatching,
+        tut || opts.noWatch ? undefined : startWatching,
         tut ? null : suggestRow(),
         [...yourClockRow('offense'), ...hurryRow()],
       )),
@@ -1188,7 +1190,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense, () => changeSide(), undefined, REP_COPY.runInstead));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut ? undefined : startWatching, undefined, yourClockRow('defense'))));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut || opts.noWatch ? undefined : startWatching, undefined, yourClockRow('defense'))));
     hint('Pick a defense, or sim the drive');
   }
 
@@ -1213,7 +1215,7 @@ export function runGame(
   function theirPresnapControls(): void {
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
     const change = el('button', { className: 'ghost small', text: 'Change', onClick: () => recall() });
-    const skip = repRun ? null : el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
+    const skip = repRun || opts.noWatch ? null : el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, ...(skip ? [skip] : [])]));
     hint('Tap a defender to play him');
   }

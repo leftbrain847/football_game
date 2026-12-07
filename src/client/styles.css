@@ -375,7 +375,10 @@ button.daily-play { min-height: var(--tap-lg); }
 .gauntlet-player-ratings { display: flex; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
 .gauntlet-player-ratings span { display: flex; gap: 4px; align-items: baseline; }
 .gauntlet-player-ratings i { font-style: normal; font-size: var(--fs-2xs); color: var(--c-ink-3); letter-spacing: var(--tracking-label); }
-.gauntlet-dock { position: sticky; bottom: 0; padding: var(--sp-3) 0; background: linear-gradient(transparent, var(--c-bg) 40%); }
+.gauntlet-dock { position: sticky; bottom: 0; z-index: 5; padding: var(--sp-3) 0; background: linear-gradient(transparent, var(--c-bg) 40%); }
+/* Above the shell's bottom bar on a phone (under it, Start was hidden until the list's end); the rail needs no room. */
+body.shell .gauntlet-dock { bottom: calc(var(--nav-h) + var(--safe-b)); }
+@media (min-width: 900px) { body.shell .gauntlet-dock { bottom: 0; } }
 .gauntlet-go { width: 100%; min-height: var(--tap-lg); }
 .gauntlet-line { font-size: var(--fs-md); color: var(--c-ink-2); margin: var(--sp-3) 0; }
 .gauntlet-actions { margin-top: var(--sp-4); }
