@@ -21,6 +21,8 @@ export interface GauntletBend extends ChallengeBend {
   kinds: readonly StageKind[];
   /** The builds it rewards, as the AI drafters read it (`BendFit`); absent: nothing. */
   fit?: BendFit;
+  /** Snap stages: at least this many yards to go (held to the goal line); absent: the stage's own distance. */
+  toGo?: number;
 }
 
 /**
@@ -122,6 +124,7 @@ const NO_RUNS: CustomRule = { name: 'No designed runs', when: [{ id: 'run' }], t
 const SCREENS_MOVE: CustomRule = { name: 'Behind-the-line catches move the chains', when: [{ id: 'catchBehindLine' }], then: { id: 'firstDown' } };
 const BREAK_ONE: CustomRule = { name: 'A broken tackle moves the chains', when: [{ id: 'brokenTackle' }], then: { id: 'firstDown' } };
 const BOTH: readonly StageKind[] = ['snap', 'season'];
+const SNAP: readonly StageKind[] = ['snap'];
 const SEASON: readonly StageKind[] = ['season'];
 
 export const DEFAULT_GAUNTLET: GauntletConfig = {
@@ -147,6 +150,9 @@ export const DEFAULT_GAUNTLET: GauntletConfig = {
     { id: 'fumbles', group: 'ball', title: 'Butterfingers', badge: 'Fumbles', icon: '🫳', kinds: BOTH, blurb: 'Tackles knock the ball loose four times as often.', sandbox: { physics: { fumbles: 4 } }, fit: { groups: { carrying: 0.6 } } },
     { id: 'narrow', group: 'field', title: 'Narrow field', badge: 'Narrow', icon: '↔️', kinds: BOTH, blurb: 'Sidelines 35 yards apart: nowhere to run around anybody.', sandbox: { physics: { fieldWidth: 35 } }, fit: { groups: { power: 0.4 }, weight: 1 } },
     { id: 'wide', group: 'field', title: 'Wide field', badge: 'Wide', icon: '🏟️', kinds: BOTH, blurb: 'Sidelines 80 yards apart: room for speed.', sandbox: { physics: { fieldWidth: 80 } }, fit: { groups: { athletic: 0.6 }, weight: -0.5 } },
+    // J, 2026-12-07: a bend where deep, fast receivers are worth drafting. A ball nearly twice as fast (the sandbox's
+    // throw speed at its planned top) and 20 yards to go: measured in CLAUDE.md ("Long bombs").
+    { id: 'bombs', group: 'flight', title: 'Long bombs', badge: 'Bombs', icon: '🚀', kinds: SNAP, blurb: 'Passes fly nearly twice as fast, and you need 20 yards: go deep.', sandbox: { physics: { throwSpeed: 40 } }, toGo: 20, fit: { pos: { WR: 4 }, groups: { athletic: 0.5, passing: 0.3 }, weight: -0.5 } },
     { id: 'threeDowns', group: 'downs', title: 'Three downs', badge: '3 downs', icon: '3️⃣', kinds: SEASON, blurb: 'Three plays to make ten yards.', rulebook: { downs: 3 }, fit: { groups: { passing: 0.3, receiving: 0.2 } } },
     { id: 'fifteen', group: 'downs', title: '15 to go', badge: 'Go 15', icon: '📏', kinds: SEASON, blurb: 'Fifteen yards for a first down.', rulebook: { firstDown: 15 }, fit: { groups: { passing: 0.4, receiving: 0.3 } } },
     { id: 'trucks', group: 'contact', title: 'Runaway trucks', badge: 'Trucks', icon: '🚚', kinds: SEASON, blurb: 'A carrier’s weight and speed count triple in a tackle, the tackler’s half.', rulebook: { truck: 3, tacklerSize: 0.5 }, fit: { groups: { power: 0.5 }, weight: 2.5 } },
