@@ -525,6 +525,26 @@ export interface ContactTimingConfig {
    * `CONTACT.lunge`, intercepting the carrier's run) before his clip starts, instead of sliding there.
    */
   lungeMps: number;
+  /**
+   * The lunge's longest lead (s; 3d_engine's `CONTACT.lunge.maxS` is 0.35): a longer gap is run faster, never slower
+   * (J, 2026-12-07: "too much of a gap at times" between the tackle and the drawn hit).
+   */
+  lungeMaxS: number;
+  /**
+   * Pairs whose a isn't carried on with the carrier's run (3d_engine's `CONTACT.carry` 'b': the missed tackler of a broken
+   * tackle, the man trucked): a keeps his place on the carrier, moving with him, until the clips' hands land
+   * (`ContactPair.contactS`), so the hit connects instead of grabbing where the carrier was when it fired.
+   */
+  track: ContactKind[];
+  /**
+   * The reach before the hit (J, 2026-12-07: the sim tackles at reach, both bodies + its arm, about 1.65–1.9 yd center to
+   * center, so the drawn tackler was still apart when it fired): a defender closing on the ball carrier is drawn leaning
+   * in toward him, `maxYds` at `toYds` center to center (about the sim's reach), nothing from `fromYds` out, eased
+   * between, × how fast he closes (full at `fullClosingYps`, yd/s), never nearer than `spacingYds` (a tackle pair's own
+   * spacing). Live and only on a held ball; a man in a contact or locked in a block never leans. The drawn lean moves at
+   * most `rateYps` (yd/s) toward that, so it eases in and back out (the whistle, a man running by). `leanOf`.
+   */
+  lean: LeanConfig;
   /** What each runs before his half starts (a's lunge, b on into the hit), at the speed he's drawn moving: FOOTBALL_ACTIONS. */
   leadAction: { a: string; b: string };
 }
@@ -536,8 +556,37 @@ export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   leashM: 3,
   leashGetUpS: 0.4,
   lungeMps: 6.5,
+  lungeMaxS: 0.15,
+  track: ['broken', 'truck'],
+  lean: { fromYds: 3.2, toYds: 1.8, maxYds: 0.75, spacingYds: 1.1, fullClosingYps: 2, rateYps: 6 },
   leadAction: { a: 'run', b: 'carry' },
 };
+
+export interface LeanConfig {
+  fromYds: number;
+  toYds: number;
+  maxYds: number;
+  spacingYds: number;
+  fullClosingYps: number;
+  rateYps: number;
+}
+
+/**
+ * How far (yd, along the line from him to the carrier) a defender is drawn leaning in: see `ContactTimingConfig.lean`.
+ * `dYds`: the two as drawn, center to center; `closingYps`: how fast that closes (yd/s, `closingOf`). Pure.
+ */
+export function leanOf(dYds: number, closingYps: number, cfg: LeanConfig): number {
+  if (!(dYds > 0) || dYds >= cfg.fromYds) return 0;
+  const near = Math.min(1, Math.max(0, (cfg.fromYds - dYds) / Math.max(1e-6, cfg.fromYds - cfg.toYds)));
+  const k = near * near * (3 - 2 * near) * Math.min(1, Math.max(0, closingYps / Math.max(1e-6, cfg.fullClosingYps)));
+  return Math.min(cfg.maxYds * k, Math.max(0, dYds - cfg.spacingYds));
+}
+
+/** How fast `t` closes on `c` (yd/s; positions yd, velocities yd/s, any one frame): his speed toward him less the carrier's away. */
+export function closingOf(t: { pos: { x: number; y: number }; vel: { x: number; y: number } }, c: { pos: { x: number; y: number }; vel: { x: number; y: number } }): number {
+  const dx = c.pos.x - t.pos.x, dy = c.pos.y - t.pos.y, d = Math.hypot(dx, dy);
+  return d > 1e-6 ? ((t.vel.x - c.vel.x) * dx + (t.vel.y - c.vel.y) * dy) / d : 0;
+}
 
 /** The knock at `t` s into a contact: the eased share (0–1) of its full offset. */
 export const knockShare = (t: number, s: number): number => {

@@ -18,6 +18,8 @@ import {
   DEFAULT_CONTACT_TIMING,
   getUpRateOf,
   knockShare,
+  leanOf,
+  closingOf,
   lockPlace,
   releaseSeconds,
   type Contact,
@@ -60,6 +62,8 @@ interface Run {
   /** A whistle-ending pair: the sim's spot (world m) the ball in b's hand comes to rest on, and the slide applied now. */
   spot: { x: number; z: number } | null;
   applied: { x: number; z: number };
+  /** a kept at his place on the carrier until the hands land (`ContactTimingConfig.track`): b's root at t 0, and until when (s). */
+  track: { b0: Root2; untilS: number; last: { x: number; z: number }; done: boolean } | null;
 }
 
 /** A move's contact waiting for the two to meet. */
@@ -89,6 +93,8 @@ export class Contacts {
   private runs: Run[] = [];
   private pending: Pending[] = [];
   private memory: ContactMemory = {};
+  /** Each leaning defender's lean now (world m): see `ContactTimingConfig.lean`. */
+  private leans = new Map<string, { x: number; z: number }>();
   private tick = -1;
   /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
   scaleOf: (id: string) => number = () => 1;
@@ -108,6 +114,7 @@ export class Contacts {
     this.runs = [];
     this.pending = [];
     this.memory = {};
+    this.leans.clear();
     this.tick = -1;
   }
 
@@ -162,8 +169,18 @@ export class Contacts {
       run.t += dtS;
       if (run.pair.loop) return this.lock(run, by, sim, out);
       const placed = run.pair.place(run.t, run.start);
+      if (run.track) {
+        const off = this.trackOf(run, run.c.holds === 'both' ? placed.b : sim.get(run.c.bId));
+        placed.a = { ...placed.a, x: placed.a.x + off.x, z: placed.a.z + off.z };
+        // Once the hands land his offset is fixed: where he lies (and gets up from) moves with it.
+        if (run.t >= run.track.untilS && !run.track.done) {
+          run.track.done = true;
+          for (const m of run.members) if (m.who === 'a' && m.rest) m.rest = { ...m.rest, x: m.rest.x + off.x, z: m.rest.z + off.z };
+        }
+      }
       if (run.knock) {
-        const k = knockShare(run.t, run.knock.s);
+        // From the moment the hands land: before it he stands in the carrier's way (the hit has to land on him).
+        const k = knockShare(run.t - (run.pair.contactS ?? 0), run.knock.s);
         placed.a = { ...placed.a, x: placed.a.x + run.knock.x * k, z: placed.a.z + run.knock.z * k };
       }
       if (run.spot) {
@@ -213,6 +230,36 @@ export class Contacts {
       });
       return run.members.length > 0;
     });
+    // The reach before the hit: defenders closing on the carrier lean in toward him (the sim tackles at arm's length),
+    // eased in and out at `lean.rateYps` so nobody pops (the whistle, a hand-off, a man running by).
+    const L = this.timing.lean, yd = this.pick.yardM, target = new Map<string, { x: number; z: number }>();
+    const carrier = view.phase === 'live' && view.ball.status === 'held' && view.ball.carrierId ? by.get(view.ball.carrierId) : undefined;
+    const cs = carrier ? sim.get(carrier.id) : undefined;
+    const busy = new Set(this.runs.flatMap((r) => [r.c.aId, r.c.bId]));
+    if (carrier && cs && L.maxYds > 0)
+      for (const p of view.players) {
+        const s = sim.get(p.id);
+        if (!s || p.side === carrier.side || p.action === 'engaged') continue;
+        const dx = cs.x - s.x, dz = cs.z - s.z, d = Math.hypot(dx, dz), l = leanOf(d / yd, closingOf(p, carrier), L) * yd;
+        if (l > 0) target.set(p.id, { x: (dx / d) * l, z: (dz / d) * l });
+      }
+    const step = L.rateYps * yd * dtS;
+    for (const id of new Set([...this.leans.keys(), ...target.keys()])) {
+      const s = sim.get(id);
+      if (!s || out.has(id) || busy.has(id)) {
+        this.leans.delete(id);
+        continue;
+      }
+      const from = this.leans.get(id) ?? { x: 0, z: 0 }, to = target.get(id) ?? { x: 0, z: 0 };
+      const ex = to.x - from.x, ez = to.z - from.z, e = Math.hypot(ex, ez), k = e > step ? step / e : 1;
+      const now = { x: from.x + ex * k, z: from.z + ez * k };
+      if (Math.hypot(now.x, now.z) < 1e-6) {
+        this.leans.delete(id);
+        continue;
+      }
+      this.leans.set(id, now);
+      out.set(id, { root: { x: s.x + now.x, z: s.z + now.z, heading: s.heading }, force: null });
+    }
     // Nobody stands inside a pile after the whistle: everyone else is eased out of the downed bodies.
     const circles: { x: number; z: number }[] = [];
     let w = 0;
@@ -232,6 +279,13 @@ export class Contacts {
         if (c.x !== s.x || c.z !== s.z) out.set(id, { root: { x: c.x, z: c.z, heading: s.heading }, force: null });
       }
     return out;
+  }
+
+  /** How far b has run on from the pair's start until the hands land (or now, before): a keeps his place on him that far. */
+  private trackOf(run: Run, bNow: Root2 | undefined): { x: number; z: number } {
+    const tr = run.track!;
+    if (run.t < tr.untilS && bNow) tr.last = { x: bNow.x - tr.b0.x, z: bNow.z - tr.b0.z };
+    return tr.last;
   }
 
   /** How long a's get-up clip is (s; 0 when he doesn't lie). */
@@ -262,7 +316,7 @@ export class Contacts {
     if (c.kind === 'block' && busy.length > 0) return;
     for (const r of busy) r.members = r.members.filter((m) => m.id !== c.aId && m.id !== c.bId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
-    const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, { lungeMps: this.timing.lungeMps });
+    const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, { lungeMps: this.timing.lungeMps, lungeMaxS: this.timing.lungeMaxS });
     if (!pair) return;
     const held: ('a' | 'b')[] = c.holds === 'both' ? ['a', 'b'] : c.holds === 'a' ? ['a'] : ['a', 'b'];
     // Knocked off the carrier's line: back along his heading, to the side a stands on (where the pair puts him).
@@ -273,6 +327,8 @@ export class Contacts {
       const side = (at.x - b.x) * lx + (at.z - b.z) * lz >= 0 ? 1 : -1, back = kn.backPerMps * c.speedMps;
       knock = { x: hx * back + lx * side * kn.sideM, z: hz * back + lz * side * kn.sideM, s: kn.s };
     }
+    // a's half not carried on with b's run (a broken tackle, a man trucked): kept on him until the hands land.
+    const track: Run['track'] = this.timing.track.includes(c.kind) && !pair.loop && !pair.follow && pair.contactS ? { b0: b, untilS: pair.contactS, last: { x: 0, z: 0 }, done: false } : null;
     const members: Member[] = held.map((who) => {
       let rest = pair.loop ? null : pair.rest(who);
       if (rest && knock && who === 'a') rest = { ...rest, x: rest.x + knock.x, z: rest.z + knock.z };
@@ -280,7 +336,7 @@ export class Contacts {
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
-    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, spot: spot && !pair.loop ? spot : null, applied: { x: 0, z: 0 } });
+    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, spot: spot && !pair.loop ? spot : null, applied: { x: 0, z: 0 }, track });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */

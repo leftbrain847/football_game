@@ -25,6 +25,12 @@ export interface DrawnSnap {
   rest: { along: number; total: number } | null;
   /** A touchdown: the carrier's drawn root and the ball as drawn, yards short of the goal line, at the whistle and at rest. */
   td: { rootShort: number; ballShort: number; restRootShort: number; restBallShort: number } | null;
+  /**
+   * Each paired hit (tackle, sack, truck, broken tackle) as drawn: the drawn root distance between the two less the pair's
+   * own spacing (where its clips meet, `align`), m, per frame from the frame it began (`gapM[0]`), and when the carrier's
+   * half starts (`bS`, s: before it he runs on into the hit).
+   */
+  hits: { kind: string; gapM: number[]; bS: number; contactS: number }[];
 }
 
 /** Draw `states` (consecutive engine states of one snap, as `replayPlay`'s `each` gives them). */
@@ -34,7 +40,8 @@ export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5)
   const contacts = new Contacts(KIT);
   const last = new Map<string, Root2>();
   const views = states.map((s) => renderView(s, cfg));
-  const out: DrawnSnap = { gaps: [], whistle: null, rest: null, td: null };
+  const out: DrawnSnap = { gaps: [], whistle: null, rest: null, td: null, hits: [] };
+  const hitOf = new Map<object, DrawnSnap['hits'][number]>();
   const n = Math.round((cfg.sim.tickMs / 1000) * FPS);
   const extra = Math.ceil((afterS * 1000) / cfg.sim.tickMs);
   const goalZ = w({ x: 0, y: goalLineY(cfg.sport) }).z;
@@ -69,6 +76,13 @@ export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5)
         row.push({ id: p.id, yd: Math.hypot(r.x - s.x, r.z - s.z) / YARD_M, held: inPair.has(p.id), kind: inPair.get(p.id) ?? (h ? 'clear' : null), phase: curr.phase });
       }
       out.gaps.push(row);
+      for (const r of (contacts as unknown as { runs: { c: { kind: string; aId: string; bId: string }; t: number; pair: { loop: boolean; align: { x: number; z: number }; delayB: number; contactS?: number } }[] }).runs) {
+        if (r.pair.loop || !['tackle', 'truck', 'broken'].includes(r.c.kind)) continue;
+        let h = hitOf.get(r);
+        if (!h) hitOf.set(r, (h = { kind: r.c.kind + ((r.c as { dive?: boolean }).dive ? ':dive' : '') + ((r.c as { sack?: boolean }).sack ? ':sack' : ''), gapM: [], bS: r.pair.delayB, contactS: r.pair.contactS ?? 0 }));
+        const a = last.get(r.c.aId), b = last.get(r.c.bId);
+        if (a && b) h.gapM.push(Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(r.pair.align.x, r.pair.align.z));
+      }
       // The ball as World.placeBall draws it: in a downed carrier's hand (here his hips at rest, his root before), in the arm, or the sim's.
       const downed = contacts.downedCarrier();
       const cid = curr.ball.carrierId;
@@ -100,5 +114,6 @@ export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5)
       }
     }
   }
+  out.hits = [...hitOf.values()];
   return out;
 }
