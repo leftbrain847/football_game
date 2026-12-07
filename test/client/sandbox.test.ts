@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOX, boxNodes, densityAt, densityPath, fieldProblem, logOffered, niceTicks, pushed, snap, snapStep, spreadLabels, valueOfX, viewOf, xOf,
 } from '../../src/client/sandbox/boxplot';
-import { exhibitionLayer, loadExhibition, saveExhibition, SANDBOX_STORE } from '../../src/client/sandbox/store';
+import { exhibitionLayer, loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook, SANDBOX_STORE } from '../../src/client/sandbox/store';
 import { walk } from '../../src/client/teams/svg';
 import { limitsOf, standardDist } from '../../src/league/sandbox';
 import { DEFAULT_TRY_IT, tryRule as tryRuleDirect } from '../../src/league/sandbox/tryit';
@@ -88,6 +88,19 @@ describe('exhibition settings', () => {
     const s = memory();
     s.setItem(SANDBOX_STORE.key, '{not json');
     expect(loadExhibition(s)).toEqual({});
+  });
+  it("a preset's rulebook picks reach the exhibition layer; unknown rules and choices are dropped", () => {
+    const s = memory();
+    saveExhibitionBook(s, { downs: 3, firstDown: 15 });
+    expect(loadExhibitionBook(s)).toEqual({ downs: 3, firstDown: 15 });
+    const layer = exhibitionLayer(s) as { sport?: { series?: { downsPerSeries?: number } } };
+    expect(layer.sport?.series?.downsPerSeries).toBe(3);
+    s.setItem(SANDBOX_STORE.rulebookKey, JSON.stringify({ downs: 'lots', nope: 1, firstDown: 15 }));
+    expect(loadExhibitionBook(s)).toEqual({ firstDown: 15 });
+    s.setItem(SANDBOX_STORE.rulebookKey, '{not json');
+    expect(loadExhibitionBook(s)).toEqual({});
+    saveExhibitionBook(s, {});
+    expect(exhibitionLayer(s)).toEqual({});
   });
 });
 

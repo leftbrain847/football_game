@@ -29,7 +29,7 @@ import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
 import { distEditor } from './boxplot';
-import { loadExhibition, saveExhibition } from './store';
+import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
 import './sandbox.css';
 
 export type SandboxTab = 'rulebook' | 'presets' | 'players' | 'rules' | 'physics' | 'coaches';
@@ -59,15 +59,19 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let tab: SandboxTab = ctx.tab ?? 'presets';
   let draft: SandboxSettings = clone(league ? sandboxOf(ctx.state!()) : loadExhibition(storage()));
   let saved = JSON.stringify(tidySandbox(draft));
-  /** Commissioner rules a preset sets (rulebook id → value), applied with the rest. */
-  let book: Record<string, RuleValue> = {};
+  /**
+   * Commissioner rules a preset sets (rulebook id → value). In a league they're picks applied with the rest, then the
+   * league's rulebook holds them; outside one, they're the exhibition games' own and stay saved here.
+   */
+  let book: Record<string, RuleValue> = league ? {} : loadExhibitionBook(storage());
+  let savedBook = JSON.stringify(book);
   let reshapeNow = false;
   let pos: Position = 'RB';
   const tries = new Map<number, TryItResult>();
 
   /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
   const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
-  const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || Object.keys(book).length > 0 || reshapeNow;
+  const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || JSON.stringify(book) !== savedBook || reshapeNow;
   const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) draw(); };
 
   const bar = el('div', { className: 'sb-applybar' });
@@ -99,11 +103,13 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       toast(reshapeNow ? 'Applied. Every player reshaped now; the rest from next season.' : 'Applied from next season.');
     } else {
       saveExhibition(storage(), draft);
+      saveExhibitionBook(storage(), book);
       toast('Saved: your next game plays with these.');
     }
     if (problems.length) toast(`${problems.length} house rule${problems.length === 1 ? '' : 's'} can never fire (see House rules).`, 'bad', 3600);
     saved = JSON.stringify(tidySandbox(draft));
-    book = {};
+    if (league) book = {};
+    savedBook = JSON.stringify(book);
     reshapeNow = false;
     draw();
   }
@@ -148,7 +154,12 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
 
   // ---------- Presets ----------
   function presets(): HTMLElement {
-    return el('div', { className: 'sb-presets' }, SANDBOX_PRESETS.map((p) => {
+    const picks = Object.entries(book).flatMap(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return r ? [`${r.label}: ${ruleWords(r, v)}`] : []; });
+    const own = !league && picks.length ? [el('div', { className: 'sb-book ds-card' }, [
+      el('p', { className: 'sb-lede', text: `Rules for your exhibition games: ${picks.join(' · ')}.` }),
+      button('Standard rules', () => { book = {}; draw(); }, 'secondary'),
+    ])] : [];
+    return el('div', { className: 'sb-presets' }, [...own, ...SANDBOX_PRESETS.map((p) => {
       const sets: string[] = [];
       for (const [id, v] of Object.entries(p.rulebook ?? {})) { const r = RULEBOOK.find((x) => x.id === id); if (r) sets.push(`${r.label}: ${ruleWords(r, v)}`); }
       for (const [id, v] of Object.entries(p.settings.physics ?? {})) { const s = PHYSICS.find((x) => x.id === id)!; sets.push(`${s.label}: ${physicsWords(s, v!)}`); }
@@ -159,7 +170,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       const use = button('Use this', () => {
         const next = withPreset({ rules: {}, sandbox: draft }, p);
         draft = league ? next.sandbox : { ...next.sandbox, players: draft.players, coaches: draft.coaches };
-        if (league && p.rulebook) book = { ...book, ...p.rulebook };
+        if (p.rulebook) book = { ...book, ...p.rulebook };
         toast(`${p.label}: in the sandbox. ${league ? 'Apply' : 'Save'} to keep it.`);
         draw();
       }, 'secondary');
@@ -167,10 +178,10 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
         el('h3', { className: 'sb-preset-title', text: p.label }),
         el('p', { className: 'sb-preset-blurb', text: p.blurb }),
         el('ul', { className: 'sb-preset-sets' }, sets.map((s) => el('li', { text: s }))),
-        ...(!league && (p.settings.players || p.rulebook) ? [el('p', { className: 'sb-note', text: 'Bodies and the commissioner’s rules apply in a league only.' })] : []),
+        ...(!league && p.settings.players ? [el('p', { className: 'sb-note', text: 'Bodies apply in a league only.' })] : []),
         use,
       ]);
-    }));
+    })]);
   }
 
   // ---------- Players ----------
