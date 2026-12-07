@@ -35,6 +35,16 @@ export interface MotionPickConfig {
   standMps: number;
   /** The ball changes arms (a mirrored move tucks it in the right, `ballSideOf`) over about this long, s (eased). */
   ballSwapS: number;
+  /**
+   * A catch or an interception (J, 2026-12-06: "players should tuck the ball after catching"): the catch clip holds only
+   * this long, s, by the action it plays, then he runs with it tucked (`carry`). 3d_engine's clips mark the ball secure at
+   * 0.5 s (`catch`) and 0.55 s (`catch_over`); the catch starts `catchFrom` in, so it ends at that mark.
+   */
+  catchHoldS: Record<string, number>;
+  /** Where the catch clip starts, s in, by action: the hands are out at the ball (its reach peaks at 0.22 s). One-shots only (3d_engine has no `from` for an upper layer, so `catch_over` plays from its top). */
+  catchFrom: Partial<Record<string, number>>;
+  /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
+  catchTuckS: number;
 }
 
 export const DEFAULT_MOTION_PICK: MotionPickConfig = {
@@ -47,7 +57,23 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   backpedalMps: 1.2,
   standMps: 0.6,
   ballSwapS: 0.08,
+  catchHoldS: { catch: 0.3, catch_over: 0.35 },
+  catchFrom: { catch: 0.2 },
+  catchTuckS: 0.15,
 };
+
+/** The actions that hold the ball out in his hands (a catch, an interception), before he tucks it. */
+export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over'];
+
+/**
+ * How tucked the drawn ball is, one frame on: 0 in his hands (the catch's clip is playing: it goes there at once, the
+ * ball arrived there), else eased toward 1 (the tuck) over `tuckS`.
+ */
+export const tuckStep = (share: number, action: string, dtS: number, tuckS: number): number =>
+  CATCH_ACTIONS.includes(action) ? 0 : tuckS > 0 ? Math.min(1, share + dtS / tuckS) : 1;
+
+/** A tucked share as drawn: eased in and out (smoothstep). */
+export const tuckEase = (share: number): number => share * share * (3 - 2 * share);
 
 /** The kit's action for each carrier move (burst stays a loop: it changes the stride, not a one-shot). */
 export const MOVE_ACTION: Partial<Record<MoveKind, string>> = {
@@ -135,11 +161,12 @@ const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(l
 export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number } | null {
   let cue: { action: string; rate: number; from?: number } | null = null;
   const set = (action: string, rate = 1, from?: number) => { cue = from ? { action, rate, from } : { action, rate }; };
+  const setCatch = () => { const a = i.speedMps > c.catchOnRunMps ? 'catch_over' : 'catch'; set(a, 1, c.catchFrom[a]); };
   for (const e of i.events) {
     switch (e.type) {
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
-      case 'catch': if (e.receiverId === i.id) set(i.speedMps > c.catchOnRunMps ? 'catch_over' : 'catch'); break;
-      case 'interception': if (e.defenderId === i.id) set(i.speedMps > c.catchOnRunMps ? 'catch_over' : 'catch'); break;
+      case 'catch': if (e.receiverId === i.id) setCatch(); break;
+      case 'interception': if (e.defenderId === i.id) setCatch(); break;
       case 'jump': if (e.defenderId === i.id) set('catch_high'); break;
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
@@ -180,7 +207,8 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
     case 'throw':
       return at('throw');
     case 'catch':
-      return at(speed > c.catchOnRunMps ? 'catch_over' : 'catch');
+      // The catch clip is the event's one-shot (`catchHoldS`); once it's done he has it tucked, whatever the view says.
+      return at('carry');
     case 'engaged':
       return at(i.side === 'defense' ? 'bull_rush' : i.playType === 'run' ? 'block_drive' : 'block');
     case 'block':
@@ -201,8 +229,9 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.tick !== st.tick) {
     const n = cueOf(i, c);
     if (n) {
-      const from = n.from ?? 0;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + (((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate) * 1000, ...(from ? { from } : {}) };
+      const from = n.from ?? 0, hold = CATCH_ACTIONS.includes(n.action) ? c.catchHoldS[n.action] : undefined;
+      const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
       fresh = true;
       slid = n.action === 'slide';
     }
