@@ -19,6 +19,7 @@ import {
   startClock,
   applyPlay,
   houseRuling,
+  type HouseRuling,
   applyTwoPoint,
   tryOptions,
   xflTryCall,
@@ -421,11 +422,12 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   if (!result) throw new Error('finishPlay needs a finished play');
   // The snap of an XFL try: points if it ends in the end zone, then the kickoff as the touchdown left it.
   if (g.try?.option) {
-    const t = g.try, r = applyTwoPoint(t.after, play, cfg, t.option!.points), pts = r.kick.points;
+    // House rules rule on the try's snap as on any other (its own spot, the play's full events).
+    const t = g.try, r = applyTwoPoint(t.after, play, cfg, t.option!.points, { drive: g.series.drive, ...(tape?.events ? { events: tape.events } : {}) }), pts = r.kick.points;
     const record: PlayRecord = { offense, playId, outcome: 'continue', yards: 0, headline: pts ? `Try good · +${pts}` : 'Try no good', detail: `${t.option!.points}-point try from the ${t.option!.yardsToGoal}` };
     // A try is untimed (`clockEventOfKick`); its possession was counted on the touchdown's snap.
     const clock = g.clock ? afterPlay(t.after, r.series, g.clock, { playSeconds: 0, stop: 'untimed' }, cfg) : g.clock;
-    return { game: possession({ ...g, try: null, log: [...g.log, record], box: tryBox(g.box, play, tape), ...(clock ? { clock } : {}) }, t.team, r.series, flow, cfg), record };
+    return { game: possession({ ...g, try: null, log: [...g.log, record], box: tryBox(g.box, play, tape, houseRuling(r.kick, cfg)), ...(clock ? { clock } : {}) }, t.team, r.series, flow, cfg), record };
   }
   const series = applyPlay(g.series, play, cfg, tape?.events);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
@@ -441,7 +443,7 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
 }
 
 /** A try's snap counts in the box score like any other (no yards: it isn't a drive's play). */
-const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape): GameBox => (tape && Object.keys(tape.onField).length ? tallyPlay(b, play, tape.events, tape.onField, 'continue', 0) : b);
+const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape, ruling: HouseRuling | null = null): GameBox => (tape && Object.keys(tape.onField).length ? tallyPlay(b, play, tape.events, tape.onField, 'continue', 0, ruling) : b);
 
 /**
  * The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or

@@ -8,8 +8,9 @@ import { flightTimeFactor, windShare } from '../sim/flight';
 import type { ConversionOption } from '../config/sport';
 import type { PlaySetup } from '../sim/createPlay';
 import { ratingDelta } from '../sim/ratings';
-import type { PlayState } from '../sim/state';
-import { newDrive, type SeriesState, type Team } from './series';
+import type { PlayState, SimEvent } from '../sim/state';
+import { matchCustomRule } from '../rules/custom';
+import { newDrive, type DriveState, type SeriesState, type Team } from './series';
 
 /** The AI's fourth-down call. */
 export type FourthDownCall = 'go' | 'punt' | 'fieldGoal';
@@ -37,7 +38,16 @@ export interface KickResult {
   /** Points scored on the play, and by whom. */
   points: number;
   scoredBy: Team | null;
+  /** A two-point try a house rule ruled on (`applyTwoPoint`): the rule's index in `customRules.list`, as `SeriesResult.houseRule`. */
+  houseRule?: number;
 }
+
+/**
+ * What a house rule's outcome does to a try (one snap, no downs): `touchdown` makes it good; an outcome that takes the
+ * play away or ends it short (`TRY_NO_GOOD`) makes it no good; `offensePoints`/`defensePoints` add their points on top
+ * of the try as played; the rest (a dead ball, a first down) leave the try as played.
+ */
+export const TRY_NO_GOOD: readonly string[] = ['incomplete', 'turnover', 'touchback', 'safety', 'replayDown', 'penalty', 'lossOfDown'];
 
 /** What the game clock knows, for the calls that depend on it (`null` = unknown: no clock). */
 export interface CallContext {
@@ -255,15 +265,29 @@ export const twoPointSetup = (series: SeriesState, config: ResolvedConfig, seed:
   spotX: series.drive.spotX,
 });
 
-/** Score the two-point try: good if the play ended in the end zone. The ball stays with the team about to receive the kickoff. */
-export function applyTwoPoint(series: SeriesState, play: PlayState, config: ResolvedConfig, points = config.specialTeams.twoPoint.points): { series: SeriesState; kick: KickResult } {
+/**
+ * Score the two-point try: good if the play ended in the end zone. The ball stays with the team about to receive the
+ * kickoff. House rules (`customRules`) rule on the try's snap as on any other (`TRY_NO_GOOD`): `drive` is the try's own
+ * (its spot, for conditions that read it; absent: the series' drive) and `events` the play's full events.
+ */
+export function applyTwoPoint(series: SeriesState, play: PlayState, config: ResolvedConfig, points = config.specialTeams.twoPoint.points, ruled: { drive?: DriveState; events?: readonly SimEvent[] } = {}): { series: SeriesState; kick: KickResult } {
   const result = play.result;
   if (!result) throw new Error('applyTwoPoint needs a finished play');
   const team = scorerOf(series);
-  const good = result.outcome === config.sport.outcomeMapping.receiverWinsInGoal;
+  let good = result.outcome === config.sport.outcomeMapping.receiverWinsInGoal;
   const score: [number, number] = [...series.score];
+  const rule = config.customRules?.list.length ? matchCustomRule(ruled.drive ?? series.drive, play, config, ruled.events ?? play.events) : null;
+  if (rule) {
+    const id = rule.then.id, n = rule.then.n;
+    // Points as `applyPlay` counts them: whole, never negative, its default when unset.
+    const pts = Math.max(0, Math.round(typeof n === 'number' && Number.isFinite(n) ? n : id === 'offensePoints' ? 1 : 2));
+    if (id === 'touchdown') good = true;
+    else if (TRY_NO_GOOD.includes(id)) good = false;
+    else if (id === 'offensePoints') score[team] += pts;
+    else if (id === 'defensePoints') score[team === 0 ? 1 : 0] += pts;
+  }
   if (good) score[team] += points;
-  const kick: KickResult = { kind: 'twoPoint', team, good, blocked: false, distanceYds: 0, returnYds: 0, touchback: false, returnTd: false, points: good ? points : 0, scoredBy: good ? team : null };
+  const kick: KickResult = { kind: 'twoPoint', team, good, blocked: false, distanceYds: 0, returnYds: 0, touchback: false, returnTd: false, points: good ? points : 0, scoredBy: good ? team : null, ...(rule ? { houseRule: config.customRules.list.indexOf(rule) } : {}) };
   return { series: { ...series, score, plays: series.plays + 1, lastKick: kick }, kick };
 }
 
