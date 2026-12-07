@@ -5,7 +5,7 @@
  * the user takes it back) and in the league's lore marked as the user's, so every staff sees it on film, can copy it
  * (a copy keeps the program and its id) and grow new plays from it (`BookEntry.parent` names it). Pure.
  */
-import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { programViolations } from './adapt/legality/view';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
@@ -13,6 +13,7 @@ import { legalityOf, programOf, type PlayDesign } from './adapt/design';
 import type { PlayProgram } from './adapt/program';
 import type { BookEntry } from './adapt/staff';
 import { leagueFor, leagueOf, withLeague } from './saved';
+import { sandboxEngine, sandboxOf } from './sandbox';
 
 export const DESIGNS_VERSION = 1;
 
@@ -145,6 +146,13 @@ export function takeBack(state: FranchiseState, id: string, teams: readonly Team
 }
 
 /** The game the league plays under its commissioner's rules (formation rules included): what designs are held to. */
+/**
+ * The league's rules as a layer, for a game the franchise plays on the screen (Exhibition or a season game): the
+ * league's `rules` (the commissioner's rulebook, the sandbox's physics and house rules, tries), else, before a league
+ * is saved, its sandbox as set. Every league game on the screen plays these, never the device's own settings.
+ */
+export const leagueLayerOf = (state: FranchiseState): DeepPartial<GameConfig> => leagueOf(state)?.rules ?? sandboxEngine(sandboxOf(state));
+
 export function leagueRulesOf(state: FranchiseState): GameConfig {
   const rules = leagueOf(state)?.rules;
   return rules ? deepMerge(DEFAULT_GAME_CONFIG, rules) : DEFAULT_GAME_CONFIG;
