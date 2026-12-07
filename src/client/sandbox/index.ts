@@ -12,10 +12,10 @@ import {
 import { POSITIONS, type Position } from '../../franchise';
 import type { FranchiseState } from '../../franchise/types';
 import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
-import { franchiseOf, worldOf } from '../../league/saved';
+import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
   AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
-  houseRuleProblems, limitsOf, measureText, physicsLimits, physicsWords, sandboxOf, standardCoachDist, standardDist,
+  houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, measureText, physicsLimits, physicsWords, sandboxOf, standardCoachDist, standardDist,
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
 import { addScoutingClass } from '../../league/offseason';
@@ -62,6 +62,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let pos: Position = 'RB';
   const tries = new Map<number, TryItResult>();
 
+  /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
+  const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
   const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || Object.keys(book).length > 0 || reshapeNow;
   const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) draw(); };
 
@@ -78,7 +80,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
 
   async function applyNow(): Promise<void> {
-    const problems = houseRuleProblems(draft.houseRules ?? []);
+    const problems = houseRuleProblems(draft.houseRules ?? [], pending());
     if (ctx.setup) {
       await ctx.setup.apply(tidySandbox(draft), book);
       toast('Applied: the league plays season 1 this way.');
@@ -196,18 +198,21 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
 
   // ---------- House rules ----------
+  /** Each rule card's problem painter, so the laterals dial can repaint its notes. */
+  let repaints: (() => void)[] = [];
   function rules(): HTMLElement {
     const list = (draft.houseRules ??= []);
+    repaints = [];
     const lat = el('input', { className: 'sb-range' });
     lat.type = 'range'; lat.min = '0'; lat.max = String(AI_LATERAL_MAX); lat.step = '0.002'; lat.value = String(draft.aiLaterals ?? 0);
     lat.setAttribute('aria-label', 'AI laterals');
     const latWords = el('span', { className: 'sb-dial-val num', text: latText(draft.aiLaterals ?? 0) });
-    lat.addEventListener('input', () => { const v = Number(lat.value); latWords.textContent = latText(v); edit((s) => { s.aiLaterals = v; }); });
+    lat.addEventListener('input', () => { const v = Number(lat.value); latWords.textContent = latText(v); edit((s) => { s.aiLaterals = v; }); repaints.forEach((f) => f()); });
     const cards = list.map((r, i) => ruleCard(r, i));
     const add = button('Add a house rule', () => { list.push({ when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } }); edit(() => {}, true); }, 'secondary');
     return el('div', { className: 'sb-rules' }, [
       el('p', { className: 'sb-lede', text: 'A house rule: when every condition happens on a snap, the outcome replaces what the play did. The first rule that matches wins. Built from the lists below, never code.' }),
-      el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' }), lat]),
+      el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: league ? 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' : 'How often the computer’s ball carriers pitch it to a teammate in your exhibition games.' }), lat]),
       ...cards,
       add,
     ]);
@@ -219,8 +224,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const problems = el('ul', { className: 'sb-problems' });
     const sentence = el('p', { className: 'sb-sentence', text: customRuleWords(r) });
     const paintProblems = (): void => {
-      const ps = houseRuleProblems([r])[0]?.problems ?? [];
-      problems.replaceChildren(...ps.map((p) => el('li', { text: p })));
+      const ps = houseRuleProblems([r], pending())[0]?.problems ?? [];
+      const notes = ps.length ? [] : houseRuleNotes(r, draft, league);
+      problems.replaceChildren(...ps.map((p) => el('li', { text: p })), ...notes.map((p) => el('li', { className: 'sb-note', text: p })));
       sentence.textContent = customRuleWords(r);
     };
     const changed = (redraw = false): void => { tries.delete(i); paintProblems(); edit(() => {}, redraw); };
@@ -239,6 +245,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     };
     paintChips();
     paintProblems();
+    repaints.push(paintProblems);
     const name = el('input', { className: 'sb-name' });
     name.type = 'text'; name.maxLength = 60; name.placeholder = 'Name it (optional)'; name.value = r.name ?? '';
     name.addEventListener('change', () => { if (name.value.trim()) r.name = name.value.trim(); else delete r.name; changed(); });
