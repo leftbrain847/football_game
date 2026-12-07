@@ -37,7 +37,7 @@ import { pageHeader, section, skeleton, statRow, statTile } from '../ds/componen
 import { openNflData } from '../nfldata';
 import { graderSection } from '../nfldata/grade';
 import { openDesigner } from '../designer/designer';
-import { openSandbox } from '../sandbox';
+import { openSandbox, type SandboxTab } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { epOf, liveStaffOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
@@ -169,6 +169,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onChange: async (next) => { change(next, false); await persist(); },
     openPlayer: (id, back) => player(id, back, 'League'),
     designer: (back) => designer(back),
+    leagueRules: (back) => sandbox(back, 'rules'),
     rewind: (season, back, busy) => rewind(season, back, busy),
     sim: simHost,
   });
@@ -221,8 +222,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }); };
 
   // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
-  const sandbox = (back: () => void = home): void => { if (waitForSim()) return; openSandbox({
-    state: () => state, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
+  const sandbox = (back: () => void = home, tab?: SandboxTab): void => { if (waitForSim()) return; openSandbox({
+    state: () => state, busy: simming, ...(tab ? { tab } : {}), save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
   }); };
 
   /**
@@ -364,7 +365,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: returnTo(home) })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
-        tile('Sandbox', 'Bend bodies, rules, physics and coaches, from next season', () => sandbox()),
+        tile('League rules', 'The rulebook, house rules, physics, bodies and coaches, from next season', () => sandbox()),
       ])]),
       followed(),
     ], 'fr'));

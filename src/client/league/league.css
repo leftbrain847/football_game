@@ -141,6 +141,8 @@ button.lg-season { padding-top: var(--sp-3); padding-bottom: var(--sp-3); }
 button.lg-small-btn { min-height: var(--tap); padding: 0 var(--sp-4); font-size: var(--fs-sm); }
 .lg-said { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: rgba(61, 220, 132, 0.12); color: var(--c-good); font-size: var(--fs-sm); font-weight: var(--fw-bold); }
 .lg-rules { display: grid; gap: var(--sp-3); }
+.lg-rules-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.lg-rules-more p { margin: 0; flex: 1 1 14rem; color: var(--c-ink-2); }
 .lg-rule { display: flex; flex-direction: column; gap: var(--sp-2); }
 .lg-rule.pending { border-color: rgba(255, 210, 31, 0.45); }
 .lg-rule-name { font-size: var(--fs-lg); font-weight: var(--fw-heavy); }

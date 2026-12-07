@@ -166,3 +166,23 @@ describe('exhibition settings stay out of league games and the tutorial', () => 
     expect(src('franchise/hub.ts')).toContain('const rules = leagueLayerOf(state)');
   });
 });
+
+// Rules audit #1: in a league, every rule is on one screen, League rules (the Sandbox with the commissioner's rulebook
+// as its first tab, confirmed on its own review step), and the League section's Rules tab links to it.
+describe('one League rules screen', () => {
+  it('the Sandbox shows the rulebook in a league (not League setup, not exhibition) and the hub and League section open it', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = (p: string): string => readFileSync(`src/client/${p}`, 'utf8');
+    const sb = src('sandbox/index.ts');
+    expect(sb).toContain('const rulebookHere = league && !ctx.setup;');
+    expect(sb).toContain("tab === 'rulebook' ? rulebook()");
+    expect(sb).toContain("...(tab === 'rulebook' ? [] : [bar])");
+    expect(sb).toMatch(/rulesTab\(\{[^]*busy: ctx\.busy/);
+    const hub = src('franchise/hub.ts');
+    expect(hub).toContain("tile('League rules',");
+    expect(hub).not.toContain("tile('Sandbox',");
+    expect(hub).toContain('busy: simming');
+    expect(hub).toContain("leagueRules: (back) => sandbox(back, 'rules')");
+    expect(src('league/screen.ts')).toContain('o.leagueRules!(');
+  });
+});

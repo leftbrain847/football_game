@@ -24,6 +24,7 @@ import { filmPlayer } from '../league/playview';
 import '../league/league.css';
 import { conditionChip, outcomeChip } from './picker';
 import { overallOf } from '../../franchise';
+import { rulesTab } from '../league/rules';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
@@ -31,7 +32,7 @@ import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
 import './sandbox.css';
 
-export type SandboxTab = 'presets' | 'players' | 'rules' | 'physics' | 'coaches';
+export type SandboxTab = 'rulebook' | 'presets' | 'players' | 'rules' | 'physics' | 'coaches';
 
 export interface SandboxContext {
   /** A league's franchise: changes apply to it from next season. Absent: the exhibition settings. */
@@ -40,6 +41,8 @@ export interface SandboxContext {
   onBack: () => void;
   backLabel?: string;
   tab?: SandboxTab;
+  /** A league sim is running: the rulebook can't change under it. */
+  busy?: () => boolean;
   /**
    * League setup before the first draft (src/client/lab/setup.ts): applying hands the settings and any rulebook picks
    * here instead (they apply from season 1, every player reshaped now), and the words say so.
@@ -111,7 +114,11 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     draw();
   }
 
+  // In a league (not League setup, which shows the rulebook beside it) the commissioner's rulebook is a tab here, so
+  // every rule the league plays under is on one screen: League rules.
+  const rulebookHere = league && !ctx.setup;
   const TABS: { id: SandboxTab; label: string }[] = [
+    ...(rulebookHere ? [{ id: 'rulebook' as const, label: 'Rulebook' }] : []),
     { id: 'presets', label: 'Presets' },
     ...(league ? [{ id: 'players' as const, label: 'Players' }] : []),
     { id: 'rules', label: 'House rules' },
@@ -120,14 +127,29 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   ];
 
   function draw(): void {
-    const body = tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
+    if (tab === 'rulebook' && !rulebookHere) tab = 'presets';
+    const body = tab === 'rulebook' ? rulebook() : tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
     paintBar();
-    root.replaceChildren(page(appBar({ kicker: league ? 'League' : 'Exhibition', title: 'Sandbox', back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
-      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title: 'Sandbox', sub: 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+    const title = rulebookHere ? 'League rules' : 'Sandbox';
+    root.replaceChildren(page(appBar({ kicker: league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
+      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title, sub: rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
-      bar,
+      ...(tab === 'rulebook' ? [] : [bar]),
     ], 'sb'));
+  }
+
+  // ---------- Rulebook (the commissioner's, with its own review and confirm) ----------
+  function rulebook(): HTMLElement {
+    return rulesTab({
+      state: ctx.state!, busy: ctx.busy ?? (() => false),
+      onConfirm: async (next) => { await ctx.save?.(next); },
+      redraw: () => { tab = 'rulebook'; draw(); },
+      review: (kids, back) => {
+        root.replaceChildren(page(appBar({ kicker: 'Commissioner', title: 'Review', back: { label: 'Back to the rules', onClick: back } }), kids, 'sb'));
+        window.scrollTo(0, 0);
+      },
+    });
   }
 
   // ---------- Presets ----------
