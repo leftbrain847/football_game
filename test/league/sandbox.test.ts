@@ -6,7 +6,7 @@ import { playGame } from '../../src/league/match';
 import { newWorld } from '../../src/league/world';
 import { ruleChanges } from '../../src/league/rulebook';
 import {
-  applySandbox, coachLimits, coachValue, COACH_PARAMS, limitsOf, MEASURES, PHYSICS, physicsLayer, physicsLimits, physicsOfRules,
+  applySandbox, AUTO_LATERALS, needsLaterals, coachLimits, coachValue, COACH_PARAMS, limitsOf, MEASURES, PHYSICS, physicsLayer, physicsLimits, physicsOfRules,
   quantile, reshapePlayer, SANDBOX_LIMITS, SANDBOX_PRESETS, sandboxEngine, shapeStaffs, standardCoachDist, standardDist, tidySandbox,
   valueAt, withPreset, withSandbox, type Dist,
 } from '../../src/league/sandbox';
@@ -209,5 +209,22 @@ describe('presets', () => {
       const g = playGame(f, a!.id, b!.id, 3, { config: { ...SMALL.game, engine } });
       expect(g.score.every((s) => Number.isFinite(s) && s >= 0), id).toBe(true);
     }
+  });
+});
+
+describe('a lateral house rule turns AI laterals on', () => {
+  const rule = { when: [{ id: 'lateralCaught' }], then: { id: 'firstDown' } } as never;
+  it('raises the dial when it was never set, keeps a hand-set value, and Never stays never', () => {
+    expect(tidySandbox({ houseRules: [rule] }).aiLaterals).toBe(AUTO_LATERALS);
+    expect(sandboxEngine({ houseRules: [rule] }).yac?.lateral?.aiChancePerTick).toBe(AUTO_LATERALS);
+    expect(tidySandbox({ houseRules: [rule], aiLaterals: 0.2 }).aiLaterals).toBe(0.2);
+    expect(tidySandbox({ houseRules: [rule], aiLaterals: 0 }).aiLaterals).toBe(0);
+    expect(sandboxEngine({ houseRules: [rule], aiLaterals: 0 }).yac).toBeUndefined();
+  });
+  it('rules that need no lateral leave it off', () => {
+    const fumble = { when: [{ id: 'fumble' }], then: { id: 'incomplete' } } as never;
+    expect(tidySandbox({ houseRules: [fumble] }).aiLaterals).toBeUndefined();
+    expect(needsLaterals([fumble])).toBe(false);
+    expect(needsLaterals([rule])).toBe(true);
   });
 });

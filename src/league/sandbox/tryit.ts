@@ -47,7 +47,7 @@ export const DEFAULT_TRY_IT: TryItConfig = {
     {
       needs: ['lateral', 'lateralCaught', 'droppedLateral'],
       raise: (s) => ((s.aiLaterals ?? 0) >= TRY_LATERALS ? null : { ...s, aiLaterals: TRY_LATERALS }),
-      words: `Nobody laterals in the standard game, so this tryout had the computer’s ball carriers pitch it (AI laterals at ${Math.round(TRY_LATERALS * 100)}% a tick). Turn up AI laterals to see it in your games.`,
+      words: `Laterals are rare in games (a lateral rule turns AI laterals on at a low rate), so this tryout had the computer’s ball carriers pitch it far more often (AI laterals at ${Math.round(TRY_LATERALS * 100)}% a tick). Your games keep your setting.`,
     },
     {
       needs: ['fumble', 'fumbleLost'],

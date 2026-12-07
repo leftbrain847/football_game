@@ -28,7 +28,10 @@ export interface SandboxSettings {
   coaches?: CoachShape;
   physics?: PhysicsValues;
   houseRules?: CustomRule[];
-  /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
+  /**
+   * Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire, so with
+   * one on and this unset the carriers lateral at `AUTO_LATERALS` (`tidySandbox`); 0 set by hand keeps them off.
+   */
   aiLaterals?: number;
   /** The highest rating the shapes allow (the rating map in `franchise/bridge.ts` reads it): set by `tidySandbox`. */
   ratingMax?: number;
@@ -38,6 +41,18 @@ export interface SandboxSettings {
 
 /** The most an AI carrier laterals per tick (0.5: often). */
 export const AI_LATERAL_MAX = 0.5;
+
+/**
+ * The AI lateral chance a tick when a house rule needs a lateral and the dial was never set (J, 2026-12-07: "auto-raise
+ * the lateral dial when a lateral rule is on"). Measured on 4 league games, both teams: 0.005 ≈ 6 laterals a game,
+ * 0.01 ≈ 15, 0.02 ≈ 24, 0.05 ≈ 45.
+ */
+export const AUTO_LATERALS = 0.005;
+/** House rule conditions that only happen on a lateral. */
+export const LATERAL_CONDITIONS: readonly string[] = ['lateral', 'lateralCaught', 'droppedLateral'];
+/** A house rule that can only fire on a lateral. */
+export const needsLaterals = (rules: readonly CustomRule[] | undefined): boolean =>
+  (rules ?? []).some((r) => r.when.some((c) => LATERAL_CONDITIONS.includes(c.id)));
 
 /** Settings without anything at the standard (what's saved). `{}` = nothing bent. */
 export function tidySandbox(s: SandboxSettings): SandboxSettings {
@@ -49,8 +64,9 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   const physics = s.physics ? trimPhysics(s.physics) : {};
   if (Object.keys(physics).length) out.physics = physics;
   if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));
-  const lat = Math.min(AI_LATERAL_MAX, Math.max(0, s.aiLaterals ?? 0));
-  if (lat > 0) out.aiLaterals = lat;
+  const auto = needsLaterals(out.houseRules);
+  const lat = Math.min(AI_LATERAL_MAX, Math.max(0, s.aiLaterals ?? (auto ? AUTO_LATERALS : 0)));
+  if (lat > 0 || (auto && s.aiLaterals === 0)) out.aiLaterals = lat;
   const rmax = shapeRatingMax(out.players);
   if (rmax > 99) out.ratingMax = Math.min(SANDBOX_LIMITS.engine.ratingMapMax, rmax);
   const rmin = shapeRatingMin(out.players);
