@@ -7,7 +7,7 @@
  */
 import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
-import { programViolations } from './adapt/legality/view';
+import { programLegal, programViolations } from './adapt/legality/view';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import { legalityOf, programOf, type PlayDesign } from './adapt/design';
 import type { PlayProgram } from './adapt/program';
@@ -182,8 +182,14 @@ export function benchedDesigns(state: FranchiseState): Benched[] {
   return [...byId.values()].map((b) => ({ ...b, teams: b.teams.sort() })).sort((x, y) => (x.id < y.id ? -1 : 1));
 }
 
-/** A team's designed plays as its book holds them (program and mastery): what the game screen's play picker adds. */
+/**
+ * A team's designed plays as its book holds them (program and mastery): what the game screen's play picker adds. Only
+ * plays legal under the league's rules now: a benched one (`benchedDesigns`) stays in the book but isn't offered, as
+ * staffs never call it.
+ */
 export function bookDesigns(state: FranchiseState, teamId: TeamId): { program: PlayProgram; mastery: number }[] {
   const st = leagueOf(state)?.adapt?.staffs[teamId];
-  return st ? st.book.filter((e) => e.origin === 'user').map((e) => ({ program: e.program, mastery: e.mastery })) : [];
+  if (!st) return [];
+  const base = leagueRulesOf(state);
+  return st.book.filter((e) => e.origin === 'user' && programLegal(e.program, base)).map((e) => ({ program: e.program, mastery: e.mastery }));
 }

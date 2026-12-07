@@ -10,7 +10,7 @@ import { mutateOnce } from '../../src/league/adapt/mutate';
 import { activeRules, checkFormation, HOUSE_FORMATION_RULES, isStandardSet, programLegal, programViolations, ruleSetKey, STANDARD_FORMATION_RULES, type FormationView, type LinedUp } from '../../src/league/adapt/legality';
 import { newDesign, violationsOf, legalityOf, type PlayDesign } from '../../src/league/adapt/design';
 import { playPriors, type TeamStaff } from '../../src/league/adapt/staff';
-import { benchedDesigns, franchiseOf, giveDesign, leagueFor, newDesignId, newWorld, saveDesign, withLeague } from '../../src/league';
+import { benchedDesigns, bookDesigns, franchiseOf, giveDesign, leagueFor, newDesignId, newWorld, saveDesign, withLeague } from '../../src/league';
 import { RULEBOOK, ruleChanges, withRule } from '../../src/league/rulebook';
 import { seeded } from '../../src/teams';
 import { smallFranchise } from './fixtures';
@@ -141,12 +141,15 @@ describe('the staffs obey the league\'s set', () => {
     expect(given.ok).toBe(true);
     s = (given as { state: typeof s }).state;
     expect(benchedDesigns(s)).toEqual([]);
+    expect(bookDesigns(s, s.userTeamId!).map((d) => d.program.name)).toEqual(['Four back']);
     const l = leagueFor(s);
     s = withLeague(s, { ...l, rules: { formationRules: { rules: { maxBacks: 3 } } } });
     const b = benchedDesigns(s);
     expect(b).toHaveLength(1);
     expect(b[0]!.teams).toEqual([s.userTeamId]);
     expect(b[0]!.reasons.join(' ')).toMatch(/4 in the backfield.*the rules allow 3/);
+    // The game screen's picker doesn't offer it either.
+    expect(bookDesigns(s, s.userTeamId!)).toEqual([]);
     // A new give is refused under the league's rules.
     expect(giveDesign(s, n.id, [s.userTeamId!]).ok).toBe(false);
   });
