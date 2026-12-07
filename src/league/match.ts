@@ -568,7 +568,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         const t = snap(cfg2, p2.setup, id2);
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
-        const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points);
+        // House rules rule on the try's snap too, at its own spot.
+        const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points, { drive: { offense: scorer, down: raw2.down, distance: raw2.distance, yardsToGoal: raw2.yardsToGoal, spotX: raw2.spotX ?? series.drive.spotX, plays: 0 }, events: t.events });
         if (tryKey && e2) {
           const pts: TapeLine = [1, 0, r2.kick.good ? 1 : 0, r2.kick.good ? 1 : 0, 0, tapeEpa(r2.kick.points)];
           addTapeLine((tape.decisions ??= {}), tryKey, pts);
