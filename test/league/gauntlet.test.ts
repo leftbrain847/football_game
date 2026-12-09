@@ -102,7 +102,7 @@ describe('the Daily Gauntlet', () => {
     expect(() => newRun(g, picks.slice(0, 4))).toThrow();
   });
 
-  it('Breaking Football: 40 levels, three bends each, a first down or a touchdown, 5 tries a level', () => {
+  it('Breaking Football: 40 levels, three bends each, a first down or a touchdown, 5 lives a run', () => {
     const g = dailyGauntlet(DATE, GAUNTLET_SPECS.breaking);
     expect(g.stages).toHaveLength(40);
     expect(g.stages.every((s) => s.kind === 'snap' && s.bends.length === 3)).toBe(true);
@@ -110,8 +110,8 @@ describe('the Daily Gauntlet', () => {
     let run = newRun(g, firstPicks(g));
     for (let i = 0; i < 4; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
     run = addAttempt(g, run, { cleared: true, outcome: 'touchdown' });
-    expect(runState(g, run)).toMatchObject({ over: false, cleared: 1, triesLeft: 5 });
-    for (let i = 0; i < 5; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
+    expect(runState(g, run)).toMatchObject({ over: false, cleared: 1, triesLeft: 1 });
+    run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
     expect(runState(g, run)).toMatchObject({ over: true, fell: 1 });
   });
 

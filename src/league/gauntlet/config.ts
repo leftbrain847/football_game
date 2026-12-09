@@ -196,10 +196,10 @@ export const GAUNTLET_SPECS: Record<'daily' | 'season' | 'breaking', GauntletSpe
     ],
   },
   // Breaking Football (J, 2026-12-08, the Reddit entry): every level bends three things and asks for a first down or
-  // a touchdown; 5 tries a level; your deepest level is your score.
+  // a touchdown; 5 lives for the whole run (J, 2026-12-08); your deepest level is your score.
   breaking: {
     id: 'breaking', title: 'Breaking Football', salt: 0x0b4ea6f1,
-    tries: { mode: 'refill', perStage: 5, shared: 5 },
+    tries: { mode: 'shared', perStage: 5, shared: 5 },
     // 40 levels (J, 2026-12-08): the daily's ten spots four times over, three bends every level.
     stages: Array.from({ length: 4 }, () => [
       snap(3, [60, 70], [3, 5]), snap(3, [40, 60], [5, 8]), snap(3, [8, 15], [8, 15]),

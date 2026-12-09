@@ -210,7 +210,7 @@ function drawRun(v: View, run: GauntletRun): void {
     card([badges(stage)], { className: 'gauntlet-stage' }),
     ...(v.line ? [el('p', { className: 'gauntlet-line', text: v.line })] : []),
     ...(stage.kind === 'season' ? [section({ title: W.plan }, [el('div', { className: 'gauntlet-plan' }, [segmented(DEFAULT_GAUNTLET.plans.map((p) => ({ id: p.id, label: p.label })), v.plan, (id) => { v.plan = id; draw(); }, W.plan)])])] : []),
-    statRow([statTile({ label: 'Tries', value: st.triesLeft >= W.unlimitedAt ? W.unlimited : W.tries(st.triesLeft) }), statTile({ label: 'XP', value: st.xp.left })]),
+    statRow([statTile({ label: g.spec.tries?.mode === 'shared' ? 'Lives' : 'Tries', value: st.triesLeft >= W.unlimitedAt ? W.unlimited : W.tries(st.triesLeft) }), statTile({ label: 'XP', value: st.xp.left })]),
     el('p', { className: 'gauntlet-line', text: xpWords(st.cleared, st.xp) }),
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       play,
