@@ -1,0 +1,9 @@
+/node_modules/
+/dist/
+/public/assets/
+/public/game.html
+/public/splash.js
+/public/host.js
+/.env
+/login.md
+/code.txt

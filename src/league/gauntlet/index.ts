@@ -329,7 +329,7 @@ export function xpEarned(kinds: readonly StageKind[], cfg: GauntletConfig = DEFA
 
 /** The run folded: where it stands. Pure: the record in, the state out. */
 export function runState(g: Gauntlet, run: GauntletRun, cfg: GauntletConfig = DEFAULT_GAUNTLET): RunState {
-  const T = cfg.tries;
+  const T = g.spec.tries ?? cfg.tries;
   let cleared = 0, misses = 0, stageMisses = 0, fell: number | null = null;
   const tries: number[] = [];
   for (const a of run.attempts) {

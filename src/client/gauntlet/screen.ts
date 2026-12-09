@@ -39,6 +39,7 @@ import type { RatingKey } from '../../../engine/src';
 import { today } from '../daily';
 import { SEASON_RUNNER } from './season';
 import { allTeams } from '../game/pick';
+import type { TeamSpec } from '../../teams/types';
 import { DEFAULT_GAME_SCREEN, runGame } from '../game/screen';
 import { el, render } from '../ui';
 import { appBar, page, sheet, toast } from '../kit';
@@ -76,6 +77,9 @@ export const GAUNTLET_UI = {
     play: 'Play the snap ▸',
     upgrade: (xp: number) => `Spend XP (${xp})`,
     tries: (n: number) => (n === 1 ? '1 try left' : `${n} tries left`),
+    /** At or past this many tries left, the tile reads unlimited (Breaking Football). */
+    unlimitedAt: 10_000,
+    unlimited: 'Unlimited',
     snapRule: 'One snap: a first down or a touchdown clears it.',
     seasonSoon: 'Season stages arrive in the next update.',
     cleared: 'Cleared',
@@ -206,7 +210,7 @@ function drawRun(v: View, run: GauntletRun): void {
     card([badges(stage)], { className: 'gauntlet-stage' }),
     ...(v.line ? [el('p', { className: 'gauntlet-line', text: v.line })] : []),
     ...(stage.kind === 'season' ? [section({ title: W.plan }, [el('div', { className: 'gauntlet-plan' }, [segmented(DEFAULT_GAUNTLET.plans.map((p) => ({ id: p.id, label: p.label })), v.plan, (id) => { v.plan = id; draw(); }, W.plan)])])] : []),
-    statRow([statTile({ label: 'Tries', value: W.tries(st.triesLeft) }), statTile({ label: 'XP', value: st.xp.left })]),
+    statRow([statTile({ label: 'Tries', value: st.triesLeft >= W.unlimitedAt ? W.unlimited : W.tries(st.triesLeft) }), statTile({ label: 'XP', value: st.xp.left })]),
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       play,
       ...(st.xp.left > 0 ? [button(W.upgrade(st.xp.left), () => spendSheet(v), 'secondary')] : []),
@@ -250,8 +254,17 @@ const lineOf = (cleared: boolean, outcome: string, yards: number): string =>
   `${cleared ? GAUNTLET_UI.words.cleared : GAUNTLET_UI.words.missed}: ${outcome === 'touchdown' ? 'touchdown' : outcome === 'firstDown' ? 'first down' : `${yards} ${Math.abs(yards) === 1 ? 'yard' : 'yards'}`}`;
 
 /** Record a try, then show where the run stands. */
+/** A host around the gauntlet (the Reddit post): told the deepest level after every try. */
+export interface GauntletHost { score(date: string, spec: string, cleared: number, of: number): void }
+let host: GauntletHost | null = null;
+export const setGauntletHost = (h: GauntletHost | null): void => { host = h; };
+/** The two teams on the field, in place of the day's league pair (Breaking Football: red against blue). */
+let teamsOf: ((g: Gauntlet) => [TeamSpec, TeamSpec]) | null = null;
+export const setGauntletTeams = (f: typeof teamsOf): void => { teamsOf = f; };
+
 function finishTry(v: View, a: Omit<Attempt, 'stage' | 'n' | 'seed'>, line: string): void {
   v.run = addAttempt(v.g, v.run!, a);
+  try { host?.score(v.g.date, v.g.spec.id, runState(v.g, v.run).cleared, v.g.stages.length); } catch { /* the host's trouble, not the game's */ }
   v.line = line;
   draw();
 }
@@ -260,7 +273,8 @@ function playStage(v: View, run: GauntletRun, stage: Stage): void {
   const st = runState(v.g, run), seed = attemptSeed(v.g, stage.index, st.nextTry);
   if (stage.kind === 'season') { seasonRunner?.run(v.g, run, stage, seed, v.plan, (a) => finishTry(v, a, a.outcome)); return; }
   const { base, lineups, flow, noWatch } = snapGame(v.g, stage, run.picks, run.spends);
-  const { league } = allTeams(), home = league[v.g.seed % league.length]!, away = league[(v.g.seed + 1) % league.length]!;
+  const { league } = allTeams();
+  const [home, away] = teamsOf?.(v.g) ?? [league[v.g.seed % league.length]!, league[(v.g.seed + 1) % league.length]!];
   const C = DEFAULT_GAME_SCREEN;
   const config = { ...C, screen: { ...C.screen, flow: { ...C.screen.flow, ...flow } } };
   let inputs: number[][] = [];

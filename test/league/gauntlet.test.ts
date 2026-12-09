@@ -62,7 +62,8 @@ describe('the Daily Gauntlet', () => {
     for (const date of ['2026-12-07', '2026-12-08', '2027-03-14', '2027-07-01']) {
       for (const spec of Object.values(GAUNTLET_SPECS)) {
         const g = dailyGauntlet(date, spec);
-        expect(g.stages[0]!.bends).toHaveLength(1);
+        // Breaking Football bends three things from the first level (J, 2026-12-08).
+        expect(g.stages[0]!.bends).toHaveLength(spec.id === 'breaking' ? 3 : 1);
         g.stages.forEach((s, i) => {
           expect(s.bends.length).toBe(spec.stages[i]!.bends);
           expect(s.bends.length).toBeLessThanOrEqual(3);
@@ -99,6 +100,17 @@ describe('the Daily Gauntlet', () => {
     expect(draftProblems(g.pool, [picks[1]!, ...picks.slice(1)]).length).toBeGreaterThan(0);
     expect(draftProblems(g.pool, picks.slice(0, 4)).length).toBeGreaterThan(0);
     expect(() => newRun(g, picks.slice(0, 4))).toThrow();
+  });
+
+  it('Breaking Football: three bends every level, every level a first down or a touchdown, unlimited tries', () => {
+    const g = dailyGauntlet(DATE, GAUNTLET_SPECS.breaking);
+    expect(g.stages.every((s) => s.kind === 'snap' && s.bends.length === 3)).toBe(true);
+    expect(g.stages.every((s) => /^(Gain|Score)/.test(stageGoal(s)))).toBe(true);
+    let run = newRun(g, firstPicks(g));
+    for (let i = 0; i < 50; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
+    expect(runState(g, run)).toMatchObject({ over: false, cleared: 0 });
+    run = addAttempt(g, run, { cleared: true, outcome: 'touchdown' });
+    expect(runState(g, run).cleared).toBe(1);
   });
 
   it('tries refill per stage by default; a shared pool when configured; the run ends when they run out', () => {

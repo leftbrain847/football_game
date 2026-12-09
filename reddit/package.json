@@ -1,0 +1,26 @@
+{
+  "private": true,
+  "name": "breaking-football-reddit",
+  "version": "0.0.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "description": "The Daily Gauntlet as a Reddit daily game (Devvit Web). The game page is built from the repo's own source.",
+  "scripts": {
+    "build:root": "npm --prefix .. ci --no-audit --no-fund",
+    "build:game": "node scripts/build_game.mjs",
+    "build:client": "esbuild --bundle --log-level=warning --target=es2023 --format=esm --outdir=public --platform=browser src/client/splash.ts src/client/host.ts",
+    "build:server": "esbuild --bundle --log-level=warning --target=es2023 --format=cjs --outdir=dist/server --platform=node src/server/index.ts",
+    "build": "npm run build:game && npm run build:client && npm run build:server",
+    "clean": "rm -rf dist/ public/assets/ public/game.html public/splash.js public/host.js",
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test 'src/**/*.test.ts' 'scripts/*.test.mjs'",
+    "login:phone": "bash scripts/phone_login.sh",
+    "deploy": "npm run build:root && npm run clean && npm run build && devvit upload"
+  },
+  "devDependencies": {
+    "@devvit/web": "0.15.7",
+    "@types/node": "24.19.4",
+    "devvit": "0.15.7",
+    "esbuild": "0.28.2"
+  },
+  "engines": {"node": ">=24.0.0"}
+}

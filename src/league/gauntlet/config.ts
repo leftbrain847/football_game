@@ -53,6 +53,8 @@ export interface GauntletSpec {
   /** Mixed into the day's seed (a different spec gives a different day). */
   salt: number;
   stages: StageTemplate[];
+  /** This gauntlet's tries, in place of the config's (Breaking Football: unlimited). */
+  tries?: GauntletConfig['tries'];
 }
 
 export interface GauntletConfig {
@@ -184,12 +186,23 @@ export const DEFAULT_GAUNTLET: GauntletConfig = {
 const snap = (bends: number, yardsToGoal: [number, number], distance: [number, number]): StageTemplate => ({ kind: 'snap', bends, yardsToGoal, distance });
 
 /** The two dailies (J: "Daily Gauntlet" and "Season Gauntlet"), one engine: only the stage lists differ. */
-export const GAUNTLET_SPECS: Record<'daily' | 'season', GauntletSpec> = {
+export const GAUNTLET_SPECS: Record<'daily' | 'season' | 'breaking', GauntletSpec> = {
   daily: {
     id: 'daily', title: 'Daily Gauntlet', salt: 0x47a17e75,
     stages: [
       snap(1, [60, 70], [3, 5]), snap(1, [40, 60], [5, 8]), snap(1, [8, 15], [8, 15]),
       snap(2, [40, 70], [8, 11]), snap(2, [20, 35], [10, 14]), snap(2, [3, 6], [3, 6]),
+      snap(3, [50, 75], [12, 16]), snap(3, [25, 40], [15, 20]), snap(3, [15, 22], [15, 22]), snap(3, [40, 60], [20, 30]),
+    ],
+  },
+  // Breaking Football (J, 2026-12-08, the Reddit entry): every level bends three things and asks for a first down or
+  // a touchdown; tries are unlimited and your deepest level is your score.
+  breaking: {
+    id: 'breaking', title: 'Breaking Football', salt: 0x0b4ea6f1,
+    tries: { mode: 'refill', perStage: 1_000_000, shared: 1_000_000 },
+    stages: [
+      snap(3, [60, 70], [3, 5]), snap(3, [40, 60], [5, 8]), snap(3, [8, 15], [8, 15]),
+      snap(3, [40, 70], [8, 11]), snap(3, [20, 35], [10, 14]), snap(3, [3, 6], [3, 6]),
       snap(3, [50, 75], [12, 16]), snap(3, [25, 40], [15, 20]), snap(3, [15, 22], [15, 22]), snap(3, [40, 60], [20, 30]),
     ],
   },
