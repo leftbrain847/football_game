@@ -384,6 +384,8 @@ body.shell .gauntlet-dock { bottom: calc(var(--nav-h) + var(--safe-b)); }
 .gauntlet-actions { margin-top: var(--sp-4); }
 .gauntlet .ds-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .gauntlet-share { white-space: pre-wrap; font-family: inherit; font-size: var(--fs-md); background: var(--c-surface-1); border: 1px solid var(--c-line); border-radius: var(--r-md); padding: var(--sp-3); }
+.gauntlet-board { margin: 0 0 var(--sp-2); padding-left: 1.4em; font-size: var(--fs-md); }
+.gauntlet-board li { padding: 2px 0; }
 .gauntlet-xp-player { display: grid; gap: var(--sp-1); margin: var(--sp-3) 0; }
 .gauntlet-xp-row { display: grid; grid-template-columns: 1fr auto auto; gap: 2px var(--sp-2); align-items: center; }
 .gauntlet-xp-row i { grid-column: 1; grid-row: 2; font-style: normal; font-size: var(--fs-2xs); color: var(--c-ink-3); }

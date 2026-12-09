@@ -1,0 +1,28 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "breaking-football",
+  "post": {
+    "entrypoints": {
+      "default": {"entry": "splash.html"},
+      "game": {"entry": "game.html"}
+    }
+  },
+  "server": {},
+  "menu": {
+    "items": [
+      {
+        "label": "Create today's Breaking Football post",
+        "description": "Post today's Breaking Football levels.",
+        "location": "subreddit",
+        "endpoint": "/internal/on/menu/new-post",
+        "forUserType": "moderator"
+      }
+    ]
+  },
+  "triggers": {"onAppInstall": "/internal/on/app/install"},
+  "scheduler": {
+    "tasks": {
+      "daily-post": {"endpoint": "/internal/scheduler/daily-post", "cron": "5 5 * * *"}
+    }
+  }
+}

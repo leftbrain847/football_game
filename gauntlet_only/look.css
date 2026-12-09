@@ -1,0 +1,4 @@
+/* Breaking Football: black ground. */
+:root { --c-bg: #000; --bg: #000; }
+html, body { background: #000; }
+.breaking-licences { position: fixed; right: 8px; bottom: 8px; z-index: 50; font: 12px system-ui; opacity: .6; background: none; border: 0; color: inherit; text-decoration: underline; }
