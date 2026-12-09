@@ -153,3 +153,16 @@ describe('field look', () => {
     for (const [f, text] of Object.entries(sources)) expect(text, f).not.toMatch(/field_look|team_paint/);
   });
 });
+
+describe('a mode default look (Breaking Football: red v blue on black)', () => {
+  it("uses the mode's look until the player saves one", async () => {
+    const { lookFor } = await import('../../src/client/field_look');
+    const { FIELD_LOOK } = await import('../../src/game/field_look');
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    expect(lookFor(store, 'blueRed').id).toBe('blueRed');
+    expect(lookFor(store).id).toBe(FIELD_LOOK.looks[0]!.id);
+    mem.set(FIELD_LOOK.key, 'toyGray');
+    expect(lookFor(store, 'blueRed').id).toBe('toyGray');
+  });
+});

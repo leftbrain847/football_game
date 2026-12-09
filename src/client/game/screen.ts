@@ -227,7 +227,7 @@ import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
 import { lookPaint, lookTints } from '../../game/field_look';
-import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
+import { fieldLookPanel, lookFor, saveFieldLook } from '../field_look';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -359,6 +359,8 @@ export function runGame(
      * so. The name of the mode, for the sheet's words.
      */
     sharedScore?: string;
+    /** The field look's id when the player hasn't picked one in Settings (Breaking Football: 'blueRed'); a saved pick wins. */
+    defaultLook?: string;
     /** No Watch ▸ or Sim ▸▸ (a gauntlet snap stage: the AI never plays your snap). */
     noWatch?: boolean;
     /** A clocked game (`FlowConfig.clocked`): quarters, timeouts and tempo run by the league's clock rules (franchise and quick play). */
@@ -402,7 +404,7 @@ export function runGame(
   app?.replaceChildren(hud.root);
   // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
   // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
-  let fieldLook = loadFieldLook(storage());
+  let fieldLook = lookFor(storage(), opts.defaultLook);
   const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), fieldLook);
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.

@@ -27,6 +27,7 @@ import {
   spendProblems,
   spentRatings,
   stageGoal,
+  unitOf,
   type Attempt,
   type Gauntlet,
   type GauntletRun,
@@ -47,6 +48,8 @@ import { button, card, pageHeader, section, segmented, statRow, statTile } from 
 
 export const GAUNTLET_UI = {
   storageKey: 'football-game:gauntlet',
+  /** Red v blue on black unless the player picked a field look in Settings (J, 2026-12-08). */
+  look: 'blueRed',
   /** The ratings each position's card shows, in order. */
   keys: {
     QB: ['throwPower', 'throwAccuracy', 'speed', 'awareness'],
@@ -62,7 +65,7 @@ export const GAUNTLET_UI = {
   /** XP buttons: points a tap. */
   steps: [1, 5],
   words: {
-    tile: 'Draft 5 wild players. Survive the bends.',
+    tile: 'Draft 5. Break 40 levels of bent football. 5 lives.',
     seasonTile: 'Draft 5. Make the playoffs, season after season.',
     draftSub: 'A snake draft against 7 AI teams: a QB, two receivers, a tight end and a back. Everyone else on every team is average. Every stage bends the rules.',
     round: (r: number, of: number) => `Round ${r} of ${of}`,
@@ -105,7 +108,7 @@ interface View { g: Gauntlet; mine: string[]; plan: string; run: GauntletRun | n
 let view: View | null = null;
 
 /** The gauntlet for today (`spec`: 'daily' or 'season'): the draft, or the run you left. */
-export function showGauntlet(onExit: () => void, spec: keyof typeof GAUNTLET_SPECS = 'daily'): void {
+export function showGauntlet(onExit: () => void, spec: keyof typeof GAUNTLET_SPECS = 'breaking'): void {
   const g = dailyGauntlet(today(), GAUNTLET_SPECS[spec]);
   if (!view || view.g.date !== g.date || view.g.spec.id !== g.spec.id) view = { g, mine: [], plan: DEFAULT_GAUNTLET.plans[0]!.id, run: null, line: null, onExit };
   view.onExit = onExit;
@@ -205,7 +208,7 @@ function drawRun(v: View, run: GauntletRun): void {
   play.disabled = stage.kind !== 'snap' && !seasonRunner;
   if (stage.kind === 'season' && seasonRunner) play.textContent = seasonRunner.label;
   render(page(back(v), [
-    pageHeader({ kicker: `${g.spec.title} · Stage ${st.stage + 1} of ${g.stages.length}`, title: stageGoal(stage), sub: stage.kind === 'snap' ? W.snapRule : seasonRunner?.rule ?? W.seasonSoon, big: true }),
+    pageHeader({ kicker: `${g.spec.title} · ${unitOf(g.spec)} ${st.stage + 1} of ${g.stages.length}`, title: stageGoal(stage), sub: stage.kind === 'snap' ? W.snapRule : seasonRunner?.rule ?? W.seasonSoon, big: true }),
     stageStrip(g, st.stage),
     card([badges(stage)], { className: 'gauntlet-stage' }),
     ...(v.line ? [el('p', { className: 'gauntlet-line', text: v.line })] : []),
@@ -295,7 +298,7 @@ function playStage(v: View, run: GauntletRun, stage: Stage): void {
     if (result) finishTry(v, { ...result, inputs }, lineOf(result.cleared, result.outcome, result.yards));
     else draw();
   }, {
-    seed, base, config, lineups, noWatch, sharedScore: 'this gauntlet',
+    seed, base, config, lineups, noWatch, sharedScore: 'this gauntlet', defaultLook: GAUNTLET_UI.look,
     onFinal: (_s, _b, log) => { inputs = log ? log.inputs.map((r) => [...r]) : []; },
     finalCard: (game, _again, menu) => {
       result = snapResult(game.log);
@@ -332,7 +335,7 @@ function drawOver(v: View, run: GauntletRun): void {
     void navigator.clipboard?.writeText(text).then(() => toast(W.copied), () => toast(W.noClipboard, 'bad'));
   }, 'primary');
   render(page(back(v), [
-    pageHeader({ kicker: `${g.spec.title} · ${g.date}`, title: st.won ? `Cleared all ${g.stages.length}` : `Stage ${st.cleared} of ${g.stages.length}`, sub: st.fell !== null ? `Fell to ${badgeLine(g.stages[st.fell]!.bends)}` : undefined, big: true }),
+    pageHeader({ kicker: `${g.spec.title} · ${g.date}`, title: st.won ? `Cleared all ${g.stages.length}` : `${unitOf(g.spec)} ${st.cleared} of ${g.stages.length}`, sub: st.fell !== null ? `Fell to ${badgeLine(g.stages[st.fell]!.bends)}` : undefined, big: true }),
     el('pre', { className: 'gauntlet-share', text }),
     note,
     el('p', { className: 'gauntlet-line', text: xpWords(st.cleared, st.xp) }),

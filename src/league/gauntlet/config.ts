@@ -53,7 +53,9 @@ export interface GauntletSpec {
   /** Mixed into the day's seed (a different spec gives a different day). */
   salt: number;
   stages: StageTemplate[];
-  /** This gauntlet's tries, in place of the config's (Breaking Football: unlimited). */
+  /** What a stage is called on screen and in the share text (default "Stage"). */
+  unit?: string;
+  /** This gauntlet's tries, in place of the config's. */
   tries?: GauntletConfig['tries'];
 }
 
@@ -119,6 +121,8 @@ export interface GauntletConfig {
   plans: GauntletPlan[];
   /** Shared result: a stage cleared on the first try, the second, later, the stage you fell on. */
   squares: { first: string; second: string; later: string; fell: string };
+  /** Past this many levels the share text counts the squares instead of listing them (40 squares don't paste well). */
+  shareMaxSquares: number;
 }
 
 const NO_FORWARD_PASS: CustomRule = { name: 'No forward passes', when: [{ id: 'forwardPass' }], then: { id: 'incomplete' } };
@@ -181,31 +185,28 @@ export const DEFAULT_GAUNTLET: GauntletConfig = {
     { id: 'aggressive', label: 'Go for it', runShift: 0, risk: 2.5 },
   ],
   squares: { first: '🟩', second: '🟨', later: '🟧', fell: '🟥' },
+  shareMaxSquares: 12,
 };
 
 const snap = (bends: number, yardsToGoal: [number, number], distance: [number, number]): StageTemplate => ({ kind: 'snap', bends, yardsToGoal, distance });
 
 /** The two dailies (J: "Daily Gauntlet" and "Season Gauntlet"), one engine: only the stage lists differ. */
-export const GAUNTLET_SPECS: Record<'daily' | 'season' | 'breaking', GauntletSpec> = {
-  daily: {
-    id: 'daily', title: 'Daily Gauntlet', salt: 0x47a17e75,
-    stages: [
-      snap(1, [60, 70], [3, 5]), snap(1, [40, 60], [5, 8]), snap(1, [8, 15], [8, 15]),
-      snap(2, [40, 70], [8, 11]), snap(2, [20, 35], [10, 14]), snap(2, [3, 6], [3, 6]),
-      snap(3, [50, 75], [12, 16]), snap(3, [25, 40], [15, 20]), snap(3, [15, 22], [15, 22]), snap(3, [40, 60], [20, 30]),
-    ],
-  },
-  // Breaking Football (J, 2026-12-08, the Reddit entry): every level bends three things and asks for a first down or
-  // a touchdown; 5 lives for the whole run (J, 2026-12-08); your deepest level is your score.
+/** The daily's ten stages: bends, spot (yards to goal), distance. */
+const DAILY_SPOTS: readonly [number, [number, number], [number, number]][] = [
+  [1, [60, 70], [3, 5]], [1, [40, 60], [5, 8]], [1, [8, 15], [8, 15]],
+  [2, [40, 70], [8, 11]], [2, [20, 35], [10, 14]], [2, [3, 6], [3, 6]],
+  [3, [50, 75], [12, 16]], [3, [25, 40], [15, 20]], [3, [15, 22], [15, 22]], [3, [40, 60], [20, 30]],
+];
+
+export const GAUNTLET_SPECS: Record<'season' | 'breaking', GauntletSpec> = {
+  // Breaking Football (J, 2026-12-08: the Reddit entry, and since then the Daily Gauntlet itself): 40 levels, each a
+  // first down or a touchdown under 1 to 3 bends; 5 lives for the whole run; your deepest level is your score.
   breaking: {
-    id: 'breaking', title: 'Breaking Football', salt: 0x0b4ea6f1,
+    id: 'breaking', title: 'Breaking Football', salt: 0x0b4ea6f1, unit: 'Level',
     tries: { mode: 'shared', perStage: 5, shared: 5 },
-    // 40 levels (J, 2026-12-08): the daily's ten spots four times over, three bends every level.
-    stages: Array.from({ length: 4 }, () => [
-      snap(3, [60, 70], [3, 5]), snap(3, [40, 60], [5, 8]), snap(3, [8, 15], [8, 15]),
-      snap(3, [40, 70], [8, 11]), snap(3, [20, 35], [10, 14]), snap(3, [3, 6], [3, 6]),
-      snap(3, [50, 75], [12, 16]), snap(3, [25, 40], [15, 20]), snap(3, [15, 22], [15, 22]), snap(3, [40, 60], [20, 30]),
-    ]).flat(),
+    // 40 levels (J, 2026-12-08): the old Daily Gauntlet's ten stages first, easing in from 1 bend to 3, then its ten spots
+    // three times more at 3 bends each.
+    stages: [...DAILY_SPOTS.map(([b, y, d]) => snap(b, y, d)), ...Array.from({ length: 3 }, () => DAILY_SPOTS.map(([, y, d]) => snap(3, y, d))).flat()],
   },
   season: {
     id: 'season', title: 'Season Gauntlet', salt: 0x5ea50e75,

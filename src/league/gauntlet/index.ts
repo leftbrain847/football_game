@@ -162,7 +162,7 @@ function drawBends(r: () => number, kind: StageKind, count: number, before: read
 }
 
 /** The day's gauntlet for a spec. Same date and spec, same gauntlet; the pool is shared by every spec that day. */
-export function dailyGauntlet(date: string, spec: GauntletSpec = GAUNTLET_SPECS.daily, cfg: GauntletConfig = DEFAULT_GAUNTLET): Gauntlet {
+export function dailyGauntlet(date: string, spec: GauntletSpec = GAUNTLET_SPECS.breaking, cfg: GauntletConfig = DEFAULT_GAUNTLET): Gauntlet {
   if (!isDate(date)) throw new Error(`not a date: ${date}`);
   const day = deriveSeed(0x9a017e7, 'gauntlet', date);
   const seed = deriveSeed(spec.salt, 'gauntlet', date);
@@ -384,17 +384,25 @@ export function addSpend(g: Gauntlet, run: GauntletRun, s: Spend, cfg: GauntletC
 /** One square per stage reached: cleared on the first try, the second, later; the stage you fell on. */
 export function runSquares(st: Pick<RunState, 'tries' | 'fell'>, cfg: GauntletConfig = DEFAULT_GAUNTLET): string {
   const S = cfg.squares;
-  return st.tries.map((n) => (n <= 1 ? S.first : n === 2 ? S.second : S.later)).join('') + (st.fell !== null ? S.fell : '');
+  const marks = st.tries.map((n) => (n <= 1 ? S.first : n === 2 ? S.second : S.later));
+  const fell = st.fell !== null ? S.fell : '';
+  if (marks.length <= cfg.shareMaxSquares) return marks.join('') + fell;
+  // A long run: each square with its count ("🟩×18 🟨×3 🟥").
+  const counts = [S.first, S.second, S.later].map((sq) => [sq, marks.filter((m) => m === sq).length] as const).filter(([, n]) => n > 0);
+  return [...counts.map(([sq, n]) => `${sq}×${n}`), ...(fell ? [fell] : [])].join(' ');
 }
 
 /** A stage's badges in one line: "🌙 Moon · 🚫 No passes". */
 export const badgeLine = (bends: readonly Pick<GauntletBend, 'icon' | 'badge'>[]): string => bends.map((b) => `${b.icon} ${b.badge}`.trim()).join(' · ');
 
+/** What a stage is called ("Stage", or the spec's own word). */
+export const unitOf = (spec: Pick<GauntletSpec, 'unit'>): string => spec.unit ?? 'Stage';
+
 /** The text to share: no names, no links. */
 export function shareText(g: Gauntlet, st: RunState, cfg: GauntletConfig = DEFAULT_GAUNTLET): string {
   const m = DATE.exec(g.date)!;
   const day = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${Number(m[3])}`;
-  const lines = [`${g.spec.title} · ${day}`, st.won ? `Cleared all ${g.stages.length}` : `Stage ${st.cleared} of ${g.stages.length}`, runSquares(st, cfg)];
+  const lines = [`${g.spec.title} · ${day}`, st.won ? `Cleared all ${g.stages.length}` : `${unitOf(g.spec)} ${st.cleared} of ${g.stages.length}`, runSquares(st, cfg)];
   if (st.fell !== null) lines.push(`Fell to ${badgeLine(g.stages[st.fell]!.bends)}`);
   return lines.join('\n');
 }
