@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
+import { configDefaults } from 'vitest/config';
 import config from './app.config.json';
 import { buildStamp } from './tools/build_stamp.mjs';
 import { thirdPartyNotices } from './licences/notices.mjs';
@@ -32,7 +33,8 @@ export default defineConfig({
   // Which commit this page was built from (src/client/build_stamp.ts shows it).
   define: { __BUILD_STAMP__: JSON.stringify(buildStamp()) },
   // Whole-game sims and league scans take seconds; 5 s timed out on busy runners. Fail on real hangs, not load.
-  test: { testTimeout: 30_000 },
+  // reddit/ is its own Node app with node:test tests (`npm test` there).
+  test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'reddit/**'] },
   // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
   // imports them with ?inline so the Play build needs no file request.
   assetsInclude: ['**/*.bin'],

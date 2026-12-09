@@ -14,7 +14,10 @@ export async function onReq(req: IncomingMessage, rsp: ServerResponse): Promise<
   try {
     const r = redis as unknown as Store
     const day = dayIn(REDDIT.timeZone)
-    if (req.method === 'GET' && path === Endpoint.Board) return json(rsp, 200, await board(r, day, context.username ?? null))
+    if (req.method === 'GET' && path === Endpoint.Board) {
+      const asked = new URL(req.url ?? '/', 'http://x').searchParams.get('date') ?? ''
+      return json(rsp, 200, await board(r, nearDay(asked, day) ? asked : day, context.username ?? null))
+    }
     if (req.method !== 'POST') return json(rsp, 404, {error: 'not found'})
     switch (path) {
       case Endpoint.Score: {
@@ -22,7 +25,8 @@ export async function onReq(req: IncomingMessage, rsp: ServerResponse): Promise<
         if (!user) return json(rsp, 200, {ok: false, why: 'logged out'})
         const body = (await readJson(req)) as {date?: string; spec?: string; cleared?: number}
         if (body?.spec !== 'breaking' || !nearDay(String(body.date), day)) return json(rsp, 400, {error: 'Bad score.'})
-        return json(rsp, 200, {ok: true, best: await keepBest(r, day, user, Number(body.cleared))})
+        // Filed under the player's own date: the levels come from it, so that's the board he played.
+        return json(rsp, 200, {ok: true, best: await keepBest(r, String(body.date), user, Number(body.cleared))})
       }
       case Endpoint.OnMenuNewPost: {
         const post = await createDailyPost()
