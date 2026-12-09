@@ -8,8 +8,8 @@ export type Store = {
 
 export const BOARD = {
   size: 10,
-  /** The most levels a day has (the Breaking Football spec's 10). */
-  maxScore: 10,
+  /** The most levels a day has (the Breaking Football spec's 40). */
+  maxScore: 40,
   key: (day: string) => `breaking:${day}:board`,
 } as const
 

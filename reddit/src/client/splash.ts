@@ -22,7 +22,7 @@ async function showBoard(): Promise<void> {
     }),
   )
   $('line').textContent = b.players
-    ? `${b.players} played today${b.mine !== null ? ` · your best: ${b.mine} of 10` : ''}`
+    ? `${b.players} played today${b.mine !== null ? ` · your best: ${b.mine} of 40` : ''}`
     : 'Be the first on today’s board.'
 }
 void showBoard()

@@ -36,6 +36,6 @@ test('the board is deepest first, with your own best', async () => {
 
 test('impossible scores are refused', async () => {
   const r = fake()
-  await assert.rejects(keepBest(r, 'd', 'a', 11), BoardError)
+  await assert.rejects(keepBest(r, 'd', 'a', 41), BoardError)
   await assert.rejects(keepBest(r, 'd', 'a', 1.5), BoardError)
 })

@@ -211,6 +211,7 @@ function drawRun(v: View, run: GauntletRun): void {
     ...(v.line ? [el('p', { className: 'gauntlet-line', text: v.line })] : []),
     ...(stage.kind === 'season' ? [section({ title: W.plan }, [el('div', { className: 'gauntlet-plan' }, [segmented(DEFAULT_GAUNTLET.plans.map((p) => ({ id: p.id, label: p.label })), v.plan, (id) => { v.plan = id; draw(); }, W.plan)])])] : []),
     statRow([statTile({ label: 'Tries', value: st.triesLeft >= W.unlimitedAt ? W.unlimited : W.tries(st.triesLeft) }), statTile({ label: 'XP', value: st.xp.left })]),
+    el('p', { className: 'gauntlet-line', text: xpWords(st.cleared, st.xp) }),
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       play,
       ...(st.xp.left > 0 ? [button(W.upgrade(st.xp.left), () => spendSheet(v), 'secondary')] : []),
@@ -218,6 +219,13 @@ function drawRun(v: View, run: GauntletRun): void {
     ]),
     section({ title: 'Your five' }, [el('div', { className: 'gauntlet-pool' }, picks.map((p, i) => playerRow(p, null, spentRatings(p, bought[i]!))))]),
   ], 'gauntlet'));
+}
+
+/** How the XP was earned, in words: the rule, then this run's sum. */
+export function xpWords(cleared: number, xp: { earned: number; spent: number; left: number }, X = DEFAULT_GAUNTLET.xp): string {
+  const rule = `XP: +${X.snapAmount} for every ${X.snapEvery} levels cleared.`;
+  const every = Math.floor(cleared / Math.max(1, X.snapEvery));
+  return `${rule} ${cleared} cleared = ${every} × ${X.snapAmount} = ${xp.earned} earned${xp.spent ? `, ${xp.spent} spent, ${xp.left} left` : ''}.`;
 }
 
 /** The XP sheet: each of your five, each group he has, +1 / +5 at its cost. */
@@ -255,7 +263,11 @@ const lineOf = (cleared: boolean, outcome: string, yards: number): string =>
 
 /** Record a try, then show where the run stands. */
 /** A host around the gauntlet (the Reddit post): told the deepest level after every try. */
-export interface GauntletHost { score(date: string, spec: string, cleared: number, of: number): void }
+export interface GauntletHost {
+  score(date: string, spec: string, cleared: number, of: number): void;
+  /** Today's board, if the host keeps one (the Reddit post does). */
+  board?(date: string): Promise<{ top: { user: string; score: number }[]; mine: number | null; players: number } | null>;
+}
 let host: GauntletHost | null = null;
 export const setGauntletHost = (h: GauntletHost | null): void => { host = h; };
 /** The two teams on the field, in place of the day's league pair (Breaking Football: red against blue). */
@@ -296,6 +308,18 @@ function playStage(v: View, run: GauntletRun, stage: Stage): void {
   });
 }
 
+/** Today's leaderboard: the host's (the Reddit post) when it keeps one, else your own best on this device. */
+function boardSection(g: Gauntlet, myBest: number): HTMLElement {
+  const list = el('ol', { className: 'gauntlet-board' }, [el('li', { text: `You · level ${myBest} of ${g.stages.length}` })]);
+  const foot = el('p', { className: 'muted', text: host?.board ? 'Loading today’s board…' : 'Your best on this device. The Reddit post ranks everyone who played today.' });
+  void host?.board?.(g.date).then((b) => {
+    if (!b) { foot.textContent = 'The board is not reachable right now.'; return; }
+    list.replaceChildren(...b.top.map((r, i) => el('li', { text: `${i + 1}. u/${r.user} · level ${r.score}` })));
+    foot.textContent = `${b.players} played today${b.mine !== null ? ` · your best: level ${b.mine}` : ''}`;
+  }, () => { foot.textContent = 'The board is not reachable right now.'; });
+  return section({ title: 'Today’s leaderboard' }, [list, foot]);
+}
+
 function drawOver(v: View, run: GauntletRun): void {
   const { g } = v, W = GAUNTLET_UI.words, st = runState(g, run);
   const rec = recordRun(readGauntletHistory(storage()?.getItem(GAUNTLET_UI.storageKey) ?? null), g, run);
@@ -311,6 +335,8 @@ function drawOver(v: View, run: GauntletRun): void {
     pageHeader({ kicker: `${g.spec.title} · ${g.date}`, title: st.won ? `Cleared all ${g.stages.length}` : `Stage ${st.cleared} of ${g.stages.length}`, sub: st.fell !== null ? `Fell to ${badgeLine(g.stages[st.fell]!.bends)}` : undefined, big: true }),
     el('pre', { className: 'gauntlet-share', text }),
     note,
+    el('p', { className: 'gauntlet-line', text: xpWords(st.cleared, st.xp) }),
+    boardSection(g, rec.history.best[`${g.spec.id}:${g.date}`]?.depth ?? st.cleared),
     el('div', { className: 'menu-actions gauntlet-actions' }, [
       share,
       button(W.again, () => { v.run = newRun(g, run.picks, run.draft); v.line = null; draw(); }, 'secondary'),

@@ -102,15 +102,17 @@ describe('the Daily Gauntlet', () => {
     expect(() => newRun(g, picks.slice(0, 4))).toThrow();
   });
 
-  it('Breaking Football: three bends every level, every level a first down or a touchdown, unlimited tries', () => {
+  it('Breaking Football: 40 levels, three bends each, a first down or a touchdown, 5 tries a level', () => {
     const g = dailyGauntlet(DATE, GAUNTLET_SPECS.breaking);
+    expect(g.stages).toHaveLength(40);
     expect(g.stages.every((s) => s.kind === 'snap' && s.bends.length === 3)).toBe(true);
     expect(g.stages.every((s) => /^(Gain|Score)/.test(stageGoal(s)))).toBe(true);
     let run = newRun(g, firstPicks(g));
-    for (let i = 0; i < 50; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
-    expect(runState(g, run)).toMatchObject({ over: false, cleared: 0 });
+    for (let i = 0; i < 4; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
     run = addAttempt(g, run, { cleared: true, outcome: 'touchdown' });
-    expect(runState(g, run).cleared).toBe(1);
+    expect(runState(g, run)).toMatchObject({ over: false, cleared: 1, triesLeft: 5 });
+    for (let i = 0; i < 5; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
+    expect(runState(g, run)).toMatchObject({ over: true, fell: 1 });
   });
 
   it('tries refill per stage by default; a shared pool when configured; the run ends when they run out', () => {
@@ -172,5 +174,13 @@ describe('the Daily Gauntlet', () => {
     expect(readGauntletHistory(JSON.stringify(h1.history))).toEqual(h1.history);
     expect(readGauntletHistory('{"best":{"x":{"depth":"a"}}}')).toEqual(emptyGauntletHistory());
     expect(readGauntletHistory('nope')).toEqual(emptyGauntletHistory());
+  });
+});
+
+describe('XP words', () => {
+  it('say the rule and the sum', async () => {
+    const { xpWords } = await import('../../src/client/gauntlet/screen');
+    expect(xpWords(5, { earned: 12, spent: 0, left: 12 })).toBe('XP: +6 for every 2 levels cleared. 5 cleared = 2 × 6 = 12 earned.');
+    expect(xpWords(4, { earned: 12, spent: 5, left: 7 })).toContain('12 earned, 5 spent, 7 left');
   });
 });
