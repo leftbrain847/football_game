@@ -26,6 +26,8 @@ import {
 } from '../../src/league/gauntlet';
 
 const DATE = '2026-12-07';
+/** A gauntlet with the config's own tries and words (the rules the spec-level overrides sit on). */
+const CLASSIC = { id: 'classic', title: 'Classic', salt: 1, stages: GAUNTLET_SPECS.breaking.stages.slice(0, 10) };
 /** The first players at each spot of the pool, in pick order. */
 const firstPicks = (g: Gauntlet): string[] => {
   const used = new Set<string>();
@@ -62,8 +64,7 @@ describe('the Daily Gauntlet', () => {
     for (const date of ['2026-12-07', '2026-12-08', '2027-03-14', '2027-07-01']) {
       for (const spec of Object.values(GAUNTLET_SPECS)) {
         const g = dailyGauntlet(date, spec);
-        // Breaking Football bends three things from the first level (J, 2026-12-08).
-        expect(g.stages[0]!.bends).toHaveLength(spec.id === 'breaking' ? 3 : 1);
+        expect(g.stages[0]!.bends).toHaveLength(1);
         g.stages.forEach((s, i) => {
           expect(s.bends.length).toBe(spec.stages[i]!.bends);
           expect(s.bends.length).toBeLessThanOrEqual(3);
@@ -102,10 +103,12 @@ describe('the Daily Gauntlet', () => {
     expect(() => newRun(g, picks.slice(0, 4))).toThrow();
   });
 
-  it('Breaking Football: 40 levels, three bends each, a first down or a touchdown, 5 lives a run', () => {
+  it('Breaking Football: 40 levels easing in from 1 bend to 3, a first down or a touchdown, 5 lives a run', () => {
     const g = dailyGauntlet(DATE, GAUNTLET_SPECS.breaking);
     expect(g.stages).toHaveLength(40);
-    expect(g.stages.every((s) => s.kind === 'snap' && s.bends.length === 3)).toBe(true);
+    expect(g.stages.map((s) => s.bends.length).slice(0, 10)).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3, 3]);
+    expect(g.stages.slice(10).every((s) => s.bends.length === 3)).toBe(true);
+    expect(g.stages.every((s) => s.kind === 'snap')).toBe(true);
     expect(g.stages.every((s) => /^(Gain|Score)/.test(stageGoal(s)))).toBe(true);
     let run = newRun(g, firstPicks(g));
     for (let i = 0; i < 4; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
@@ -116,7 +119,7 @@ describe('the Daily Gauntlet', () => {
   });
 
   it('tries refill per stage by default; a shared pool when configured; the run ends when they run out', () => {
-    const g = dailyGauntlet(DATE);
+    const g = dailyGauntlet(DATE, CLASSIC);
     let run = newRun(g, firstPicks(g));
     run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
     run = addAttempt(g, run, { cleared: true, outcome: 'firstDown' });
@@ -160,10 +163,10 @@ describe('the Daily Gauntlet', () => {
     const g = dailyGauntlet(DATE);
     let run = newRun(g, firstPicks(g));
     run = addAttempt(g, run, { cleared: true, outcome: 'firstDown' });
-    for (let i = 0; i < 3; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
+    for (let i = 0; i < 5; i++) run = addAttempt(g, run, { cleared: false, outcome: 'continue' });
     const text = shareText(g, runState(g, run));
-    expect(text).toContain('Daily Gauntlet · Dec 7');
-    expect(text).toContain('Stage 1 of 10');
+    expect(text).toContain('Breaking Football · Dec 7');
+    expect(text).toContain('Level 1 of 40');
     expect(text).toContain('🟩🟥');
     for (const p of g.pool) expect(text).not.toContain(p.lastName);
     expect(text).not.toMatch(/https?:/);
@@ -174,6 +177,14 @@ describe('the Daily Gauntlet', () => {
     expect(readGauntletHistory(JSON.stringify(h1.history))).toEqual(h1.history);
     expect(readGauntletHistory('{"best":{"x":{"depth":"a"}}}')).toEqual(emptyGauntletHistory());
     expect(readGauntletHistory('nope')).toEqual(emptyGauntletHistory());
+  });
+});
+
+describe('Share text on a long run', () => {
+  it('lists up to 12 squares, then counts them', async () => {
+    const { runSquares } = await import('../../src/league/gauntlet');
+    expect(runSquares({ tries: [1, 2, 3], fell: null })).toBe('🟩🟨🟧');
+    expect(runSquares({ tries: [...Array(18).fill(1), 2, 2, 4], fell: 21 })).toBe('🟩×18 🟨×2 🟧×1 🟥');
   });
 });
 

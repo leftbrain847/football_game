@@ -56,7 +56,7 @@ describe('gauntlet polish (J, 2026-12-06)', () => {
     expect(runState(g, run).over).toBe(false);
     const st = runState(g, endRun(run));
     expect([st.over, st.won, st.cleared, st.fell]).toEqual([true, false, 1, 1]);
-    expect(shareText(g, st)).toContain(`Stage 1 of ${g.stages.length}`);
+    expect(shareText(g, st)).toContain(`Level 1 of ${g.stages.length}`);
     const rec = recordRun(emptyGauntletHistory(), g, endRun(run));
     expect(rec.best).toBe(true);
     expect(Object.values(rec.history.best)[0]!.depth).toBe(1);

@@ -12,6 +12,13 @@ export function loadFieldLook(store: KeyValue | null): FieldLook {
   try { return parseFieldLook(store?.getItem(FIELD_LOOK.key) ?? null); } catch { return parseFieldLook(null); }
 }
 
+/** The look to play with: the player's saved pick, else the mode's default (by id), else the standard one. */
+export function lookFor(store: KeyValue | null, fallbackId?: string): FieldLook {
+  let saved: string | null = null;
+  try { saved = store?.getItem(FIELD_LOOK.key) ?? null; } catch { /* blocked storage: nothing saved */ }
+  return parseFieldLook(saved ?? fallbackId ?? null);
+}
+
 export function saveFieldLook(store: KeyValue | null, look: FieldLook): void {
   try { store?.setItem(FIELD_LOOK.key, look.id); } catch { /* storage full or blocked: the look holds for this session */ }
 }

@@ -20,7 +20,7 @@ describe('Pinpoint passing (a sharp-armed quarterback is worth drafting)', () =>
   });
 
   it('AI drafters value a sharp QB more on a day with it than on a standard day', () => {
-    const g = dailyGauntlet('2027-01-01', GAUNTLET_SPECS.daily);
+    const g = dailyGauntlet('2027-01-01', GAUNTLET_SPECS.breaking);
     const on = (bends: typeof pin[]) => ({ stages: [{ index: 0, kind: 'snap' as const, bends, spot: { yardsToGoal: 65, distance: 10 } }] });
     const qb = g.pool.find((p) => p.pos === 'QB')!;
     const sharp = { ...qb, ratings: { ...qb.ratings, throwPower: qb.ratings.throwPower + 30, throwAccuracy: qb.ratings.throwAccuracy + 30 } };
