@@ -16,7 +16,7 @@ describe('Long bombs (deep receivers are worth drafting)', () => {
     expect(bombs.icon).toBe('🚀');
     let seen = 0;
     for (let d = 1; d <= 28 && seen < 3; d++) {
-      const g = dailyGauntlet(`2027-02-${String(d).padStart(2, '0')}`, GAUNTLET_SPECS.daily);
+      const g = dailyGauntlet(`2027-02-${String(d).padStart(2, '0')}`, GAUNTLET_SPECS.breaking);
       for (const s of g.stages) if (s.bends.some((b) => b.id === 'bombs')) {
         seen++;
         expect(s.spot!.distance).toBeGreaterThanOrEqual(Math.min(20, s.spot!.yardsToGoal));
@@ -27,7 +27,7 @@ describe('Long bombs (deep receivers are worth drafting)', () => {
   });
 
   it('AI drafters value a fast receiver more on a day with it than on a standard day', () => {
-    const g = dailyGauntlet('2027-01-01', GAUNTLET_SPECS.daily);
+    const g = dailyGauntlet('2027-01-01', GAUNTLET_SPECS.breaking);
     const on = (bends: typeof bombs[]) => ({ stages: [{ index: 0, kind: 'snap' as const, bends, spot: { yardsToGoal: 65, distance: 20 } }] });
     const wr = g.pool.find((p) => p.pos === 'WR')!;
     const fast = { ...wr, ratings: { ...wr.ratings, speed: wr.ratings.speed + 30, acceleration: wr.ratings.acceleration + 30 } };

@@ -36,7 +36,7 @@ export function buildGauntlet(build: string, bends: GauntletBend[], spot = { yar
   const b = BUILDS[build]!;
   const pool = PICK_ORDER.map((pos, i) => man(pos, i, b[i]));
   const at = { yardsToGoal: spot.yardsToGoal, distance: Math.min(spot.yardsToGoal, Math.max(spot.distance, ...bends.map((x) => x.toGo ?? 0))) };
-  const g: Gauntlet = { date: '2026-12-07', spec: GAUNTLET_SPECS.daily, seed: 1, pool, stages: [{ index: 0, kind: 'snap', bends, spot: at }] };
+  const g: Gauntlet = { date: '2026-12-07', spec: GAUNTLET_SPECS.breaking, seed: 1, pool, stages: [{ index: 0, kind: 'snap', bends, spot: at }] };
   return { g, picks: pool.map((p) => p.id) };
 }
 
