@@ -798,6 +798,35 @@ export interface MatchupPlayer {
   word: string | null;
   /** This week's game designation (Out, Doubtful, Questionable), or null. */
   status: string | null;
+  /** Pass rushers only (SACK_PROJECTION.groups): projected sacks against this opponent. */
+  sacks?: SackProjection | null;
+  /** QBs, backs, receivers, tight ends (STAT_PROJECTION.columns): projected stat line against this opponent. */
+  line?: StatLine;
+}
+
+/** A projected stat line (props.ts): each stat's projection, his per-game average, and the defense's factor. */
+export interface StatLine {
+  games: number;
+  stats: { label: string; title: string; proj: number; avg: number; factor: number }[];
+}
+
+/** A pass rusher's projected sacks this week (sacks.ts). Rates in %, per-game figures in sacks or pressures. */
+export interface SackProjection {
+  proj: number;
+  /** His own sacks per game this season, for comparison. */
+  actualPerGame: number;
+  pressuresPerGame: number;
+  /** Opponent's pressures allowed per dropback over the league's (1 = average, higher = leakier line). */
+  lineFactor: number;
+  /** Opponent QB's pressure-to-sack over the league's (below 1 = escapes pressure). */
+  qbFactor: number;
+  pressureRateAllowed: number;
+  /** The check: the opponent's sacks per dropback, and the league's. */
+  sackRateAllowed: number;
+  leagueSackRate: number;
+  qb: { id: string; name: string; p2s: number } | null;
+  /** Opponent line starters ruled out or off the active roster (flagged, not in the number). */
+  olOut: { id: string; name: string; status: string }[];
 }
 
 /** The This week tab. Optional in the output so a data file from before it still loads. */

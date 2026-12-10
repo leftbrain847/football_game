@@ -27,10 +27,10 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- `src/league/nfldata/` feeds vendored grader 2.1.0; its new projected sacks (EDGE/IDL) and stat lines (QB/RB/WR/TE) fill from the adapter's pfrPass/pfrDef/playerGames with no adapter change (`test/league/nfldata_adapter.test.ts`).
 
 ## Next
 (What the next session should pick up, in order.)
 
 ## Gotchas
-(Things that cost a session time and would again.)
+- In the 8-team test fixture the grader's projections read high (pressure ~40% of dropbacks; one WR at ~239 receiving yd/game). Not yet checked whether a full league or the adapter's mapping causes it; look before trusting the numbers.

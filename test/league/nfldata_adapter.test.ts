@@ -60,6 +60,14 @@ describe('NFL Data adapter: the game league as the package contract', () => {
     expect(out.moves.length).toBeGreaterThan(0);
     expect(out.depthCharts?.length).toBe(8);
     expect(out.thisWeek).toBeDefined();
+    // 2.1.0: this week's pass rushers carry projected sacks, the skill players a projected stat line.
+    const mp = out.thisWeek!.matchupPlayers ?? [];
+    const sacks = mp.filter((p) => p.sacks);
+    expect(sacks.length).toBeGreaterThan(0);
+    for (const p of sacks) { expect(['EDGE', 'IDL']).toContain(p.group); expect(p.sacks!.proj).toBeGreaterThanOrEqual(0); expect(p.sacks!.qb).not.toBeNull(); }
+    const lines = mp.filter((p) => ['QB', 'RB', 'WR', 'TE'].includes(p.group));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const p of lines) expect(p.line?.stats.length, p.group).toBeGreaterThan(0);
   });
 
   it('is deterministic', () => {

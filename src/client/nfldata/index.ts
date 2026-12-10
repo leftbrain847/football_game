@@ -81,7 +81,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
     const host = el('div', { className: 'nd-host' });
     host.setAttribute('data-theme', 'dark');
     body.replaceChildren(host);
-    teardown = mountNflData(host, out, { source: simLabels(ctx.state().league.name) });
+    teardown = mountNflData(host, out, { source: simLabels(ctx.state().league.name), title: 'Roster Grader' });
   };
 
   void (async () => {
