@@ -27,9 +27,11 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
+- The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
 
 ## Next
 (What the next session should pick up, in order.)
 
 ## Gotchas
 - `vendor/nfl_data/` is generated: re-vendor with `node tools/vendor-nfl-data.mjs <grader checkout>`, never hand-edit (a hash test fails).
+- Every app change must run `npm run live` and commit `live/Football Game.html`: the index engine publishes that file, so skipping it leaves the live page stale (it sat at build 701, Dec 7, through 8 PRs).

@@ -6,19 +6,21 @@
 import type { FranchiseState } from '../../franchise/types';
 import { unpackWarehouse, type PackedWarehouse } from '../playlog';
 import { worldOf } from '../saved';
+import type { LeagueSeason } from '../season';
 import { buildModel, type BuildOptions, type ModelOutput } from '../../../vendor/nfl_data/index.ts';
 
 import { contractOf } from './adapter';
 
 type SourceStatus = BuildOptions['sources'][number];
 
-export interface NflDataJob { franchise: FranchiseState; season: number; rows: PackedWarehouse }
+/** `live`: the season in progress (its schedule, week, injuries); its rows are the weeks played so far. */
+export interface NflDataJob { franchise: FranchiseState; season: number; rows: PackedWarehouse; live?: LeagueSeason }
 export type NflDataReply = { ok: true; out: ModelOutput; season: number } | { ok: false; error: string };
 
 export function runNflDataJob(job: NflDataJob): NflDataReply {
   try {
     const world = worldOf(job.franchise), wh = unpackWarehouse(job.rows);
-    const { inputs, week, models } = contractOf({ world, season: job.season, wh });
+    const { inputs, week, models } = contractOf({ world, season: job.season, wh, ...(job.live ? { live: job.live } : {}) });
     const played = inputs.games.filter((g) => g.homeScore !== null).length;
     const asOf = inputs.games.reduce((m, g) => (g.homeScore !== null && g.gameday > m ? g.gameday : m), inputs.games[0]?.gameday ?? `${job.season}-01-01`);
     const st = (id: string, label: string, coverage: string, state: SourceStatus['state'] = 'fresh', note = ''): SourceStatus => ({ id, label, asOf, coverage, state, note });

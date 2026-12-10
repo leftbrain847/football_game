@@ -8,13 +8,16 @@ import { mountNflData, type ModelOutput } from '../../../vendor/nfl_data/index.t
 import '../../../vendor/nfl_data/styles.css';
 import './nfldata.css';
 import type { FranchiseState } from '../../franchise';
-import type { PackedWarehouse } from '../../league/playlog';
+import { mergeWarehouses, packWarehouse, type PackedWarehouse } from '../../league/playlog';
+import type { LeagueSeason } from '../../league/season';
+import { usableCheckpoint } from '../../league/store/rewind';
 import { worldKey } from '../../league/store/chunks';
 import { simLabels } from '../../league/nfldata/adapter';
 import { runNflDataJob, type NflDataJob, type NflDataReply } from '../../league/nfldata/remote';
 import { appBar, emptyState, page } from '../kit';
 import { el, render } from '../ui';
 import { playsStore, type PlaysStore } from '../plays/store';
+import { playsSink } from '../plays/seasons';
 import { makeNflDataWorker } from './nfldata_worker_url';
 import { rememberModel } from './grade';
 
@@ -31,6 +34,18 @@ export interface NflDataContext {
 export async function seasonsWithRows(store: PlaysStore, f: FranchiseState): Promise<number[]> {
   const world = worldKey(f);
   return (await store.list(world)).filter((m) => m.kind === 'rows').map((m) => m.season).sort((a, b) => b - a);
+}
+
+/**
+ * The year in progress, if it has weeks played and no finished rows yet: its season (schedule, week, injuries) and
+ * the weeks played so far as one play log. Null between seasons, or when its weeks aren't on this device.
+ */
+export async function seasonInProgress(store: PlaysStore, f: FranchiseState): Promise<{ season: number; live: LeagueSeason; rows: PackedWarehouse } | null> {
+  const cp = usableCheckpoint(f);
+  if (!cp) return null;
+  const parts = (await playsSink(store, worldKey(f)).parts(cp.year)).filter((p) => p.week <= cp.week);
+  if (!parts.length) return null;
+  return { season: cp.year, live: cp.season, rows: packWarehouse(mergeWarehouses(parts.map((p) => p.log))) };
 }
 
 /** Run the job in a worker if there is one, else here; a worker that fails hands the job to the main thread. */
@@ -57,6 +72,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
   root.replaceChildren(bar, body);
   const status = (title: string, text?: string): void => { teardown?.(); teardown = null; body.replaceChildren(emptyState('▦', title, text)); };
 
+  let current: Awaited<ReturnType<typeof seasonInProgress>> = null;
   const show = async (store: PlaysStore, season: number, seasons: number[]): Promise<void> => {
     bar.replaceChildren(...(seasons.length > 1 ? seasons.map((s) => {
       const b = el('button', { className: `nd-season${s === season ? ' on' : ''}`, text: String(s) });
@@ -66,13 +82,14 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
       return b;
     }) : []));
     status(`Building ${season}…`, 'Reading every snap of the season.');
-    const rows = await store.get<PackedWarehouse>({ world: worldKey(ctx.state()), kind: 'rows', season });
+    const live = current?.season === season ? current : null;
+    const rows = live ? live.rows : await store.get<PackedWarehouse>({ world: worldKey(ctx.state()), kind: 'rows', season });
     if (gone) return;
     if (!rows) { status('That season’s plays are gone', 'The device’s plays budget made room for newer seasons. Make it again from the League section’s Data tab.'); return; }
-    const r = await buildNflData({ franchise: ctx.state(), season, rows }, ctx.noWorker);
+    const r = await buildNflData({ franchise: ctx.state(), season, rows, ...(live ? { live: live.live } : {}) }, ctx.noWorker);
     if (gone) return;
     if (!r.ok) { status('The Roster Grader could not read this season', r.error); return; }
-    rememberModel(ctx.state(), season, r.out);
+    if (!live) rememberModel(ctx.state(), season, r.out);
     draw(r.out, season);
   };
 
@@ -87,7 +104,10 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
   void (async () => {
     try {
       const store = await (ctx.store ?? playsStore)();
-      const seasons = await seasonsWithRows(store, ctx.state());
+      const kept = await seasonsWithRows(store, ctx.state());
+      current = await seasonInProgress(store, ctx.state());
+      if (current && kept.includes(current.season)) current = null;
+      const seasons = current ? [current.season, ...kept] : kept;
       if (gone) return;
       if (!seasons.length) { status('No seasons yet', 'Sim a season in the League section. Every snap it plays fills the Roster Grader: rankings, value, contracts, moves and the week’s matchups.'); return; }
       await show(store, seasons[0]!, seasons);
