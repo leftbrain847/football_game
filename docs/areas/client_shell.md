@@ -26,10 +26,10 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
 
 ## Next
 (What the next session should pick up, in order.)
 
 ## Gotchas
-(Things that cost a session time and would again.)
+- `vendor/nfl_data/` is generated: re-vendor with `node tools/vendor-nfl-data.mjs <grader checkout>`, never hand-edit (a hash test fails).
