@@ -25,6 +25,11 @@ describe('check_areas', () => {
     expect(notesProblems(['engine/README.md'], '', cfg)).toEqual([]);
   });
 
+  it('a bare parent-folder import and code after "a//b" in a string still count', () => {
+    // src/client/game/deep.ts imports '..' (src/client) and, after a string holding '//', '../menu'
+    expect(crossLinks('test/fixtures/areas', cfg)).toContain('game_screen -> client_shell');
+  });
+
   it('finds links between areas and flags new ones', () => {
     const root = 'test/fixtures/areas'; // engine/index.ts <- src/client/game/hud.ts <- src/client/menu.ts
     const links = crossLinks(root, cfg);

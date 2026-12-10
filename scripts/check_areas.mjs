@@ -47,8 +47,8 @@ export function crossLinks(root, cfg) {
     if (!from) continue;
     // Comments out first (a "moved from '../x'" comment is not a link), then import/export-from, dynamic and
     // side-effect imports, and new URL('../x', import.meta.url) as used for workers.
-    const src = readFileSync(abs, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-    for (const m of src.matchAll(/(?:from|import|new URL)\s*\(?\s*['"`](\.{1,2}\/[^'"`]+)['"`]/g)) {
+    const src = readFileSync(abs, 'utf8').replace(/(^|\s)\/\*[\s\S]*?\*\//g, '$1').replace(/(^|\s)\/\/.*$/gm, '$1'); // only comments that start a line or follow whitespace, so "a//b" strings and regexes stay
+    for (const m of src.matchAll(/(?:from|import|new URL)\s*\(?\s*['"`](\.{1,2}(?:\/[^'"`]*)?)['"`]/g)) {
       const target = normalize(join(dirname(file), m[1])).split('\\').join('/');
       const to = areaOf(target, cfg);
       if (to && to !== from) links.add(`${from} -> ${to}`);
