@@ -80,7 +80,7 @@ export interface KeepConfig {
 
 /**
  * Defaults. Lists 5 + 5 + 6 + 4 = 20 at most, filled by grade to 15, capped at 25 (room for a larger list setting).
- * Measured on a default 32-team season (`LONG=1 test/league/playgrade.test.ts`): see CLAUDE.md, "Kept plays, curated".
+ * Measured on a default 32-team season (`LONG=1 test/league/playgrade.test.ts`): see docs/decisions/kept_plays_curated.md.
  */
 export const DEFAULT_KEEP_CONFIG: KeepConfig = {
   insanity: 5,
