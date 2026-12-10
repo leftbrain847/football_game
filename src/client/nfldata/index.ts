@@ -10,7 +10,7 @@ import './nfldata.css';
 import type { FranchiseState } from '../../franchise';
 import { mergeWarehouses, packWarehouse, type PackedWarehouse } from '../../league/playlog';
 import type { LeagueSeason } from '../../league/season';
-import { usableCheckpoint } from '../../league/store/rewind';
+import { carryYear, usableCheckpoint } from '../../league/store/rewind';
 import { worldKey } from '../../league/store/chunks';
 import { simLabels } from '../../league/nfldata/adapter';
 import { runNflDataJob, type NflDataJob, type NflDataReply } from '../../league/nfldata/remote';
@@ -41,10 +41,12 @@ export async function seasonsWithRows(store: PlaysStore, f: FranchiseState): Pro
  * the weeks played so far as one play log. Null between seasons, or when its weeks aren't on this device.
  */
 export async function seasonInProgress(store: PlaysStore, f: FranchiseState): Promise<{ season: number; live: LeagueSeason; rows: PackedWarehouse } | null> {
-  const cp = usableCheckpoint(f);
+  // carryYear: a trade or chart edit while paused re-stamps the checkpoint, as the sim does when it resumes.
+  const cp = usableCheckpoint(carryYear(f));
   if (!cp) return null;
   const parts = (await playsSink(store, worldKey(f)).parts(cp.year)).filter((p) => p.week <= cp.week);
-  if (!parts.length) return null;
+  // Every week played must be there (the sim's own resume test), or the records would come out short.
+  if (new Set(parts.map((p) => p.week)).size < cp.week) return null;
   return { season: cp.year, live: cp.season, rows: packWarehouse(mergeWarehouses(parts.map((p) => p.log))) };
 }
 

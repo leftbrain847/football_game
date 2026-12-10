@@ -58,7 +58,10 @@ describe('NFL Data in the game, from a simmed season in the plays store', () => 
     const reply = await buildNflData({ franchise: f, season: cur!.season, rows: cur!.rows, live: cur!.live }, true);
     if (!reply.ok) throw new Error(reply.error);
     expect(reply.out.throughWeek).toBe(2);
-    expect(reply.out.teams.every((t) => t.wins + t.losses + t.ties <= 2)).toBe(true);
+    // Every game of weeks 1-2 counted once per side, none of week 3 or later.
+    const games = cur!.live.schedule.games.filter((g) => g.week <= 2).length;
+    expect(games).toBeGreaterThan(0);
+    expect(reply.out.teams.reduce((n, t) => n + t.wins + t.losses + t.ties, 0)).toBe(2 * games);
     expect(reply.out.thisWeek?.week).toBe(3);
   });
 });
