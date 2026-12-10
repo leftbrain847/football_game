@@ -45,7 +45,8 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 
 ## Rules
 
-- Run `npm run typecheck && npm test && npm run build` before every commit. If the Play target is on, also `npm run build:play` (it fails on any network code).
+- Before committing, run `npm run typecheck` and the tests for what you changed (`npx vitest related --run <changed files>`). CI runs the full suite, build and Play build on every PR, so don't run them locally too, unless you changed build or platform config or need to debug a CI failure.
+- Do what was asked. Vendored code (`vendor/`) is tested in its own repo: add a test only for behaviour you wrote. Put other ideas or oddities you notice in one line of your report instead of chasing them.
 - Never edit `platform/`. A platform change goes into app_builder, then `sync` brings it here in its own commit.
 - No new dependencies without asking.
 - The client loads nothing from other origins and uses no inline scripts or styles: the host's CSP is `'self'` only.
