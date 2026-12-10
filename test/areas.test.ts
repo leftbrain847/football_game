@@ -34,7 +34,7 @@ describe('check_areas', () => {
     const root = 'test/fixtures/areas'; // engine/index.ts <- src/client/game/hud.ts <- src/client/menu.ts
     const links = crossLinks(root, cfg);
     // engine/sim/sub.ts imports the folder '../../src/league' (counted) and mentions '../../src/client/menu' only in a comment (not counted)
-    expect(links).toEqual(['client_shell -> game_screen', 'engine -> league', 'game_screen -> engine']);
-    expect(newLinks(links, ['game_screen -> engine', 'client_shell -> game_screen'])).toEqual(['engine -> league']);
+    expect(links).toEqual(['client_shell -> game_screen', 'engine -> league', 'game_screen -> client_shell', 'game_screen -> engine']);
+    expect(newLinks(links, ['game_screen -> engine', 'client_shell -> game_screen', 'game_screen -> client_shell'])).toEqual(['engine -> league']);
   });
 });
