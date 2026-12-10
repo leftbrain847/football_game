@@ -66,7 +66,7 @@ jobs:
           branch="$BRANCH_PREFIX${SHA:0:7}"
           # Already handled for this version: a PR from this branch was closed (J didn't want it) or one is open.
           closed="$(GH_TOKEN="$BOT_TOKEN" gh api "repos/$REPO/pulls?state=closed&head=${REPO%%/*}:$branch" -q '.[0].number // empty')"
-          if [ -n "$closed" ]; then echo "PR #$closed for $branch was closed; not reopening it"; exit 0; fi
+          if [ -n "$closed" ]; then echo "::notice::PR #$closed for $branch was closed, so this version is skipped until the grader's package changes again."; exit 0; fi
           remote="$(git -c http.extraheader="$header" ls-remote --heads origin "$branch")"
           if [ -n "$remote" ]; then
             echo "branch $branch already exists, leaving it as it is"
@@ -100,7 +100,7 @@ jobs:
           old="$(GH_TOKEN="$BOT_TOKEN" gh api "repos/$REPO/pulls?state=open&per_page=100" -q '.[] | select(.head.repo.full_name == "'"$REPO"'") | select(.head.ref | test("^'"$BRANCH_PREFIX"'[0-9a-f]{7}$")) | select(.head.ref != "'"$branch"'") | "\(.number) \(.head.ref)"')"
           while read -r n ref; do
             [ -n "$n" ] || continue
-            authors="$(GH_TOKEN="$BOT_TOKEN" gh api "repos/$REPO/compare/main...$ref" -q '[.commits[].commit.author.name] | unique | join(",")')"
+            authors="$(GH_TOKEN="$BOT_TOKEN" gh api "repos/$REPO/compare/main...$ref" -q '[.commits[].commit | .author.name, .committer.name] | unique | join(",")')"
             if [ "$authors" != "$BOT_NAME" ]; then echo "PR #$n ($ref) has commits by others ($authors); leaving it open"; continue; fi
             GH_TOKEN="$BOT_TOKEN" gh api -X PATCH "repos/$REPO/pulls/$n" -f state=closed >/dev/null
             GH_TOKEN="$BOT_TOKEN" gh api -X DELETE "repos/$REPO/git/refs/heads/$ref" >/dev/null

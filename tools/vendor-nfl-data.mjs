@@ -57,9 +57,11 @@ const branch = o.branch ?? git(root, 'rev-parse', '--abbrev-ref', 'HEAD');
 const dirty = o.commit ? false : (git(root, 'status', '--porcelain', '--', 'src/package') ?? '') !== '';
 const version = /PACKAGE_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(pkg, 'index.ts'), 'utf8'))?.[1] ?? null;
 
+for (const d of [join(root, 'src'), pkg]) if (lstatSync(d).isSymbolicLink()) { console.error(`refusing to vendor through a symlink: ${d}`); process.exit(1); }
+const sources = walk(pkg); // before deleting anything, so a refused symlink leaves vendor/nfl_data as it was
 rmSync(OUT, { recursive: true, force: true });
 const files = {};
-for (const f of walk(pkg)) {
+for (const f of sources) {
   const rel = posix(relative(pkg, f)), dest = join(OUT, rel), buf = readFileSync(f);
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, buf);
