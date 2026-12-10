@@ -1,0 +1,3 @@
+# Shared scores at one level
+
+- **Shared scores at one level** (J, 2026-12-07, rules audit #6): the Daily Drive and gauntlet snap stages are scores people compare, so they play at one level whatever is stored (`runGame`'s `sharedScore`, the mode's name): `sharedLevel` (`src/game/shared_level.ts`: running and passing at the new-player defaults, Pro and Pro; run realism at the screen's default 1×) and auto patience off; the two-speed stick, speed and the rest stay yours. The gear sheet hides the difficulty and run realism panels and says so (`sharedLevelWords`). A gauntlet try also re-plays exactly from its seed and inputs this way. Only the screen imports it (`test/game/shared_level.test.ts`, the isolation test's allow lists).

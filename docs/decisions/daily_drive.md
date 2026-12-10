@@ -1,0 +1,3 @@
+# Daily Drive
+
+- **Daily Drive** (2026-12-03): one drive a day, the same for everyone (`src/game/daily.ts`, pure; `src/client/daily.ts`). The date (`YYYY-MM-DD`, the player's local day) seeds the situation (inside the 20, two-minute drill, …), the two league teams and the game seed. The game screen plays it as a one-drive game (`FlowConfig.theirDrives: 0`, `snapLimit`; `runGame`'s `finalCard`). Points: a touchdown plus snaps to spare, else yards. The first try of a day counts; streaks, totals and the share text (squares per snap, no names or links) come from the history in localStorage (`football-game:daily`).

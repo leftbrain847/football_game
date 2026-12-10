@@ -2,7 +2,7 @@
  * Measures for the gauntlet's bends (not a test file): one engine-called snap from your 35, 1st and 10, by build.
  * `MEASURE="standard;bombs;noRun+bombs" N=600 npx vitest run test/league/gauntlet_deep.test.ts --reporter=verbose` prints
  * the clear rate (%) of every build on each bend list. Each build is the five average men for their positions with one trade made (ratings on the franchise scale).
- * The QB, TE and tall-receiver builds (J, 2026-12-07) were measured against every bend tried for them: CLAUDE.md, "Pinpoint".
+ * The QB, TE and tall-receiver builds (J, 2026-12-07) were measured against every bend tried for them: docs/decisions/pinpoint_and_the_builds_that_still_win_nowhere.md.
  */
 import { POSITION_SPECS, type Position } from '../../src/franchise';
 import { deriveSeed } from '../../src/franchise/seeds';

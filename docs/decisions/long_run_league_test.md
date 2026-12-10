@@ -1,0 +1,3 @@
+# Long-run league test
+
+- **Long-run league test** (2026-12-03): `src/league/longrun/` (pure) and `sims/` (Node scripts, bundled by `npm run sims:build`). `adapt/family.ts` sorts programs into concept families by shape (a pass by its primary route's type, depth and an estimated time to throw; a run by scheme), so copies and variants are one idea. A run writes a `SeasonRecord` per season (raw plays + each program once, so families re-derive) and a checkpoint after every season (resume = byte-identical, tested). The verdict (`verdict.ts`, `DEFAULT_VERDICT_CONFIG`) judges answering and innovation, never scoring: dominant streak > 5 warns, ≥ 10 fails; no #1 change and no new top-5 family for 2 decades fails. Keep local runs short; long ones belong on a runner.

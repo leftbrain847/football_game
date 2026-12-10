@@ -119,7 +119,7 @@ describe('season stages read the draft and the game plan', () => {
   }, 60000);
 
   it('a strong drafted five out-wins a weak one, and a try re-sims exactly from its record (picks, seed, plan)', () => {
-    // Short games keep the test quick; the measured clear rates at the shipped length are in CLAUDE.md.
+    // Short games keep the test quick; the measured clear rates at the shipped length are in docs/decisions/pinpoint_and_the_builds_that_still_win_nowhere.md.
     const quick = { ...DEFAULT_GAUNTLET, season: { ...DEFAULT_GAUNTLET.season, quarterSeconds: 60, games: 6, weeks: 7, byeWindow: { first: 2, last: 6 } } };
     const strong = draftBy(s, 'best'), weak = draftBy(s, 'worst');
     const sim = (d: typeof strong, plan?: string) => simSeasonStage(seasonStageGame(s, stage, d.five, [], 11, { others: d.others, ...(plan ? { plan } : {}) }, quick)).standing;
