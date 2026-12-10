@@ -33,4 +33,5 @@ Files other areas import (changing these can break them; typecheck and tests cat
 (What the next session should pick up, in order.)
 
 ## Gotchas
-- In the 8-team test fixture the grader's projections read high (pressure ~40% of dropbacks; one WR at ~239 receiving yd/game). Not yet checked whether a full league or the adapter's mapping causes it; look before trusting the numbers.
+- In the 8-team test fixture the grader's projections read high (pressure ~40% of dropbacks; one WR at ~239 receiving yd/game). The game's own box score agrees with the adapter (checked 2026-12-10), so it's the sim's output, not the mapping.
+- `runNflDataJob` takes an optional `live` season (the client's season in progress); `contractOf` then uses its schedule, week and injuries.
