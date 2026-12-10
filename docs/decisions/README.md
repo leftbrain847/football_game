@@ -1,0 +1,113 @@
+# Decisions
+
+One file per topic. Read the file for the area you're changing before you change it. Record a new decision in its topic file (or a new file) and add one line here. Never put decisions in CLAUDE.md.
+
+- [What it is](what_it_is.md): realistic 3D football, phone-first.
+- [Gameplay comes from RedZone (fork, not import)](gameplay_comes_from_redzone_fork_not_import.md): its deterministic engine, reads and controls (slingshot throw onto catch dots, touch vs bullet, dial to steer the carrier, tap to lateral).
+- [Visuals come from leftbrain847/3d_engine](visuals_come_from_leftbrain847_3d_engine.md): Anything reusable (stadium, field, gear, broadcast cameras) goes into 3d_engine first, then is vendored here.
+- [Camera](camera.md): runs zoom in on the play;
+- [Ball in the middle](ball_in_the_middle.md): behind the play every shot is re-aimed at the ball (`centerOnBall` in `src/game/camera.ts`, settings `CameraConfig.ball`): before the snap,
+- [Screen UX pass](screen_ux_pass.md): Landscape ("Landscape should not flip to sideline cam.
+- [One field](one_field.md): `sport.field` (width, length, end zones;
+- [Look](look.md): realistic people and gear, never disks.
+- [Teams and league are fictional,](teams_and_league_are_fictional.md): set up the way Retro Bowl handles it: no real league, team names, logos or uniforms.
+- [Public](public.md): repo and day snapshots.
+- [Daily builds vs the living version](daily_builds_vs_the_living_version.md): a game enters a daily build once, on the day it's created;
+- [Game screen](game_screen.md): `src/game/` is pure (view flip, camera rule input, RedZone's controls, session, flow, poses;
+- [Moves from the stick](moves_from_the_stick.md): every carrier move comes from the steering thumb.
+- [Tuck after the catch](tuck_after_the_catch.md): before, a catch (or a pick) played 3d_engine's whole one-shot (`catch`: 1.0 s, full body at a standstill, then its `next` idle while he ran
+- [Run precision, drawn](run_precision_drawn.md): measured on logged league snaps drawn as `World.frame` draws them (`test/game/run_precision_draw.ts`;
+- [The tackler's lunge](the_tackler_s_lunge.md): a tackle fires with the two still apart (measured on one logged league game's drawn tackles: 1.14 yd p50, 1.63 p90, 2.09 max past the pair's
+- [Run precision, the sim](run_precision_the_sim.md): measured from the engine's own states on logged league games replayed (`test/game/run_precision_measure.ts`): tackles were made from the dis
+- [Tackles connect, drawn](tackles_connect_drawn.md): the sim tackles at reach (both bodies + `armYds`), so the drawing closes it, presentation only (`src/client/game/contact.ts`, settings in `D
+- [Bodies in space](bodies_in_space.md): every player is a circle the size of his body and no two overlap (engine `body.collision`, `sim/collide.ts`, all numbers documented in `DEFA
+- [Momentum on a turn](momentum_on_a_turn.md): engine `sim.turnCost` (`engine/src/config/sim.ts`, applied in `integrate`, `sim/steering.ts`).
+- [Run realism (test)](run_realism_test.md): ;
+- [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
+- [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
+- [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe
+- [Watch](watch.md): Watch ▸ in the play picker or the defense picker turns the game screen to AI v AI: the AI calls both sides (`theirCall`), `nextPlay(..., wat
+- [Teams are data](teams_are_data.md): `src/teams/` holds the team and league specs (plain JSON, no DOM).
+- [Team editor](team_editor.md): `src/client/teams/` (menu → Create a team / League teams / My teams).
+- [Franchise](franchise.md): `src/franchise/` is pure (players, rosters, depth charts, season clock, versioned save with `migrateFranchise` + `validateFranchise`);
+- [Player faces](player_faces.md): every player has his own face, the same everywhere.
+- [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
+- [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
+- [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
+- [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
+- [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
+- [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
+- [League section](league_section.md): the hub's League tile (`src/client/league/`, DOM only) shows seasons (standings, bracket, leaders, injuries, notes), the playbook lore (play
+- [Commissioner](commissioner.md): the League section's Rules tab (`src/client/league/rules.ts`) edits `LeagueWorld.rules` through `src/league/rulebook.ts` (pure): each rule h
+- [Calls and counters](calls_and_counters.md): a defensive call is a shell plus a technique or its own config rules (`DEFAULT_CALLS` in `engine/src/config/defense.ts`;
+- [Long-run league test](long_run_league_test.md): `src/league/longrun/` (pure) and `sims/` (Node scripts, bundled by `npm run sims:build`).
+- [Quick cut in practice](quick_cut_in_practice.md): the offseason's invented ideas are practiced in two stages (`AdaptConfig.invent.screen`, `src/league/adapt/learn.ts`): every idea runs the f
+- [Sim runner on Actions](sim_runner_on_actions.md): `.github/workflows/sims.yml` (hand-written, not touched by sync) runs heavy compute on GitHub's runners: `workflow_dispatch` only, `job` pic
+- [Play log](play_log.md): `src/league/playlog.ts` (pure) is a small star schema of every play, made to replay any snap exactly without the franchise: `fact_play` (sit
+- [Plays store](plays_store.md): the league sim keeps every season's play log on the device.
+- [Plays store, player lines, rewind](plays_store_player_lines_rewind.md): after each simmed season the sim stores its digest in the plays store (`src/league/store/digest.ts`, built in a worker: `SimPool.digest`): `
+- [Warehouse indexes, rollups and queries](warehouse_indexes_rollups_and_queries.md): `src/league/warehouse/` (pure;
+- [Pinned players](pinned_players.md): 📌 on a depth chart row (`src/client/depth/screen.ts`) pins that player to his slot and place (`src/franchise/pins.ts`, stored in `extra.dept
+- [Depth chart editing](depth_chart_editing.md): `src/client/depth/screen.ts` is one list per spot of the package (QB, RB, X …), rows labelled Starter, 2nd, 3rd (`depthPlace`), each: face,
+- [Play view](play_view.md): a play's page in the League section's Plays tab shows the play's diagram (the picker's `playDiagram`, from `playConfig`: a program compiled
+- [Play rep](play_rep.md): a play's page has Run it ▸ / Defend it ▸: the game screen's `rep` mode (`runGame(..., { rep })`, `src/client/league/play_rep.ts`) snaps that
+- [Field look](field_look.md): `src/game/field_look.ts` (pure, `FIELD_LOOK`): Broadcast (the stadium and uniforms, the default: nothing changes unless picked), Black (turf
+- [Tutorial teaching and test setup](tutorial_teaching_and_test_setup.md): the throw drills (`LessonConfig.throwDrill`) pass only on a completed forward pass by the play's full events (`lessonVerdict(lesson, play, t
+- [Passing ramp](passing_ramp.md): is too difficult, and the other receiver isn't actually covered … always load at .5 speed … better route/coverage combo that keeps them clos
+- [Daily Drive](daily_drive.md): one drive a day, the same for everyone (`src/game/daily.ts`, pure;
+- [Shared scores at one level](shared_scores_at_one_level.md): the Daily Drive and gauntlet snap stages are scores people compare, so they play at one level whatever is stored (`runGame`'s `sharedScore`,
+- [Monthly Challenge](monthly_challenge.md): `src/league/challenge/` (pure;
+- [Difficulty](difficulty.md): two settings for games you play against the AI, the Running game and the Passing game (J: kept apart because passing has played much easier
+- [Game speed](game_speed.md): 0.25×, 0.5×, 0.75× or 1× (`src/client/game_speed.ts`;
+- [The flick map](the_flick_map.md): the left thumb flicks anywhere off the stick, read on finger-up by `classifyGesture` (moves.ts: the way from start to the farthest point, `a
+- [Two thumbs](two_thumbs.md): before the run lesson's first snap (touch only, once a run of the tutorial;
+- [The QB's stick and ring](the_qb_s_stick_and_ring.md): while you hold the ball on a pass the right thumb does two things.
+- [Stick right, flick pad left](stick_right_flick_pad_left.md): `src/game/flick_pad.ts` (pure).
+- [Stick left or right](stick_left_or_right.md): `ControlsSide` (`stickRight`, the default, or `stickLeft`;
+- [The ending seen](the_ending_seen.md): the cause read in the code (not reproduced on a phone): any press or Enter/Space during the result went on at once (`goOn`), so a flick or s
+- [Carrier moves](carrier_moves.md): contact moves compare the two men's real weights (`body.moves`, `weightEdgeUnits`: a man with no body weighs his role's neutral) plus the ca
+- [AI carrier moves](ai_carrier_moves.md): every carrier no person drives (`yac.carrier.control: 'auto'`: league sims, Sim drive, Watch, the AI offense) makes moves through the same `
+- [AI move sides](ai_move_sides.md): an engine-run carrier's juke, spin and stiff-arm go a way read off where the tackler stands when he sends the move (`aiMoveSide` in engine `
+- [Move stats](move_stats.md): play log schema 5 (pack v5) adds `fact_move.after` (hundredths the carrier gained from the move to the end of his carry, from the tracker's
+- [Play designer](play_designer.md): the user draws plays and gives them to any team;
+- [Play legality as data](play_legality_as_data.md): `src/league/adapt/legality/` (pure).
+- [All eleven in play](all_eleven_in_play.md): a design can place the five linemen too (`PlayDesign.line`: `DesignLineman` at, number, reported, route;
+- [Designer: all eleven, live legality](designer_all_eleven_live_legality.md): `src/client/designer/` draws the five linemen as players (`data-line`, his number on him;
+- [League insight](league_insight.md): the League section opens on Story.
+- [Design system and shell](design_system_and_shell.md): see `docs/design-system.md`.
+- [Contracts and the cap](contracts_and_the_cap.md): `src/franchise/contracts/` (pure;
+- [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
+- [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
+- [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
+- [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
+- [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
+- [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
+- [No forward passes, for real](no_forward_passes_for_real.md): three fixes.
+- [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
+- [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
+- [Fourth down by win probability](fourth_down_by_win_probability.md): `src/league/adapt/wp.ts` (pure, numbers in `DEFAULT_WP_CONFIG`) is the league's own WP model, fitted only from simulated snaps (never real d
+- [Team makeup and usage learned](team_makeup_and_usage_learned.md): `src/league/usage/` (pure, adaptive leagues only, all numbers in `DEFAULT_USAGE_CONFIG`;
+- [In-season depth charts](in_season_depth_charts.md): `src/league/usage/inseason.ts` (pure, adaptive leagues only;
+- [Your season, week by week](your_season_week_by_week.md): the hub's Season tile (`src/client/franchise/season.ts`;
+- [What changed](what_changed.md): `src/league/insight/what_changed.ts` (pure;
+- [Surprise me](surprise_me.md): the League Story page's "Surprise me" (`src/client/insight/surprise.ts`) picks one counted fact and opens its page after a one-line teaser.
+- [Compare with the original](compare_with_the_original.md): a file made by rewind (`extra.plays` has a `parent`) gets "Compare with the original" on its League Story;
+- [Play of the week](play_of_the_week.md): the franchise hub shows, once the league has simmed with plays on this device, the latest simmed week's snap that added the most expected po
+- [Player cards and list tables](player_cards_and_list_tables.md): one tap on a player row opens the shared card (`src/client/explore/card.ts`) in the explorer, the roster (`src/client/franchise/roster.ts`,
+- [Play grade, recall and Worth a look](play_grade_recall_and_worth_a_look.md): ";
+- [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
+- [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
+- [Your clock](your_clock.md): on the play pickers of a clocked game (franchise, quick play;
+- [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
+- [Quarter report](quarter_report.md): in a clocked game on the game screen (franchise, quick play), when a quarter ends (and at the final whistle, before the final card) a card "
+- [Watch in 3D](watch_in_3d.md): "Watch in 3D ▸" under the disk film on the League snap page (`src/client/insight/drill.ts`), Play of the week and Worth a look (`watch3dButt
+- [The HUD at the snap](the_hud_at_the_snap.md): `src/game/hud_fade.ts` (pure, `DEFAULT_HUD_FADE`) says what each part of the game screen's HUD does while the ball is live (`snapFaded`: pha
+- [The AI staff on the game screen](the_ai_staff_on_the_game_screen.md): in a franchise game the AI opponent is its league staff (`src/game/staff_calls.ts`: `liveStaffOf(state, you, them)` from the saved league, e
+- [Your coach learns, and suggests](your_coach_learns_and_suggests.md): the live log now measures each scrimmage snap's EPA as a league game does (`snapEpa`, the league's EP model via `runGame`'s `ep`;
+- [Build space](build_space.md): the player files (body, morphs, motions: glTF, JSON and binaries) go into the bundle gzipped and base64-encoded (`?gz` imports, the `gzInlin
+- [Draft room list](draft_room_list.md): the rookie class was always 19 to 24 as the room shows ages (the draft year);
+- [Daily Gauntlet](daily_gauntlet.md): `src/league/gauntlet/` (pure;
+- [Gauntlet draft, picks that decide it](gauntlet_draft_picks_that_decide_it.md): both gauntlets.
+- [Long bombs](long_bombs.md): a snap-stage bend (`bombs`, badge 🚀 Bombs, group `flight`) from existing levers only: the sandbox's throw speed at its planned top (40 yd/s,
+- [Pinpoint, and the builds that still win nowhere](pinpoint_and_the_builds_that_still_win_nowhere.md): one bend shipped, `pinpoint` (badge 💪 Pinpoint, group `play`, snap stages): the sandbox's throw scatter 2.5× and designed runs ruled dead (s
+- [Tackle angle and commitment](tackle_angle_and_commitment.md): engine `yac.tackleAngle` (`tackleGeometry` in `sim/yac.ts`, every number documented in `config/yac.ts`).

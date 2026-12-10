@@ -1,0 +1,3 @@
+# Sim runner on Actions
+
+- **Sim runner on Actions** (2026-12-03): `.github/workflows/sims.yml` (hand-written, not touched by sync) runs heavy compute on GitHub's runners: `workflow_dispatch` only, `job` picked from an allowlist (today `league`), free-text inputs regex-checked and passed through `env:`, read-only token (`actions: read` only to fetch an earlier run's artifact for `resume_run_id`), every action pinned to a commit SHA, skipped on a private repo (free minutes). To add a job (tuning sweep, realism batch): add it to the `job` choice, give it its own matrix and steps, and keep its script in `sims/`. Artifacts last 5 days.

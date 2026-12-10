@@ -1,0 +1,3 @@
+# One writer for the touchback spot
+
+- **One writer for the touchback spot** (J, 2026-12-07, rules audit #1): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule. `rulebookPart(rules, sandboxWrites)` leaves out a rule whose every path holds exactly what the league's saved sandbox wrote there, and `applySandbox`, `withPreset` and the League setup (`rulesOf`, `applySetup`) put the commissioner's part on top of the sandbox's, so a spot picked by hand beats the scaled one, and setting the field back takes the scaled spot with it (it used to stay behind as if the commissioner had picked it). A hand pick equal to the scaled spot reads as the sandbox's. Test: `test/league/sandbox.test.ts`.

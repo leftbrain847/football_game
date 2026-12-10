@@ -1,0 +1,3 @@
+# Teams are data
+
+- **Teams are data** (2026-12-02): `src/teams/` holds the team and league specs (plain JSON, no DOM). `schema.ts` describes every field once (range, choices, default, label) in 3d_engine's `specs.js` style; `spec.ts` has `withDefaults`, `validateTeam`, `clampTeam`, `migrateTeam` (bump `TEAM_SCHEMA.version` and add a `MIGRATIONS` step to change the format) and `resolveUniform` (every colour as hex: what the 3D gear reads). Uniform colours are hex or a palette name (`primary`...). `generateLeague(seed)` makes the fictional league from word lists in `names.ts` curated so no city + nickname is a real team; the real-team list used to check that lives only in tests (`test/teams/fixtures/real_teams.ts`) and must never be imported from `src/`.

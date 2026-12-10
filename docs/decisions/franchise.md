@@ -1,0 +1,3 @@
+# Franchise
+
+- **Franchise** (2026-12-02): `src/franchise/` is pure (players, rosters, depth charts, season clock, versioned save with `migrateFranchise` + `validateFranchise`); see `docs/franchise-design.md`. Franchise ratings are absolute 0–100 on every engine key; `toEngineRatings` maps them through each position's league-average baseline so an average starter plays like the engine's neutral 50. Players live in the franchise, not in `TeamSpec.roster`. Every generator seeds from `deriveSeed(seed, label…)`. Saves: `src/franchise/save.ts` (checksummed envelope, `readSave` validates) and `src/client/franchise/store.ts` (IndexedDB → localStorage → memory, slots with a backup).
