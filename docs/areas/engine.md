@@ -1,0 +1,27 @@
+# engine
+
+Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
+
+## Owns
+- `engine/`
+
+## Contract with other areas
+Depends on: nothing (keep it that way). Used by: client_shell, franchise, game_screen, league.
+Files other areas import (changing these can break them; typecheck and tests catch it in CI):
+- `engine/src` (used by client_shell, franchise, game_screen, league)
+- `engine/src/config/moves` (used by client_shell, league)
+- `engine/src/math/det` (used by franchise, league)
+- `engine/src/config/plays` (used by league)
+- `engine/src/rules/aiLateral` (used by league)
+- `engine/src/series/series` (used by league)
+- `engine/src/sim/collide` (used by game_screen)
+- `engine/src/sim/moves` (used by game_screen)
+
+## Current state
+(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+
+## Next
+(What the next session should pick up, in order.)
+
+## Gotchas
+(Things that cost a session time and would again.)

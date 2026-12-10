@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error plain .mjs tooling script without types
+import { areaOf, crossLinks, newLinks, notesProblems } from '../scripts/check_areas.mjs';
+
+const cfg = {
+  notes_dir: 'docs/areas',
+  unchanged_marker: 'Area notes: unchanged',
+  areas: { engine: ['engine/'], game_screen: ['src/client/game/'], client_shell: ['src/client/'] },
+};
+
+describe('check_areas', () => {
+  it('longest prefix wins, tests follow their code', () => {
+    expect(areaOf('src/client/game/hud.ts', cfg)).toBe('game_screen');
+    expect(areaOf('src/client/menu.ts', cfg)).toBe('client_shell');
+    expect(areaOf('engine/src/sim/state.ts', cfg)).toBe('engine');
+    expect(areaOf('test/client/game/hud.test.ts', cfg)).toBe('game_screen');
+    expect(areaOf('README.md', cfg)).toBe(null);
+  });
+
+  it('code changes need the area notes, unless the PR says why not', () => {
+    const files = ['engine/src/sim/state.ts', 'src/client/menu.ts', 'docs/areas/client_shell.md'];
+    expect(notesProblems(files, '', cfg)).toEqual(['engine']);
+    expect(notesProblems(files, 'Area notes: unchanged (a rename only)', cfg)).toEqual([]);
+    expect(notesProblems(['engine/README.md'], '', cfg)).toEqual([]);
+  });
+
+  it('finds links between areas and flags new ones', () => {
+    const root = 'test/fixtures/areas'; // engine/index.ts <- src/client/game/hud.ts <- src/client/menu.ts
+    const links = crossLinks(root, cfg);
+    expect(links).toEqual(['client_shell -> game_screen', 'game_screen -> engine']);
+    expect(newLinks(links, ['game_screen -> engine'])).toEqual(['client_shell -> game_screen']);
+  });
+});

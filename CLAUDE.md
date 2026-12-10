@@ -51,6 +51,13 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 - The client loads nothing from other origins and uses no inline scripts or styles: the host's CSP is `'self'` only.
 - Text from players goes into the page as text (`el(…, { text })`), never as HTML.
 
+## Areas (one session per area)
+
+- The repo is split into areas in `areas.json` (engine, teams, league, franchise, game_screen, client_shell, reddit). A session works in one area. Start by reading `docs/areas/<area>.md`, the handoff from the last session, and only the decision files it points to.
+- Every PR that changes an area's code updates that area's notes (current state, next, gotchas; keep them short). If nothing changed for the next session, the PR description says why on a line starting `Area notes: unchanged`. CI checks this (`scripts/check_areas.mjs`).
+- A new import from one area into another fails CI until it's recorded: run `node scripts/check_areas.mjs --write-links`, commit `areas.links.json` and say why in the PR. The engine depends on nothing else; keep it that way.
+- Branch from a fresh `main` and merge within hours. Don't stack PRs on each other.
+
 ## Working rules for agents (shared across J's repos)
 
 - **Public-safe by default.** Write everything as if this repo will be public tomorrow. No secrets or real personal data in code, config or history (keys go in env vars and GitHub secrets). No security through hidden code: anything that would be unsafe if the repo went public is a bug, so flag it.

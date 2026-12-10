@@ -1,0 +1,15 @@
+{
+  "$comment": "Areas of this repo: which paths each owns. One session works in one area at a time. scripts/check_areas.mjs reads this file in CI (see CLAUDE.md, 'Areas').",
+  "notes_dir": "docs/areas",
+  "unchanged_marker": "Area notes: unchanged",
+  "areas": {
+    "engine": ["engine/"],
+    "teams": ["src/teams/", "src/client/teams/"],
+    "league": ["src/league/", "src/client/league/", "sims/"],
+    "franchise": ["src/franchise/", "src/client/franchise/", "src/client/depth/"],
+    "game_screen": ["src/game/", "src/client/game/"],
+    "client_shell": ["src/client/", "src/app.ts"],
+    "reddit": ["reddit/"]
+  },
+  "tests_follow": { "test/": "the area of the code under test: test/<area-path> maps like the code path without the test/ prefix" }
+}

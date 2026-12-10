@@ -28,3 +28,20 @@ jobs:
           git clone -q --depth 1 https://github.com/leftbrain847/index_engine "$RUNNER_TEMP/engine"
           pip install -q pyyaml==6.0.3
           python "$RUNNER_TEMP/engine/tools/site_check.py" "$RUNNER_TEMP/snapshots" --no-browser
+
+  areas:
+    # One session per area: a PR that changes an area's code updates its notes (docs/areas/<area>.md), and no new
+    # links between areas appear unrecorded. Rules in areas.json and scripts/check_areas.mjs (see CLAUDE.md, "Areas").
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Area notes and links
+        # The PR description is read from the event file, never interpolated into the shell.
+        run: |
+          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/pr_body.txt"
+          node scripts/check_areas.mjs --base "origin/${GITHUB_BASE_REF}" --body-file "$RUNNER_TEMP/pr_body.txt"

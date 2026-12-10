@@ -1,0 +1,22 @@
+[
+ "client_shell -> engine",
+ "client_shell -> franchise",
+ "client_shell -> game_screen",
+ "client_shell -> league",
+ "client_shell -> teams",
+ "franchise -> client_shell",
+ "franchise -> engine",
+ "franchise -> game_screen",
+ "franchise -> league",
+ "franchise -> teams",
+ "game_screen -> client_shell",
+ "game_screen -> engine",
+ "game_screen -> franchise",
+ "game_screen -> league",
+ "game_screen -> teams",
+ "league -> client_shell",
+ "league -> engine",
+ "league -> franchise",
+ "league -> game_screen",
+ "league -> teams"
+]
