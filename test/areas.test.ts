@@ -5,7 +5,7 @@ import { areaOf, crossLinks, newLinks, notesProblems } from '../scripts/check_ar
 const cfg = {
   notes_dir: 'docs/areas',
   unchanged_marker: 'Area notes: unchanged',
-  areas: { engine: ['engine/'], game_screen: ['src/client/game/'], client_shell: ['src/client/'] },
+  areas: { engine: ['engine/'], league: ['src/league/'], game_screen: ['src/client/game/'], client_shell: ['src/client/'] },
 };
 
 describe('check_areas', () => {
@@ -15,6 +15,7 @@ describe('check_areas', () => {
     expect(areaOf('engine/src/sim/state.ts', cfg)).toBe('engine');
     expect(areaOf('test/client/game/hud.test.ts', cfg)).toBe('game_screen');
     expect(areaOf('README.md', cfg)).toBe(null);
+    expect(areaOf('src/league', cfg)).toBe('league'); // a folder import's target
   });
 
   it('code changes need the area notes, unless the PR says why not', () => {
@@ -27,7 +28,8 @@ describe('check_areas', () => {
   it('finds links between areas and flags new ones', () => {
     const root = 'test/fixtures/areas'; // engine/index.ts <- src/client/game/hud.ts <- src/client/menu.ts
     const links = crossLinks(root, cfg);
-    expect(links).toEqual(['client_shell -> game_screen', 'game_screen -> engine']);
-    expect(newLinks(links, ['game_screen -> engine'])).toEqual(['client_shell -> game_screen']);
+    // engine/sim/sub.ts imports the folder '../../src/league' (counted) and mentions '../../src/client/menu' only in a comment (not counted)
+    expect(links).toEqual(['client_shell -> game_screen', 'engine -> league', 'game_screen -> engine']);
+    expect(newLinks(links, ['game_screen -> engine', 'client_shell -> game_screen'])).toEqual(['engine -> league']);
   });
 });

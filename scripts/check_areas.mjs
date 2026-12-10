@@ -9,6 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function loadConfig(root = '.') {
   return JSON.parse(readFileSync(join(root, 'areas.json'), 'utf8'));
@@ -22,7 +23,8 @@ export function areaOf(path, cfg) {
   for (const t of tries)
     for (const [name, prefixes] of Object.entries(cfg.areas))
       for (const pre of prefixes)
-        if ((t === pre || t.startsWith(pre)) && pre.length > len) { best = name; len = pre.length; }
+        // `t + '/'` so a folder import (`from '../franchise'` -> src/franchise) counts as that folder's area
+        if ((t === pre || t.startsWith(pre) || (t + '/').startsWith(pre)) && pre.length > len) { best = name; len = pre.length; }
   return best;
 }
 
@@ -31,7 +33,7 @@ function walk(dir, out = []) {
     if (n === 'node_modules' || n.startsWith('.') || n === 'vendor' || n === 'platform' || n === 'dist') continue;
     const f = join(dir, n);
     if (statSync(f).isDirectory()) walk(f, out);
-    else if (/\.(ts|js|mjs)$/.test(n)) out.push(f);
+    else if (/\.(ts|tsx|mts|js|mjs)$/.test(n)) out.push(f);
   }
   return out;
 }
@@ -43,8 +45,10 @@ export function crossLinks(root, cfg) {
     const file = relative(root, abs).split('\\').join('/');
     const from = areaOf(file, cfg);
     if (!from) continue;
-    const src = readFileSync(abs, 'utf8');
-    for (const m of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+    // Comments out first (a "moved from '../x'" comment is not a link), then import/export-from, dynamic and
+    // side-effect imports, and new URL('../x', import.meta.url) as used for workers.
+    const src = readFileSync(abs, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    for (const m of src.matchAll(/(?:from|import|new URL)\s*\(?\s*['"`](\.{1,2}\/[^'"`]+)['"`]/g)) {
       const target = normalize(join(dirname(file), m[1])).split('\\').join('/');
       const to = areaOf(target, cfg);
       if (to && to !== from) links.add(`${from} -> ${to}`);
@@ -73,7 +77,7 @@ export function newLinks(current, allowed) {
   return current.filter((l) => !ok.has(l));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
   const cfg = loadConfig();
@@ -88,7 +92,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const added = newLinks(links, allowed);
   if (added.length) {
     failed = true;
-    console.log(`New links between areas (not in areas.links.json):\n  ${added.join('\n  ')}\nIf intended, run \`node scripts/check_areas.mjs --write-links\`, commit areas.links.json and say why in the PR.`);
+    console.log(`New links between areas (not in areas.links.json):\n  ${added.join('\n  ')}\nIf intended, run \`node scripts/check_areas.mjs --write-links\`, commit areas.links.json and say why in the PR. (This scans the whole tree, so a link that reached main unrecorded fails every PR until it is recorded.)`);
   }
   const base = opt('base');
   if (base) {
@@ -96,7 +100,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const missing = notesProblems(changedFiles(base), body, cfg);
     if (missing.length) {
       failed = true;
-      console.log(`Code changed in ${missing.join(', ')} but ${missing.map((a) => `${cfg.notes_dir}/${a}.md`).join(', ')} did not. Update the notes (current state, next steps, gotchas), or add a line to the PR description starting "${cfg.unchanged_marker}" with the reason.`);
+      console.log(`Code changed in ${missing.join(', ')} but ${missing.map((a) => `${cfg.notes_dir}/${a}.md`).join(', ')} did not. Update the notes (current state, next steps, gotchas), or add a line to the PR description starting "${cfg.unchanged_marker}" with the reason (editing the description re-runs this check).`);
     }
   }
   if (!failed) console.log(`areas ok: ${links.length} links between areas, all recorded`);

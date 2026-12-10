@@ -1,7 +1,10 @@
 # Runs whatever tests the repo has, from a clean checkout. Add a runner below if you use another stack.
 name: ci
 # Tests, typecheck and builds run in app.yml; this workflow keeps only the sprint site check on day snapshots.
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: adding "Area notes: unchanged" to the description re-runs the areas check
 permissions:
   contents: read
 
