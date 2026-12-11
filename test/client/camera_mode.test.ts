@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CAMERA_CHOICE, CAMERA_STYLE_CHOICE, chosenCameraStyle, loadCameraMode, loadCameraStyle, nextCameraMode, parseCameraMode, parseCameraStyle, saveCameraMode, saveCameraStyle } from '../../src/client/camera_mode';
-import { cameraFromQuery, DEFAULT_SCREEN, screenForPage } from '../../src/game';
+import { cameraFromQuery, DEFAULT_SCREEN, replayScreen, screenForPage, withCameraStyle } from '../../src/game';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 
@@ -72,11 +72,36 @@ describe('camera style (J, 2026-12-11: Classic for every player, "a light for wh
     // The game screen and the 3D replay (pause menu, Film Room's Watch in 3D) read it as they open; Settings shows and saves it.
     const screen = readFileSync('src/client/game/screen.ts', 'utf8'), replay = readFileSync('src/client/game/replay3d.ts', 'utf8'), settings = readFileSync('src/client/difficulty.ts', 'utf8');
     expect(screen).toContain("cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage()))");
-    expect(replay).toContain("screenForPage(o.screen, globalThis.location?.search ?? '', chosenCameraStyle())");
+    expect(replay).toContain("replayScreen(o.screen, globalThis.location?.search ?? '', chosenCameraStyle)");
     expect(settings).toContain('cameraStylePanel(loadCameraStyle(store) ?? DEFAULT_SCREEN.camera.style, (c) => saveCameraStyle(store, c))');
     // Its words go in as text.
     const panel = readFileSync('src/client/camera_mode.ts', 'utf8');
     expect(panel).toContain("text: CAMERA_STYLE_CHOICE.labels[s]");
     expect(panel).not.toMatch(/innerHTML|style=/);
+  });
+  it('the break glass reaches everyone: a config set to Classic beats a stored TV choice; a stored Classic and the URL work as before', () => {
+    const glass = withCameraStyle(DEFAULT_SCREEN.camera, 'classic');
+    expect(cameraFromQuery(glass, '', 'tv').style).toBe('classic');
+    expect(cameraFromQuery(glass, '', null).style).toBe('classic');
+    expect(cameraFromQuery(glass, '', 'classic').style).toBe('classic');
+    expect(cameraFromQuery(glass, '?camera=tv', 'tv').style).toBe('tv');
+    expect(screenForPage({ ...DEFAULT_SCREEN, camera: glass }, '', 'tv').camera.style).toBe('classic');
+    // The default config (TV): the stored choice still picks, the URL still wins.
+    expect(cameraFromQuery(DEFAULT_SCREEN.camera, '', 'classic').style).toBe('classic');
+    expect(cameraFromQuery(DEFAULT_SCREEN.camera, '', 'tv').style).toBe('tv');
+    expect(cameraFromQuery(DEFAULT_SCREEN.camera, '?camera=classic', 'tv').style).toBe('classic');
+  });
+  it('the pause menu\'s replay keeps the game\'s camera (Settings not read again); Watch in 3D reads the Settings choice', () => {
+    let reads = 0;
+    const chosen = () => { reads++; return 'classic' as const; };
+    const game = { ...DEFAULT_SCREEN, camera: withCameraStyle(DEFAULT_SCREEN.camera, 'tv') };
+    expect(replayScreen(game, '', chosen)).toBe(game);
+    expect(reads).toBe(0);
+    const gameClassic = { ...DEFAULT_SCREEN, camera: withCameraStyle(DEFAULT_SCREEN.camera, 'classic') };
+    expect(replayScreen(gameClassic, '', () => { reads++; return 'tv'; }).camera.style).toBe('classic');
+    expect(reads).toBe(0);
+    expect(replayScreen(undefined, '', chosen).camera.style).toBe('classic');
+    expect(reads).toBe(1);
+    expect(replayScreen(undefined, '', () => null)).toBe(DEFAULT_SCREEN);
   });
 });

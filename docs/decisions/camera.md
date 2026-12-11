@@ -19,8 +19,8 @@
     - Settings has a row, "Camera style: TV / Classic" (`cameraStylePanel` in `src/client/camera_mode.ts`).
     - It is stored on the device under `football-game.camera-style.v1`, with the other settings. Unset means the config's default, TV.
     - The game screen and the 3D replay (pause menu, Film Room's Watch in 3D) read it as they open.
-  - Flipping everyone's default is still a one-line config change in a PR.
-  - A tester can compare without a change: `?camera=classic` (or `tv`) in the URL wins over the setting. Every 3D view reads it once as it opens: the game screen (`cameraFromQuery` in `runGame`), the pause menu's replay and Film Room's Watch in 3D (`screenForPage` in `replay3d.ts`). Any other value means the config's style.
+  - Flipping everyone's default is still a one-line config change in a PR, and it is a true break glass: a config set to `'classic'` beats a stored TV choice, so it reaches every player (a stored Classic and the URL flag work as before; the URL wins over everything). The pause menu's replay keeps the camera of the game it came from; Film Room's Watch in 3D reads the Settings choice (`replayScreen`).
+  - A tester can compare without a change: `?camera=classic` (or `tv`) in the URL wins over the setting. Every 3D view reads it once as it opens: the game screen (`cameraFromQuery` in `runGame`), the pause menu's replay and Film Room's Watch in 3D (`replayScreen` in `replay3d.ts`). Any other value means the config's style.
   - The style reaches the pure camera through the config (`withCameraStyle`), not a global.
 - **TV:** `src/game/camera_tv.ts`, with its keys in `CameraConfig` (listed below).
 - **Classic:** `src/game/camera_classic.ts`, main's `camera.ts` from before #253, verbatim apart from its config import. Its own config is `src/game/camera_classic_config.ts`: main's `CameraConfig` type as `ClassicCameraConfig`, and main's `DEFAULT_SCREEN.camera` values as `CLASSIC_CAMERA`.
@@ -71,7 +71,7 @@
    - their tests (`broadcast_camera`, `user_view`, `camera_views`);
    - the TV keys listed above from `CameraConfig` and `DEFAULT_SCREEN.camera`;
    - the Settings row and its storage (`CAMERA_STYLE_CHOICE`, `cameraStylePanel`, `load`/`saveCameraStyle` in `src/client/camera_mode.ts`, its line in `src/client/difficulty.ts`, `chosenCameraStyle`, and the `loadCameraStyle(storage())` and `chosenCameraStyle()` arguments in `screen.ts` and `replay3d.ts`), whose stored value becomes dead data like the views';
-   - `CameraConfig.style`, `CAMERA_STYLES` and the URL flag (`cameraStyleFromQuery`, `withCameraStyle`, `cameraFromQuery`, `screenForPage`, and their lines in `runGame` and `replay3d.ts`).
+   - `CameraConfig.style`, `CAMERA_STYLES` and the URL flag (`cameraStyleFromQuery`, `withCameraStyle`, `cameraFromQuery`, `screenForPage`, `replayScreen`, and their lines in `runGame` and `replay3d.ts`).
 4. In `src/game/camera.ts`:
    - re-export the shared helpers from `camera_classic.ts`;
    - make each dispatched function call Classic with `CLASSIC_CAMERA`;

@@ -80,11 +80,13 @@ export function withCameraStyle(cfg: CameraConfig, style: CameraStyle): CameraCo
 }
 
 /**
- * The config with the style this page runs: the query string's (`?camera=classic` or `tv`, for a tester comparing),
- * else the player's Settings choice (`chosen`, null when never set), else the config's own.
+ * The config with the style this page runs: the query string's (`?camera=classic` or `tv`, for a tester comparing)
+ * wins over everything; then a config set to 'classic' (the break glass: it reaches every player, even one who once
+ * picked TV in Settings); then the player's Settings choice (`chosen`, null when never set); then the config's own.
  */
 export function cameraFromQuery(cfg: CameraConfig, search: string, chosen: CameraStyle | null = null): CameraConfig {
-  return withCameraStyle(cfg, cameraStyleFromQuery(search, chosen ?? cfg.style));
+  const fallback = cfg.style === 'classic' ? 'classic' : chosen ?? cfg.style;
+  return withCameraStyle(cfg, cameraStyleFromQuery(search, fallback));
 }
 
 /**
@@ -93,7 +95,19 @@ export function cameraFromQuery(cfg: CameraConfig, search: string, chosen: Camer
  * pause menu's replay, Film Room's Watch in 3D) goes through this, so the choice holds everywhere.
  */
 export function screenForPage(screen: ScreenConfig | undefined, search: string, chosen: CameraStyle | null = null): ScreenConfig {
-  const S = screen ?? DEFAULT_SCREEN;
+  return withCamera(screen ?? DEFAULT_SCREEN, search, chosen);
+}
+
+/**
+ * The screen settings a 3D replay runs with. Handed the game's (the pause menu's replay): its camera as it is, so the
+ * replay matches the game it came from (Settings is not read again; `chosen` is not called). Opened on its own (Film
+ * Room's Watch in 3D): the defaults with the page's style (`screenForPage`, `chosen()` the player's Settings choice).
+ */
+export function replayScreen(screen: ScreenConfig | undefined, search: string, chosen: () => CameraStyle | null): ScreenConfig {
+  return screen ? withCamera(screen, search, null) : withCamera(DEFAULT_SCREEN, search, chosen());
+}
+
+function withCamera(S: ScreenConfig, search: string, chosen: CameraStyle | null): ScreenConfig {
   const camera = cameraFromQuery(S.camera, search, chosen);
   return camera === S.camera ? S : { ...S, camera };
 }

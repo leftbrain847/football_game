@@ -208,7 +208,7 @@ describe('picking Classic', () => {
     expect(screenForPage({ ...DEFAULT_SCREEN, yardM: 1 }, '?camera=classic')).toMatchObject({ yardM: 1, camera: { style: 'classic' } });
     // The 3D replay (Watch in 3D opens it with no screen settings) and the game screen read the page's flag there.
     const replay = readFileSync('src/client/game/replay3d.ts', 'utf8'), screen = readFileSync('src/client/game/screen.ts', 'utf8'), watch = readFileSync('src/client/game/watch3d.ts', 'utf8');
-    expect(replay).toContain("screenForPage(o.screen, globalThis.location?.search ?? ''");
+    expect(replay).toContain("replayScreen(o.screen, globalThis.location?.search ?? ''");
     expect(screen).toContain("cameraFromQuery(C.screen.camera, globalThis.location?.search ?? ''");
     expect(watch).toContain('openReplay3d(reel, {');
     for (const src of [replay, screen]) {
