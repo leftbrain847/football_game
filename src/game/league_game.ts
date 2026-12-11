@@ -5,17 +5,20 @@
  * calls them), then drawn from what it wrote: its scrimmage snap is run again on the screen from its play log row
  * (`snapOf`: the row's config, setup and inputs) with the players named from the lineups, and its try and kicks are
  * words. Sim drive is steps until the ball changes hands. Nothing in the run is ever left open: a step is whole before
- * anything is drawn, so quitting or pausing mid-snap leaves the run between steps.
+ * anything is drawn, so quitting or pausing mid-snap leaves the run between steps. The field plays the row's own replay
+ * back (`SnapPlayback`: every state `replayPlay` steps through), so what is drawn is the row by construction. The
+ * screen's league glue lives here too (`next`, `whistle`, `sim`), so the parity test drives what the screen calls.
  *
  * Snaps you play yourself are not here yet (next: `run.live()` with your override and inputs). Pure: no DOM, no clock.
  */
-import { SERIES_OUTCOMES, type PlayerInput, type PlayState, type SeriesOutcome, type Team } from '../../engine/src';
+import { SERIES_OUTCOMES, type PlayState, type SeriesOutcome, type Team } from '../../engine/src';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, StepResult, TimedInput } from '../league/match';
 import { COL, KICK_KIND, PLAY_KINDS, SLOTS, type Warehouse } from '../league/playlog';
 import { replayPlay, snapOf } from '../league/replay';
 import { describePlay, type GameState, type NextPlay, type PlayRecord } from './session';
+import type { Stage } from './flow';
 
 /** A snap of a taken step, as the screen draws it: the row, what the engine takes, who is on the field, the result's check. */
 export interface WatchedSnap {
@@ -46,8 +49,45 @@ export interface LeagueStep {
  */
 export const holdForSnap = (s: Pick<PlayState, 'phase' | 'tick'>, snapPending: boolean): boolean => s.phase === 'presnap' && s.tick >= 1 && !snapPending;
 
-/** Every input of a watched snap is the sim's: the screen hands the engine nothing else (a stray touch or key is dropped). */
-export const watchedInputs = (pending: readonly PlayerInput[]): PlayerInput[] => pending.filter((i) => i.type === 'callPlay' || i.type === 'snap');
+/**
+ * A row played back on the field: every state of its replay (`replayPlay`), one per engine tick, each with that
+ * step's events. `next` hands the screen the next one, holding the presnap at tick 1 (`holdForSnap`) until the screen
+ * shows the snap (`snapShown`). The drawn snap is the row's replay: it cannot drift from what the game recorded.
+ */
+export class SnapPlayback {
+  private readonly frames: PlayState[] = [];
+  private at = 0;
+  private released = false;
+
+  constructor(wh: Warehouse, row: number) {
+    replayPlay(wh, row, { observe: (st) => { this.frames.push(st); } });
+  }
+
+  /** The state before the first step (tick 0: lined up). */
+  get first(): PlayState { return this.frames[0]!; }
+  /** The final state (the whistle). */
+  get last(): PlayState { return this.frames[this.frames.length - 1]!; }
+  get done(): boolean { return this.at >= this.frames.length - 1; }
+
+  /** The next state, or null while it holds for the snap (or once played out). `snapShown`: the screen showed the snap now. */
+  next(snapShown: boolean): PlayState | null {
+    if (snapShown) this.released = true;
+    if (this.done) return null;
+    if (!this.released && holdForSnap(this.frames[this.at]!, false)) return null;
+    return this.frames[++this.at]!;
+  }
+}
+
+/** A banner for the screen: headline, detail, tone. */
+export interface Banner { headline: string; detail: string; tone: 'good' | 'bad' | 'plain' }
+
+/** What the screen draws next in a league game. */
+export type NextDraw =
+  /** A step whose scrimmage snap is drawn: line it up (`snap.next`), play it back, then `whistle`. `stage`: whose side it's framed from. */
+  | { kind: 'snap'; snap: WatchedSnap; playback: SnapPlayback; stage: Stage }
+  /** A step with no snap to draw (a punt, a field goal, the clock running out in a gap): a banner, and on. */
+  | { kind: 'banner'; banner: Banner | null; records: PlayRecord[] }
+  | { kind: 'over' };
 
 /** Every player of both lineups by id (starters, depth and the pool): who the play log's player keys are. */
 function playersOf(lineups: readonly TeamLineup[]): Map<PlayerId, LineupPlayer> {
@@ -86,11 +126,20 @@ function recordsOf(wh: Warehouse, rows: readonly number[]): PlayRecord[] {
 /** A league game run as the screen watches it. Team 0 is the screen's home side (you). */
 export class LeagueGame {
   private records: PlayRecord[] = [];
-  private drives: [number, number] = [1, 0];
+  private drives: [number, number] = [0, 0];
   private readonly who: Map<PlayerId, LineupPlayer>;
+  /** The step being drawn (taken, its snap not yet whistled). */
+  private drawing: { step: LeagueStep; snap: WatchedSnap } | null = null;
+  /** The run's own seed (its play log's game row). */
+  readonly seed: number;
 
-  constructor(readonly run: GameRun, readonly seed: number) {
-    this.who = playersOf(run.view().lineups);
+  /** `abbr`: the teams' abbreviations (team 0, team 1), for banners. */
+  constructor(readonly run: GameRun, readonly abbr: readonly [string, string] = ['HOME', 'AWAY']) {
+    const v = run.view();
+    if (!v.log) throw new Error('a league game on the screen needs its play log (PlayGameOptions.log)');
+    this.who = playersOf(v.lineups);
+    this.seed = v.log.games[0]?.seed ?? 0;
+    this.drives[v.series.drive.offense] = 1;
   }
 
   view(): GameView { return this.run.view(); }
@@ -128,6 +177,12 @@ export class LeagueGame {
   /** Sim on until the ball changes hands (a drive's end, a score's kickoff) or the game ends: every step taken whole. */
   simDrive(maxSteps = 200): PlayRecord[] {
     const out: PlayRecord[] = [], team = this.view().series.drive.offense;
+    // A step already being drawn counts as the drive's first play.
+    if (this.drawing) {
+      out.push(...this.drawing.step.records);
+      this.drawing = null;
+      if (this.view().series.drive.offense !== team) return out;
+    }
     for (let i = 0; i < maxSteps && !this.done; i++) {
       const r = this.step();
       if (!r) break;
@@ -135,6 +190,46 @@ export class LeagueGame {
       if (this.view().series.drive.offense !== team) break;
     }
     return out;
+  }
+
+  /**
+   * The screen's next move: take a step and say what to draw. A step with a scrimmage snap is drawn from its row and
+   * waits for `whistle`; one without is a banner (its kicks in words).
+   */
+  next(): NextDraw {
+    const r = this.step();
+    if (!r) return { kind: 'over' };
+    const snap = r.snaps.find((x) => x.kind === 'scrimmage');
+    if (!snap) {
+      const k = r.records[0];
+      if (!k) return { kind: 'banner', banner: null, records: r.records };
+      const ours = k.offense === 0, good = k.headline === 'Field goal good';
+      const rest = r.records.slice(1).filter((x) => x.playId !== 'kickoff').map((x) => x.headline);
+      return { kind: 'banner', records: r.records, banner: { headline: `${this.abbr[k.offense]}: ${k.headline}`, detail: [k.detail, ...rest].filter(Boolean).join(' · '), tone: good ? (ours ? 'good' : 'bad') : 'plain' } };
+    }
+    this.drawing = { step: r, snap };
+    const wh = this.view().log!;
+    // The side of the ball the screen frames it from: the snap's offense (a gap may have turned the ball over).
+    const stage: Stage = snap.offense === 0 ? { kind: 'call' } : { kind: 'theirs', step: 'call' };
+    return { kind: 'snap', snap, playback: new SnapPlayback(wh, snap.row), stage };
+  }
+
+  /** The drawn snap's whistle: its record (for the banner), and the step's try and kicks after it, in words. */
+  whistle(): { record: PlayRecord | null; after: string } {
+    const d = this.drawing;
+    this.drawing = null;
+    if (!d) return { record: null, after: '' };
+    const i = d.step.step.rows.indexOf(d.snap.row);
+    const after = d.step.records.filter((x, k) => k !== i && x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
+    return { record: d.step.records[i] ?? null, after };
+  }
+
+  /** Sim ▸▸: the drive to its end (`simDrive`), as a banner from the side that had the ball. */
+  sim(): { banner: Banner; records: PlayRecord[] } {
+    const team = this.drawing ? this.drawing.snap.offense : this.view().series.drive.offense;
+    const recs = this.simDrive().filter((x) => x.playId !== 'kickoff' && x.playId !== 'extraPoint');
+    const last = recs[recs.length - 1], yards = recs.reduce((n, p) => n + p.yards, 0);
+    return { records: recs, banner: { headline: `${this.abbr[team]} drive: ${last?.headline ?? 'over'}`, detail: `${recs.length} plays, ${Math.round(yards)} yards`, tone: last?.outcome === 'touchdown' ? (team === 0 ? 'good' : 'bad') : 'plain' } };
   }
 
   /** The game as the screen's HUD reads it, between steps. */

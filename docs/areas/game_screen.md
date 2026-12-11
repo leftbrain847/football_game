@@ -26,7 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
-- `runGame(…, { run })`: given a league `GameRun` (`startJob`/`startGame`, log on), the screen draws that game (`src/game/league_game.ts` `LeagueGame`): each step taken whole (`run.step()`), its snap re-run from its row (`snapOf`) with the sim's inputs, tries/kicks as banners, Sim ▸▸ = steps until the ball changes hands. Watch only on this path (no Take over, no Play again). No caller passes `run` yet. Parity: `test/game/league_game.test.ts` (equals `playJob` bit for bit, Sim drive mixed in, injuries/rotation).
+- `runGame(…, { run })`: given a league `GameRun` (`startJob`/`startGame`, log on), the screen draws that game (`src/game/league_game.ts` `LeagueGame`): each step taken whole (`LeagueGame.next`), its snap drawn as the row's replay played back (`SnapPlayback`), tries/kicks as banners, Sim ▸▸ (and T) = steps until the ball changes hands. Watch only on this path (no Take over, no Play again; your calls, routes, audibles and defenders are refused); `run` with the tutorial or reps throws. No caller passes `run` yet. Parity: `test/game/league_game.test.ts` (equals `playJob` bit for bit, Sim drive mixed in, injuries/rotation).
 - Without `run`, every mode still uses the screen's own loop (`session.ts`): franchise games' AI is its staff (`staffCaller`); your staff (`yourStaff`) calls your side only while you watch or Sim drive. Not snap-for-snap the same as `match.ts` (see Gotchas).
 
 ## Next
@@ -36,7 +36,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 4. Franchise (item 2 of #241): `yourStaff` with season film; the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 
 ## Gotchas
-- `run` path: never step the engine for a watched snap with anything but the row's inputs; `tick` drops presses (`watchedInputs`) and holds at tick 1 until the snap shows (`holdForSnap`), or the drawn snap won't be its row (a console warning says so).
+- `run` path: `tick` never steps the engine; it takes the playback's next state (`played`). Played snaps (b) will need the screen's own stepping back, with the row checked against it.
 - League sim quarters are 15 min (`DEFAULT_LEAGUE_SIM_CONFIG.game.engine`), the screen's 5: a decision for J once franchise games pass `run`.
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.
 - Own loop vs match.ts: different seed schemes (`playSeed` vs `snapSeed`), salts (`Math.imul` vs `s * 13`), no familiarity/lateral layers, no mid-game rotation or injuries.

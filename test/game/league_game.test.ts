@@ -1,63 +1,55 @@
 /**
  * The game screen driven by the league's stepper (src/game/league_game.ts, docs/decisions/one_game_loop.md): a game
- * watched and simmed on the screen is the game `playGame` plays. Driven here as the screen drives it (each step taken,
- * its snap run again tick by tick from what the step wrote, the call at tick 0 and the snap held for tick 1), every
- * snap the screen shows ends as its row says, and the result and play log are `playGame`'s, bit for bit.
+ * watched and simmed on the screen is the game `playGame` plays. Driven here through the same calls the screen makes
+ * (`next`, the row's `SnapPlayback` tick by tick with the presnap held for the snap, `whistle`, `sim`), every snap the
+ * screen draws is its row's replay, and the result and play log are `playGame`'s, bit for bit.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, step, type PlayerInput } from '../../engine/src';
-import { playJob, startJob, stateCheck, type GameResult, type TimedInput } from '../../src/league';
-import { holdForSnap, LeagueGame, watchedInputs, type WatchedSnap } from '../../src/game/league_game';
+import { COL, playJob, startJob, stateCheck, type GameResult } from '../../src/league';
+import { LeagueGame, SnapPlayback } from '../../src/game/league_game';
 import { parityGames, type ParityGame } from '../league/stepper_fixtures';
 
 const games = parityGames();
 const byName = (n: string): ParityGame => games.find((g) => g.name === n)!;
+const ABBR = ['HOM', 'AWY'] as const;
 
-/**
- * A snap as the screen runs it: the call applied at once and handed to the engine at its first tick, then one engine
- * step per tick; the presnap held at tick 1 until the snap is shown (`theirPresnapMs` later on the screen: here after
- * `holdTicks` held frames), a stray press dropped. Returns the final state's check and the inputs handed over.
- */
-function runLikeTheScreen(s: WatchedSnap, holdTicks = 40): { check: number; inputs: TimedInput[] } {
-  const cfg = s.next.config, call: PlayerInput = { type: 'callPlay', playId: s.playId };
-  let curr = applyPresnapInputs(createPlay(cfg, s.next.setup), [call], cfg).state;
-  let pending: PlayerInput[] = [call];
-  const inputs: TimedInput[] = [];
-  let held = 0;
-  for (let guard = 0; curr.phase !== 'resolved' && guard < 5000; guard++) {
-    // A touch while watching: dropped like any other press.
-    pending = watchedInputs([...pending, { type: 'steer', x: 1, y: 0 }]);
-    if (holdForSnap(curr, pending.some((i) => i.type === 'snap'))) {
-      if (++held < holdTicks) continue;
-      pending.push({ type: 'snap' });
-    }
-    for (const input of pending) inputs.push({ tick: curr.tick, input });
-    curr = step(curr, pending, cfg);
-    pending = [];
+/** Play a snap back as the screen's frame loop does: a tick at a time, held at the snap until `holdTicks` ticks pass. */
+function playBack(p: SnapPlayback, holdTicks = 40): { final: ReturnType<SnapPlayback['next']>; held: number; ticks: number } {
+  let final = p.first, held = 0, ticks = 0;
+  for (let guard = 0; guard < 10000 && !p.done; guard++) {
+    const s = p.next(held >= holdTicks);
+    if (!s) { held++; continue; }
+    final = s;
+    ticks++;
   }
-  return { check: stateCheck(curr), inputs };
+  return { final, held, ticks };
 }
 
-/** Watch a game to the end as the screen does; `simEvery`: Sim drive on every n-th step instead. */
+/** Watch a game to the end as the screen does; `simEvery`: Sim ▸▸ on every n-th step instead (sometimes mid-snap). */
 function watch(g: ParityGame, simEvery = 0): { result: GameResult; shown: number; same: number; game: LeagueGame } {
-  const lg = new LeagueGame(startJob(g.ctx, g.job), g.job.seed);
+  const lg = new LeagueGame(startJob(g.ctx, g.job), ABBR);
   let shown = 0, same = 0;
-  for (let i = 0; i < 3000 && !lg.done; i++) {
-    if (simEvery && i % simEvery === simEvery - 1) { lg.simDrive(); continue; }
-    const r = lg.step();
-    if (!r) break;
-    for (const s of r.snaps) {
-      const local = runLikeTheScreen(s);
-      shown++;
-      if (local.check === s.check && JSON.stringify(local.inputs) === JSON.stringify(s.inputs)) same++;
-    }
+  for (let i = 0; i < 3000; i++) {
+    if (simEvery && i % simEvery === simEvery - 1) { lg.sim(); continue; }
+    const d = lg.next();
+    if (d.kind === 'over') break;
+    if (d.kind !== 'snap') continue;
+    // Sim ▸▸ pressed while a snap is lined up: the snap's step stands, the drive sims on.
+    if (simEvery && i % (simEvery * 3) === 1) { lg.sim(); continue; }
+    const b = playBack(d.playback);
+    shown++;
+    const row = lg.view().log!.plays[d.snap.row]!;
+    if (b.final && stateCheck(b.final) === row[COL.check] && b.final.tick === row[COL.ticks] && b.held > 0) same++;
+    const w = lg.whistle();
+    expect(w.record?.offense).toBe(d.snap.offense);
   }
   return { result: lg.finish(), shown, same, game: lg };
 }
 
 describe('a game watched on the screen is the league\'s game', () => {
   for (const name of ['standard 1', 'standard xfl + house rule', 'adaptive 0', 'adaptive 2']) {
-    it(`${name}: every snap the screen shows ends as its row says; the result and log are playGame's`, () => {
+    it(`${name}: every snap the screen draws is its row's replay; the result and log are playGame's`, () => {
       const g = byName(name), w = watch(g);
       expect(w.shown).toBeGreaterThanOrEqual(20);
       expect(w.same).toBe(w.shown);
@@ -67,7 +59,7 @@ describe('a game watched on the screen is the league\'s game', () => {
     });
   }
 
-  it('with Sim drive mixed in, still playGame; rotation and in-game injuries happen as in the sim', () => {
+  it('with Sim drive mixed in (some pressed mid-snap), still playGame; rotation and in-game injuries happen as in the sim', () => {
     const g = byName('adaptive injuries + rotation'), w = watch(g, 5), sim = playJob(g.ctx, g.job);
     expect(w.same).toBe(w.shown);
     expect(w.result.injuries.length).toBeGreaterThan(0);
@@ -75,25 +67,69 @@ describe('a game watched on the screen is the league\'s game', () => {
     expect(JSON.stringify(w.result)).toBe(JSON.stringify(sim));
   });
 
-  it('Sim drive stops when the ball changes hands; the HUD state is the run\'s between steps', () => {
-    const g = byName('standard full length'), lg = new LeagueGame(startJob(g.ctx, g.job), g.job.seed);
+  it('the snap holds at tick 1 until the screen shows it, then plays out to the row\'s last state', () => {
+    const g = byName('standard 2'), lg = new LeagueGame(startJob(g.ctx, g.job), ABBR);
+    let d = lg.next();
+    while (d.kind === 'banner') d = lg.next();
+    if (d.kind !== 'snap') throw new Error('no snap');
+    const p = d.playback;
+    expect(p.first.tick).toBe(0);
+    expect(p.next(false)!.tick).toBe(1);
+    for (let i = 0; i < 50; i++) expect(p.next(false)).toBeNull();
+    expect(p.next(true)!.tick).toBe(2);
+    let last = p.first;
+    for (let s = p.next(false); s; s = p.next(false)) last = s;
+    expect(last).toBe(p.last);
+    expect(last.phase).toBe('resolved');
+  });
+
+  it('Sim ▸▸ stops when the ball changes hands; its banner is the drive\'s; the HUD state is the run\'s', () => {
+    const g = byName('standard full length'), lg = new LeagueGame(startJob(g.ctx, g.job), ABBR);
     const team = lg.view().series.drive.offense;
-    const recs = lg.simDrive();
-    expect(recs.length).toBeGreaterThan(0);
+    const r = lg.sim();
+    expect(r.records.length).toBeGreaterThan(0);
+    expect(r.banner.headline.startsWith(`${ABBR[team]} drive: `)).toBe(true);
     const s = lg.state(), v = lg.view();
     expect(s.series.drive.offense === team && !s.over).toBe(false);
     expect(s.series).toBe(v.series);
     expect(s.box).toBe(v.box);
-    expect(s.series.score).toEqual(v.score);
   });
 
-  it('the players the screen names are the men in the row', () => {
-    const g = byName('adaptive 1'), lg = new LeagueGame(startJob(g.ctx, g.job), g.job.seed);
-    let r = lg.step();
-    while (r && !r.snaps.length) r = lg.step();
-    const s = r!.snaps[0]!;
-    expect(Object.keys(s.next.onField).length).toBe(22);
-    const ids = new Set(Object.values(s.next.onField).map((p) => p.id));
+  it('the seed and first possession are the run\'s; the players drawn are the men in the row', () => {
+    const g = byName('adaptive 1'), run = startJob(g.ctx, g.job), lg = new LeagueGame(run, ABBR);
+    expect(lg.seed).toBe(g.job.seed);
+    expect(lg.state().seed).toBe(g.job.seed);
+    const first = run.view().series.drive.offense;
+    expect(lg.state().drives[first]).toBe(1);
+    expect(lg.state().drives[first === 0 ? 1 : 0]).toBe(0);
+    let d = lg.next();
+    while (d.kind === 'banner') d = lg.next();
+    if (d.kind !== 'snap') throw new Error('no snap');
+    const ids = new Set(Object.values(d.snap.next.onField).map((p) => p.id));
+    expect(Object.keys(d.snap.next.onField).length).toBe(22);
     expect(ids.size).toBe(22);
+  });
+
+  it('a run without its play log is refused', () => {
+    const g = byName('standard 1');
+    expect(() => new LeagueGame(startJob({ ...g.ctx, log: false }, g.job))).toThrow(/play log/);
+  });
+});
+
+describe('the screen keeps a league game watched', () => {
+  // No DOM harness for screen.ts: these read its source for the guards (the behaviour itself is the module above).
+  const src = readFileSync('src/client/game/screen.ts', 'utf8');
+  it('T and the watch row are Sim ▸▸, never Take over; takeOver refuses a league game', () => {
+    expect(src).toMatch(/if \(key === 't'\) \{\s*if \(lg\) leagueSim\(\);\s*else takeOver\(\);/);
+    expect(src).toMatch(/function takeOver\(\): void \{[^}]*if \(!watching \|\| lg\) return;/);
+  });
+  it('nothing of yours goes onto a league snap: calls, routes, audibles and defenders are refused', () => {
+    for (const f of ['call(id: string)', 'callDefense(id: string)', 'setRoute(id: string, routeId: string)', 'takeDefender(id: string | null)', 'audible(id: string)', 'select(id: string | null)']) {
+      expect(src.includes(`function ${f}: void {\n    if (lg) return;`), f).toBe(true);
+    }
+  });
+  it('a league snap is drawn from its row\'s playback, never stepped by the screen', () => {
+    expect(src).toMatch(/curr = played \?\? step\(curr, pending, cfg\(\)\);/);
+    expect(src).toMatch(/played = lgPlay \? lgPlay\.next\(shown\) : null;\s*if \(!played\) return;/);
   });
 });
