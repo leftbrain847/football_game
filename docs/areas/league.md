@@ -28,10 +28,15 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - `src/league/nfldata/` feeds vendored grader 2.1.0; its new projected sacks (EDGE/IDL) and stat lines (QB/RB/WR/TE) fill from the adapter's pfrPass/pfrDef/playerGames with no adapter change (`test/league/nfldata_adapter.test.ts`).
+- `src/league/match.ts` is a per-snap stepper (docs/decisions/one_game_loop.md): `startGame`/`startJob` → `GameRun` (`step(override?)`, `live(override?)`, `view()`, `finish()`); `playGame` = start, step until done, finish, pinned bit for bit to pre-split fingerprints (`test/league/stepper.test.ts`, `stepper_fixtures.ts`).
 
 ## Next
-(What the next session should pick up, in order.)
+1. (next PR, game_screen area) Drive the screen from the stepper. What it needs, all in `match.ts`: `startJob(ctx, job)` for a franchise game (log on); before a step, `run.view()` tells whose ball, down and distance (the step's timeouts and runoff don't change those); J's call goes in `SnapOverride` (`play` = engine id or the staff book's program id, `defense`, `fourth`, `try`, `tryPlay`, `tryDefense`); for a snap J plays live use `run.live(override)`: it yields a `PreparedSnap` (config, setup, onField, the sim's inputs), the screen runs `runPlay` itself with J's inputs (keep the call at tick 0 and the snap at tick 1 as in `PreparedSnap.inputs`) and resumes the generator with the full input list; the stepper re-runs that snap from those inputs, so the row is what `runPlay` gives for them. Watched snaps: `step()` and render the step's `rows` with `snapOf`/`replayPlay`.
+2. Shared-seed modes without a league franchise (Daily Drive) would start a run with `PlayGameOptions.lineups`; not tried here.
 
 ## Gotchas
+- Keep `snapSeed`'s n one per step: a fourth-down kick (and the kickoff after a field goal) is its own step; a touchdown's try and kickoff belong to the snap's step. Any change to `match.ts` must keep `test/league/stepper.test.ts`'s fingerprints (they also cover rotation, injuries, XFL tries and house rules); if a change is meant to alter games, that's a new decision and new fingerprints.
+- A bad override throws before the step starts (run unharmed); a failure mid-step or a `live()` generator left early breaks the run for good (restart with `startGame`); while a `live()` step is open, `step`/`live` throw. `StepResult.override` lists applied vs ignored fields.
+- An override's AI call is still computed then replaced (pure), so nothing else moves; the defense's counter reads the offense's actual (overridden) call. Inputs equal to the sim's own are logged as a simmed snap.
 - In the 8-team test fixture the grader's projections read high (pressure ~40% of dropbacks; one WR at ~239 receiving yd/game). The game's own box score agrees with the adapter (checked 2026-12-10), so it's the sim's output, not the mapping.
 - `runNflDataJob` takes an optional `live` season (the client's season in progress); `contractOf` then uses its schedule, week and injuries.
