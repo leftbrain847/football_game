@@ -26,15 +26,17 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
-- Franchise games: the AI opponent is its league staff (`staff_calls.ts` `staffCaller`). Your side gets your staff (`runGame` option `yourStaff`) only while you watch or Sim drive: plays, defenses, fourth downs, tries. Snaps you play are yours.
-- `aiSnapOf` takes one caller per team (`AiCallers`); `simTheirDrive(…, ai, yours)`.
-- Watched games are not yet snap-for-snap the same as `src/league/match.ts` with the same seed and staffs (see Gotchas).
+- `runGame(…, { run })`: given a league `GameRun` (`startJob`/`startGame`, log on), the screen draws that game (`src/game/league_game.ts` `LeagueGame`): each step taken whole (`run.step()`), its snap re-run from its row (`snapOf`) with the sim's inputs, tries/kicks as banners, Sim ▸▸ = steps until the ball changes hands. Watch only on this path (no Take over, no Play again). No caller passes `run` yet. Parity: `test/game/league_game.test.ts` (equals `playJob` bit for bit, Sim drive mixed in, injuries/rotation).
+- Without `run`, every mode still uses the screen's own loop (`session.ts`): franchise games' AI is its staff (`staffCaller`); your staff (`yourStaff`) calls your side only while you watch or Sim drive. Not snap-for-snap the same as `match.ts` (see Gotchas).
 
 ## Next
-1. Franchise (item 2 of #241): pass `yourStaff` (with season film) from `src/client/franchise/season.ts` and `hub.ts`.
-2. The play log doesn't mark who called a snap, so franchise `liveFilmOf(log, 0)` films watched and simmed snaps as yours (it already did before staffs). Excluding them needs a marker, or a filter on the franchise side.
-3. Watch vs league-sim parity waits on J's call (decision file `the_ai_staff_on_the_game_screen.md`).
+1. (b) Played snaps on `run`: `run.live()` with J's override and inputs. The difficulty layer (only built in `screen.ts`), `YOU_PLAY`, pace and run realism must reach the stepper (a `SnapOverride` field or a stepper option) so the played snap is its row; flag what difficulty changes. Also J's timeout/hurry-up, his try pick after his touchdown, and a non-committing preview (`peek`) for audibles/Change play. A full draft (league `peek` + `layers`/`timeout`/`hurry`, screen wiring, tests; full suite passed) is parked as `1b_rest.patch` with the orchestrator: it crosses into league and franchise, so it splits into PRs.
+2. (c) No-franchise modes (quick play, tutorial, reps, Daily Drive, gauntlet) via `PlayGameOptions.lineups`; say which can't (tutorial's scripted lessons, reps) and why.
+3. Franchise-area PR: season.ts passes its `GameJob`+context (`startJob`), hub.ts exhibition `startGame` with both staffs; use `GameResult.injuries` instead of `liveInjuries`.
+4. Franchise (item 2 of #241): `yourStaff` with season film; the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 
 ## Gotchas
+- `run` path: never step the engine for a watched snap with anything but the row's inputs; `tick` drops presses (`watchedInputs`) and holds at tick 1 until the snap shows (`holdForSnap`), or the drawn snap won't be its row (a console warning says so).
+- League sim quarters are 15 min (`DEFAULT_LEAGUE_SIM_CONFIG.game.engine`), the screen's 5: a decision for J once franchise games pass `run`.
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.
-- Parity with match.ts breaks on snap 1: different seed schemes (`playSeed` vs `snapSeed`), salts (`Math.imul` vs `s * 13`), match.ts's familiarity and lateral layers, and its mid-game rotation and injuries.
+- Own loop vs match.ts: different seed schemes (`playSeed` vs `snapSeed`), salts (`Math.imul` vs `s * 13`), no familiarity/lateral layers, no mid-game rotation or injuries.
