@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { generateLeague, clampTeam } from '../../src/teams';
-import { FIELD_LOOK, lookTurf } from '../../src/game/field_look';
-import { contrast, DEFAULT_TEAM_PAINT, fromOklch, liftToContrast, oklch, separation, teamPaint } from '../../src/game/team_paint';
+import { FIELD_LOOK, lookMatchup, lookTurf } from '../../src/game/field_look';
+import { contrast, DEFAULT_MATCHUP, DEFAULT_TEAM_PAINT, DEFAULT_TEAM_PALETTE, fromOklch, liftToContrast, luminance, matchupOfKits, matchupPaint, oklch, separation, shadeInto, teamKits, teamPaint, type TeamKits } from '../../src/game/team_paint';
 
 const C = DEFAULT_TEAM_PAINT;
 const darkTurfs = [...new Set(FIELD_LOOK.looks.filter((l) => l.paint === 'teams').map(lookTurf))];
 const teams = [1, 2, 3, 7, 42, 2026].flatMap((seed) => generateLeague(seed).teams).map((t) => clampTeam(t).palette);
+const FLIP = FIELD_LOOK.looks.find((l) => l.id === 'toyFlip')!;
 const hueGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 describe('team paint (J, 2026-12-06: each team its own primary, bright beyond a threshold against the field)', () => {
@@ -73,5 +74,115 @@ describe('team paint (J, 2026-12-06: each team its own primary, bright beyond a 
     const twin = teamPaint(navy, { primary: '#0b2545', secondary: '#0c2646' }, turf);
     expect(twin.awayFrom).toBe('fallback');
     expect(separation(twin.home, twin.away)).toBeGreaterThanOrEqual(C.minSeparation);
+  });
+});
+
+describe('light and dark kits (J, 2026-12-11: "Every team has light and dark colors. They should have two of each")', () => {
+  const P = DEFAULT_TEAM_PALETTE;
+  const kits = teams.map((t) => teamKits(t));
+
+  it('every league team gets two lights and two darks, all #rrggbb, lights light and darks dark by the config\'s thresholds', () => {
+    teams.forEach((t, i) => {
+      const k = kits[i]!;
+      for (const c of [...k.lights, ...k.darks]) expect(c, t.primary).toMatch(/^#[0-9a-f]{6}$/);
+      for (const c of k.lights) expect(luminance(c), `${t.primary} light ${c}`).toBeGreaterThanOrEqual(P.lightMin);
+      for (const c of k.darks) {
+        expect(luminance(c), `${t.primary} dark ${c}`).toBeGreaterThanOrEqual(P.darkBand[0]);
+        expect(luminance(c), `${t.primary} dark ${c}`).toBeLessThanOrEqual(P.darkBand[1]);
+      }
+      // every light is plainly brighter than every dark (the thresholds alone give ~2:1)
+      for (const l of k.lights) for (const d of k.darks) expect(contrast(l, d)).toBeGreaterThanOrEqual((P.lightMin + 0.05) / (P.darkBand[1] + 0.05) - 1e-9);
+      expect(k.lights[0]).not.toBe(k.lights[1]);
+      expect(k.darks[0]).not.toBe(k.darks[1]);
+    });
+  });
+
+  it('is derived from the palette by one rule: stable, the main kit from the primary (hue held), a color already in range kept', () => {
+    teams.forEach((t, i) => {
+      expect(teamKits(t)).toEqual(kits[i]);
+      expect(teamKits({ ...t })).toEqual(kits[i]);
+      const [, c0, h0] = oklch(t.primary);
+      for (const c of [kits[i]!.lights[0], kits[i]!.darks[0]]) {
+        const [, c1, h1] = oklch(c);
+        if (c0 > 0.04 && c1 > 0.02) expect(hueGap(h0, h1), `${t.primary} -> ${c}`).toBeLessThan(0.08);
+      }
+    });
+    expect(shadeInto('#ffffff', P.lightMin, 1)).toBe('#ffffff');
+    expect(teamKits({ primary: '#ffffff', secondary: '#000000' }).lights[0]).toBe('#ffffff');
+  });
+});
+
+describe('matchup paint (both light on the dark board, light v dark, or flipped: both dark on the light board)', () => {
+  const M = DEFAULT_MATCHUP;
+  const kits = teams.map((t) => teamKits(t));
+
+  it('the boards are dark and light, and each kit reaches the board floor on the board it is allowed on', () => {
+    expect(luminance(M.boards.dark)).toBeLessThan(0.01);
+    expect(luminance(M.boards.light)).toBeGreaterThan(0.6);
+    for (const k of kits) {
+      for (const l of k.lights) expect(contrast(l, M.boards.dark)).toBeGreaterThanOrEqual(M.boardMin);
+      for (const d of k.darks) {
+        expect(contrast(d, M.boards.dark)).toBeGreaterThanOrEqual(M.boardMin);
+        expect(contrast(d, M.boards.light)).toBeGreaterThanOrEqual(M.boardMin);
+      }
+    }
+  });
+
+  it('every pairing of league teams (home and away) meets both floors: each side v the board, and the two sides apart', () => {
+    const modes: Record<string, number> = {};
+    let n = 0;
+    for (let i = 0; i < teams.length; i++)
+      for (let j = 0; j < teams.length; j++) {
+        if (i === j) continue;
+        const m = matchupOfKits(kits[i]!, kits[j]!);
+        n++;
+        modes[m.mode] = (modes[m.mode] ?? 0) + 1;
+        const at = `${teams[i]!.primary} v ${teams[j]!.primary}`;
+        expect(m.ok, at).toBe(true);
+        expect(contrast(m.home, m.turf), at).toBeGreaterThanOrEqual(M.boardMin);
+        expect(contrast(m.away, m.turf), at).toBeGreaterThanOrEqual(M.boardMin);
+        expect(separation(m.home, m.away), at).toBeGreaterThanOrEqual(M.apart);
+        expect(m.turf).toBe(M.boards[m.board]);
+        // each side wears one of its own kit colors, the kit the mode says
+        const own = (k: TeamKits, kit: 'light' | 'dark') => (kit === 'light' ? k.lights : k.darks);
+        expect(own(kits[i]!, m.kits.home), at).toContain(m.home);
+        expect(own(kits[j]!, m.kits.away), at).toContain(m.away);
+        if (m.mode === 'lightOnDark') expect(m.kits).toEqual({ home: 'light', away: 'light' });
+        if (m.mode === 'darkOnLight') expect(m.kits).toEqual({ home: 'dark', away: 'dark' });
+        if (m.mode === 'lightVsDark') expect(m.kits.home).not.toBe(m.kits.away);
+      }
+    expect(n).toBeGreaterThan(30000);
+    // light on dark is the usual (J's lead), light v dark where two teams' lights are too alike
+    expect(modes['lightOnDark']! / n).toBeGreaterThan(0.9);
+    expect(modes['lightVsDark']).toBeGreaterThan(0);
+  });
+
+  it('light v dark alone meets both floors for every pairing (the fallback that always reads); Toy, light falls back to it or better', () => {
+    let flipped = 0, n = 0;
+    for (let i = 0; i < teams.length; i++)
+      for (let j = 0; j < teams.length; j++) {
+        if (i === j) continue;
+        const m = matchupOfKits(kits[i]!, kits[j]!, M, ['lightVsDark']);
+        expect(m.ok, `${teams[i]!.primary} v ${teams[j]!.primary}`).toBe(true);
+        // Toy, light (lookMatchup: its own modes, else all of them), on kits made once
+        const own = matchupOfKits(kits[i]!, kits[j]!, M, FLIP.modes);
+        const f = own.ok ? own : matchupOfKits(kits[i]!, kits[j]!);
+        expect(f.ok).toBe(true);
+        if (i % 17 === 0 && j % 13 === 0) expect(lookMatchup(FLIP, [teams[i]!, teams[j]!])).toEqual(f);
+        n++;
+        if (f.mode === 'darkOnLight') flipped++;
+      }
+    // Toy, light is flipped for nearly every pairing (two teams whose darks are too alike fall back)
+    expect(flipped / n).toBeGreaterThan(0.98);
+  });
+
+  it('is pure and stable, and matchupPaint is matchupOfKits on the teams\' kits', () => {
+    const a = teams[0]!, b = teams[5]!;
+    expect(matchupPaint(a, b)).toEqual(matchupPaint(a, b));
+    expect(matchupPaint(a, b)).toEqual(matchupOfKits(teamKits(a), teamKits(b)));
+    // the same team on both sides still reads apart (one side in its second color, or light v dark)
+    const same = matchupPaint(a, a);
+    expect(same.ok).toBe(true);
+    expect(same.home).not.toBe(same.away);
   });
 });

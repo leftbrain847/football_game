@@ -9,8 +9,8 @@ import { parseToyLook, TOY_LOOK, type ToyLook } from '../../game/toy';
 import type { KeyValue } from '../teams/store';
 import { el } from '../ui';
 
-/** Paint everything under `root` in `hex`; returns the material (the caller disposes it with the figure). */
-export function paintSolid(root: { traverse: (f: (o: any) => void) => void }, hex: string, finish = TOY_LOOK.finish): { dispose(): void } {
+/** Paint everything under `root` in `hex`; returns the material (the caller disposes it with the figure; its emissive is the highlight glow). */
+export function paintSolid(root: { traverse: (f: (o: any) => void) => void }, hex: string, finish = TOY_LOOK.finish): { dispose(): void; color: any; emissive: any } {
   const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: finish.roughness, metalness: finish.metalness });
   root.traverse((o: any) => {
     if (o.isMesh) o.material = mat;

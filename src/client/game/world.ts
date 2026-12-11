@@ -17,6 +17,7 @@ import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Playe
 import { Contacts } from './contact';
 import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
+import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
 
 export interface MarksConfig {
@@ -104,6 +105,8 @@ export interface Overlay {
   move?: MoveShown | null;
   /** The tackler a move would land on now: a warm ring at his feet, brighter the better the timing (`share` 0–1). */
   cue?: { defenderId: string; share: number; color: string; opacity: number } | null;
+  /** Highlights on the toy look (src/game/highlight.ts): a ring at his feet and a glow in his paint, by player id. */
+  marks?: ReadonlyMap<string, FigureMark>;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -161,8 +164,8 @@ interface Figure {
   last: { x: number; z: number } | null;
   /** The speed he was last shown at, m/s. */
   speed: number;
-  /** The toy look's material on him, if painted (disposed with him). */
-  toy?: { dispose(): void } | null;
+  /** The toy look's material on him, if painted (disposed with him): its emissive is his highlight glow. */
+  toy?: { dispose(): void; color?: any; emissive?: any } | null;
 }
 
 export class FieldPlay {
@@ -178,6 +181,10 @@ export class FieldPlay {
   private routes: any[] = [];
   /** The toy-soldier look (Play rep): each side's solid colour, or null for the uniforms. */
   private solid: FigurePaint = null;
+  /** Players drawn in their uniform under a painted look (the Uniform highlight's followed players). */
+  private unpainted: ReadonlySet<string> = new Set();
+  /** Highlight rings by player id (followed or in the play). */
+  private readonly markRings = new Map<string, any>();
   /** The field look's marks: the base marks it starts from, and the look (its lit color for open dots). */
   private readonly baseMarks: MarksConfig;
   private fieldLook: FieldLook = DEFAULT_FIELD_LOOK;
@@ -346,6 +353,14 @@ export class FieldPlay {
     if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
   }
 
+  /** Who keeps his uniform under a painted look (by player id); the play on the field is redrawn when it changes. */
+  setUnpainted(ids: ReadonlySet<string>, redraw = true): void {
+    const same = ids.size === this.unpainted.size && [...ids].every((i) => this.unpainted.has(i));
+    if (same) return;
+    this.unpainted = new Set(ids);
+    if (redraw && this.last && this.solid) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+  }
+
   /** A blob under a player or the ball: a dark shadow, or a soft pool of light when the look gives it a color. */
   private blobMat(b: { opacity: number; color?: string | null }): any {
     return b.color
@@ -397,7 +412,7 @@ export class FieldPlay {
       const team: Team = this.teamOf(p, offense);
       const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies));
       const s = this.solid;
-      const paint = !s ? null : 'team' in s ? s.team[team] : s[p.side];
+      const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
       const toy = paint ? paintSolid(fig.root, paint) : null;
       this.group.add(fig.root);
       const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
@@ -671,6 +686,7 @@ export class FieldPlay {
       this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
       this.carrierRing.scale.setScalar(1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
     }
+    this.drawMarks(o);
     const cue = o.cue ? this.figures.get(o.cue.defenderId) : null;
     this.cueRing.visible = !!cue && !!o.cue;
     if (cue && o.cue) {
@@ -679,6 +695,38 @@ export class FieldPlay {
       this.cueRing.position.set(cue.fig.root.position.x, this.m.lift * 3, cue.fig.root.position.z);
       this.cueRing.scale.setScalar(1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
     }
+  }
+
+  /** Highlight rings and glows (src/game/highlight.ts): a ring per marked player, his paint's emissive set to his glow. */
+  private drawMarks(o: Overlay): void {
+    const marks = o.marks;
+    for (const [id, f] of this.figures) {
+      const toy = f.toy;
+      if (!toy?.emissive || !toy.color) continue;
+      const g = marks?.get(id)?.glow ?? 0;
+      toy.emissive.copy(toy.color).multiplyScalar(g);
+    }
+    const shown = new Set<string>();
+    if (marks)
+      for (const [id, m] of marks) {
+        const f = this.figures.get(id);
+        if (!m.ring || !f) continue;
+        const R = m.ring === 'followed' ? HIGHLIGHT.followedRing : HIGHLIGHT.involvedRing;
+        let r = this.markRings.get(id);
+        if (!r) {
+          r = new THREE.Mesh(this.ringGeo, overlayMat(R.color, R.opacity));
+          r.renderOrder = 4;
+          this.group.add(r);
+          this.markRings.set(id, r);
+        }
+        r.material.color.set(R.color);
+        r.material.opacity = R.opacity;
+        r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
+        r.scale.setScalar(R.scale * Math.min(this.grow(r.position, o), 1.6));
+        r.visible = true;
+        shown.add(id);
+      }
+    for (const [id, r] of this.markRings) if (!shown.has(id)) r.visible = false;
   }
 
   /** Where a player's figure stands (world metres), if he's on the field. */

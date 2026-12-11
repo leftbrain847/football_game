@@ -52,6 +52,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play view](play_view.md): a play's page in the League section's Plays tab shows the play's diagram (the picker's `playDiagram`, from `playConfig`: a program compiled
 - [Play rep](play_rep.md): a play's page has Run it ▸ / Defend it ▸: the game screen's `rep` mode (`runGame(..., { rep })`, `src/client/league/play_rep.ts`) snaps that
 - [Field look](field_look.md): `src/game/field_look.ts` (pure, `FIELD_LOOK`): Broadcast (the stadium and uniforms, the default: nothing changes unless picked), Black (turf
+- [Toy look default and highlights](field_look.md): Toy (each team in one of its two light or two dark kits, board picked by contrast floors: light on dark, light v dark, or flipped) is the default look; Highlight (Rings default, Uniform, Tags) marks followed players and the men in the play.
 - [Tutorial teaching and test setup](tutorial_teaching_and_test_setup.md): the throw drills (`LessonConfig.throwDrill`) pass only on a completed forward pass by the play's full events (`lessonVerdict(lesson, play, t
 - [Passing ramp](passing_ramp.md): is too difficult, and the other receiver isn't actually covered … always load at .5 speed … better route/coverage combo that keeps them clos
 - [Daily Drive](daily_drive.md): one drive a day, the same for everyone (`src/game/daily.ts`, pure;

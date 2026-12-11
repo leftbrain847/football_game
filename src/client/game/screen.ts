@@ -228,7 +228,9 @@ import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
-import { lookPaint, lookTints } from '../../game/field_look';
+import { lookFor, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
+import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../game/highlight';
+import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import './game.css';
 
@@ -416,8 +418,10 @@ export function runGame(
   app?.replaceChildren(hud.root);
   // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
   // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
+  // A matchup look (Toy, the default) draws the board these two teams' kits read on (`lookFor`).
   let fieldLook = loadFieldLook(storage());
-  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), fieldLook);
+  const drawnLook = () => lookFor(fieldLook, [home.palette, away.palette]);
+  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
   let venueReady = false;
@@ -549,9 +553,15 @@ export function runGame(
       fieldLookPanel(fieldLook, (l) => {
         fieldLook = l;
         saveFieldLook(diffStore, l);
-        venue.setLook(l);
-        field.setLook(l);
+        venue.setLook(drawnLook());
+        field.setLook(drawnLook());
         paintFigures();
+      }),
+      // Highlight on the painted looks (src/game/highlight.ts): followed players and the men in the play, at once.
+      highlightPanel(highlight, (hs) => {
+        highlight = hs;
+        saveHighlight(diffStore, hs);
+        field.setUnpainted(uniformIds(highlight, followedSpots()));
       }),
       // Play rep: the toy colours or the uniforms, at once.
       ...(repRun ? [toyLookPanel(toyLook, (l) => {
@@ -663,9 +673,25 @@ export function runGame(
   const toyColours = () => ({ offense: toyColour(toyLook, 'offense'), defense: toyColour(toyLook, 'defense') });
   // Painted figures: a rep's own toy choice, else the field look's paint (team colors lifted against its turf, fixed
   // colors, or none: uniforms).
-  const paintFigures = () => field.setSolid(lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]));
-  field.setLook(fieldLook);
+  let figurePaint: FigurePaint = null;
+  const paintFigures = () => {
+    figurePaint = lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]);
+    field.setSolid(figurePaint);
+  };
+  field.setLook(drawnLook());
   paintFigures();
+  // Highlights on a painted look (src/game/highlight.ts): players you follow (the franchise's follow list, by the spot
+  // each plays this snap) and the men in the play. `devFollow` (dev hook): spots to treat as followed in any game.
+  let highlight = loadHighlight(diffStore);
+  let devFollow: Set<string> | null = null;
+  function followedSpots(): Set<string> {
+    if (devFollow) return devFollow;
+    const f = opts.milestones?.followed;
+    const out = new Set<string>();
+    if (f && f.size) for (const [spot, p] of Object.entries(np.onField)) if (f.has(p.id)) out.add(spot);
+    return out;
+  }
+  const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
@@ -1139,11 +1165,12 @@ export function runGame(
     lateralTaps = null;
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
-    tints = receiverTints(keys, K, lookTints(C.tints, fieldLook));
+    tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
     if (kitReady) {
       field.useKit(kitReady.kit, false, kitReady.teams);
       kitReady = null;
     }
+    field.setUnpainted(uniformIds(highlight, followedSpots()), false);
     field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
   }
 
@@ -2024,6 +2051,7 @@ export function runGame(
       camera: venue.camera.position,
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
+      marks: marksNow(),
     });
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
@@ -2098,7 +2126,31 @@ export function runGame(
     }
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
+    drawTags(w, h, alpha);
     drawGhost(w, h, dtS);
+  }
+
+  /** This frame's highlights: followed players and the men in the play (src/game/highlight.ts). */
+  function marksNow() {
+    return figureMarks(highlight, followedSpots(), involvedIds(curr, currV.players), painted());
+  }
+
+  /** Tags above followed players (the Tags highlight): "#23 Okafor", drawn as text on the overlay. */
+  function drawTags(w: number, h: number, alpha: number): void {
+    if (!highlight.followed.tag || !painted() || !running()) return;
+    const tags: { x: number; y: number; text: string }[] = [];
+    const prev = new Map(prevV.players.map((p) => [p.id, p.pos]));
+    for (const p of currV.players) {
+      if (!followedSpots().has(p.id)) continue;
+      const a = prev.get(p.id) ?? p.pos;
+      const pos = { x: a.x + (p.pos.x - a.x) * alpha, y: a.y + (p.pos.y - a.y) * alpha };
+      const at = field.screenPoint(venue.camera, pos, HIGHLIGHT.tag.aboveYds, w, h);
+      if (at.behind) continue;
+      const who = np.onField[p.id];
+      const text = tagText(who?.jersey ?? null, who?.lastName ?? null);
+      if (text) tags.push({ x: at.at.x, y: at.at.y, text });
+    }
+    hud.drawTags(tags, HIGHLIGHT.tag);
   }
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
@@ -2723,6 +2775,15 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
+    // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.
+    hooks['follow'] = (spots: string[] | null) => {
+      devFollow = spots ? new Set(spots) : null;
+      field.setUnpainted(uniformIds(highlight, followedSpots()));
+    };
+    hooks['highlight'] = (id: string) => {
+      highlight = HIGHLIGHT.styles.find((x) => x.id === id) ?? highlight;
+      field.setUnpainted(uniformIds(highlight, followedSpots()));
+    };
     hooks['ffTo'] = (cond: string, max = 400) => {
       const f = new Function('s', `return (${cond})`) as (s: PlayState) => boolean;
       for (let i = 0; i < max && running() && !f(curr); i++) tick(performance.now());
