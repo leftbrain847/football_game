@@ -10,6 +10,8 @@ Read this before working in this area; update it in every PR that changes the ar
 Depends on: client_shell, engine, franchise, league, teams. Used by: client_shell, franchise, league.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
 - `src/client/game/screen` (used by client_shell, franchise, league)
+- `src/client/game/throw_control` (used by client_shell)
+- `src/client/game/control_places` (used by client_shell)
 - `src/client/game/watch3d` (used by client_shell, franchise, league)
 - `src/client/game/pick` (used by client_shell, franchise)
 - `src/game/staff_calls` (used by franchise, league)
@@ -30,6 +32,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Without `run`, every mode still uses the screen's own loop (`session.ts`): franchise games' AI is its staff (`staffCaller`); your staff (`yourStaff`) calls your side only while you watch or Sim drive. Not snap-for-snap the same as `match.ts` (see Gotchas).
 - Field look: Toy is the default (`FIELD_LOOK.looks[0]`; stored choices kept). Each team paints in one of its two light / two dark kits (`teamKits`), board and colors from `matchupPaint` (floors in `DEFAULT_MATCHUP`); `lookFor` gives the board a matchup look draws (Venue, marks, tints must all take `drawnLook()`, not `fieldLook`). Highlight row (Rings default, Uniform, Tags, Off): `src/game/highlight.ts`, drawn by `FieldPlay.drawMarks`/`setUnpainted` and `Hud.drawTags`. Dev hooks `__game.follow([spots])`, `__game.highlight(id)` show it in quick play. Play rep: `drawnLook()` also runs `lookForRep` (the rep's toy colors pick a board they read on).
 - Score bug: TV style, one translucent row (`src/game/score_bug.ts`, `Hud.score`/`setSituation(text, clock, spot)`): bottom centre held sideways, top centre upright; too wide, it drops the spot, then logos, then shortens hurry-up (`Hud.fitBug`); held sideways `Hud.placeBugEl` keeps it clear of the bottom controls, pad, stick and safe area; it and the corner buttons dim to 0.35 from snap to whistle (`hud_fade` role `dim`, no taps). Decision: `docs/decisions/screen_ux_pass.md` (TV score bug).
+- Flick to throw is the default pass control, and the moves pad, run stick and throw stick are each placeable (docs/decisions/flick_throw.md; `src/game/flick_throw.ts`, `src/game/control_places.ts`; drawn by `src/client/game/flick_draw.ts`; stored by `src/client/game/control_places.ts`). `screen.ts` `placesNow()` is where every control sits (`dialCentre`/`padCentre`/`throwCentre`); HIKE on all three before the snap (`hikeNow`; hit targets `hike_spots.ts`; no yellow Hike button anywhere); Place controls from the gear or a long press. Slingshot is a Settings choice (`src/client/game/throw_control.ts`). A played flick ends as the same `throwAt`/`throw`/`throwAway` input the slingshot sends, on the screen's own loop (`session.ts`): played snaps don't go through the league stepper's override path yet (Next 1b); when they do, the flick needs nothing new there. That path is unchanged.
+- TEMP-UAT: the "Throw tuning" panel (`src/client/game/throw_tuning.ts` + `.css`, `mountThrowTuning`, one import and one call in `screen.ts`, marked TEMP-UAT), in game and Learn to play. J drops it after UAT: delete those two files, the import and the call.
 - Camera held sideways (aspect ≥ `modes.landscapeAspect`): Wide is the TV all-22 view (`broadcastShot`), Tight before the snap keeps the offense and the box between the score bar and the controls (`tightSideways`), Tight on a carry is the Auto carry shot from closer. Upright unchanged. `test/game/landscape_camera.test.ts`.
 
 ## Next
@@ -39,6 +43,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 4. Franchise (item 2 of #241): `yourStaff` with season film; the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 5. Auto held sideways on a run before the snap is as tight as Tight was (players ~29% tall, 10 off screen): give Auto's run box the `tightSideways` treatment sideways (asked J).
 6. Highlights: J to pick a style from the screenshots (item 20); quick play has no follow list, so only the men in the play are marked there.
+7. Flick 12b (queued, engine): a real throw-speed input, so the flick's mph sets the flight, not only reach and touch/bullet. The camera lane's pass view puts the QB low; the throw stick follows him wherever he is drawn.
 
 ## Gotchas
 - The score bug is its own element (`.hud-bug`), not in `.hud-top`; `coveredTop` counts it only when it sits in the top half (upright). Held sideways it is placed in JS (`placeBugEl`, from `.hud-bottom`'s buttons/panels and the drawn pad and stick; CSSOM `left`/`max-width`); Watch's row and the final card are CSS (`:has`). It re-fits (fit then place until stable, `settleBug`) on `score`, `setSituation`, `controls`, a resize, and when the pad or stick appears, moves or goes. Below ~347 px wide, upright, the bug (nothing cut, the trade-off) may run under the corner buttons: visual only, left as is.
@@ -49,4 +54,6 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.
 - Own loop vs match.ts: different seed schemes (`playSeed` vs `snapSeed`), salts (`Math.imul` vs `s * 13`), no familiarity/lateral layers, no mid-game rotation or injuries.
 - Held shots (`CameraShot.held`) skip `aimShot`'s ball centering; `ballTrimStep` knows a held frame by its `FramingInput` (a WeakSet filled by `withCameraMode`), so the screen must keep passing the same framing object to both.
+- Limit: the flick's mph only decides reach and touch/bullet; the engine takes no speed input (flight time is its own `ballSpeed` × arm), so the label reads "NN mph flick · reach NN yd". A real speed input is 12b (engine).
+- The screen's pointer handling skips `button`/`a` targets, so the HIKE hit targets are `div role=button` (a press on one must reach `down`). `demo/clip.json` taps `.hike-spot-run`: keep that class if HIKE changes.
 - Before the snap the ball sits 5 yd behind `view.losY` (in the QB's hands): measure the line from `losY`, not the ball.

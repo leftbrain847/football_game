@@ -65,6 +65,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Two thumbs](two_thumbs.md): before the run lesson's first snap (touch only, once a run of the tutorial;
 - [The QB's stick and ring](the_qb_s_stick_and_ring.md): while you hold the ball on a pass the right thumb does two things.
 - [Stick right, flick pad left](stick_right_flick_pad_left.md): `src/game/flick_pad.ts` (pure).
+- [Flick to throw, and the three placeable controls](flick_throw.md): the default pass control (J, 2026-12-11): flick from the throw stick (on the QB by default); lift = aim, flick speed = ball speed (arm-scaled, reach from the engine's flight); moves pad, run stick and throw stick each placeable (fractions per orientation, safe area, no overlap); HIKE on all three before the snap; Slingshot stays a Settings choice; TEMP-UAT Throw tuning panel.
 - [Stick left or right](stick_left_or_right.md): `ControlsSide` (`stickRight`, the default, or `stickLeft`;
 - [The ending seen](the_ending_seen.md): the cause read in the code (not reproduced on a phone): any press or Enter/Space during the result went on at once (`goOn`), so a flick or s
 - [Carrier moves](carrier_moves.md): contact moves compare the two men's real weights (`body.moves`, `weightEdgeUnits`: a man with no body weighs his role's neutral) plus the ca
