@@ -617,8 +617,27 @@ export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConf
     if (pad > 0) keep.push(at({ x: m.x - pad, y: m.y }, 1), at({ x: m.x + pad, y: m.y }, 1));
     keep.push(at(m, 1));
   }
-  for (const p of i.keep ?? []) keep.push(at(p, 1));
-  for (const p of i.catchPoints ?? []) keep.push(at(p, 1));
+  // Tight keeps what you play with where it really is (not shrunk round the ball): before the snap your whole offense
+  // (both widest receivers included) and the box defenders (`tight.boxYds` of the ball across, `boxDeepYds` past the
+  // line), and all play a lesson's points and the catch dots. The lens widens from the closer camera to hold them.
+  // Per orientation (`tight.keepOffense`): upright the splits span the field's width, so holding them makes Tight Wide.
+  const real = (p: Vec) => W(p, 1);
+  const keepOff = cfg.modes.tight.keepOffense[shot.aspect >= cfg.modes.landscapeAspect ? 'landscape' : 'portrait'];
+  if (tight && keepOff) {
+    if (i.view.phase === 'presnap') {
+      for (const p of i.view.players) {
+        const box = Math.abs(p.pos.x - ball.x) <= cfg.modes.tight.boxYds && p.pos.y - i.view.losY <= cfg.modes.tight.boxDeepYds;
+        if (p.side !== 'offense' && !box) continue;
+        keep.push(real(p.pos));
+        if (pad > 0) keep.push(real({ x: p.pos.x - pad, y: p.pos.y }), real({ x: p.pos.x + pad, y: p.pos.y }));
+      }
+    }
+    for (const p of i.keep ?? []) keep.push(real(p));
+    for (const p of i.catchPoints ?? []) keep.push(real(p));
+  } else {
+    for (const p of i.keep ?? []) keep.push(at(p, 1));
+    for (const p of i.catchPoints ?? []) keep.push(at(p, 1));
+  }
   const spot = W(spotP, 0);
   const behind = placeFor(i, cfg, shot.aspect, k, spotP);
   const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
@@ -638,7 +657,10 @@ export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConf
   // A first guess in closed form (`aheadFor`: the look that puts the spot `losAt` down for the lens at the last
   // guess), then false position from a bracket `fit.bracketM` either side of it (the whole range if that misses).
   let a0 = 0;
-  for (let k = 0; k < F.guesses; k++) a0 = Math.max(lo0, Math.min(hi0, aheadFor(look(a0), spot, G.losAt, shot.dir, focus.z)));
+  for (let k = 0; k < F.guesses; k++) {
+    const next = aheadFor(look(a0), spot, G.losAt, shot.dir, focus.z);
+    a0 = Number.isFinite(next) ? Math.max(lo0, Math.min(hi0, next)) : hi0;
+  }
   const near = [Math.max(lo0, a0 - F.bracketM), Math.min(hi0, a0 + F.bracketM)] as const;
   const gl = g(near[0]), gh = g(near[1]);
   let ahead = gl < 0 && gh > 0 ? rootAt(near[0], near[1], g, F.toleranceY, F.maxIterations, gl, gh) : rootAt(lo0, hi0, g, F.toleranceY, F.maxIterations);

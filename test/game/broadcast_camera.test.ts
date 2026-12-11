@@ -1,6 +1,6 @@
 // The broadcast camera (J, 2026-12-11: "Fix cameras to match their height and angle"): the TV's all-22 camera, high and
-// far behind the offense with a long lens. Wide is that shot in both orientations, Tight the same angle and lens from
-// closer, Auto the framing rule from the same camera. The camera runs as the screen runs it (framing, mode, aim, the rig
+// far behind the offense with a long lens. Wide is that shot in both orientations, Tight Wide's angle from closer
+// (distK of the distance) with the lens widened at the snap to hold the whole offense, splits included, Auto the framing rule from the same camera. The camera runs as the screen runs it (framing, mode, aim, the rig
 // with its springs, the ball-centering loop), from the formation through the play, on a 932 x 430 phone held sideways
 // and a 390 x 844 one upright.
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
@@ -168,15 +168,24 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
     });
   });
 
-  describe(`Tight ${name}: Wide from closer (the same angle and lens)`, () => {
+  describe(`Tight ${name}: Wide from closer (about the same angle, the lens widened to hold the offense at the snap)`, () => {
     for (const play of ['fourVerticals', 'outsideZone']) {
       const w = frames(play, 'wide', screen), t = frames(play, 'tight', screen);
-      it(`${play}: at the snap the same pitch and lens, distK of the distance, players bigger, the line where Wide has it`, () => {
+      it(`${play}: at the snap about the same pitch, distK of the distance, players bigger, the line where Wide has it; sideways the lens is wider than Wide's (it holds the splits), upright Wide's`, () => {
         const a = w[0]!, b = t[0]!;
-        expect(Math.abs(a.pitch - b.pitch)).toBeLessThan(0.2);
-        expect(Math.abs(a.cam.fov - b.cam.fov) / a.cam.fov).toBeLessThan(0.02);
+        // Sideways Tight keeps the whole offense at the snap (cam.modes.tight.keepOffense.landscape), so its lens is
+        // fitted to the splits, not Wide's: 17.8 deg against Wide's 14.4 at midfield, the pitch within 0.4 deg, players
+        // 1.25x. Upright (keepOffense.portrait off) it is still Wide's angle and lens from closer.
+        if (screen === SIDEWAYS) {
+          expect(Math.abs(a.pitch - b.pitch)).toBeLessThan(1);
+          expect(b.cam.fov).toBeGreaterThan(a.cam.fov);
+          expect(b.playerH).toBeGreaterThan(a.playerH * 1.2);
+        } else {
+          expect(Math.abs(a.pitch - b.pitch)).toBeLessThan(0.2);
+          expect(Math.abs(a.cam.fov - b.cam.fov) / a.cam.fov).toBeLessThan(0.02);
+          expect(b.playerH).toBeGreaterThan(a.playerH * 1.3);
+        }
         expect(dist(b.cam.pos, b.cam.look) / dist(a.cam.pos, a.cam.look)).toBeCloseTo(cam.modes.tight.distK, 1);
-        expect(b.playerH).toBeGreaterThan(a.playerH * 1.3);
         expect(b.los).toBeGreaterThan(0.58);
         expect(b.los).toBeLessThan(0.62);
       });
@@ -192,6 +201,24 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
           expect(p.y, `${p.side} ${p.role}`).toBeLessThan(OLD_TIGHT_BAND_BOTTOM);
           expect(p.y > 1 - C.up && (p.x < C.across || p.x > 1 - C.across), `${p.side} ${p.role} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`).toBe(false);
         }
+      });
+      if (screen === SIDEWAYS) it(`${play}: at the snap both widest receivers, the backs, all the offense and the box defenders are on the screen between the score bug and the controls (0.14-0.74), the QB and backs below the line (main's sideways Tight test)`, () => {
+        const b = t[0]!;
+        const kept = b.players.filter((p) => p.side === 'offense' || (Math.abs(p.dx) <= cam.modes.tight.boxYds && p.dy <= 8));
+        expect(kept.length).toBeGreaterThan(14);
+        const xs = b.players.filter((p) => p.side === 'offense').map((p) => p.dx);
+        // Both widest receivers are among them.
+        expect(kept.some((p) => p.dx === Math.min(...xs)) && kept.some((p) => p.dx === Math.max(...xs))).toBe(true);
+        for (const p of kept) {
+          const at = `${p.side} ${p.role} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`;
+          expect(p.x, at).toBeGreaterThanOrEqual(0);
+          expect(p.x, at).toBeLessThanOrEqual(1);
+          expect(p.y, at).toBeGreaterThan(SCORE_BUG_BOTTOM);
+          expect(p.y, at).toBeLessThan(OLD_TIGHT_BAND_BOTTOM);
+        }
+        for (const p of b.players.filter((q) => q.role === 'RB' || q.role === 'QB')) expect(p.y).toBeGreaterThan(b.los);
+        // Main's floor on the players' height; main's line (0.4-0.55 down) is the broadcast line now, 0.58-0.62 (above).
+        expect(b.playerH).toBeGreaterThan(0.055);
       });
       it(`${play}: the ball on the screen at every frame`, () => {
         for (const fr of t) expect(onScreen(fr.ball)).toBe(true);
@@ -257,7 +284,7 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
 
 describe('sideways near your own goal line (the camera brought in by the stands): the same framing targets as midfield', () => {
   for (const own of [1, 5, 25, 30]) {
-    it(`from your own ${own}: Wide's line 0.58-0.62 down, players 6-8% tall, both sidelines; Tight's line as Wide's, players bigger`, () => {
+    it(`from your own ${own}: Wide's line 0.58-0.62 down, players 6-8% tall, both sidelines; Tight's line as Wide's, players bigger (over 1.2x: the lens holds the splits)`, () => {
       const w = frames('fourVerticals', 'wide', SIDEWAYS, 3, 100 - own)[0]!, t = frames('fourVerticals', 'tight', SIDEWAYS, 3, 100 - own)[0]!;
       expect(w.los).toBeGreaterThan(0.58);
       expect(w.los).toBeLessThan(0.62);
@@ -267,7 +294,7 @@ describe('sideways near your own goal line (the camera brought in by the stands)
       expect(w.sides[1]).toBeLessThan(0.98);
       expect(t.los).toBeGreaterThan(0.58);
       expect(t.los).toBeLessThan(0.62);
-      expect(t.playerH).toBeGreaterThan(w.playerH * 1.3);
+      expect(t.playerH).toBeGreaterThan(w.playerH * 1.2);
       for (const p of w.players) expect(onScreen(p)).toBe(true);
     });
   }
