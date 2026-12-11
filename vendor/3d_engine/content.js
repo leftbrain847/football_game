@@ -22,11 +22,9 @@
  *   patchSchema / registerPresets / registerFieldStyles / registerFurnitureRecipes / registerFurnitureTextures
  *                      one slice at a time
  *
- * The engine starts with the default kit (defaults.js) applied here, once, so code written before kits keeps working.
- * For a clean core import core.js instead of index.js, or call clearContent() before registering your own kit.
- * No three.js and no DOM here; this module imports nothing but defaults.js, so every module can read it.
+ * The engine starts empty: no kit is applied until the game calls useKit (the kits in kits/ are opt-in, like any other).
+ * No three.js and no DOM here; this module imports nothing, so every module can read it.
  */
-import { DEFAULT_KIT } from './defaults.js';
 
 export const CONTENT = {
   vehicles: {}, // name -> kind settings; VEHICLES.kinds is this object
@@ -179,7 +177,7 @@ export function useKit(kit) {
   return CONTENT;
 }
 
-/** Empty every registry (the default kit included). The objects stay the same, so VEHICLES.kinds etc. stay live. */
+/** Empty every registry. The objects stay the same, so VEHICLES.kinds etc. stay live. */
 export function clearContent() {
   for (const o of [CONTENT.vehicles, CONTENT.interiors, CONTENT.interiorTris, CONTENT.colors, CONTENT.palettes, CONTENT.schema, CONTENT.fieldStyles, CONTENT.furniture, CONTENT.furnitureTextures]) for (const k of Object.keys(o)) delete o[k];
   for (const a of [CONTENT.interiorKinds, CONTENT.spotVerbs, CONTENT.interiorRules, CONTENT.presets, CONTENT.kits]) a.length = 0;
@@ -187,9 +185,3 @@ export function clearContent() {
   changed();
   return CONTENT;
 }
-
-/** Put the default kit back (after clearContent), on top of whatever is registered. */
-export const useDefaultKit = () => useKit(DEFAULT_KIT);
-
-// the engine's starting content: the default kit, applied once here
-useKit(DEFAULT_KIT);

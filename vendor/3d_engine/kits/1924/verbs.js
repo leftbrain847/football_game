@@ -1,12 +1,3 @@
-// 1924 furniture verbs for verbs.js defaultVerbs(): the furniture kinds the 1924 interiors make (interiors.js records
-// chair, stool, bench, counter and bed; the church layout turns its benches into pews). Seats are free unless taken.
-const SIT = { id: 'sit', label: 'Sit', icon: 'seat', range: 1.2, when: (a, s) => !s.taken };
-
-export const furnitureVerbs = {
-  chair: [SIT],
-  stool: [SIT],
-  bench: [SIT],
-  pew: [SIT],
-  counter: [{ id: 'use', label: 'Use counter', icon: 'hand', range: 1.2 }],
-  bed: [{ id: 'lie', label: 'Lie down', icon: 'bed', range: 1.2, when: (a, b) => !b.taken }],
-};
+// Stub: kit '1924' was left out when vendoring. Every export is here so imports link, and loading it throws.
+throw new Error("3d_engine: kit '1924' was not vendored into this game (vendored kits: football, soccer). Add it to \"3d_engine\".kits in the game's package.json (or pass --kits=football,soccer,1924) and re-run node scripts/vendor.mjs from the engine.");
+export let furnitureVerbs;

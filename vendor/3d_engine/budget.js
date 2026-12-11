@@ -11,10 +11,11 @@ export function isPhone(query = '(max-width: 820px)') {
   try { return matchMedia(query).matches || (navigator.deviceMemory ?? 8) <= 4 || /iPhone|iPad|iPod|Android/.test(navigator.userAgent); } catch { return false; }
 }
 
-/** Texture sizes (long side, px; 0 = as authored) and shadow settings for each device class. */
+/** Texture sizes (long side, px; 0 = as authored) and shadow settings for each device class. msaa: samples of the
+ *  composer's scene target (src/look.js; 0 = none), which alphaToCoverage on hair and cards needs; phone 0 keeps games' composer memory where it was (the lab's still-frame accumulation still softens edges there). */
 export const BUDGETS = {
-  phone: { pbr: 512, props: 256, people: 256, cascades: 2, csmSize: 1024, shadow: 1024, dpr: 1.25, crowd: 24, ao: false },
-  desktop: { pbr: 0, props: 0, people: 0, cascades: 3, csmSize: 2048, shadow: 4096, dpr: 1.5, crowd: 52, ao: true },
+  phone: { pbr: 512, props: 256, people: 256, cascades: 2, csmSize: 1024, shadow: 1024, dpr: 1.25, crowd: 24, ao: false, msaa: 0 },
+  desktop: { pbr: 0, props: 0, people: 0, cascades: 3, csmSize: 2048, shadow: 4096, dpr: 1.5, crowd: 52, ao: true, msaa: 4 },
 };
 export const PHONE = isPhone();
 export const BUDGET = PHONE ? BUDGETS.phone : BUDGETS.desktop;

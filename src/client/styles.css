@@ -283,6 +283,8 @@ button.ui-chip::after, button.ui-tab::after { content: ''; position: absolute; i
 @keyframes ui-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 /* Each new page settles in. */
 #app > main { animation: ui-in var(--dur-slow) var(--ease-out); }
+/* The same page redrawn in place after a change (nav/keep.ts `stayPut`): it stays still. */
+#app > main.ui-still { animation: none; }
 
 .menu-actions { display: flex; flex-direction: column; gap: var(--sp-3); }
 
