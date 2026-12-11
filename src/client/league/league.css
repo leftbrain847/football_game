@@ -150,6 +150,9 @@ button.lg-small-btn { min-height: var(--tap); padding: 0 var(--sp-4); font-size:
 .lg-seg { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--c-bg-2); border: 1px solid var(--c-line); }
 button.lg-choice { flex: 1 1 0; min-width: 0; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--c-ink-2); font-size: var(--fs-sm); white-space: nowrap; }
 button.lg-choice.on { background: var(--c-select); color: var(--c-select-ink); box-shadow: var(--e-1); }
+.lg-seg.lg-seg-list { flex-direction: column; border-radius: var(--r-md); }
+.lg-seg-list button.lg-choice { flex: none; text-align: left; padding: 0 var(--sp-3); border-radius: var(--r-sm); white-space: normal; }
+@media (min-width: 600px) { .lg-seg.lg-seg-list { display: grid; grid-template-columns: 1fr 1fr; } }
 .lg-rule-status { font-size: var(--fs-xs); color: var(--c-ink-3); }
 .lg-rule-status.new { color: var(--c-info); font-weight: var(--fw-bold); }
 .lg-rule-status.pending { color: var(--c-accent); font-weight: var(--fw-bold); }
