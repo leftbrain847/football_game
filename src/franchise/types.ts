@@ -51,7 +51,14 @@ export interface Player {
   id: PlayerId;
   firstName: string;
   lastName: string;
+  /** The position he's listed at (roster, Add sheet tabs, draft needs). Changed on his card ("Move to…": chart/relist.ts). */
   position: Position;
+  /**
+   * Where he learned the game, when that isn't his listed `position` (he was moved on his card); absent = `position`.
+   * The fit model reads this as his natural position (`homePosition`), so relisting him never changes what the sim plays:
+   * the new position is still learned with reps there.
+   */
+  trainedAt?: Position;
   jersey: number;
   /** Year of birth: his age in a season is `year − birthYear` (ageOf). */
   birthYear: number;

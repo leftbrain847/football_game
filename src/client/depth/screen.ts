@@ -11,12 +11,13 @@
  */
 import {
   autoFill, candidatesFor, depthPlace, dropMove, keyRatingsFor, moveBetween, ratingDeltas, reorderSlot, FIT_SHORT, fitLabel, gapsLine, isRoleSlot, moveOutlook, outlookLine, repsOf, chartIssues, compareAt, CHART_SLOTS, isLocked, PACKAGE_IDS, PACKAGES, packageRating, placePlayer, previewMove,
-  removeFromSlot, slotFit, teamChart, toggleLock, unitRatings, DEFAULT_CHART_CONFIG, pinOf, pinPlayer, unpinPlayer,
+  changePosition, removeFromSlot, slotFit, teamChart, toggleLock, unitRatings, DEFAULT_CHART_CONFIG, pinOf, pinPlayer, unpinPlayer,
   type CandidateFilter, type ChartSlot, type FitKey, type FranchiseState, type PackageId, type PlayerId, type TeamId, type UnitId,
 } from '../../franchise';
 import { buildTable, sourceFromFranchise, type Table } from '../../franchise/explore';
 import { openCard } from '../explore/card';
-import type { Side } from '../../franchise';
+import { exploreHooks, registerExploreHooks } from '../explore/hooks';
+import type { Position, Side } from '../../franchise';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -638,7 +639,15 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const t = cardTable.t, row = t.rowOf.get(id);
     if (row === undefined) return;
     const rows = (): number[] => list().map((x) => t.rowOf.get(x)).filter((x): x is number => x !== undefined);
-    const open = (r: number): void => openCard({ table: t, host: document.body, open, inCompare: () => false, toggleCompare: () => undefined, list: rows }, r);
+    // While a card is open over the chart, its Move to… lists him here, on this screen's copy of the franchise (the
+    // hub's hook would edit the hub's copy under the chart): the chart redraws and his card opens again on it.
+    const before = exploreHooks().moveTo;
+    let cards = 0;
+    // The card closes itself right after the move: his card opens again once it has.
+    const moveHere = (p: { id: PlayerId }, pos: Position): void => { commit(changePosition(state, p.id, pos)); queueMicrotask(() => card(p.id, list)); };
+    const closed = (): void => { if (--cards === 0 && exploreHooks().moveTo === moveHere) registerExploreHooks({ moveTo: before }); };
+    const open = (r: number): void => { cards++; openCard({ table: t, host: document.body, open, inCompare: () => false, toggleCompare: () => undefined, list: rows, onClose: closed }, r); };
+    registerExploreHooks({ moveTo: moveHere });
     open(row);
   }
 

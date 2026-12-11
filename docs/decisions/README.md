@@ -50,6 +50,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Warehouse indexes, rollups and queries](warehouse_indexes_rollups_and_queries.md): `src/league/warehouse/` (pure;
 - [Pinned players](pinned_players.md): 📌 on a depth chart row (`src/client/depth/screen.ts`) pins that player to his slot and place (`src/franchise/pins.ts`, stored in `extra.dept
 - [Depth chart editing](depth_chart_editing.md): `src/client/depth/screen.ts` is one list per spot of the package (QB, RB, X …), rows labelled Starter, 2nd, 3rd (`depthPlace`), each: face,
+- [Move to on the player card](move_to_position.md): the card's Move to… changes his listed position only (`changePosition`); where he starts he drops to 3rd and the next men move up; `trainedAt` keeps the fit model and sim as they were; no depth chart screen.
 - [Play view](play_view.md): a play's page in the League section's Plays tab shows the play's diagram (the picker's `playDiagram`, from `playConfig`: a program compiled
 - [Play rep](play_rep.md): a play's page has Run it ▸ / Defend it ▸: the game screen's `rep` mode (`runGame(..., { rep })`, `src/client/league/play_rep.ts`) snaps that
 - [Field look](field_look.md): `src/game/field_look.ts` (pure, `FIELD_LOOK`): Broadcast (the stadium and uniforms, the default: nothing changes unless picked), Black (turf
