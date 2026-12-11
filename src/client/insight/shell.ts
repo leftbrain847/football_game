@@ -8,6 +8,7 @@ import { colourSlots, factTarget, factWords, type InsightSource } from '../../le
 import { captureView, keepScroll, restoreView, type ViewState } from '../nav/keep';
 import { stackBack, stackGo, stackLeft, stackOf, stackSwap, type PageStack } from '../nav/view_state';
 import { el } from '../ui';
+import { factFilm, type FilmFilter } from './film_links';
 import type { Watch3dLook } from '../game/watch3d';
 import './insight.css';
 
@@ -16,7 +17,8 @@ export type Route =
   | { k: 'story' }
   | { k: 'trends'; view?: TrendView }
   | { k: 'explore' }
-  | { k: 'film' }
+  /** `filter`: a deep link's filters (film_links.ts), set when the page opens. */
+  | { k: 'film'; filter?: FilmFilter }
   | { k: 'era'; cube: 'family' | 'call'; from: number; to: number }
   | { k: 'decade'; from: number }
   | { k: 'season'; season: number }
@@ -212,6 +214,7 @@ export function factRow(nav: Nav, f: Fact): HTMLElement {
       el('div', { className: 'ins-fact-links' }, [
         link('Evidence ›', open),
         ...(ptr ? [link('The snap ›', () => nav.go({ k: 'snap', season: ptr.season, row: ptr.row }))] : []),
+        link('On film ›', () => nav.go({ k: 'film', filter: factFilm(f, nav.src.vocabulary) })),
       ]),
     ]),
   ]);

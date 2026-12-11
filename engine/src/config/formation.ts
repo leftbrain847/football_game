@@ -112,6 +112,15 @@ export interface FormationConfig {
    * with their ids) and the QB may throw to them, like any receiver. `null` = none (the default).
    */
   eligibleLine: number[] | null;
+  /**
+   * The offense flipped left for right (a coach's "flip it"): every spot the settings above give is reflected across
+   * the ball, as if lined up from the other side of the field (wide receivers keep the near sideline's margin). The
+   * slots follow the men (`X` is then the widest on the right, `Z` on the left: `slotsOf`), so each man runs his own
+   * route on the other side, and every left or right the play names (a boot, a slide, a drawn route) is reflected too
+   * (`pathFor`). Runs and play action go to the strong side as it now stands. The defense lines up to it as to any
+   * formation. `false` = as drawn (the default).
+   */
+  mirror: boolean;
 }
 
 export const DEFENSE_PACKAGES: DefensePackage[] = [
@@ -151,4 +160,5 @@ export const DEFAULT_FORMATION: FormationConfig = {
   receiverSpots: null,
   lineSpots: null,
   eligibleLine: null,
+  mirror: false,
 };

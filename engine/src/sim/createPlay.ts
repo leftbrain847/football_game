@@ -91,7 +91,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     playId: null,
   };
   const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
-  return disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}) }, config);
+  return disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
 }
 
 /** Maybe show a different coverage pre-snap (seeded); only draws when disguises are on. */

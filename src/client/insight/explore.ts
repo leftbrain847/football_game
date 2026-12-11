@@ -12,7 +12,8 @@ import { barList, lineChart } from '../viz/charts';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
 import { ask } from './data';
-import { head, legend, section, table, type Nav, type Route } from './shell';
+import { exploreFilm, exploreRowFilm, type FilmFilter } from './film_links';
+import { head, legend, link, section, table, type Nav, type Route } from './shell';
 import { BODY_BANDS } from './trends';
 import { MOVE_KINDS } from '../../../engine/src/config/moves';
 import { moveLabel } from '../../league/insight';
@@ -171,6 +172,12 @@ async function run(nav: Nav, st: ExploreState, out: HTMLElement): Promise<void> 
   const moves = st.count === 'moves', unit = moves ? 'moves' : 'snaps', Unit = moves ? 'Tries' : 'Snaps';
   const dict = src.dictionary(), r = a.result, m = measureWords(moves)[st.measure], mi = r.measures.indexOf(st.measure);
   status.textContent = `${r.via === 'scan' ? `Scanned ${r.scanned.toLocaleString('en-US')} ${unit} in ${a.seasons} seasons${a.via === 'worker' ? ' (in the background)' : ''}` : `Answered from the season summaries (${a.seasons} seasons)`}: ${r.matched.toLocaleString('en-US')} matched, ${a.ms < 1 ? '<1' : Math.round(a.ms)} ms.`;
+  // The question's snaps in the Film Room (counting snaps: the Film Room lists snaps, not moves).
+  const film = exploreFilm(st, dict, v, src.seasons()), toFilm = (f: FilmFilter): void => nav.go({ k: 'film', filter: f });
+  if (!moves) out.appendChild(el('p', { className: 'ins-foot ins-film-from' }, [
+    link('Watch these snaps in the Film Room ›', () => toFilm(film.filter)),
+    ...(film.left.length ? [el('span', { className: 'ins-note', text: ` Without ${film.left.join(', ')}: the Film Room has no such filter.` })] : []),
+  ]));
   if (!r.rows.length) { out.appendChild(el('p', { className: 'ins-note', text: moves ? 'No moves matched (seasons simmed before moves were counted have none). Loosen a filter.' : 'Nothing matched. Loosen a filter.' })); return; }
   const g = st.group, words = (k: number): string => valueWords(g, k, dict, v);
   if (r.groupBy.length === 2) {
@@ -191,10 +198,20 @@ async function run(nav: Nav, st: ExploreState, out: HTMLElement): Promise<void> 
   const chart = g === 'season'
     ? chartBox((w) => lineChart({ seasons: shown.map((x) => x.key[0]!), series: [{ label: m.label, slot: 1, values: shown.map((x) => x.values[mi]!) }], fmt: m.fmt, label: `${m.label} by season`, zero: !!m.signed }, w, 260), { onPick: (i) => nav.go({ k: 'season', season: shown[i]!.key[0]! }) })
     : chartBox((w) => barList(shown.slice(0, EXPLORE_UI.chartRows).map((x) => ({ key: String(x.key[0]), label: words(x.key[0]!), value: x.values[mi]!, note: `${x.values[0]!.toLocaleString('en-US')} ${unit}` })), w, { fmt: m.fmt, label: m.label, signed: !!m.signed }), { onMark: (i) => { const rt = rowRoute(g, shown[i]!.key[0]!, dict); if (rt) nav.go(rt); } });
+  // Each row's snaps in the Film Room, when its group is one the Film Room filters by (counting snaps, not moves).
+  const rowFilm = (k: number): FilmFilter | null => (moves ? null : exploreRowFilm(film.filter, g, k, dict, v));
+  const filmCol = shown.some((x) => rowFilm(x.key[0]!) !== null);
+  const filmCell = (k: number): Node => {
+    const f = rowFilm(k);
+    if (!f) return document.createTextNode('');
+    const b = link('Film ›', () => toFilm(f), 'ins-film-row');
+    b.addEventListener('click', (e) => e.stopPropagation());
+    return b;
+  };
   out.appendChild(el('div', { className: 'ins-ex-result' }, [
     el('div', { className: 'ins-ex-chart' }, [chart]),
-    table([{ label: moves && g === 'move' ? 'Move' : COLUMN_WORDS[g] ?? g }, { label: Unit, num: true }, ...(st.measure === 'snaps' ? [] : [{ label: m.label, num: true }])],
-      shown.map((x) => ({ cells: [words(x.key[0]!), x.values[0]!.toLocaleString('en-US'), ...(st.measure === 'snaps' ? [] : [m.fmt(x.values[mi]!)])], go: (() => { const rt = rowRoute(g, x.key[0]!, dict); return rt ? () => nav.go(rt) : undefined; })() })),
+    table([{ label: moves && g === 'move' ? 'Move' : COLUMN_WORDS[g] ?? g }, { label: Unit, num: true }, ...(st.measure === 'snaps' ? [] : [{ label: m.label, num: true }]), ...(filmCol ? [{ label: 'Film', num: true }] : [])],
+      shown.map((x) => ({ cells: [words(x.key[0]!), x.values[0]!.toLocaleString('en-US'), ...(st.measure === 'snaps' ? [] : [m.fmt(x.values[mi]!)]), ...(filmCol ? [filmCell(x.key[0]!)] : [])], go: (() => { const rt = rowRoute(g, x.key[0]!, dict); return rt ? () => nav.go(rt) : undefined; })() })),
       st.measure !== 'snaps' && st.measure !== 'share' && st.measure !== 'successes' ? `Groups with ${EXPLORE_UI.minSnaps} ${unit} or more.` : undefined),
   ]));
 }

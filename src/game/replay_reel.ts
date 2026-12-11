@@ -67,15 +67,24 @@ export interface ReplayReel {
  * logged player up in the host (a franchise): his position and jersey; absent, neutral builds by the spot's body.
  */
 export function replayReel(wh: Warehouse, i: number, person: (playerId: string) => ReelPerson | undefined = () => undefined): ReplayReel {
-  const states: PlayState[] = [], views: RenderView[] = [];
+  const states: PlayState[] = [];
   let config: ResolvedConfig | null = null;
   replayPlay(wh, i, {
     each: (s, c) => {
       config ??= c;
       states.push(s);
-      views.push(renderView(s, c));
     },
   });
+  return reelOfStates(wh, i, states, config!, person);
+}
+
+/**
+ * Row `i`'s reel drawn from `states` the host already holds (the game screen's recorded frames of a recent snap,
+ * src/game/pause_menu.ts): the field plays exactly those states, nothing is run again. `config` is the snap's resolved
+ * config (`snapOf(wh, i).config`). The players, bodies and jerseys come from the row, as `replayReel`'s do.
+ */
+export function reelOfStates(wh: Warehouse, i: number, states: readonly PlayState[], config: ResolvedConfig, person: (playerId: string) => ReelPerson | undefined = () => undefined): ReplayReel {
+  const views: RenderView[] = states.map((s) => renderView(s, config));
   const r = wh.plays[i]!;
   const g = wh.games[r[COL.game]!]!;
   const units = [...wh.units[r[COL.unitO]!]!, ...wh.units[r[COL.unitD]!]!];
@@ -96,7 +105,7 @@ export function replayReel(wh: Warehouse, i: number, person: (playerId: string) 
   const { setup } = snapOf(wh, i);
   return {
     row: i, offense: r[COL.offense] === 0 ? 0 : 1, home: g.home, away: g.away,
-    config: config!, setup, states, views,
+    config, setup, states: [...states], views,
     start: Math.max(0, snap - 1), snap,
     bodies: figureBodiesOf({ bodies }, onField), numbers, players,
   };

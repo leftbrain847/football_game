@@ -26,11 +26,12 @@
 /* ---------- Top: leave and Controls on the left, sound, settings and camera on the right (the score bug between them upright) ---------- */
 .hud-top { position: absolute; top: var(--g-top); left: 8px; right: 8px; display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; pointer-events: none; }
 .hud-top > * { pointer-events: auto; }
-.game .hud-quit, .game .hud-mute, .game .hud-help-btn { flex: 0 0 auto; position: relative; width: 44px; height: 44px; min-height: 44px; padding: 0; background: var(--g-glass);
+.game .hud-quit, .game .hud-mute, .game .hud-help-btn, .game .hud-pause { flex: 0 0 auto; position: relative; width: 44px; height: 44px; min-height: 44px; padding: 0; background: var(--g-glass);
   color: var(--g-ink); line-height: 1; border: 1px solid var(--g-line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .game .hud-quit { font-size: 26px; font-weight: var(--fw-regular); }
 .game .hud-mute { font-size: 18px; }
 .game .hud-help-btn { font-size: 17px; font-weight: var(--fw-heavy); }
+.game .hud-pause { font-size: 11px; letter-spacing: -2px; }
 .hud-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .game .hud-mute.muted { color: var(--g-dim); }
 .game .hud-mute.muted::after { content: ''; position: absolute; left: 11px; right: 11px; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: currentColor; transform: rotate(-45deg); }
@@ -180,7 +181,10 @@
 .clock-row { display: flex; gap: 6px; margin: 0 0 8px; }
 .game .clock-btn { flex: 0 0 auto; min-height: 36px; }
 .game .clock-btn[disabled] { opacity: 0.4; }
-.game .hurry-btn.on { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); color: var(--c-select); }
+.game :is(.hurry-btn, .flip-btn).on { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); color: var(--c-select); }
+/* Flip play (src/game/flip.ts): in the picker's clock row, and at the line beside Change play (same row, same height). */
+.hike-row .line-calls { position: absolute; left: 0; bottom: 30px; display: flex; gap: 8px; }
+.hike-row .line-calls .small { position: static; }
 .hurry-row { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 8px; min-width: 0; }
 .hurry-head { flex: 0 0 100%; padding: 0 2px; color: var(--c-select); font-size: 11px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; }
 .game .hurry-pick { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 5px 9px; border-radius: var(--r-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -413,7 +417,7 @@
   .play-blurb { display: none; }
   /* Hike under the right thumb, Change play beside it; the dial (left) only shows while you carry. */
   .hike-row { justify-content: flex-end; gap: 12px; }
-  .hike-row .small { position: static; order: -1; }
+  .hike-row .small, .hike-row .line-calls { position: static; order: -1; }
   .game .hike { width: 84px; height: 84px; min-height: 84px; margin: 0 6px 4px 0; font-size: 17px; }
   .game .def-action { right: max(16px, var(--safe-r)); bottom: max(18px, var(--safe-b)); width: 84px; height: 84px; min-height: 84px; }
   .hud-bottom > .their-row { align-self: center; width: min(560px, 100%); }
@@ -498,3 +502,23 @@
 .rep-actions { display: flex; align-items: center; gap: 8px; }
 .rep-actions .next { margin-left: auto; }
 .ts-sub { margin: 6px 0 0; font-size: 12px; font-weight: var(--fw-heavy); letter-spacing: 0.12em; text-transform: uppercase; color: var(--g-dim); }
+
+/* The pause menu (src/client/game/screen.ts openPause, src/game/pause_menu.ts): tabs, then the play-by-play (each
+   snap a row with Watch), the box score or both depth charts. In the sheet, so the game holds still under it. */
+.pm-tabs { display: flex; gap: 6px; margin: 0 0 10px; }
+.game .pm-tab { flex: 1 1 0; min-height: 40px; padding: 0 8px; border: 1px solid var(--g-line); background: transparent; color: var(--g-dim); font-weight: var(--fw-bold); }
+.game .pm-tab[aria-selected="true"] { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; }
+.pm-note { margin: 0 0 8px; font-size: 12px; color: var(--g-dim); }
+.pm-list { list-style: none; margin: 0; padding: 0; }
+.pm-play { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--g-line); }
+.pm-play .pm-what { flex: 1 1 auto; min-width: 0; }
+.pm-sit { font-size: 12px; color: var(--g-dim); }
+.pm-text { font-size: 14px; color: var(--g-ink); overflow-wrap: anywhere; }
+.pm-play.big .pm-text { font-weight: var(--fw-heavy); }
+.game .pm-watch { flex: 0 0 auto; min-height: 36px; padding: 0 12px; border: 1px solid var(--g-line); background: var(--g-glass); color: var(--g-ink); font-size: 13px; font-weight: var(--fw-bold); }
+.pm-src { display: block; font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); }
+.pm-team { margin: 12px 0 4px; font-size: 13px; font-weight: var(--fw-heavy); color: var(--g-ink); }
+.pm-rows { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 4px 10px; margin: 0; font-size: 13px; }
+.pm-rows dt { font-weight: var(--fw-bold); color: var(--g-ink); overflow-wrap: anywhere; }
+.pm-rows dd { margin: 0; color: var(--g-dim); overflow-wrap: anywhere; }
+.pm-empty { margin: 8px 0; font-size: 14px; color: var(--g-dim); }
