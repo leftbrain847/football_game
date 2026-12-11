@@ -93,25 +93,30 @@ export function mountSection(root: HTMLElement, ctx: InsightCtx, start: Route | 
   let at: NavMemo = 'stack' in start ? start : stackOf(start);
   const rs = ctx.source.rollups();
   const leave = (): ViewState => captureView(document);
+  // The scroll restore a Back (or landing from a memo) started: it ends with its page, so the next go, swap or back,
+  // or leaving the section, cancels it (else it can scroll the next page for a few frames).
+  let restoring = (): void => {};
+  const endRestore = (): void => { restoring(); restoring = () => {}; };
+  const close = (): void => { endRestore(); ctx.onBack?.(); };
   const nav: Nav = {
     ctx, src: ctx.source,
     famSlots: colourSlots(rs, 'family'), callSlots: colourSlots(rs, 'call'),
-    go: (r) => { at = stackGo(at, r, leave()); show(true); },
-    back: () => { if (at.stack.length > 1) backTo(at.stack.length - 2); else ctx.onBack?.(); },
-    swap: (r) => { at = stackSwap(at, r); show(false); },
+    go: (r) => { endRestore(); at = stackGo(at, r, leave()); show(true); },
+    back: () => { if (at.stack.length > 1) backTo(at.stack.length - 2); else close(); },
+    swap: (r) => { endRestore(); at = stackSwap(at, r); show(false); },
     memo: () => stackLeft(at, leave()),
   };
-  const backTo = (i: number): void => { const b = stackBack(at, i); at = b.s; show(false); restoreView(b.view); };
+  const backTo = (i: number): void => { endRestore(); const b = stackBack(at, i); at = b.s; show(false); restoring = restoreView(b.view); };
   const show = (scroll: boolean): void => {
     const stack = at.stack, r = stack[stack.length - 1]!;
-    const crumbs = stack.length > 1 || ctx.onBack ? breadcrumbs(stack, ctx, backTo) : null;
+    const crumbs = stack.length > 1 || ctx.onBack ? breadcrumbs(stack, ctx, backTo, close) : null;
     const pageEl = draw(nav, r);
     root.replaceChildren(el('div', { className: 'ins' }, [...(crumbs ? [crumbs] : []), pageEl]));
     if (scroll && typeof window !== 'undefined' && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
   };
   show(false);
   // Landing back from a memo: the top page as it was left.
-  if ('stack' in start) restoreView(start.views[start.views.length - 1] ?? null);
+  if ('stack' in start) restoring = restoreView(start.views[start.views.length - 1] ?? null);
   return nav;
 }
 
@@ -138,11 +143,11 @@ export function routeName(r: Route, src: InsightSource): string {
   }
 }
 
-function breadcrumbs(stack: readonly Route[], ctx: InsightCtx, to: (i: number) => void): HTMLElement {
+function breadcrumbs(stack: readonly Route[], ctx: InsightCtx, to: (i: number) => void, out: () => void): HTMLElement {
   const nav = el('nav', { className: 'ins-crumbs' });
   nav.setAttribute('aria-label', 'Where you are');
   if (ctx.onBack) {
-    const b = el('button', { className: 'ins-crumb ins-out', text: `‹ ${ctx.backLabel ?? 'Back'}`, onClick: () => ctx.onBack!() });
+    const b = el('button', { className: 'ins-crumb ins-out', text: `‹ ${ctx.backLabel ?? 'Back'}`, onClick: out });
     nav.appendChild(b);
   }
   stack.forEach((r, i) => {

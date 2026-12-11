@@ -8,19 +8,23 @@ import type { DefenseCall, PlayerInput } from '../../engine/src';
 import { COL, startGame, finishGame, isKickRow, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck, stepSnap, type GameResult, type GameRun, type SnapOverride, type StepResult, type TimedInput } from '../../src/league';
 import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
 
-/** `[result without log, log]` fingerprints of each parity game, recorded on main at 28e22fd before the stepper. */
+/**
+ * `[result without log, log]` fingerprints of each parity game, recorded on main at 28e22fd before the stepper; moved
+ * once since, by every caller picking the side of its call (J, 2026-12-11, docs/decisions/ai_flip.md: flipped snaps and,
+ * with staffs, flip film).
+ */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['268f422c64df47f3:6996', '4eece27357ecbe31:29561'],
-  'standard 2': ['4b6395870b7f8df8:7789', '5b874aa3e24e2bd2:28588'],
-  'standard 3': ['30435b0f29ac427d:8397', 'a7b86c01220330b8:30446'],
-  'standard full length': ['03ff19fdac44ce97:16298', '61c0456940718b28:55598'],
-  'standard overtime': ['db308e2b39f25c29:10175', '8fa62f08b7562185:35690'],
-  'standard xfl + house rule': ['a600dff459b53e3c:11552', 'caea014c7a5cb311:40592'],
-  'adaptive 0': ['ae5deba2a6c54620:11254', '096a6d3c29f1aa9b:34796'],
-  'adaptive 1': ['4a4da12e0838efc6:12836', 'aa80771399536460:39693'],
-  'adaptive 2': ['c10e74a00b3785b5:13772', '19c8bc8ea0563ecd:39971'],
-  'adaptive 3': ['927d5bbd1b4dc068:12146', '75c53688c086b7d9:38308'],
-  'adaptive injuries + rotation': ['a64165b1181bcc45:18322', '4ac00d0d7d335f3c:50446'],
+  'standard 1': ['9dc7764c093ad506:8104', '117170d0eebc7174:31540'],
+  'standard 2': ['9a7843f2f57b5c89:8279', 'f7cafbcec0813e44:30416'],
+  'standard 3': ['ed6f6e4cbc918db5:6963', 'c4a7625f8486414a:27056'],
+  'standard full length': ['876efa8b03919d6e:16749', '289f5dfc6ade8caa:55787'],
+  'standard overtime': ['b065f849bb5e0cf0:10811', 'fb975349e8194d96:37929'],
+  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', '552d32248ed5cd8b:38901'],
+  'adaptive 0': ['84bda3d5a3278319:13695', 'f22a4abcb48c57aa:40668'],
+  'adaptive 1': ['d3d6fc15d969c00f:13532', '197bba9a5397d8fc:39331'],
+  'adaptive 2': ['5735a1e5e7d04d7a:11346', '7aaee15bc07c0c63:35775'],
+  'adaptive 3': ['5c06bd78947f327f:14489', '7fb2f8b56ed8b7f4:42101'],
+  'adaptive injuries + rotation': ['b75f59e3689978b7:19670', '859bedeaadf8d0b4:55384'],
 };
 
 const games = parityGames();

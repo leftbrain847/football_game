@@ -94,7 +94,9 @@ describe('flip play through the one game loop', () => {
         const re = replayPlay(wh, i);
         expect(re.state.tick, `row ${i}`).toBe(row[COL.ticks]);
         expect(stateCheck(re.state), `row ${i}`).toBe(row[COL.check]);
-        expect(re.state.mirror === true, `row ${i}`).toBe(flippedRows.includes(i));
+        // Yours: mirrored exactly when you flipped. The rest: the AI's own side of the call (ai_flip.md), as logged.
+        const ai = !flippedRows.includes(i) && !plainRows.includes(i) && layerOf(i).includes('"mirror":true');
+        expect(re.state.mirror === true, `row ${i}`).toBe(flippedRows.includes(i) || ai);
       }
     });
   }

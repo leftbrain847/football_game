@@ -68,7 +68,8 @@ describe('franchise games on the league stepper', () => {
     const { state, year } = fixture();
     const job = pendingJobs(year)[0]!;
     const lg = new LeagueGame(seasonRun(state, job, TINY));
-    for (let i = 0; i < 25 && !lg.done; i++) lg.step();
+    // 10 steps (was 25): with every caller flipping (ai_flip.md) this fixture's game is over before 25.
+    for (let i = 0; i < 10 && !lg.done; i++) lg.step();
     expect(lg.done).toBe(false);
     expect(noLog(simRest(lg.run))).toEqual(noLog(playJob(year.context, job)));
   });

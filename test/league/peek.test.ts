@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { COL, playJob, snapOf, replayPlay, startJob, stateCheck, stepSnap, type SnapOverride } from '../../src/league';
 import { parityGames } from './stepper_fixtures';
+import { AI_FLIP } from '../../src/league/adapt/flip';
 
 const games = parityGames();
 const byName = (n: string) => games.find((g) => g.name === n)!;
@@ -266,8 +267,12 @@ describe('review of #248: layers that replay, timeouts and hurry-up that decide 
       const logged = JSON.parse(wh.layers[wh.plays[row]![COL.layer]!]!) as unknown[];
       expect(logged.slice(-2)).toEqual([A, B]);
       expect(stateCheck(replayPlay(wh, row).state)).toBe(wh.plays[row]![COL.check]);
-      if (logged.length === 3) {
-        expect(logged[0]).toHaveProperty('yac.lateral.aiChancePerTick');
+      // The sim's own layers come first, in order: the lateral layer, then the side of the call (AI_FLIP) when flipped.
+      const own = logged.slice(0, -2), flipAt = own.findIndex((l) => JSON.stringify(l) === JSON.stringify(AI_FLIP));
+      if (flipAt >= 0) expect(flipAt).toBe(own.length - 1);
+      const sim = own.filter((_, k) => k !== flipAt);
+      if (sim.length === 1) {
+        expect(sim[0]).toHaveProperty('yac.lateral.aiChancePerTick');
         found = true;
       }
       if (r.done) break;
