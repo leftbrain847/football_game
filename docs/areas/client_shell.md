@@ -31,6 +31,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Settings ends with **This device** (`src/client/save_move.ts` pure, `save_move_panel.ts` DOM, loaded on demand so the game screen's bundle stays free of franchise code): reload with the build stamp, and Move a league (`.league.json` out via a blob link, in via a file input, checked by `readSave`; replace only after a yes in a `sheet`). See `docs/decisions/moving_a_league.md`.
 - The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
 
+- `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade. Backfills run one at a time per store, oldest season first; the write-back is skipped if the chunk changed meanwhile, and a failed write-back still returns the grades (stored next open).
+
 ## Next
 (What the next session should pick up, in order.)
 - Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
