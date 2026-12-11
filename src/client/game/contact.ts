@@ -203,8 +203,11 @@ export class Contacts {
         const lying = !!m.rest?.action;
         const live = run.c.holds !== 'both';
         const stageOf = (releaseS: number) => contactStage(run.t, { duration: run.pair.duration, lying, live, getUpS: m.rest?.getUpS ?? 0, releaseS, cutS: m.cutS, ...(run.lieS !== null ? { lieS: run.lieS } : {}) }, this.timing);
-        // The leash: a man the sim has back in the play, drawn too far from it in his clip or lying, is let go now.
-        if (live && m.cutS === null && !run.pair.follow) {
+        // The leash: a man the sim has back in the play, drawn too far from it in his clip or lying, is let go now. Not a
+        // tracked a before the hands land (`ContactTimingConfig.track`): he is on the carrier by design, wherever the sim
+        // has him (the man trucked is already knocked aside there), and cutting him then leaves the hit landing on air.
+        const tracking = m.who === 'a' && !!run.track && run.t < run.track.untilS;
+        if (live && m.cutS === null && !run.pair.follow && !tracking) {
           const at = m.last ?? placed[m.who], now = stageOf(0).stage;
           if ((now === 'pair' || now === 'down' || now === 'getup') && Math.hypot(at.x - s.x, at.z - s.z) > this.timing.leashM) m.cutS = run.t;
         }

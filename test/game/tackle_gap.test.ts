@@ -10,6 +10,11 @@
 import { describe, expect, it } from 'vitest';
 import { closingOf, DEFAULT_CONTACT_TIMING as T, leanOf } from '../../src/game';
 import { measureTackleGap } from './tackle_gap_measure';
+import type { PlayState, ResolvedConfig } from '../../engine/src';
+import { generateFranchise } from '../../src/franchise';
+import { weekGames } from '../../src/franchise/season';
+import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
+import { drawSnap } from './run_precision_draw';
 
 describe('the lean before the hit', () => {
   const L = T.lean;
@@ -44,5 +49,36 @@ describe('logged league snaps: drawn tacklers connect', () => {
       expect(m[k]!.hits).toBeGreaterThan(3);
       expect(m[k]!.atContact.max).toBeLessThan(0.05);
     }
+  }, 120_000);
+});
+
+/**
+ * The leash cut a tracked man before the hands landed (2026-12-11): a trucked man (or a broken tackle's) is kept on the
+ * carrier until the clips' hands land, but the sim has him knocked aside at once, so he was more than `leashM` from his
+ * sim spot within a frame or two, let go, and walked back to it: the hands landed 1.4–2.2 yd short (a broken tackle's
+ * 4.3). Main's own logged games (seed 2027, `loggedGames`' schedule order), no flips: game 4 row 66 (a truck) and game 9
+ * row 8 (broken tackles), both far short before the fix.
+ */
+describe('a tracked man is on the carrier when the hands land, even when the sim has already knocked him aside', () => {
+  const game = (index: number): Warehouse => {
+    const f = generateFranchise(2027), s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG), list = [];
+    for (let w = 1; w <= s.schedule.weeks && list.length <= index; w++) list.push(...weekGames(s.schedule, w));
+    const g = list[index]!;
+    return playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }).log!;
+  };
+  const atContact = (wh: Warehouse, row: number, kind: string): number[] => {
+    const st: PlayState[] = [];
+    let cfg: ResolvedConfig | null = null;
+    replayPlay(wh, row, { each: (s, c) => { st.push(s); cfg = c; } });
+    return drawSnap(st, cfg!, 1).hits.filter((h) => h.kind === kind).map((h) => {
+      const yd = h.gapM.map((m) => Math.max(0, m) / 0.9144);
+      return yd[Math.min(yd.length - 1, Math.max(0, Math.round(h.contactS * 60) - 1))]!;
+    });
+  };
+  it('a truck (game 4, row 66) and broken tackles (game 9, row 8)', () => {
+    const truck = atContact(game(4), 66, 'truck'), broken = atContact(game(9), 8, 'broken');
+    expect(truck.length).toBe(1);
+    expect(broken.length).toBe(3);
+    for (const g of [...truck, ...broken]) expect(g).toBeLessThan(0.05);
   }, 120_000);
 });
