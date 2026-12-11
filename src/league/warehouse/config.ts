@@ -15,6 +15,8 @@ export interface IndexConfig {
   success: number[];
   /** The engine's own plays: which are runs (family `engine:<id>`). */
   enginePlays: { id: string; type: string }[];
+  /** An explosive play (the `result` column): a run or a pass that gains at least this many whole yards. */
+  explosiveYards: { run: number; pass: number };
 }
 
 export const DEFAULT_INDEX_CONFIG: IndexConfig = {
@@ -23,6 +25,7 @@ export const DEFAULT_INDEX_CONFIG: IndexConfig = {
   weightBinLb: 10,
   success: [0.4, 0.6, 1, 1],
   enginePlays: DEFAULT_PLAYS.entries.map((p) => ({ id: p.id, type: p.type })),
+  explosiveYards: { run: 10, pass: 20 },
 };
 
 export interface RollupConfig {
