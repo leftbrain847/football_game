@@ -1,5 +1,11 @@
 # Franchise games on the league's stepper
 
+- **J approved (2026-12-11):** "let's go 15 minutes and killing mid snap/ game sims the rest of that snap/ game".
+  - 15 minutes: Standard's 15-minute quarters on the screen, as the sim, stand.
+  - Leaving mid-game sims the rest: done for season home games (on the run).
+  - Mid-snap: a snap you were playing isn't taken yet when you leave, so the sim plays that whole snap (from its snap, not from where the play stood), then the rest of the game.
+  - Not yet as J said: an exhibition or an away game left part-way still doesn't count (nothing saved). The away game needs the run (team 1 seat). The exhibition could sim the rest now; a small follow-up.
+
 - **Franchise games hand the screen their run** (franchise, #241 item 2; builds on one_game_loop.md, #257, #260, #262). `src/client/franchise/league_run.ts`:
   - `yearNow(state)` is the year as the league sim picks it up from the file, by the sim's own rule (`usableCheckpoint`): `resumeYear` from its checkpoint, else `startYear` when the year has no checkpoint. Its `context` is the one every due game is played with (season film, in-season charts, decision records).
   - When the file has this year's checkpoint but the sim wouldn't use it (the world changed under it, e.g. a depth chart edit or a rule change), the sim plays the year again from week 1, so the context of a game due now isn't known without simming those weeks: `yearNow` is null and the screen plays that game on its own loop (`seasonGame` why `stale`). The sim also starts over when the plays store lacks a week's log; with the same world that replays to the same season, so the context agrees (tested: a stepped year's context equals the resumed one).
