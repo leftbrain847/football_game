@@ -5,7 +5,7 @@
  * franchise on screen first, then the quick-play league). Nothing is saved: the league and the franchise stay as
  * they are. The game screen loads on first use (its own chunk).
  */
-import { leagueBase, leagueOf, repCalls } from '../../league';
+import { leagueBase, repCalls, yearRules } from '../../league';
 import { callLabel } from '../../league/insight/labels';
 import type { PlayProgram } from '../../league/adapt/program';
 import type { CoverageType } from '../../../engine/src';
@@ -38,7 +38,7 @@ export async function startPlayRep(o: PlayRepOptions): Promise<void> {
   if (!home || !away) return o.onBack();
   const [{ runGame }, { sourceOf, testPlayers }] = await Promise.all([import('../game/screen'), import('../tutorial')]);
   runGame(home, away, o.onBack, {
-    base: leagueBase(leagueOf(s)?.rules ?? {}),
+    base: leagueBase(yearRules(s) ?? {}),
     rep: { play: o.play, name: o.name, side: o.side, calls, players: () => testPlayers(sourceOf('This franchise', s)) },
   });
 }

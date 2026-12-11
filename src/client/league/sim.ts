@@ -13,7 +13,7 @@
  */
 import {
   aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
-  pendingRules, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
+  checkpointIn, pendingRules, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
   type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
@@ -97,6 +97,9 @@ interface Mine {
   pauseAt: (j: YearJob) => StopWhy | null;
 }
 
+/** What a year's checkpoints are stamped with: the world now, and the world as the year began (null: not known). */
+interface Mark { check: number; from: number | null }
+
 /** Context keys a year may use (one per week of film, the playoffs included): keys never repeat across years. */
 const CONTEXTS_PER_YEAR = 1000;
 
@@ -119,16 +122,16 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
       onProgress({ season: n + 1, seasons, year: j.season.year, stage: p.stage, week: p.week, weeks: p.weeks, share, secondsLeft: steps >= SIM_UI.etaAfterSteps && share > 0 ? (spent / share) * (1 - share) : null });
     };
     /** A week just ended: its part to the store, the year in progress to the save. */
-    const weekEnded = async (j: YearJob, base: FranchiseState, check: number | null): Promise<void> => {
+    const weekEnded = async (j: YearJob, base: FranchiseState, mark: Mark | null): Promise<void> => {
       if (sink) { const p = weekLog(j, j.season.week); if (p) await safely('a week', () => sink.week(j.season.year, { week: j.season.week, log: p.log, rows: p.rows ?? [] })); }
-      if (o.onWeek && check !== null) { const cp = checkpointOf(j, check); if (cp) await o.onWeek(withCheckpoint(base, cp)); }
+      if (o.onWeek && mark) { const cp = checkpointOf(j, mark.check, mark.from); if (cp) await o.onWeek(withCheckpoint(base, cp)); }
     };
     /**
      * The year in workers, as far as they get: the year unchanged past the last thing they finished, and why it
      * paused (the run's stop), if it did. The person's own games never go to a worker: a game he played comes from
      * him, and one the run stops at waits for him.
      */
-    const inWorkers = async (n: number, p: SimPool, start: YearJob, base: FranchiseState, check: number | null, my: Mine): Promise<{ j: YearJob; why: StopWhy | null }> => {
+    const inWorkers = async (n: number, p: SimPool, start: YearJob, base: FranchiseState, mark: Mark | null, my: Mine): Promise<{ j: YearJob; why: StopWhy | null }> => {
       let j = start, sent: YearJob['context'] | null = null, key = n * CONTEXTS_PER_YEAR - 1;
       // Playoff games played ahead of their turn (a round at once: `aheadJobs`), handed back when they come due.
       let ahead: AheadGame[] = [];
@@ -137,7 +140,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         ({ j, ahead } = withAhead(j, ahead));
         const fed = j.season.week;
         j = feedPlayed(j, my.played);
-        if (j.season.week !== fed) await weekEnded(j, base, check);
+        if (j.season.week !== fed) await weekEnded(j, base, mark);
         const why = my.pauseAt(j);
         if (why) return { j, why };
         const jobs = aheadJobs(j, p.size, ahead.map((a) => a.job));
@@ -150,7 +153,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         if (stopped) return { j, why: null };
         if (j.stage === 'playoffs') ahead.push(...send.map((job, i) => ({ job, result: results[i]! })));
         else j = withResults(j, weekResults(jobs, my.played, results));
-        if (j.season.week !== at.season.week) await weekEnded(j, base, check);
+        if (j.season.week !== at.season.week) await weekEnded(j, base, mark);
       }
       if (stopped || j.stage !== 'offseason') return { j, why: null };
       const why = my.pauseAt(j);
@@ -162,13 +165,17 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
       for (let n = 0; n < seasons; n++) {
         const cfg = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG;
         // Weeks already played are never played again: a file changed since its last saved week (a depth chart, a
-        // trade) carries its year on from the next game (`carryYear`). `exact`: nothing changed since.
-        const exact = n === 0 && !!usableCheckpoint(cur);
+        // trade) carries its year on from the next game (`carryYear`).
         if (n === 0) cur = carryYear(cur);
         // The year plays under the rules it began with (`yearWorld`); a rule changed during it waits for the next season.
-        const next = pendingRules(cur);
+        const nextRules = pendingRules(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
-        const check = o.onWeek ? checkOf(w) : null;
+        const now = o.onWeek || sink ? checkOf(w) : null;
+        // The world as the year began (`YearCheckpoint.from`; unknown for a save from before it): kept on every
+        // checkpoint of the year, whatever was edited since. `exact`: the world is still that one.
+        const kept = n === 0 ? checkpointIn(cur) : null, inYear = kept && kept.year === year ? kept : null;
+        const from = inYear ? inYear.from ?? null : now, exact = from !== null && from === now;
+        const mark: Mark | null = o.onWeek && now !== null ? { check: now, from } : null;
         // The person's own games this year (src/league/myseason): each replaces only its game's result.
         const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = n === 0 ? o.stop : undefined;
         const held = (job: Parameters<typeof heldJob>[1]): boolean => heldJob(stop, job, played);
@@ -191,13 +198,13 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         const pauseAt = (y: YearJob): StopWhy | null => stopHere(y, stop, played, !!picks?.done);
         const pause = async (y: YearJob, why: StopWhy): Promise<SimResult> => {
           if (sink && y.stage === 'offseason') { const p = playoffsLog(y); if (p) await safely('the playoffs', () => sink.week(year, { week: PLAYOFF_WEEK, log: p.log, rows: p.rows ?? [] })); }
-          if (o.onWeek && check !== null) { const c = pauseCheckpoint(y, check); if (c) await o.onWeek(withCheckpoint(base, c)); }
+          if (o.onWeek && mark) { const c = pauseCheckpoint(y, mark.check, mark.from); if (c) await o.onWeek(withCheckpoint(base, c)); }
           return { seasons: finished, stopped: false, paused: why };
         };
         const my: Mine = { played, held, pauseAt };
         if (pool) {
           try {
-            const r = await inWorkers(n, pool, j, base, check, my);
+            const r = await inWorkers(n, pool, j, base, mark, my);
             j = r.j;
             if (r.why && !stopped) return await pause(j, r.why);
           } catch (e) {
@@ -218,7 +225,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           // One game (the person's own when he played it), or the offseason.
           if (next) { const g = playedFor(played, next); j = withResults(j, [g ? resultOf(g) : playJob(j.context, next)]); }
           else j = finishYear(j);
-          if (j.season.week !== week && j.stage !== 'done') await weekEnded(j, base, check);
+          if (j.season.week !== week && j.stage !== 'done') await weekEnded(j, base, mark);
           report(n, j);
         }
         if (sink) {
@@ -231,7 +238,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           });
         }
         // The next season's rulebook: a rule changed during this year starts now.
-        cur = franchiseOf({ ...j.world!, rules: next }, user);
+        cur = franchiseOf({ ...j.world!, rules: nextRules }, user);
         finished++;
         await onSeason(cur);
       }

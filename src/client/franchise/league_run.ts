@@ -10,7 +10,7 @@ import type { GameResult, GameRun } from '../../league/match';
 import { gameKey, type PlayedGame } from '../../league/myseason';
 import { resumeYear, startYear, type YearJob } from '../../league/runner';
 import { startJob, type GameContext, type GameJob } from '../../league/season';
-import { checkpointIn, usableCheckpoint, yearWorld } from '../../league/store/rewind';
+import { checkpointIn, usableCheckpoint, yearRules, yearWorld } from '../../league/store/rewind';
 import { leagueOf } from '../../league/saved';
 import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
 import type { FranchiseState, TeamId } from '../../franchise/types';
@@ -49,8 +49,8 @@ export function seasonRun(state: FranchiseState, job: GameJob, cfg: LeagueSimCon
  * league's rules, the job's own: a playoff game's overtime), without building the year: cheap.
  */
 export function jobBase(state: FranchiseState, job: Pick<GameJob, 'engine'>, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): GameConfig {
-  // `worldOf`: the saved league's rules, or a new world's (none).
-  const engine = deepMerge(cfg.game.engine as GameConfig, (leagueOf(state)?.rules ?? {}) as GameConfig) as DeepPartial<GameConfig>;
+  // `yearWorld`'s rules: the year in progress's (a rule changed during it waits for next season), else the league's.
+  const engine = deepMerge(cfg.game.engine as GameConfig, (yearRules(state) ?? {}) as GameConfig) as DeepPartial<GameConfig>;
   return deepMerge(deepMerge(DEFAULT_GAME_CONFIG, engine), job.engine ?? {});
 }
 

@@ -6,13 +6,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { emptyBox, setDepthSlot, type FranchiseState } from '../../src/franchise';
-import { checkpointIn, leagueOf, pendingRules, rulesWait, usableCheckpoint, yearWorld, type WeekPart } from '../../src/league';
+import { checkpointIn, leagueOf, leagueRulesOf, pendingRules, rulesWait, usableCheckpoint, yearRules, yearWorld, type WeekPart } from '../../src/league';
+import { carryYear, CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
 import { seasonView, withPlayed } from '../../src/league/myseason';
 import { simSeasons, type SimOptions, type SimSink } from '../../src/client/league/sim';
 import { playedGameOf } from '../../src/client/franchise/season';
-import { yearNow } from '../../src/client/franchise/league_run';
+import { jobBase, yearNow } from '../../src/client/franchise/league_run';
 import { mine, TINY } from './sim_fixtures';
 
 /** A leg of the sim to `week`'s start (null: the season through), saved after every week, as the sim job runs it. */
@@ -65,6 +66,12 @@ describe('edits during a franchise year never move games already played', () => 
     expect(usableCheckpoint(r)).not.toBeNull();
     expect(yearWorld(r).rules).toEqual(leagueOf(at2)!.rules);
     expect(yearNow(r, TINY)!.ruled.game).toEqual(yearNow(at2, TINY)!.ruled.game);
+    // Games on the screen (an away game on its own loop, the designer's legality, a rep) play the year's rules too.
+    const away = seasonView(at2, at2.userTeamId!, TINY).mine ?? { engine: undefined };
+    expect(yearRules(r)).toEqual(leagueOf(at2)!.rules);
+    expect(jobBase(r, away, TINY)).toEqual(jobBase(at2, away, TINY));
+    expect(jobBase(r, away, TINY).sport.series.downsPerSeries).not.toBe(3);
+    expect(leagueRulesOf(r)).toEqual(leagueRulesOf(at2));
     const r3 = await leg(r, 4);
     expect(weeks(r3, (w) => w <= 3)).toBe(weeks(control, (w) => w <= 3));
     expect(JSON.stringify(checkpointIn(r3)!.season.players)).toBe(JSON.stringify(checkpointIn(control)!.season.players));
@@ -78,11 +85,22 @@ describe('edits during a franchise year never move games already played', () => 
     expect(rulesWait(end)).toBe(false);
   }, 600_000);
 
-  it('a week missing from the plays store: a changed file keeps its games; an unchanged one replays to the same games', async () => {
+  it('a week missing from the plays store: a changed file keeps its games, on every leg; an unchanged one replays to the same games', async () => {
     const y2 = await leg(mine(), null);
-    const s2 = await leg(y2, 3, { sink: memSink(1) });
+    const s2 = await leg(y2, 3, { sink: memSink(1) }), from = checkpointIn(s2)!.from;
+    expect(from).toBe(checkpointIn(s2)!.check);
     const edited = await leg(depthEdit(s2), 4, { sink: memSink(1) });
     expect(weeks(edited, (w) => w <= 2)).toBe(weeks(s2, (w) => w <= 2));
+    // As the hub does it: the edit stamped into the checkpoint (`carryYear`) before the sim runs, over two legs.
+    const sink = memSink(1), stamped = carryYear(depthEdit(s2));
+    expect(usableCheckpoint(stamped)).not.toBeNull();
+    expect(checkpointIn(stamped)!.from).toBe(from);
+    const leg1 = await leg(stamped, 4, { sink });
+    expect(checkpointIn(leg1)!.from).toBe(from);
+    expect(checkpointIn(leg1)!.check).not.toBe(from);
+    const leg2 = await leg(carryYear(leg1), 5, { sink });
+    expect(weeks(leg1, (w) => w <= 2)).toBe(weeks(s2, (w) => w <= 2));
+    expect(weeks(leg2, (w) => w <= 3)).toBe(weeks(leg1, (w) => w <= 3));
     const same = await leg(s2, 4, { sink: memSink(1) }), plain = await leg(s2, 4);
     expect(weeks(same, (w) => w <= 3)).toBe(weeks(plain, (w) => w <= 3));
   }, 600_000);
@@ -99,4 +117,13 @@ describe('edits during a franchise year never move games already played', () => 
     const line = checkpointIn(after)!.season.games.find((x) => x.week === job.week && x.home === job.home && x.away === job.away)!;
     expect(line.score).toEqual(g.score);
   }, 600_000);
+
+  it('a checkpoint\'s rulebook or start check that isn\'t one is read as a save from before them', () => {
+    const f = mine(), cp = { kind: 'year-checkpoint', v: 1, year: f.clock.year, week: 1, season: {}, check: 1 };
+    const at = (extra: object): FranchiseState => ({ ...f, extra: { ...f.extra, [CHECKPOINT_KEY]: { ...cp, ...extra } } });
+    expect(checkpointIn(at({ rules: 'x', from: 'y' }))).toEqual(cp);
+    expect(checkpointIn(at({ rules: [1], from: 7 }))).toEqual({ ...cp, from: 7 });
+    expect(checkpointIn(at({ rules: { a: 1 }, from: null }))).toEqual({ ...cp, rules: { a: 1 } });
+    expect(rulesWait(at({ rules: 'x' }))).toBe(false);
+  });
 });

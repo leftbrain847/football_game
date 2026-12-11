@@ -87,7 +87,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
   // faces: drawn from the franchise as it is now (ages move with the clock; traded players wear their new team's kit)
   setFaceSource(state);
-  const change = (next: FranchiseState, now: boolean): void => { state = next; setFaceSource(state); dirty = true; if (now) void persist(); };
+  // An edit carries the year in progress on from its next game (`carryYear`), so the screens and a game played now read
+  // the year as the sim will pick it up. (The sim's own weekly saves are stamped already.)
+  const change = (next: FranchiseState, now: boolean): void => { state = simming() ? next : carryYear(next); setFaceSource(state); dirty = true; if (now) void persist(); };
   const face = (id: string): Node => facePortrait(id, 'row');
 
   // The league sim is an app-level job (../league/job.ts): it keeps going on every other screen and saves this file

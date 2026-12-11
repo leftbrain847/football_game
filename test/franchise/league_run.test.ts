@@ -99,11 +99,16 @@ describe('franchise games on the league stepper', () => {
     expect(exhibitionRun(state, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(seasonContext(state, TINY)!.game.engine.clock?.quarterSeconds ?? 300);
     const l = leagueFor(state);
     const short = withLeague(state, { ...l, rules: withRule(l.rules, clock, 'q7.5') });
-    expect(exhibitionRun(short, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(450);
-    // A rule change is a new world: the sim plays the year again from its start (no checkpoint to resume).
+    // Mid-year the rule waits for the next season (docs/decisions/played_games_stay.md): the year keeps its clock.
+    const now = exhibitionRun(state, me, them, 7, TINY).view().base.clock.quarterSeconds;
+    expect(now).not.toBe(450);
+    expect(exhibitionRun(short, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(now);
+    // A year that starts under it (no year in progress) plays it: watched, played and simmed alike.
     const fresh = withCheckpoint(short, null), job = pendingJobs(startYear(yearWorld(fresh), TINY))[0]!;
+    expect(exhibitionRun(fresh, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(450);
     expect(seasonRun(fresh, job, TINY).view().base.clock.quarterSeconds).toBe(450);
-    expect(jobBase(short, job, TINY).clock.quarterSeconds).toBe(450);
+    expect(jobBase(fresh, job, TINY).clock.quarterSeconds).toBe(450);
+    expect(jobBase(short, job, TINY).clock.quarterSeconds).toBe(now);
   });
 
   it('an exhibition plays both saved charts, you at home, with its own seed', () => {
