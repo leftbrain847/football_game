@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_HUD_FADE, partAlpha, partsWith, popFullMs, popPlan, snapFaded, type HudPart } from '../../src/game/hud_fade';
+import { DEFAULT_HUD_FADE, partAlpha, partsWith, popFullMs, popPlan, snapFaded, takesTaps, type HudPart } from '../../src/game/hud_fade';
+import { DEFAULT_CONTROL_PLACES, withHudTop } from '../../src/game/control_places';
+import { RADAR } from '../../src/game/pointers';
 import { DEFAULT_MOVE_CONTROLS } from '../../src/game/moves';
 
 const css = readFileSync('src/client/game/game.css', 'utf8');
@@ -11,7 +13,8 @@ const SELECTOR: Partial<Record<HudPart, string>> = {
   clock: '.hud-bug',
   scorebug: '.hud-bug',
   situation: '.hud-bug',
-  buttons: '.hud-side',
+  buttons: '.hud-side > :not(.hud-pause)',
+  pause: '.hud-side > .hud-pause',
   banner: '.hud-banner.show',
   note: '.hud-note.show',
   milestone: '.hud-mile.show',
@@ -28,8 +31,10 @@ describe('the snap fade (J, 2026-12-06)', () => {
 
   it('keeps the words, dims the score bug and the corner buttons, fades the rest near transparent, dims idle controls', () => {
     expect(F.roles.pop).toBe('keep');
-    // J, 2026-12-11: the score bug (clock included: it's one small row now) and the corner buttons go to ~35%, still no taps.
-    expect(partsWith('dim').sort()).toEqual(['buttons', 'clock', 'scorebug', 'situation']);
+    // J, 2026-12-11: the score bug (clock included: it's one small row now) goes to ~35%, still no taps.
+    // J, 2026-12-11, later: "Maybe pause and only pause remains visible post snap": the corner buttons leave the dim set
+    // (they hide, below); ❚❚ stays.
+    expect(partsWith('dim').sort()).toEqual(['clock', 'scorebug', 'situation']);
     expect(F.dimAlpha).toBeGreaterThanOrEqual(0.25);
     expect(F.dimAlpha).toBeLessThanOrEqual(0.45);
     for (const p of partsWith('dim')) {
@@ -65,7 +70,10 @@ describe('the snap fade (J, 2026-12-06)', () => {
     expect(Number(dim![3])).toBe(F.outMs);
     // Dimmed, not gone: nothing on the bug is hidden while the ball is live; the corner buttons take no taps (J, 2026-12-06).
     expect(css).not.toMatch(/snap-live[^{]*(\.situation|\.bug-clock|\.sit-|\.bug-team)/);
-    expect(dimSel).toContain('.hud-side');
+    // J, 2026-12-11: "only pause remains visible post snap": the corner buttons (all but ❚❚) are hidden, no taps; ❚❚ stays, taps.
+    expect(dimSel).not.toContain('.hud-side');
+    expect(css).toContain(`.game.snap-live ${SELECTOR.buttons} { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity ${F.outMs}ms ease, visibility 0s linear ${F.outMs}ms; }`);
+    expect(css).toContain(`.game.snap-live ${SELECTOR.pause} { opacity: ${F.stayAlpha}; pointer-events: auto; transition: opacity ${F.outMs}ms ease; }`);
     expect(css).toContain(`.game.snap-live .radar { opacity: ${F.controlIdleAlpha}; transition: opacity ${F.outMs}ms`);
     expect(css).toMatch(new RegExp(`\\.hud-bug, \\.hud-side, [^{]*\\{ transition: opacity ${F.backMs}ms`));
     expect(css).not.toMatch(/snap-live[^{]*hud-pop/);
@@ -97,5 +105,90 @@ describe('the pop words stay readable', () => {
 
   it('uses the config hold when none is given', () => {
     expect(popFullMs(popPlan())).toBeCloseTo(F.pop.holdMs, 6);
+  });
+});
+
+describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause and only pause remains visible post snap")', () => {
+  it('the corner buttons are hidden and take no taps; ❚❚ stays visible and takes taps', () => {
+    expect(F.roles.buttons).toBe('hide');
+    expect(partsWith('hide')).toEqual(['buttons']);
+    expect(partsWith('stay')).toEqual(['pause']);
+    expect(partAlpha('buttons', true, false)).toBe(0);
+    expect(takesTaps('buttons', true)).toBe(false);
+    expect(partAlpha('pause', true, false)).toBe(F.stayAlpha);
+    expect(F.stayAlpha).toBeGreaterThan(0);
+    expect(takesTaps('pause', true)).toBe(true);
+    // Before the snap and after the whistle, all of them are back, full, and take taps.
+    for (const p of ['buttons', 'pause'] as const) {
+      expect(partAlpha(p, false, false)).toBe(1);
+      expect(takesTaps(p, false)).toBe(true);
+    }
+    // The rest of the HUD as before: the bug and faded parts take no taps, controls always do.
+    for (const p of [...partsWith('dim'), ...partsWith('fade')]) expect(takesTaps(p, true)).toBe(false);
+    for (const p of partsWith('control')) expect(takesTaps(p, true)).toBe(true);
+  });
+
+  it('❚❚ is the column\'s own button, and a tap on it opens the pause menu whatever the phase', () => {
+    const hud = readFileSync('src/client/game/hud.ts', 'utf8');
+    const screen = readFileSync('src/client/game/screen.ts', 'utf8');
+    expect(hud).toMatch(/el\('button', \{ className: 'hud-pause', [^}]*onClick: \(\) => this\.onPause\(\) \}\)/);
+    expect(hud).toMatch(/el\('div', \{ className: 'hud-side' \}, \[quit, this\.helpBtn, pause\]\)/);
+    expect(screen).toContain('hud.onPausePress(openPause);');
+    // openPause has no phase guard: mid-snap it holds the game as the M key does (the game it holds is unchanged:
+    // test/game/pause_menu.test.ts).
+    const open = screen.slice(screen.indexOf('function openPause(): void {'));
+    expect(open.slice(0, open.indexOf('\n  }'))).not.toMatch(/phase|live/);
+  });
+
+  // Where ❚❚ is on a screen whose top HUD starts `top` px down: third in the left column upright, in the top row sideways.
+  const btn = Number(css.match(/\.game \.hud-pause \{ flex: 0 0 auto; position: relative; width: (\d+)px; height: \1px/)![1]);
+  const gap = Number(css.match(/\.hud-side \{[^}]*gap: (\d+)px/)![1]);
+  const noNotch = Number(css.match(/--g-top: max\((\d+)px/)![1]);
+  const left = Number(css.match(/\.hud-top \{[^}]*left: (\d+)px/)![1]);
+  const pauseAt = (o: 'portrait' | 'landscape', top: number) => o === 'portrait'
+    ? { x0: left, x1: left + btn, y0: top + 2 * (btn + gap), y1: top + 3 * btn + 2 * gap }
+    : { x0: left + 2 * (btn + gap), x1: left + 3 * btn + 2 * gap, y0: top, y1: top + btn };
+
+  it('no thumb control can be placed under ❚❚, upright or sideways, with or without a notch (footprint plus the gap clear)', () => {
+    expect(DEFAULT_CONTROL_PLACES.hudTopPx).toBe(noNotch);
+    // No notch (--g-top 8) and an iPhone's ~50 px top inset (--g-top 50): the safe tops move down with the HUD.
+    for (const top of [noNotch, 50]) {
+      const P = withHudTop(DEFAULT_CONTROL_PLACES, top);
+      for (const o of ['portrait', 'landscape'] as const) {
+        const s = P.safe[o], R = pauseAt(o, top);
+        for (const r of Object.values(P.radiusPx)) {
+          // The nearest a control can come: held whole inside the safe area, anywhere along its top-left edge.
+          for (let cx = s.side + r; cx <= R.x1 + r + P.gapPx; cx++) {
+            const cy = s.top + r;
+            const dx = Math.max(R.x0 - cx, 0, cx - R.x1), dy = Math.max(R.y0 - cy, 0, cy - R.y1);
+            expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(r + P.gapPx);
+          }
+        }
+      }
+    }
+    expect(withHudTop(DEFAULT_CONTROL_PLACES, 50).safe.portrait.top).toBe(DEFAULT_CONTROL_PLACES.safe.portrait.top + 50 - noNotch);
+    expect(withHudTop(DEFAULT_CONTROL_PLACES, noNotch)).toBe(DEFAULT_CONTROL_PLACES);
+    // The screen places and drops the controls with the HUD's top now.
+    const screen = readFileSync('src/client/game/screen.ts', 'utf8');
+    expect(screen).toContain('const plNow = () => withHudTop(PL, hud.hudTop());');
+    expect(screen).toContain('resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow())');
+    expect(screen).toContain('dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow())');
+  });
+
+  it('the radar (when on) never covers ❚❚, upright or sideways', () => {
+    const base = css.match(/\.radar \{ position: absolute; left: (\d+)px; top: calc\(var\(--g-top\) \+ (\d+)px\);[^}]*padding: (\d+)px;[^}]*border: (\d+)px/)!;
+    const side = css.match(/@media \(orientation: landscape\)[^]*?\n  \.radar \{ top: calc\(var\(--g-top\) \+ (\d+)px\); \}/)!;
+    expect(base).not.toBeNull();
+    expect(side).not.toBeNull();
+    const [rl, upTop, pad, border] = [1, 2, 3, 4].map((i) => Number(base[i]));
+    const frame = 2 * (pad! + border!);
+    for (const top of [noNotch, 50]) {
+      for (const [o, dy] of [['portrait', upTop!], ['landscape', Number(side[1])]] as const) {
+        const R = pauseAt(o, top);
+        const radar = { x0: rl!, x1: rl! + RADAR.widthPx + frame, y0: top + dy, y1: top + dy + RADAR.maxHeightPx + frame };
+        const apart = radar.x0 >= R.x1 || radar.x1 <= R.x0 || radar.y0 >= R.y1 || radar.y1 <= R.y0;
+        expect(apart, `${o} at top ${top}`).toBe(true);
+      }
+    }
   });
 });

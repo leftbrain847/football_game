@@ -109,6 +109,7 @@ export function playerErrors(p: unknown, path: string, cfg: FranchiseConfig = DE
   if (typeof p['id'] !== 'string' || !p['id']) err('id', 'Missing id.');
   for (const f of ['firstName', 'lastName', 'origin']) if (typeof p[f] !== 'string' || !(p[f] as string).trim()) err(f, `Missing ${f}.`);
   if (!isPosition(p['position'])) err('position', `Unknown position ${String(p['position'])}.`);
+  if (p['trainedAt'] !== undefined && !isPosition(p['trainedAt'])) err('trainedAt', `Unknown position ${String(p['trainedAt'])}.`);
   if (!isInt(p['jersey'], 0, 99)) err('jersey', 'Jersey must be 0–99.');
   if (!isInt(p['birthYear'], 1800, 2400)) err('birthYear', 'Bad birth year.');
   if (!isInt(p['experience'], 0, cfg.ages.max)) err('experience', 'Bad experience.');

@@ -32,6 +32,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Leaving a started season game (confirm via `runGame`'s `leaveWarning`) sims the rest and saves; an exhibition or away game left part-way doesn't count.
 - Away season games still use the screen's own loop (the screen plays team 0 = the job's home): `seasonGame` gives the job's seed and `jobBase` (the league's rules and clock, without building the year), lineups as before (`awayLineups`). So does a season the sim would replay first (`yearNow` null: `usableCheckpoint` refused) and a run that fails to start.
 - Tests: `test/franchise/league_run.test.ts` (context = the sim's, lined-up-not-played = `playJob`, leave = simmed, standings as simmed, clock rule).
+- Player card Move to… lists a player at another position (`src/franchise/chart/relist.ts` `changePosition`, `startDrops`; docs/decisions/move_to_position.md). The hub's hook saves and redraws the explorer/roster with his card open; over the depth chart, the chart screen swaps in its own hook while a card is open (`card()` in `src/client/depth/screen.ts`).
+- `Player.trainedAt` (optional) + `homePosition` in `fit.ts`: the fit model's natural position. Use `homePosition`, not `p.position`, wherever "natural / learned" is meant.
 
 ## Next
 1. Away games on the run: needs a game_screen PR seating you as team 1 in `LeagueGame` (state, records, overrides, pause menu rows and lineups). Then drop `awayLineups`, `liveInjuries` and `playedGameOf` from season.ts.
@@ -43,3 +45,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `yearNow` builds a `startYear`/`resumeYear` (~35–60 ms in node for a 32-team league): call it once per game, not per frame.
 - Mirror the sim, not the screen: `yearNow` uses the sim's `usableCheckpoint`; any change to the world (a chart edit, a rule) makes the sim replay the year, so home games fall back to the own loop until the sim has run again.
 - In the run, team 0 is the job's home team: never pass `run` for a game where you are away.
+- `moveOutlook` returns null at his home position (which can differ from the listed one): callers must not `!` it per position.
+- Draft-room bug (not fixed, own PR): `src/client/franchise/draft.ts` registers `moveTo: undefined` on the global explore hooks and nothing restores the hub's, so after the draft room the card's Move to says "Open a franchise" until the hub is opened again.
+- After a relist, an auto-fill or the offseason depth rebuild may put him back by fit unless he's pinned (the card's move note says so).
+- Contracts and trades price a relisted player at the higher of `trainedAt` and his listed position (`pricedAt` in contracts.ts, `positionsFor` in trade/models.ts); `marketOf`'s yardstick still counts him at his listed position.

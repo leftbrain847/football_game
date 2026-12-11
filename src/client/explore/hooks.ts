@@ -2,7 +2,7 @@
  * Seams to other franchise work. The explorer works without them; each lights up when its owner registers it:
  * - `franchise`: the loaded franchise (fr-save). Until then, a generated league from a fixed seed.
  * - `face`: a player's face (faces): `row` in the table's name column, `thumb` on the player card.
- * - `moveTo`: put a player at another position (depth chart).
+ * - `moveTo`: list a player at another position (his card's Move to…; the owner saves it and redraws).
  * - `tradeFor`: open the trade screen for a player (trades).
  * - `follow`: follow a player's career (careers); any player in the league.
  * - `production`: the Roster Grader's read of his production (src/client/nfldata/grade.ts).
