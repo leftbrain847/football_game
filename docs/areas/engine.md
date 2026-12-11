@@ -18,10 +18,11 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- Pure, deterministic, golden-fingerprinted (`test/league/fingerprint.test.ts`); see `engine/README.md` for what it plays.
+- Flip (`formation.mirror`, default false; docs/decisions/flip_play.md): the offense lined up from the mirrored ball and reflected back; `slotsOf` keeps X/Z with the men (`PlayState.mirror`), `pathFor` reflects as-drawn paths (boots, slides, drawn routes) and a mirrored route for a man over the ball; `expandPlay` names boots in the drawn frame. Unflipped snaps are untouched (no `mirror` key on the state). Test: `engine/test/mirror.test.ts`.
 
 ## Next
 (What the next session should pick up, in order.)
 
 ## Gotchas
-(Things that cost a session time and would again.)
+- A new left/right rule in the engine must say what it does under `formation.mirror` (as-drawn sides are reflected by `pathFor`; field-side rules like the strong side already follow the men).

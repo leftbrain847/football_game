@@ -19,7 +19,11 @@ export interface Bounds {
   maxY: number;
 }
 
-/** Start `def` for a disk from where it stands now, clamped to where it may go in `phase`. */
+/**
+ * Start `def` for a disk from where it stands now, clamped to where it may go in `phase`. With the offense flipped
+ * (`formation.mirror`) a path that names a side as drawn (not mirrored: a boot, a slide, a drawn route) is reflected,
+ * and so is a mirrored one for a man exactly over the ball (who would otherwise break to the right either way).
+ */
 export function pathFor(
   d: Stone,
   def: PathDef,
@@ -28,7 +32,9 @@ export function pathFor(
   state: Pick<PlayState, 'losY' | 'timeMs' | 'spotX'>,
   config: ResolvedConfig,
 ): ActivePath {
-  return resolvePath(def, kind, d.pos, state.timeMs, state.spotX, diskBounds(d, diskParams(config, d).radiusYds, phase, state.losY, config));
+  const flip = config.formation.mirror && (!def.mirror || d.pos.x === state.spotX);
+  const drawn = flip ? { ...def, waypoints: def.waypoints.map((w) => ({ ...w, dx: -w.dx })) } : def;
+  return resolvePath(drawn, kind, d.pos, state.timeMs, state.spotX, diskBounds(d, diskParams(config, d).radiusYds, phase, state.losY, config));
 }
 
 /**

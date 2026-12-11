@@ -355,6 +355,8 @@ export interface PlayState {
   call: PlayCall;
   /** The playbook entry called with `callPlay`, if any. */
   playId: string | null;
+  /** The offense lined up flipped (`formation.mirror`): `X` is the widest on the right (`slotsOf`). Absent: as drawn. */
+  mirror?: true;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
   /** The carrier's moves, from his first one (absent until then). */

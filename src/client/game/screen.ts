@@ -220,6 +220,7 @@ import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
+import { flipLayers, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
@@ -660,6 +661,8 @@ export function runGame(
   let lgMine: YourLineup | null = null;
   const taken = new TakenInputs();
   let lgPick: string | undefined;
+  // Your call flipped (src/game/flip.ts): set in the picker or at the line, for this snap only.
+  let flip = false;
   let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
   // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
   let lgTakeOver = false;
@@ -798,7 +801,7 @@ export function runGame(
   };
   /** The picker's cards for your designs, each drawn in its own formation. */
   const designCards = (): { play: PlayDef; diagram: SvgNode }[] => designs.flatMap((d) => {
-    const dc = resolveConfig(cfg(), compileProgram(d.program, 1, 0));
+    const dc = resolveConfig(cfg(), compileProgram(d.program, 1, 0), ...flipLayers(flip));
     const play = dc.plays.entries.find((x) => x.id === d.program.id);
     return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc) }] : [];
   });
@@ -1060,8 +1063,9 @@ export function runGame(
   }
 
   function showPicker(easeMs = 0): void {
-    const fresh = createPlay(cfg(), np.setup);
-    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) })), ...(tut ? [] : designCards())];
+    // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
+    const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
+    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())];
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
@@ -1080,21 +1084,47 @@ export function runGame(
     hud.setHint('');
   }
 
+  // --- flip play (src/game/flip.ts): your call to the other side, from the picker or at the line --------------------
+  /** Whether you can flip your call now: your ball, not watching, not a lesson or a rep (their plays are set). */
+  const canFlip = (): boolean => !tut && !repRun && !watching;
+  /** The flip button: pressed, your call runs mirrored. */
+  function flipButton(onClick: () => void): HTMLElement {
+    const b = el('button', { className: `ghost small clock-btn flip-btn${flip ? ' on' : ''}`, text: PS.words.flip, onClick });
+    b.setAttribute('aria-pressed', String(flip));
+    return b;
+  }
+  /** Flip at the line: your play lined up again to the other side (as an audible is: nothing has moved), still before the snap. */
+  function flipAtLine(): void {
+    if (!canFlip() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    const id = lg ? lgPick : playId;
+    if (!id) return;
+    flip = !flip;
+    stage = advance(stage, { type: 'recall' });
+    call(id);
+    callout(flip ? PS.words.flipped : PS.words.unflipped);
+  }
+
   // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pickers --------------------
-  /** Your Timeout (and on your ball the Hurry-up) over a picker: clocked games only, never while watching or in reps. */
+  /**
+   * Your Timeout (and on your ball the Hurry-up) over a picker: clocked games only, never while watching or in reps.
+   * On your ball the row also has Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them.
+   */
   function yourClockRow(side: 'offense' | 'defense'): HTMLElement[] {
-    if (!game.clock || watching || repRun || tut || game.over || game.try) return [];
-    const left = game.clock.timeouts[0];
-    const to = el('button', { className: 'ghost small clock-btn', text: timeoutLabel(left, YC), onClick: () => pressTimeout() });
-    if (!canCallTimeout(game)) to.setAttribute('disabled', '');
-    const parts: HTMLElement[] = [to];
-    if (side === 'offense' && canHurry(game)) {
-      const on = !!game.hurry;
-      const h = el('button', { className: `ghost small clock-btn hurry-btn${on ? ' on' : ''}`, text: on ? YC.words.hurryOff : YC.words.hurryOn, onClick: () => toggleHurry() });
-      h.setAttribute('aria-pressed', String(on));
-      parts.push(h);
+    const parts: HTMLElement[] = [];
+    if (game.clock && !watching && !repRun && !tut && !game.over && !game.try) {
+      const left = game.clock.timeouts[0];
+      const to = el('button', { className: 'ghost small clock-btn', text: timeoutLabel(left, YC), onClick: () => pressTimeout() });
+      if (!canCallTimeout(game)) to.setAttribute('disabled', '');
+      parts.push(to);
+      if (side === 'offense' && canHurry(game)) {
+        const on = !!game.hurry;
+        const h = el('button', { className: `ghost small clock-btn hurry-btn${on ? ' on' : ''}`, text: on ? YC.words.hurryOff : YC.words.hurryOn, onClick: () => toggleHurry() });
+        h.setAttribute('aria-pressed', String(on));
+        parts.push(h);
+      }
     }
-    return [el('div', { className: 'clock-row' }, parts)];
+    if (side === 'offense' && canFlip()) parts.push(flipButton(() => { flip = !flip; showPicker(); }));
+    return parts.length ? [el('div', { className: 'clock-row' }, parts)] : [];
   }
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
@@ -1268,7 +1298,7 @@ export function runGame(
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change]));
-    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [change]));
+    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
     hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
@@ -1678,7 +1708,7 @@ export function runGame(
     if (lg && !tut) {
       // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
-      const l = lg.lineUp({ play: id }, leagueLayers);
+      const l = lg.lineUp({ play: id, flip }, leagueLayers);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to call');
       lineUpYours(l);
       lgPick = id;
@@ -1686,7 +1716,7 @@ export function runGame(
       return presnapControls();
     }
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
-    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')], designLayer(id)[0] ?? {});
+    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense'), ...flipLayers(flip)], designLayer(id)[0] ?? {});
     playId = id;
     applyNow({ type: 'callPlay', playId: id });
     stage = advance(stage, { type: 'called' });
@@ -1791,6 +1821,8 @@ export function runGame(
     }
     const r = finishPlay(curr);
     whistledAt = now;
+    // A flip is for the one snap: the next picker draws the plays as drawn.
+    flip = false;
     stage = advance(stage, { type: 'whistle' });
     const big = r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception';
     if (big) {
