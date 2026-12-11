@@ -12,7 +12,7 @@ import {
 import { MCOL, PLAY_KINDS } from '../../src/league/playlog';
 import { SERIES_OUTCOMES } from '../../engine/src';
 import {
-  DEFAULT_INDEX_CONFIG, emptyDictionary, findId, involvedOf, listRows, NO_GRADE, playTypeOf, programName, query, resultsOf, RESULT_BITS, unpackSeasonIndex,
+  DEFAULT_INDEX_CONFIG, emptyDictionary, findId, involvedOf, listRows, mergeLists, NO_GRADE, playTypeOf, programName, query, resultsOf, RESULT_BITS, unpackSeasonIndex,
   type Dictionary, type ListHit, type ResultKind, type SeasonIndex, type SeasonRollup,
 } from '../../src/league/warehouse';
 import {
@@ -377,4 +377,87 @@ describe('film room: top-K bench', () => {
     expect(res.matched).toBe(all.length);
     expect(res.scanned).toBe(600 * 2500);
   }, 120_000);
+});
+
+describe('film room: review fixes (#251)', () => {
+  const d = emptyDictionary(), idxs = real.map((s) => unpackSeasonIndex(s.packed, d));
+
+  for (const limit of [0, -5, NaN, Infinity]) {
+    it(`a limit of ${limit} lists no hits and doesn't throw (still counts what matched)`, async () => {
+      const r = listRows(idxs, { sort: 'grade', limit });
+      expect(r.hits).toEqual([]);
+      expect(r.matched).toBe(snaps.filter((x) => !x.tryRow).length);
+      const f = await findSnaps(source(), { seasons: ALL, sort: 'epa', limit });
+      expect(f.hits).toEqual([]);
+      expect(f.matched).toBe(r.matched);
+    });
+  }
+
+  it('a season whose index doesn\'t come back is listed to rebuild (why: index); the rest answer', async () => {
+    const src = source(), inner = src.index;
+    const r = await findSnaps({ ...src, index: (s) => (s === seasons[1] ? Promise.resolve(null) : inner(s)) }, { seasons: ALL, sort: 'epa' });
+    expect(r.rebuild).toEqual([{ season: seasons[1], why: 'index' }]);
+    expect(r.seasons).toEqual([seasons[0], seasons[2]]);
+    expect(keys(r.hits)).toEqual(brute({ seasons: ALL, sort: 'epa' }, (x) => x.season !== seasons[1]));
+  });
+
+  it('sack: "no carrier" is body 0, so a pass loss by a carrier with no recorded body reads as a sack (documented); the real log records every carrier\'s body', () => {
+    const syn = synthSeason(1, emptyDictionary(), baseShape(4));
+    syn.cols.type.set([2, 2, 2, 1]); syn.cols.body.set([0, 23, 0, 0]); syn.cols.yards.set([-3, -3, 0, -3]); syn.cols.outcome.fill(0); syn.cols.down.fill(1);
+    expect(Array.from(resultsOf(syn)).map((v) => v & RESULT_BITS.sack)).toEqual([RESULT_BITS.sack, 0, 0, 0]);
+    for (const s of real) s.log.plays.forEach((r) => {
+      const c = r[COL.carrier]!;
+      if (r[COL.kind]! < KICK_KIND && c >= 0 && c < 11) expect(s.log.players[s.log.units[r[COL.unitO]!]![c]!]!.body).toBeDefined();
+    });
+  });
+
+  it('a custom explosiveYards reaches the result filter (listRows, query and findSnaps)', async () => {
+    const cfg = { ...DEFAULT_INDEX_CONFIG, explosiveYards: { run: 3, pass: 5 } };
+    const want = snaps.filter((x) => !x.tryRow && ((playTypeOf(x.family) === 1 && x.yards >= 3) || (playTypeOf(x.family) === 2 && x.yards >= 5)));
+    expect(want.length).toBeGreaterThan(snaps.filter((x) => !x.tryRow && x.results.has('explosive')).length);
+    const filters = [{ col: 'result' as const, in: [RESULT_BITS.explosive, RESULT_BITS.explosive | RESULT_BITS.td, RESULT_BITS.explosive | RESULT_BITS.turnover, RESULT_BITS.explosive | RESULT_BITS.td | RESULT_BITS.turnover] }];
+    expect(listRows(idxs, { sort: 'yards', limit: 1e6, filters }, cfg).matched).toBe(want.length);
+    expect(query(idxs, { filters, measures: ['snaps'] }, cfg).rows[0]!.values[0]).toBe(want.length);
+    // The default still reads the default (the cache is per thresholds).
+    expect(listRows(idxs, { sort: 'yards', limit: 1e6, filters }).matched).toBe(snaps.filter((x) => !x.tryRow && x.results.has('explosive')).length);
+    const f = await findSnaps(source(), { seasons: ALL, results: ['explosive'], sort: 'yards', limit: 500 }, { index: cfg });
+    expect(f.matched).toBe(want.length);
+  });
+
+  it('a long gain that ends in a lost fumble is explosive and a turnover', () => {
+    const syn = synthSeason(1, emptyDictionary(), baseShape(2));
+    syn.cols.type.set([1, 2]); syn.cols.body.set([23, 23]); syn.cols.yards.set([25, 30]); syn.cols.down.fill(2);
+    syn.cols.outcome.set([SERIES_OUTCOMES.indexOf('fumbleLost'), SERIES_OUTCOMES.indexOf('fumbleLost')]);
+    expect(Array.from(resultsOf(syn))).toEqual([RESULT_BITS.explosive | RESULT_BITS.turnover, RESULT_BITS.explosive | RESULT_BITS.turnover]);
+  });
+
+  it('mergeLists: best first, newer on ties, no repeats, limits, sums and ungraded seasons', () => {
+    const a = { sort: 'grade' as const, hits: [{ season: 5, row: 1, value: 90 }, { season: 4, row: 9, value: 70 }], scanned: 10, matched: 2, ungraded: [3] };
+    const b = { sort: 'grade' as const, hits: [{ season: 6, row: 0, value: 70 }, { season: 5, row: 1, value: 90 }, { season: 2, row: 2, value: 10 }], scanned: 5, matched: 3, ungraded: [1, 3] };
+    const m = mergeLists(a, b, 3);
+    expect(m.hits).toEqual([{ season: 5, row: 1, value: 90 }, { season: 6, row: 0, value: 70 }, { season: 4, row: 9, value: 70 }]);
+    expect([m.scanned, m.matched, m.ungraded]).toEqual([15, 5, [1, 3]]);
+    expect(mergeLists(a, b, 0).hits).toEqual([]);
+    expect(mergeLists(a, b, NaN).hits).toEqual([]);
+  });
+
+  it('lineage: a cycle ends, and a parent no book holds still roots its line', () => {
+    const e = (id: string, parent?: string) => ({ program: { id }, ...(parent ? { parent } : {}) });
+    const tree = lineageTree([{ A: [e('x', 'y'), e('y', 'x'), e('z', 'y')] }, { B: [e('k', 'gone')] }]);
+    expect(lineageOf(tree, 'x')).toEqual(['x', 'y', 'z']);
+    expect(lineageOf(tree, 'gone')).toEqual(['gone', 'k']);
+    expect(lineageOf(tree, 'nobody')).toEqual(['nobody']);
+  });
+
+  it('cancel before the first chunk: nothing read, nothing listed', async () => {
+    let reads = 0;
+    const src = source(), inner = src.index;
+    const r = await findSnaps({ ...src, index: (s) => { reads++; return inner(s); } }, { seasons: ALL, sort: 'grade' }, { signal: { aborted: true } });
+    expect([r.cancelled, r.hits, r.seasons, reads]).toEqual([true, [], [], 0]);
+  });
+
+  it('either side with a team nobody knows: no hits, no throw', async () => {
+    const r = await findSnaps(source(), { seasons: ALL, team: { team: 'Nobody FC', side: 'either' }, sort: 'grade' });
+    expect([r.hits, r.matched, r.rebuild]).toEqual([[], 0, []]);
+  });
 });

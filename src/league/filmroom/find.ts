@@ -7,15 +7,15 @@
  */
 import { COL, MCOL, type Warehouse } from '../playlog';
 import {
-  findId, listRows, mergeLists, NO_GRADE, resultValues,
-  type Dictionary, type Filter, type ListHit, type ListQuery, type ListResult, type ListSort, type ResultKind, type SeasonIndex, type SeasonRollup,
+  DEFAULT_INDEX_CONFIG, findId, limitOf, listRows, mergeLists, NO_GRADE, resultValues,
+  type Dictionary, type Filter, type IndexConfig, type ListHit, type ListQuery, type ListResult, type ListSort, type ResultKind, type SeasonIndex, type SeasonRollup,
 } from '../warehouse';
 import { involvedOf } from '../warehouse/grade';
 import { addressOf, type SnapAddress } from './address';
 import { programIndexName, ruleEraSeasons } from './lineage';
 
 export interface FilmRoomConfig {
-  /** Snaps a listing returns unless asked. */
+  /** Snaps a listing returns unless asked (a limit asked that isn't a finite number lists none: `limitOf`). */
   limit: number;
   /** The most a listing returns. */
   maxLimit: number;
@@ -91,8 +91,11 @@ export interface FilmHit {
   family: string;
 }
 
-/** A season that can't answer this query until it's rebuilt (re-simmed): its rows are gone, or it was never graded. */
-export interface Rebuild { season: number; why: 'rows' | 'grade' }
+/**
+ * A season that can't answer this query until it's rebuilt (re-simmed): its rows are gone (a player filter), it was
+ * never graded (a grade sort or minimum), or its index didn't come back (missing or unreadable).
+ */
+export interface Rebuild { season: number; why: 'rows' | 'grade' | 'index' }
 
 export interface FilmResult {
   hits: FilmHit[];
@@ -107,7 +110,7 @@ export interface FilmResult {
 }
 
 /** Runs a listing over some indexes: the scan worker's, or `listRows` on the page. */
-export type ListScan = (indexes: readonly SeasonIndex[], q: ListQuery) => ListResult | Promise<ListResult>;
+export type ListScan = (indexes: readonly SeasonIndex[], q: ListQuery, cfg: IndexConfig) => ListResult | Promise<ListResult>;
 
 export interface FindOptions {
   scan?: ListScan;
@@ -115,6 +118,8 @@ export interface FindOptions {
   /** Checked between chunks. */
   signal?: { readonly aborted: boolean };
   cfg?: FilmRoomConfig;
+  /** The index settings the `result` filter reads (explosive yards). */
+  index?: IndexConfig;
 }
 
 /** A player's snaps in a season's rows (1 = his), as a listing's mask. */
@@ -186,7 +191,7 @@ function hitOf(world: string, x: SeasonIndex, h: ListHit, dict: Dictionary, wh: 
 /** Find snaps: the best `limit` by `sort` over the query's seasons, and the seasons to rebuild for a full answer. */
 export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = {}): Promise<FilmResult> {
   const cfg = o.cfg ?? DEFAULT_FILM_ROOM_CONFIG, scan: ListScan = o.scan ?? listRows;
-  const limit = Math.max(0, Math.min(cfg.maxLimit, Math.floor(q.limit ?? cfg.limit)));
+  const limit = Math.min(cfg.maxLimit, limitOf(q.limit ?? cfg.limit)), icfg = o.index ?? DEFAULT_INDEX_CONFIG;
   const dict = src.dictionary(), { range, seasons } = seasonsFor(src, q, cfg);
   const filters = filtersFor(q, dict), base: ListQuery = { filters, sort: q.sort, limit, ...(q.tries ? { includeTries: true } : {}) };
   // Either side: two disjoint listings (a team is never on both sides of a snap), merged.
@@ -199,7 +204,9 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
   for (let i = 0; i < seasons.length; i += cfg.chunk) {
     if (o.signal?.aborted) { cancelled = true; break; }
     const part = seasons.slice(i, i + cfg.chunk);
-    const idxs = (await Promise.all(part.map((s) => src.index(s)))).filter((x): x is SeasonIndex => !!x);
+    const got0 = await Promise.all(part.map((s) => src.index(s)));
+    part.forEach((s, k) => { if (!got0[k]) rebuild.push({ season: s, why: 'index' }); });
+    const idxs = got0.filter((x): x is SeasonIndex => !!x);
     let masks: Record<number, Uint8Array> | undefined;
     const rows = new Map<number, Warehouse>();
     if (q.player) {
@@ -213,7 +220,7 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
     }
     let got: ListResult | null = null;
     for (const side of sides) {
-      const r = await scan(idxs, { ...base, filters: [...filters, ...side], ...(masks ? { masks } : {}) });
+      const r = await scan(idxs, { ...base, filters: [...filters, ...side], ...(masks ? { masks } : {}) }, icfg);
       got = got ? { ...mergeLists(got, r, limit), scanned: got.scanned } : r;
     }
     acc = mergeLists(acc, got!, limit);
