@@ -202,7 +202,7 @@ import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_c
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, type ControlId } from '../../game/control_places';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, withHudTop, type ControlId } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -1100,9 +1100,11 @@ export function runGame(
   /** HIKE before the snap (your ball, lined up, nothing picked): where it sits and its size (`hikeSpot`); null when there's none. */
   /** The three controls now (src/game/control_places.ts): placed, or at their defaults (the throw stick over the QB). */
   const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
+  /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
+  const plNow = () => withHudTop(PL, hud.hudTop());
   const placesNow = (): Record<ControlId, Vec> => {
     const v = viewport();
-    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, PL);
+    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow());
     // While one is dragged it follows the finger.
     return placing?.drag ? { ...at, [placing.drag.id]: placing.drag.at } : at;
   };
@@ -3060,7 +3062,7 @@ export function runGame(
       if (!d || e.pointerId !== d.pointerId) return;
       placing.drag = null;
       const { w, h } = viewport();
-      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, PL);
+      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow());
       if (next) {
         places = next;
         savePlaces(diffStore, places);
