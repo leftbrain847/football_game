@@ -27,10 +27,19 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- Season games and exhibitions on the league's stepper (`src/client/franchise/league_run.ts`, docs/decisions/franchise_live_games.md): `seasonRun(state, job)` is `startJob` on the sim's own context (`yearNow`: the file's checkpoint resumed), passed to `runGame` as `run`; the exhibition is `exhibitionRun` (you at home, saved charts). Result, injuries and play log are the run's (`run.finish()`, `playedOfResult`); saved once (`keep`), then the rest of the week sims.
+- Game length is the league's Game clock rule (Standard: the sim's 15-minute quarters).
+- Leaving a started season game (confirm via `runGame`'s `leaveWarning`) sims the rest and saves; an exhibition or away game left part-way doesn't count.
+- Away season games still use the screen's own loop (the screen plays team 0 = the job's home), with the run's config as `base` and the lineups as before (`awayLineups`).
+- Tests: `test/franchise/league_run.test.ts` (context = the sim's, lined-up-not-played = `playJob`, leave = simmed, standings as simmed, clock rule).
 
 ## Next
-(What the next session should pick up, in order.)
+1. Away games on the run: needs a game_screen PR seating you as team 1 in `LeagueGame` (state, records, overrides, pause menu rows and lineups). Then drop `awayLineups`, `liveInjuries` and `playedGameOf` from season.ts.
+2. League follow-up: a played game keeps no tape, call counts or learned records in the season (`resultOf` in src/league/myseason/played.ts); keep them in `PlayedGame` so a played game is the simmed one in full.
+3. `yourStaff` with season film (#241 item 2 rest); the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
+4. J: Standard's 15-minute quarters on a phone (see the decision).
 
 ## Gotchas
-(Things that cost a session time and would again.)
+- `yearNow` builds a `startYear`/`resumeYear` (~35–60 ms in node for a 32-team league): call it once per game, not per frame.
+- Mirror the sim, not the screen: the context comes from the checkpoint (`checkpointIn`); the sim itself uses `usableCheckpoint` and restarts the year when the world changed under it (a chart edit), so after such an edit the two can differ until the sim runs.
+- In the run, team 0 is the job's home team: never pass `run` for a game where you are away.
