@@ -135,8 +135,10 @@
 .hud-pop.good { color: #ffd35a; }
 .hud-pop.bad { color: #ff8a7a; font-size: 30px; }
 
-/* ---------- The all-22 radar (a gear-sheet toggle): a corner mini-field, tap a receiver to throw ---------- */
-.radar { position: absolute; left: 10px; top: calc(var(--g-top) + 112px); z-index: 5; padding: 4px; border-radius: 8px; background: var(--g-glass);
+/* ---------- The all-22 radar (a gear-sheet toggle): a corner mini-field, tap a receiver to throw ----------
+   Upright it sits under the left column (leave, ?, ❚❚: 3 × 44 px + 2 × 8 px gaps, then 8 px), so it never covers ❚❚,
+   which takes taps mid-snap; sideways the column is a row along the top and the radar keeps its old spot (below). */
+.radar { position: absolute; left: 10px; top: calc(var(--g-top) + 156px); z-index: 5; padding: 4px; border-radius: 8px; background: var(--g-glass);
   border: 1px solid var(--g-line); touch-action: none; }
 .radar-svg { display: block; }
 .radar-field { fill: var(--c-field); stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.8; }
@@ -398,6 +400,7 @@
   .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) :is(.game-3d, .game-overlay) { width: calc(100% - var(--g-panel)); }
   .hud-top { left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); align-items: center; }
   .hud-side { flex-direction: row; }
+  .radar { top: calc(var(--g-top) + 112px); }
   /* The score bug: bottom centre, under the play and between the thumbs (TV's spot), kept clear of Change play, Hike,
      an open picker, the pad, the stick and the safe area by Hud.placeBugEl (`placeBug`); up over Watch's row of
      buttons; out of the way of the final card (it has the score). The tutorial and a rep keep their line at the top,

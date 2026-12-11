@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_HUD_FADE, partAlpha, partsWith, popFullMs, popPlan, snapFaded, takesTaps, type HudPart } from '../../src/game/hud_fade';
-import { DEFAULT_CONTROL_PLACES } from '../../src/game/control_places';
+import { DEFAULT_CONTROL_PLACES, withHudTop } from '../../src/game/control_places';
+import { RADAR } from '../../src/game/pointers';
 import { DEFAULT_MOVE_CONTROLS } from '../../src/game/moves';
 
 const css = readFileSync('src/client/game/game.css', 'utf8');
@@ -139,26 +140,54 @@ describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause
     expect(open.slice(0, open.indexOf('\n  }'))).not.toMatch(/phase|live/);
   });
 
-  it('no thumb control can be placed under ❚❚, upright or sideways (its footprint plus the gap stays clear)', () => {
-    const P = DEFAULT_CONTROL_PLACES;
-    const btn = Number(css.match(/\.game \.hud-pause \{ flex: 0 0 auto; position: relative; width: (\d+)px; height: \1px/)![1]);
-    const gap = Number(css.match(/\.hud-side \{[^}]*gap: (\d+)px/)![1]);
-    const top = Number(css.match(/--g-top: max\((\d+)px/)![1]); // the top inset with no notch (see the area notes)
-    const left = Number(css.match(/\.hud-top \{[^}]*left: (\d+)px/)![1]);
-    // ❚❚ is third in the left column: upright the column runs down, sideways it is a row along the top edge.
-    const rects = {
-      portrait: { x0: left, x1: left + btn, y0: top + 2 * (btn + gap), y1: top + 3 * btn + 2 * gap },
-      landscape: { x0: left + 2 * (btn + gap), x1: left + 3 * btn + 2 * gap, y0: top, y1: top + btn },
-    };
-    for (const o of ['portrait', 'landscape'] as const) {
-      const s = P.safe[o], R = rects[o];
-      for (const r of Object.values(P.radiusPx)) {
-        // The nearest a control can come: held whole inside the safe area, anywhere along its top-left edge.
-        for (let cx = s.side + r; cx <= R.x1 + r + P.gapPx; cx++) {
-          const cy = s.top + r;
-          const dx = Math.max(R.x0 - cx, 0, cx - R.x1), dy = Math.max(R.y0 - cy, 0, cy - R.y1);
-          expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(r + P.gapPx);
+  // Where ❚❚ is on a screen whose top HUD starts `top` px down: third in the left column upright, in the top row sideways.
+  const btn = Number(css.match(/\.game \.hud-pause \{ flex: 0 0 auto; position: relative; width: (\d+)px; height: \1px/)![1]);
+  const gap = Number(css.match(/\.hud-side \{[^}]*gap: (\d+)px/)![1]);
+  const noNotch = Number(css.match(/--g-top: max\((\d+)px/)![1]);
+  const left = Number(css.match(/\.hud-top \{[^}]*left: (\d+)px/)![1]);
+  const pauseAt = (o: 'portrait' | 'landscape', top: number) => o === 'portrait'
+    ? { x0: left, x1: left + btn, y0: top + 2 * (btn + gap), y1: top + 3 * btn + 2 * gap }
+    : { x0: left + 2 * (btn + gap), x1: left + 3 * btn + 2 * gap, y0: top, y1: top + btn };
+
+  it('no thumb control can be placed under ❚❚, upright or sideways, with or without a notch (footprint plus the gap clear)', () => {
+    expect(DEFAULT_CONTROL_PLACES.hudTopPx).toBe(noNotch);
+    // No notch (--g-top 8) and an iPhone's ~50 px top inset (--g-top 50): the safe tops move down with the HUD.
+    for (const top of [noNotch, 50]) {
+      const P = withHudTop(DEFAULT_CONTROL_PLACES, top);
+      for (const o of ['portrait', 'landscape'] as const) {
+        const s = P.safe[o], R = pauseAt(o, top);
+        for (const r of Object.values(P.radiusPx)) {
+          // The nearest a control can come: held whole inside the safe area, anywhere along its top-left edge.
+          for (let cx = s.side + r; cx <= R.x1 + r + P.gapPx; cx++) {
+            const cy = s.top + r;
+            const dx = Math.max(R.x0 - cx, 0, cx - R.x1), dy = Math.max(R.y0 - cy, 0, cy - R.y1);
+            expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(r + P.gapPx);
+          }
         }
+      }
+    }
+    expect(withHudTop(DEFAULT_CONTROL_PLACES, 50).safe.portrait.top).toBe(DEFAULT_CONTROL_PLACES.safe.portrait.top + 50 - noNotch);
+    expect(withHudTop(DEFAULT_CONTROL_PLACES, noNotch)).toBe(DEFAULT_CONTROL_PLACES);
+    // The screen places and drops the controls with the HUD's top now.
+    const screen = readFileSync('src/client/game/screen.ts', 'utf8');
+    expect(screen).toContain('const plNow = () => withHudTop(PL, hud.hudTop());');
+    expect(screen).toContain('resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow())');
+    expect(screen).toContain('dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow())');
+  });
+
+  it('the radar (when on) never covers ❚❚, upright or sideways', () => {
+    const base = css.match(/\.radar \{ position: absolute; left: (\d+)px; top: calc\(var\(--g-top\) \+ (\d+)px\);[^}]*padding: (\d+)px;[^}]*border: (\d+)px/)!;
+    const side = css.match(/@media \(orientation: landscape\)[^]*?\n  \.radar \{ top: calc\(var\(--g-top\) \+ (\d+)px\); \}/)!;
+    expect(base).not.toBeNull();
+    expect(side).not.toBeNull();
+    const [rl, upTop, pad, border] = [1, 2, 3, 4].map((i) => Number(base[i]));
+    const frame = 2 * (pad! + border!);
+    for (const top of [noNotch, 50]) {
+      for (const [o, dy] of [['portrait', upTop!], ['landscape', Number(side[1])]] as const) {
+        const R = pauseAt(o, top);
+        const radar = { x0: rl!, x1: rl! + RADAR.widthPx + frame, y0: top + dy, y1: top + dy + RADAR.maxHeightPx + frame };
+        const apart = radar.x0 >= R.x1 || radar.x1 <= R.x0 || radar.y0 >= R.y1 || radar.y1 <= R.y0;
+        expect(apart, `${o} at top ${top}`).toBe(true);
       }
     }
   });

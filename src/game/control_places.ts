@@ -37,6 +37,12 @@ export interface ControlPlacesConfig {
    * the home bar and the row before the snap (Change play: 40 px tall, 42 px off the bottom upright, 10 sideways).
    */
   safe: Record<Orientation, { top: number; side: number; bottom: number }>;
+  /**
+   * The top HUD's top edge (px) the safe tops above were set for: game.css `--g-top: max(8px, safe-t)`, so on a phone
+   * with no notch. A deeper top inset (a notch) moves the whole top HUD, ❚❚ included, down by the difference:
+   * `withHudTop` moves the safe tops with it.
+   */
+  hudTopPx: number;
   /** The corner defaults (the moves pad and the run stick: `controlSpots`). */
   layout: ControlsLayout;
   /** A long press this long (ms), moving less than `longPressMovePx`, picks a control up to move it (before the snap). */
@@ -51,6 +57,7 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   gapPx: 6,
   ringSteps: 36,
   safe: { portrait: { top: 162, side: 6, bottom: 90 }, landscape: { top: 70, side: 40, bottom: 56 } },
+  hudTopPx: 8,
   layout: DEFAULT_CONTROLS_LAYOUT,
   longPressMs: 600,
   longPressMovePx: 10,
@@ -62,6 +69,14 @@ export const NO_PLACES: SavedPlaces = { portrait: {}, landscape: {} };
 export const orientationOf = (w: number, h: number): Orientation => (w > h ? 'landscape' : 'portrait');
 
 const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+
+/** The config with its safe tops moved down by however far the top HUD sits below `hudTopPx` now (`hudTop`: its top edge, px). */
+export function withHudTop(c: ControlPlacesConfig, hudTop: number): ControlPlacesConfig {
+  const down = Math.max(0, hudTop - c.hudTopPx);
+  if (down === 0) return c;
+  const s = c.safe;
+  return { ...c, safe: { portrait: { ...s.portrait, top: s.portrait.top + down }, landscape: { ...s.landscape, top: s.landscape.top + down } } };
+}
 
 /** `p` held so a control of radius `r` sits whole inside the safe area. */
 export function clampSafe(p: Vec, r: number, w: number, h: number, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): Vec {
