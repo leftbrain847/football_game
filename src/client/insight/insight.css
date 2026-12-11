@@ -248,5 +248,5 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-reel-label { flex: 1 1 auto; min-width: 0; }
 .ins-reel-tools { display: flex; gap: 4px; flex: 0 0 auto; }
 .ins-reel-btn { min-width: 40px; min-height: 40px; padding: 0; }
-.ins-reel-now { margin: 0 0 var(--sp-2); }
+.ins-reel-now { margin: 0; padding: var(--sp-2) var(--sp-3); line-height: 1.4; }
 .ins-reel-del { margin-top: var(--sp-2); }

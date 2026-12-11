@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, newWorld, nextWeekGames, playGame, replayPlay, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, packWarehouse, gameSeed, isKickRow, newSeason, newWorld, nextWeekGames, playGame, replayPlay, type Warehouse } from '../../src/league';
 import { replayExact } from '../../src/league/store/recall';
 import {
-  addEntry, cleanText, createReel, deleteReel, entryOf, entryPlay, importReels, moveEntry, readReelsExport, readStoredReel, reelName, reelsExport, reelWorld,
+  addEntry, cleanText, createReel, deleteReel, entryExact, entryOf, entryPlay, importReels, moveEntry, readReelsExport, readStoredReel, reelName, reelsExport, reelWorld,
   removeEntry, renameReel, REEL_CONFIG, type Reel, type ReelEntry,
 } from '../../src/league/store/reels';
 
@@ -69,6 +69,21 @@ describe('reels: the model', () => {
       expect(JSON.stringify(own.events)).toBe(JSON.stringify(there.events));
       expect(e.from).toEqual({ world: 'league-1', season: 2030, row: i });
     }
+  });
+});
+
+describe('reels: a replay that isn\'t its snap is told apart', () => {
+  it('entryExact: true for a saved snap; false when the replay differs from its record', () => {
+    const e = entry(snaps[2]!);
+    expect(entryExact(e)).toBe(true);
+    const wh = entryPlay(e);
+    wh.plays[0]![COL.check] = wh.plays[0]![COL.check]! + 1;
+    expect(entryExact({ ...e, play: packWarehouse(wh) })).toBe(false);
+    // A logged move the replay doesn't make: not exact either.
+    const i = snaps.find((k) => game.moves.some((m) => m[0] === k))!, m = entry(i), moved = entryPlay(m);
+    expect(entryExact(m)).toBe(true);
+    moved.moves[0]![1] = moved.moves[0]![1]! + 1; // its time
+    expect(entryExact({ ...m, play: packWarehouse(moved) })).toBe(false);
   });
 });
 

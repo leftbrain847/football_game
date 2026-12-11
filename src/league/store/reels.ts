@@ -16,7 +16,7 @@
 import { isKickRow, packWarehouse, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { lineageWorlds, type PlaysLineage } from './chunks';
 import { pickPlays } from './digest';
-import type { PlayKey } from './recall';
+import { replayExact, type PlayKey } from './recall';
 import { wellKeyed } from './season_log';
 
 export const REEL_CONFIG = {
@@ -107,6 +107,14 @@ export function entryOf(wh: Warehouse, row: number, from: ReelFrom, label: strin
 
 /** An entry's snap: a log of one row (replay row 0: `replayPlay(entryPlay(e), 0)`). */
 export const entryPlay = (e: ReelEntry): Warehouse => unpackWarehouse(e.play);
+
+/**
+ * Whether an entry's replay is the snap it recorded: the final state's check and every logged move match (`replayExact`).
+ * False when they differ or the row won't replay here (another engine version): screens say so, as the snap page does.
+ */
+export function entryExact(e: ReelEntry): boolean {
+  try { return replayExact(entryPlay(e), 0, { allowOtherEngine: true }).exact; } catch { return false; }
+}
 
 // --- the file -----------------------------------------------------------------------------------------------------
 

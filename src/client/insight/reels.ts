@@ -5,7 +5,7 @@
  * season whose rows were cleared still plays), moved up or down, taken out, the reel renamed or deleted. Export and
  * import of every reel as a file. DOM only. Names and captions go in as text.
  */
-import { addEntry, createReel, entryPlay, moveEntry, removeEntry, renameReel, type Reel, type ReelEntry } from '../../league/store/reels';
+import { addEntry, entryExact, entryPlay, moveEntry, removeEntry, renameReel, type Reel, type ReelEntry } from '../../league/store/reels';
 import { snapFilm } from '../../league/insight';
 import { filmPlayer } from '../league/playview';
 import { sheet, toast } from '../kit';
@@ -40,7 +40,7 @@ export function saveToReel(nav: Nav, entry: () => ReelEntry): HTMLElement | null
     const name = nameInput('Name of the new reel');
     const make = el('button', { className: 'ins-reel-make', text: 'Make and save' });
     make.addEventListener('click', () => {
-      void shelf.list().then((rs) => put(createReel(rs.map((r) => r.id), name.value))).catch((e: unknown) => toast(`Couldn't save it: ${fail(e)}`, 'bad'));
+      void shelf.create(name.value).then(put).catch((e: unknown) => toast(`Couldn't save it: ${fail(e)}`, 'bad'));
     });
     s.body.replaceChildren(
       later(async () => {
@@ -66,7 +66,7 @@ export function reelsPage(nav: Nav): HTMLElement {
     if (!shelf) { body.replaceChildren(el('p', { className: 'ins-note', text: 'Reels are kept with a league on this device.' })); return; }
     const name = nameInput('Name of the new reel');
     const make = el('button', { className: 'ins-reel-make', text: 'New reel', onClick: () => {
-      void shelf.list().then(async (rs) => { const r = createReel(rs.map((x) => x.id), name.value); await shelf.save(r); nav.go({ k: 'reel', id: r.id }); });
+      void shelf.create(name.value).then((r) => nav.go({ k: 'reel', id: r.id }), (e: unknown) => toast(`Couldn't make the reel: ${fail(e)}`, 'bad'));
     } });
     const file = el('input', { className: 'ins-reel-file' });
     file.type = 'file'; file.accept = '.json,application/json';
@@ -74,7 +74,7 @@ export function reelsPage(nav: Nav): HTMLElement {
     file.addEventListener('change', () => {
       const f = file.files?.[0];
       if (!f) return;
-      void f.text().then((t) => shelf.importText(t)).then((r) => { toast(r.ok ? `${r.added.length === 1 ? '1 reel' : `${r.added.length} reels`} imported.` : r.error, r.ok ? 'plain' : 'bad'); draw(); });
+      void f.text().then((t) => shelf.importText(t)).then((r) => { toast(r.ok ? `${r.added.length === 1 ? '1 reel' : `${r.added.length} reels`} imported.` : r.error, r.ok ? 'plain' : 'bad'); draw(); }, (e: unknown) => toast(`Couldn't import it: ${fail(e)}`, 'bad'));
     });
     body.replaceChildren(
       later(async () => {
@@ -108,8 +108,9 @@ export function reelPage(nav: Nav, id: number): HTMLElement {
         screen.replaceChildren(
           el('p', { className: 'ins-note ins-reel-now', text: `${i + 1} of ${r.entries.length} · ${e.label}` }),
           filmPlayer(snapFilm(entryPlay(e), 0), { onEnd: () => { if (screen.isConnected) playFrom(i + 1); } }),
+          ...(entryExact(e) ? [] : [el('p', { className: 'ins-note ins-reel-now', text: 'This replay doesn\'t match the record of the snap (another engine version?).' })]),
         );
-      } catch (x) { screen.replaceChildren(el('p', { className: 'ins-note', text: `Snap ${i + 1} couldn't be replayed: ${fail(x)}` }), link('Next snap ›', () => playFrom(i + 1))); }
+      } catch (x) { screen.replaceChildren(el('p', { className: 'ins-note ins-reel-now', text: `Snap ${i + 1} couldn't be replayed: ${fail(x)}` }), el('div', { className: 'ins-reel-now' }, [link('Next snap ›', () => playFrom(i + 1))])); }
     };
     const save = (next: Reel): void => { void shelf!.save(next).then(() => draw(next), (e: unknown) => toast(`Couldn't save it: ${fail(e)}`, 'bad')); };
     const btn = (text: string, label: string, on: () => void, off = false): HTMLButtonElement => {

@@ -36,6 +36,19 @@ describe('reels in the plays store', () => {
     expect((await shelf.list()).map((r) => r.id)).toEqual([1]);
   });
 
+  it('a new reel never takes the id of a damaged one', async () => {
+    const st = await store(), shelf = reelShelf(st, 'league-3');
+    await shelf.create('One');
+    await shelf.create('Two');
+    await st.put({ world: 'league-3', kind: 'reel', season: 3 }, { kind: 'reel', v: 1, name: 3 });
+    expect((await shelf.list()).map((r) => r.id)).toEqual([1, 2]);
+    expect(await shelf.ids()).toEqual([1, 2, 3]);
+    const r = await shelf.create('Four');
+    expect(r.id).toBe(4);
+    expect(await st.get({ world: 'league-3', kind: 'reel', season: 3 })).toEqual({ kind: 'reel', v: 1, name: 3 });
+    expect((await shelf.get(4))?.name).toBe('Four');
+  });
+
   it('an entry still replays bit for bit after its season\'s rows are cleared', async () => {
     const st = await store(), world = 'league-9', season = 2030, shelf = reelShelf(st, world);
     await st.put({ world, kind: 'rows', season }, log);

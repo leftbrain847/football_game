@@ -4,7 +4,7 @@
  * store's bytes like any chunk. Out to a `.reels.json` file and in from one (checked, given new ids, never replacing).
  */
 import {
-  importReels, readReelsExport, readStoredReel, reelsExport, REELS_FORMAT, type Reel,
+  createReel, importReels, readReelsExport, readStoredReel, reelsExport, REELS_FORMAT, type Reel,
 } from '../../league/store/reels';
 import { download } from './seasons';
 import type { PlaysStore } from './store';
@@ -14,6 +14,10 @@ export interface ReelShelf {
   /** Every reel, oldest first (a damaged chunk is left out). */
   list(): Promise<Reel[]>;
   get(id: number): Promise<Reel | null>;
+  /** Every stored reel id, readable or not (a new id never lands on a damaged chunk). */
+  ids(): Promise<number[]>;
+  /** A new empty reel, stored, its id after every stored one. */
+  create(name: string): Promise<Reel>;
   /** Store a reel as it is now (new or changed). */
   save(r: Reel): Promise<void>;
   remove(id: number): Promise<void>;
@@ -35,6 +39,8 @@ export function reelShelf(store: PlaysStore, world: string): ReelShelf {
   return {
     list,
     get,
+    ids,
+    async create(name) { const r = createReel(await ids(), name); await store.put(key(r.id), r); return r; },
     async save(r) { await store.put(key(r.id), r); },
     async remove(id) { await store.delete(key(id)); },
     async importText(text) {
