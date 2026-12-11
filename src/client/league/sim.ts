@@ -13,10 +13,11 @@
  */
 import {
   aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
-  startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
+  pendingRules, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
   type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
+import { carryYear } from '../../league/store/rewind';
 import { openPool, poolSize, type SimPool } from './pool';
 import { feedPlayed, heldJob, playedFor, playedOf, resultOf, seasonDraftOf, stopHere, weekResults, type PlayedGame, type SeasonStop, type StopWhy } from '../../league/myseason';
 
@@ -160,16 +161,24 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
     try {
       for (let n = 0; n < seasons; n++) {
         const cfg = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG;
+        // Weeks already played are never played again: a file changed since its last saved week (a depth chart, a
+        // trade) carries its year on from the next game (`carryYear`). `exact`: nothing changed since.
+        const exact = n === 0 && !!usableCheckpoint(cur);
+        if (n === 0) cur = carryYear(cur);
+        // The year plays under the rules it began with (`yearWorld`); a rule changed during it waits for the next season.
+        const next = pendingRules(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
         const check = o.onWeek ? checkOf(w) : null;
         // The person's own games this year (src/league/myseason): each replaces only its game's result.
         const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = n === 0 ? o.stop : undefined;
         const held = (job: Parameters<typeof heldJob>[1]): boolean => heldJob(stop, job, played);
-        // A year stopped part-way picks up from its last finished week (with every week's log, or it starts over).
+        // A year stopped part-way picks up from its last finished week. With a week's log missing from the store, an
+        // unchanged file plays the year again from week 1 (the same games: the logs come back); a changed one keeps
+        // its games and goes on without the missing logs (replaying would change results already recorded).
         let cp = n === 0 ? usableCheckpoint(cur, w) : null, parts: WeekPart[] = [];
         if (cp && sink) {
           try { parts = await sink.parts(year); } catch { parts = []; }
-          if (new Set(parts.filter((p) => p.week <= cp!.week).map((p) => p.week)).size < cp.week) cp = null;
+          if (exact && new Set(parts.filter((p) => p.week <= cp!.week).map((p) => p.week)).size < cp.week) cp = null;
         }
         if (sink && !cp && wantsSnapshot(year, n === 0, lastSnap, o.policy ?? DEFAULT_SNAPSHOT_POLICY)) {
           await safely('a snapshot', () => sink.snapshot(snapshotOf(w, cfg, user)));
@@ -221,7 +230,8 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
             await sink.season(d ?? digestOfParts({ ...m, state: st }));
           });
         }
-        cur = franchiseOf(j.world!, user);
+        // The next season's rulebook: a rule changed during this year starts now.
+        cur = franchiseOf({ ...j.world!, rules: next }, user);
         finished++;
         await onSeason(cur);
       }

@@ -3,7 +3,7 @@
  * review them, confirm; the log lists every change by the season it took effect. DOM only: the rules, their words
  * and the log come from the rulebook.
  */
-import { leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
+import { checkpointIn, leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { hero } from '../kit';
 import { el } from '../ui';
@@ -25,16 +25,19 @@ let draft: Record<string, RuleValue> = {};
 let said = '';
 
 export function rulesTab(o: RulesOptions): HTMLElement {
-  const s = o.state(), league = leagueFor(s), rules = league.rules, next = s.clock.year;
+  // A season in progress keeps the rules it began with (its checkpoint's): changes start with the season after it.
+  const s = o.state(), league = leagueFor(s), rules = league.rules, cp = checkpointIn(s);
+  const playing = cp && cp.year === s.clock.year ? cp.rules ?? null : null, next = playing ? s.clock.year + 1 : s.clock.year;
   const pending = withRules(rules, draft), changes = ruleChanges(rules, pending);
-  const lastPlayed = league.history[league.history.length - 1]?.rules ?? {};
+  const lastPlayed = playing ?? league.history[league.history.length - 1]?.rules ?? {};
+  const played = playing ? [...league.history, { year: s.clock.year, rules: playing }] : league.history;
 
   const groups = ruleGroups().map((g) => el('section', { className: 'lg-sec lg-bare' }, [
     el('h2', { text: g.group }),
     el('div', { className: 'lg-rules' }, g.rules.map((r) => {
       const now = ruleValue(rules, r), picked = ruleValue(pending, r), was = ruleValue(lastPlayed, r);
       const status = picked !== now ? `Not confirmed: ${ruleWords(r, now)} → ${ruleWords(r, picked)}`
-        : now !== was && league.history.length ? `New for ${next}: was ${ruleWords(r, was)}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
+        : now !== was && played.length ? `New for ${next}: was ${ruleWords(r, was)}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
       // A preset rule's choices are long ("7.5 min · ~68 snaps"): a list, one a row; others a segmented bar.
       const seg = el('div', { className: `lg-seg${r.kind === 'preset' ? ' lg-seg-list' : ''}` }, r.choices.map((c) => {
         const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); } });
@@ -47,7 +50,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
         el('b', { className: 'lg-rule-name', text: r.label }),
         el('p', { className: 'lg-rule-help', text: r.help }),
         seg,
-        el('span', { className: `lg-rule-status${picked !== now ? ' pending' : now !== was && league.history.length ? ' new' : ''}`, text: status }),
+        el('span', { className: `lg-rule-status${picked !== now ? ' pending' : now !== was && played.length ? ' new' : ''}`, text: status }),
       ]);
     })),
   ]));
@@ -72,10 +75,10 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   ], o.redraw);
 
   const toStandard = Object.fromEntries(ruleGroups().flatMap((g) => g.rules).map((r) => [r.id, standardOf(r)]));
-  const log = rulesLog(league.history, { year: next, rules });
+  const log = rulesLog(played, { year: next, rules });
   return el('div', { className: 'lg-rulebook' }, [
     el('div', { className: 'lg-rules-intro' }, [
-      el('p', { className: 'ui-note', text: `You are the commissioner. Changes start with the ${next} season.` }),
+      el('p', { className: 'ui-note', text: `You are the commissioner. Changes start with the ${next} season.${playing ? ` The ${s.clock.year} season in progress keeps its rules.` : ''}` }),
       el('button', { className: 'ghost lg-small-btn', text: 'Pick the standard rules', onClick: () => { draft = toStandard; said = ''; o.redraw(); } }),
     ]),
     ...(said ? [el('p', { className: 'lg-said', text: said })] : []),
@@ -84,7 +87,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
       el('h3', { text: 'Rule changes' }),
       log.length ? el('ol', { className: 'cr-memory' }, log.map((e) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(e.year) }),
-        el('span', { text: `${e.year === next && !league.history.some((h) => h.year === next) ? 'From next season: ' : ''}${e.changes.map((c) => c.text).join('; ')}` }),
+        el('span', { text: `${e.year === next && !played.some((h) => h.year === next) ? 'From next season: ' : ''}${e.changes.map((c) => c.text).join('; ')}` }),
       ]))) : el('p', { className: 'ui-note', text: 'None yet: the league plays the standard rules.' }),
     ]),
     // The review bar shows once something is picked, in thumb reach at the bottom.

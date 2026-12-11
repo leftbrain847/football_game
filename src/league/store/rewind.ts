@@ -15,6 +15,7 @@
  * rewind point on are its own; the ones before are read from the file it came from.
  */
 import type { FranchiseState, TeamId } from '../../franchise/types';
+import type { DeepPartial, GameConfig } from '../../../engine/src';
 import type { LeagueSimConfig } from '../config';
 import type { Warehouse } from '../playlog';
 import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type YearJob, type YearLogPart } from '../runner';
@@ -45,7 +46,8 @@ export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY] as const
 
 /**
  * A league year stopped after a finished week: the regular season as it stood (`runner.ts` `resumeYear` picks it up),
- * and a check of the world the year began from (a file changed since then starts the year over instead).
+ * and a check of the world the year began from (a file changed since is carried on from its next game: `carryYear`;
+ * weeks already played never play again).
  */
 export interface YearCheckpoint {
   kind: 'year-checkpoint';
@@ -55,6 +57,12 @@ export interface YearCheckpoint {
   week: number;
   season: LeagueSeason;
   check: number;
+  /**
+   * The rulebook the year is played under (`LeagueWorld.rules` as it began). A rule changed while the year is in
+   * progress waits for the next season (the rulebook's own timing): the rest of the year keeps these. Absent (a save
+   * from before): the rulebook as the file has it.
+   */
+  rules?: DeepPartial<GameConfig>;
   /**
    * The playoffs so far when the year stopped part-way through them (a pause before the person's game,
    * src/league/myseason): what the screens show. The year resumes from `season` (the regular season's end) and plays
@@ -81,7 +89,7 @@ export function checkOf(v: unknown): number {
 export function checkpointOf(j: YearJob, check: number): YearCheckpoint | null {
   const between = j.week.length === 0 && (j.stage === 'season' || j.stage === 'offseason' || (j.stage === 'playoffs' && j.playoffs?.played === 0));
   if (!between || j.season.week === 0) return null;
-  return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check };
+  return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, rules: j.start.rules };
 }
 
 /**
@@ -90,7 +98,7 @@ export function checkpointOf(j: YearJob, check: number): YearCheckpoint | null {
  */
 export function pauseCheckpoint(j: YearJob, check: number): YearCheckpoint | null {
   if (j.stage === 'playoffs' && j.playoffs && j.playoffs.played > 0 && j.week.length === 0) {
-    return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, bracket: bracketOf(j) };
+    return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, rules: j.start.rules, bracket: bracketOf(j) };
   }
   return checkpointOf(j, check);
 }
@@ -133,8 +141,23 @@ export function withoutYear(state: FranchiseState): FranchiseState {
   return { ...state, extra };
 }
 
-/** The world a year starts from, as the sim builds it: the franchise without its year in progress. */
-export const yearWorld = (state: FranchiseState): LeagueWorld => worldOf(withoutYear(state));
+/**
+ * The world a year starts from, as the sim builds it: the franchise without its year in progress, under the rulebook
+ * the year began with when one is in progress (a rule changed since starts with the next season: `pendingRules`).
+ */
+export function yearWorld(state: FranchiseState): LeagueWorld {
+  const w = worldOf(withoutYear(state)), cp = checkpointIn(state);
+  return cp?.rules && cp.year === w.franchise.clock.year ? { ...w, rules: cp.rules } : w;
+}
+
+/** The rulebook as the file has it now (the next season's, when a rule changed during the year in progress). */
+export const pendingRules = (state: FranchiseState): DeepPartial<GameConfig> => worldOf(withoutYear(state)).rules;
+
+/** A year in progress whose rulebook was changed since it began: the change starts with the next season. */
+export function rulesWait(state: FranchiseState): boolean {
+  const cp = checkpointIn(state);
+  return !!cp?.rules && cp.year === state.clock.year && checkOf(cp.rules) !== checkOf(pendingRules(state));
+}
 
 /**
  * The franchise with its checkpoint stamped for the file as it is now, when it's this year's but the file changed

@@ -1,0 +1,9 @@
+# Played games stay played
+
+- **Edits never move games already played** (J, 2026-12-11: "every game on a franchise schedule is played and recorded once, and past results never move"; "Mid game adjustments shouldn't impact prior snaps either").
+  - **Between weeks:** the sim (`src/client/league/sim.ts`) carries a year in progress on from its last saved week whatever changed in the file since (`carryYear`: a depth chart, a trade, a played game). It never plays the year again from week 1 because of an edit. A depth chart edit plays from the next game.
+  - **Rules wait for the next season**, as the rulebook says: the checkpoint keeps the rules the year began with (`YearCheckpoint.rules`), `yearWorld` plays the year under them, and the sim puts the file's rulebook (`pendingRules`) on the world once the year ends. The season's history entry records the rules it was played under. The Rules tab names the season after the one in progress. Saves from before this change have no `rules` on their checkpoint and keep the old behaviour (the rule applies from the next game).
+  - **A week missing from the plays store** (a failed write): an unchanged file still plays the year again from week 1 (the same games, the logs come back); a changed file keeps its games and goes on without the missing weeks' logs.
+  - **In a game:** what can change mid-game on a run is the screen's layers on your snaps (difficulty, pace, run realism). Each row logs its own layers and units, so earlier rows stay, replay bit for bit, and start the saved game. The depth chart in the pause menu is read-only; the rules are fixed for the game.
+  - Going back to week 1 happens only when you ask: rewind makes a new file (`newFileFrom`), and Make again rebuilds logs, not results.
+  - Tests: `test/client/edits_keep_past.test.ts`, `test/league/ingame_adjust.test.ts`.
