@@ -174,7 +174,7 @@ export interface AdaptState {
   rulesKey: string;
   /**
    * The league's rule "Coaches flip plays" (./flip.ts): every staff picks the side of its calls from its film. Absent:
-   * off (a league from before it plays exactly as it did); new franchise leagues start with it on (`worldOf`).
+   * off (a league from before it plays exactly as it did). Switched with `setFlipping`; not yet on by default (docs/decisions/ai_flip.md).
    */
   flip?: true;
 }

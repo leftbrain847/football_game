@@ -23,15 +23,15 @@ function ctxOf(flip: boolean): { ctx: GameContext; jobs: ReturnType<typeof weekJ
 }
 
 describe('the rule', () => {
-  it('is off in a league from before it and in newWorld; on in a new franchise league; it lasts the offseason and can be switched', { timeout: 180_000 }, () => {
+  it('is off in a league from before it, in newWorld and in a new franchise league (until J turns it on); it lasts the offseason and can be switched', { timeout: 180_000 }, () => {
     expect(newWorld(smallFranchise(11), { adaptive: true }).adapt!.flip).toBeUndefined();
     expect(coachingOf(newWorld(smallFranchise(11), { adaptive: true }))!.flip).toBeUndefined();
     const fresh = worldOf(smallFranchise(11));
-    expect(fresh.adapt!.flip).toBe(true);
-    expect(coachingOf(fresh)!.flip).toBe(true);
-    const off = setFlipping(fresh, false);
-    expect(off.adapt!.flip).toBeUndefined();
-    expect(setFlipping(off, true).adapt!.flip).toBe(true);
+    expect(fresh.adapt!.flip).toBeUndefined();
+    const on1 = setFlipping(fresh, true);
+    expect(on1.adapt!.flip).toBe(true);
+    expect(coachingOf(on1)!.flip).toBe(true);
+    expect(setFlipping(on1, false).adapt!.flip).toBeUndefined();
     const on = simYears(newWorld(smallFranchise(11), { adaptive: true, flip: true }), 1, TINY);
     expect(on.adapt!.flip).toBe(true);
     // Flip film reached the staffs.
