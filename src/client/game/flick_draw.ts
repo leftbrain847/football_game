@@ -65,7 +65,8 @@ export function drawStartRing(c: HTMLCanvasElement, centre: Vec, r: number): voi
 }
 
 /** The flick's trail, and the ball speed it would throw now (`mph`, shown by the thumb). */
-export function drawTrail(c: HTMLCanvasElement, trail: readonly Sample[], mph: number | null): void {
+/** The flick's trail and its words (`flickLabel`: the flick's power and its reach). */
+export function drawTrail(c: HTMLCanvasElement, trail: readonly Sample[], label: string | null): void {
   const x = ctxOf(c);
   const last = trail[trail.length - 1];
   if (!x || !last || trail.length < 2) return;
@@ -77,13 +78,13 @@ export function drawTrail(c: HTMLCanvasElement, trail: readonly Sample[], mph: n
   x.beginPath();
   trail.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)));
   x.stroke();
-  if (mph !== null) {
+  if (label !== null) {
     x.font = FLICK_LOOK.readFont;
     x.textAlign = 'center';
     x.shadowColor = FLICK_LOOK.hikeShadow;
     x.shadowBlur = 4;
     x.fillStyle = FLICK_LOOK.hikeText;
-    x.fillText(`${Math.round(mph)} mph`, last.x, last.y - 26);
+    x.fillText(label, last.x, last.y - 26);
   }
   x.restore();
 }

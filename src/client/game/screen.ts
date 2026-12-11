@@ -198,9 +198,9 @@ import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadPlaces, resetPlaces, savePlaces } from './control_places';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
-import { loadThrowTuning, throwTuningPanel } from './throw_tuning';
+import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
-import { armShare, DEFAULT_FLICK_THROW, flickMph, flickSpeed, flickThrow, hikeSpots, trimTrail, within } from '../../game/flick_throw';
+import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, type ControlId } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
@@ -240,6 +240,7 @@ import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
 import { lookPaint, lookTints } from '../../game/field_look';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
+import { hikeSpots as hikeSpotEls } from './hike_spots';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -660,10 +661,10 @@ export function runGame(
   // the corner defaults; a control the player placed (./control_places.ts) sits where he put it.
   let controlsSide = loadControlsSide(diffStore);
   let places = loadPlaces(diffStore);
-  // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot; and the
-  // flick's dials (TEMP-UAT: the Throw tuning panel, ./throw_tuning.ts), both from the next touch.
+  // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
+  // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
   let throwControl = loadThrowControl(diffStore);
-  let flickTuning = loadThrowTuning(diffStore);
+  let flickTuning = DEFAULT_FLICK_TUNING;
   let paceNow: PaceZone = 'free';
   let sentPace = 1;
   /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
@@ -801,11 +802,17 @@ export function runGame(
   // moment after; and a touch on HIKE before the snap (a tap there snaps).
   let flick: { id: number; start: Sample; samples: Sample[] } | null = null;
   let flickMark: { aim: Vec; land: Vec; short: boolean; words: string; at: number } | null = null;
-  let hikeTouch: number | null = null;
+  const hikeTouches = new Set<number>();
   // Placing the controls (src/game/control_places.ts; ⚙ › Place controls, or a long press on one before the snap):
   // the one being dragged and where the finger is; null when not placing.
   let placing: { drag: { id: ControlId; pointerId: number; at: Vec } | null } | null = null;
-  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  const pressTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const clearPress = (id?: number) => {
+    for (const [k, t] of pressTimers) if (id === undefined || k === id) {
+      clearTimeout(t);
+      pressTimers.delete(k);
+    }
+  };
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
@@ -866,8 +873,12 @@ export function runGame(
     // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
     hud.highlightHelp(tut.config.helpCallout);
   }
-  // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play; delete with ./throw_tuning.ts.
-  hud.pad.appendChild(throwTuningPanel(diffStore, flickTuning, (t) => { flickTuning = t; }));
+  // The see-through HIKEs' hit targets (first on the pad, so a button over one still wins).
+  const hikeEls = hikeSpotEls(() => { if (hikeNow().length > 0) snapNow(); });
+  hud.pad.insertBefore(hikeEls.root, hud.pad.firstChild);
+  // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
+  // its import and ./throw_tuning.ts (+ .css) after user testing.
+  flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -922,7 +933,7 @@ export function runGame(
   function startPlacing(drag: { id: ControlId; pointerId: number; at: Vec } | null = null): void {
     if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
     placing = { drag };
-    hikeTouch = null;
+    hikeTouches.clear();
     const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } });
     const done = el('button', { className: 'small', text: CONTROL_PLACES.done, onClick: () => endPlacing() });
     hud.controls(el('div', { className: 'their-row place-row' }, [el('span', { className: 'their-label', text: CONTROL_PLACES.placing }), reset, done]));
@@ -935,9 +946,9 @@ export function runGame(
     if (stage.kind === 'presnap') presnapControls();
   }
   const throwCentre = (): Vec => placesNow().throw;
-  /** HIKE before the snap (your ball, lined up, nothing picked): see-through on all three controls (`hikeSpots`); none otherwise. */
+  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on all three controls (`hikeSpots`); none otherwise. */
   const hikeNow = (): ReturnType<typeof hikeSpots> => {
-    if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || selectedId !== null || hud.thumbsOpen) return [];
+    if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
     const { w, h } = viewport();
     const at = qbScreen();
@@ -1168,15 +1179,14 @@ export function runGame(
 
   function presnapControls(): void {
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
-    const hike = el('button', { className: 'hike', text: 'Hike', onClick: () => snapNow() });
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     if (sel) {
       const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
-    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, flickPass() ? [change] : [change, hike]));
-    hint(curr.call.type === 'run' ? 'Hike, then steer with the dial' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Pull back to throw · tap a receiver for routes');
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change]));
+    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [change]));
+    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -1218,7 +1228,8 @@ export function runGame(
     sling = null;
     flick = null;
     flickMark = null;
-    hikeTouch = null;
+    hikeTouches.clear();
+    clearPress();
     placing = null;
     aiming = null;
     lateralTaps = null;
@@ -2194,13 +2205,16 @@ export function runGame(
 
   /** HIKE before the snap; with the flick, the throw stick, a flick's trail, and the last throw's marks. */
   function drawFlickNow(now: number): void {
-    for (const hk of hikeNow()) drawHike(hud.overlay, hk.centre, hk.r, FT.hike.label);
+    const hks = hikeNow();
+    hikeEls.sync(hks);
+    for (const hk of hks) drawHike(hud.overlay, hk.centre, hk.r, FT.hike.label);
     if (watching || !yours() || throwControl !== 'flick') return;
     // The throw stick while the QB holds the ball (where a flick starts), and the flick's trail.
     if (canThrow()) drawStartRing(hud.overlay, throwCentre(), flickTuning.startPx);
     const last = flick?.samples[flick.samples.length - 1];
     if (flick && last) {
-      drawTrail(hud.overlay, flick.samples, last ? flickMph(flickSpeed(flick.samples, last.at, FT.windowMs), flickTuning, armNow()) : null);
+      const mph = flickMph(flickSpeed(flick.samples, last.at, FT.windowMs), flickTuning, armNow());
+      drawTrail(hud.overlay, flick.samples, flickLabel(mph, reachYds(mph, cfg().qb.flight, flickTuning, armNow())));
     }
     if (flickMark) {
       const { w, h } = viewport();
@@ -2210,8 +2224,8 @@ export function runGame(
     }
   }
 
-  /** Your QB's arm against an elite arm (0..1): the flick's top speed scales by it. */
-  const armNow = (): number => armShare(qbOf()?.ratings, cfg().ratings, FT);
+  /** Your QB's arm, as the engine reads it, and an elite arm's: the flick's top speed scales by it. */
+  const armNow = () => flickArmOf(qbOf()?.ratings, cfg().ratings, FT);
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
   /** The slingshot's ring round the QB (src/game/sling_ring.ts) while you hold the ball on a pass: the reference for the pull. */
@@ -2445,6 +2459,10 @@ export function runGame(
     const ids = curr.disks.filter(isReceiver).map((d) => d.id);
     return pickAt(p, field.screenOf(venue.camera, currV, ids, w, h), T.pickRadiusPx);
   }
+  function receiverScreen(id: string): Vec | null {
+    const { w, h } = viewport();
+    return field.screenOf(venue.camera, currV, [id], w, h)[0]?.at ?? null;
+  }
   function release(now: number): void {
     if (!aiming) return;
     const style: ThrowStyle = now - aiming.since >= K.bulletHoldMs ? 'bullet' : 'touch';
@@ -2500,24 +2518,31 @@ export function runGame(
     // Before the snap, a long press on a control picks it up to move it (the finger stays down: drag it).
     if (stage.kind === 'presnap' && !watching) {
       const id = controlAt(p, placesNow(), PL);
-      if (pressTimer) clearTimeout(pressTimer);
-      pressTimer = id ? setTimeout(() => {
-        pressTimer = null;
+      clearPress(e.pointerId);
+      if (id) pressTimers.set(e.pointerId, setTimeout(() => {
+        pressTimers.delete(e.pointerId);
         const t = touches.get(e.pointerId);
         if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId: e.pointerId, at: { x: t.x, y: t.y } });
-      }, PL.longPressMs) : null;
+      }, PL.longPressMs));
     }
-    // HIKE before the snap: a tap on it snaps (read as the finger lifts, so a slingshot pull from there still pulls).
+    // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
+    // so a slingshot pull from there still pulls; each finger its own), then a press elsewhere puts a picked one down.
     const hk = hikeNow().find((k) => within(p, k.centre, k.r));
-    if (hk && hikeTouch === null) {
-      hikeTouch = e.pointerId;
-      // With the slingshot a pull from its ring still pulls (a tap there snaps).
-      if (!(throwControl === 'sling' && curr.call.type === 'pass' && hk.id === 'throw')) return;
-    }
-    if (stage.kind === 'presnap' && !tut) {
-      const hit = receiverAt(p);
-      if (hit) return select(hit);
-      if (selectedId) return select(null);
+    const hit = stage.kind === 'presnap' && !tut ? receiverAt(p) : null;
+    const hitAt = hit ? receiverScreen(hit) : null;
+    switch (presnapPress(hitAt ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null, hk ? Math.hypot(p.x - hk.centre.x, p.y - hk.centre.y) : null, stage.kind === 'presnap' && selectedId !== null)) {
+      case 'receiver':
+        clearPress(e.pointerId);
+        return select(hit);
+      case 'hike':
+        hikeTouches.add(e.pointerId);
+        // With the slingshot a pull from its ring still pulls (a tap there snaps).
+        if (!(throwControl === 'sling' && curr.call.type === 'pass' && hk?.id === 'throw')) return;
+        break;
+      case 'unpick':
+        return select(null);
+      case 'other':
+        break;
     }
     // The flick: a thumb that lands on the throw stick flicks a throw (nearer the run stick than the throw stick, the
     // run stick has it: they can sit close).
@@ -2608,10 +2633,7 @@ export function runGame(
     touches.delete(e.pointerId);
     const now = performance.now();
     const p = local(e);
-    if (pressTimer) {
-      clearTimeout(pressTimer);
-      pressTimer = null;
-    }
+    clearPress(e.pointerId);
     if (placing) {
       const d = placing.drag;
       if (!d || e.pointerId !== d.pointerId) return;
@@ -2624,10 +2646,9 @@ export function runGame(
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
-    if (e.pointerId === hikeTouch) {
-      hikeTouch = null;
-      const tapped = !!t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx;
-      if (tapped && hikeNow().length > 0) {
+    if (hikeTouches.delete(e.pointerId)) {
+      if (t && hikeTapped(now - t.at, t.moved, PL.longPressMs, FT) && hikeNow().length > 0) {
+        hikeTouches.clear();
         sling = null;
         return snapNow();
       }
@@ -2698,19 +2719,28 @@ export function runGame(
   }
 
   /** A flick lifts at `p`: the throw (`flickThrow`): onto a catch dot near where it comes down, else to that spot; behind the QB, thrown away. */
+  /** A flick lifted at `p`: the release rules are pure (`flickRelease` in src/game/flick_throw.ts); this sends what they say. */
   function flickRelease(f: { start: Sample; samples: Sample[] }, p: Vec, now: number): void {
     const qb = qbOf();
-    const lift = fieldAt(p);
-    if (!qb || !lift || !canThrow()) return;
+    if (!qb || !canThrow()) return;
     f.samples.push({ ...p, at: now });
-    // A thumb that barely moved (a tap or a rest on the stick) throws nothing; a flick back behind the QB throws it away.
-    if (Math.hypot(p.x - f.start.x, p.y - f.start.y) <= T.tapMaxMovePx || Math.hypot(lift.x - qb.pos.x, lift.y - qb.pos.y) < FT.minAimYds) return;
-    if (lift.y < qb.pos.y) return void pending.push({ type: 'throwAway' });
-    const ft = flickThrow(qb.pos, lift, f.samples, now, armNow(), cfg().qb.flight, FT, flickTuning);
-    if (!ft) return;
-    const dot = ft.short ? null : snapToDot(ft.spot, qb.pos, dots.curr, snapRule());
-    pending.push(dot ? { type: 'throw', receiverId: dot.receiverId, style: ft.style } : { type: 'throwAt', x: ft.spot.x, y: ft.spot.y, style: ft.style });
-    flickMark = { aim: ft.aim, land: dot ? dot.at : ft.spot, short: ft.short, words: `${Math.round(ft.mph)} mph · ${Math.round(ft.landYds)} yd${ft.short ? ' short' : ''}`, at: now };
+    const out = releaseRule({ start: f.start, end: p, lift: fieldAt(p), qb: qb.pos, samples: f.samples, now, arm: armNow(), flight: cfg().qb.flight, dots: dots.curr, snap: snapRule() }, FT, flickTuning);
+    switch (out.kind) {
+      case 'none':
+        return;
+      case 'hint':
+        return void hud.setHint(out.words, true);
+      case 'away':
+        return void pending.push({ type: 'throwAway' });
+      case 'throw':
+        pending.push({ type: 'throw', receiverId: out.receiverId, style: out.style });
+        if (out.throw) flickMark = { aim: out.throw.aim, land: out.land, short: false, words: flickMarkWords(out.throw), at: now };
+        return;
+      case 'throwAt':
+        pending.push({ type: 'throwAt', x: out.spot.x, y: out.spot.y, style: out.style });
+        flickMark = { aim: out.throw.aim, land: out.spot, short: out.throw.short, words: flickMarkWords(out.throw), at: now };
+        return;
+    }
   }
 
   function keydown(e: KeyboardEvent): void {
@@ -2880,12 +2910,25 @@ export function runGame(
       sendSteer();
     }
   }
+  /** A touch the browser took back (a system gesture, a call): it never throws, snaps or drops a control. */
+  function cancel(e: PointerEvent): void {
+    const id = e.pointerId;
+    clearPress(id);
+    hikeTouches.delete(id);
+    if (flick?.id === id) flick = null;
+    if (sling?.id === id) sling = null;
+    if (placing?.drag?.pointerId === id) placing.drag = null;
+    // A steering thumb lets go as it would on a lift (it throws nothing and snaps nothing).
+    if (id === steerTouch) return up(e);
+    touches.delete(id);
+  }
   function blur(): void {
     held.clear();
     aiming = null;
     sling = null;
     flick = null;
-    hikeTouch = null;
+    hikeTouches.clear();
+    clearPress();
     steerTouch = null;
     thumb = null;
     pocket = null;
@@ -2898,7 +2941,7 @@ export function runGame(
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
-  hud.pad.addEventListener('pointercancel', up);
+  hud.pad.addEventListener('pointercancel', cancel);
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);
@@ -2912,6 +2955,7 @@ export function runGame(
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(raf);
+    clearPress();
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', blur);

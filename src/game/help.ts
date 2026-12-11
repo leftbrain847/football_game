@@ -62,7 +62,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Call a play', how: 'Tap a card' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
             { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
-            { action: 'Snap', how: flick ? 'Tap HIKE on any control' : 'Tap Hike' },
+            { action: 'Snap', how: 'Tap HIKE on any control' },
           ]
         : [
             { action: 'Call a play', how: `1–9 · ${keyLabel('tab')}: Run / Pass` },

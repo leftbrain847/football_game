@@ -28,7 +28,12 @@ export interface ControlPlacesConfig {
   radiusPx: Record<ControlId, number>;
   /** Space kept clear between two footprints, px. */
   gapPx: number;
-  /** The safe area per orientation, px from each edge (the score bar and the hint above; the notch and the home bar). */
+  /** Squeezed between two, the spots tried around each other control (this many round it). */
+  ringSteps: number;
+  /**
+   * The safe area per orientation, px from each edge: the score bar and the hint above; the notch at the sides; below,
+   * the home bar and the row before the snap (Change play: 40 px tall, 42 px off the bottom upright, 10 sideways).
+   */
   safe: Record<Orientation, { top: number; side: number; bottom: number }>;
   /** The corner defaults (the moves pad and the run stick: `controlSpots`). */
   layout: ControlsLayout;
@@ -42,7 +47,8 @@ export interface ControlPlacesConfig {
 export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   radiusPx: { moves: 56, run: 58, throw: 58 },
   gapPx: 6,
-  safe: { portrait: { top: 150, side: 6, bottom: 24 }, landscape: { top: 70, side: 40, bottom: 16 } },
+  ringSteps: 36,
+  safe: { portrait: { top: 150, side: 6, bottom: 90 }, landscape: { top: 70, side: 40, bottom: 56 } },
   layout: DEFAULT_CONTROLS_LAYOUT,
   longPressMs: 600,
   longPressMovePx: 10,
@@ -83,7 +89,8 @@ export function overlaps(id: ControlId, at: Vec, others: Partial<Record<ControlI
 
 /**
  * Control `id` wanted at `want`: held inside the safe area, then pushed straight away from any control it overlaps
- * until clear (a few rounds, re-held each time). Null when it still overlaps (no room there: the drop is refused).
+ * until clear (a few rounds, re-held each time); still squeezed, the nearest clear spot touching one of them. Null when
+ * there is none (no room: the drop is refused).
  */
 export function snapApart(id: ControlId, want: Vec, others: Partial<Record<ControlId, Vec>>, w: number, h: number, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): Vec | null {
   let at = clampSafe(want, c.radiusPx[id], w, h, c);
@@ -98,22 +105,42 @@ export function snapApart(id: ControlId, want: Vec, others: Partial<Record<Contr
       at = clampSafe({ x: q.x + ux * need, y: q.y + uy * need }, c.radiusPx[id], w, h, c);
     }
   }
-  return overlaps(id, at, others, c) ? null : at;
+  if (!overlaps(id, at, others, c)) return at;
+  // Pushed back and forth between two: the clear spot nearest the want, just touching one of them (`ringSteps` around each).
+  let best: Vec | null = null, bestD = Infinity;
+  for (const o of CONTROL_IDS) {
+    const q = others[o];
+    if (o === id || !q) continue;
+    for (let k = 0; k < c.ringSteps; k++) {
+      const a = (2 * Math.PI * k) / c.ringSteps, need = minGap(id, o, c) + 1e-6;
+      const p = clampSafe({ x: q.x + Math.cos(a) * need, y: q.y + Math.sin(a) * need }, c.radiusPx[id], w, h, c);
+      const d = Math.hypot(p.x - want.x, p.y - want.y);
+      if (d < bestD && !overlaps(id, p, others, c)) [best, bestD] = [p, d];
+    }
+  }
+  return best;
+}
+
+/** The three placed in turn (moves, then run clear of it, then throw clear of both), or null when one can't fit. */
+function separate(want: Record<ControlId, Vec>, w: number, h: number, c: ControlPlacesConfig): Record<ControlId, Vec> | null {
+  const moves = clampSafe(want.moves, c.radiusPx.moves, w, h, c);
+  const run = snapApart('run', want.run, { moves }, w, h, c);
+  if (!run) return null;
+  const thr = snapApart('throw', want.throw, { moves, run }, w, h, c);
+  return thr ? { moves, run, throw: thr } : null;
 }
 
 /**
  * Where the three controls sit now on a `w` × `h` screen: each placed one from its stored fraction (held to the safe
- * area), the rest at their defaults; the corner ones first, then the throw stick, pushed clear of them if it would
- * overlap (it follows the QB by default, so it can wander onto a corner one).
+ * area), the rest at their defaults; then all three pushed apart pairwise (a layout saved on a bigger screen can
+ * crowd on a smaller one; the throw stick follows the QB by default, so it can wander onto a corner one). If they
+ * can't all fit apart, the defaults (and failing even those, the defaults as they are).
  */
 export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): Record<ControlId, Vec> {
   const mine = saved[orientationOf(w, h)];
   const d = defaultPlaces(w, h, qbAt, side, c);
-  const at = (id: ControlId): Vec => (mine[id] ? clampSafe(fromFraction(mine[id]!, w, h), c.radiusPx[id], w, h, c) : d[id]);
-  const moves = at('moves'), run = at('run');
-  const wantThrow = at('throw');
-  const thr = snapApart('throw', wantThrow, { moves, run }, w, h, c) ?? wantThrow;
-  return { moves, run, throw: thr };
+  const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
+  return separate(want, w, h, c) ?? separate(d, w, h, c) ?? d;
 }
 
 /** Drop control `id` at `p`: the new saved places (pushed clear, stored as a fraction for this orientation), or null when refused. */

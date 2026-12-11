@@ -30,8 +30,9 @@ describe('the controls layout: defaults', () => {
   it('moves pad bottom left, run stick bottom right, throw stick over the QB; the stick side mirrors the corners', () => {
     const d = defaultPlaces(390, 844, { x: 200, y: 600 });
     const spots = controlSpots(390, 844, DEFAULT_CONTROLS_LAYOUT);
-    expect(d.moves).toEqual(spots.pad);
-    expect(d.run).toEqual(spots.stick);
+    expect(d.moves).toEqual(clampSafe(spots.pad, P.radiusPx.moves, 390, 844));
+    expect(d.run).toEqual(clampSafe(spots.stick, P.radiusPx.run, 390, 844));
+    expect(d.moves.x).toBe(spots.pad.x);
     expect(d.moves.x).toBeLessThan(195);
     expect(d.run.x).toBeGreaterThan(195);
     expect(d.throw).toEqual({ x: 200, y: 600 });
@@ -48,6 +49,22 @@ describe('the controls layout: defaults', () => {
       for (const id of CONTROL_IDS) {
         expect(inside(at[id], P.radiusPx[id], w, h)).toBe(true);
         expect(overlaps(id, at[id], at)).toBe(false);
+      }
+    }
+  });
+
+  it('the defaults keep clear of the row before the snap (Change play; measured at 390x844 and 844x390 in the demo build)', () => {
+    // Change play: x 10..123, y 762..802 upright; x 719..832, y 340..380 sideways.
+    const rows = [
+      { w: 390, h: 844, box: { l: 10, t: 762, r: 123, b: 802 } },
+      { w: 844, h: 390, box: { l: 719, t: 340, r: 832, b: 380 } },
+    ];
+    for (const { w, h, box } of rows) {
+      const at = resolvePlaces(NO_PLACES, w, h, null);
+      for (const id of CONTROL_IDS) {
+        const p = at[id], r = P.radiusPx[id];
+        const nx = Math.min(Math.max(p.x, box.l), box.r), ny = Math.min(Math.max(p.y, box.t), box.b);
+        expect(Math.hypot(p.x - nx, p.y - ny)).toBeGreaterThan(r);
       }
     }
   });
@@ -96,6 +113,27 @@ describe('the controls layout: placing', () => {
     expect(gap(at.moves, at.run)).toBeGreaterThanOrEqual(P.radiusPx.moves + P.radiusPx.run + P.gapPx - 1e-6);
   });
 
+  it('a layout saved on a big phone (430x932) is pushed apart pairwise on a small one (360x780); none fits, the defaults', () => {
+    // Moves and run dropped side by side, just clear, on the big phone; the throw stick between them, just above.
+    let s: SavedPlaces = NO_PLACES;
+    s = dropControl(s, 'moves', { x: 150, y: 620 }, 430, 932, null)!;
+    s = dropControl(s, 'run', { x: 150 + P.radiusPx.moves + P.radiusPx.run + P.gapPx, y: 620 }, 430, 932, null)!;
+    s = dropControl(s, 'throw', { x: 210, y: 620 - 125 }, 430, 932, null)!;
+    const big = resolvePlaces(s, 430, 932, null);
+    for (const id of CONTROL_IDS) expect(overlaps(id, big[id], big)).toBe(false);
+    // Scaled down as fractions they would crowd: each pair is pushed apart, all inside the safe area.
+    const crowd = Object.fromEntries(CONTROL_IDS.map((id) => [id, fromFraction(s.portrait[id]!, 360, 780)])) as Record<(typeof CONTROL_IDS)[number], { x: number; y: number }>;
+    expect(overlaps('moves', crowd.moves, crowd)).toBe(true);
+    const small = resolvePlaces(s, 360, 780, null);
+    for (const id of CONTROL_IDS) {
+      expect(overlaps(id, small[id], small)).toBe(false);
+      expect(inside(small[id], P.radiusPx[id], 360, 780)).toBe(true);
+    }
+    // A screen too small for the saved three apart falls back to the defaults.
+    const tiny: SavedPlaces = { portrait: { moves: { x: 0.5, y: 0.6 }, run: { x: 0.5, y: 0.6 }, throw: { x: 0.5, y: 0.6 } }, landscape: {} };
+    expect(resolvePlaces(tiny, 300, 420, null)).toEqual(resolvePlaces(NO_PLACES, 300, 420, null));
+  });
+
   it('a drop with no room anywhere near is refused', () => {
     // Two controls boxing in a tiny screen: nowhere for the third.
     const others = { moves: { x: 60, y: 300 }, run: { x: 180, y: 300 } };
@@ -120,6 +158,11 @@ describe('the controls layout: stored and reset', () => {
   });
 
   it('reset (no places) is every default', () => {
-    expect(resolvePlaces(NO_PLACES, 390, 844, null)).toEqual(defaultPlaces(390, 844, null));
+    const qb = { x: 195, y: 420 };
+    expect(resolvePlaces(NO_PLACES, 390, 844, qb)).toEqual(defaultPlaces(390, 844, qb));
+    // With no QB on screen the throw stick waits bottom middle, pushed clear of the corner ones.
+    const r = resolvePlaces(NO_PLACES, 390, 844, null), d = defaultPlaces(390, 844, null);
+    expect([r.moves, r.run]).toEqual([d.moves, d.run]);
+    for (const id of CONTROL_IDS) expect(overlaps(id, r[id], r)).toBe(false);
   });
 });

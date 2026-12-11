@@ -60,3 +60,13 @@ export function throwTuningPanel(store: KeyValue | null, initial: FlickTuning, o
   for (const ev of ['pointerdown', 'pointermove', 'pointerup'] as const) panel.addEventListener(ev, (e) => e.stopPropagation());
   return panel;
 }
+
+/**
+ * The one mount (TEMP-UAT): loads the stored tuning, puts the panel on `parent` and returns the tuning to start from;
+ * each change goes to `onChange`. The screen's only use of this file: delete the call and the import with it.
+ */
+export function mountThrowTuning(parent: HTMLElement, store: KeyValue | null, onChange: (t: FlickTuning) => void): FlickTuning {
+  const t = loadThrowTuning(store);
+  parent.appendChild(throwTuningPanel(store, t, onChange));
+  return t;
+}
