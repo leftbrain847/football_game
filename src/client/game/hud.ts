@@ -947,6 +947,38 @@ export class Hud {
     }
   }
 
+  /** Name tags above followed players (the Tags highlight): a rounded label, its text drawn as text. */
+  drawTags(tags: readonly { x: number; y: number; text: string }[], c: { text: string; back: string; edge: string; font: string }): void {
+    if (tags.length === 0) return;
+    const x = this.overlay.getContext('2d');
+    if (!x) return;
+    x.save();
+    x.font = c.font;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    // "#23 Name" in that order whatever the name's script (the name is isolated in `tagText`)
+    x.direction = 'ltr';
+    const edge = 4;
+    const W = this.overlay.clientWidth || Infinity;
+    for (const t of tags) {
+      const w = x.measureText(t.text).width + 10;
+      const hgt = 16;
+      // kept on the screen: a tag near the edge slides in rather than being cut off
+      const cx = Math.min(Math.max(t.x, w / 2 + edge), W - w / 2 - edge);
+      x.fillStyle = c.back;
+      x.strokeStyle = c.edge;
+      x.lineWidth = 1;
+      x.beginPath();
+      if (typeof x.roundRect === 'function') x.roundRect(cx - w / 2, t.y - hgt, w, hgt, 5);
+      else x.rect(cx - w / 2, t.y - hgt, w, hgt);
+      x.fill();
+      x.stroke();
+      x.fillStyle = c.text;
+      x.fillText(t.text, cx, t.y - hgt / 2);
+    }
+    x.restore();
+  }
+
   /** The all-22 radar in its corner (null hides it): SVG built as data; `onTap` gets a tap in the radar's own px. */
   radar(v: RadarView | null, onTap?: (p: { x: number; y: number }) => void): void {
     if (!v) {
