@@ -10,6 +10,7 @@ import { explore } from './explore';
 import { filmRoom } from './filmroom';
 import { peopleTab, playPage, playerPage } from './people';
 import { mountSection, type InsightCtx, type Nav, type NavMemo, type Route } from './shell';
+import { reelPage, reelsPage } from './reels';
 import { story } from './story';
 import { trends } from './trends';
 import { whatIfPage } from './whatif';
@@ -49,6 +50,8 @@ function draw(nav: Nav, r: Route): HTMLElement {
     case 'player': return playerPage(nav, r);
     case 'play': return playPage(nav, r);
     case 'whatif': return whatIfPage(nav);
+    case 'reels': return reelsPage(nav);
+    case 'reel': return reelPage(nav, r.id);
   }
 }
 

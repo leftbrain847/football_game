@@ -102,8 +102,8 @@ export const exportName = (e: Pick<SeasonExport, 'world' | 'season'>): string =>
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Every key in a play row points at a dimension row that exists. */
-function wellKeyed(wh: Warehouse, r: readonly number[]): boolean {
+/** Every key in a play row points at a dimension row that exists (imports check every row with it). */
+export function wellKeyed(wh: Warehouse, r: readonly number[]): boolean {
   const ok = (col: keyof typeof COL, n: number, none = false): boolean => { const k = r[COL[col]]!; return Number.isInteger(k) && (k < n && k >= 0 || (none && k === -1)); };
   // A kick row has no program, family, context, call or units (-1).
   const kick = r[COL.kind]! >= KICK_KIND;
