@@ -170,11 +170,18 @@ describe('exhibition settings stay out of league games and the tutorial', () => 
 // Rules audit #1: in a league, every rule is on one screen, League rules (the Sandbox with the commissioner's rulebook
 // as its first tab, confirmed on its own review step), and the League section's Rules tab links to it.
 describe('one League rules screen', () => {
-  it('the Sandbox shows the rulebook in a league (not League setup, not exhibition) and the hub and League section open it', async () => {
+  it('the Sandbox shows the rulebook in a league (League setup too since 2026-12-11, not exhibition) and the hub and League section open it', async () => {
     const { readFileSync } = await import('node:fs');
     const src = (p: string): string => readFileSync(`src/client/${p}`, 'utf8');
     const sb = src('sandbox/index.ts');
-    expect(sb).toContain('const rulebookHere = league && !ctx.setup;');
+    expect(sb).toContain('const rulebookHere = league;');
+    expect(sb).toContain('const TABS = sandboxTabs(league);');
+    // League setup's Rulebook tab reads season 1 and confirms into setup's picks (src/client/lab/setup.ts).
+    expect(sb).toContain('state: ctx.setup?.rulebook.state ?? ctx.state!');
+    const setup = src('lab/setup.ts');
+    expect(setup).toContain("'Open the rules', rulesPage");
+    expect(setup).not.toContain('Open the sandbox');
+    expect(setup).not.toContain('Open the rulebook');
     expect(sb).toContain("tab === 'rulebook' ? rulebook()");
     expect(sb).toContain("...(tab === 'rulebook' ? [] : [bar])");
     expect(sb).toMatch(/rulesTab\(\{[^]*busy: ctx\.busy/);

@@ -27,11 +27,13 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
+- League setup (`src/client/lab/setup.ts`) has one "Rules for season 1" card (summary line from `src/client/lab/rules_summary.ts`) opening League rules (`mountSandbox` with `setup.rulebook`); every league entry gets the same tabs (`sandboxTabs` in `src/client/sandbox/tabs.ts`). The setup page's sticky bar is solid (`.lab.setup .ui-actionbar`). See `docs/decisions/commissioner.md`.
 - The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
 
 ## Next
 (What the next session should pick up, in order.)
 
 ## Gotchas
+- League setup's Rulebook tab must read `setup.rulebook.state` (clock year + 1), not the franchise as is: the rulebook names the season it changes from the clock.
 - `vendor/nfl_data/` is generated: re-vendor with `node tools/vendor-nfl-data.mjs <grader checkout>`, never hand-edit (a hash test fails).
 - Every app change must run `npm run live` and commit `live/Football Game.html`: the index engine publishes that file, so skipping it leaves the live page stale (it sat at build 701, Dec 7, through 8 PRs).

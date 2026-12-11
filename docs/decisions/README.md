@@ -38,7 +38,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
 - [League section](league_section.md): the hub's League tile (`src/client/league/`, DOM only) shows seasons (standings, bracket, leaders, injuries, notes), the playbook lore (play
-- [Commissioner](commissioner.md): the League section's Rules tab (`src/client/league/rules.ts`) edits `LeagueWorld.rules` through `src/league/rulebook.ts` (pure): each rule h
+- [Commissioner](commissioner.md): the League section's Rules tab (`src/client/league/rules.ts`) edits `LeagueWorld.rules` through `src/league/rulebook.ts` (pure): each rule h One Rules section in League setup too (J, 2026-12-11): one card, one summary line, opens League rules with the Rulebook tab.
 - [Calls and counters](calls_and_counters.md): a defensive call is a shell plus a technique or its own config rules (`DEFAULT_CALLS` in `engine/src/config/defense.ts`;
 - [Long-run league test](long_run_league_test.md): `src/league/longrun/` (pure) and `sims/` (Node scripts, bundled by `npm run sims:build`).
 - [Quick cut in practice](quick_cut_in_practice.md): the offseason's invented ideas are practiced in two stages (`AdaptConfig.invent.screen`, `src/league/adapt/learn.ts`): every idea runs the f

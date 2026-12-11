@@ -1,26 +1,26 @@
 /**
  * League setup: the step between picking your team and the draft room, for a franchise that starts with a draft
- * (`pre_draft`, `full_draft`). Set the rules first (the sandbox, the commissioner's rulebook), see what's working under
- * them (the rules lab), play them yourself (Red v Blue), then draft. Everything applies from season 1
+ * (`pre_draft`, `full_draft`). Set the rules first (one Rules entry: League rules, the sandbox with the commissioner's
+ * rulebook as its first tab), see what's working under them (the rules lab), play them yourself (Red v Blue), then draft. Everything applies from season 1
  * (src/league/lab/setup.ts); "Standard rules" skips it all. Before the draft opens, every staff studies the lab, so
  * their boards follow it. DOM only.
  */
 import type { FranchiseState } from '../../franchise';
-import { RULEBOOK, ruleChanges, ruleValue, type RuleValue } from '../../league/rulebook';
+import { RULEBOOK, ruleValue, type RuleValue } from '../../league/rulebook';
 import { DEFAULT_LAB_CONFIG, labOf, rulesKey, withLab, type LabRecord } from '../../league/lab';
 import { applySetup, labIsCurrent, setupRules, withStudy } from '../../league/lab/setup';
 import { playTestLineups, playTestTeams } from '../../league/lab/playtest';
 import { sandboxOf, tidySandbox, type SandboxSettings } from '../../league/sandbox';
 import { withPosPrefs } from '../../franchise';
-import { button, card, pageHeader, section } from '../ds/components';
+import { button, card, pageHeader } from '../ds/components';
 import { appBar, page, toast } from '../kit';
 import { el } from '../ui';
 import { mountSandbox } from '../sandbox';
-import { rulesTab } from '../league/rules';
 import { setFaceSource } from '../faces';
 import { runGame } from '../game/screen';
 import { labPair } from './run';
 import { openLabReport } from './report';
+import { rulesSummary, setupChanges } from './rules_summary';
 import './lab.css';
 
 export interface SetupOptions {
@@ -49,18 +49,8 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     await o.save(state);
   };
 
-  function rulesList(): HTMLElement {
-    const changes = ruleChanges({}, setupRules(state)).map((c) => c.text);
-    const bodies = Object.keys(tidySandbox(sandbox).players ?? {}), coaches = Object.keys(tidySandbox(sandbox).coaches ?? {});
-    if (bodies.length) changes.push(`Bodies reshaped: ${bodies.join(', ')}`);
-    if (coaches.length) changes.push(`Coaches reshaped: ${coaches.length} setting${coaches.length === 1 ? '' : 's'}`);
-    if (sandbox.aiLaterals) changes.push(`AI ball carriers lateral (${Math.round(sandbox.aiLaterals * 100)}% a tick)`);
-    return changes.length ? el('ul', { className: 'setup-rules' }, changes.map((t) => el('li', { text: t })))
-      : el('p', { className: 'lab-note', text: 'The standard rules. Nothing bent.' });
-  }
-
-  function step(title: string, text: string, label: string, go: () => void, kind: 'primary' | 'secondary' = 'secondary'): HTMLElement {
-    return card([el('h3', { text: title }), el('p', { text }), button(label, go, kind)], { className: 'setup-step' });
+  function step(title: string, text: string, label: string, go: () => void, kind: 'primary' | 'secondary' = 'secondary', className = ''): HTMLElement {
+    return card([el('h3', { text: title }), el('p', { text }), button(label, go, kind)], { className: `setup-step${className ? ` ${className}` : ''}` });
   }
 
   function home(): void {
@@ -87,10 +77,9 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     }
     show(page(appBar({ kicker: 'New league', title: 'League setup', back: { label: 'Back to your franchises', onClick: o.onLeave } }), [
       pageHeader({ kicker: `${state.league.name} · before the draft`, title: 'League setup', sub: 'Set the rules before anyone is drafted. Everything here applies from season 1, and every staff studies what works under it before it drafts.' }),
-      section({ title: 'Rules for season 1' }, [rulesList()]),
       el('div', { className: 'setup-steps' }, [
-        step('Sandbox', 'Presets, house rules, physics, bodies and coaches: bend anything.', 'Open the sandbox', sandboxPage),
-        step('Commissioner', 'Downs, yards to go, kickoffs, field goals, falling forward and more.', 'Open the rulebook', commissioner),
+        // One Rules entry (J, 2026-12-11): the rulebook, presets, house rules, physics, bodies and coaches on one screen.
+        step('Rules for season 1', rulesSummary(setupChanges(state, sandbox)), 'Open the rules', rulesPage, 'secondary', 'setup-rules-card'),
         step('What’s working', current ? 'The lab has run under these rules: see what it found.' : `A designed set of ${DEFAULT_LAB_CONFIG.snaps} snaps under these rules, against the same under standard rules: which plays and which position groups pay.`, current ? 'See the report' : 'Run the lab', () => void report(status, bar)),
         step('Play test', 'Red against Blue, two teams of average players, under these rules. You play; nothing counts.', 'Play test', playTest),
       ]),
@@ -123,31 +112,26 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     } catch (e) { toast((e as Error).message, 'bad', 5000); } finally { busy = false; }
   }
 
-  function sandboxPage(): void {
+  /** League rules for season 1: the sandbox's tabs with the commissioner's rulebook first (src/client/sandbox). */
+  function rulesPage(): void {
     const root = app();
     if (!root) return;
     mountSandbox(root, {
-      state: () => state, onBack: home, backLabel: 'Back to league setup',
-      setup: { apply: async (s, b) => { sandbox = s; book = { ...book, ...b }; await apply(); } },
+      state: () => state, busy: () => busy, onBack: home, backLabel: 'Back to league setup',
+      setup: {
+        apply: async (s, b) => { sandbox = s; book = { ...book, ...b }; await apply(); },
+        rulebook: {
+          // The rulebook reads the season it changes from the clock: the season this league plays first.
+          state: () => ({ ...state, clock: { ...state.clock, year: state.clock.year + 1 } }),
+          onConfirm: async (next) => {
+            const rules = (next.extra?.['league'] as { rules?: Parameters<typeof ruleValue>[0] } | undefined)?.rules ?? {};
+            book = Object.fromEntries(RULEBOOK.map((r) => [r.id, ruleValue(rules, r)]));
+            await apply();
+          },
+        },
+      },
     });
     window.scrollTo(0, 0);
-  }
-
-  function commissioner(): void {
-    // The rulebook reads the season it changes from the clock: the season this league plays first.
-    const season = (): FranchiseState => ({ ...state, clock: { ...state.clock, year: state.clock.year + 1 } });
-    const draw = (): void => show(page(appBar({ kicker: 'League setup', title: 'Commissioner', back: { label: 'Back to league setup', onClick: home } }), [
-      rulesTab({
-        state: season, busy: () => busy, redraw: draw,
-        onConfirm: async (next) => {
-          const rules = (next.extra?.['league'] as { rules?: Parameters<typeof ruleValue>[0] } | undefined)?.rules ?? {};
-          book = Object.fromEntries(RULEBOOK.map((r) => [r.id, ruleValue(rules, r)]));
-          await apply();
-        },
-        review: (body, back) => show(page(appBar({ kicker: 'League setup', title: 'Commissioner', back: { label: 'Back', onClick: back } }), body, 'lab')),
-      }),
-    ], 'lab'));
-    draw();
   }
 
   function playTest(): void {

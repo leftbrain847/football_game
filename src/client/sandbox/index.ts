@@ -30,9 +30,10 @@ import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
 import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
+import { sandboxTabs, type SandboxTab } from './tabs';
 import './sandbox.css';
 
-export type SandboxTab = 'rulebook' | 'presets' | 'players' | 'rules' | 'physics' | 'coaches';
+export type { SandboxTab } from './tabs';
 
 export interface SandboxContext {
   /** A league's franchise: changes apply to it from next season. Absent: the exhibition settings. */
@@ -45,9 +46,13 @@ export interface SandboxContext {
   busy?: () => boolean;
   /**
    * League setup before the first draft (src/client/lab/setup.ts): applying hands the settings and any rulebook picks
-   * here instead (they apply from season 1, every player reshaped now), and the words say so.
+   * here instead (they apply from season 1, every player reshaped now), and the words say so. The Rulebook tab reads
+   * `rulebook.state` (the season it changes is season 1) and confirms through `rulebook.onConfirm`.
    */
-  setup?: { apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>) => Promise<void> };
+  setup?: {
+    apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>) => Promise<void>;
+    rulebook: { state: () => FranchiseState; onConfirm: (next: FranchiseState) => Promise<void> };
+  };
 }
 
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
@@ -114,25 +119,18 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     draw();
   }
 
-  // In a league (not League setup, which shows the rulebook beside it) the commissioner's rulebook is a tab here, so
-  // every rule the league plays under is on one screen: League rules.
-  const rulebookHere = league && !ctx.setup;
-  const TABS: { id: SandboxTab; label: string }[] = [
-    ...(rulebookHere ? [{ id: 'rulebook' as const, label: 'Rulebook' }] : []),
-    { id: 'presets', label: 'Presets' },
-    ...(league ? [{ id: 'players' as const, label: 'Players' }] : []),
-    { id: 'rules', label: 'House rules' },
-    { id: 'physics', label: 'Physics' },
-    ...(league ? [{ id: 'coaches' as const, label: 'Coaches' }] : []),
-  ];
+  // In a league, League setup included, the commissioner's rulebook is a tab here, so every rule the league plays
+  // under is on one screen: League rules (J, 2026-12-07 and 2026-12-11).
+  const rulebookHere = league;
+  const TABS = sandboxTabs(league);
 
   function draw(): void {
     if (tab === 'rulebook' && !rulebookHere) tab = 'presets';
     const body = tab === 'rulebook' ? rulebook() : tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
     paintBar();
     const title = rulebookHere ? 'League rules' : 'Sandbox';
-    root.replaceChildren(page(appBar({ kicker: league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
-      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title, sub: rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+    root.replaceChildren(page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
+      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
       ...(tab === 'rulebook' ? [] : [bar]),
@@ -142,8 +140,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   // ---------- Rulebook (the commissioner's, with its own review and confirm) ----------
   function rulebook(): HTMLElement {
     return rulesTab({
-      state: ctx.state!, busy: ctx.busy ?? (() => false),
-      onConfirm: async (next) => { await ctx.save?.(next); },
+      state: ctx.setup?.rulebook.state ?? ctx.state!, busy: ctx.busy ?? (() => false),
+      onConfirm: async (next) => { await (ctx.setup ? ctx.setup.rulebook.onConfirm(next) : ctx.save?.(next)); },
       redraw: () => { tab = 'rulebook'; draw(); },
       review: (kids, back) => {
         root.replaceChildren(page(appBar({ kicker: 'Commissioner', title: 'Review', back: { label: 'Back to the rules', onClick: back } }), kids, 'sb'));
