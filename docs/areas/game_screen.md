@@ -28,6 +28,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 ## Current state
 - `runGame(…, { run })`: given a league `GameRun` (`startJob`/`startGame`, log on), the screen draws that game (`src/game/league_game.ts` `LeagueGame`): each step taken whole (`LeagueGame.next`), its snap drawn as the row's replay played back (`SnapPlayback`), tries/kicks as banners, Sim ▸▸ (and T) = steps until the ball changes hands. Watch only on this path (no Take over, no Play again; your calls, routes, audibles and defenders are refused); `run` with the tutorial or reps throws. No caller passes `run` yet. Parity: `test/game/league_game.test.ts` (equals `playJob` bit for bit, Sim drive mixed in, injuries/rotation).
 - Without `run`, every mode still uses the screen's own loop (`session.ts`): franchise games' AI is its staff (`staffCaller`); your staff (`yourStaff`) calls your side only while you watch or Sim drive. Not snap-for-snap the same as `match.ts` (see Gotchas).
+- Score bug: TV style, one translucent row (`src/game/score_bug.ts`, `Hud.score`/`setSituation(text, clock, spot)`): bottom centre held sideways, top centre upright; it and the corner buttons dim to 0.35 from snap to whistle (`hud_fade` role `dim`, buttons still tappable). Decision: `docs/decisions/screen_ux_pass.md` (TV score bug).
 - Camera held sideways (aspect ≥ `modes.landscapeAspect`): Wide is the TV all-22 view (`broadcastShot`), Tight before the snap keeps the offense and the box between the score bar and the controls (`tightSideways`), Tight on a carry is the Auto carry shot from closer. Upright unchanged. `test/game/landscape_camera.test.ts`.
 
 ## Next
@@ -38,6 +39,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 5. Auto held sideways on a run before the snap is as tight as Tight was (players ~29% tall, 10 off screen): give Auto's run box the `tightSideways` treatment sideways (asked J).
 
 ## Gotchas
+- The score bug is its own element (`.hud-bug`), not in `.hud-top`; `coveredTop` counts it only when it sits in the top half (upright). Its landscape spot reacts to what `.hud-bottom` holds (`:has` picker/route chips, their-row, final): a new bottom-centre control needs a rule there.
 - `run` path: `tick` never steps the engine; it takes the playback's next state (`played`). Played snaps (b) will need the screen's own stepping back, with the row checked against it.
 - League sim quarters are 15 min (`DEFAULT_LEAGUE_SIM_CONFIG.game.engine`), the screen's 5: a decision for J once franchise games pass `run`.
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.

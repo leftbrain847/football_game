@@ -8,7 +8,9 @@ const F = DEFAULT_HUD_FADE;
 
 /** The game screen's element for each DOM part (the overlay's controls and pointers are drawn, not styled). */
 const SELECTOR: Partial<Record<HudPart, string>> = {
-  scorebug: '.scorebug',
+  clock: '.hud-bug',
+  scorebug: '.hud-bug',
+  situation: '.hud-bug',
   buttons: '.hud-side',
   banner: '.hud-banner.show',
   note: '.hud-note.show',
@@ -24,9 +26,16 @@ describe('the snap fade (J, 2026-12-06)', () => {
     expect(snapFaded('live', { ...F, enabled: false })).toBe(false);
   });
 
-  it('keeps the clock and the words, fades the rest near transparent, dims idle controls', () => {
-    expect(F.roles.clock).toBe('keep');
+  it('keeps the words, dims the score bug and the corner buttons, fades the rest near transparent, dims idle controls', () => {
     expect(F.roles.pop).toBe('keep');
+    // J, 2026-12-11: the score bug (clock included: it's one small row now) and the corner buttons go to ~35%.
+    expect(partsWith('dim').sort()).toEqual(['buttons', 'clock', 'scorebug', 'situation']);
+    expect(F.dimAlpha).toBeGreaterThanOrEqual(0.25);
+    expect(F.dimAlpha).toBeLessThanOrEqual(0.45);
+    for (const p of partsWith('dim')) {
+      expect(partAlpha(p, true, false)).toBe(F.dimAlpha);
+      expect(partAlpha(p, false, false)).toBe(1);
+    }
     expect(F.fadeAlpha).toBeGreaterThanOrEqual(0);
     expect(F.fadeAlpha).toBeLessThanOrEqual(0.12);
     for (const p of partsWith('fade')) {
@@ -41,21 +50,28 @@ describe('the snap fade (J, 2026-12-06)', () => {
     }
   });
 
-  it('game.css fades every faded part to the config, keeps the clock, and uses its timings', () => {
+  it('game.css fades every faded part to the config, dims the bug and buttons (still tappable), and uses its timings', () => {
     const rule = css.match(/\.game\.snap-live :is\(([^)]*)\) \{ opacity: ([\d.]+); pointer-events: none; transition: opacity (\d+)ms/);
     expect(rule).not.toBeNull();
     const sel = rule![1]!.split(',').map((s) => s.trim());
     for (const p of partsWith('fade')) if (SELECTOR[p]) expect(sel).toContain(SELECTOR[p]);
     expect(Number(rule![2])).toBe(F.fadeAlpha);
     expect(Number(rule![3])).toBe(F.outMs);
-    expect(css).toContain(`.game.snap-live .situation:not(.has-clock) { opacity: ${F.fadeAlpha}; transition: opacity ${F.outMs}ms`);
-    expect(css).toContain('.game.snap-live .situation .sit-main { display: none; }');
-    expect(css).not.toMatch(/snap-live[^{]*sit-clock/);
+    const dim = css.match(/\.game\.snap-live :is\(([^)]*)\) \{ opacity: ([\d.]+); transition: opacity (\d+)ms ease; \}/);
+    expect(dim).not.toBeNull();
+    const dimSel = dim![1]!.split(',').map((s) => s.trim());
+    for (const p of partsWith('dim')) expect(dimSel).toContain(SELECTOR[p]);
+    expect(Number(dim![2])).toBe(F.dimAlpha);
+    expect(Number(dim![3])).toBe(F.outMs);
+    // Dimmed, not gone: nothing on the bug is hidden or untappable while the ball is live.
+    expect(css).not.toMatch(/snap-live[^{]*(\.situation|\.bug-clock|\.sit-|\.bug-team)/);
+    expect(sel).not.toContain('.hud-bug');
+    expect(sel).not.toContain('.hud-side');
     expect(css).toContain(`.game.snap-live .radar { opacity: ${F.controlIdleAlpha}; transition: opacity ${F.outMs}ms`);
-    expect(css).toMatch(new RegExp(`\\.scorebug, \\.situation, [^{]*\\{ transition: opacity ${F.backMs}ms`));
+    expect(css).toMatch(new RegExp(`\\.hud-bug, \\.hud-side, [^{]*\\{ transition: opacity ${F.backMs}ms`));
     expect(css).not.toMatch(/snap-live[^{]*hud-pop/);
     // Reduced motion: no fade transition.
-    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.scorebug, \.situation[^}]*transition: none/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.hud-bug, \.hud-side[^}]*transition: none/);
   });
 });
 

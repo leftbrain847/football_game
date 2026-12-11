@@ -8,6 +8,7 @@ import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import { DEFAULT_HUD_FADE, partAlpha, popPlan, type HudFadeConfig } from '../../game/hud_fade';
+import { timeoutPips, timeoutWords, type BugClock } from '../../game/score_bug';
 import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -69,8 +70,13 @@ export class Hud {
   readonly canvas: HTMLCanvasElement;
   readonly overlay: HTMLCanvasElement;
   readonly pad: HTMLElement;
+  /** The score bug (src/game/score_bug.ts): one row, home | situation | clock | away. */
   private readonly bug: HTMLElement;
+  private readonly teams: [HTMLElement, HTMLElement];
+  /** Each side's timeout pips (kept across `score`, filled by `setSituation`). */
+  private readonly pips: [HTMLElement, HTMLElement];
   private readonly situation: HTMLElement;
+  private readonly clockEl: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly bannerHead: HTMLElement;
   private readonly bannerDetail: HTMLElement;
@@ -105,8 +111,11 @@ export class Hud {
   constructor(onQuit: () => void) {
     this.canvas = el('canvas', { className: 'game-3d' });
     this.overlay = el('canvas', { className: 'game-overlay' });
-    this.bug = el('div', { className: 'scorebug' });
+    this.teams = [el('div', { className: 'bug-team home' }), el('div', { className: 'bug-team away' })];
+    this.pips = [el('span', { className: 'bug-tos' }), el('span', { className: 'bug-tos' })];
     this.situation = el('div', { className: 'situation' });
+    this.clockEl = el('div', { className: 'bug-clock' });
+    this.bug = el('div', { className: 'hud-bug' }, [this.teams[0], this.situation, this.clockEl, this.teams[1]]);
     const quit = el('button', { className: 'hud-quit', text: '‹', onClick: onQuit });
     quit.setAttribute('aria-label', 'Leave the game');
     this.muteBtn = el('button', { className: 'hud-mute', text: '♪', onClick: () => this.onMute() });
@@ -118,8 +127,9 @@ export class Hud {
     gear.setAttribute('aria-label', 'Difficulty');
     // The camera choice (Tight, Wide, Auto): a tap goes to the next.
     this.camBtn = el('button', { className: 'hud-cam', text: 'Auto', onClick: () => this.onCamera() });
-    // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug stays centred between them.
-    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-bug' }, [this.bug, this.situation]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
+    // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug is its own
+    // piece (game.css places it: top centre between these upright, bottom centre held sideways).
+    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -131,24 +141,22 @@ export class Hud {
     this.mileEl = el('div', { className: 'hud-mile' });
     this.mileEl.setAttribute('aria-live', 'polite');
     this.bottom = el('div', { className: 'hud-bottom' });
-    this.pad = el('div', { className: 'hud' }, [top, this.banner, this.hint, this.popEl, this.mileEl, this.noteEl, this.bottom]);
+    this.pad = el('div', { className: 'hud' }, [top, this.bug, this.banner, this.hint, this.popEl, this.mileEl, this.noteEl, this.bottom]);
     this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
     this.root = el('div', { className: 'game' }, [this.phone]);
   }
 
-  /** The score bug: both teams (logo, abbreviation, score; a dot on the team with the ball). */
+  /** The score bug's teams (logo, abbreviation, score; a dot on the team with the ball; its timeout pips under it). */
   score(sides: [Side, Side]): void {
-    this.bug.replaceChildren(
-      ...sides.map((s) => {
-        const logo = el('span', { className: 'bug-logo' });
-        logo.appendChild(mount(s.logo));
-        // the team's colour as a bar along the bottom (an SVG fill: the CSP allows no inline colours)
-        const bar = mount(h('svg', { class: 'bug-color', viewBox: '0 0 10 1', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('rect', { width: 10, height: 1, fill: isHex(s.color) ? s.color : '#5a6573' })]));
-        const team = el('span', { className: `bug-team${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}` }, [logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) })]);
-        team.appendChild(bar);
-        return team;
-      }),
-    );
+    sides.forEach((s, i) => {
+      const logo = el('span', { className: 'bug-logo' });
+      logo.appendChild(mount(s.logo));
+      // the team's colour as a bar along the bottom (an SVG fill: the CSP allows no inline colours)
+      const bar = mount(h('svg', { class: 'bug-color', viewBox: '0 0 10 1', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('rect', { width: 10, height: 1, fill: isHex(s.color) ? s.color : '#5a6573' })]));
+      const team = this.teams[i as 0 | 1];
+      team.className = `bug-team ${i === 0 ? 'home' : 'away'}${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}`;
+      team.replaceChildren(logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) }), this.pips[i as 0 | 1], bar);
+    });
   }
 
   /** The sound button: shows muted or not; `onToggle` flips it. */
@@ -238,15 +246,30 @@ export class Hud {
   }
 
   /**
-   * The strip under the score bug: the situation and, apart, the game's clock (`clock`: period, time, timeouts; in a
-   * drive-count game the snap or drive count), which stays up through the snap fade while the rest steps aside.
+   * The score bug's middle: the situation (`text`; `spot`, the ball's spot, after "Ball on", which the upright bug drops
+   * to stay on one row) and the game's clock: a clocked game's `BugClock` (period and time, the hurry-up's word, and
+   * the timeouts as pips under each team), or words (the snap or drive count in a drive-count game).
    */
-  setSituation(text: string, clock = ''): void {
+  setSituation(text: string, clock: string | BugClock = '', spot = ''): void {
     const parts: Node[] = [];
-    if (text) parts.push(el('span', { className: 'sit-main', text: clock ? `${text} · ` : text }));
-    if (clock) parts.push(el('span', { className: 'sit-clock', text: clock }));
-    this.situation.replaceChildren(...parts);
-    this.situation.classList.toggle('has-clock', clock !== '');
+    if (text) parts.push(document.createTextNode(text));
+    if (spot) parts.push(el('span', { className: 'sit-ball', text: `${text ? ' · ' : ''}Ball on ` }), el('span', { className: 'sit-spot', text: spot }));
+    // one inline run (a flex item of its own would lose the spaces at its edges)
+    this.situation.replaceChildren(...(parts.length ? [el('span', { className: 'sit-text' }, parts)] : []));
+    const words = typeof clock === 'string' ? clock : `${clock.time}${clock.hurry ? ` · ${clock.hurry}` : ''}`;
+    this.clockEl.textContent = words;
+    this.bug.classList.toggle('has-clock', words !== '');
+    this.pips.forEach((p, i) => {
+      if (typeof clock === 'string') {
+        p.replaceChildren();
+        p.removeAttribute('aria-label');
+        return;
+      }
+      const left = clock.timeouts[i as 0 | 1];
+      p.replaceChildren(...timeoutPips(left, clock.max).map((on) => el('span', { className: on ? 'pip on' : 'pip' })));
+      p.setAttribute('role', 'img');
+      p.setAttribute('aria-label', timeoutWords(left));
+    });
   }
 
   /**
@@ -420,9 +443,15 @@ export class Hud {
     }
   }
 
-  /** The lowest edge (page px) of what covers the top of the field: the top row of buttons and, while it shows, the hint. */
+  /**
+   * The lowest edge (page px) of what covers the top of the field: the top row of buttons, the score bug when it sits
+   * up there (upright), and, while it shows, the hint.
+   */
   coveredTop(): number {
-    const top = this.pad.firstElementChild?.getBoundingClientRect().bottom ?? 0;
+    const row = this.pad.firstElementChild?.getBoundingClientRect().bottom ?? 0;
+    const bug = this.bug.getBoundingClientRect();
+    const phone = this.phone.getBoundingClientRect();
+    const top = bug.height > 0 && bug.top < phone.top + phone.height / 2 ? Math.max(row, bug.bottom) : row;
     return this.hint.classList.contains('show') ? Math.max(top, this.hint.getBoundingClientRect().bottom) : top;
   }
 
