@@ -112,6 +112,45 @@ describe('light and dark kits (J, 2026-12-11: "Every team has light and dark col
   });
 });
 
+describe('kits from odd palettes: grey, black, white, primary = secondary, bad hex', () => {
+  const P = DEFAULT_TEAM_PALETTE;
+  const valid = (k: TeamKits, at: string) => {
+    for (const c of [...k.lights, ...k.darks]) expect(c, at).toMatch(/^#[0-9a-f]{6}$/);
+    for (const c of k.lights) expect(luminance(c), `${at} light ${c}`).toBeGreaterThanOrEqual(P.lightMin);
+    for (const c of k.darks) {
+      expect(luminance(c), `${at} dark ${c}`).toBeGreaterThanOrEqual(P.darkBand[0]);
+      expect(luminance(c), `${at} dark ${c}`).toBeLessThanOrEqual(P.darkBand[1]);
+    }
+    expect(k.lights[0], at).not.toBe(k.lights[1]);
+    expect(k.darks[0], at).not.toBe(k.darks[1]);
+  };
+  const odd: Record<string, Parameters<typeof teamKits>[0]> = {
+    grey: { primary: '#808080', secondary: '#9a9a9a' },
+    black: { primary: '#000000', secondary: '#000000' },
+    white: { primary: '#ffffff', secondary: '#ffffff' },
+    blackWhite: { primary: '#000000', secondary: '#ffffff' },
+    sameColor: { primary: '#c8102e', secondary: '#c8102e', accent: '#c8102e', light: '#c8102e', dark: '#c8102e' },
+    badHex: { primary: 'navy', secondary: '#12', accent: '#zzzzzz', light: '', dark: '#0b2545' },
+    allBad: { primary: 'red', secondary: 'blue' },
+  };
+
+  it('each still gets two lights and two darks in range, distinct (the fallbacks fill in), stable', () => {
+    for (const [name, pal] of Object.entries(odd)) {
+      const k = teamKits(pal);
+      valid(k, name);
+      expect(teamKits(pal)).toEqual(k);
+    }
+    // a bad hex is skipped, not read: the one good color (dark #0b2545) is the main kit
+    const [, , h0] = oklch('#0b2545');
+    expect(hueGap(oklch(teamKits(odd['badHex']!).darks[0])[2], h0)).toBeLessThan(0.08);
+  });
+
+  it('every pairing of the odd palettes (and with league teams) meets the matchup floors', () => {
+    const all = [...Object.values(odd), ...teams.slice(0, 12)];
+    for (const a of all) for (const b of all) expect(matchupPaint(a, b).ok, `${a.primary} v ${b.primary}`).toBe(true);
+  });
+});
+
 describe('matchup paint (both light on the dark board, light v dark, or flipped: both dark on the light board)', () => {
   const M = DEFAULT_MATCHUP;
   const kits = teams.map((t) => teamKits(t));

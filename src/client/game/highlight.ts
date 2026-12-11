@@ -16,7 +16,7 @@ export function saveHighlight(store: KeyValue | null, style: HighlightStyle): vo
 /** The choice as a row of buttons in the gear sheet. */
 export function highlightPanel(initial: HighlightStyle, onChange: (s: HighlightStyle) => void): HTMLElement {
   let current = initial;
-  const blurb = el('p', { className: 'diff-blurb', text: current.note });
+  const blurb = el('p', { className: 'diff-blurb', text: `${current.note} ${HIGHLIGHT.applies}` });
   const buttons = HIGHLIGHT.styles.map((s) => {
     const b = el('button', { className: 'diff-opt', text: s.label, onClick: () => { current = s; paint(); onChange(s); } });
     b.type = 'button';
@@ -30,7 +30,7 @@ export function highlightPanel(initial: HighlightStyle, onChange: (s: HighlightS
       b.className = on ? 'diff-opt on' : 'diff-opt';
       b.setAttribute('aria-checked', String(on));
     }
-    blurb.textContent = current.note;
+    blurb.textContent = `${current.note} ${HIGHLIGHT.applies}`;
   };
   const seg = el('div', { className: 'diff-seg toy-seg' }, buttons);
   seg.setAttribute('role', 'radiogroup');

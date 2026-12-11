@@ -40,6 +40,8 @@ export interface HighlightConfig {
   styles: readonly HighlightStyle[];
   key: string;
   heading: string;
+  /** Said under every style: highlights show only on a look that paints the players. */
+  applies: string;
   /** The followed ring (color, opacity, size against the carrier ring's 1). */
   followedRing: { color: string; opacity: number; scale: number };
   /** The quieter ring under the men in the play. */
@@ -71,6 +73,7 @@ export const HIGHLIGHT: HighlightConfig = {
   ],
   key: 'football-game.highlight.v1',
   heading: 'Highlight',
+  applies: 'On the toy looks (painted players); Broadcast shows the uniforms and no highlights.',
   followedRing: { color: '#ffc93c', opacity: 0.95, scale: 1.5 },
   involvedRing: { color: '#ffffff', opacity: 0.45, scale: 1.15 },
   tag: { text: '#101215', back: 'rgba(255,201,60,0.92)', edge: 'rgba(0,0,0,0.35)', font: '600 11px system-ui, sans-serif', aboveYds: 2.6, maxName: 12 },
@@ -119,7 +122,8 @@ export function involvedIds(play: PlayFacts, players: readonly PlayerSpot[], cfg
       for (const p of players) {
         if (p.side === t.side) continue;
         const d = Math.hypot(p.pos.x - t.pos.x, p.pos.y - t.pos.y);
-        if (d <= bestD) { bestD = d; best = p.id; }
+        // within coverYds; on a tie the first in the view's order keeps it
+        if (d < bestD || (best === null && d <= bestD)) { bestD = d; best = p.id; }
       }
       if (best) out.add(best);
     }
@@ -167,10 +171,24 @@ export function uniformIds(style: HighlightStyle, followed: ReadonlySet<string>)
   return style.followed.uniform ? new Set(followed) : new Set();
 }
 
-/** A followed player's tag: "#23 Okafor" (his name cut to `maxName`), or his number alone. Text only. */
+/** A string's user-perceived characters (grapheme clusters; code points where `Intl.Segmenter` is missing). */
+export function graphemes(text: string): string[] {
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment(t: string): Iterable<{ segment: string }> } }).Segmenter;
+  return Seg ? Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(text), (x) => x.segment) : Array.from(text);
+}
+
+/** First-strong isolate and pop: the name keeps its own direction without reordering the number before it. */
+const FSI = '\u2068';
+const PDI = '\u2069';
+
+/**
+ * A followed player's tag: "#23 Okafor" (his name cut to `maxName` characters, by grapheme, so no letter or emoji is
+ * split), or his number alone. The name is wrapped in a bidi isolate so a right-to-left name still reads "#23 name".
+ * Text only (drawn with fillText, never HTML).
+ */
 export function tagText(jersey: number | null, name: string | null, cfg: HighlightConfig = HIGHLIGHT): string {
-  const n = (name ?? '').trim();
-  const cut = n.length > cfg.tag.maxName ? `${n.slice(0, cfg.tag.maxName - 1)}…` : n;
+  const g = graphemes((name ?? '').trim());
+  const cut = g.length > cfg.tag.maxName ? `${g.slice(0, cfg.tag.maxName - 1).join('')}…` : g.join('');
   const num = jersey !== null && Number.isFinite(jersey) ? `#${jersey}` : '';
-  return [num, cut].filter(Boolean).join(' ');
+  return [num, cut ? `${FSI}${cut}${PDI}` : ''].filter(Boolean).join(' ');
 }

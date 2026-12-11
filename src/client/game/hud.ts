@@ -956,6 +956,8 @@ export class Hud {
     x.font = c.font;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
+    // "#23 Name" in that order whatever the name's script (the name is isolated in `tagText`)
+    x.direction = 'ltr';
     const edge = 4;
     const W = this.overlay.clientWidth || Infinity;
     for (const t of tags) {
@@ -967,7 +969,8 @@ export class Hud {
       x.strokeStyle = c.edge;
       x.lineWidth = 1;
       x.beginPath();
-      x.roundRect(cx - w / 2, t.y - hgt, w, hgt, 5);
+      if (typeof x.roundRect === 'function') x.roundRect(cx - w / 2, t.y - hgt, w, hgt, 5);
+      else x.rect(cx - w / 2, t.y - hgt, w, hgt);
       x.fill();
       x.stroke();
       x.fillStyle = c.text;

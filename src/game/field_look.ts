@@ -11,7 +11,7 @@
  * the picture changes: the engine, the sim and every result are the same under any look.
  */
 import type { ToySide } from './toy';
-import { DEFAULT_MATCHUP, DEFAULT_TEAM_PAINT, matchupPaint, teamPaint, type Matchup, type MatchupConfig, type MatchupMode, type TeamColors, type TeamPaintConfig, type TeamPaletteIn } from './team_paint';
+import { contrast, DEFAULT_MATCHUP, DEFAULT_TEAM_PAINT, matchupPaint, teamPaint, type Matchup, type MatchupConfig, type MatchupMode, type TeamColors, type TeamPaintConfig, type TeamPaletteIn } from './team_paint';
 
 export type FieldLookId = 'toy' | 'toyFlip' | 'broadcast' | 'toyBlack' | 'toyGray' | 'blueRed' | 'lightDark';
 
@@ -248,6 +248,22 @@ export function lookFor(look: FieldLook, teams?: [TeamPaletteIn, TeamPaletteIn],
   const board = FIELD_LOOK.looks.find((l) => l.id === wanted);
   if (!board || board.id === look.id) return look;
   return { ...look, field: board.field, venue: board.venue, marks: board.marks, flat: board.flat };
+}
+
+/**
+ * The board under Play rep's toy colors (src/game/toy.ts: fixed colors by side, whoever plays), on a studio look: the
+ * look as drawn if both colors reach the matchup's board floor (`boardMin`, 3:1) on its turf, else the dark board, else
+ * the light board, else Broadcast (the grass and stadium). Uniforms (no rep colors) or a stadium look the player chose:
+ * the look as it is.
+ */
+export function lookForRep(drawn: FieldLook, rep: Record<ToySide, string | null> | null, mcfg: MatchupConfig = FIELD_LOOK.matchup): FieldLook {
+  const cols = rep ? [rep.offense, rep.defense].filter((c): c is string => !!c && HEX.test(c)) : [];
+  if (cols.length === 0 || drawn.venue.light !== 'studio') return drawn;
+  const reads = (l: FieldLook) => cols.every((c) => contrast(c, lookTurf(l)) >= mcfg.boardMin);
+  const byId = (id: FieldLookId) => FIELD_LOOK.looks.find((l) => l.id === id);
+  for (const l of [drawn, byId('toy'), byId('toyFlip')]) if (l && reads(l)) return l === drawn ? drawn : { ...drawn, field: l.field, venue: l.venue, marks: l.marks, flat: l.flat };
+  const b = byId('broadcast');
+  return b ? { ...drawn, field: b.field, venue: b.venue, marks: b.marks, flat: b.flat } : drawn;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;

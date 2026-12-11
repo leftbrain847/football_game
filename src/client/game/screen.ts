@@ -228,7 +228,7 @@ import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
-import { lookFor, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
+import { lookFor, lookForRep, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
 import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../game/highlight';
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
@@ -420,7 +420,15 @@ export function runGame(
   // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
   // A matchup look (Toy, the default) draws the board these two teams' kits read on (`lookFor`).
   let fieldLook = loadFieldLook(storage());
-  const drawnLook = () => lookFor(fieldLook, [home.palette, away.palette]);
+  // Play rep's toy colors (fixed by side) take a board they read on (`lookForRep`): read straight from storage here, as
+  // the rep's own choice (`toyLook`, below) is set up after the venue.
+  const repColours = (): Record<'offense' | 'defense', string | null> | null => {
+    if (!opts.rep) return null;
+    const t = toyLookNow ? toyLookNow() : loadToyLook(storage());
+    return { offense: toyColour(t, 'offense'), defense: toyColour(t, 'defense') };
+  };
+  let toyLookNow: (() => ReturnType<typeof loadToyLook>) | null = null;
+  const drawnLook = () => lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours());
   const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
@@ -561,13 +569,15 @@ export function runGame(
       highlightPanel(highlight, (hs) => {
         highlight = hs;
         saveHighlight(diffStore, hs);
-        field.setUnpainted(uniformIds(highlight, followedSpots()));
+        applyUnpainted();
       }),
       // Play rep: the toy colours or the uniforms, at once.
       ...(repRun ? [toyLookPanel(toyLook, (l) => {
         toyLook = l;
         saveToyLook(diffStore, l);
-        field.setSolid(toyColours());
+        venue.setLook(drawnLook());
+        field.setLook(drawnLook());
+        paintFigures();
       })] : []),
       // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
       ...(opts.tutorial || opts.rep ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
@@ -670,6 +680,7 @@ export function runGame(
   // Play rep's look (src/game/toy.ts): each side one solid colour, like toy soldiers (brought-in players too), unless
   // the gear's Players row puts the uniforms back. Only reps are painted.
   let toyLook = loadToyLook(diffStore);
+  toyLookNow = () => toyLook;
   const toyColours = () => ({ offense: toyColour(toyLook, 'offense'), defense: toyColour(toyLook, 'defense') });
   // Painted figures: a rep's own toy choice, else the field look's paint (team colors lifted against its turf, fixed
   // colors, or none: uniforms).
@@ -690,6 +701,13 @@ export function runGame(
     const out = new Set<string>();
     if (f && f.size) for (const [spot, p] of Object.entries(np.onField)) if (f.has(p.id)) out.add(spot);
     return out;
+  }
+  /**
+   * Who keeps his uniform (the Uniform highlight), now unless a snap is live: changing it rebuilds the figures (and
+   * resets the contacts), so mid-play it waits for the next snap's `setPlay`.
+   */
+  function applyUnpainted(): void {
+    if (curr.phase !== 'live') field.setUnpainted(uniformIds(highlight, followedSpots()));
   }
   const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
@@ -2778,11 +2796,11 @@ export function runGame(
     // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.
     hooks['follow'] = (spots: string[] | null) => {
       devFollow = spots ? new Set(spots) : null;
-      field.setUnpainted(uniformIds(highlight, followedSpots()));
+      applyUnpainted();
     };
     hooks['highlight'] = (id: string) => {
       highlight = HIGHLIGHT.styles.find((x) => x.id === id) ?? highlight;
-      field.setUnpainted(uniformIds(highlight, followedSpots()));
+      applyUnpainted();
     };
     hooks['ffTo'] = (cond: string, max = 400) => {
       const f = new Function('s', `return (${cond})`) as (s: PlayState) => boolean;

@@ -710,7 +710,8 @@ export class FieldPlay {
     if (marks)
       for (const [id, m] of marks) {
         const f = this.figures.get(id);
-        if (!m.ring || !f) continue;
+        // the man you steer already has the carrier ring: no second ring under him
+        if (!m.ring || !f || (m.ring === 'involved' && id === o.carrierId)) continue;
         const R = m.ring === 'followed' ? HIGHLIGHT.followedRing : HIGHLIGHT.involvedRing;
         let r = this.markRings.get(id);
         if (!r) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_HIGHLIGHT, figureMarks, HIGHLIGHT, involvedIds, parseHighlight, tagText, uniformIds, type PlayFacts, type PlayerSpot } from '../../src/game/highlight';
+import { DEFAULT_HIGHLIGHT, figureMarks, graphemes, HIGHLIGHT, involvedIds, parseHighlight, tagText, uniformIds, type PlayFacts, type PlayerSpot } from '../../src/game/highlight';
 import { loadHighlight, saveHighlight } from '../../src/client/game/highlight';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
@@ -68,13 +68,57 @@ describe('highlight (J, 2026-12-11: still highlight players involved in the play
     for (const id of ['rings', 'tags', 'off']) expect(uniformIds(style(id), f).size).toBe(0);
   });
 
-  it('a tag is number and name as text, the name cut to maxName', () => {
-    expect(tagText(23, 'Okafor')).toBe('#23 Okafor');
-    expect(tagText(null, 'Okafor')).toBe('Okafor');
+  it('a tag is number and name as text, the name isolated (bidi) and cut to maxName', () => {
+    const iso = (n: string) => `\u2068${n}\u2069`;
+    expect(tagText(23, 'Okafor')).toBe(`#23 ${iso('Okafor')}`);
+    expect(tagText(null, 'Okafor')).toBe(iso('Okafor'));
     expect(tagText(7, null)).toBe('#7');
+    expect(tagText(7, '   ')).toBe('#7');
     expect(tagText(null, null)).toBe('');
-    expect(tagText(88, 'Abcdefghijklmnopq')).toBe(`#88 ${'Abcdefghijk'}…`);
-    expect(tagText(1, '<b>x</b>')).toBe('#1 <b>x</b>'); // drawn as canvas text, never HTML
+    expect(tagText(88, 'Abcdefghijklmnopq')).toBe(`#88 ${iso('Abcdefghijk…')}`);
+    expect(tagText(1, '<b>x</b>')).toBe(`#1 ${iso('<b>x</b>')}`); // drawn as canvas text, never HTML
+    // a right-to-left name: the number stays first, the name in its own isolate
+    const he = tagText(9, 'כהן');
+    expect(he.startsWith('#9 \u2068')).toBe(true);
+    expect(he.endsWith('\u2069')).toBe(true);
+  });
+
+  it('cuts by grapheme: no accent, emoji or flag split; code points where Intl.Segmenter is missing', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'; // one grapheme, five code points
+    const accented = 'e\u0301'; // e + combining acute: one grapheme
+    expect(graphemes(`${family}${accented}x`)).toEqual([family, accented, 'x']);
+    const long = Array.from({ length: 14 }, () => family).join('');
+    const t = tagText(1, long);
+    const name = t.slice(t.indexOf('\u2068') + 1, t.indexOf('\u2069'));
+    expect(graphemes(name)).toEqual([...Array.from({ length: HIGHLIGHT.tag.maxName - 1 }, () => family), '…']);
+    const I = Intl as unknown as { Segmenter?: unknown };
+    const keep = I.Segmenter;
+    try {
+      I.Segmenter = undefined;
+      expect(graphemes('ab\u{1F600}')).toEqual(['a', 'b', '\u{1F600}']); // Array.from: surrogate pairs kept whole
+      expect(graphemes(accented)).toEqual(['e', '\u0301']);
+    } finally {
+      I.Segmenter = keep;
+    }
+  });
+
+  it('involvedIds edge cases: a lateral in the air, a tie for the cover man, a target not on the field', () => {
+    // a lateral is in the air like a pass: its target and the defender on him
+    expect([...involvedIds({ phase: 'live', ball: { status: 'inFlight', targetId: 'o5' }, yac: { kind: 'catch', carrierId: 'o6', targetId: 'o6' } }, players)].sort()).toEqual(['d1', 'o5']);
+    // two defenders the same distance from the target: the first in the view's order, every time
+    const tie: PlayerSpot[] = [
+      { id: 'o5', side: 'offense', pos: { x: 10, y: 45 } },
+      { id: 'd8', side: 'defense', pos: { x: 12, y: 45 } },
+      { id: 'd7', side: 'defense', pos: { x: 8, y: 45 } },
+    ];
+    expect([...involvedIds({ phase: 'live', ball: { status: 'inFlight', targetId: 'o5' } }, tie)].sort()).toEqual(['d8', 'o5']);
+    expect([...involvedIds({ phase: 'live', ball: { status: 'inFlight', targetId: 'o5' } }, [...tie].reverse().filter((p) => p.side === 'defense').concat(tie[0]!))].sort()).toEqual(['d7', 'o5']);
+    // a target id the view doesn't hold: he is named, no cover man is guessed
+    expect([...involvedIds({ phase: 'live', ball: { status: 'inFlight', targetId: 'o9' } }, players)]).toEqual(['o9']);
+    // no target at all after the whistle and nobody brought down: nobody
+    expect(involvedIds({ phase: 'resolved', ball: { status: 'dead' }, result: { targetId: null, tacklerId: null, winnerId: null } }, players).size).toBe(0);
+    // an offensive winner (a catch) is not added as a defender
+    expect([...involvedIds({ phase: 'resolved', ball: { status: 'dead' }, result: { targetId: 'o6', tacklerId: null, winnerId: 'o6' } }, players)]).toEqual(['o6']);
   });
 
   it('every color in the config is a color; the ring sizes and opacities are sane', () => {
