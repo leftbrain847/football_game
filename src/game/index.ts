@@ -22,6 +22,8 @@ export * from './coach';
 export * from './test_setup';
 export * from './rep';
 export * from './toy';
+export * from './figure_detail';
+export * from './figure_look';
 export * from './help';
 export * from './daily';
 export * from './live_log';

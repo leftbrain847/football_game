@@ -32,6 +32,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Team editor](team_editor.md): `src/client/teams/` (menu → Create a team / League teams / My teams).
 - [Franchise](franchise.md): `src/franchise/` is pure (players, rosters, depth charts, season clock, versioned save with `migrateFranchise` + `validateFranchise`);
 - [Player faces](player_faces.md): every player has his own face, the same everywhere.
+- [Bodies on the field](bodies_on_the_field.md): each figure his own body and skin (from his face); detail by his share of the screen under one triangle budget, not metres; the close zoom (faces) is a later PR behind the `close` detail.
 - [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;

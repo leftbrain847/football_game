@@ -19,6 +19,7 @@ import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
 import { DEFAULT_STAGE, Stage } from './stage';
 import { FieldPlay } from './world';
+import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
 
@@ -104,7 +105,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   // Until the real players are in (or `kitWaitMs` passed), the lead-in holds: the first look is the real thing.
   let waiting = o.realPlayers !== false;
   const lineUp = (): void => {
-    field.setPlay(reel.views[reel.start]!, reel.offense, reel.numbers, reel.bodies);
+    field.setPlay(reel.views[reel.start]!, reel.offense, reel.numbers, reel.bodies, looksOf(reel.players));
     rig.snap();
   };
   lineUp();
@@ -188,6 +189,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
       tints: {}, selectedId: null, carrierId: null, showTints: false,
       camera: venue.camera.position,
+      lens: { fovDeg: venue.camera.fov, device: venue.device },
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * at.alpha),
       cue: null,
     });
