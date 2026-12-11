@@ -5,10 +5,12 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState } from '../../engine/src';
+import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
+import { DEFAULT_SCREEN, LiveLog, finishPlay, newGame, nextPlay } from '../../src/game';
+import { base } from './difficulty_harness';
 import { COL, KICK_KIND, playJob, startJob, stateCheck, type Warehouse } from '../../src/league';
 import { isRefused, LeagueGame, TakenInputs, type SnapPlayback } from '../../src/game/league_game';
-import { boxScore, boxWords, DEFAULT_PAUSE_MENU, depthRows, FrameBuffer, pauseReel, playByPlay, spotWords } from '../../src/game/pause_menu';
+import { boxScore, boxWords, DEFAULT_PAUSE_MENU, depthRows, FrameBuffer, pauseReel, playByPlay, ReplayGate, spotWords } from '../../src/game/pause_menu';
 import { replayReel } from '../../src/game/replay_reel';
 import { parityGames, type ParityGame } from '../league/stepper_fixtures';
 
@@ -172,6 +174,81 @@ describe('recent snaps from the frames drawn, older ones from their rows', () =>
   });
 });
 
+describe('own loop (quick play): the screen\'s own play log', () => {
+  it('a snap played on the screen\'s own loop replays from its drawn frames; older ones from their rows; pausing changes no row', () => {
+    let game = newGame(7, base);
+    const log = new LiveLog({ seed: 7, home: 'HOME', away: 'AWAY', engine: [{}] }), frames = new FrameBuffer(2);
+    const FLOW = { ...DEFAULT_SCREEN.flow, drivesPerTeam: 2 };
+    const drawn = new Map<number, PlayState[]>(), finals = new Map<number, PlayState>();
+    const plays = base.plays.entries;
+    for (let n = 0; n < 5 && !game.over; n++) {
+      const playId = plays[(n * 5) % plays.length]!.id, np = nextPlay(game, base);
+      // As screen.ts runs a snap: the call shown at once and handed to the next step, a hike, then a step a tick.
+      log.begin();
+      let curr = createPlay(np.config, np.setup);
+      frames.begin(curr);
+      const mine: PlayState[] = [curr];
+      curr = applyPresnapInputs(curr, [{ type: 'callPlay', playId }], np.config).state;
+      let pending: PlayerInput[] = [{ type: 'callPlay', playId }];
+      const events: SimEvent[] = [];
+      for (let k = 0; curr.phase !== 'resolved' && k < 5000; k++) {
+        if (k === 4) pending.push({ type: 'snap' });
+        if (k === 40) pending.push({ type: 'steer', x: 0.5, y: 1 });
+        frames.push(curr);
+        if (mine[mine.length - 1] !== curr) mine.push(curr);
+        log.inputs(curr.tick, pending);
+        curr = step(curr, pending, np.config);
+        frames.push(curr);
+        mine.push(curr);
+        events.push(...curr.events);
+        pending = [];
+      }
+      const after = finishPlay(game, curr, playId, np.config, FLOW, { events, onField: np.onField }).game;
+      const row = log.snap(game, np, playId, curr, events, after);
+      frames.close(row);
+      drawn.set(row, mine);
+      finals.set(row, curr);
+      game = after;
+      // Paused after every snap: every snap watched again, the log unchanged.
+      const before = JSON.stringify(log.wh);
+      for (const l of playByPlay(log.wh, ['HOM', 'AWY'], (r) => !!frames.frames(r))) pauseReel(log.wh, l.row, frames);
+      expect(JSON.stringify(log.wh)).toBe(before);
+    }
+    expect(drawn.size).toBe(5);
+    expect(frames.rows.length).toBe(2);
+    for (const [row, mine] of drawn) {
+      const r = pauseReel(log.wh, row, frames)!;
+      const last = r.reel.states[r.reel.states.length - 1]!;
+      expect(stateCheck(last)).toBe(log.wh.plays[row]![COL.check]);
+      if (frames.rows.includes(row)) {
+        expect(r.source).toBe('frames');
+        const snapAt = mine.findIndex((x) => x.phase !== 'presnap');
+        const want = mine.slice(Math.max(0, snapAt - 1));
+        expect(r.reel.states.length).toBe(want.length);
+        r.reel.states.forEach((x, k) => expect(x).toBe(want[k]));
+        expect(last).toBe(finals.get(row));
+      } else expect(r.source).toBe('row');
+    }
+  });
+});
+
+describe('one replay at a time', () => {
+  it('a second Watch while one loads or is open does nothing; closing (or a failed load) frees it', () => {
+    const g = new ReplayGate();
+    expect(g.start()).toBe(true);
+    expect(g.busy && !g.open).toBe(true);
+    expect(g.start()).toBe(false);
+    g.opened();
+    expect(g.open).toBe(true);
+    expect(g.start()).toBe(false);
+    g.ended();
+    expect(g.busy).toBe(false);
+    expect(g.start()).toBe(true);
+    g.ended();
+    expect(g.start()).toBe(true);
+  });
+});
+
 describe('the frame buffer', () => {
   const s = (tick: number, phase: PlayState['phase'] = 'live'): PlayState => ({ tick, phase }) as PlayState;
   it('keeps the latest N snaps by row, drops the idle presnap, forgets a snap set up again, keeps none at 0', () => {
@@ -260,8 +337,12 @@ describe('the screen\'s wiring', () => {
     expect(src).toMatch(/frames\.close\(r\.matched \? r\.row : null\);/);
   });
   it('the menu holds the game as the other sheets do, and a replay keeps it held until Resume', () => {
-    expect(src).toMatch(/function openPause\(\): void \{\s*if \(replayOpen\) return;\s*if \(sheetAt !== null\) return closeSheet\(\);\s*blur\(\);\s*sheetAt = hold\(\);/);
-    expect(src).toMatch(/if \(replayOpen\) return;\s*if \(helpAt !== null\)/);
-    expect(src).toMatch(/onClose: \(\) => \{\s*replayOpen = false;\s*if \(sheetAt !== null && !stopped\) showPause\(\);/);
+    expect(src).toMatch(/function openPause\(\): void \{\s*if \(replay\.busy\) return;\s*if \(sheetAt !== null\) return closeSheet\(\);\s*blur\(\);\s*sheetAt = hold\(\);/);
+    expect(src).toMatch(/if \(replay\.busy\) return;\s*if \(helpAt !== null\)/);
+    expect(src).toMatch(/onClose: \(\) => \{\s*replay\.ended\(\);\s*if \(sheetAt !== null && !stopped\) showPause\(\);/);
+    // Only one replay: Watch asks the gate first; a load that finds the menu gone, or fails, frees it.
+    expect(src).toMatch(/function watchAgain\([^)]*\): void \{\s*(\/\/[^\n]*\s*)*if \(!replay\.start\(\)\) return;/);
+    expect(src).toMatch(/if \(!r \|\| sheetAt === null \|\| stopped\) return replay\.ended\(\);/);
+    expect(src).toMatch(/\.catch\(\(e: unknown\) => \{\s*replay\.ended\(\);/);
   });
 });

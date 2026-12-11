@@ -245,7 +245,7 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
-import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
+import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -619,8 +619,8 @@ export function runGame(
   // frames the screen drew (`frames`), older ones from their row (`replayPlay`). Reading or replaying changes nothing.
   type PauseTab = 'plays' | 'box' | 'depth';
   let pauseTab: PauseTab = 'plays';
-  // A replay is up over the menu (the menu's sheet is hidden, the game still held).
-  let replayOpen = false;
+  // One replay at a time (`ReplayGate`): loading or up over the menu (its sheet hidden, the game still held).
+  const replay = new ReplayGate();
   const PAUSE_WORDS = {
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
     note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
@@ -640,7 +640,7 @@ export function runGame(
     return undefined;
   }
   function openPause(): void {
-    if (replayOpen) return;
+    if (replay.busy) return;
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
@@ -676,19 +676,23 @@ export function runGame(
   }
   /** Watch row `l.row` again over the held game; closing it comes back to the menu. */
   function watchAgain(wh: Warehouse, l: PbpLine, b: HTMLButtonElement): void {
+    // A second tap while one is loading or up does nothing: only one replay ever exists.
+    if (!replay.start()) return;
     b.disabled = true;
     b.textContent = PAUSE_WORDS.opening;
     void import('./replay3d').then(({ openReplay3d }) => {
       const r = pauseReel(wh, l.row, frames, pausePerson);
-      if (!r || sheetAt === null || stopped) return;
-      replayOpen = true;
+      // The menu went away while it loaded (Resume, quit): no replay.
+      if (!r || sheetAt === null || stopped) return replay.ended();
+      replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
       openReplay3d(r.reel, { home, away, title, screen: C.screen, realPlayers: C.realPlayers, onClose: () => {
-        replayOpen = false;
+        replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
     }).catch((e: unknown) => {
+      replay.ended();
       b.disabled = false;
       b.textContent = `${PAUSE_WORDS.failed}: ${e instanceof Error ? e.message : String(e)}`;
     });
@@ -2784,7 +2788,7 @@ export function runGame(
     }
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
-    if (!replayOpen) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 
@@ -3162,7 +3166,7 @@ export function runGame(
       return helpAt === null ? openHelp() : closeHelp();
     }
     // A replay from the pause menu takes the keys (it closes on Escape, back to the menu).
-    if (replayOpen) return;
+    if (replay.busy) return;
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
       return;

@@ -153,6 +153,25 @@ export function pauseReel(wh: Warehouse, i: number, frames: FrameBuffer | null, 
   return { reel: replayReel(wh, i, person), source: 'row' };
 }
 
+/**
+ * One replay at a time: Watch ▸ asks `start` (false while one is loading or open, so a second tap does nothing), the
+ * replay `opened`, then `ended` when it closes (or when loading failed or the menu went away meanwhile).
+ */
+export class ReplayGate {
+  private state: 'idle' | 'loading' | 'open' = 'idle';
+  start(): boolean {
+    if (this.state !== 'idle') return false;
+    this.state = 'loading';
+    return true;
+  }
+  opened(): void { this.state = 'open'; }
+  ended(): void { this.state = 'idle'; }
+  /** A replay is loading or up: the menu and the screen leave the keys and the field to it. */
+  get busy(): boolean { return this.state !== 'idle'; }
+  /** A replay is up over the menu. */
+  get open(): boolean { return this.state === 'open'; }
+}
+
 // --- box score and depth charts -----------------------------------------------------------------------------------
 
 export interface BoxRow { name: string; words: string }
