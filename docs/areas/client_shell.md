@@ -30,6 +30,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - League setup (`src/client/lab/setup.ts`) has one "Rules for season 1" card (summary line from `src/client/lab/rules_summary.ts`) opening League rules (`mountSandbox` with `setup.rulebook`); every league entry gets the same tabs (`sandboxTabs` in `src/client/sandbox/tabs.ts`). The setup page's sticky bar is solid (`.lab.setup .ui-actionbar`). See `docs/decisions/commissioner.md`.
 - The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
 
+- `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade. Backfills run one at a time per store, oldest season first; the write-back is skipped if the chunk changed meanwhile, and a failed write-back still returns the grades (stored next open).
+
 ## Next
 (What the next session should pick up, in order.)
 

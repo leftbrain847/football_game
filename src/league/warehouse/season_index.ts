@@ -73,6 +73,11 @@ export const INDEX_COLUMNS = [
   { id: 'move', array: Uint8Array },
   /** Moves on the play that beat their man: tackles broken by a move. Index format 2. */
   { id: 'moveWins', array: Uint8Array },
+  /**
+   * The play grade (warehouse/grade.ts), 0–100; `NO_GRADE` for a kick (not graded) or a season whose grades were never
+   * worked out (an index from before format 3 whose rows are gone). Index format 3.
+   */
+  { id: 'grade', array: Uint8Array },
 ] as const satisfies readonly { id: string; array: new (n: number) => IntArray; dict?: DictKind }[];
 
 export type IndexColumn = (typeof INDEX_COLUMNS)[number]['id'];
@@ -99,10 +104,15 @@ export const INDEX_MOVES: readonly string[] = ['juke', 'spin', 'stiffArm', 'truc
 
 export interface MoveIndex { rows: number; cols: MoveIndexColumns }
 
+/** The grade column's "no grade": a kick, or a season not graded (`SeasonIndex.graded`). */
+export const NO_GRADE = 255;
+
 export interface SeasonIndex {
   season: number;
   rows: number;
   cols: IndexColumns;
+  /** The `grade` column holds the season's grades (false or absent: every row reads `NO_GRADE`; its rows are needed to grade it). */
+  graded?: boolean;
   /** The season's carrier moves (index format 2; absent in format 1: logs from before moves). */
   moves?: MoveIndex;
 }
@@ -115,7 +125,21 @@ const bucket = (v: number, edges: readonly number[]): number => { let b = 0; for
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
 export function emptyColumns(rows: number): IndexColumns {
-  return Object.fromEntries(INDEX_COLUMNS.map((c) => [c.id, new c.array(rows)])) as unknown as IndexColumns;
+  const cols = Object.fromEntries(INDEX_COLUMNS.map((c) => [c.id, new c.array(rows)])) as unknown as IndexColumns;
+  cols.grade.fill(NO_GRADE);
+  return cols;
+}
+
+/**
+ * The index with its grade column filled from the season's grades (`gradeSeason`, one per row, in row order); kicks
+ * read `NO_GRADE`. Changes `idx` and returns it.
+ */
+export function withGrades(idx: SeasonIndex, grades: readonly { row: number; score: number }[]): SeasonIndex {
+  if (grades.length !== idx.rows) throw new Error(`warehouse: ${grades.length} grades for ${idx.rows} rows`);
+  const g = idx.cols.grade, type = idx.cols.type;
+  for (const x of grades) g[x.row] = type[x.row] === 3 ? NO_GRADE : clamp(Math.round(x.score), 0, 100);
+  idx.graded = true;
+  return idx;
 }
 
 /** Run or pass, from a family name (or the engine's playbook for `engine:<id>`). */
@@ -177,10 +201,16 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
 /** The body column's value back as the bin's weight in pounds (null: no carrier). */
 export const binLb = (v: number, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): number | null => (v ? (v - 1) * cfg.weightBinLb : null);
 
-/** 2: the `move`/`moveWins` columns and the moves table. 1 still reads (no moves). */
-const INDEX_FORMAT = 2;
-/** The play columns a format-1 index has. */
-const FORMAT1_COLUMNS = INDEX_COLUMNS.findIndex((c) => c.id === 'move');
+/**
+ * 3: the `grade` column, and a byte after the row count: 1 when it holds grades. 2: the `move`/`moveWins` columns and
+ * the moves table. 1 and 2 still read (no grades: every row `NO_GRADE`, `graded` false; 1: no moves).
+ */
+const INDEX_FORMAT = 3;
+/** The play columns each older format has. */
+const FORMAT1_COLUMNS = INDEX_COLUMNS.slice(0, INDEX_COLUMNS.findIndex((c) => c.id === 'move'));
+const FORMAT2_COLUMNS = INDEX_COLUMNS.filter((c) => c.id !== 'grade');
+/** Packed, the grade column stores grade + 1 and 0 for `NO_GRADE`: 0–101 fits 7 bits where 255 would take 8. */
+const packGrade = (v: number): number => (v === NO_GRADE ? 0 : v + 1);
 
 /** One season's index as bytes (the storage's `index` chunk). `sizes`, if given, gets the bytes of its two parts. */
 export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { names: number; columns: number }): Uint8Array {
@@ -188,6 +218,7 @@ export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { na
   w.byte(INDEX_FORMAT);
   w.uvarint(idx.season);
   w.uvarint(idx.rows);
+  w.byte(idx.graded ? 1 : 0);
   // Local dictionaries: the names this season uses, in first-use order.
   const local: Record<DictKind, string[]> = { teams: [], families: [], programs: [], calls: [] };
   const remap: Partial<Record<IndexColumn, Uint32Array>> = {};
@@ -210,7 +241,7 @@ export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { na
   }
   writeJson(w, local);
   const at = w.length;
-  for (const c of INDEX_COLUMNS) writeColumn(w, remap[c.id] ?? idx.cols[c.id]);
+  for (const c of INDEX_COLUMNS) writeColumn(w, c.id === 'grade' ? Uint8Array.from(idx.cols.grade, packGrade) : remap[c.id] ?? idx.cols[c.id]);
   const mv = idx.moves ?? { rows: 0, cols: emptyMoveColumns(0) };
   w.uvarint(mv.rows);
   for (const c of MOVE_INDEX_COLUMNS) writeColumn(w, mv.cols[c.id]);
@@ -222,21 +253,23 @@ export function packSeasonIndex(idx: SeasonIndex, dict: Dictionary, sizes?: { na
 export function unpackSeasonIndex(bytes: Uint8Array, dict: Dictionary): SeasonIndex {
   const r = new ByteReader(bytes);
   const v = r.byte();
-  if (v !== INDEX_FORMAT && v !== 1) throw new Error(`warehouse: index format ${v} unknown`);
-  const season = r.uvarint(), rows = r.uvarint();
+  if (v !== INDEX_FORMAT && v !== 2 && v !== 1) throw new Error(`warehouse: index format ${v} unknown`);
+  const season = r.uvarint(), rows = r.uvarint(), graded = v >= 3 && r.byte() === 1;
   const local = readJson<Record<DictKind, string[]>>(r);
   const cols = emptyColumns(rows);
-  for (const c of v === 1 ? INDEX_COLUMNS.slice(0, FORMAT1_COLUMNS) : INDEX_COLUMNS) {
+  for (const c of v === 1 ? FORMAT1_COLUMNS : v === 2 ? FORMAT2_COLUMNS : INDEX_COLUMNS) {
     readColumn(r, cols[c.id]);
     if ('dict' in c) {
       const ids = local[c.dict].map((nm) => idOf(dict, c.dict, nm)), col = cols[c.id];
       for (let i = 0; i < rows; i++) col[i] = ids[col[i]!]!;
     }
   }
-  if (v === 1) return { season, rows, cols };
+  // Stored as grade + 1 (0: none); a format-3 index that was never graded stores all 0s.
+  if (v >= 3) { const g = cols.grade; for (let i = 0; i < rows; i++) g[i] = g[i] ? g[i]! - 1 : NO_GRADE; }
+  if (v === 1) return { season, rows, cols, graded };
   const n = r.uvarint(), mc = emptyMoveColumns(n);
   for (const c of MOVE_INDEX_COLUMNS) readColumn(r, mc[c.id]);
-  return { season, rows, cols, moves: { rows: n, cols: mc } };
+  return { season, rows, cols, graded, moves: { rows: n, cols: mc } };
 }
 
 /** The buffers of some indexes, to transfer them to or from a worker. */
