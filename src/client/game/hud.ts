@@ -100,6 +100,8 @@ export class Hud {
   private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
   private radarEl: HTMLElement | null = null;
+  private topEl!: HTMLElement;
+  private topAt: { w: number; h: number; px: number } | null = null;
   private onRadarTap: ((p: { x: number; y: number }) => void) | null = null;
   private readonly popEl: HTMLElement;
   private popTimer = 0;
@@ -141,6 +143,7 @@ export class Hud {
     pause.setAttribute('aria-label', 'Pause menu');
     pause.title = 'Pause (M)';
     const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn, pause]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
+    this.topEl = top;
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -296,6 +299,17 @@ export class Hud {
   /** What the gear button does (open the difficulty sheet). */
   onSettingsPress(fn: () => void): void {
     this.onSettings = fn;
+  }
+
+  /**
+   * The top HUD's top edge now, px (game.css `--g-top`: 8, or deeper under a notch), read once per screen size; the
+   * thumb controls' safe area moves down with it (`withHudTop`), so none can sit under ❚❚.
+   */
+  hudTop(): number {
+    const w = innerWidth, h = innerHeight;
+    if (!this.topEl.isConnected) return 0;
+    if (!this.topAt || this.topAt.w !== w || this.topAt.h !== h) this.topAt = { w, h, px: this.topEl.offsetTop };
+    return this.topAt.px;
   }
 
   /** What the pause button does (open the pause menu). */

@@ -87,18 +87,22 @@
 /* Narrower still (an iPhone mini or SE upright): a size down. */
 @container (max-width: 380px) { .hud-bug { font-size: 9px; } .bug-score { font-size: 13px; } }
 /* The snap fade (src/game/hud_fade.ts, `DEFAULT_HUD_FADE`; Hud.snapFade sets `snap-live` while the ball is live):
-   the score bug and the corner buttons dim to 0.35 (the buttons still take taps); the banner, notes, face cam and
-   callout go to 0.08 and take no taps; the radar (a control) to 0.35, full under a finger. Out in 180 ms at the snap,
-   back in 300 ms at the whistle. The pop word, the hint line and the edge pointers are left alone.
-   test/game/hud_fade.test.ts holds these numbers to the config. */
-.hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout { transition: opacity 300ms ease; }
+   the score bug dims to 0.35 and takes no taps; every corner button is hidden (no taps) except ❚❚, which stays at 0.35
+   and takes taps, so a phone can pause mid-play (J, 2026-12-11); the banner, notes, face cam and callout go to 0.08
+   and take no taps; the radar (a control) to 0.35, full under a finger. Out in 180 ms at the snap (a hidden button
+   keeps its place, so ❚❚ doesn't move), back in 300 ms at the whistle. The pop word, the hint line and the edge
+   pointers are left alone. test/game/hud_fade.test.ts holds these numbers to the config. */
+.hud-bug, .hud-side, .hud-side > *, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout { transition: opacity 300ms ease; }
 .game.snap-live :is(.hud-banner.show, .hud-note.show, .hud-mile.show, .facecam, .help-callout) { opacity: 0.08; pointer-events: none; transition: opacity 180ms ease; }
-.game.snap-live :is(.hud-bug, .hud-side) { opacity: 0.35; pointer-events: none; transition: opacity 180ms ease; }
+.game.snap-live :is(.hud-bug) { opacity: 0.35; pointer-events: none; transition: opacity 180ms ease; }
+.game.snap-live .hud-side > :not(.hud-pause) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease, visibility 0s linear 180ms; }
+.game.snap-live .hud-side > .hud-pause { opacity: 0.35; pointer-events: auto; transition: opacity 180ms ease; }
 .game.snap-live .radar { opacity: 0.35; transition: opacity 180ms ease; }
 .game.snap-live .radar:active { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout,
-  .game.snap-live :is(.hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout) { transition: none; }
+  .hud-bug, .hud-side, .hud-side > *, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout,
+  .game.snap-live :is(.hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout),
+  .game.snap-live .hud-side > :not(.hud-pause), .game.snap-live .hud-side > .hud-pause { transition: none; }
 }
 
 /* ---------- The result: a broadcast banner that wipes in over the field ---------- */
@@ -131,8 +135,10 @@
 .hud-pop.good { color: #ffd35a; }
 .hud-pop.bad { color: #ff8a7a; font-size: 30px; }
 
-/* ---------- The all-22 radar (a gear-sheet toggle): a corner mini-field, tap a receiver to throw ---------- */
-.radar { position: absolute; left: 10px; top: calc(var(--g-top) + 112px); z-index: 5; padding: 4px; border-radius: 8px; background: var(--g-glass);
+/* ---------- The all-22 radar (a gear-sheet toggle): a corner mini-field, tap a receiver to throw ----------
+   Upright it sits under the left column (leave, ?, ❚❚: 3 × 44 px + 2 × 8 px gaps, then 8 px), so it never covers ❚❚,
+   which takes taps mid-snap; sideways the column is a row along the top and the radar keeps its old spot (below). */
+.radar { position: absolute; left: 10px; top: calc(var(--g-top) + 156px); z-index: 5; padding: 4px; border-radius: 8px; background: var(--g-glass);
   border: 1px solid var(--g-line); touch-action: none; }
 .radar-svg { display: block; }
 .radar-field { fill: var(--c-field); stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.8; }
@@ -394,6 +400,7 @@
   .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) :is(.game-3d, .game-overlay) { width: calc(100% - var(--g-panel)); }
   .hud-top { left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); align-items: center; }
   .hud-side { flex-direction: row; }
+  .radar { top: calc(var(--g-top) + 112px); }
   /* The score bug: bottom centre, under the play and between the thumbs (TV's spot), kept clear of Change play, Hike,
      an open picker, the pad, the stick and the safe area by Hud.placeBugEl (`placeBug`); up over Watch's row of
      buttons; out of the way of the final card (it has the score). The tutorial and a rep keep their line at the top,
