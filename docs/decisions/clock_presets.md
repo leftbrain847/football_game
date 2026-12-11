@@ -26,7 +26,7 @@
 - **One source: a league rule.**
   - The setting is the commissioner's rulebook rule "Game clock" (`RULEBOOK` id `clock`). It uses a new `preset` kind: each choice writes its layer at the rule's paths (`CLOCK_PRESET_PATHS`: `clock` and the two special-teams windows).
   - The simmed league reads `LeagueWorld.rules` over `DEFAULT_LEAGUE_SIM_CONFIG.game.engine`. The screen's franchise season games and Exhibition read the same rules (`leagueLayerOf`). So once a preset is picked, watching, playing and simming use one clock, playoffs included: the playoff overtime rule goes on top and the preset's period stays.
-  - Like every rule it takes effect from the next season, for games started after the change. Each game's play log keeps its engine overrides, so old rows replay under their own clock.
+  - Like every rule it takes effect from the next game played, mid-season included (J, 2026-12-11, docs/decisions/played_games_stay.md; this replaces "from the next season"). Games already played keep their clock: each game's play log keeps its engine overrides, so old rows replay under their own clock.
 - **Custom is kept.**
   - A stored clock that no preset writes reads as "Custom". This happens if the engine's clock is retuned after a pick, because the presets move with it.
   - It is never dropped: `rulebookPart` copies it (`copyRule`), so it survives `withPreset`, `applySandbox` and League setup.

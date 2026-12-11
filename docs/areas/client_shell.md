@@ -55,6 +55,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Film links that still need a filter the Film Room lacks: defensive call, run/pass, field zone (call facts and those Explore filters carry seasons only). No insight row names a result kind yet (the route carries one).
 
 ## Gotchas
+- The hub's `change` carries the year in progress on with every edit (`carryYear`, not while the sim runs), so its screens and the next game read the year as the sim will; the sim never replays played weeks (docs/decisions/played_games_stay.md).
 - A Back's scroll restore (`restoreView`, nav/keep.ts) runs for up to 90 frames and returns a cancel: whoever starts one keeps the cancel and calls it when the page changes. The insight section does (`mountSection`: go, swap, back, leaving); `returnTo`'s restores in the hub and League screens still drop it (a user's tap or key stops them). Tested in `test/client/restore_cancel.test.ts`.
 - A new rules or options menu that redraws on a change: wrap the change in `stayPut`, or update in place (Settings does). A bare redraw keeps the scroll in Chromium but drops focus and replays the page's fade-in; the live build before #247 sent League setup's rulebook to the top on every pick.
 - Explore reads an open season end as the league's first or last season; its Film links fill both ends from `src.seasons()` (a two-ended range has no 10-season cap in the Film Room), so the counts match. A link's value the Film Room's pickers don't offer is dropped and named on the page (`applyFilter`).

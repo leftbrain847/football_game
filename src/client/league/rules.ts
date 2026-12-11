@@ -1,9 +1,9 @@
 /**
- * The commissioner: the league's rulebook (src/league/rulebook.ts), changed from the next season on. Pick choices,
- * review them, confirm; the log lists every change by the season it took effect. DOM only: the rules, their words
+ * The commissioner: the league's rulebook (src/league/rulebook.ts), changed at any time, from the next game on (J,
+ * 2026-12-11). Pick choices, review them, confirm; the log lists every change by the season (and week) it took effect. DOM only: the rules, their words
  * and the log come from the rulebook.
  */
-import { leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
+import { erasWith, checkpointIn, leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { hero } from '../kit';
 import { returnTo, stayPut } from '../nav/keep';
@@ -26,7 +26,10 @@ let draft: Record<string, RuleValue> = {};
 let said = '';
 
 export function rulesTab(o: RulesOptions): HTMLElement {
-  const s = o.state(), league = leagueFor(s), rules = league.rules, next = s.clock.year;
+  const s = o.state(), league = leagueFor(s), rules = league.rules, year = s.clock.year, last = league.history.at(-1)?.year;
+  // The season in progress on the record so far: its rules' stretches (a change since the last saved week: from the next).
+  const cp = checkpointIn(s), inYear = cp && cp.year === year ? cp : null;
+  const record = [...league.history, { year, rules, ...(inYear?.eras ? { eras: erasWith(inYear.eras, inYear.week + 1, rules) } : {}) }];
   const pending = withRules(rules, draft), changes = ruleChanges(rules, pending);
   const lastPlayed = league.history[league.history.length - 1]?.rules ?? {};
 
@@ -35,7 +38,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     el('div', { className: 'lg-rules' }, g.rules.map((r) => {
       const now = ruleValue(rules, r), picked = ruleValue(pending, r), was = ruleValue(lastPlayed, r);
       const status = picked !== now ? `Not confirmed: ${ruleWords(r, now)} → ${ruleWords(r, picked)}`
-        : now !== was && league.history.length ? `New for ${next}: was ${ruleWords(r, was)}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
+        : now !== was && league.history.length ? `Was ${ruleWords(r, was)} in ${last}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
       // A preset rule's choices are long ("7.5 min · ~68 snaps"): a list, one a row; others a segmented bar.
       const seg = el('div', { className: `lg-seg${r.kind === 'preset' ? ' lg-seg-list' : ''}` }, r.choices.map((c) => {
         const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => stayPut(() => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); }) });
@@ -58,13 +61,13 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     const cur = o.state(), l = leagueFor(cur);
     await o.onConfirm(withLeague(cur, { ...l, rules: withRules(l.rules, draft) }));
     draft = {};
-    said = `Saved. The new rules start with the ${next} season.`;
+    said = 'Saved. The new rules apply from the next game.';
     o.redraw();
     window.scrollTo(0, 0);
   };
   // Back from the review (Not yet, or the bar's Back) lands where the rules were left.
   const review = (): void => { const back = returnTo(o.redraw); o.review([
-    hero('New rules', `From the ${next} season on.`, 'Commissioner'),
+    hero('New rules', 'From the next game on.', 'Commissioner'),
     el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: 'Changes' }), el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text })))]),
     el('p', { className: 'ui-note', text: 'Every staff notices: last season\'s film counts for less, and they try more new ideas in the offseason. Games already played keep the rules they were played under.' }),
     o.busy() ? el('p', { className: 'ui-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'ui-actionbar' }, [
@@ -74,10 +77,10 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   ], back); };
 
   const toStandard = Object.fromEntries(ruleGroups().flatMap((g) => g.rules).map((r) => [r.id, standardOf(r)]));
-  const log = rulesLog(league.history, { year: next, rules });
+  const log = rulesLog(record);
   return el('div', { className: 'lg-rulebook' }, [
     el('div', { className: 'lg-rules-intro' }, [
-      el('p', { className: 'ui-note', text: `You are the commissioner. Changes start with the ${next} season.` }),
+      el('p', { className: 'ui-note', text: 'You are the commissioner. A change applies from the next game; games already played keep the rules they were played under.' }),
       el('button', { className: 'ghost lg-small-btn', text: 'Pick the standard rules', onClick: () => stayPut(() => { draft = toStandard; said = ''; o.redraw(); }) }),
     ]),
     ...(said ? [el('p', { className: 'lg-said', text: said })] : []),
@@ -86,7 +89,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
       el('h3', { text: 'Rule changes' }),
       log.length ? el('ol', { className: 'cr-memory' }, log.map((e) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(e.year) }),
-        el('span', { text: `${e.year === next && !league.history.some((h) => h.year === next) ? 'From next season: ' : ''}${e.changes.map((c) => c.text).join('; ')}` }),
+        el('span', { text: `${e.week ? `From week ${e.week}: ` : ''}${e.changes.map((c) => c.text).join('; ')}` }),
       ]))) : el('p', { className: 'ui-note', text: 'None yet: the league plays the standard rules.' }),
     ]),
     // The review bar shows once something is picked, in thumb reach at the bottom.
