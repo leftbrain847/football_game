@@ -10,7 +10,7 @@
  */
 import { DEFAULT_GAME_CONFIG, deepMerge, ruleProblems, type CustomRule, type DeepPartial, type GameConfig } from '../../../engine/src';
 import type { FranchiseState } from '../../franchise/types';
-import { RULEBOOK, ruleValue, withRule, withRules, type RuleValue } from '../rulebook';
+import { CUSTOM_PRESET, RULEBOOK, copyRule, ruleValue, withRule, withRules, type RuleValue } from '../rulebook';
 import type { LeagueWorld } from '../world';
 import { SANDBOX_LIMITS } from './config';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
@@ -98,7 +98,10 @@ const at = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown
 export const rulebookPart = (rules: DeepPartial<GameConfig>, sandboxWrites: DeepPartial<GameConfig> = {}): DeepPartial<GameConfig> =>
   RULEBOOK.reduce<DeepPartial<GameConfig>>((acc, r) => {
     const fromSandbox = r.paths.every((p) => { const w = at(sandboxWrites, p); return w !== undefined && JSON.stringify(w) === JSON.stringify(at(rules, p)); });
-    return fromSandbox ? acc : withRule(acc, r, ruleValue(rules, r));
+    if (fromSandbox) return acc;
+    // A clock no preset writes (a retune of the engine's clock since it was picked) is kept as it is, never dropped.
+    const v = ruleValue(rules, r);
+    return r.kind === 'preset' && v === CUSTOM_PRESET ? copyRule(acc, rules, r) : withRule(acc, r, v);
   }, {});
 
 /**
