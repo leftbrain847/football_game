@@ -7,12 +7,58 @@
  */
 import { DEFAULT_INDEX_CONFIG, type IndexConfig } from './config';
 import { MOVE_KINDS } from '../../../engine/src/config/moves';
+import { SERIES_OUTCOMES } from '../../../engine/src/series/series';
 import { CUBES, moveKeyParts, type Cube, type Line, type SeasonRollup } from './rollup';
-import { AFTER_NONE, findId, PLAY_TYPES, type Dictionary, type IndexColumn, type SeasonIndex } from './season_index';
+import { AFTER_NONE, findId, NO_GRADE, PLAY_TYPES, type Dictionary, type IndexColumn, type SeasonIndex } from './season_index';
 import type { IntArray } from './bits';
 
-/** `won`: the moves table only (1 = the move beat its man). */
-export type QueryColumn = IndexColumn | 'season' | 'won';
+/** `won`: the moves table only (1 = the move beat its man). `result`: worked out from the index (`resultsOf`). */
+export type QueryColumn = IndexColumn | 'season' | 'won' | 'result';
+
+/**
+ * The `result` column's bits, worked out from the index's own columns (no rows needed): a touchdown (a scrimmage
+ * snap's), a turnover (an interception or a lost fumble), a sack (a pass play with no carrier that lost yards: the
+ * index's whole yards, so a sack of under half a yard reads as none), an explosive play (`IndexConfig.explosiveYards`).
+ * Bits combine: a long gain that ends in a lost fumble is explosive and a turnover. Kicks: 0.
+ *
+ * "No carrier" is the `body` column's 0. The index has no other signal for it, and `body` is also 0 for a carrier the
+ * log has no body for (`DimPlayer.body` is optional: logs that recorded no height). So a pass play whose carrier has no
+ * recorded body and lost yards reads as a sack. Logs from this build record every carrier's body.
+ */
+export const RESULT_BITS = { td: 1, turnover: 2, sack: 4, explosive: 8 } as const;
+export type ResultKind = keyof typeof RESULT_BITS;
+/** Every `result` value with at least one of these bits (an `in` filter for "any of these results"). */
+export const resultValues = (kinds: readonly ResultKind[]): number[] => {
+  const m = kinds.reduce((a, k) => a | RESULT_BITS[k], 0);
+  return Array.from({ length: 16 }, (_, v) => v).filter((v) => (v & m) !== 0);
+};
+
+const TD = SERIES_OUTCOMES.indexOf('touchdown'), INT = SERIES_OUTCOMES.indexOf('interception'), FUMBLE = SERIES_OUTCOMES.indexOf('fumbleLost');
+const results = new WeakMap<IntArray, { run: number; pass: number; a: Uint8Array }>();
+/** An index's `result` column (cached on the index for the config it was worked out with). */
+export function resultsOf(x: SeasonIndex, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): Uint8Array {
+  // Cached by the thresholds' values, copied: a config sent to a worker arrives as a copy, and one changed in place
+  // after a read must not get the old column.
+  const run = cfg.explosiveYards.run, pass = cfg.explosiveYards.pass, hit = results.get(x.cols.type);
+  if (hit && hit.run === run && hit.pass === pass) return hit.a;
+  const { type, down, outcome, yards, body } = x.cols, a = new Uint8Array(x.rows), ex = { run, pass };
+  for (let i = 0; i < x.rows; i++) {
+    const t = type[i]!;
+    if (t === 3) continue;
+    const o = outcome[i]!, y = yards[i]!, scrimmage = down[i]! > 0;
+    let v = 0;
+    if (scrimmage && o === TD) v |= RESULT_BITS.td;
+    if (o === INT || o === FUMBLE) v |= RESULT_BITS.turnover;
+    if (t === 2 && body[i] === 0 && y < 0 && o !== INT) v |= RESULT_BITS.sack;
+    if ((t === 1 && y >= ex.run) || (t === 2 && y >= ex.pass)) v |= RESULT_BITS.explosive;
+    a[i] = v;
+  }
+  results.set(x.cols.type, { run, pass, a });
+  return a;
+}
+
+/** A play column of an index: stored, or worked out (`result`). */
+const colOf = (x: SeasonIndex, c: QueryColumn, cfg: IndexConfig): IntArray => (c === 'result' ? resultsOf(x, cfg) : x.cols[c as IndexColumn]);
 
 /** Keep rows whose column is one of `in`, and/or within `min`–`max`. */
 export interface Filter { col: QueryColumn; in?: number[]; min?: number; max?: number }
@@ -91,7 +137,7 @@ const inSeasons = (q: Query, s: number): boolean => !q.seasons || (s >= q.season
 const seasonOk = (q: Query, s: number): boolean => (q.filters ?? []).every((f) => f.col !== 'season' || ((!f.in || f.in.includes(s)) && (f.min === undefined || s >= f.min) && (f.max === undefined || s <= f.max)));
 
 /** Answer a moves-table query by scanning the indexes' move rows. */
-export function queryMoves(indexes: readonly SeasonIndex[], q: Query): QueryResult {
+export function queryMoves(indexes: readonly SeasonIndex[], q: Query, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): QueryResult {
   const idxs = indexes.filter((x) => inSeasons(q, x.season) && seasonOk(q, x.season));
   const groupBy = q.groupBy ?? [];
   const filters = [...(q.filters ?? []).filter((f) => f.col !== 'season'), ...(q.includeTries ? [] : [{ col: 'down' as const, min: 1 }])];
@@ -107,7 +153,7 @@ export function queryMoves(indexes: readonly SeasonIndex[], q: Query): QueryResu
         case 'move': return m.move[j]! + 1;
         case 'body': return m.body[j]!;
         case 'won': return m.won[j]!;
-        default: return x.cols[c][m.row[j]!]!;
+        default: return colOf(x, c, cfg)[m.row[j]!]!;
       }
     };
     rows: for (let j = 0; j < mv.rows; j++) {
@@ -125,9 +171,9 @@ export function queryMoves(indexes: readonly SeasonIndex[], q: Query): QueryResu
   return finish(q, groups, scanned, 'scan');
 }
 
-/** Answer a query by scanning the indexes. */
-export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
-  if (q.table === 'moves') return queryMoves(indexes, q);
+/** Answer a query by scanning the indexes (`cfg`: what the derived `result` column reads). */
+export function query(indexes: readonly SeasonIndex[], q: Query, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): QueryResult {
+  if (q.table === 'moves') return queryMoves(indexes, q, cfg);
   const idxs = indexes.filter((x) => inSeasons(q, x.season) && seasonOk(q, x.season));
   const groupBy = q.groupBy ?? [];
   const filters = [...(q.filters ?? []).filter((f) => f.col !== 'season'), ...(q.includeTries ? [] : [{ col: 'down' as const, min: 1 }])];
@@ -135,7 +181,7 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
   const span = groupBy.map((c) => {
     if (c === 'season') { const ss = idxs.map((x) => x.season); return ss.length ? [Math.min(...ss), Math.max(...ss)] : [0, 0]; }
     let lo = Infinity, hi = -Infinity;
-    for (const x of idxs) { const [a, b] = rangeOf(x.cols[c as IndexColumn]); if (x.rows) { lo = Math.min(lo, a); hi = Math.max(hi, b); } }
+    for (const x of idxs) { const [a, b] = rangeOf(colOf(x, c, cfg)); if (x.rows) { lo = Math.min(lo, a); hi = Math.max(hi, b); } }
     return lo === Infinity ? [0, 0] : [lo, hi];
   });
   const stride: number[] = [];
@@ -150,7 +196,7 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
     scanned += n;
     const fc: IntArray[] = [], lut: (Uint8Array | null)[] = [], lo: number[] = [], hi: number[] = [];
     for (const f of filters) {
-      fc.push(x.cols[f.col as IndexColumn]);
+      fc.push(colOf(x, f.col, cfg));
       if (f.in) { const m = new Uint8Array(Math.max(0, ...f.in.map((v) => v + 1))); for (const v of f.in) if (v >= 0) m[v] = 1; lut.push(m); } else lut.push(null);
       lo.push(f.min ?? -Infinity); hi.push(f.max ?? Infinity);
     }
@@ -159,7 +205,7 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
     const gc: IntArray[] = [], gs: number[] = [];
     groupBy.forEach((c, g) => {
       if (c === 'season') base += (x.season - span[g]![0]!) * stride[g]!;
-      else { gc.push(x.cols[c as IndexColumn]); gs.push(stride[g]!); base -= span[g]![0]! * stride[g]!; }
+      else { gc.push(colOf(x, c, cfg)); gs.push(stride[g]!); base -= span[g]![0]! * stride[g]!; }
     });
     const ng = gc.length, epa = x.cols.epa, yards = x.cols.yards, ok = x.cols.success;
     rows: for (let i = 0; i < n; i++) {
@@ -179,6 +225,135 @@ export function query(indexes: readonly SeasonIndex[], q: Query): QueryResult {
   if (accN) { for (let k = 0; k < size; k++) if (accN[k]) groups.set(String(k), { key: decode(k), l: [accN[k]!, accE![k]!, accY![k]!, accK![k]!] }); }
   else for (const [k, l] of sparse!) groups.set(String(k), { key: decode(k), l });
   return finish(q, groups, scanned, 'scan');
+}
+
+// --- listing snaps (the Film Room) ------------------------------------------------------------------------------
+
+/** How a listing ranks its snaps, best first: grade, points added (EPA), yards, or newest (season, then row). */
+export const LIST_SORTS = ['grade', 'epa', 'yards', 'newest'] as const;
+export type ListSort = (typeof LIST_SORTS)[number];
+
+/**
+ * A listing: the snaps that pass the filters, ranked by `sort`, the first `limit` of them. Kicks are never listed (no
+ * snap to replay); two-point tries only with `includeTries`. Plain data, so a worker can answer it.
+ */
+export interface ListQuery {
+  seasons?: { from: number; to: number };
+  filters?: Filter[];
+  includeTries?: boolean;
+  sort: ListSort;
+  limit: number;
+  /**
+   * Only the rows set to 1 here, per season: a filter the index can't hold (a player's snaps, from the season's rows).
+   * With `masks`, a season that has none is skipped.
+   */
+  masks?: Record<number, Uint8Array>;
+}
+
+/** A listed snap: its season and row (a `PlayKey`), and the value it was ranked by (`newest`: its season). */
+export interface ListHit { season: number; row: number; value: number }
+
+export interface ListResult {
+  sort: ListSort;
+  /** Best first. */
+  hits: ListHit[];
+  /** Rows looked at, and rows that passed (before the limit). */
+  scanned: number;
+  matched: number;
+  /** Seasons skipped because the listing needs grades (a grade sort or filter) and theirs were never worked out. */
+  ungraded: number[];
+}
+
+/** A listing ranks by grade or filters on it: it needs the seasons' grades. */
+export const needsGrades = (q: Pick<ListQuery, 'sort' | 'filters'>): boolean => q.sort === 'grade' || (q.filters ?? []).some((f) => f.col === 'grade');
+
+/** `a` ranks ahead of `b`: a higher value, then the newer snap (season, then row). */
+const ahead = (a: ListHit, b: ListHit): boolean => a.value !== b.value ? a.value > b.value : a.season !== b.season ? a.season > b.season : a.row > b.row;
+export const compareHits = (a: ListHit, b: ListHit): number => (ahead(a, b) ? -1 : ahead(b, a) ? 1 : 0);
+
+/** The best `limit` hits seen so far: a min-heap on rank (its root is the worst kept). */
+class TopK {
+  readonly h: ListHit[] = [];
+  readonly k: number;
+  constructor(limit: number) { this.k = limitOf(limit); }
+  /** Would `x` be kept? (Checked before making the hit.) */
+  wants(value: number, season: number, row: number): boolean {
+    if (this.k <= 0) return false;
+    if (this.h.length < this.k) return true;
+    const w = this.h[0]!;
+    return value !== w.value ? value > w.value : season !== w.season ? season > w.season : row > w.row;
+  }
+  push(x: ListHit): void {
+    const h = this.h;
+    if (h.length < this.k) {
+      h.push(x);
+      for (let i = h.length - 1; i > 0;) { const p = (i - 1) >> 1; if (!ahead(h[p]!, h[i]!)) break; [h[p], h[i]] = [h[i]!, h[p]!]; i = p; }
+      return;
+    }
+    h[0] = x;
+    for (let i = 0; ;) {
+      const l = 2 * i + 1, r = l + 1;
+      let m = i;
+      if (l < h.length && ahead(h[m]!, h[l]!)) m = l;
+      if (r < h.length && ahead(h[m]!, h[r]!)) m = r;
+      if (m === i) break;
+      [h[m], h[i]] = [h[i]!, h[m]!]; i = m;
+    }
+  }
+  sorted(): ListHit[] { return [...this.h].sort(compareHits); }
+}
+
+/**
+ * A listing's limit as a count: whole, at least 0. Infinity: no limit here (the Film Room caps it at its `maxLimit`);
+ * NaN and -Infinity: 0, nothing listed.
+ */
+export const limitOf = (limit: number): number => (limit === Infinity ? Infinity : Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0);
+
+/**
+ * List snaps by scanning the indexes: one pass, a bounded top-K (memory: `limit` hits, whatever the seasons). A limit of
+ * 0 or less, or NaN, still scans and counts (`matched`) but lists no hits. `cfg`: what `result` reads.
+ */
+export function listRows(indexes: readonly SeasonIndex[], q: ListQuery, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): ListResult {
+  const top = new TopK(q.limit);
+  const grades = needsGrades(q), ungraded: number[] = [];
+  const filters = [...(q.filters ?? []).filter((f) => f.col !== 'season'), ...(q.includeTries ? [] : [{ col: 'down' as const, min: 1 }])];
+  let scanned = 0, matched = 0;
+  const qs = { seasons: q.seasons, filters: q.filters } as Query;
+  for (const x of indexes) {
+    if (!inSeasons(qs, x.season) || !seasonOk(qs, x.season)) continue;
+    const mask = q.masks ? q.masks[x.season] : undefined;
+    if (q.masks && !mask) continue;
+    if (grades && !x.graded) { ungraded.push(x.season); continue; }
+    const n = x.rows;
+    scanned += n;
+    const fc: IntArray[] = [], lut: (Uint8Array | null)[] = [], lo: number[] = [], hi: number[] = [];
+    for (const f of filters) {
+      fc.push(colOf(x, f.col, cfg));
+      if (f.in) { const m = new Uint8Array(Math.max(0, ...f.in.map((v) => v + 1))); for (const v of f.in) if (v >= 0) m[v] = 1; lut.push(m); } else lut.push(null);
+      lo.push(f.min ?? -Infinity); hi.push(f.max ?? Infinity);
+    }
+    const nf = fc.length, type = x.cols.type, grade = x.cols.grade, s = x.season;
+    const val: IntArray | null = q.sort === 'grade' ? grade : q.sort === 'epa' ? x.cols.epa : q.sort === 'yards' ? x.cols.yards : null;
+    rows: for (let i = 0; i < n; i++) {
+      if (type[i] === 3 || (mask && !mask[i]) || (grades && grade[i] === NO_GRADE)) continue;
+      for (let f = 0; f < nf; f++) {
+        const v = fc[f]![i]!, m = lut[f];
+        if (m ? v >= m.length || m[v] === 0 : false) continue rows;
+        if (v < lo[f]! || v > hi[f]!) continue rows;
+      }
+      matched++;
+      const v = val ? val[i]! : s;
+      if (top.wants(v, s, i)) top.push({ season: s, row: i, value: v });
+    }
+  }
+  return { sort: q.sort, hits: top.sorted(), scanned, matched, ungraded };
+}
+
+/** Two listings of the same sort as one (seasons scanned apart, or disjoint filters over the same seasons): the best `limit`. */
+export function mergeLists(a: ListResult, b: ListResult, limit: number): ListResult {
+  const seen = new Set<string>(), hits: ListHit[] = [];
+  for (const h of [...a.hits, ...b.hits].sort(compareHits)) { const k = `${h.season}:${h.row}`; if (!seen.has(k)) { seen.add(k); hits.push(h); } }
+  return { sort: a.sort, hits: hits.slice(0, limitOf(limit)), scanned: a.scanned + b.scanned, matched: a.matched + b.matched, ungraded: [...new Set([...a.ungraded, ...b.ungraded])].sort((x, y) => x - y) };
 }
 
 /** The index columns each cube's keys stand for. */
@@ -246,5 +421,5 @@ export function queryRollups(rollups: readonly SeasonRollup[], dict: Dictionary,
 export function answer(q: Query, from: { indexes?: readonly SeasonIndex[]; rollups?: readonly SeasonRollup[]; dict?: Dictionary; cfg?: IndexConfig }): QueryResult {
   if (from.rollups && from.dict && cubeFor(q)) return queryRollups(from.rollups, from.dict, q, from.cfg);
   if (!from.indexes) throw new Error('warehouse: this query needs the indexes');
-  return query(from.indexes, q);
+  return query(from.indexes, q, from.cfg);
 }
