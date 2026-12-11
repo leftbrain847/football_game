@@ -10,7 +10,7 @@ import { customRuleWords, type CustomRule } from '../../engine/src';
 import type { SeasonSummary } from './history';
 import { PHYSICS, physicsOfRules, physicsWords } from './sandbox/physics';
 import { HOUSE_FORMATION_RULES, STANDARD_FORMATION_RULES } from './adapt/legality/rules';
-import { CLOCK_PRESETS, clockPresetLabel, presetClock } from './clock_presets';
+import { CLOCK_PRESETS, CLOCK_PRESET_PATHS, clockPresetLabel, presetLayer } from './clock_presets';
 
 export type RuleValue = number | string;
 export interface RuleChoice { value: RuleValue; label: string }
@@ -23,17 +23,20 @@ export interface RuleSpec {
   help: string;
   /**
    * `set`: the choice is written to every path as it is. `scale`: the choice multiplies each path's standard value
-   * (one dial for several settings that belong together). `preset`: each choice writes its own whole value
-   * (`presets`) at the rule's one path, e.g. a clock preset; the standard choice writes nothing.
+   * (one dial for several settings that belong together). `preset`: each choice writes its own layer (`presets`)
+   * at every one of the rule's paths, whole objects included (a clock preset); the standard choice writes nothing.
    */
   kind: 'set' | 'scale' | 'preset';
   paths: string[][];
   choices: RuleChoice[];
-  /** `preset` only: what each choice writes at the path (absent for the standard choice, which leaves the engine's own). */
-  presets?: Readonly<Record<string, unknown>>;
+  /** `preset` only: each choice's layer, read at the rule's paths (absent for the standard choice, which leaves the engine's own). */
+  presets?: Readonly<Record<string, DeepPartial<GameConfig>>>;
 }
 
-/** A `preset` rule's value when its path holds something no choice writes (set by hand, or by an older preset). */
+/**
+ * A `preset` rule's value when its paths hold something no choice writes (set by hand, or a preset from before a retune
+ * of the engine's clock): kept as it is (`copyRule`), shown as Custom.
+ */
 export const CUSTOM_PRESET = 'custom';
 
 /** The standard choice of the game-clock rule: no clock in the rulebook (the sim's 15-minute quarters, the screen's 5). */
@@ -49,10 +52,10 @@ const SCALE: RuleChoice[] = [
 
 export const RULEBOOK: readonly RuleSpec[] = [
   {
-    id: 'clock', group: 'Game clock', label: 'Game clock', kind: 'preset', paths: [['clock']],
+    id: 'clock', group: 'Game clock', label: 'Game clock', kind: 'preset', paths: CLOCK_PRESET_PATHS.map((p) => [...p]),
     help: 'Quarter length and how much clock each snap uses, for simmed games and the games you play or watch alike. Short games keep the late-game windows in step, so hurry-ups and running out the clock come as often as in a full game. Snaps are a game, both teams.',
     choices: [{ value: CLOCK_STANDARD, label: 'Standard (sim 15 min, screen 5 min)' }, ...CLOCK_PRESETS.map((p) => ({ value: p.id, label: clockPresetLabel(p) }))],
-    presets: Object.fromEntries(CLOCK_PRESETS.map((p) => [p.id, presetClock(p)])),
+    presets: Object.fromEntries(CLOCK_PRESETS.map((p) => [p.id, presetLayer(p)])),
   },
   {
     id: 'downs', group: 'Downs', label: 'Downs', kind: 'set', paths: [['sport', 'series', 'downsPerSeries']],
@@ -140,6 +143,9 @@ const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (isO
 /** A `preset` rule's standard choice: the one that writes nothing. */
 const presetStandard = (r: RuleSpec): RuleValue => r.choices.find((c) => r.presets?.[c.value] === undefined)?.value ?? CUSTOM_PRESET;
 
+/** What a layer holds at a rule's paths (absent paths left out): what a `preset` rule compares. */
+const atPaths = (o: unknown, r: RuleSpec): Obj => Object.fromEntries(r.paths.flatMap((p) => { const v = get(o, p); return v === undefined ? [] : [[p.join('.'), v]]; }));
+
 /** The rule's standard choice. */
 export const standardOf = (r: RuleSpec): RuleValue => (r.kind === 'scale' ? 1 : r.kind === 'preset' ? presetStandard(r) : (standardAt(r.paths[0]!) as RuleValue));
 
@@ -147,9 +153,10 @@ export const standardOf = (r: RuleSpec): RuleValue => (r.kind === 'scale' ? 1 : 
 export function ruleValue(rules: DeepPartial<GameConfig>, r: RuleSpec): RuleValue {
   const v = get(rules, r.paths[0]!);
   if (r.kind === 'preset') {
-    if (v === undefined) return presetStandard(r);
-    const c = canon(v);
-    return r.choices.find((ch) => r.presets?.[ch.value] !== undefined && canon(r.presets[ch.value]) === c)?.value ?? CUSTOM_PRESET;
+    const held = atPaths(rules, r);
+    if (!Object.keys(held).length) return presetStandard(r);
+    const c = canon(held);
+    return r.choices.find((ch) => r.presets?.[ch.value] !== undefined && canon(atPaths(r.presets[ch.value], r)) === c)?.value ?? CUSTOM_PRESET;
   }
   if (r.kind === 'set') return (v ?? standardAt(r.paths[0]!)) as RuleValue;
   const std = standardAt(r.paths[0]!) as number;
@@ -174,8 +181,12 @@ function setPath(o: Obj, path: readonly string[], v: unknown): Obj {
 
 /** The rulebook with one rule set (taken out when it's back at standard). */
 export function withRule(rules: DeepPartial<GameConfig>, r: RuleSpec, v: RuleValue): DeepPartial<GameConfig> {
-  // A preset writes its whole value (the standard: nothing); a value no choice has (`custom`) leaves the rules as they are.
-  if (r.kind === 'preset') return r.choices.some((c) => c.value === v) ? setPath(rules as Obj, r.paths[0]!, r.presets?.[v] === undefined ? undefined : JSON.parse(JSON.stringify(r.presets[v])) as unknown) as DeepPartial<GameConfig> : rules;
+  // A preset writes its layer at each path (the standard: nothing); a value no choice has (`custom`) leaves the rules as they are.
+  if (r.kind === 'preset') {
+    if (!r.choices.some((c) => c.value === v)) return rules;
+    const layer = r.presets?.[v];
+    return r.paths.reduce((acc, p) => { const x = get(layer, p); return setPath(acc, p, x === undefined ? undefined : JSON.parse(JSON.stringify(x)) as unknown); }, rules as Obj) as DeepPartial<GameConfig>;
+  }
   let out = rules as Obj;
   for (const p of r.paths) {
     const std = standardAt(p);
@@ -183,6 +194,11 @@ export function withRule(rules: DeepPartial<GameConfig>, r: RuleSpec, v: RuleVal
     out = setPath(out, p, val);
   }
   return out as DeepPartial<GameConfig>;
+}
+
+/** `into` with rule `r`'s paths as `from` holds them, whatever they are (a Custom clock kept when the rulebook is rebuilt). */
+export function copyRule(into: DeepPartial<GameConfig>, from: DeepPartial<GameConfig>, r: RuleSpec): DeepPartial<GameConfig> {
+  return r.paths.reduce((acc, p) => { const x = get(from, p); return setPath(acc, p, x === undefined ? undefined : JSON.parse(JSON.stringify(x)) as unknown); }, into as Obj) as DeepPartial<GameConfig>;
 }
 
 /** Several rules at once (id → value). Unknown ids are ignored. */
