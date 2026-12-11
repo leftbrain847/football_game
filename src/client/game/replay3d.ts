@@ -8,7 +8,7 @@
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
 import { cameraInput, DEFAULT_SCREEN, dimsOf, moveShown, rigConfig, rigVariant, type FieldSize, type ScreenConfig } from '../../game';
-import { lookPaint } from '../../game/field_look';
+import { lookFor, lookPaint } from '../../game/field_look';
 import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
 import { loadFieldLook } from '../field_look';
@@ -80,7 +80,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   document.body.appendChild(root);
   closeBtn.focus();
 
-  const look = loadFieldLook(readStore());
+  const look = lookFor(loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
   const venue = new Stage(canvas, o.home, o.away, DEFAULT_STAGE, dimsOf(field0), look);
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   field.setLook(look);

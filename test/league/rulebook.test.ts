@@ -14,7 +14,7 @@ describe('the rulebook', () => {
       for (const p of r.paths) expect(p.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], DEFAULT_GAME_CONFIG)).not.toBeUndefined();
     }
     expect(new Set(RULEBOOK.map((r) => r.id)).size).toBe(RULEBOOK.length);
-    expect(ruleGroups().map((g) => g.group)).toEqual(['Downs', 'Kicking', 'Contact', 'Formations', 'Formation house rules']);
+    expect(ruleGroups().map((g) => g.group)).toEqual(['Game clock', 'Downs', 'Kicking', 'Contact', 'Formations', 'Formation house rules']);
   });
 
   it('sets a rule as an engine override, and takes it out again at standard', () => {
