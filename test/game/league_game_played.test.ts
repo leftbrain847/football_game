@@ -131,8 +131,9 @@ describe('snaps you play in a league game are rows of the stepper\'s game', () =
       if (wh.plays[i]![COL.offense] === 0) expect(text).toContain('"policy":"player"');
     }
     expect(withDifficulty).toBe(r.yours.length);
-    // Snaps you didn't play carry no layer of yours (a standard league has no lateral layer).
-    wh.plays.forEach((row, i) => { if (!yours.has(i) && PLAY_KINDS[row[COL.kind]!] === 'scrimmage') expect(layersOf(i), `row ${i}`).toBe(''); });
+    // Snaps you didn't play carry no layer of yours (a standard league has no lateral layer): nothing, or only the AI's
+    // own side of the call (docs/decisions/ai_flip.md).
+    wh.plays.forEach((row, i) => { if (!yours.has(i) && PLAY_KINDS[row[COL.kind]!] === 'scrimmage') expect(['', '[{"formation":{"mirror":true}}]'], `row ${i}`).toContain(layersOf(i)); });
   });
 
   it('lining a snap up changes nothing: a game lined up every snap and never played is playGame\'s', () => {

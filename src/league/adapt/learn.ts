@@ -172,11 +172,6 @@ export interface AdaptState {
   wp?: WpModel;
   /** Rules the staffs last studied (a change resets what they know). */
   rulesKey: string;
-  /**
-   * The league's rule "Coaches flip plays" (./flip.ts): every staff picks the side of its calls from its film. Absent:
-   * off (a league from before it plays exactly as it did). Switched with `setFlipping`; not yet on by default (docs/decisions/ai_flip.md).
-   */
-  flip?: true;
 }
 
 /** A staff's mutation size (the sandbox's coaches): more edits per idea and bigger bends (at least one edit). */
@@ -500,5 +495,5 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   pruneDeadFilm(staffs, live);
   const mix: AdaptState['mix'] = {};
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
-  return { adapt: { staffs, lore, mix, ep, ...(wp ? { wp } : {}), rulesKey, ...(a.flip ? { flip: true as const } : {}) }, report };
+  return { adapt: { staffs, lore, mix, ep, ...(wp ? { wp } : {}), rulesKey }, report };
 }

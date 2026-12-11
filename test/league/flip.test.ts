@@ -1,12 +1,13 @@
 /**
  * Coaches flip plays (src/league/adapt/flip.ts, docs/decisions/ai_flip.md): an adaptive offense picks the side of its
  * call through the one chooser, its film the snap's EPA by situation (run or pass × where the drawn strength points),
- * logged as the mirror layer so the row replays. Behind the league's rule (`AdaptState.flip`): off, nothing changes.
+ * logged as the mirror layer so the row replays. Always on (J, 2026-12-11): a standard league's engine caller flips at
+ * the prior.
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, ballX, type GameConfig } from '../../engine/src';
-import { COL, coachingOf, newSeason, newWorld, playJob, replayPlay, setFlipping, simYears, startJob, stateCheck, stepSnap, weekJobs, worldOf, type GameContext } from '../../src/league';
-import { AI_FLIP, DEFAULT_FLIP_CONFIG, FLIP_DECISION, callFlip, flipKey, flipShare, flipSituation, strengthSide } from '../../src/league/adapt/flip';
+import { COL, coachingOf, newSeason, newWorld, playJob, replayPlay, simYears, startJob, stateCheck, stepSnap, weekJobs, type GameContext } from '../../src/league';
+import { AI_FLIP, DEFAULT_FLIP_CONFIG, FLIP_DECISION, callFlip, callFlipPrior, flipKey, flipShare, flipSituation, strengthSide } from '../../src/league/adapt/flip';
 import { compileProgram } from '../../src/league/adapt/program';
 import type { TeamStaff } from '../../src/league/adapt/staff';
 import { smallFranchise } from './fixtures';
@@ -15,35 +16,39 @@ import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
 const base = DEFAULT_GAME_CONFIG as GameConfig;
 const mid = ballX(base.sport), hash = base.sport.field.hashFromCenterYds;
 
-/** A game context of the adaptive fixture league with the rule on or off. */
-function ctxOf(flip: boolean): { ctx: GameContext; jobs: ReturnType<typeof weekJobs> } {
+/** A game context of the adaptive fixture league. */
+function ctxOf(): { ctx: GameContext; jobs: ReturnType<typeof weekJobs> } {
   const w = adaptedWorld(), c = coachingOf(w)!;
   const s = newSeason(w.franchise, TINY);
-  return { ctx: { franchise: w.franchise, game: TINY.game, coaching: flip ? { ...c, flip: true } : c, film: s.tape, log: true }, jobs: weekJobs(w.franchise, s) };
+  return { ctx: { franchise: w.franchise, game: TINY.game, coaching: c, film: s.tape, log: true }, jobs: weekJobs(w.franchise, s) };
 }
 
-describe('the rule', () => {
-  it('is off in a league from before it, in newWorld and in a new franchise league (until J turns it on); it lasts the offseason and can be switched', { timeout: 180_000 }, () => {
-    expect(newWorld(smallFranchise(11), { adaptive: true }).adapt!.flip).toBeUndefined();
-    expect(coachingOf(newWorld(smallFranchise(11), { adaptive: true }))!.flip).toBeUndefined();
-    const fresh = worldOf(smallFranchise(11));
-    expect(fresh.adapt!.flip).toBeUndefined();
-    const on1 = setFlipping(fresh, true);
-    expect(on1.adapt!.flip).toBe(true);
-    expect(coachingOf(on1)!.flip).toBe(true);
-    expect(setFlipping(on1, false).adapt!.flip).toBeUndefined();
-    const on = simYears(newWorld(smallFranchise(11), { adaptive: true, flip: true }), 1, TINY);
-    expect(on.adapt!.flip).toBe(true);
-    // Flip film reached the staffs.
+describe('always on', () => {
+  it('an adaptive league\'s staffs learn from flip film over a season', { timeout: 180_000 }, () => {
+    const on = simYears(newWorld(smallFranchise(11), { adaptive: true }), 1, TINY);
     expect(Object.keys(Object.values(on.adapt!.staffs)[0]!.decisions ?? {}).some((k) => k.startsWith(`${FLIP_DECISION}@`))).toBe(true);
   });
 
-  it('off: no snap is flipped, no flip film, and the game is the same as without the option', { timeout: 180_000 }, () => {
-    const { ctx, jobs } = ctxOf(false), j = jobs[0]!;
-    const a = playJob(ctx, j), b = playJob({ ...ctx, coaching: { ...ctx.coaching!, flip: false } }, j);
-    expect(fingerprint(b)).toBe(fingerprint(a));
+  it('a standard league (the engine\'s caller, no staff) flips at the prior, and its flipped rows replay', { timeout: 180_000 }, () => {
+    const f = smallFranchise(11), t = f.league.teams.map((x) => x.id);
+    const ctx: GameContext = { franchise: f, game: TINY.game, log: true };
+    const job = { home: t[0]!, away: t[1]!, seed: 3, injuries: [] };
+    const a = playJob(ctx, job);
+    expect(fingerprint(playJob(ctx, job))).toBe(fingerprint(a));
+    const wh = a.log!, mirror = JSON.stringify(AI_FLIP);
+    const snaps = wh.plays.map((_, i) => i).filter((i) => wh.plays[i]![COL.kind] === 0);
+    const flipped = snaps.filter((i) => wh.plays[i]![COL.layer]! >= 0 && wh.layers[wh.plays[i]![COL.layer]!]!.includes(mirror));
+    expect(flipped.length).toBeGreaterThan(0);
+    expect(flipped.length).toBeLessThan(snaps.length);
+    for (const i of flipped) expect(stateCheck(replayPlay(wh, i).state)).toBe(wh.plays[i]![COL.check]);
+    // No staff: no flip film.
     expect(Object.keys(a.tape.decisions ?? {}).some((k) => k.startsWith(`${FLIP_DECISION}@`))).toBe(false);
-    expect(a.log!.layers.some((l) => l.includes('mirror'))).toBe(false);
+  });
+
+  it('the prior draw follows the prior', () => {
+    let n = 0;
+    for (let s = 1; s <= 4000; s++) if (callFlipPrior(s * 7919)) n++;
+    expect(Math.abs(n / 4000 - DEFAULT_FLIP_CONFIG.prior)).toBeLessThan(0.03);
   });
 });
 
@@ -87,7 +92,7 @@ describe('the side is learned', () => {
 
 describe('a game with the rule on', () => {
   it('flips some snaps, logs each as the mirror layer, every flipped row replays bit for bit, and the game replays exactly', () => {
-    const { ctx, jobs } = ctxOf(true), j = jobs[0]!;
+    const { ctx, jobs } = ctxOf(), j = jobs[0]!;
     const a = playJob(ctx, j);
     expect(fingerprint(playJob(ctx, j))).toBe(fingerprint(a));
     const wh = a.log!;
@@ -102,7 +107,7 @@ describe('a game with the rule on', () => {
   });
 
   it('watched (peek + live) and simmed play the same game; a play the player picks keeps his side', () => {
-    const { ctx, jobs } = ctxOf(true), j = jobs[1]!;
+    const { ctx, jobs } = ctxOf(), j = jobs[1]!;
     const run = startJob(ctx, j);
     for (;;) {
       const p = run.peek();

@@ -10,7 +10,8 @@
  * the ones drawn to the boundary, and a staff's trust and exploration set how hard it leans. A flipped snap's program
  * is unchanged: its film and the defense's familiarity count it as the same play.
  *
- * Only behind the league's rule (`AdaptState.flip`, "Coaches flip plays"); off, nothing here runs. Pure and seeded.
+ * Always on (J, 2026-12-11: every player and every AI can always flip): every league game's caller picks a side, a
+ * staff by this decision, the engine's own caller in a standard league at the prior (`callFlipPrior`). Pure and seeded.
  */
 import { generateFormation, losYFromYardsToGoal, resolveConfig, spotBetweenHashes, ballX, strongSideOf, type DeepPartial, type GameConfig, type LayeredConfig, type PlayState } from '../../../engine/src';
 import { chooseWeights, decide, decisionKey, decisionValues } from './choose';
@@ -68,6 +69,10 @@ export function callFlip(staff: TeamStaff, kind: 'run' | 'pass', base: GameConfi
   const option = decide(staff.decisions, FLIP_DECISION, sit, FLIP_OPTIONS, [1 - p, p], chooserOf(staff.style), unit(seed, fcfg.salt), cfg.adaptive);
   return { option, sit, layer: option === 'flip' ? AI_FLIP : null };
 }
+
+/** A caller with no staff and no film (a standard league's engine caller): flips at the prior. The flip layer, or null. */
+export const callFlipPrior = (seed: number, fcfg: FlipConfig = DEFAULT_FLIP_CONFIG): DeepPartial<LayeredConfig> | null =>
+  unit(seed, fcfg.salt) < Math.max(0, Math.min(1, fcfg.prior)) ? AI_FLIP : null;
 
 /** The share of a staff's calls it would flip in a situation (what `callFlip` draws from). */
 export function flipShare(staff: TeamStaff, sit: string, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, fcfg: FlipConfig = DEFAULT_FLIP_CONFIG): number {

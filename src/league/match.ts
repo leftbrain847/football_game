@@ -63,7 +63,7 @@ import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
-import { callFlip, DEFAULT_FLIP_CONFIG, flipKey, type FlipConfig } from './adapt/flip';
+import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, flipKey } from './adapt/flip';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
@@ -292,11 +292,6 @@ export interface PlayGameOptions {
   usage?: boolean;
   /** Each team's rotation shares (home, away), learned by its staff (src/league/usage); absent: `config.rotation`. */
   rotation?: readonly [RotationConfig, RotationConfig];
-  /**
-   * Coaches flip plays (the league's rule, `AdaptState.flip`; ./adapt/flip.ts): each staff picks the side of its call
-   * from its film, logged as the mirror layer. `true`: the standard config. Absent: no staff flips (as before).
-   */
-  flip?: boolean | FlipConfig;
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
@@ -555,8 +550,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const kickMen = lineups.map((l) => ({ kicker: l.slots.K[0], punter: l.slots.P[0] ?? l.slots.K[0] }));
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
-  // Coaches flip plays (the league's rule): only adaptive staffs decide a side.
-  const flipCfg: FlipConfig | null = o.staffs && o.flip ? (o.flip === true ? DEFAULT_FLIP_CONFIG : o.flip) : null;
+  // Every caller picks the side of its call (./adapt/flip.ts): a staff from its film, the engine's caller by the prior.
+  const flipCfg = DEFAULT_FLIP_CONFIG;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
   const counters = [counterMemo(), counterMemo()] as const;
   // The play log: written only when asked (it adds nothing to the game itself).
@@ -799,8 +794,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (mine?.play !== undefined) { pcall = programCall(offS.staff, mine.play, s * 13); used.push('play'); }
       playId = pcall.entry.program.id;
       entry = pcall.entry;
-      // The side of the call (the league's rule): a play the player picked keeps his side (his Flip is in his layers).
-      if (flipCfg && mine?.play === undefined) {
+      // The side of the call: a play the player picked keeps his side (his Flip is in his layers).
+      if (mine?.play === undefined) {
         const f = callFlip(offS.staff, pcall.entry.program.kind, base, pcall.layer, sr.drive.spotX, sr.drive.yardsToGoal, s, DEFAULT_CALLER_CONFIG, flipCfg);
         flipK = flipKey(f.sit, f.option);
         flipLayer = f.layer;
@@ -820,7 +815,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       playId = callOffense(raw, callBase[offense]!, s * 13);
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
-      pc = resolveConfig(base, defenseLayer(dcall), ...own);
+      // No staff, no film: the engine's caller flips at the prior (a play the player picked keeps his side).
+      else flipLayer = callFlipPrior(s, flipCfg);
+      pc = resolveConfig(base, defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...own);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
     const extra = latLayer || flipLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...own]) : null;

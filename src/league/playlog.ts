@@ -41,7 +41,7 @@ export const PLAY_LOG = {
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: '4bd72db0-fdc3dfb3',
+  engineVersion: '4bd72db0-5a9ff9c2',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
