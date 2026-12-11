@@ -130,7 +130,9 @@ export function ruleEdits(before: DeepPartial<GameConfig>, after: DeepPartial<Ga
     const a = ruleValue(before, r), b = ruleValue(after, r);
     if (a !== b) out.push({ label: r.label, before: ruleWords(r, a), after: ruleWords(r, b) });
   }
-  for (const [path, x, y] of ruleDiff(before, after)) if (!covered.has(path)) out.push({ label: rulePathWords(path), before: ruleValueWords(x), after: ruleValueWords(y) });
+  // A rule covers its paths and everything under them (a preset rule writes a whole object: the game clock).
+  const isCovered = (path: string): boolean => [...covered].some((c) => path === c || path.startsWith(`${c}.`));
+  for (const [path, x, y] of ruleDiff(before, after)) if (!isCovered(path)) out.push({ label: rulePathWords(path), before: ruleValueWords(x), after: ruleValueWords(y) });
   return out;
 }
 

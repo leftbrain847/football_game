@@ -26,5 +26,7 @@ export * from './daily';
 export * from './live_log';
 export * from './two_thumbs';
 export * from './flick_pad';
+export * from './flick_throw';
+export * from './control_places';
 export * from './throw_demo';
 export * from './warm';

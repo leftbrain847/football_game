@@ -3,8 +3,8 @@ import type { PlayDef, ReceiverSlot } from '../config/plays';
 import type { PlayerInput } from './inputs';
 import { compareIds, isReceiver, type PlayCall, type PlayState, type Stone } from './state';
 
-/** Where each receiver lines up (see `ReceiverSlot`): receiver id → slot. */
-export function slotsOf(state: Pick<PlayState, 'disks' | 'spotX'>): Record<string, ReceiverSlot> {
+/** Where each receiver lines up (see `ReceiverSlot`): receiver id → slot. Flipped (`mirror`), `X` and `Z` trade sides. */
+export function slotsOf(state: Pick<PlayState, 'disks' | 'spotX' | 'mirror'>): Record<string, ReceiverSlot> {
   const receivers = state.disks.filter(isReceiver).sort((a, b) => compareIds(a.id, b.id));
   const out: Record<string, ReceiverSlot> = {};
   const rb = receivers.find((d) => d.role === 'RB');
@@ -14,21 +14,22 @@ export function slotsOf(state: Pick<PlayState, 'disks' | 'spotX'>): Record<strin
   const wrs = receivers.filter((d) => d.role === 'WR');
   const widest = (left: boolean): Stone | undefined =>
     wrs.filter((d) => (d.pos.x < state.spotX) === left).sort((a, b) => Math.abs(b.pos.x - state.spotX) - Math.abs(a.pos.x - state.spotX) || compareIds(a.id, b.id))[0];
-  const x = widest(true);
-  const z = widest(false);
+  const x = widest(!state.mirror);
+  const z = widest(!!state.mirror);
   if (x) out[x.id] = 'X';
   if (z) out[z.id] = 'Z';
   for (const d of receivers) if (!out[d.id]) out[d.id] = d.role === 'TE' ? 'Y' : d.role === 'RB' ? 'RB' : 'H';
   return out;
 }
 
-/** The strong side: +1 (right) or −1 (left). The tight end's side; with none, the side with more receivers; right on a tie. */
-export function strongSideOf(state: Pick<PlayState, 'disks' | 'spotX'>): 1 | -1 {
+/** The strong side: +1 (right) or −1 (left). The tight end's side; with none, the side with more receivers; right on a tie (left flipped). */
+export function strongSideOf(state: Pick<PlayState, 'disks' | 'spotX' | 'mirror'>): 1 | -1 {
   const te = state.disks.filter((d) => d.side === 'offense' && d.role === 'TE').sort((a, b) => compareIds(a.id, b.id))[0];
   if (te) return te.pos.x < state.spotX ? -1 : 1;
   const split = state.disks.filter((d) => isReceiver(d) && d.role !== 'RB');
   const left = split.filter((d) => d.pos.x < state.spotX).length;
-  return left > split.length - left ? -1 : 1;
+  const right = split.length - left;
+  return left > right || (left === right && state.mirror) ? -1 : 1;
 }
 
 /** A playbook entry by id. */
@@ -53,7 +54,9 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
     const slot = slots[d.id];
     inputs.push({ type: 'setRoute', diskId: d.id, routeId: def.routesById && d.id in def.routesById ? (def.routesById[d.id] ?? null) : ((slot && def.routes[slot]) ?? null) });
   }
-  const boot = (toStrong: boolean) => ((toStrong ? strong : -strong) === 1 ? 'bootRight' : 'bootLeft');
+  // A boot is named as drawn: flipped, the drawn strong side is the other one (and `pathFor` reflects the boot back).
+  const drawnStrong = state.mirror ? -strong : strong;
+  const boot = (toStrong: boolean) => ((toStrong ? drawnStrong : -drawnStrong) === 1 ? 'bootRight' : 'bootLeft');
   const slide = def.qbSlideId === 'bootWeak' ? boot(false) : def.qbSlideId === 'bootStrong' ? boot(true) : def.qbSlideId;
   inputs.push({ type: 'setQbSlide', slideId: slide });
   const call: PlayCall = def.fake ? { type: 'pass', fake: { runId: def.fake.runId, dir: strong } } : { type: 'pass' };

@@ -7,6 +7,7 @@
 import { el } from '../ui';
 import { callPage, comparePage, decadePage, eraPage, familyPageView, rulePageView, seasonPage, snapPage, teamPageView } from './drill';
 import { explore } from './explore';
+import { filmRoom } from './filmroom';
 import { peopleTab, playPage, playerPage } from './people';
 import { mountSection, type InsightCtx, type Nav, type NavMemo, type Route } from './shell';
 import { story } from './story';
@@ -17,22 +18,23 @@ export type { InsightCtx, Nav, NavMemo, Route } from './shell';
 export { leagueSource, storeSource } from './store_source';
 export { originalSource } from './original';
 
-const TOP: { k: 'story' | 'trends' | 'people' | 'explore'; label: string }[] = [
+const TOP: { k: 'story' | 'trends' | 'people' | 'explore' | 'film'; label: string }[] = [
   { k: 'story', label: 'Story' },
   { k: 'trends', label: 'Trends' },
   { k: 'people', label: 'People' },
   { k: 'explore', label: 'Explore' },
+  { k: 'film', label: 'Film' },
 ];
 
 function draw(nav: Nav, r: Route): HTMLElement {
   switch (r.k) {
-    case 'story': case 'trends': case 'people': case 'explore': {
+    case 'story': case 'trends': case 'people': case 'explore': case 'film': {
       const top = el('div', { className: 'ins-top' }, TOP.map((t) => {
         const b = el('button', { className: `ins-top-tab${t.k === r.k ? ' on' : ''}`, text: t.label, onClick: () => { if (t.k !== r.k) nav.swap({ k: t.k }); } });
         b.setAttribute('aria-pressed', String(t.k === r.k));
         return b;
       }));
-      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : r.k === 'people' ? peopleTab(nav, r) : explore(nav);
+      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : r.k === 'people' ? peopleTab(nav, r) : r.k === 'film' ? filmRoom(nav, r.filter) : explore(nav);
       return el('div', {}, [top, body]);
     }
     case 'era': return eraPage(nav, r);

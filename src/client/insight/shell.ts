@@ -8,6 +8,7 @@ import { colourSlots, factTarget, factWords, type InsightSource } from '../../le
 import { captureView, keepScroll, restoreView, type ViewState } from '../nav/keep';
 import { stackBack, stackGo, stackLeft, stackOf, stackSwap, type PageStack } from '../nav/view_state';
 import { el } from '../ui';
+import { factFilm, type FilmFilter } from './film_links';
 import type { Watch3dLook } from '../game/watch3d';
 import './insight.css';
 
@@ -16,6 +17,8 @@ export type Route =
   | { k: 'story' }
   | { k: 'trends'; view?: TrendView }
   | { k: 'explore' }
+  /** `filter`: a deep link's filters (film_links.ts), set when the page opens. */
+  | { k: 'film'; filter?: FilmFilter }
   | { k: 'era'; cube: 'family' | 'call'; from: number; to: number }
   | { k: 'decade'; from: number }
   | { k: 'season'; season: number }
@@ -51,6 +54,11 @@ export interface InsightCtx {
   rewindTo?: (season: number) => void;
   /** A rewound file: the file it came from and the season it branched on (src/client/insight/whatif.ts). Absent: not rewound. */
   whatIf?: { from: number; load: () => Promise<InsightSource | null> };
+  /**
+   * The Film Room's Rebuild: these seasons' plays were cleared (or never graded), so they can't answer; the host's
+   * Make again for them (the League section's Data tab). Absent: the seasons are named, no button.
+   */
+  rebuild?: (seasons: number[]) => void;
   /** Who the teams and players are in a snap's "Watch in 3D" (their uniforms, positions and jerseys). Absent: plain teams, neutral builds. */
   look?: Watch3dLook;
 }
@@ -113,6 +121,7 @@ export function routeName(r: Route, src: InsightSource): string {
     case 'story': return 'Story';
     case 'trends': return 'Trends';
     case 'explore': return 'Explore';
+    case 'film': return 'Film Room';
     case 'era': return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`;
     case 'decade': return `${r.from}s`;
     case 'season': return String(r.season);
@@ -205,6 +214,7 @@ export function factRow(nav: Nav, f: Fact): HTMLElement {
       el('div', { className: 'ins-fact-links' }, [
         link('Evidence ›', open),
         ...(ptr ? [link('The snap ›', () => nav.go({ k: 'snap', season: ptr.season, row: ptr.row }))] : []),
+        link('On film ›', () => nav.go({ k: 'film', filter: factFilm(f, nav.src.vocabulary) })),
       ]),
     ]),
   ]);

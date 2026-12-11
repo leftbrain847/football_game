@@ -1,24 +1,28 @@
 /**
  * A league game on the game screen, driven by the league's per-snap stepper (src/league/match.ts `GameRun`;
- * docs/decisions/one_game_loop.md): the screen watches and sims the game `playGame` plays instead of running its own
- * loop. Each step is taken first (`run.step()`, no override: both teams' staffs, or the engine's callers, as the sim
- * calls them), then drawn from what it wrote: its scrimmage snap is run again on the screen from its play log row
- * (`snapOf`: the row's config, setup and inputs) with the players named from the lineups, and its try and kicks are
- * words. Sim drive is steps until the ball changes hands. Nothing in the run is ever left open: a step is whole before
- * anything is drawn, so quitting or pausing mid-snap leaves the run between steps. The field plays the row's own replay
- * back (`SnapPlayback`: every state `replayPlay` steps through), so what is drawn is the row by construction. The
- * screen's league glue lives here too (`next`, `whistle`, `sim`), so the parity test drives what the screen calls.
- *
- * Snaps you play yourself are not here yet (next: `run.live()` with your override and inputs). Pure: no DOM, no clock.
+ * docs/decisions/one_game_loop.md): the screen watches, sims and plays the game `playGame` plays instead of running
+ * its own loop. Nothing in the run is ever left open: a step is taken whole, so quitting or pausing leaves the run
+ * between steps.
+ * - Watched: each step is taken first (`run.step`, no override: both teams' staffs, or the engine's callers, as the
+ *   sim calls them), then drawn from what it wrote: its scrimmage snap is the row's own replay played back
+ *   (`SnapPlayback`), its try and kicks are words. Sim drive is steps until the ball changes hands.
+ * - Played (`lineUp`, `playYours`): your call goes into a `SnapOverride` (your play from your staff's book or your
+ *   defensive call, you as the passer and carrier on your ball, the screen's layers: difficulty, pace, run realism,
+ *   your clock, a go on fourth down) and `run.peek` lines the snap up without taking it. The screen plays it on the
+ *   engine with its controls, taking down every input at its tick (`TakenInputs`); at the whistle the step is taken
+ *   through `run.live` with those inputs (and your try, if you scored), so its row, layers in `dim_layer`, is the
+ *   snap you played and replays bit for bit (`replayPlay`).
+ * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
-import { SERIES_OUTCOMES, type PlayState, type SeriesOutcome, type Team } from '../../engine/src';
+import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SimEvent, type Team } from '../../engine/src';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
-import type { GameResult, GameRun, GameView, StepResult, TimedInput } from '../league/match';
-import { COL, KICK_KIND, PLAY_KINDS, SLOTS, type Warehouse } from '../league/playlog';
+import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
+import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { replayPlay, snapOf } from '../league/replay';
-import { describePlay, type GameState, type NextPlay, type PlayRecord } from './session';
+import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
 import type { Stage } from './flow';
+import { flipLayers } from './flip';
 
 /** A snap of a taken step, as the screen draws it: the row, what the engine takes, who is on the field, the result's check. */
 export interface WatchedSnap {
@@ -100,7 +104,7 @@ function playersOf(lineups: readonly TeamLineup[]): Map<PlayerId, LineupPlayer> 
 }
 
 /** The words for a step's rows (scrimmage snaps, tries and kicks), as the screen's game log keeps them. */
-function recordsOf(wh: Warehouse, rows: readonly number[]): PlayRecord[] {
+function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<number, string> = new Map()): PlayRecord[] {
   const out: PlayRecord[] = [];
   for (const i of rows) {
     const r = wh.plays[i]!, kind = PLAY_KINDS[r[COL.kind]!]!, offense = r[COL.offense] as Team;
@@ -110,7 +114,7 @@ function recordsOf(wh: Warehouse, rows: readonly number[]): PlayRecord[] {
       out.push({ offense, playId: kind, outcome: 'continue', yards: 0, headline, detail: kind === 'punt' || kind === 'fieldGoal' ? `${yds} yards` : '' });
       continue;
     }
-    const p = wh.programs[r[COL.program]!]!, id = p.kind === 'program' ? p.program.id : p.id;
+    const p = wh.programs[r[COL.program]!]!, id = ids.get(i) ?? (p.kind === 'program' ? p.program.id : p.id);
     if (kind === 'twoPoint') {
       const good = r[COL.outcome] === 2;
       out.push({ offense, playId: id, outcome: 'continue', yards: 0, headline: good ? 'Try good' : 'Try no good', detail: `Try from the ${r[COL.yardsToGoal]}` });
@@ -123,9 +127,54 @@ function recordsOf(wh: Warehouse, rows: readonly number[]): PlayRecord[] {
   return out;
 }
 
-/** A league game run as the screen watches it. Team 0 is the screen's home side (you). */
+/** A choice the run would not take, in words for the screen (the run is unchanged). */
+export interface Refused { refused: string }
+export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'object' && 'refused' in x;
+
+/**
+ * What you call on a snap you play (team 0 is you): your play on your ball (a picker id), flipped or not (`flip`:
+ * src/game/flip.ts, your ball only), your call on theirs.
+ */
+export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall }
+
+/**
+ * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
+ * difficulty (src/game/difficulty.ts), auto pace, run realism. Empty layers are dropped (they change nothing).
+ */
+export type LayersFor = (playType: PlayDef['type'] | undefined, side: 'offense' | 'defense') => readonly DeepPartial<LayeredConfig>[];
+
+/** A snap of yours lined up (`LeagueGame.lineUp`): the override the step will take, and the snap as it will run. */
+export interface YourLineup {
+  ov: SnapOverride;
+  snap: PreparedSnap;
+  /** The snap as the screen draws it (`NextPlay`), its layers the override's. */
+  next: NextPlay;
+  /** The gap before it (your timeout, the runoff): the HUD reads the game from here (`LeagueGame.state`). */
+  peeked: PeekedStep;
+}
+
+/** A snap you played, taken: the step, its records, and whether its row is the snap the screen ran (it always should be). */
+export interface PlayedStep { step: StepResult; records: PlayRecord[]; row: number | null; matched: boolean }
+
+/** The inputs a snap you play was given, at the engine tick each went in (the stepper runs the snap again from them). */
+export class TakenInputs {
+  private list: TimedInput[] = [];
+  /** A new snap is lined up: forget the last one's. */
+  begin(): void { this.list = []; }
+  /** The inputs handed to the engine's step at `tick`. */
+  add(tick: number, inputs: readonly PlayerInput[]): void { for (const input of inputs) this.list.push({ tick, input }); }
+  get all(): readonly TimedInput[] { return this.list; }
+}
+
+/** A league game run as the screen watches and plays it. Team 0 is the screen's home side (you). */
 export class LeagueGame {
   private records: PlayRecord[] = [];
+  /** Your clock in this gap: a timeout pressed, the hurry-up asked for. Spent by the next step. */
+  private gap: { timeout?: boolean; hurry?: boolean } = {};
+  /** Your hurry-up: on until you turn it off or the clock stops (as the screen's own loop keeps it). */
+  private hurryOn = false;
+  /** Rows you called from the picker: their picker id (your staff runs `base.<id>` for an engine play). */
+  private readonly yourIds = new Map<number, string>();
   private drives: [number, number] = [0, 0];
   private readonly who: Map<PlayerId, LineupPlayer>;
   /** The step being drawn (taken, its snap not yet whistled). */
@@ -160,18 +209,152 @@ export class LeagueGame {
     };
   }
 
-  /** Take the next step (nothing given: the sim's own calls). Null once the game is over. */
+  /** Take the next step: the sim's own calls, with your clock in its gap (a timeout you pressed). Null once the game is over. */
   step(): LeagueStep | null {
     if (this.done) return null;
     const before = this.view().series.drive.offense;
-    const step = this.run.step();
+    return this.took(this.run.step(this.clockOv()), before);
+  }
+
+  /** A step just taken: its records and snaps, the drive count, and your clock choices spent. */
+  private took(step: StepResult, before: Team): LeagueStep {
     const v = this.view(), wh = v.log;
     if (!wh) throw new Error('a league game on the screen needs its play log (PlayGameOptions.log)');
-    const records = recordsOf(wh, step.rows);
+    const records = recordsOf(wh, step.rows, this.yourIds);
     this.records = [...this.records, ...records];
     if (v.series.drive.offense !== before) this.drives[v.series.drive.offense] += 1;
+    // A new gap: your choices in the last one are spent; the hurry-up holds only while the clock runs.
+    this.gap = {};
+    if (!v.clock.running) this.hurryOn = false;
     const snaps = step.rows.filter((i) => wh.plays[i]![COL.kind]! < KICK_KIND).map((i) => this.snapAt(wh, i));
     return { step, snaps, records };
+  }
+
+  // --- snaps you play --------------------------------------------------------------------------------------------
+
+  /** Your clock choices for this gap as an override's fields (none: undefined). The hurry-up only on your ball, while the clock runs. */
+  private clockOv(): SnapOverride | undefined {
+    const v = this.view();
+    const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === 0;
+    if (!this.gap.timeout && !hurry) return undefined;
+    return { team: 0, ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
+  }
+
+  /** The next step as it will go with your clock choices (the gap run, the snap lined up by the sim), the run unchanged. */
+  upcoming(): PeekedStep | null { return this.run.peek(this.clockOv()); }
+
+  /** Your timeout, pressed before the next snap (the gap runs again with it). */
+  callTimeout(): void { this.gap = { ...this.gap, timeout: true }; }
+  /** Your hurry-up on (this gap runs again with it) or off (from the next gap; this snap keeps the time saved). */
+  setHurry(on: boolean): void {
+    this.hurryOn = on;
+    if (on) this.gap = { ...this.gap, hurry: true };
+  }
+  get hurry(): boolean { return this.hurryOn; }
+
+  /** The play the run takes for a picker id on your ball: an engine play id, or with staffs the program in your book. */
+  bookId(pickerId: string): string | Refused {
+    const v = this.view();
+    if (!v.staffs) return v.base.plays.entries.some((p) => p.id === pickerId) ? pickerId : { refused: 'Not a play in this league' };
+    const book = v.staffs[0].staff.book;
+    const hit = book.find((e) => e.program.id === pickerId) ?? book.find((e) => e.program.id === `base.${pickerId}`);
+    return hit ? hit.program.id : { refused: "Not in your staff's book this season" };
+  }
+
+  /**
+   * Line up a snap you play: your call (none yet: the sim's, for the picker to draw over), you as the passer and
+   * carrier on your ball, your clock, and the screen's layers for the kind of play the offense runs (`layersFor`; their
+   * play on their ball is the sim's, seen by a first peek), flipped if you flipped it (`FLIP_PLAY`, a layer like the
+   * others: the row keeps it, so it replays flipped). Nothing moves: the step is taken by `playYours`.
+   * Fourth down is your staff's call, as the sim makes it: the first peek has no `fourth`, so when your staff punts or
+   * kicks, that kick comes back (the peek alone, as does the end of the game in the gap) and the screen takes it as a
+   * step; `fourth: 'go'` only goes on a snap your staff was already going for. (A go-for-it choice of your own is J's
+   * to decide.)
+   */
+  lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
+    const clock = this.clockOv();
+    const ov: SnapOverride = { team: 0, ...(clock ?? {}) };
+    const first = this.tryPeek(ov);
+    if (!first || isRefused(first) || first.kind !== 'snap') return first;
+    const offense = first.snap.offense === 0;
+    if (offense) {
+      ov.fourth = 'go';
+      if (you.play !== undefined) {
+        const id = this.bookId(you.play);
+        if (isRefused(id)) return id;
+        ov.play = id;
+      }
+    } else if (you.defense) ov.defense = you.defense;
+    const called = this.tryPeek(ov);
+    if (!called || isRefused(called) || called.kind !== 'snap') return called;
+    const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense')].filter((l) => Object.keys(l).length > 0);
+    if (layers.length) ov.layers = layers;
+    const p = layers.length ? this.tryPeek(ov) : called;
+    if (!p || isRefused(p) || p.kind !== 'snap') return p;
+    const next: NextPlay = { offense: p.snap.offense, setup: p.snap.setup, config: p.snap.config, onField: { ...p.snap.onField }, call: p.snap.defense, layers };
+    return { ov, snap: p.snap, next, peeked: p };
+  }
+
+  private tryPeek(ov: SnapOverride): PeekedStep | Refused | null {
+    try {
+      return this.run.peek(ov);
+    } catch (e) {
+      return { refused: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** Whether a snap you played (`local`, with every step's `events`) scored a touchdown for you: you pick your try before the step. */
+  yourTouchdown(l: YourLineup, local: PlayState, events?: readonly SimEvent[]): boolean {
+    if (!local.result || l.peeked.kind !== 'snap') return false;
+    const after = applyPlay(l.peeked.series, local, l.snap.config, events);
+    return after.last?.outcome === 'touchdown' && after.score[0] > l.peeked.series.score[0];
+  }
+
+  /** Your try, by its place in the screen's try picker (`tryChoices`), as the override's `try`. */
+  tryOf(index: number): SnapOverride['try'] {
+    const cfg = this.view().config, choices = tryChoices(cfg);
+    // An index the picker doesn't have: no try of yours (your staff's call stands).
+    if (!choices[index]) return undefined;
+    // XFL tries: the option's index itself. Kick tries: the picker has exactly the extra point (`kick`) and the two
+    // (`tryChoices`), so the pick maps one for one onto the override's `kick`/`two`.
+    return cfg.specialTeams.tries.mode === 'xfl' ? index : choices[index]!.kick ? 'kick' : 'two';
+  }
+
+  /**
+   * Take the step of a snap you played (`l`, from `lineUp`) through the stepper's live path (`run.live`): your inputs
+   * tick by tick (`inputs`, as the screen gave them to the engine) and your try (`tryPick`, after your touchdown). The
+   * step runs the snap again from them; `matched` says its row ended as the screen's run did (`local`). Your try's snap,
+   * if you went for two, is your staff's call run as the sim runs it. Inputs the step would refuse come back as words
+   * and the run is unchanged.
+   */
+  playYours(l: YourLineup, inputs: readonly TimedInput[], local: PlayState, tryPick?: SnapOverride['try'], picked?: string): PlayedStep | Refused {
+    // The stepper's own checks, before the step begins (once it has begun, a refusal would break the run).
+    if (!inputs.some((x) => x.tick === 0 && x.input.type === 'callPlay') || !inputs.some((x) => x.input.type === 'snap')) return { refused: 'the snap was not called and snapped' };
+    if (inputs.some((x) => x.input.type === 'callPlay' && x.input.playId !== l.snap.playId)) return { refused: 'a call that is not the snap\'s play' };
+    // Inputs at or after the whistle's tick never reach the engine (`runPlay` stops at the resolved state): not logged.
+    const ov: SnapOverride = { ...l.ov, inputs: inputs.filter((x) => x.tick < local.tick), ...(tryPick !== undefined ? { try: tryPick } : {}) };
+    try {
+      this.run.peek(ov);
+    } catch (e) {
+      return { refused: e instanceof Error ? e.message : String(e) };
+    }
+    const before = this.view().series.drive.offense;
+    const g = this.run.live(ov);
+    let r = g.next();
+    let same = true;
+    // The first snap it reaches is the one lined up (`peek` and the step plan alike); the try's runs on its own inputs.
+    if (!r.done) {
+      same = r.value.kind === 'scrimmage' && r.value.n === l.snap.n && r.value.playId === l.snap.playId;
+      r = g.next(undefined);
+    }
+    while (!r.done) r = g.next(undefined);
+    const wh = this.view().log!;
+    const row = r.value.rows.find((i) => PLAY_KINDS[wh.plays[i]![COL.kind]!] === 'scrimmage') ?? null;
+    if (picked !== undefined && row !== null && l.snap.offense === 0) this.yourIds.set(row, picked);
+    const t = this.took(r.value, before);
+    const matched = same && row !== null && wh.plays[row]![COL.check] === stateCheck(local) && wh.plays[row]![COL.ticks] === local.tick;
+    return { step: t.step, records: t.records, row, matched };
   }
 
   /** Sim on until the ball changes hands (a drive's end, a score's kickoff) or the game ends: every step taken whole. */
@@ -214,14 +397,14 @@ export class LeagueGame {
     return { kind: 'snap', snap, playback: new SnapPlayback(wh, snap.row), stage };
   }
 
-  /** The drawn snap's whistle: its record (for the banner), and the step's try and kicks after it, in words. */
-  whistle(): { record: PlayRecord | null; after: string } {
+  /** The drawn snap's whistle: its record (for the banner), its row, and the step's try and kicks after it, in words. */
+  whistle(): { record: PlayRecord | null; after: string; row: number | null } {
     const d = this.drawing;
     this.drawing = null;
-    if (!d) return { record: null, after: '' };
+    if (!d) return { record: null, after: '', row: null };
     const i = d.step.step.rows.indexOf(d.snap.row);
     const after = d.step.records.filter((x, k) => k !== i && x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
-    return { record: d.step.records[i] ?? null, after };
+    return { record: d.step.records[i] ?? null, after, row: d.snap.row };
   }
 
   /** Sim ▸▸: the drive to its end (`simDrive`), as a banner from the side that had the ball. */
@@ -232,12 +415,18 @@ export class LeagueGame {
     return { records: recs, banner: { headline: `${this.abbr[team]} drive: ${last?.headline ?? 'over'}`, detail: `${recs.length} plays, ${Math.round(yards)} yards`, tone: last?.outcome === 'touchdown' ? (team === 0 ? 'good' : 'bad') : 'plain' } };
   }
 
-  /** The game as the screen's HUD reads it, between steps. */
-  state(): GameState {
+  /**
+   * The game as the screen's HUD reads it, between steps; with `at` (a peek of the next step: a snap of yours lined
+   * up), the series and clock as that snap finds them, after the gap (your timeout, the runoff, a quarter's end).
+   */
+  state(at?: PeekedStep | null): GameState {
     const v = this.view();
+    const series = at ? at.series : v.series, clock = at ? at.clock : v.clock, halfQ = Math.ceil(v.config.clock.quarters / 2);
+    const ended: ClockNote['ended'] = !at ? null : at.kind === 'over' ? 'game' : at.clock.quarter === v.clock.quarter ? null : v.clock.quarter === halfQ ? 'half' : 'quarter';
     return {
-      seed: this.seed, series: v.series as GameState['series'], drives: [...this.drives] as [number, number], over: v.done,
-      log: this.records, box: v.box as GameState['box'], try: null, kickTries: true, clock: v.clock as GameState['clock'], clockNote: null,
+      seed: this.seed, series: series as GameState['series'], drives: [...this.drives] as [number, number], over: v.done,
+      log: this.records, box: v.box as GameState['box'], try: null, kickTries: true, clock: clock as GameState['clock'],
+      clockNote: at ? { timeouts: [...at.timeouts], ended } : null, ...(this.hurryOn ? { hurry: true } : {}),
     };
   }
 

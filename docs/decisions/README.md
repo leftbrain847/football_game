@@ -8,6 +8,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Camera](camera.md): runs zoom in on the play; held sideways (2026-12-11), Wide is the TV all-22 view behind the offense and Tight keeps the whole offense and the box between the score bar and the controls.
 - [Ball in the middle](ball_in_the_middle.md): behind the play every shot is re-aimed at the ball (`centerOnBall` in `src/game/camera.ts`, settings `CameraConfig.ball`): before the snap,
 - [Screen UX pass](screen_ux_pass.md): Landscape ("Landscape should not flip to sideline cam.
+- [TV score bug](screen_ux_pass.md): one compact translucent row (logo · score | down & distance · ball on | clock | score · logo, timeouts as pips), bottom centre held sideways, top centre upright; dims to 0.35 with the corner buttons (no taps) from snap to whistle; drops the spot, then logos, then shortens hurry-up when too wide (`src/game/score_bug.ts`).
 - [One field](one_field.md): `sport.field` (width, length, end zones;
 - [Look](look.md): realistic people and gear, never disks.
 - [Teams and league are fictional,](teams_and_league_are_fictional.md): set up the way Retro Bowl handles it: no real league, team names, logos or uniforms.
@@ -52,6 +53,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play view](play_view.md): a play's page in the League section's Plays tab shows the play's diagram (the picker's `playDiagram`, from `playConfig`: a program compiled
 - [Play rep](play_rep.md): a play's page has Run it ▸ / Defend it ▸: the game screen's `rep` mode (`runGame(..., { rep })`, `src/client/league/play_rep.ts`) snaps that
 - [Field look](field_look.md): `src/game/field_look.ts` (pure, `FIELD_LOOK`): Broadcast (the stadium and uniforms, the default: nothing changes unless picked), Black (turf
+- [Toy look default and highlights](field_look.md): Toy (each team in one of its two light or two dark kits, board picked by contrast floors: light on dark, light v dark, or flipped) is the default look; Highlight (Rings default, Uniform, Tags) marks followed players and the men in the play.
 - [Tutorial teaching and test setup](tutorial_teaching_and_test_setup.md): the throw drills (`LessonConfig.throwDrill`) pass only on a completed forward pass by the play's full events (`lessonVerdict(lesson, play, t
 - [Passing ramp](passing_ramp.md): is too difficult, and the other receiver isn't actually covered … always load at .5 speed … better route/coverage combo that keeps them clos
 - [Daily Drive](daily_drive.md): one drive a day, the same for everyone (`src/game/daily.ts`, pure;
@@ -63,6 +65,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Two thumbs](two_thumbs.md): before the run lesson's first snap (touch only, once a run of the tutorial;
 - [The QB's stick and ring](the_qb_s_stick_and_ring.md): while you hold the ball on a pass the right thumb does two things.
 - [Stick right, flick pad left](stick_right_flick_pad_left.md): `src/game/flick_pad.ts` (pure).
+- [Flick to throw, and the three placeable controls](flick_throw.md): the default pass control (J, 2026-12-11): flick from the throw stick (on the QB by default); lift = aim, flick speed = ball speed (arm-scaled, reach from the engine's flight); moves pad, run stick and throw stick each placeable (fractions per orientation, safe area, no overlap); HIKE on all three before the snap; Slingshot stays a Settings choice; TEMP-UAT Throw tuning panel.
 - [Stick left or right](stick_left_or_right.md): `ControlsSide` (`stickRight`, the default, or `stickLeft`;
 - [The ending seen](the_ending_seen.md): the cause read in the code (not reproduced on a phone): any press or Enter/Space during the result went on at once (`goOn`), so a flick or s
 - [Carrier moves](carrier_moves.md): contact moves compare the two men's real weights (`body.moves`, `weightEdgeUnits`: a man with no body weighs his role's neutral) plus the ca
@@ -97,6 +100,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play grade, recall and Worth a look](play_grade_recall_and_worth_a_look.md): ";
 - [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
+- [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
 - [Your clock](your_clock.md): on the play pickers of a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
 - [Quarter report](quarter_report.md): in a clocked game on the game screen (franchise, quick play), when a quarter ends (and at the final whistle, before the final card) a card "
@@ -104,6 +108,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The HUD at the snap](the_hud_at_the_snap.md): `src/game/hud_fade.ts` (pure, `DEFAULT_HUD_FADE`) says what each part of the game screen's HUD does while the ball is live (`snapFaded`: pha
 - [The AI staff on the game screen](the_ai_staff_on_the_game_screen.md): in a franchise game the AI opponent is its league staff (`src/game/staff_calls.ts`: `liveStaffOf(state, you, them)` from the saved league, e Watching or Sim drive (2026-12-11): both staffs call everything, your side by `yourStaff`; you still go for it only on snaps you play.
 - [One game loop](one_game_loop.md): simmed, played and watched games are one game in every mode (J, 2026-12-11): `playGame` is a per-snap stepper (`startGame`, `step(override)`, `finish`) whose rows replay bit for bit; J's own snaps are overrides of his staff's call and inputs. The game screen draws a `GameRun` (watched and simmed, 2026-12-11); played snaps next. League side of played snaps: `peek`, override `layers`/`timeout`/`hurry`; J's difficulty is logged and replays; his calls teach his staff.
+- [Flip play](flip_play.md): the player flips his call left for right in the picker or at the line (2026-12-11, item 10 of #241): engine `formation.mirror` as one more layer, logged in the row and replayed; same play for film and familiarity; one snap only.
 - [Your coach learns, and suggests](your_coach_learns_and_suggests.md): the live log now measures each scrimmage snap's EPA as a league game does (`snapEpa`, the league's EP model via `runGame`'s `ep`;
 - [Build space](build_space.md): the player files (body, morphs, motions: glTF, JSON and binaries) go into the bundle gzipped and base64-encoded (`?gz` imports, the `gzInlin
 - [Draft room list](draft_room_list.md): the rookie class was always 19 to 24 as the room shows ages (the draft year);
@@ -112,5 +117,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Long bombs](long_bombs.md): a snap-stage bend (`bombs`, badge 🚀 Bombs, group `flight`) from existing levers only: the sandbox's throw speed at its planned top (40 yd/s,
 - [Pinpoint, and the builds that still win nowhere](pinpoint_and_the_builds_that_still_win_nowhere.md): one bend shipped, `pinpoint` (badge 💪 Pinpoint, group `play`, snap stages): the sandbox's throw scatter 2.5× and designed runs ruled dead (s
 - [Tackle angle and commitment](tackle_angle_and_commitment.md): engine `yac.tackleAngle` (`tackleGeometry` in `sim/yac.ts`, every number documented in `config/yac.ts`).
-- [Film Room](film_room.md): find any snap (season > week > game > drive > snap, filters, sorts); lives in the league area; the score is the play grade, stored for every snap in the season index (format 3).
+- [Film Room](film_room.md): find any snap (season > week > game > drive > snap, filters, sorts); lives in the league area; the score is the play grade, stored for every snap in the season index (format 3); the query layer (3b): a top-K listing in the warehouse, address = world + PlayKey, drives derived, player filters need rows; the screen (item 4) is a "Film" tab in the insight section with filters, sorts, the snap page as its film and a Rebuild to the Data tab's Make again; deep links (5b) carry filters on its route from facts, Explore, team and concept pages.
 - [Moving a league](moving_a_league.md): Settings → This device: reload for the latest version, and a league out to a `.league.json` file and back in (checked by `readSave`, replace only after a yes in the page's sheet); the franchise save moves, the plays store doesn't.
+- [Pause menu](pause_menu.md): ❚❚ or M holds the game; Play-by-play (every row, newest first; Watch ▸ replays the last 4 snaps from the frames drawn, older ones from their row), Box score, Depth chart (read-only lists), Resume; kicks in words only; lessons and reps have no play log.
+- [Franchise games on the league's stepper](franchise_live_games.md): season home games and exhibitions pass the league's run (`startJob` on the sim's own context) to the screen; result, injuries and log are the run's; game length is the league's Game clock rule (Standard: 15 min); leaving a started season game sims the rest and saves; away games still on the screen's loop until you can be team 1.

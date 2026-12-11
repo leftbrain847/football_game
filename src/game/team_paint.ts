@@ -152,3 +152,182 @@ export function teamPaint(home: TeamColors, away: TeamColors, turf: string, cfg:
   const best = lifted.find(apart) ?? lifted.reduce((a, b) => (separation(h, b) > separation(h, a) ? b : a), lifted[0] ?? '#ffffff');
   return { home: h, away: best, awayFrom: 'fallback' };
 }
+
+/*
+ * Light and dark kits, and the matchup (J, 2026-12-11: "Every team has light and dark colors. They should have two of
+ * each and then any matchup could have two light jerseys vs a dark background or like this or flipped."). Every team's
+ * four paint colors come from its own palette by one rule (`DEFAULT_TEAM_PALETTE`); `matchupPaint` picks each side's
+ * color and the board under them (`DEFAULT_MATCHUP`). Same math as above: WCAG luminance and contrast, OKLCH lightness
+ * moved with the hue held, OKLab distance for "apart".
+ */
+
+/** A team's palette as the kits read it: primary and secondary, and the optional accent, light and dark. */
+export type TeamPaletteIn = TeamColors & Partial<Record<'accent' | 'light' | 'dark', string>>;
+export type PaletteKey = keyof TeamPaletteIn;
+
+export interface TeamPaletteConfig {
+  /** The least WCAG relative luminance a light kit color has (0.4: reads as light on any dark board, ~8:1 on the black one). */
+  lightMin: number;
+  /**
+   * The band a dark kit color's luminance is moved into. The top keeps it plainly darker than any light (a light is at
+   * least ~2:1 brighter); the bottom keeps it visible on the dark board (3:1 on #0d0f12), so light v dark still reads.
+   */
+  darkBand: readonly [number, number];
+  /** The least OKLab distance between a team's two lights (or two darks) to count as two colors. */
+  apart: number;
+  /** The palette colors each kit is made from, in order of preference (the first is the team's main kit). */
+  sources: readonly PaletteKey[];
+  /** Used when the palette gives only one usable light (or dark): moved into range the same way. */
+  fallbacks: { light: readonly string[]; dark: readonly string[] };
+  /** Bisection steps (enough for 1/255). */
+  steps: number;
+}
+
+export const DEFAULT_TEAM_PALETTE: TeamPaletteConfig = {
+  lightMin: 0.4,
+  darkBand: [0.12, 0.18],
+  apart: 0.08,
+  sources: ['primary', 'secondary', 'accent', 'light', 'dark'],
+  fallbacks: { light: ['#f2f2ee', '#c9ced8'], dark: ['#4a5160', '#6a4a3a'] },
+  steps: 24,
+};
+
+export interface TeamKits {
+  /** Two light colors: [main, second]. */
+  lights: readonly [string, string];
+  /** Two dark colors: [main, second]. */
+  darks: readonly [string, string];
+}
+
+/**
+ * The color moved to the nearest OKLCH lightness whose luminance is in [lo, hi] (hue held, chroma cut only for the
+ * gamut). A color already in the band comes back as it is.
+ */
+export function shadeInto(color: string, lo: number, hi: number, steps = DEFAULT_TEAM_PALETTE.steps): string {
+  const c = HEX.test(color) ? color.toLowerCase() : '#808080';
+  const y = luminance(c);
+  if (y >= lo && y <= hi) return c;
+  const [L0, C, h] = oklch(c);
+  const at = (L: number) => fromOklch(L, C, h, steps);
+  const up = y < lo;
+  // Bisect for the lightness at the band's near edge, then nudge past 8-bit rounding.
+  let a = up ? L0 : 0;
+  let b = up ? 1 : L0;
+  for (let i = 0; i < steps; i++) {
+    const mid = (a + b) / 2;
+    const ym = luminance(at(mid));
+    if (up ? ym >= lo : ym > hi) b = mid;
+    else a = mid;
+  }
+  let L = up ? b : a;
+  let out = at(L);
+  for (let i = 0; i < 200 && (up ? luminance(out) < lo : luminance(out) > hi); i++) {
+    L = Math.min(1, Math.max(0, L + (up ? 0.002 : -0.002)));
+    out = at(L);
+  }
+  return out;
+}
+
+/** Pick the first candidate, then the first after it at least `apart` from it (else the farthest one). */
+function pickTwo(cands: readonly string[], apart: number): [string, string] {
+  const first = cands[0] ?? '#808080';
+  const rest = cands.slice(1).filter((c) => c !== first);
+  const second = rest.find((c) => separation(first, c) >= apart) ?? rest.reduce((m, c) => (separation(first, c) > separation(first, m) ? c : m), rest[0] ?? first);
+  return [first, second];
+}
+
+/** A team's two light and two dark kit colors, from its palette by one rule (pure, the same every time). */
+export function teamKits(pal: TeamPaletteIn, cfg: TeamPaletteConfig = DEFAULT_TEAM_PALETTE): TeamKits {
+  const from = cfg.sources.map((k) => pal[k]).filter((c): c is string => typeof c === 'string' && HEX.test(c));
+  const [lo, hi] = cfg.darkBand;
+  const lights = [...from, ...cfg.fallbacks.light].map((c) => shadeInto(c, cfg.lightMin, 1, cfg.steps));
+  const darks = [...from, ...cfg.fallbacks.dark].map((c) => shadeInto(c, lo, hi, cfg.steps));
+  return { lights: pickTwo(lights, cfg.apart), darks: pickTwo(darks, cfg.apart) };
+}
+
+/** Both light on the dark board; one light and one dark on the dark board; both dark on the light board (flipped). */
+export type MatchupMode = 'lightOnDark' | 'lightVsDark' | 'darkOnLight';
+export type Kit = 'light' | 'dark';
+
+export interface MatchupConfig {
+  /** The two boards (turf colors). */
+  boards: { dark: string; light: string };
+  /** Floor: each side's WCAG contrast against the board. */
+  boardMin: number;
+  /** Floor: OKLab distance between the two sides' colors. */
+  apart: number;
+  /** The modes tried. */
+  modes: readonly MatchupMode[];
+  /**
+   * Added to a mode's score (a score is how far over both floors the weaker one is, as a ratio): light on dark is the
+   * look J led with, so it wins unless another reads clearly better.
+   */
+  bias: Record<MatchupMode, number>;
+  /** Taken off the score for each side in its second color (a team wears its main kit when that reads). */
+  secondCost: number;
+  palette: TeamPaletteConfig;
+}
+
+export const DEFAULT_MATCHUP: MatchupConfig = {
+  boards: { dark: '#0d0f12', light: '#dcd8cc' },
+  boardMin: 3,
+  apart: 0.12,
+  modes: ['lightOnDark', 'lightVsDark', 'darkOnLight'],
+  bias: { lightOnDark: 0.35, lightVsDark: 0, darkOnLight: 0 },
+  secondCost: 0.15,
+  palette: DEFAULT_TEAM_PALETTE,
+};
+
+export interface Matchup {
+  mode: MatchupMode;
+  board: 'dark' | 'light';
+  /** The board's turf color. */
+  turf: string;
+  home: string;
+  away: string;
+  kits: { home: Kit; away: Kit };
+  /** Both floors met (the tests hold every league pairing to it). */
+  ok: boolean;
+  score: number;
+}
+
+const KITS_OF: Record<MatchupMode, { board: 'dark' | 'light'; pairs: readonly [Kit, Kit][] }> = {
+  lightOnDark: { board: 'dark', pairs: [['light', 'light']] },
+  // The home side in its dark first (the old home-dark custom), then the other way round.
+  lightVsDark: { board: 'dark', pairs: [['dark', 'light'], ['light', 'dark']] },
+  darkOnLight: { board: 'light', pairs: [['dark', 'dark']] },
+};
+
+/**
+ * Each side's paint and the board for a game: every allowed mode, kit and color (main or second) scored by the weaker of
+ * its two floors (contrast to the board, distance between the sides), plus the mode's bias, less the second-color cost.
+ * The best that meets both floors wins (ties: the first tried); if none does, the best of all (`ok` false).
+ */
+export function matchupPaint(home: TeamPaletteIn, away: TeamPaletteIn, cfg: MatchupConfig = DEFAULT_MATCHUP, modes: readonly MatchupMode[] = cfg.modes): Matchup {
+  return matchupOfKits(teamKits(home, cfg.palette), teamKits(away, cfg.palette), cfg, modes);
+}
+
+/** `matchupPaint` from kits already made (`teamKits`). */
+export function matchupOfKits(kh: TeamKits, ka: TeamKits, cfg: MatchupConfig = DEFAULT_MATCHUP, modes: readonly MatchupMode[] = cfg.modes): Matchup {
+  const of = (k: TeamKits, kit: Kit) => (kit === 'light' ? k.lights : k.darks);
+  let best: Matchup | null = null;
+  let bestOk: Matchup | null = null;
+  for (const mode of modes) {
+    const { board, pairs } = KITS_OF[mode];
+    const turf = cfg.boards[board];
+    for (const [hk, ak] of pairs)
+      for (let i = 0; i < 2; i++)
+        for (let j = 0; j < 2; j++) {
+          const h = of(kh, hk)[i]!;
+          const a = of(ka, ak)[j]!;
+          const read = Math.min(contrast(h, turf), contrast(a, turf)) / cfg.boardMin;
+          const sep = separation(h, a) / cfg.apart;
+          const ok = read >= 1 && sep >= 1;
+          const score = Math.min(read, sep) + cfg.bias[mode] - cfg.secondCost * (i + j);
+          const m: Matchup = { mode, board, turf, home: h, away: a, kits: { home: hk, away: ak }, ok, score };
+          if (!best || score > best.score) best = m;
+          if (ok && (!bestOk || score > bestOk.score)) bestOk = m;
+        }
+  }
+  return bestOk ?? best!;
+}

@@ -88,7 +88,6 @@ import {
   type AiCallers,
   type AiPlay,
   clockNoteWords,
-  clockWords,
   canCallTimeout,
   canHurry,
   DEFAULT_YOUR_CLOCK,
@@ -136,7 +135,12 @@ import {
   demoAim,
   demoFrame,
   demoStart,
+  demoFor,
+  flickGhost,
   pullFor,
+  lessonWords,
+  lessonHikeWords,
+  lessonWaitsForHike,
   lessonKeep,
   lessonPlay,
   type ScreenBand,
@@ -180,18 +184,25 @@ import {
   DEFAULT_WARM,
   type WarmConfig,
 } from '../../game';
-import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone } from '../../franchise';
+import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
+import { bugClock } from '../../game/score_bug';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
+import { CONTROL_PLACES, loadPlaces, resetPlaces, savePlaces } from './control_places';
+import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
+import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
+import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, type ControlId } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -202,13 +213,14 @@ import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import type { GameRun } from '../../league/match';
-import { LeagueGame, type Banner, type SnapPlayback } from '../../game/league_game';
+import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
+import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
@@ -228,8 +240,12 @@ import { FieldPlay } from './world';
 import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
-import { lookPaint, lookTints } from '../../game/field_look';
+import { lookFor, lookForRep, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
+import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../game/highlight';
+import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
+import { hikeSpots as hikeSpotEls } from './hike_spots';
+import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -262,6 +278,8 @@ export interface GameScreenConfig {
   coach: CoachConfig;
   /** Warming the real players in slices between frames once they load (src/game/warm.ts). */
   warm: WarmConfig;
+  /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
+  pause: PauseMenuConfig;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -281,6 +299,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   realPlayers: true,
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
+  pause: DEFAULT_PAUSE_MENU,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -382,8 +401,8 @@ export function runGame(
     ep?: EpModel;
     /**
      * A league game run by the league's stepper (`startJob`/`startGame` with its play log on; src/game/league_game.ts,
-     * docs/decisions/one_game_loop.md): the screen watches it and sims it (Sim ▸▸), step by step, as `playGame` plays
-     * it. Your own snaps aren't on this path yet: the game is watched. Its rules are the run's; `base` is ignored.
+     * docs/decisions/one_game_loop.md): the screen plays, watches and sims it (Sim ▸▸), step by step, as `playGame`
+     * plays it; the snaps you play are its rows (with your inputs and layers). Its rules are the run's; `base` is ignored.
      */
     run?: GameRun;
     /**
@@ -391,6 +410,11 @@ export function runGame(
      * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
      */
     milestones?: GameMilestones;
+    /**
+     * Leaving before the final whistle (‹ or Menu): words to confirm it with (a franchise game: what leaving does to
+     * it), read when you leave; null or absent: you leave at once, as before.
+     */
+    leaveWarning?: () => string | null;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -416,8 +440,18 @@ export function runGame(
   app?.replaceChildren(hud.root);
   // The drawn field is the engine's (a sandbox's width, length, end zones): one field (src/game/field_spec.ts).
   // The field look (src/game/field_look.ts): the field, venue, paint and marks; every mode, changed live from the gear.
+  // A matchup look (Toy, the default) draws the board these two teams' kits read on (`lookFor`).
   let fieldLook = loadFieldLook(storage());
-  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), fieldLook);
+  // Play rep's toy colors (fixed by side) take a board they read on (`lookForRep`): read straight from storage here, as
+  // the rep's own choice (`toyLook`, below) is set up after the venue.
+  const repColours = (): Record<'offense' | 'defense', string | null> | null => {
+    if (!opts.rep) return null;
+    const t = toyLookNow ? toyLookNow() : loadToyLook(storage());
+    return { offense: toyColour(t, 'offense'), defense: toyColour(t, 'defense') };
+  };
+  let toyLookNow: (() => ReturnType<typeof loadToyLook>) | null = null;
+  const drawnLook = () => lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours());
+  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
   let venueReady = false;
@@ -456,7 +490,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -518,6 +552,19 @@ export function runGame(
         controlsSide = c;
         saveControlsSide(diffStore, c);
       }),
+      // The controls' places: Place controls (closes the sheet; before your snap) and Reset.
+      el('div', { className: 'diff-panel control-places-panel' }, [
+        el('p', { className: 'diff-blurb', text: CONTROL_PLACES.note }),
+        el('div', { className: 'hike-row' }, [
+          el('button', { className: 'ghost small', text: CONTROL_PLACES.place, onClick: () => { closeSheet(); startPlacing(); } }),
+          el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } }),
+        ]),
+      ]),
+      // The throw control: from the next touch (and the next lesson's words).
+      throwControlPanel(throwControl, (c) => {
+        throwControl = c;
+        saveThrowControl(diffStore, c);
+      }),
       // Pace: the stick from the next touch, auto patience from the next snap.
       pacePanel(pace, (p) => {
         pace = shared ? { ...p, auto: false } : p;
@@ -549,20 +596,132 @@ export function runGame(
       fieldLookPanel(fieldLook, (l) => {
         fieldLook = l;
         saveFieldLook(diffStore, l);
-        venue.setLook(l);
-        field.setLook(l);
+        venue.setLook(drawnLook());
+        field.setLook(drawnLook());
         paintFigures();
+      }),
+      // Highlight on the painted looks (src/game/highlight.ts): followed players and the men in the play, at once.
+      highlightPanel(highlight, (hs) => {
+        highlight = hs;
+        saveHighlight(diffStore, hs);
+        applyUnpainted();
       }),
       // Play rep: the toy colours or the uniforms, at once.
       ...(repRun ? [toyLookPanel(toyLook, (l) => {
         toyLook = l;
         saveToyLook(diffStore, l);
-        field.setSolid(toyColours());
+        venue.setLook(drawnLook());
+        field.setLook(drawnLook());
+        paintFigures();
       })] : []),
       // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
       ...(opts.tutorial || opts.rep ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
   });
+  // --- the pause menu (src/game/pause_menu.ts; docs/decisions/pause_menu.md) ------------------------------------------
+  // Open, the game holds still (the sheet's hold: no engine step, no league step, timers stopped). Its play-by-play
+  // watches any snap again on the 3D replay (./replay3d.ts, its own layer over the page): the latest snaps from the
+  // frames the screen drew (`frames`), older ones from their row (`replayPlay`). Reading or replaying changes nothing.
+  type PauseTab = 'plays' | 'box' | 'depth';
+  let pauseTab: PauseTab = 'plays';
+  // One replay at a time (`ReplayGate`): loading or up over the menu (its sheet hidden, the game still held).
+  const replay = new ReplayGate();
+  const PAUSE_WORDS = {
+    title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
+    note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
+    none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
+    watch: 'Watch ▸', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
+    noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
+    depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
+  };
+  const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
+  const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.view().lineups : lineups);
+  function pausePerson(id: string): { position?: Position; jersey?: number } | undefined {
+    const ls = pauseLineups();
+    for (const l of ls ?? []) {
+      const p = l.pool.find((x) => x.id === id) ?? Object.values(l.slots).flat().find((x) => x.id === id);
+      if (p) return { position: p.position, jersey: p.jersey };
+    }
+    return undefined;
+  }
+  function openPause(): void {
+    if (replay.busy) return;
+    if (sheetAt !== null) return closeSheet();
+    blur();
+    sheetAt = hold();
+    showPause();
+  }
+  function showPause(): void {
+    const tabs = el('div', { className: 'pm-tabs' });
+    tabs.setAttribute('role', 'tablist');
+    for (const t of ['plays', 'box', 'depth'] as const) {
+      const b = el('button', { className: 'pm-tab', text: PAUSE_WORDS.tabs[t], onClick: () => { pauseTab = t; showPause(); } });
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(t === pauseTab));
+      tabs.appendChild(b);
+    }
+    hud.showSheet(PAUSE_WORDS.title, [tabs, ...(pauseTab === 'plays' ? pausePlays() : pauseTab === 'box' ? pauseBox() : pauseDepth())], closeSheet, PAUSE_WORDS.resume);
+  }
+  function pausePlays(): Node[] {
+    const wh = pauseLog();
+    if (!wh) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.none })];
+    const lines = playByPlay(wh, [home.abbreviation, away.abbreviation], (row) => !!frames.frames(row), C.pause);
+    if (lines.length === 0) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.empty })];
+    const list = el('ul', { className: 'pm-list' }, lines.map((l) => pauseLine(wh, l)));
+    return [el('p', { className: 'pm-note', text: PAUSE_WORDS.note }), list];
+  }
+  function pauseLine(wh: Warehouse, l: PbpLine): HTMLElement {
+    const what = el('div', { className: 'pm-what' }, [el('div', { className: 'pm-sit', text: l.situation }), el('div', { className: 'pm-text', text: l.text })]);
+    const kids: Node[] = [what];
+    if (l.replay !== 'none') {
+      const b = el('button', { className: 'pm-watch', onClick: () => watchAgain(wh, l, b) }, [document.createTextNode(PAUSE_WORDS.watch), el('span', { className: 'pm-src', text: l.replay === 'frames' ? PAUSE_WORDS.exact : PAUSE_WORDS.fromLog })]);
+      kids.push(b);
+    }
+    return el('li', { className: l.big ? 'pm-play big' : 'pm-play' }, kids);
+  }
+  /** Watch row `l.row` again over the held game; closing it comes back to the menu. */
+  function watchAgain(wh: Warehouse, l: PbpLine, b: HTMLButtonElement): void {
+    // A second tap while one is loading or up does nothing: only one replay ever exists.
+    if (!replay.start()) return;
+    b.disabled = true;
+    b.textContent = PAUSE_WORDS.opening;
+    void import('./replay3d').then(({ openReplay3d }) => {
+      const r = pauseReel(wh, l.row, frames, pausePerson);
+      // The menu went away while it loaded (Resume, quit): no replay.
+      if (!r || sheetAt === null || stopped) return replay.ended();
+      replay.opened();
+      hud.hideSheet();
+      const title = `${l.situation} · ${l.text}`;
+      openReplay3d(r.reel, { home, away, title, screen: C.screen, realPlayers: C.realPlayers, onClose: () => {
+        replay.ended();
+        if (sheetAt !== null && !stopped) showPause();
+      } });
+    }).catch((e: unknown) => {
+      replay.ended();
+      b.disabled = false;
+      b.textContent = `${PAUSE_WORDS.failed}: ${e instanceof Error ? e.message : String(e)}`;
+    });
+  }
+  function pauseBox(): Node[] {
+    const teams = boxScore(game.box, pauseLineups());
+    if (teams.length === 0) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.noBox })];
+    return teams.flatMap((t) => {
+      const side = t.team === 0 ? home : away;
+      const head = el('h3', { className: 'pm-team', text: `${side.abbreviation} ${game.series.score[t.team]}` });
+      if (t.rows.length === 0) return [head, el('p', { className: 'pm-empty', text: PAUSE_WORDS.empty })];
+      return [head, el('dl', { className: 'pm-rows' }, t.rows.flatMap((r) => [el('dt', { text: r.name }), el('dd', { text: r.words })]))];
+    });
+  }
+  function pauseDepth(): Node[] {
+    const ls = pauseLineups();
+    if (!ls) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.noDepth })];
+    return [el('p', { className: 'pm-note', text: PAUSE_WORDS.depthNote }), ...ls.flatMap((l, t) => [
+      el('h3', { className: 'pm-team', text: (t === 0 ? home : away).abbreviation }),
+      el('dl', { className: 'pm-rows' }, depthRows(l).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })])),
+    ])];
+  }
+  hud.onPausePress(openPause);
+
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
@@ -610,9 +769,25 @@ export function runGame(
   const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation]) : null;
   // The snap being drawn: the row played back on the field (its step already taken).
   let lgPlay: SnapPlayback | null = null;
+  // A snap you play in a league game: the snap you called, lined up (`LeagueGame.lineUp`; its step not yet taken),
+  // the inputs the engine was given tick by tick (`TakenInputs`), your picker's id for it, and your try once you scored.
+  let lgMine: YourLineup | null = null;
+  const taken = new TakenInputs();
+  let lgPick: string | undefined;
+  // Your call flipped (src/game/flip.ts): set in the picker or at the line, for this snap only.
+  let flip = false;
+  // Change play pressed: the next `enter` is this snap's picker again, so the flip holds.
+  let recalled = false;
+  let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
+  // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
+  let lgTakeOver = false;
+  // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
+  let lgTryOpen = false;
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
+  // The frames the screen drew of its latest snaps, by play-log row: the pause menu watches them again exactly.
+  const frames = new FrameBuffer(C.pause.bufferPlays);
   let stage: Stage = { kind: 'call' };
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
@@ -633,8 +808,14 @@ export function runGame(
   // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
   // zone and the share last sent to the engine (a new snap starts at full speed).
   let pace = shared ? { ...loadPace(diffStore), auto: false } : loadPace(diffStore);
-  // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up.
+  // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up. It mirrors
+  // the corner defaults; a control the player placed (./control_places.ts) sits where he put it.
   let controlsSide = loadControlsSide(diffStore);
+  let places = loadPlaces(diffStore);
+  // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
+  // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
+  let throwControl = loadThrowControl(diffStore);
+  let flickTuning = DEFAULT_FLICK_TUNING;
   let paceNow: PaceZone = 'free';
   let sentPace = 1;
   /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
@@ -660,12 +841,36 @@ export function runGame(
   // Play rep's look (src/game/toy.ts): each side one solid colour, like toy soldiers (brought-in players too), unless
   // the gear's Players row puts the uniforms back. Only reps are painted.
   let toyLook = loadToyLook(diffStore);
+  toyLookNow = () => toyLook;
   const toyColours = () => ({ offense: toyColour(toyLook, 'offense'), defense: toyColour(toyLook, 'defense') });
   // Painted figures: a rep's own toy choice, else the field look's paint (team colors lifted against its turf, fixed
   // colors, or none: uniforms).
-  const paintFigures = () => field.setSolid(lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]));
-  field.setLook(fieldLook);
+  let figurePaint: FigurePaint = null;
+  const paintFigures = () => {
+    figurePaint = lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]);
+    field.setSolid(figurePaint);
+  };
+  field.setLook(drawnLook());
   paintFigures();
+  // Highlights on a painted look (src/game/highlight.ts): players you follow (the franchise's follow list, by the spot
+  // each plays this snap) and the men in the play. `devFollow` (dev hook): spots to treat as followed in any game.
+  let highlight = loadHighlight(diffStore);
+  let devFollow: Set<string> | null = null;
+  function followedSpots(): Set<string> {
+    if (devFollow) return devFollow;
+    const f = opts.milestones?.followed;
+    const out = new Set<string>();
+    if (f && f.size) for (const [spot, p] of Object.entries(np.onField)) if (f.has(p.id)) out.add(spot);
+    return out;
+  }
+  /**
+   * Who keeps his uniform (the Uniform highlight), now unless a snap is live: changing it rebuilds the figures (and
+   * resets the contacts), so mid-play it waits for the next snap's `setPlay`.
+   */
+  function applyUnpainted(): void {
+    if (curr.phase !== 'live') field.setUnpainted(uniformIds(highlight, followedSpots()));
+  }
+  const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   function setCamMode(m: typeof camMode): void {
@@ -693,6 +898,8 @@ export function runGame(
     const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
+  /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
   let playId = '';
   // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
@@ -711,12 +918,12 @@ export function runGame(
   };
   /** The picker's cards for your designs, each drawn in its own formation. */
   const designCards = (): { play: PlayDef; diagram: SvgNode }[] => designs.flatMap((d) => {
-    const dc = resolveConfig(cfg(), compileProgram(d.program, 1, 0));
+    const dc = resolveConfig(cfg(), compileProgram(d.program, 1, 0), ...flipLayers(flip));
     const play = dc.plays.entries.find((x) => x.id === d.program.id);
     return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc) }] : [];
   });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
-  let watching = !!lg;
+  let watching = false;
   // This game's milestones so far (none said twice) and the caption the last snap earned.
   const mileSeen: Milestone[] = [];
   let mileNow: Milestone | null = null;
@@ -768,6 +975,21 @@ export function runGame(
   const held = new Set<string>();
   let aiming: { id: string; since: number; key: string | null } | null = null;
   let sling: { id: number; start: Sample; samples: Sample[]; pull: Vec } | null = null;
+  // The flick (src/game/flick_throw.ts): the thumb's samples while it flicks; the last throw's marks (field yd) for a
+  // moment after; and a touch on HIKE before the snap (a tap there snaps).
+  let flick: { id: number; start: Sample; samples: Sample[] } | null = null;
+  let flickMark: { aim: Vec; land: Vec; short: boolean; words: string; at: number } | null = null;
+  const hikeTouches = new Set<number>();
+  // Placing the controls (src/game/control_places.ts; ⚙ › Place controls, or a long press on one before the snap):
+  // the one being dragged and where the finger is; null when not placing.
+  let placing: { drag: { id: ControlId; pointerId: number; at: Vec } | null } | null = null;
+  const pressTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const clearPress = (id?: number) => {
+    for (const [k, t] of pressTimers) if (id === undefined || k === id) {
+      clearTimeout(t);
+      pressTimers.delete(k);
+    }
+  };
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
@@ -806,7 +1028,9 @@ export function runGame(
   // The demo throws (src/game/throw_demo.ts): once a run of the tutorial, the first ghost lesson's field holds while a
   // ghost thumb throws to the glowing dot (`demoMs`: how far into it, null when it isn't playing). Then the live ghost
   // (`ghostMs`, its own clock) repeats the gesture until your first attempt.
-  const DEMO = opts.tutorial?.config.demo ?? null;
+  const DEMO_BASE = opts.tutorial?.config.demo ?? null;
+  /** The demo as the throw control in use plays it (the flick's beats and words, or the slingshot's). */
+  const demoC = () => (DEMO_BASE ? demoFor(DEMO_BASE, throwControl === 'flick') : null);
   let demoShown = false;
   let demoMs: number | null = null;
   let demoCaption = '';
@@ -826,6 +1050,12 @@ export function runGame(
     // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
     hud.highlightHelp(tut.config.helpCallout);
   }
+  // The see-through HIKEs' hit targets (first on the pad, so a button over one still wins).
+  const hikeEls = hikeSpotEls(() => { if (hikeNow().length > 0) snapNow(); });
+  hud.pad.insertBefore(hikeEls.root, hud.pad.firstChild);
+  // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
+  // its import and ./throw_tuning.ts (+ .css) after user testing.
+  flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -841,16 +1071,10 @@ export function runGame(
     const v = viewport();
     return v.w > v.h;
   };
-  /** The steering stick, bottom right (`controlSpots`). */
-  const dialCentre = () => {
-    const v = viewport();
-    return controlSpots(v.w, v.h, C.layout, controlsSide).stick;
-  };
-  /** The flick pad, bottom left. */
-  const padCentre = () => {
-    const v = viewport();
-    return controlSpots(v.w, v.h, C.layout, controlsSide).pad;
-  };
+  /** The run stick: bottom right (`controlSpots`), or where the player put it (`placesNow`). */
+  const dialCentre = () => placesNow().run;
+  /** The moves pad: bottom left, or where the player put it. */
+  const padCentre = () => placesNow().moves;
   /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
   const freeBand = (h: number): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
@@ -863,6 +1087,60 @@ export function runGame(
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
   const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
   const canAim = () => yours() && curr.call.type === 'pass' && ((stage.kind === 'presnap' && selectedId === null) || canThrow());
+  const FT = DEFAULT_FLICK_THROW;
+  /** The QB on the screen (px), if he's on it. */
+  const qbScreen = (): Vec | null => {
+    const qb = qbOf();
+    if (!qb) return null;
+    const { w, h } = viewport();
+    return field.screenOf(venue.camera, currV, [qb.id], w, h)[0]?.at ?? null;
+  };
+  /** Your pass, played with the flick. */
+  const flickPass = () => throwControl === 'flick' && curr.call.type === 'pass';
+  /** HIKE before the snap (your ball, lined up, nothing picked): where it sits and its size (`hikeSpot`); null when there's none. */
+  /** The three controls now (src/game/control_places.ts): placed, or at their defaults (the throw stick over the QB). */
+  const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
+  const placesNow = (): Record<ControlId, Vec> => {
+    const v = viewport();
+    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, PL);
+    // While one is dragged it follows the finger.
+    return placing?.drag ? { ...at, [placing.drag.id]: placing.drag.at } : at;
+  };
+  /** Placing starts (before your snap only: the play holds still): Done and Reset in the controls row. */
+  function startPlacing(drag: { id: ControlId; pointerId: number; at: Vec } | null = null): void {
+    if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
+    placing = { drag };
+    hikeTouches.clear();
+    // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
+    sling = null;
+    const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } });
+    const done = el('button', { className: 'small', text: CONTROL_PLACES.done, onClick: () => endPlacing() });
+    hud.controls(el('div', { className: 'their-row place-row' }, [el('span', { className: 'their-label', text: CONTROL_PLACES.placing }), reset, done]));
+    hud.setHint(CONTROL_PLACES.placing, true);
+  }
+  function endPlacing(): void {
+    if (!placing) return;
+    placing = null;
+    hud.setHint('');
+    // A lesson's own pre-snap screen (no audibles or Change play: they would swap the lesson's play), else the game's.
+    if (stage.kind === 'presnap') tut ? lessonPresnap() : presnapControls();
+  }
+  /** A lesson waiting for HIKE: no controls row, and its HIKE hint (`lessonHikeWords`). */
+  function lessonPresnap(): void {
+    if (!tut) return;
+    hud.controls();
+    hint(lessonHikeWords(lessonIx, missed, tut.config.words));
+  }
+  const throwCentre = (): Vec => placesNow().throw;
+  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on all three controls (`hikeSpots`); none otherwise. */
+  const hikeNow = (): ReturnType<typeof hikeSpots> => {
+    if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
+    if (pending.some((i) => i.type === 'snap')) return [];
+    const { w, h } = viewport();
+    const at = qbScreen();
+    const ring = throwControl === 'sling' && curr.call.type === 'pass' && at ? ringGeometry(at, w, h, T).centre : null;
+    return hikeSpots(curr.call.type === 'run' ? 'run' : 'pass', throwControl, { ...placesNow(), ring }, FT, flickTuning);
+  };
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
   function refreshScore(): void {
@@ -882,10 +1160,10 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    // The clock goes apart (it stays up through the snap fade): the game clock, else the snap or drive count.
-    const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
+    // The bug's clock cell: the game clock (timeouts as pips), else the snap or drive count.
+    const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? bugClock(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
     if (stage.kind === 'final') hud.setSituation('Final');
-    else hud.setSituation(`${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)}`, clock);
+    else hud.setSituation(downAndDistance(d.down, d.distance, d.yardsToGoal), clock, ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
@@ -902,8 +1180,9 @@ export function runGame(
   }
 
   function showPicker(easeMs = 0): void {
-    const fresh = createPlay(cfg(), np.setup);
-    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, cfg()) })), ...(tut ? [] : designCards())];
+    // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
+    const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
+    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())];
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
@@ -922,21 +1201,47 @@ export function runGame(
     hud.setHint('');
   }
 
+  // --- flip play (src/game/flip.ts): your call to the other side, from the picker or at the line --------------------
+  /** Whether you can flip your call now: your ball, not watching, not a lesson or a rep (their plays are set). */
+  const canFlip = (): boolean => !tut && !repRun && !watching;
+  /** The flip button: pressed, your call runs mirrored. */
+  function flipButton(onClick: () => void): HTMLElement {
+    const b = el('button', { className: `ghost small clock-btn flip-btn${flip ? ' on' : ''}`, text: PS.words.flip, onClick });
+    b.setAttribute('aria-pressed', String(flip));
+    return b;
+  }
+  /** Flip at the line: your play lined up again to the other side (as an audible is: nothing has moved), still before the snap. */
+  function flipAtLine(): void {
+    if (!canFlip() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    const id = lg ? lgPick : playId;
+    if (!id) return;
+    flip = !flip;
+    stage = advance(stage, { type: 'recall' });
+    call(id);
+    callout(flip ? PS.words.flipped : PS.words.unflipped);
+  }
+
   // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pickers --------------------
-  /** Your Timeout (and on your ball the Hurry-up) over a picker: clocked games only, never while watching or in reps. */
+  /**
+   * Your Timeout (and on your ball the Hurry-up) over a picker: clocked games only, never while watching or in reps.
+   * On your ball the row also has Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them.
+   */
   function yourClockRow(side: 'offense' | 'defense'): HTMLElement[] {
-    if (!game.clock || watching || repRun || tut || game.over || game.try) return [];
-    const left = game.clock.timeouts[0];
-    const to = el('button', { className: 'ghost small clock-btn', text: timeoutLabel(left, YC), onClick: () => pressTimeout() });
-    if (!canCallTimeout(game)) to.setAttribute('disabled', '');
-    const parts: HTMLElement[] = [to];
-    if (side === 'offense' && canHurry(game)) {
-      const on = !!game.hurry;
-      const h = el('button', { className: `ghost small clock-btn hurry-btn${on ? ' on' : ''}`, text: on ? YC.words.hurryOff : YC.words.hurryOn, onClick: () => toggleHurry() });
-      h.setAttribute('aria-pressed', String(on));
-      parts.push(h);
+    const parts: HTMLElement[] = [];
+    if (game.clock && !watching && !repRun && !tut && !game.over && !game.try) {
+      const left = game.clock.timeouts[0];
+      const to = el('button', { className: 'ghost small clock-btn', text: timeoutLabel(left, YC), onClick: () => pressTimeout() });
+      if (!canCallTimeout(game)) to.setAttribute('disabled', '');
+      parts.push(to);
+      if (side === 'offense' && canHurry(game)) {
+        const on = !!game.hurry;
+        const h = el('button', { className: `ghost small clock-btn hurry-btn${on ? ' on' : ''}`, text: on ? YC.words.hurryOff : YC.words.hurryOn, onClick: () => toggleHurry() });
+        h.setAttribute('aria-pressed', String(on));
+        parts.push(h);
+      }
     }
-    return [el('div', { className: 'clock-row' }, parts)];
+    if (side === 'offense' && canFlip()) parts.push(flipButton(() => { flip = !flip; showPicker(); }));
+    return parts.length ? [el('div', { className: 'clock-row' }, parts)] : [];
   }
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
@@ -977,7 +1282,6 @@ export function runGame(
   }
   /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
   function audible(id: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
     stage = advance(stage, { type: 'recall' });
     call(id);
@@ -987,7 +1291,14 @@ export function runGame(
   function pressTimeout(): void {
     const onCall = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call');
     if (!onCall || !canCallTimeout(game)) return;
-    game = yourTimeout(game, cfg0Of());
+    if (lg) {
+      // A league game: the gap before the step runs again with your timeout (`SnapOverride.timeout`).
+      lg.callTimeout();
+      // The picker is drawn again from the snap lined up after your timeout.
+      leagueYours(true);
+      callout(YC.words.timeoutCalled);
+      return;
+    } else game = yourTimeout(game, cfg0Of());
     refreshScore();
     callout(YC.words.timeoutCalled);
     refreshClockRow();
@@ -997,7 +1308,12 @@ export function runGame(
     if (stage.kind !== 'call') return;
     const on = !game.hurry;
     if (on && !canHurry(game)) return;
-    game = setHurry(game, cfg0Of(), on);
+    if (lg) {
+      lg.setHurry(on);
+      leagueYours(true);
+      if (on) callout(YC.words.hurryCalled);
+      return;
+    } else game = setHurry(game, cfg0Of(), on);
     refreshScore();
     if (on) callout(YC.words.hurryCalled);
     showPicker();
@@ -1044,14 +1360,19 @@ export function runGame(
     if (tut || watching) return;
     watching = true;
     // Watching hands your clock back to your coach's rule: no hurry-up of yours carries on.
-    if (game.hurry) game = setHurry(game, cfg0Of(), false);
+    if (lg) lg.setHurry(false);
+    else if (game.hurry) game = setHurry(game, cfg0Of(), false);
     enter(stage);
   }
 
   /** Take over: the play under way finishes as the AI's; your next call is yours. */
   function takeOver(): void {
-    // A league game is watched until your own snaps come to it (T and the button are Sim ▸▸ there).
-    if (!watching || lg) return;
+    if (!watching) return;
+    // A league snap being drawn is the sim's, its step already taken: it plays out, and yours start after its whistle.
+    if (lg && lgPlay && whistledAt === null) {
+      lgTakeOver = true;
+      return callout('Yours from the next snap');
+    }
     watching = false;
     pickerAt = null;
     if (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) {
@@ -1065,10 +1386,11 @@ export function runGame(
   }
 
   function watchControls(afterWhistle = false, easeMs = 0): void {
-    // A league game on the stepper is watched (your own snaps come later): Sim ▸▸ in place of Take over.
-    const take = lg ? el('button', { className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim }) : el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
+    // A league game also sims from here (Sim ▸▸: the drive to its end, as the stepper takes it).
+    const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
+    const sim = lg ? [el('button', { className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim })] : [];
     const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next])));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...sim, ...next])));
     hud.setHint('');
   }
 
@@ -1087,15 +1409,14 @@ export function runGame(
 
   function presnapControls(): void {
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
-    const hike = el('button', { className: 'hike', text: 'Hike', onClick: () => snapNow() });
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     if (sel) {
       const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
-    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [change, hike]));
-    hint(curr.call.type === 'run' ? 'Hike, then steer with the dial' : 'Pull back to throw · tap a receiver for routes');
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change]));
+    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
+    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -1118,12 +1439,18 @@ export function runGame(
     // A new game (first snap) starts a new log (reps keep none).
     if (!tut && !repRun && !lg && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
+    // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
+    taken.begin();
+    lgMine = null;
+    lgTry = undefined;
+    lgTryOpen = false;
     coachIn = [];
     openTrack = {};
     coverage = [];
     humanId = null;
     actionBtn = null;
     curr = prev = createPlay(cfg(), np.setup);
+    frames.begin(curr);
     tape = [];
     currV = prevV = renderView(curr, cfg());
     pending = [];
@@ -1135,15 +1462,21 @@ export function runGame(
     dots = { prev: [], curr: [] };
     snapThrow = null;
     sling = null;
+    flick = null;
+    flickMark = null;
+    hikeTouches.clear();
+    clearPress();
+    placing = null;
     aiming = null;
     lateralTaps = null;
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
-    tints = receiverTints(keys, K, lookTints(C.tints, fieldLook));
+    tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
     if (kitReady) {
       field.useKit(kitReady.kit, false, kitReady.teams);
       kitReady = null;
     }
+    field.setUnpainted(uniformIds(highlight, followedSpots()), false);
     field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
   }
 
@@ -1186,6 +1519,7 @@ export function runGame(
     lgNext = null;
     lgPlay = d.playback;
     curr = prev = d.playback.first;
+    frames.begin(curr);
     currV = prevV = renderView(curr, cfg());
     playId = d.snap.playId;
     applyNow({ type: 'callPlay', playId });
@@ -1193,11 +1527,60 @@ export function runGame(
     watchSoon();
   }
 
+  /**
+   * A league game, your next snap (not watching): lined up by the stepper (`LeagueGame.lineUp`: a peek, nothing taken)
+   * with the sim's calls for now, and the picker (your ball) or the defense picker (theirs) over it. A kick or the end
+   * of the game in the gap is a step with no snap of yours: taken and drawn as a watched step is (`leagueNext`).
+   */
+  function leagueYours(now = false): void {
+    const g = lg!;
+    lgPlay = null;
+    aiPlay = null;
+    theirSnapAt = null;
+    const l = g.lineUp({}, leagueLayers);
+    if (!l || isRefused(l) || !('ov' in l)) {
+      // Not expected: a refused lineup is the sim's step instead, and you're told why.
+      if (isRefused(l)) callout(l.refused);
+      return leagueNext();
+    }
+    game = g.state(l.peeked);
+    const ours = l.snap.offense === 0;
+    stage = ours ? { kind: 'call' } : { kind: 'theirs', step: 'call' };
+    // Your ball: the picker draws every play on the league's own config (a staff's program config holds only its play).
+    lgNext = ours ? { ...l.next, config: cfg0Of(), layers: [] } : l.next;
+    newSnap();
+    lgNext = null;
+    lgPick = undefined;
+    // `now`: a picker already up (a timeout, the hurry-up) is drawn again at once, no beat.
+    if (now) {
+      pickerAt = null;
+      refreshScore();
+      return ours ? showPicker() : showDefensePicker();
+    }
+    pickerSoon(ours ? showPicker : showDefensePicker);
+  }
+
+  /** A snap you called in a league game, lined up as its step will run it: on the field now, nothing moved yet. */
+  function lineUpYours(l: YourLineup): void {
+    game = lg!.state(l.peeked);
+    lgNext = l.next;
+    newSnap();
+    lgNext = null;
+    lgMine = l;
+    playId = l.snap.playId;
+    applyNow({ type: 'callPlay', playId });
+  }
+
   /** Sim ▸▸ in a league game (`LeagueGame.sim`): the drive to its end, a banner, and on from the next step. */
   function leagueSim(): void {
     if (stage.kind === 'live' || (stage.kind === 'theirs' && stage.step === 'live')) return;
     const before = game;
+    if (lgTakeOver) {
+      lgTakeOver = false;
+      watching = false;
+    }
     lgPlay = null;
+    lgMine = null;
     theirSnapAt = null;
     pickerAt = null;
     const r = lg!.sim();
@@ -1209,10 +1592,16 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
+    // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
+    // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
+    flip = flipOnEnter(flip, recalled);
+    recalled = false;
     if (quarterCardBefore(s)) return;
     stage = s;
-    if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+    if (lg && watching && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       leagueNext();
+    } else if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+      leagueYours();
     } else if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
     } else if (s.kind === 'call' && tut) {
@@ -1228,6 +1617,9 @@ export function runGame(
         const sides = thumbSides(landscape(), controlsSide);
         const W = tut.config.thumbs;
         hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
+      } else if (l && lessonWaitsForHike(l, throwControl)) {
+        // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
+        lessonPresnap();
       } else snapNow();
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();
@@ -1323,7 +1715,7 @@ export function runGame(
     const d = game.series.drive;
     const cards = C.defense.plays.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
-      const n = repRun ? repSnap(base, repSpec(call), repN) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
+      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
@@ -1334,12 +1726,29 @@ export function runGame(
     hint('Pick a defense, or sim the drive');
   }
 
+  /** A defense card in a league game: their snap as the stepper would line it up against this call. */
+  function leagueCard(call: DefenseCall): NextPlay {
+    const l = lg!.lineUp({ defense: call });
+    return l && !isRefused(l) && 'ov' in l ? l.next : np;
+  }
+
   /** Line up in your call; they call theirs and snap after a moment to read it. */
   function callDefense(id: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
+    if (lg) {
+      // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
+      if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
+      defCallId = id;
+      lineUpYours(l);
+      coverage = coverageLines(curr, cfg(), C.defense.marks);
+      takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
+      stage = advance(stage, { type: 'called' });
+      theirSnapAt = performance.now() + C.theirPresnapMs;
+      return theirPresnapControls();
+    }
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
@@ -1363,7 +1772,6 @@ export function runGame(
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
   function takeDefender(id: string | null): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (!id || id === humanId) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
     curr = applyHumanInputs(curr, [input], cfg());
@@ -1419,10 +1827,19 @@ export function runGame(
   }
 
   function call(id: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'call') return;
+    if (lg && !tut) {
+      // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
+      // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
+      const l = lg.lineUp({ play: id, flip }, leagueLayers);
+      if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to call');
+      lineUpYours(l);
+      lgPick = id;
+      stage = advance(stage, { type: 'called' });
+      return presnapControls();
+    }
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
-    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')], designLayer(id)[0] ?? {});
+    if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense'), ...flipLayers(flip)], designLayer(id)[0] ?? {});
     playId = id;
     applyNow({ type: 'callPlay', playId: id });
     stage = advance(stage, { type: 'called' });
@@ -1434,6 +1851,7 @@ export function runGame(
     // A rep on defense: Change goes back to the picker (the next rep keeps whatever you pick there).
     if (repRun) repDefId = null;
     stage = advance(stage, { type: 'recall' });
+    recalled = true;
     enter(stage);
   }
 
@@ -1446,14 +1864,12 @@ export function runGame(
   }
 
   function select(id: string | null): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap') return;
     selectedId = id === selectedId ? null : id;
     presnapControls();
   }
 
   function setRoute(id: string, routeId: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap') return;
     applyNow({ type: 'setRoute', diskId: id, routeId });
     presnapControls();
@@ -1470,7 +1886,8 @@ export function runGame(
     stage = advance(stage, { type: 'snapped' });
     if (tut) {
       const l = lesson();
-      if (l) hint(ranIt ? tut.config.words.qbRun : missed ? l.retry : say(l.hint));
+      const lw = l ? lessonWords(l, throwControl) : null;
+      if (l && lw) hint(ranIt ? tut.config.words.qbRun : missed ? lw.retry : say(lw.hint));
     } else if (watching) {
       watchControls();
     } else if (yours()) {
@@ -1495,7 +1912,7 @@ export function runGame(
     ranIt = verdict === 'qbRun';
     attempted = true;
     const W = tut.config.words;
-    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? W.qbRunDetail : l.retry, passed ? 'good' : 'bad', tut.config.verdictMs);
+    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? (throwControl === 'flick' ? W.qbRunDetailFlick : W.qbRunDetail) : lessonWords(l, throwControl).retry, passed ? 'good' : 'bad', tut.config.verdictMs);
     if (passed) venue.stadium.cheer(1);
     if (passed && hud.helpHighlighted) hud.clearHelpHighlight();
     // The coaching note (a QB run has its own words in the banner).
@@ -1504,11 +1921,32 @@ export function runGame(
     hud.setHint('');
   }
 
+  /** Your try in a league game, picked at your touchdown's whistle (it is part of the step), then the whistle goes on. */
+  function showLeagueTryPicker(then: () => void): void {
+    const options = tryChoices(cfg0Of()).map((o, i) => el('button', { className: 'try-opt', onClick: () => { lgTry = lg!.tryOf(i); then(); } }, [
+      el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: o.kick ? 'kick it' : `from the ${o.yardsToGoal}` }),
+    ]));
+    hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Touchdown! Go for…' })]), el('div', { className: 'try-grid' }, options)]));
+    hud.setHint('');
+  }
+
   function onWhistle(now: number): void {
     if (tut) return lessonWhistle(now);
     if (repRun) return repWhistle(now);
+    // A league snap of yours that scored: your try is taken in the same step, so you pick it first.
+    if (lg && lgMine && lgTry === undefined && lg.yourTouchdown(lgMine, curr, tape)) {
+      whistledAt = now;
+      lgTryOpen = true;
+      return showLeagueTryPicker(() => {
+        lgTryOpen = false;
+        whistledAt = null;
+        onWhistle(performance.now());
+      });
+    }
     const r = finishPlay(curr);
     whistledAt = now;
+    // A flip is for the one snap: the next picker draws the plays as drawn.
+    flip = false;
     stage = advance(stage, { type: 'whistle' });
     const big = r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception';
     if (big) {
@@ -1693,11 +2131,19 @@ export function runGame(
    * A league snap's whistle (`LeagueGame.whistle`): the game is the run's after its step (taken before the snap was
    * drawn); the snap's record comes back for the banner, its try and kicks in `lgAfter`.
    */
-  function finishLeaguePlay(): PlayRecord {
+  function finishLeaguePlay(state: PlayState): PlayRecord {
+    if (lgMine) return finishYourLeaguePlay(lgMine, state);
     lgPlay = null;
     const w = lg!.whistle();
+    frames.push(state);
+    frames.close(w.row);
     const before = game;
     game = lg!.state();
+    // Take over pressed while this snap was drawn: yours start now.
+    if (lgTakeOver) {
+      lgTakeOver = false;
+      watching = false;
+    }
     const M = opts.milestones;
     if (M) {
       const hits = snapMilestones(M.start, before.box, game.box, mileSeen);
@@ -1710,9 +2156,49 @@ export function runGame(
   // A league snap's try and kicks after it, in words for its banner.
   let lgAfter = '';
 
+  /**
+   * A league snap you played, over: its step is taken through the stepper's live path with the inputs you gave, tick
+   * by tick, and your try (`LeagueGame.playYours`); its row is the snap you played. The game is the run's after it.
+   */
+  function finishYourLeaguePlay(l: YourLineup, state: PlayState): PlayRecord {
+    const g = lg!, before = game;
+    lgMine = null;
+    // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
+    if (game.clock) {
+      const after = applyPlay(game.series, state, cfg(), tape);
+      const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
+    }
+    const r = g.playYours(l, taken.all, state, lgTry, lgPick);
+    let records: PlayRecord[];
+    if (isRefused(r)) {
+      // Not expected (the screen sends what the step takes): the sim's snap stands in for it, and you're told.
+      console.warn('league step refused your snap', r.refused);
+      callout(r.refused);
+      records = g.step()?.records ?? [];
+      frames.drop();
+    } else {
+      if (!r.matched) console.warn('the league step\'s row is not the snap the screen ran');
+      records = r.records;
+      // Your frames are kept under its row only when the row is the snap you played (else it replays from the row).
+      frames.push(state);
+      frames.close(r.matched ? r.row : null);
+    }
+    game = g.state();
+    const M = opts.milestones;
+    if (M) {
+      const hits = snapMilestones(M.start, before.box, game.box, mileSeen);
+      mileSeen.push(...hits);
+      mileNow = pickMilestone(hits, M.followed);
+    }
+    const [snap, ...rest] = records;
+    lgAfter = rest.filter((x) => x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
+    return snap ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' };
+  }
+
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    if (lg) return finishLeaguePlay();
+    if (lg) return finishLeaguePlay(state);
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     // The quarter report counts the scrimmage snaps you played (not watched, simmed or a try), by the quarter they were in.
     if (game.clock && !watching && !game.try && !tut && !repRun) {
@@ -1720,7 +2206,9 @@ export function runGame(
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
       qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
-    liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
+    const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
+    frames.push(state);
+    frames.close(row ?? null);
     // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
     const M = opts.milestones;
     if (M && !repRun && !tut) {
@@ -1758,6 +2246,7 @@ export function runGame(
 
   function skipDrive(): void {
     if (stage.kind !== 'theirs' || repRun) return;
+    if (lg) return leagueSim();
     const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller);
     game = r.game;
     const last = r.records[r.records.length - 1];
@@ -1879,20 +2368,26 @@ export function runGame(
   // --- the clock ----------------------------------------------------------------------------------------------------
   function tick(now: number): void {
     if (mouseSteer) sendSteer();
-    // A league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the snap
-    // shows; nothing pressed reaches it.
+    // A watched league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the
+    // snap shows; nothing pressed reaches it. A league snap you play steps the engine here, as any snap you play.
     let played: PlayState | null = null;
-    if (lg) {
+    if (lgTryOpen) return;
+    if (lg && !lgMine) {
       const shown = pending.some((i) => i.type === 'snap');
       pending = [];
       played = lgPlay ? lgPlay.next(shown) : null;
       if (!played) return;
     }
     const wasPre = curr.phase === 'presnap';
+    // A state set outside a step (a call, a presnap input) is a drawn frame too.
+    frames.push(curr);
     prev = curr;
     prevV = currV;
     liveLog?.inputs(curr.tick, pending);
+    // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
+    if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
+    frames.push(curr);
     pending = [];
     tape.push(...curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
@@ -2024,6 +2519,7 @@ export function runGame(
       camera: venue.camera.position,
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
+      marks: marksNow(),
     });
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
@@ -2091,15 +2587,65 @@ export function runGame(
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
-    drawSlingRingNow(w, h, performance.now());
+    if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
+    drawFlickNow(performance.now());
+    if (placing) drawPlacing(hud.overlay, placesNow(), PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending()) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
       hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
     }
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
+    drawTags(w, h, alpha);
     drawGhost(w, h, dtS);
   }
+
+  /** This frame's highlights: followed players and the men in the play (src/game/highlight.ts). */
+  function marksNow() {
+    return figureMarks(highlight, followedSpots(), involvedIds(curr, currV.players), painted());
+  }
+
+  /** Tags above followed players (the Tags highlight): "#23 Okafor", drawn as text on the overlay. */
+  function drawTags(w: number, h: number, alpha: number): void {
+    if (!highlight.followed.tag || !painted() || !running()) return;
+    const tags: { x: number; y: number; text: string }[] = [];
+    const prev = new Map(prevV.players.map((p) => [p.id, p.pos]));
+    for (const p of currV.players) {
+      if (!followedSpots().has(p.id)) continue;
+      const a = prev.get(p.id) ?? p.pos;
+      const pos = { x: a.x + (p.pos.x - a.x) * alpha, y: a.y + (p.pos.y - a.y) * alpha };
+      const at = field.screenPoint(venue.camera, pos, HIGHLIGHT.tag.aboveYds, w, h);
+      if (at.behind) continue;
+      const who = np.onField[p.id];
+      const text = tagText(who?.jersey ?? null, who?.lastName ?? null);
+      if (text) tags.push({ x: at.at.x, y: at.at.y, text });
+    }
+    hud.drawTags(tags, HIGHLIGHT.tag);
+  }
+
+  /** HIKE before the snap; with the flick, the throw stick, a flick's trail, and the last throw's marks. */
+  function drawFlickNow(now: number): void {
+    const hks = hikeNow();
+    hikeEls.sync(hks);
+    for (const hk of hks) drawHike(hud.overlay, hk.centre, hk.r, FT.hike.label);
+    if (watching || !yours() || throwControl !== 'flick') return;
+    // The throw stick while the QB holds the ball (where a flick starts), and the flick's trail.
+    if (canThrow()) drawStartRing(hud.overlay, throwCentre(), flickTuning.startPx);
+    const last = flick?.samples[flick.samples.length - 1];
+    if (flick && last) {
+      const mph = flickMph(flickSpeed(flick.samples, last.at, FT.windowMs), flickTuning, armNow());
+      drawTrail(hud.overlay, flick.samples, flickLabel(mph, reachYds(mph, cfg().qb.flight, flickTuning, armNow())));
+    }
+    if (flickMark) {
+      const { w, h } = viewport();
+      const t = (now - flickMark.at) / Math.max(1, FT.markMs);
+      if (t >= 1) flickMark = null;
+      else drawMarks(hud.overlay, field.screenAt(venue.camera, flickMark.aim, w, h), field.screenAt(venue.camera, flickMark.land, w, h), flickMark.short, flickMark.words, t);
+    }
+  }
+
+  /** Your QB's arm, as the engine reads it, and an elite arm's: the flick's top speed scales by it. */
+  const armNow = () => flickArmOf(qbOf()?.ratings, cfg().ratings, FT);
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
   /** The slingshot's ring round the QB (src/game/sling_ring.ts) while you hold the ball on a pass: the reference for the pull. */
@@ -2146,9 +2692,10 @@ export function runGame(
 
   /** Start the demo throws when the first ghost lesson's receiver has settled (once a run), run its clocks, end it. */
   function demoStep(dtMs: number): void {
+    const DEMO = demoC();
     if (!DEMO || !tut) return;
     if (demoMs === null) {
-      const go = !demoShown && DEMO.loops > 0 && !!lesson()?.ghost && !attempted && sling === null && curr.phase === 'live' && curr.timeMs >= DEMO.atMs && canThrow() && ghostTarget() !== null;
+      const go = !demoShown && DEMO.loops > 0 && !!lesson()?.ghost && !attempted && sling === null && flick === null && curr.phase === 'live' && curr.timeMs >= DEMO.atMs && canThrow() && ghostTarget() !== null;
       if (!go) return;
       demoShown = true;
       demoMs = 0;
@@ -2168,14 +2715,20 @@ export function runGame(
     demoMs = null;
     acc = 0;
     const l = lesson();
-    if (l) hint(say(l.hint));
+    if (l) hint(say(lessonWords(l, throwControl).hint));
   }
 
-  /** While the demo pulls: where its pull lands the ball (`slingSpot`, the real aim shadow) and the dot it snaps to. */
+  /** While the demo pulls: where its pull lands the ball (`slingSpot`, the real aim shadow) and the dot it snaps to; a flick aims where the ghost thumb is. */
   function demoAimNow(): { spot: Vec; dot: CatchDot | null } | null {
+    const DEMO = demoC();
     if (!DEMO || demoMs === null) return null;
     const f = demoFrame(demoMs, DEMO);
     const g = ghostTarget();
+    if (throwControl === 'flick') {
+      if (!g || !f.down || f.pull <= 0) return null;
+      const spot = flickGhost(g.qb, g.dot.at, f.pull);
+      return { spot, dot: snapToDot(spot, g.qb, dots.curr, snapRule()) };
+    }
     const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
     if (!g || !pull || !f.down || f.pull <= 0) return null;
     const spot = demoAim(g.qb, pull, f.pull, T);
@@ -2184,11 +2737,13 @@ export function runGame(
 
   /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
   function drawGhost(w: number, h: number, dtS: number): void {
+    const DEMO = demoC();
+    const flicking = throwControl === 'flick';
     const l = lesson();
     const demo = demoMs !== null;
     const live = !demo && !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow();
     const g = demo || live ? ghostTarget() : null;
-    const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
+    const pull = g ? (flicking ? { x: 0, y: 0 } : pullFor(g.qb, g.dot.at, T)) : null;
     const qbAt = g ? field.screenOf(venue.camera, currV, [qbOf()?.id ?? ''], w, h)[0]?.at ?? null : null;
     if (!DEMO || !g || !pull || !qbAt) {
       ghostMs = 0;
@@ -2198,14 +2753,15 @@ export function runGame(
     const f = demoFrame(demo ? (demoMs ?? 0) : ghostMs, DEMO, !demo);
     const dotAt = field.screenAt(venue.camera, g.dot.at, w, h);
     const dial = dialCentre();
-    const start = demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
-    const aimSpot = f.down && f.pull > 0 ? demoAim(g.qb, pull, f.pull, T) : null;
+    // The flick: the thumb lands on the throw stick and flicks to the dot; the slingshot pulls back.
+    const start = flicking ? throwCentre() : demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
+    const aimSpot = f.down && f.pull > 0 ? (flicking ? flickGhost(g.qb, g.dot.at, f.pull) : demoAim(g.qb, pull, f.pull, T)) : null;
     hud.ghost({
       demo,
       start,
       ring: f.down,
       ringPx: DEMO.ringPx,
-      thumb: { x: start.x + pull.x * f.pull, y: start.y + pull.y * f.pull },
+      thumb: flicking ? flickGhost(start, dotAt, f.pull) : { x: start.x + pull.x * f.pull, y: start.y + pull.y * f.pull },
       down: f.down,
       aimFrom: aimSpot ? qbAt : null,
       aimTo: aimSpot ? field.screenAt(venue.camera, aimSpot, w, h) : null,
@@ -2236,7 +2792,8 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
-    draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
+    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 
@@ -2254,6 +2811,7 @@ export function runGame(
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   function aimTarget(): { spot: Vec; dot: CatchDot | null } | null {
+    if (throwControl === 'flick') return flickAimNow();
     const qb = qbOf();
     const spot = sling && qb && canAim() ? slingSpot(qb.pos, sling.pull, T) : null;
     if (!spot || !qb) return null;
@@ -2268,6 +2826,13 @@ export function runGame(
       if (to) return { spot: to.at, dot: to };
     }
     return { spot, dot };
+  }
+  /** While a flick is under way: the aim is the field under the thumb (where it lifts is where it aims), snapped to a dot. */
+  function flickAimNow(): { spot: Vec; dot: CatchDot | null } | null {
+    const qb = qbOf(), last = flick?.samples[flick.samples.length - 1];
+    const spot = last && qb && canThrow() ? fieldAt(last) : null;
+    if (!spot || !qb || spot.y < qb.pos.y) return null;
+    return { spot, dot: snapToDot(spot, qb.pos, dots.curr, snapRule()) };
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
   const steerVector = (): Vec => {
@@ -2315,6 +2880,10 @@ export function runGame(
     const ids = curr.disks.filter(isReceiver).map((d) => d.id);
     return pickAt(p, field.screenOf(venue.camera, currV, ids, w, h), T.pickRadiusPx);
   }
+  function receiverScreen(id: string): Vec | null {
+    const { w, h } = viewport();
+    return field.screenOf(venue.camera, currV, [id], w, h)[0]?.at ?? null;
+  }
   function release(now: number): void {
     if (!aiming) return;
     const style: ThrowStyle = now - aiming.since >= K.bulletHoldMs ? 'bullet' : 'touch';
@@ -2361,13 +2930,52 @@ export function runGame(
       return;
     }
     if (!yours()) return;
-    if (stage.kind === 'presnap') {
-      const hit = receiverAt(p);
-      if (hit) return select(hit);
-      if (selectedId) return select(null);
+    // Placing: a press on a control picks it up.
+    if (placing) {
+      const id = controlAt(p, placesNow(), PL);
+      if (id && !placing.drag) placing.drag = { id, pointerId: e.pointerId, at: p };
+      return;
     }
-    // Holding the ball on a pass: the stick moves him in the pocket (past its rim and held, or across the line, he runs).
-    if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null) {
+    // Before the snap, a long press on a control picks it up to move it (the finger stays down: drag it).
+    if (stage.kind === 'presnap' && !watching) {
+      const id = controlAt(p, placesNow(), PL);
+      clearPress(e.pointerId);
+      if (id) pressTimers.set(e.pointerId, setTimeout(() => {
+        pressTimers.delete(e.pointerId);
+        const t = touches.get(e.pointerId);
+        if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId: e.pointerId, at: { x: t.x, y: t.y } });
+      }, PL.longPressMs));
+    }
+    // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
+    // so a slingshot pull from there still pulls; each finger its own), then a press elsewhere puts a picked one down.
+    const hk = hikeNow().find((k) => within(p, k.centre, k.r));
+    const hit = stage.kind === 'presnap' && !tut ? receiverAt(p) : null;
+    const hitAt = hit ? receiverScreen(hit) : null;
+    switch (presnapPress(hitAt ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null, hk ? Math.hypot(p.x - hk.centre.x, p.y - hk.centre.y) : null, stage.kind === 'presnap' && selectedId !== null)) {
+      case 'receiver':
+        clearPress(e.pointerId);
+        return select(hit);
+      case 'hike':
+        hikeTouches.add(e.pointerId);
+        // With the slingshot a pull from its ring still pulls (a tap there snaps).
+        if (!(throwControl === 'sling' && curr.call.type === 'pass' && hk?.id === 'throw')) return;
+        break;
+      case 'unpick':
+        return select(null);
+      case 'other':
+        break;
+    }
+    // The flick: a thumb that lands on the throw stick flicks a throw (nearer the run stick than the throw stick, the
+    // run stick has it: they can sit close).
+    const tc = throwCentre(), dc = dialCentre();
+    if (throwControl === 'flick' && flick === null && canThrow() && within(p, tc, flickTuning.startPx) && Math.hypot(p.x - tc.x, p.y - tc.y) <= Math.hypot(p.x - dc.x, p.y - dc.y)) {
+      flick = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }] };
+      flickMark = null;
+      attempted = true;
+      return;
+    }
+    // Holding the ball on a pass: the run stick moves him in the pocket (past its rim and held, or across the line, he runs).
+    if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null && flick === null) {
       const c = dialCentre();
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
@@ -2402,7 +3010,7 @@ export function runGame(
         return;
       }
     }
-    if (canAim() && sling === null) {
+    if (throwControl === 'sling' && canAim() && sling === null) {
       sling = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }], pull: { x: 0, y: 0 } };
       attempted = true;
     }
@@ -2414,6 +3022,14 @@ export function runGame(
     if (t) {
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
+    }
+    if (placing?.drag && e.pointerId === placing.drag.pointerId) {
+      placing.drag.at = p;
+      return;
+    }
+    if (flick && e.pointerId === flick.id) {
+      flick.samples.push({ ...p, at: now });
+      trimTrail(flick.samples, now, FT.windowMs * 4);
     }
     if (sling && e.pointerId === sling.id) {
       sling.samples.push({ ...p, at: now });
@@ -2438,6 +3054,31 @@ export function runGame(
     touches.delete(e.pointerId);
     const now = performance.now();
     const p = local(e);
+    clearPress(e.pointerId);
+    if (placing) {
+      const d = placing.drag;
+      if (!d || e.pointerId !== d.pointerId) return;
+      placing.drag = null;
+      const { w, h } = viewport();
+      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, PL);
+      if (next) {
+        places = next;
+        savePlaces(diffStore, places);
+      } else hud.setHint(CONTROL_PLACES.noRoom, true);
+      return;
+    }
+    if (hikeTouches.delete(e.pointerId)) {
+      if (t && hikeTapped(now - t.at, t.moved, PL.longPressMs, FT) && hikeNow().length > 0) {
+        hikeTouches.clear();
+        sling = null;
+        return snapNow();
+      }
+    }
+    if (flick && e.pointerId === flick.id) {
+      const f = flick;
+      flick = null;
+      return flickRelease(f, p, now);
+    }
     if (e.pointerId === steerTouch && pocket) {
       pocketIn(pocketStep(pocket, null));
       pocket = null;
@@ -2498,15 +3139,47 @@ export function runGame(
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
   }
 
+  /** A flick lifts at `p`: the throw (`flickThrow`): onto a catch dot near where it comes down, else to that spot; behind the QB, thrown away. */
+  /** A flick lifted at `p`: the release rules are pure (`flickRelease` in src/game/flick_throw.ts); this sends what they say. */
+  function flickRelease(f: { start: Sample; samples: Sample[] }, p: Vec, now: number): void {
+    const qb = qbOf();
+    if (!qb || !canThrow()) return;
+    f.samples.push({ ...p, at: now });
+    const out = releaseRule({ start: f.start, end: p, lift: fieldAt(p), qb: qb.pos, samples: f.samples, now, arm: armNow(), flight: cfg().qb.flight, dots: dots.curr, snap: snapRule() }, FT, flickTuning);
+    switch (out.kind) {
+      case 'none':
+        return;
+      case 'hint':
+        return void hud.setHint(out.words, true);
+      case 'away':
+        return void pending.push({ type: 'throwAway' });
+      case 'throw':
+        pending.push({ type: 'throw', receiverId: out.receiverId, style: out.style });
+        if (out.throw) flickMark = { aim: out.throw.aim, land: out.land, short: false, words: flickMarkWords(out.throw), at: now };
+        return;
+      case 'throwAt':
+        pending.push({ type: 'throwAt', x: out.spot.x, y: out.spot.y, style: out.style });
+        flickMark = { aim: out.throw.aim, land: out.spot, short: out.throw.short, words: flickMarkWords(out.throw), at: now };
+        return;
+    }
+  }
+
   function keydown(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === '?') {
       e.preventDefault();
       return helpAt === null ? openHelp() : closeHelp();
     }
+    // A replay from the pause menu takes the keys (it closes on Escape, back to the menu).
+    if (replay.busy) return;
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
       return;
+    }
+    // The pause menu (M): open it, or with it open, close it (Resume).
+    if (C.pause.keys.includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey && demoMs === null && (sheetAt === null || hud.sheetOpen)) {
+      e.preventDefault();
+      return openPause();
     }
     // The difficulty sheet takes the keys while it's open; Escape closes it.
     if (sheetAt !== null) {
@@ -2544,10 +3217,7 @@ export function runGame(
     if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return setCamMode(nextCameraMode(camMode));
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
-      if (key === 't') {
-        if (lg) leagueSim();
-        else takeOver();
-      }
+      if (key === 't') takeOver();
       else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key)) && endSeen()) goOn();
       return;
     }
@@ -2665,10 +3335,25 @@ export function runGame(
       sendSteer();
     }
   }
+  /** A touch the browser took back (a system gesture, a call): it never throws, snaps or drops a control. */
+  function cancel(e: PointerEvent): void {
+    const id = e.pointerId;
+    clearPress(id);
+    hikeTouches.delete(id);
+    if (flick?.id === id) flick = null;
+    if (sling?.id === id) sling = null;
+    if (placing?.drag?.pointerId === id) placing.drag = null;
+    // A steering thumb lets go as it would on a lift (it throws nothing and snaps nothing).
+    if (id === steerTouch) return up(e);
+    touches.delete(id);
+  }
   function blur(): void {
     held.clear();
     aiming = null;
     sling = null;
+    flick = null;
+    hikeTouches.clear();
+    clearPress();
     steerTouch = null;
     thumb = null;
     pocket = null;
@@ -2681,13 +3366,15 @@ export function runGame(
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
-  hud.pad.addEventListener('pointercancel', up);
+  hud.pad.addEventListener('pointercancel', cancel);
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);
 
   function quit(): void {
     if (tut) return endTutorial('menu');
+    const warn = credited ? null : opts.leaveWarning?.() ?? null;
+    if (warn && !window.confirm(warn)) return;
     stop();
     onExit();
   }
@@ -2695,6 +3382,7 @@ export function runGame(
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(raf);
+    clearPress();
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', blur);
@@ -2704,7 +3392,7 @@ export function runGame(
   }
 
   // A debugging and play-testing handle (read-only use): the stage, the play and the move cue.
-  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow() };
+  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow(), flick: () => ({ control: throwControl, places: placesNow(), hike: hikeNow(), tuning: flickTuning, placing: !!placing }) };
   // Play-testing (dev server only): hand them the ball now, to reach the defense without playing a drive.
   if (import.meta.env.DEV) {
     hooks['theirBall'] = () => {
@@ -2723,6 +3411,15 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
+    // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.
+    hooks['follow'] = (spots: string[] | null) => {
+      devFollow = spots ? new Set(spots) : null;
+      applyUnpainted();
+    };
+    hooks['highlight'] = (id: string) => {
+      highlight = HIGHLIGHT.styles.find((x) => x.id === id) ?? highlight;
+      applyUnpainted();
+    };
     hooks['ffTo'] = (cond: string, max = 400) => {
       const f = new Function('s', `return (${cond})`) as (s: PlayState) => boolean;
       for (let i = 0; i < max && running() && !f(curr); i++) tick(performance.now());

@@ -54,6 +54,16 @@ export function lineXsOf(config: ResolvedConfig, cx: number): number[] {
   return moved.map((x) => x - (centre - cx));
 }
 
+/**
+ * The line as it stands (`lineXsOf`), flipped with the offense (`formation.mirror`): built around the mirrored ball
+ * and reflected back across `cx`, still left to right.
+ */
+function lineXsAt(config: ResolvedConfig, cx: number): number[] {
+  if (!config.formation.mirror) return lineXsOf(config, cx);
+  const at = config.sport.field.widthYds - cx;
+  return lineXsOf(config, at).map((x) => cx + (at - x)).reverse();
+}
+
 /** y of a player on the line of scrimmage, on `side`. */
 const onLine = (config: ResolvedConfig, losY: number, role: DiskRole, side: Side): number => {
   const off = config.sim.losGapYds + config.disks.roles[role].radiusYds;
@@ -211,7 +221,7 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   const k = depthScale(losY, config);
 
   // Linemen across the offense's actual line (an unbalanced line pulls them to its long side).
-  const line = lineXsOf(config, cx);
+  const line = lineXsAt(config, cx);
   const dlHalf = lineHalfWidth(config) + a.dlWidenYds;
   // A designed line: over the linemen in the trenches as they stand (split ones get a corner, below).
   const held = config.formation.lineSpots ? offense.filter((o) => o.role === 'OL' && !o.split && !o.eligible).map((o) => o.pos.x) : [];
@@ -243,6 +253,15 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   return spots;
 }
 
+/**
+ * The offense flipped (`formation.mirror`): lined up around the mirrored ball (`width − spotX`), so the near sideline
+ * is the far one, then each spot reflected back across the ball. A man over the ball stays exactly on it.
+ */
+function mirroredOffense(config: ResolvedConfig, losY: number, spotX: number): FormationSpot[] {
+  const at = config.sport.field.widthYds - spotX;
+  return offenseSpots(config, losY, at).map((s) => ({ ...s, pos: { x: spotX + (at - s.pos.x), y: s.pos.y } }));
+}
+
 /** The selected package, or `null` for generic defenders. Throws on an unknown id. */
 export function defensePackage(config: ResolvedConfig): DefensePackage | null {
   const id = config.formation.defensePackageId;
@@ -259,7 +278,7 @@ export function generateFormation(config: ResolvedConfig, losY: number, spotX: n
   if (!Number.isInteger(f.lineCount) || f.lineCount < 0 || f.lineCount > f.offenseCount - 1) {
     throw new Error(`lineCount ${f.lineCount} must be 0–${f.offenseCount - 1}`);
   }
-  const offense = offenseSpots(config, losY, spotX);
+  const offense = f.mirror ? mirroredOffense(config, losY, spotX) : offenseSpots(config, losY, spotX);
   const pkg = defensePackage(config);
   if (!pkg) {
     assertInRange('defenseCount', f.defenseCount, f.defenseCountRange);
