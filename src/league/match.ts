@@ -333,9 +333,12 @@ export interface SnapOverride {
    * the lateral layer), so its row replays. Not on the try's snap.
    */
   layers?: readonly DeepPartial<LayeredConfig>[];
-  /** Before this snap: call one of its timeouts (`true`: if it has one left), or not (`false`), in place of the clock rule. */
+  /**
+   * Before this snap: call one of its timeouts (`true`: if it has one left), or not (`false`), in place of the clock rule.
+   * Reported applied only when it decides something (a timeout called, or one the rule would call kept).
+   */
   timeout?: boolean;
-  /** On its ball, before this snap: the hurry-up (`hurrySnapSeconds`) in place of the tempo rule. */
+  /** On its ball, before this snap: the hurry-up (`hurrySnapSeconds`) in place of the tempo rule. `false` (the rule) and the defense's are ignored. */
   hurry?: boolean;
 }
 
@@ -352,6 +355,22 @@ export type PeekedStep = { n: number; series: Readonly<SeriesState>; clock: Read
   | { kind: 'kick'; team: Team; call: 'punt' | 'fieldGoal' }
   | { kind: 'over' }
 );
+
+/** True when two JSON-like values are the same all the way down (keys, numbers by `Object.is`). */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return Object.is(a, b);
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/** A deep copy, frozen all the way down. */
+function frozenCopy<T>(v: T): T {
+  const freeze = (x: unknown): void => { if (x && typeof x === 'object') { Object.freeze(x); for (const k of Object.keys(x)) freeze((x as Record<string, unknown>)[k]); } };
+  const c = structuredClone(v);
+  freeze(c);
+  return c;
+}
 
 /** A snap about to run (`GameRun.live` yields it): what the engine takes, before it runs. Read only. */
 export interface PreparedSnap {
@@ -537,7 +556,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const tag = typeof o.log === 'object' ? o.log : {};
   if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here (live ones as input rows), and what came of it. */
-  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: readonly DeepPartial<LayeredConfig>[]; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
+  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: string | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
     if (!logW) return;
     const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
     const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}), ...(p.tendencies ? { tendencies: p.tendencies } : {}) }, p) : -1; };
@@ -549,7 +568,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       scoreOff: series.score[r.offense], scoreDef: series.score[r.offense === 0 ? 1 : 0],
       down: r.raw.down, distance: r.raw.distance, yardsToGoal: r.raw.yardsToGoal, spotX: r.raw.spotX ?? -1, seed: r.raw.seed, layerSeed: r.layerSeed,
       program: prog, origin: PROGRAM_ORIGINS.indexOf(r.entry ? r.entry.origin : 'engine'), family: logW.family(r.entry ? familyOf(r.entry.program) : `engine:${r.playId}`),
-      ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: r.extra?.length ? logW.layer(JSON.stringify(r.extra)) : -1,
+      ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: r.extra ? logW.layer(r.extra) : -1,
       unitO: logW.unit(SLOTS.slice(0, 11).map(key)), unitD: logW.unit(SLOTS.slice(11).map(key)),
       outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: r.inputs ? r.inputs.length : 0, check: stateCheck(r.play),
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
@@ -673,6 +692,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (!ok) throw new Error(`try ${String(ov.try)} under ${xfl ? 'XFL' : 'kick'} tries`);
     }
     if (ov.layers !== undefined && (!Array.isArray(ov.layers) || ov.layers.some((l) => !l || typeof l !== 'object' || Array.isArray(l)))) throw new Error('layers: not a list of engine layers');
+    // The row stores layers as JSON: a layer JSON can't carry exactly (NaN, Infinity, undefined, functions) would not replay.
+    if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
     if (ov.hurry !== undefined && typeof ov.hurry !== 'boolean') throw new Error(`hurry: ${String(ov.hurry)}`);
     checkInputs(ov.inputs, ov.play, 'inputs');
@@ -723,15 +744,18 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const off0 = series.drive.offense;
     for (const team of [off0 === 0 ? 1 : 0, off0] as Team[]) {
       const own = ov && ov.team === team && ov.timeout !== undefined;
-      if (own) used.push('timeout');
-      if (own ? ov.timeout! && c.timeouts[team] > 0 : aiWantsTimeout(series, c, team, cfg)) {
+      const rule = aiWantsTimeout(series, c, team, cfg);
+      // Applied when it decides something: a timeout called (one was left), or one the clock rule would have called kept.
+      if (own && (ov.timeout! ? c.timeouts[team] > 0 : rule)) used.push('timeout');
+      if (own ? ov.timeout! && c.timeouts[team] > 0 : rule) {
         c = callTimeout(c, team, cfg);
         timeouts.push(team);
       }
     }
-    const hurry = !!ov && ov.team === off0 && ov.hurry !== undefined;
+    // The hurry-up is the offense's, and only `true` changes anything (`false` is the tempo rule).
+    const hurry = !!ov && ov.team === off0 && ov.hurry === true;
     if (hurry) used.push('hurry');
-    const gap = beforeSnap(series, c, hurry && ov.hurry ? hurrySnapSeconds(c, cfg) : aiSnapSeconds(series, c, cfg), cfg);
+    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : aiSnapSeconds(series, c, cfg), cfg);
     const head = { n: n1, s, gap, timeouts, used };
     if (gap.clock.phase === 'final') return { ...head, kind: 'over' as const };
     const sr = gap.series, ck = gap.clock;
@@ -783,7 +807,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
       pc = resolveConfig(base, defenseLayer(dcall), ...own);
     }
-    const extra: DeepPartial<LayeredConfig>[] = [...(latLayer ? [latLayer] : []), ...own];
+    // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
+    const extra = latLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId) };
     return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, extra, personnel: p, snap: snapNow };
@@ -794,7 +819,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (open) throw new Error('a live step is still open: finish it, or start the game again with startGame');
     checkOverride(ov);
     if (done || n + 1 > cfgSim.maxPlays || over()) return null;
-    const p = plan(ov), head = { n: p.n, series: p.gap.series, clock: p.gap.clock, timeouts: Object.freeze([...p.timeouts]) };
+    // Copies, frozen: the step will make the gap's series and clock the game's own.
+    const p = plan(ov), head = { n: p.n, series: frozenCopy(p.gap.series), clock: frozenCopy(p.gap.clock), timeouts: Object.freeze([...p.timeouts]) };
     if (p.kind === 'over') return Object.freeze({ ...head, kind: 'over' as const });
     if (p.kind === 'kick') return Object.freeze({ ...head, kind: 'kick' as const, team: p.offense, call: p.call as 'punt' | 'fieldGoal' });
     return Object.freeze({ ...head, kind: 'snap' as const, snap: p.snap });

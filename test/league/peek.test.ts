@@ -12,7 +12,7 @@ const byName = (n: string) => games.find((g) => g.name === n)!;
 
 describe('peek shows the next step without taking it', () => {
   it('every peek is the step that follows, and peeking changes nothing', () => {
-    for (const name of ['standard full length', 'adaptive injuries + rotation']) {
+    for (const name of ['standard full length', 'adaptive injuries + rotation', 'standard overtime', 'standard xfl + house rule']) {
       const g = byName(name), run = startJob(g.ctx, g.job);
       for (;;) {
         const p = run.peek();
@@ -135,5 +135,143 @@ describe('layers, timeout and hurry-up: applied, ignored, replayed', () => {
       if (r.value.done) break;
     }
     expect(checked).toBe(6);
+  });
+});
+
+describe('review of #248: layers that replay, timeouts and hurry-up that decide something, a peek that can\'t be changed', () => {
+  type Run = ReturnType<typeof startJob>;
+  type Peeked = NonNullable<ReturnType<Run['peek']>>;
+  const stepTo = (run: Run, want: (p: Peeked) => boolean, ov?: (p: Peeked) => SnapOverride | undefined): Peeked => {
+    for (let i = 0; i < 400; i++) {
+      const p = run.peek();
+      if (!p) break;
+      if (want(p)) return p;
+      stepSnap(run, ov?.(p));
+    }
+    throw new Error('no such step');
+  };
+
+  it('layers JSON can\'t carry exactly are refused before the step, and the run goes on as the sim', () => {
+    const g = byName('standard 1'), run = startJob(g.ctx, g.job);
+    const bad: SnapOverride[] = [
+      { team: 0, layers: [{ yac: { lateral: { aiChancePerTick: Infinity } } }] },
+      { team: 0, layers: [{ yac: { lateral: { aiChancePerTick: NaN } } }] },
+      { team: 1, layers: [{ yac: { lateral: { aiChancePerTick: undefined } } }] },
+      { team: 1, layers: [{ yac: { lateral: { aiChancePerTick: -0 } } }] },
+    ];
+    let i = 0;
+    for (;;) {
+      const b = bad[i++ % bad.length]!;
+      expect(() => run.peek(b)).toThrow(/plain JSON/);
+      expect(() => stepSnap(run, b)).toThrow(/plain JSON/);
+      if (stepSnap(run).done) break;
+    }
+    expect(JSON.stringify(run.finish())).toBe(JSON.stringify(playJob(g.ctx, g.job)));
+  });
+
+  it('a layer changed while its live step waits does not change the row, and the row replays', () => {
+    const g = byName('standard full length'), run = startJob(g.ctx, g.job);
+    stepTo(run, (p) => p.kind === 'snap');
+    const layer = { yac: { lateral: { aiChancePerTick: 0.0123 } } };
+    const it = run.live({ team: 0, layers: [layer] });
+    let r = it.next();
+    layer.yac.lateral.aiChancePerTick = 0.9;
+    while (!r.done) r = it.next(undefined);
+    const wh = run.view().log!, row = r.value.rows[0]!;
+    expect(JSON.parse(wh.layers[wh.plays[row]![COL.layer]!]!)).toEqual([{ yac: { lateral: { aiChancePerTick: 0.0123 } } }]);
+    expect(stateCheck(replayPlay(wh, row).state)).toBe(wh.plays[row]![COL.check]);
+  });
+
+  it('a timeout with none left, and timeout: false when the rule calls none, are ignored', () => {
+    const g = byName('standard full length'), run = startJob(g.ctx, g.job);
+    // Team 0 spends its timeouts.
+    stepTo(run, (p) => p.clock.timeouts[0] === 0 && run.view().clock.timeouts[0] === 0, () => ({ team: 0, timeout: true }));
+    const p = run.peek({ team: 0, timeout: true })!;
+    expect(p.timeouts).not.toContain(0);
+    expect(p.clock.timeouts[0]).toBe(0);
+    expect(stepSnap(run, { team: 0, timeout: true }).override).toEqual({ applied: [], ignored: ['timeout'] });
+    const run2 = startJob(g.ctx, g.job);
+    expect(run2.peek()!.timeouts).toEqual([]);
+    expect(stepSnap(run2, { team: 1, timeout: false }).override).toEqual({ applied: [], ignored: ['timeout'] });
+  });
+
+  it('the defending team calls its own timeout', () => {
+    const g = byName('standard full length'), run = startJob(g.ctx, g.job);
+    const p = stepTo(run, (q) => q.kind === 'snap' && q.timeouts.length === 0 && q.clock.timeouts[q.snap.offense === 0 ? 1 : 0] > 0);
+    if (p.kind !== 'snap') throw new Error('expected a snap');
+    const def = (p.snap.offense === 0 ? 1 : 0) as 0 | 1;
+    const q = run.peek({ team: def, timeout: true })!;
+    expect(q.timeouts).toEqual([def]);
+    expect(q.clock.timeouts[def]).toBe(p.clock.timeouts[def] - 1);
+    expect(stepSnap(run, { team: def, timeout: true }).override).toEqual({ applied: ['timeout'], ignored: [] });
+  });
+
+  it('the hurry-up with the clock stopped runs no game clock; hurry: false is ignored', () => {
+    const g = byName('standard full length'), run = startJob(g.ctx, g.job);
+    const p = stepTo(run, (q) => q.kind === 'snap' && !run.view().clock.running && q.timeouts.length === 0);
+    if (p.kind !== 'snap') throw new Error('expected a snap');
+    const off = p.snap.offense;
+    const q = run.peek({ team: off, hurry: true })!;
+    expect(q.clock.quarter).toBe(p.clock.quarter);
+    expect(q.clock.secondsLeft).toBe(p.clock.secondsLeft);
+    expect(stepSnap(run, { team: off, hurry: false }).override).toEqual({ applied: [], ignored: ['hurry'] });
+  });
+
+  it('a peek is a frozen copy: changing it can\'t change the game', () => {
+    const g = byName('standard 2'), run = startJob(g.ctx, g.job), p = run.peek()!;
+    expect(Object.isFrozen(p.series) && Object.isFrozen(p.clock) && Object.isFrozen(p.clock.timeouts)).toBe(true);
+    expect(() => { (p.clock.timeouts as number[])[0] = 0; }).toThrow();
+    for (;;) if (stepSnap(run).done) break;
+    expect(JSON.stringify(run.finish())).toBe(JSON.stringify(playJob(g.ctx, g.job)));
+  });
+
+  it('a peek of the end of the game, and null after it', () => {
+    let seen = 0;
+    for (const g of games) {
+      const run = startJob(g.ctx, g.job);
+      for (;;) {
+        const p = run.peek();
+        if (!p) break;
+        if (p.kind === 'over') {
+          seen++;
+          const r = stepSnap(run);
+          expect(r.done).toBe(true);
+          expect(run.peek()).toBeNull();
+          break;
+        }
+        if (stepSnap(run).done) { expect(run.peek()).toBeNull(); break; }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('peek refuses while a live step is open, and on a broken run', () => {
+    const g = byName('standard 1'), a = startJob(g.ctx, g.job), it1 = a.live();
+    it1.next();
+    expect(() => a.peek()).toThrow(/live step is still open/);
+    it1.return(undefined as never);
+    expect(() => a.peek()).toThrow(/broken/);
+  });
+
+  it('two override layers after the lateral layer: the whole list is logged in order and replays', () => {
+    const g = byName('adaptive injuries + rotation'), run = startJob(g.ctx, g.job);
+    const A = { yac: { carrier: { control: 'player' as const } } }, B = { qb: { policy: 'player' as const } };
+    let found = false;
+    for (let i = 0; i < 400 && !found; i++) {
+      const p = run.peek();
+      if (!p) break;
+      if (p.kind !== 'snap') { stepSnap(run); continue; }
+      const r = stepSnap(run, { team: p.snap.offense, layers: [A, B] });
+      const wh = run.view().log!, row = r.rows.find((k) => wh.plays[k]![COL.kind] === 0)!;
+      const logged = JSON.parse(wh.layers[wh.plays[row]![COL.layer]!]!) as unknown[];
+      expect(logged.slice(-2)).toEqual([A, B]);
+      expect(stateCheck(replayPlay(wh, row).state)).toBe(wh.plays[row]![COL.check]);
+      if (logged.length === 3) {
+        expect(logged[0]).toHaveProperty('yac.lateral.aiChancePerTick');
+        found = true;
+      }
+      if (r.done) break;
+    }
+    expect(found).toBe(true);
   });
 });
