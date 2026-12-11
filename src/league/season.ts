@@ -12,7 +12,7 @@ import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
-import { emptyTape, mergeTape, playGame, type GameResult, type GameStaff, type Tape } from './match';
+import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRun, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
 import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
@@ -107,8 +107,18 @@ export function gameFranchise(state: FranchiseState): FranchiseState {
 
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */
 export function playJob(ctx: GameContext, job: GameJob): GameResult {
+  return playGame(...jobArgs(ctx, job));
+}
+
+/** One job as a game run, one step at a time (`startGame`): the same game `playJob` plays, for a screen to step through. */
+export function startJob(ctx: GameContext, job: GameJob): GameRun {
+  return startGame(...jobArgs(ctx, job));
+}
+
+/** What `playGame` (or `startGame`) takes for a job. */
+function jobArgs(ctx: GameContext, job: GameJob): Parameters<typeof playGame> {
   const { home, away } = job;
-  return playGame(withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) });
+  return [withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) }];
 }
 
 /** The jobs of a regular-season week. */

@@ -1,0 +1,59 @@
+/**
+ * Games for the per-snap stepper's parity tests (test/league/stepper.test.ts): a standard league, a standard league
+ * under XFL tries and a house rule, an adaptive league one season in (film, win probability, usage, learned rotation,
+ * decision records) with house rules, and an adaptive game with injuries raised and rotation lowered so both happen.
+ */
+import type { CustomRule, DeepPartial, GameConfig } from '../../engine/src';
+import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, newSeason, newWorld, setRules, simYears, weekJobs, type GameContext, type GameJob, type GameSimConfig, type InjuryConfig, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
+import type { FranchiseState } from '../../src/franchise';
+import { SMALL, smallFranchise } from './fixtures';
+
+/** A tiny league: 4 teams, 3 games, so one adaptive season is quick. */
+export const TINY: LeagueSimConfig = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const tinyFranchise = (): FranchiseState => smallFranchise(11);
+
+const PAYS: CustomRule = { name: 'Laterals pay', when: [{ id: 'lateralCaught' }], then: { id: 'offensePoints', n: 3 } };
+const NO_CATCH: CustomRule = { name: 'No catches behind the line', when: [{ id: 'catchBehindLine' }], then: { id: 'incomplete' } };
+export const HOUSE: DeepPartial<GameConfig> = { customRules: { list: [PAYS] }, specialTeams: { tries: { mode: 'xfl' }, kickoff: { mode: 'return' } } };
+
+/** One played game's inputs: the franchise, the teams, the seed and the options `playGame` takes (via `playJob`'s context). */
+export interface ParityGame { name: string; ctx: GameContext; job: GameJob }
+
+let world: LeagueWorld | null = null;
+/** The adaptive league with house rules, one season in (built once per test file). */
+export function adaptedWorld(): LeagueWorld {
+  return (world ??= simYears(setRules(newWorld(tinyFranchise(), { adaptive: true }), HOUSE), 1, TINY));
+}
+
+const injuryUp = (i: InjuryConfig, k: number): InjuryConfig => ({ ...i, contact: Object.fromEntries(Object.entries(i.contact).map(([c, v]) => [c, { ...v, base: v.base * k }])) as InjuryConfig['contact'] });
+
+export function parityGames(): ParityGame[] {
+  const out: ParityGame[] = [];
+  const f = tinyFranchise(), t = f.league.teams.map((x) => x.id);
+  const std: GameSimConfig = SMALL.game;
+  for (const seed of [1, 2, 3]) out.push({ name: `standard ${seed}`, ctx: { franchise: f, game: std, log: true }, job: { home: t[0]!, away: t[1]!, seed, injuries: [], season: 1, week: 1 } });
+  out.push({ name: 'standard full length', ctx: { franchise: f, game: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }, job: { home: t[1]!, away: t[2]!, seed: 5, injuries: [] } });
+  const ruled: GameSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { clock: { quarterSeconds: 300 }, customRules: { list: [NO_CATCH] }, specialTeams: { tries: { mode: 'xfl' } } } };
+  out.push({ name: 'standard xfl + house rule', ctx: { franchise: f, game: ruled, log: true }, job: { home: t[2]!, away: t[3]!, seed: 44, injuries: [] } });
+  const w = adaptedWorld(), c = coachingOf(w)!;
+  const s = newSeason(w.franchise, TINY);
+  const game: GameSimConfig = { ...TINY.game, engine: { ...(TINY.game.engine as object), ...HOUSE } as DeepPartial<GameConfig> };
+  const base: GameContext = { franchise: w.franchise, game, coaching: c, film: s.tape, log: true, ...(w.tendencies ? { tendencies: w.tendencies } : {}) };
+  weekJobs(w.franchise, s).forEach((j, i) => out.push({ name: `adaptive ${i}`, ctx: base, job: j }));
+  const hurtful: GameSimConfig = { ...game, engine: { ...(game.engine as object), clock: { quarterSeconds: 300 } } as DeepPartial<GameConfig>, injury: injuryUp(game.injury, 25), rotation: { RB: 0.4, LE: 0.5, RE: 0.5, LDT: 0.5, RDT: 0.5, X: 0.6, Z: 0.6, H: 0.5 } };
+  const j0 = weekJobs(w.franchise, s)[0]!;
+  out.push({ name: 'adaptive injuries + rotation', ctx: { ...base, game: hurtful }, job: { ...j0, seed: 909 } });
+  return out;
+}
+
+/** A 64-bit hex fingerprint of any JSON value (two FNV-1a passes). */
+export function fingerprint(v: unknown): string {
+  const t = JSON.stringify(v);
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0; b ^= b >>> 15;
+  }
+  return `${a.toString(16).padStart(8, '0')}${(b >>> 0).toString(16).padStart(8, '0')}:${t.length}`;
+}

@@ -37,6 +37,8 @@ import {
   twoPointSetup,
   type DeepPartial,
   type DefenseCall,
+  type FourthDownCall,
+  type PlayerInput,
   type GameClock,
   type GameConfig,
   type LayeredConfig,
@@ -62,9 +64,10 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } fr
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey } from './adapt/choose';
-import { callFourth, callLateral, callTry, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
+import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
+import { compileProgram } from './adapt/program';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
@@ -211,12 +214,15 @@ const snapSeed = (seed: number, n: number): number => (Math.imul(seed ^ 0x9e3779
 /** A unit draw from a seed and labels. */
 const unit = (seed: number, ...labels: (string | number)[]): number => deriveSeed(seed, ...labels) / 4294967296;
 
-/** Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). */
-function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
+/**
+ * Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). `inputs`: a
+ * live snap's, in full; absent, the sim's (its call at tick 0, the snap at tick 1).
+ */
+function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
   const events: SimEvent[] = [], contacts: Contact[] = [];
   let prev: PlayState | null = null;
   const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; tracker?.see(s); };
-  const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
+  const r = runPlay({ config, setup, inputs: inputs ? [...inputs] : simInputs(playId), inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
   look(r.state);
   return { state: r.state, events: [...events, ...r.state.events], contacts };
 }
@@ -289,8 +295,140 @@ export interface PlayGameOptions {
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
 export interface GameStaff { staff: TeamStaff; opponentMix: Readonly<Record<string, number>> }
 
+/** One input of a live snap, at its engine tick (`runPlay`'s inputs; the play log's `fact_input` rows). */
+export interface TimedInput { tick: number; input: PlayerInput }
+
+/**
+ * One team's own calls for the next step (`GameRun.step`/`live`), in place of its staff's (or the engine's caller):
+ * how the game screen puts the player's own choices into the one game loop. Only what is given changes; everything
+ * else about the snap (seeds, salts, familiarity, laterals, rotation, injuries, kicks, the film) is what the sim does,
+ * and the AI's own calls are still worked out first (pure: they change nothing), so the seed counter never moves.
+ */
+export interface SnapOverride {
+  /** The team (0 home, 1 away) whose calls these are. Offense fields apply when it has the ball, defense ones when it doesn't. */
+  team: Team;
+  /** On offense: the play. A standard league: an engine play id; an adaptive league: a program id from the staff's book. */
+  play?: string;
+  /** On defense: the call. */
+  defense?: DefenseCall;
+  /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
+  fourth?: FourthDownCall;
+  /** After its touchdown: `kick` or `two`; with XFL tries (`specialTeams.tries.mode`) the option's index in `tryOptions`. */
+  try?: 'kick' | 'two' | number;
+  /** The try snap's play (scoring team) and call (the other team), as `play` and `defense`. */
+  tryPlay?: string;
+  tryDefense?: DefenseCall;
+  /**
+   * The scrimmage snap's inputs by tick, in full (a simmed snap's are its call at tick 0 and the snap at tick 1;
+   * `PreparedSnap.inputs`). Logged as `fact_input` rows, so the row replays with them (`replayPlay`). Absent, empty or
+   * just the sim's own: the snap is simmed (and logged as one).
+   */
+  inputs?: readonly TimedInput[];
+  /** The try snap's inputs, as `inputs`. */
+  tryInputs?: readonly TimedInput[];
+}
+
+/** A snap about to run (`GameRun.live` yields it): what the engine takes, before it runs. Read only. */
+export interface PreparedSnap {
+  kind: 'scrimmage' | 'twoPoint';
+  /** The step (the seed counter's n). */
+  n: number;
+  offense: Team;
+  config: ResolvedConfig;
+  setup: PlaySetup;
+  playId: string;
+  defense: DefenseCall;
+  /** Engine slot → the man in it, rotation and injuries applied. */
+  onField: Readonly<Record<string, LineupPlayer>>;
+  /** The inputs the sim would run it with (its call at tick 0, the snap at tick 1). */
+  inputs: readonly TimedInput[];
+}
+
+/** What one step did. */
+export interface StepResult {
+  /** The game is over: `finish` gives the result. */
+  done: boolean;
+  /** The step's n (the seed counter): 0 when the game was already over. */
+  n: number;
+  /** The play log rows this step wrote (indexes into `GameView.log.plays`), in order; none without `PlayGameOptions.log`. */
+  rows: readonly number[];
+}
+
+/** A game between steps, for a screen to draw. Read only: never change what it hands out. */
+export interface GameView {
+  home: TeamId;
+  away: TeamId;
+  /** Steps taken (the seed counter's n of the last one). */
+  n: number;
+  done: boolean;
+  /** The series before the next snap (score, possession, down, distance, spot) and the clock. */
+  series: Readonly<SeriesState>;
+  clock: Readonly<GameClock>;
+  score: readonly [number, number];
+  /** Scrimmage snaps played so far, and the box so far. */
+  plays: number;
+  box: Readonly<GameBox>;
+  injuries: readonly GameInjury[];
+  /** Each team's lineup now (the hurt taken out). */
+  lineups: readonly [TeamLineup, TeamLineup];
+  /** The last snap's rotation (home, away): starter id → who came in for him. */
+  resting: readonly [ReadonlyMap<PlayerId, LineupPlayer>, ReadonlyMap<PlayerId, LineupPlayer>];
+  /** The play log so far (`PlayGameOptions.log`), or null. */
+  log: Readonly<Warehouse> | null;
+  /** The game's engine config (base and resolved) and the staffs (adaptive leagues). */
+  base: GameConfig;
+  config: ResolvedConfig;
+  staffs: readonly [GameStaff, GameStaff] | null;
+}
+
+/**
+ * A league game in progress, one step at a time: `playGame` is `startGame`, `step` until done, `finish`. A step is the
+ * seed counter's one turn: a scrimmage snap with its try and kickoff, or a fourth-down kick (and the kickoff after a
+ * field goal), as the loop always took them.
+ */
+export interface GameRun {
+  view(): GameView;
+  /** Play the next step; `override` replaces one team's calls (and inputs) for it. */
+  step(override?: SnapOverride): StepResult;
+  /**
+   * The next step, pausing before each engine snap (`PreparedSnap`): resume it with that snap's inputs (`next(inputs)`;
+   * undefined or empty: the sim's). For a screen that plays the snap live, then hands back what was pressed.
+   */
+  live(override?: SnapOverride): Generator<PreparedSnap, StepResult, readonly TimedInput[] | undefined>;
+  /** The result, once `done` (the same object on every call). */
+  finish(): GameResult;
+}
+
 /** Play `home` against `away` (home is the engine's team 0). */
 export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed: number, o: PlayGameOptions = {}): GameResult {
+  const run = startGame(state, home, away, seed, o);
+  while (!run.step().done);
+  return run.finish();
+}
+
+/** Play the next step of `run` (see `GameRun.step`). */
+export const stepSnap = (run: GameRun, override?: SnapOverride): StepResult => run.step(override);
+/** The finished game's result (see `GameRun.finish`). */
+export const finishGame = (run: GameRun): GameResult => run.finish();
+
+/** The sim's own inputs for a snap: the call at tick 0, the snap at tick 1. */
+const simInputs = (playId: string): TimedInput[] => [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }];
+
+/** A live snap's inputs, or null when there are none or they are just the sim's own (the snap is then logged as simmed). */
+function liveInputs(given: readonly TimedInput[] | undefined, playId: string): readonly TimedInput[] | null {
+  if (!given || !given.length) return null;
+  return JSON.stringify(given) === JSON.stringify(simInputs(playId)) ? null : given;
+}
+
+/** A staff's book entry by program id, called as `callProgram` would have called it with this seed. */
+function programCall(staff: TeamStaff, id: string, seed: number): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
+  const entry = staff.book.find((e) => e.program.id === id);
+  if (!entry) throw new Error(`no play ${id} in the book`);
+  return { entry, layer: compileProgram(entry.program, entry.mastery, (seed ^ 0x2545f491) >>> 0, DEFAULT_CALLER_CONFIG.mastery) };
+}
+
+/** Start a game (see `GameRun`): nothing is played until the first step. */
+export function startGame(state: FranchiseState, home: TeamId, away: TeamId, seed: number, o: PlayGameOptions = {}): GameRun {
   const cfgSim = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG.game;
   const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, cfgSim.engine), o.engine ?? {});
   const cfg = resolveConfig(base);
@@ -336,8 +474,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   const logW = o.log ? new LogWriter() : null;
   const tag = typeof o.log === 'object' ? o.log : {};
   if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
-  /** One row of the log: the snap's inputs as built here, and what came of it. */
-  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: DeepPartial<LayeredConfig> | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker }): void => {
+  /** One row of the log: the snap's inputs as built here (live ones as input rows), and what came of it. */
+  const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: DeepPartial<LayeredConfig> | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
     if (!logW) return;
     const prog = r.entry ? logW.program({ kind: 'program', program: r.entry.program, inventor: inventorOf(r.entry.program) }) : logW.program({ kind: 'engine', id: r.playId });
     const key = (slot: string): number => { const p = r.onField[slot]; return p ? logW.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}), ...(p.tendencies ? { tendencies: p.tendencies } : {}) }, p) : -1; };
@@ -351,11 +489,13 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       program: prog, origin: PROGRAM_ORIGINS.indexOf(r.entry ? r.entry.origin : 'engine'), family: logW.family(r.entry ? familyOf(r.entry.program) : `engine:${r.playId}`),
       ctx: logW.context([r.entry ? r.entry.mastery : -1, r.famV]), call: logW.call(callKeyOf(r.dcall)), layer: r.extra ? logW.layer(JSON.stringify([r.extra])) : -1,
       unitO: logW.unit(SLOTS.slice(0, 11).map(key)), unitD: logW.unit(SLOTS.slice(11).map(key)),
-      outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: 0, check: stateCheck(r.play),
+      outcome: r.outcome, yards: Math.round(r.yards * 100), epa: r.epa, carrier: spot ? SLOTS.indexOf(spot as (typeof SLOTS)[number]) : -1, ticks: r.play.tick, inputs: r.inputs ? r.inputs.length : 0, check: stateCheck(r.play),
       target: thrown?.type === 'throw' ? SLOTS.indexOf(thrown.receiverId as (typeof SLOTS)[number]) : -1,
       ...trackCols(r.tracker ? r.tracker.row(endOf(r.events)) : NO_TRACK),
     } as Record<PlayColumn, number>;
-    logW.carrierMoves(logW.play(row), r.counted ?? r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
+    const at = logW.play(row);
+    if (r.inputs) for (const x of r.inputs) logW.input(at, x.tick, x.input);
+    logW.carrierMoves(at, r.counted ?? r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
   };
   /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
   const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
@@ -414,39 +554,58 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
   // Who played where (adaptive leagues): the snap's two sides as the rotation left them.
   const uses: SideUse[] = [];
   if (o.usage) tape.usage = emptyUsage();
+  // The last snap's rotation per team (the view's `resting`).
+  const resting: [ReadonlyMap<PlayerId, LineupPlayer>, ReadonlyMap<PlayerId, LineupPlayer>] = [new Map(), new Map()];
   const personnel = (pc: ResolvedConfig, setup: PlaySetup, offense: Team, s: number) => {
     const pkg = pc.formation.defensePackageId, defense: Team = offense === 0 ? 1 : 0;
     uses.length = 0;
     const side = (t: Team, as: 'offense' | 'defense'): TeamLineup => {
       const rotation = o.rotation?.[t] ?? cfgSim.rotation;
       const pre = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(pre, rotation, deriveSeed(s, t));
+      resting[t] = subs;
       const l = subs.size ? withSubstitutes(pre, subs) : pre;
       if (o.usage) uses.push({ team: teamIds[t], side: as, pre, lineup: l, subs, rotation });
       return l;
     };
     return withPersonnel(pc, setup, side(offense, 'offense'), side(defense, 'defense'));
   };
-  for (let n = 1; n <= cfgSim.maxPlays && !over(); n++) {
+  /** An override's play, checked against what the game can run (an engine play; with staffs, the book). */
+  const checkPlay = (id: string): string => {
+    if (!o.staffs && !base.plays.entries.some((p) => p.id === id)) throw new Error(`no engine play ${id}`);
+    return id;
+  };
+  // The seed counter (the loop's n) and whether the game is over.
+  let n = 0, done = false;
+  const stepped = (rows0: number): StepResult => ({ done, n, rows: logW ? Array.from({ length: logW.wh.plays.length - rows0 }, (_, i) => rows0 + i) : [] });
+
+  function* live(ov?: SnapOverride): Generator<PreparedSnap, StepResult, readonly TimedInput[] | undefined> {
+    const rows0 = logW ? logW.wh.plays.length : 0;
+    if (done) return { done, n: 0, rows: [] };
+    if (n + 1 > cfgSim.maxPlays || over()) { done = true; return { done, n: 0, rows: [] }; }
+    if (ov && ov.team !== 0 && ov.team !== 1) throw new Error(`override team ${String(ov.team)}`);
+    n++;
     const s = snapSeed(seed, n);
     scored();
     const h = clock.quarter <= cfg.clock.quarters / 2 ? 1 : clock.quarter <= cfg.clock.quarters ? 2 : 3;
     if (h !== half) { settle(null, 0); half = h; }
     for (const team of [series.drive.offense === 0 ? 1 : 0, series.drive.offense] as Team[]) if (aiWantsTimeout(series, clock, team, cfg)) clock = callTimeout(clock, team, cfg);
     ({ series, clock } = beforeSnap(series, clock, aiSnapSeconds(series, clock, cfg), cfg));
-    if (over()) break;
+    if (over()) { done = true; return stepped(rows0); }
     const offense = series.drive.offense, ctx = callContext(clock, cfg);
+    // The override's side of this snap: its offense calls when it has the ball, its defense calls when it doesn't.
+    const mine = ov && ov.team === offense ? ov : null, theirs = ov && ov.team !== offense ? ov : null;
     // An adaptive staff's go, punt or field goal goes through its chooser (the engine's chart is the prior); its film
     // line waits for what came of it.
     let fourthKey: string | null = null;
     if (series.drive.down >= cfg.sport.series.downsPerSeries) {
-      let call: ReturnType<typeof fourthDownCall>;
+      let call: FourthDownCall;
       if (o.staffs) {
         const c = clock.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [c[offense], c[offense === 0 ? 1 : 0]] as const } : undefined;
         const f = callFourth(o.staffs[offense].staff, series, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
-        call = f.call;
+        call = mine?.fourth ?? f.call;
         fourthKey = decisionKey(FOURTH_DECISION, f.sit, call);
         if (f.view && o.wp) wpFourth = { key: decisionKey(FOURTH_WP_DECISION, f.sit, call), team: offense, before: f.view.before, model: o.wp };
-      } else call = fourthDownCall(series, cfg, ctx, {}, plans[offense]?.risk ?? 1);
+      } else call = mine?.fourth ?? fourthDownCall(series, cfg, ctx, {}, plans[offense]?.risk ?? 1);
       if (call !== 'go') {
         const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
         if (fourthKey) {
@@ -461,7 +620,8 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
           step(ko.series, clockEventOfKick(ko.kick, cfg));
         }
         filmWp();
-        continue;
+        done = over() || n >= cfgSim.maxPlays;
+        return stepped(rows0);
       }
     }
     if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
@@ -472,10 +632,12 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     if (o.staffs) {
       const off = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
-      const call = callProgram(off.staff, sit, base, s * 13);
+      let call = callProgram(off.staff, sit, base, s * 13);
+      if (mine?.play !== undefined) call = programCall(off.staff, mine.play, s * 13);
       playId = call.entry.program.id;
       entry = call.entry;
       dcall = callCounter(def.staff, sit, base, call.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
+      if (theirs?.defense) dcall = theirs.defense;
       pc = resolveConfig(base, call.layer, defenseLayer(dcall), familiarityLayer(def.staff, playId, teams, base, fam));
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
       const lat = callLateral(off.staff, series, cfg, ctx, s);
@@ -488,12 +650,16 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       }
     } else {
       dcall = callDefense(raw, base, s * 7);
+      if (theirs?.defense) dcall = theirs.defense;
       pc = resolveConfig(base, defenseLayer(dcall));
       playId = callOffense(raw, callBase[offense]!, s * 13);
+      if (mine?.play !== undefined) playId = checkPlay(mine.play);
     }
     const { setup, onField } = personnel(pc, raw, offense, s);
+    const given = yield { kind: 'scrimmage', n, offense, config: pc, setup, playId, defense: dcall, onField, inputs: simInputs(playId) };
+    const inputs = liveInputs(given, playId);
     const tracker = logW ? new Tracker() : undefined;
-    const { state: play, events, contacts } = snap(pc, setup, playId, tracker);
+    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs);
     countSnaps(onField);
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
@@ -534,38 +700,50 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
         if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
       }
       if (logW) {
-        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra: latLayer, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, ...(tracker ? { tracker } : {}) });
+        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra: latLayer, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, inputs, ...(tracker ? { tracker } : {}) });
       }
     }
     step(after, clockEventOfPlay(series, after, play, pc));
     const out = series.last?.outcome;
     if (out === 'touchdown' && !over()) {
       const scorer = offense;
+      // The try's override: the scoring team's choice and play, the other team's call.
+      const mineT = ov && ov.team === scorer ? ov : null, theirsT = ov && ov.team !== scorer ? ov : null;
       // XFL tries (`specialTeams.tries.mode`): no kick, the scorer runs one snap from its option's spot. An adaptive
       // staff decides through its chooser (the engine's call is the prior); its film is the points the try scored.
       const xfl = cfg.specialTeams.tries.mode === 'xfl';
-      const staffTry = o.staffs ? callTry(o.staffs[scorer].staff, series, cfg, callContext(clock, cfg), s) : null;
+      const forced = mineT?.try;
+      if (forced !== undefined && xfl !== (typeof forced === 'number')) throw new Error(`try ${String(forced)} under ${xfl ? 'XFL' : 'kick'} tries`);
+      const aiTry = o.staffs ? callTry(o.staffs[scorer].staff, series, cfg, callContext(clock, cfg), s) : null;
+      const staffTry = aiTry && forced !== undefined ? { ...aiTry, ...forcedTry(cfg, forced) } : aiTry;
       const tryKey = staffTry ? decisionKey(TRY_DECISION, staffTry.sit, staffTry.option) : null;
-      const opt = xfl ? tryOptions(cfg)[staffTry ? staffTry.index : xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
-      if (opt || (staffTry ? staffTry.option === 'two' : conversionCall(series, cfg, callContext(clock, cfg)) === 'two')) {
+      const opt = xfl ? tryOptions(cfg)[typeof forced === 'number' ? forced : staffTry ? staffTry.index : xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
+      if (xfl && forced !== undefined && !opt) throw new Error(`no try option ${String(forced)}`);
+      if (opt || (forced !== undefined ? forced === 'two' : staffTry ? staffTry.option === 'two' : conversionCall(series, cfg, callContext(clock, cfg)) === 'two')) {
         const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
         let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null;
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
           // The try's call has its own situation (scored in points, not by a down).
-          const call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29, DEFAULT_CALLER_CONFIG, TRY_SITUATION);
-          const d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0], TRY_SITUATION);
+          let call = callProgram(o.staffs[scorer].staff, sit2, base, s * 29, DEFAULT_CALLER_CONFIG, TRY_SITUATION);
+          if (mineT?.tryPlay !== undefined) call = programCall(o.staffs[scorer].staff, mineT.tryPlay, s * 29);
+          let d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0], TRY_SITUATION);
+          if (theirsT?.tryDefense) d2 = theirsT.tryDefense;
           cfg2 = resolveConfig(base, call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam));
           id2 = call.entry.program.id;
           d2c = d2;
           e2 = call.entry;
         } else {
           d2c = callDefense(raw2, base, s * 23);
+          if (theirsT?.tryDefense) d2c = theirsT.tryDefense;
           cfg2 = resolveConfig(base, defenseLayer(d2c));
           id2 = callOffense(raw2, base, s * 29);
+          if (mineT?.tryPlay !== undefined) id2 = checkPlay(mineT.tryPlay);
         }
         const p2 = personnel(cfg2, raw2, scorer, s * 37);
-        const t = snap(cfg2, p2.setup, id2);
+        const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2) };
+        const inputs2 = liveInputs(given2, id2);
+        const t = snap(cfg2, p2.setup, id2, undefined, inputs2);
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         // House rules rule on the try's snap too, at its own spot.
@@ -576,7 +754,7 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
           addTapeLine(tape.sits, `${id2}@${TRY_SITUATION}`, pts);
           addTapeLine(tape.defSits, `${callKey(d2c)}@${TRY_SITUATION}`, pts);
         }
-        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events });
+        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
         const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
@@ -591,17 +769,48 @@ export function playGame(state: FranchiseState, home: TeamId, away: TeamId, seed
       step(ko.series, clockEventOfKick(ko.kick, cfg));
     }
     filmWp();
+    done = over() || n >= cfgSim.maxPlays;
+    return stepped(rows0);
   }
-  filmWp();
-  scored();
-  if (o.staffs) {
-    const into: Record<string, WpBin> = (tape.wp = {});
-    for (const [k, t] of wpPending) addWpSample(into, k, series.score[t] > series.score[t === 0 ? 1 : 0] ? 1 : series.score[t] === series.score[t === 0 ? 1 : 0] ? 0.5 : 0);
-  }
-  settle(null, 0);
-  const score: [number, number] = [series.score[0], series.score[1]];
-  const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
-  // The log keeps the final score with the game (a season read from the log alone has its results).
-  if (logW) logW.wh.games[0]!.final = [score[0], score[1]];
-  return { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}), ...(learned ? { learned } : {}) };
+
+  let result: GameResult | null = null;
+  const finish = (): GameResult => {
+    if (result) return result;
+    if (!done) throw new Error('the game is not over');
+    filmWp();
+    scored();
+    if (o.staffs) {
+      const into: Record<string, WpBin> = (tape.wp = {});
+      for (const [k, t] of wpPending) addWpSample(into, k, series.score[t] > series.score[t === 0 ? 1 : 0] ? 1 : series.score[t] === series.score[t === 0 ? 1 : 0] ? 0.5 : 0);
+    }
+    settle(null, 0);
+    const score: [number, number] = [series.score[0], series.score[1]];
+    const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
+    // The log keeps the final score with the game (a season read from the log alone has its results).
+    if (logW) logW.wh.games[0]!.final = [score[0], score[1]];
+    return (result = { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}), ...(learned ? { learned } : {}) });
+  };
+
+  return {
+    view: (): GameView => ({
+      home, away, n, done, series, clock, score: [series.score[0], series.score[1]], plays, box, injuries: [...injuries], lineups: [lineups[0], lineups[1]],
+      resting: [resting[0], resting[1]], log: logW ? logW.wh : null, base, config: cfg, staffs: o.staffs ?? null,
+    }),
+    step: (ov?: SnapOverride): StepResult => {
+      const g = live(ov);
+      let r = g.next();
+      while (!r.done) r = g.next(r.value.kind === 'scrimmage' ? ov?.inputs : ov?.tryInputs);
+      return r.value;
+    },
+    live,
+    finish,
+  };
+}
+
+/** An overridden try as the staff's chooser would have answered it: the option and its index in `tryOptionsOf`. */
+function forcedTry(cfg: ResolvedConfig, forced: 'kick' | 'two' | number): { option: string; index: number } {
+  const opts = tryOptionsOf(cfg);
+  const option = typeof forced === 'number' ? opts[forced] : forced;
+  if (option === undefined) throw new Error(`no try option ${String(forced)}`);
+  return { option, index: opts.indexOf(option) };
 }
