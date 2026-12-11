@@ -8,7 +8,7 @@
  */
 import { PLAYOFF_WEEK } from '../../league/season';
 import { findSnaps, type FilmHit, type FilmQuery, type FilmResult, type Rebuild } from '../../league/filmroom';
-import { LIST_SORTS, type ListSort, type ResultKind } from '../../league/warehouse';
+import { LIST_SORTS, listRows, type ListSort, type ResultKind } from '../../league/warehouse';
 import { chip } from '../kit';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
@@ -18,6 +18,8 @@ import { DIST_WORDS, DOWN_WORDS, epa, int } from './words';
 export const FILM_UI = {
   /** Snaps listed. */
   limit: 50,
+  /** Seasons read when only one end of the range is picked: this many from that end (none picked: the query layer's latest decade). */
+  span: 10,
 };
 
 export interface FilmState {
@@ -39,10 +41,22 @@ const fresh = (): FilmState => ({ from: null, to: null, team: null, side: 'eithe
 export const RESULT_WORDS: Record<ResultKind, string> = { td: 'Touchdown', turnover: 'Turnover', sack: 'Sack', explosive: 'Explosive' };
 export const SORT_WORDS: Record<ListSort, string> = { grade: 'Grade', epa: 'Points added', yards: 'Yards', newest: 'Newest' };
 
+/** The seasons the state picks: both ends as picked; one end, `FILM_UI.span` seasons from it; none, null (the default). */
+export function seasonsOf(s: Pick<FilmState, 'from' | 'to'>, span = FILM_UI.span): { from: number; to: number } | null {
+  if (s.from !== null && s.to !== null) return { from: s.from, to: s.to };
+  if (s.from !== null) return { from: s.from, to: s.from + span - 1 };
+  if (s.to !== null) return { from: s.to - span + 1, to: s.to };
+  return null;
+}
+
+/** From after To: the range is backwards (nothing to read). */
+export const backwards = (s: Pick<FilmState, 'from' | 'to'>): boolean => s.from !== null && s.to !== null && s.from > s.to;
+
 /** The query the state asks (pure; no seasons: `findSnaps`' default, the latest decade). */
 export function filmQueryOf(s: FilmState, limit = FILM_UI.limit): FilmQuery {
+  const seasons = seasonsOf(s);
   return {
-    ...(s.from !== null || s.to !== null ? { seasons: { from: s.from ?? -Infinity, to: s.to ?? Infinity } } : {}),
+    ...(seasons ? { seasons } : {}),
     ...(s.team !== null ? { team: { team: s.team, side: s.side } } : {}),
     ...(s.down !== null ? { downs: [s.down] } : {}),
     ...(s.dist !== null ? { distances: [s.dist] } : {}),
@@ -76,6 +90,10 @@ function addressParts(h: Pick<FilmHit, 'address'>): [string, string] {
 const states = new WeakMap<object, FilmState>();
 /** The listing in flight per section (a new one cancels it). */
 const running = new WeakMap<object, { aborted: boolean }>();
+/** The last answer per section and the question it answered: back from a snap, the list draws at once (and the scroll lands). */
+const answers = new WeakMap<object, { key: string; r: FilmResult }>();
+/** Let the page paint between chunks (progress shows, taps answer): a macrotask, not a resolved promise. */
+const yieldToPage = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 
 export function filmRoom(nav: Nav): HTMLElement {
   const src = nav.src, dict = src.dictionary(), v = src.vocabulary, seasons = src.seasons();
@@ -104,8 +122,8 @@ export function filmRoom(nav: Nav): HTMLElement {
 
   const filters = el('div', { className: 'ins-ex-filters' }, [
     el('div', { className: 'ins-ex-row' }, [
-      select('From', st.from, [{ v: null, label: 'Last 10' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.from = num(x); }),
-      select('To', st.to, [{ v: null, label: 'Latest' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.to = num(x); }),
+      select('From', st.from, [{ v: null, label: 'Auto' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.from = num(x); }),
+      select('To', st.to, [{ v: null, label: 'Auto' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.to = num(x); }),
       select('Team', st.team, [any, ...byName(dict.teams, (k) => v.team(k).name)], (x) => { st.team = x === '' ? null : x; }),
       select('Concept', st.family, [any, ...byName(scrimmage, v.family)], (x) => { st.family = x === '' ? null : x; }),
     ]),
@@ -144,14 +162,25 @@ async function run(nav: Nav, st: FilmState, out: HTMLElement): Promise<void> {
   const status = el('p', { className: 'ins-ex-status', text: 'Reading the film…' });
   status.setAttribute('aria-live', 'polite');
   out.replaceChildren(status);
+  if (backwards(st)) { status.textContent = `The range is backwards: From (${st.from}) is after To (${st.to}). Swap them.`; return; }
+  const q = filmQueryOf(st), key = JSON.stringify(q), kept = answers.get(nav);
   let r: FilmResult;
-  try {
-    r = await findSnaps(src, filmQueryOf(st), { signal, onProgress: (share) => { status.textContent = `Reading seasons… ${Math.round(share * 100)}%`; } });
-  } catch (e) {
-    status.textContent = `Couldn't read the film: ${e instanceof Error ? e.message : String(e)}`;
-    return;
+  if (kept?.key === key) r = kept.r;
+  else {
+    try {
+      r = await findSnaps(src, q, {
+        signal,
+        onProgress: (share) => { status.textContent = `Reading seasons… ${Math.round(share * 100)}%`; },
+        // Each chunk's scan after a yield to the page: the progress paints and the page never freezes.
+        scan: async (idxs, lq, cfg) => { await yieldToPage(); return listRows(idxs, lq, cfg); },
+      });
+    } catch (e) {
+      status.textContent = `Couldn't read the film: ${e instanceof Error ? e.message : String(e)}`;
+      return;
+    }
+    if (signal.aborted) return;
+    if (!r.cancelled) answers.set(nav, { key, r });
   }
-  if (signal.aborted) return;
   const first = r.seasons[0], last = r.seasons[r.seasons.length - 1];
   const range = first === undefined ? '' : first === last ? ` (${first})` : ` (${first}–${last})`;
   status.textContent = `${int(r.matched)} of ${int(r.scanned)} snaps matched in ${r.seasons.length} season${r.seasons.length === 1 ? '' : 's'}${range}.`;
