@@ -8,8 +8,8 @@
  */
 import { unpackWarehouse, type PackedWarehouse, type Warehouse } from '../../league';
 import { lineageWorlds, worldForSeason, type PlaysLineage } from '../../league/store/chunks';
-import type { LeagueDigestState } from '../../league/store/digest';
-import { emptyDictionary, unpackLines, unpackSeasonIndex, withFantasy, type Dictionary, type PlayerSeason, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
+import { gradeIndex, type KeptPlays, type LeagueDigestState } from '../../league/store/digest';
+import { emptyDictionary, packSeasonIndex, unpackLines, unpackSeasonIndex, withFantasy, type Dictionary, type PlayerSeason, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
 import { DICT_SEASON } from './seasons';
 import { getBooks } from './snapshots';
 import type { BookEntry } from '../../league/adapt/staff';
@@ -34,6 +34,28 @@ export interface StoreParts {
   books(season: number): Promise<Record<string, BookEntry[]> | null>;
 }
 
+/** The backfills waiting on each store (every `storeParts` over it shares the queue). */
+const backfills = new WeakMap<PlaysStore, { waiting: { season: number; run: () => void }[]; busy: boolean }>();
+
+/** Runs `f` when it's this season's turn: one backfill at a time per store, the oldest season waiting first. */
+function backfill<T>(store: PlaysStore, season: number, f: () => Promise<T>): Promise<T> {
+  let q = backfills.get(store);
+  if (!q) backfills.set(store, (q = { waiting: [], busy: false }));
+  const queue = q;
+  const next = (): void => {
+    if (queue.busy || !queue.waiting.length) return;
+    const i = queue.waiting.reduce((k, w, j) => (w.season < queue.waiting[k]!.season ? j : k), 0);
+    const [job] = queue.waiting.splice(i, 1);
+    queue.busy = true;
+    job!.run();
+  };
+  return new Promise<T>((ok, fail) => {
+    queue.waiting.push({ season, run: () => { f().then(ok, fail).finally(() => { queue.busy = false; next(); }); } });
+    // Started a turn later, so indexes asked for together (Insight opens several at once) can queue up first.
+    void Promise.resolve().then(next);
+  });
+}
+
 /** Everything the store has for a file, read along its lineage. */
 export async function storeParts(store: PlaysStore, lineage: PlaysLineage): Promise<StoreParts> {
   const rollups: SeasonRollup[] = [];
@@ -55,12 +77,34 @@ export async function storeParts(store: PlaysStore, lineage: PlaysLineage): Prom
     const t = unpackLines(b);
     return t.kind === 'seasons' ? t.rows.map((r) => ({ ...withFantasy(r), player_name: r.player_display_name })) as InsightPlayerSeason[] : null;
   });
+  // An index from before grades (format 1–2): graded once from its rows while they're stored, and stored again as
+  // format 3 so the grades outlive the rows. Rows gone: it stays ungraded (every row `NO_GRADE`; a re-sim brings the
+  // rows back). Never fails: anything that goes wrong leaves it ungraded for this session (the cache keeps the answer).
+  // One season at a time, oldest first among those waiting: each write-back can push the store over budget, and the
+  // oldest seasons' rows go first, so the next season reads its rows only after the last write-back's eviction is done
+  // (gone by then: left ungraded, never graded half-read), and the seasons whose rows are next to go are graded first.
+  const gradeOld = async (world: string, season: number, idx: SeasonIndex, stamp: number | undefined): Promise<SeasonIndex> => {
+    const packed = await store.get<PackedWarehouse>({ world, kind: 'rows', season });
+    if (!packed) return idx;
+    const wh = unpackWarehouse(packed);
+    if (wh.plays.length !== idx.rows) return idx; // not this index's rows: left ungraded rather than graded wrong
+    gradeIndex(idx, wh, await store.get<KeptPlays>({ world, kind: 'keep', season }));
+    try {
+      // Only over the chunk it was graded from: another tab (or a re-sim) may have written a newer index meanwhile.
+      if (await stampOf(world, season) === stamp) await store.put({ world, kind: 'index', season }, packSeasonIndex(idx, dict));
+    } catch { /* not stored (quota full, read-only, private mode): the grades still serve this session; tried again next open */ }
+    return idx;
+  };
+  const stampOf = async (world: string, season: number): Promise<number | undefined> =>
+    (await store.list(world)).find((m) => m.kind === 'index' && m.season === season)?.written;
   return {
     rollups,
     dictionary: dict,
     index: (season) => once(`index/${season}`, async () => {
-      const b = await store.get<Uint8Array>({ world: at(season), kind: 'index', season });
-      return b ? unpackSeasonIndex(b, dict) : null;
+      const world = at(season), stamp = await stampOf(world, season), b = await store.get<Uint8Array>({ world, kind: 'index', season });
+      if (!b) return null;
+      const idx = unpackSeasonIndex(b, dict);
+      return idx.graded ? idx : backfill(store, season, () => gradeOld(world, season, idx, stamp).catch(() => idx));
     }),
     playerSeasonsAll: seasons,
     playerSeasons: async (season) => (await seasons(season))?.filter((r) => r.season_type === 'REG') ?? null,

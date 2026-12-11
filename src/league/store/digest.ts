@@ -8,7 +8,7 @@
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { COL, LogWriter, mergeWarehouses, packWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { packLines, playerSeasonsOf, type PlayerInfo, type PlayerWeek } from '../warehouse/lines';
-import { emptyDictionary, buildSeasonIndex, packSeasonIndex, type Dictionary } from '../warehouse/season_index';
+import { emptyDictionary, buildSeasonIndex, packSeasonIndex, withGrades, type Dictionary, type SeasonIndex } from '../warehouse/season_index';
 import { rollupOf, seasonFlags, type Flag, type SeasonRollup } from '../warehouse/rollup';
 import { careerOf } from '../../franchise/career/record';
 import type { LeagueWorld } from '../world';
@@ -153,6 +153,8 @@ export function digestSeason(log: Warehouse | readonly Warehouse[], state: Leagu
   // The grade picks the season's best snaps to keep too; the names in its words come from the season's players.
   const names: Record<string, string> = { ...Object.fromEntries(Object.entries(o.info ?? {}).map(([id, p]) => [id, p.name])), ...(o.people?.names ?? {}) };
   const grades = gradeSeason(wh, { flags, people: { ...o.people, names }, cfg: o.grade ?? DEFAULT_GRADE_CONFIG });
+  // Every snap's grade goes in the index (kept forever), for finding any snap after its rows are gone.
+  withGrades(idx, grades);
   // Curated (warehouse/keep.ts): starred, the season's top by importance and insanity, your players' and team's best, filled by grade.
   const picks = keepPicks(wh, grades, { flags, people: { ...o.people, names }, best: state.best ?? null, cfg: o.keepCfg ?? DEFAULT_KEEP_CONFIG });
   const rows = picks.map((p) => p.row);
@@ -162,6 +164,19 @@ export function digestSeason(log: Warehouse | readonly Warehouse[], state: Leagu
     weeks: packLines('weeks', o.weeks), lines: packLines('seasons', playerSeasonsOf(o.weeks, o.info)),
     state: { kind: 'league-digest', v: 1, dict, seen: { families: [...seen.families], programs: [...seen.programs] }, seasons: [...state.seasons.filter((s) => s !== o.season), o.season], ...(state.best ? { best: withRecords(state.best, rollup)! } : {}) },
   };
+}
+
+/**
+ * A season index from before grades (format 1–2) graded from its rows, which must still be stored: the season's flags
+ * come from its kept plays (`keep`), and the kept rows take the grades stored with them (worked out at digest time, with
+ * the people who mattered then). The rest are graded without people: who you follow now is not who you followed then.
+ * Changes `idx` and returns it. `cfg` is the config the digest graded with (`digestSeason`'s `o.grade`): no caller sets
+ * one today (src/league/remote.ts), so both use `DEFAULT_GRADE_CONFIG`; a caller that does must pass the same here.
+ */
+export function gradeIndex(idx: SeasonIndex, wh: Warehouse, keep: KeptPlays | null, cfg: GradeConfig = DEFAULT_GRADE_CONFIG): SeasonIndex {
+  const grades = gradeSeason(wh, { flags: keep?.flags ?? [], cfg });
+  keep?.grades?.forEach((g) => { const x = grades[g.row]; if (x) x.score = g.score; });
+  return withGrades(idx, grades);
 }
 
 /** Who matters to the player, for the play grade: the players he follows, the hall of fame, his team. */

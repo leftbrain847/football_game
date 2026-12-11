@@ -28,12 +28,17 @@ Files other areas import (changing these can break them; typecheck and tests cat
 ## Current state
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
 - League setup (`src/client/lab/setup.ts`) has one "Rules for season 1" card (summary line from `src/client/lab/rules_summary.ts`) opening League rules (`mountSandbox` with `setup.rulebook`); every league entry gets the same tabs (`sandboxTabs` in `src/client/sandbox/tabs.ts`). The setup page's sticky bar is solid (`.lab.setup .ui-actionbar`). See `docs/decisions/commissioner.md`.
+- Settings ends with **This device** (`src/client/save_move.ts` pure, `save_move_panel.ts` DOM, loaded on demand so the game screen's bundle stays free of franchise code): reload with the build stamp, and Move a league (`.league.json` out via a blob link, in via a file input, checked by `readSave`; replace only after a yes in a `sheet`). See `docs/decisions/moving_a_league.md`.
 - The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
+
+- `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade. Backfills run one at a time per store, oldest season first; the write-back is skipped if the chunk changed meanwhile, and a failed write-back still returns the grades (stored next open).
 
 ## Next
 (What the next session should pick up, in order.)
+- Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
 
 ## Gotchas
+- Move a league is still to be tried on an iPhone Home Screen app (blob download + Files picker in standalone mode); the Franchise screen's copy-paste Export/Import is the fallback.
 - League setup's Rulebook tab must read `setup.rulebook.state` (clock year + 1), not the franchise as is: the rulebook names the season it changes from the clock.
 - `vendor/nfl_data/` is generated: re-vendor with `node tools/vendor-nfl-data.mjs <grader checkout>`, never hand-edit (a hash test fails).
 - Every app change must run `npm run live` and commit `live/Football Game.html`: the index engine publishes that file, so skipping it leaves the live page stale (it sat at build 701, Dec 7, through 8 PRs).
