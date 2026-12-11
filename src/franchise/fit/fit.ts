@@ -17,7 +17,10 @@ import type { Player } from '../types';
 import { DEFAULT_FIT_CONFIG, RATING_LABELS, type BodyKey, type BodyRule, type CompositeId, type FitConfig, type FitKey } from './config';
 
 /** What the fit model reads of a player. */
-export type FitPlayer = Pick<Player, 'position' | 'ratings' | 'heightIn' | 'weightLb'>;
+export type FitPlayer = Pick<Player, 'position' | 'trainedAt' | 'ratings' | 'heightIn' | 'weightLb'>;
+
+/** His natural position: where he learned the game (`trainedAt`, set when he was relisted), else his listed one. */
+export const homePosition = (p: Pick<Player, 'position' | 'trainedAt'>): Position => p.trainedAt ?? p.position;
 /** Snaps played per position (his natural position needs none). */
 export type PositionReps = Partial<Record<Position, number>>;
 
@@ -109,9 +112,9 @@ export function bodyAdjustments(p: Pick<FitPlayer, 'heightIn' | 'weightLb'>, pos
 export const penaltyOf = (k: RatingKey, cfg: FitConfig = DEFAULT_FIT_CONFIG): number => cfg.familiarity.penaltyBy[k] ?? cfg.familiarity.penalty;
 
 /** His technique edge at his own position: mean of its technique ratings minus its average starter's. */
-export function techniqueEdge(p: Pick<FitPlayer, 'position' | 'ratings'>, cfg: FitConfig = DEFAULT_FIT_CONFIG): number {
-  const ks = cfg.learnable[p.position];
-  return ks.length ? ks.reduce((s, k) => s + p.ratings[k] - baselineOf(p.position, k), 0) / ks.length : 0;
+export function techniqueEdge(p: Pick<FitPlayer, 'position' | 'trainedAt' | 'ratings'>, cfg: FitConfig = DEFAULT_FIT_CONFIG): number {
+  const home = homePosition(p), ks = cfg.learnable[home];
+  return ks.length ? ks.reduce((s, k) => s + p.ratings[k] - baselineOf(home, k), 0) / ks.length : 0;
 }
 
 /**
@@ -120,7 +123,7 @@ export function techniqueEdge(p: Pick<FitPlayer, 'position' | 'ratings'>, cfg: F
  * below his own rating). Empty at his natural position.
  */
 export function techniqueAt(p: FitPlayer, pos: Position, familiarity: number, cfg: FitConfig = DEFAULT_FIT_CONFIG): { key: RatingKey; own: number; learned: number; now: number }[] {
-  if (p.position === pos) return [];
+  if (homePosition(p) === pos) return [];
   const f = cfg.familiarity, edge = clamp(f.carry * techniqueEdge(p, cfg), -f.maxCarry, f.maxCarry);
   return cfg.learnable[pos].map((key) => {
     const own = p.ratings[key], learned = f.noTransfer.includes(key) ? own : Math.max(own, baselineOf(pos, key) + edge);
@@ -132,7 +135,7 @@ export function techniqueAt(p: FitPlayer, pos: Position, familiarity: number, cf
 export function effectiveRatings(p: FitPlayer, pos: Position, opts: FitOptions = {}): { ratings: Ratings; adjustments: Adjustment[]; familiarity: number } {
   const cfg = opts.config ?? DEFAULT_FIT_CONFIG, max = (opts.map ?? DEFAULT_RATING_MAP).max;
   const body = bodyAdjustments(p, pos, cfg);
-  const familiarity = familiarityAt(p.position, pos, opts.reps?.[pos] ?? 0, cfg);
+  const familiarity = familiarityAt(homePosition(p), pos, opts.reps?.[pos] ?? 0, cfg);
   const total: Partial<Record<RatingKey, number>> = {}, tech: Partial<Record<RatingKey, number>> = {};
   for (const a of body) total[a.key] = (total[a.key] ?? 0) + a.points;
   const adjustments = [...body];
@@ -225,7 +228,7 @@ export function fitAt(p: FitPlayer, pos: Position, opts: FitOptions = {}): Fit {
   const head = strengths.length ? say(strengths).join(', ') : 'no standout strengths';
   const why = `${overall} ${pos}: ${head}${weaknesses.length ? `, but ${list(say(weaknesses))}` : ''}`;
   return {
-    position: pos, natural: p.position === pos, familiarity, overall, ratings,
+    position: pos, natural: homePosition(p) === pos, familiarity, overall, ratings,
     engine: toEngineRatings(pos, ratings, opts.map), adjustments, components, notes: notesFor(p, pos, adjustments, familiarity, cfg), why,
   };
 }
@@ -258,7 +261,7 @@ export function learnOutlook(p: FitPlayer, pos: Position, opts: FitOptions = {})
 /** Overall at every position, best first (ties: natural position, then the position order). */
 export function bestPositions(p: FitPlayer, opts: FitOptions = {}): { position: Position; overall: number }[] {
   return POSITIONS.map((position, i) => ({ position, overall: fitAt(p, position, opts).overall, i }))
-    .sort((a, b) => b.overall - a.overall || Number(b.position === p.position) - Number(a.position === p.position) || a.i - b.i)
+    .sort((a, b) => b.overall - a.overall || Number(b.position === homePosition(p)) - Number(a.position === homePosition(p)) || a.i - b.i)
     .map(({ position, overall }) => ({ position, overall }));
 }
 

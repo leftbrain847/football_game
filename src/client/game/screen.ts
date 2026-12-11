@@ -111,6 +111,11 @@ import {
   pickAt,
   receiverTints,
   rigConfig,
+  rigFor,
+  cameraFromQuery,
+  quickFor,
+  rigVariantFor,
+  shotVariantFor,
   simTheirDrive,
   slingRelease,
   slingSpot,
@@ -174,8 +179,6 @@ import {
   type CoachInput,
   type OpenTrack,
   type TutorialConfig,
-  rigVariant,
-  shotVariant,
   runSlice,
   canSwapKit,
   callBeat,
@@ -202,13 +205,13 @@ import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_c
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, type ControlId } from '../../game/control_places';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, withHudTop, type ControlId } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
-import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
+import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadCameraStyle, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -418,6 +421,10 @@ export function runGame(
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
+  // The camera (src/game/camera.ts): the config's style, or `?camera=classic` in the URL for a tester comparing
+  // (read once, here; the pure camera gets it through the config).
+  const CAM = cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage()));
+  const QUICK = quickFor(CAM);
   const K = C.controls;
   const T = K.touch;
   const F = opts.clocked && !opts.rep && !opts.tutorial ? { ...C.screen.flow, clocked: true } : C.screen.flow;
@@ -692,7 +699,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      openReplay3d(r.reel, { home, away, title, screen: C.screen, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(r.reel, { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
@@ -956,7 +963,7 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
-  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...C.screen.camera.rig }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
+  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(CAM) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
   const rigMargin = rigCfg.frame['margin']!;
   // A tight shot (a run's box, a carry) is reached fast: the rig's own easing, swapped for `frame.quickEaseS` a moment.
@@ -965,7 +972,7 @@ export function runGame(
   let wasQuick = false;
   // The ball-centering correction (m on the ground), from where the rig really looked last frame (`ballTrimStep`).
   let ballTrim: GroundOffset = NO_OFFSET;
-  const rig = createBroadcast({ variant: rigVariant(C.screen.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
+  const rig = createBroadcast({ variant: rigVariantFor(CAM), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
   let rigOffense: number | null = null;
   let tab: 'run' | 'pass' = 'pass';
   let yourPlays = 0;
@@ -1100,9 +1107,11 @@ export function runGame(
   /** HIKE before the snap (your ball, lined up, nothing picked): where it sits and its size (`hikeSpot`); null when there's none. */
   /** The three controls now (src/game/control_places.ts): placed, or at their defaults (the throw stick over the QB). */
   const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
+  /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
+  const plNow = () => withHudTop(PL, hud.hudTop());
   const placesNow = (): Record<ControlId, Vec> => {
     const v = viewport();
-    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, PL);
+    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow());
     // While one is dragged it follows the finger.
     return placing?.drag ? { ...at, [placing.drag.id]: placing.drag.at } : at;
   };
@@ -2537,11 +2546,11 @@ export function runGame(
       ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
     };
     // The player's camera choice scales J's shot (Auto: unchanged).
-    const moded = withCameraMode(cameraInput(framing, C.screen.camera, w / Math.max(1, h)), camMode, framing, C.screen.camera);
+    const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camMode, framing, CAM);
     // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
     // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
     const carryFit = stage.kind !== 'theirs' && !!curr.yac;
-    const shotIn = aimShot(moded, framing, C.screen.camera, ballTrim, carryFit);
+    const shotIn = aimShot(moded, framing, CAM, ballTrim, carryFit);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
@@ -2559,10 +2568,10 @@ export function runGame(
       faceCam.classList.toggle('on', !!carrier);
     }
     const quick = !!shotIn.quick;
-    if (quick && !wasQuick) quickUntil = performance.now() + C.screen.camera.frame.quickMs;
+    if (quick && !wasQuick) quickUntil = performance.now() + QUICK.quickMs;
     wasQuick = quick;
     const fast = performance.now() < quickUntil;
-    for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, C.screen.camera.frame.quickEaseS) : rigEase[key]!;
+    for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, QUICK.quickEaseS) : rigEase[key]!;
     const shot = rig.update(shotIn, dtS);
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
@@ -2570,7 +2579,7 @@ export function runGame(
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
-    ballTrim = shotVariant(C.screen.camera, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, C.screen.camera) : NO_OFFSET;
+    ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
@@ -3060,7 +3069,7 @@ export function runGame(
       if (!d || e.pointerId !== d.pointerId) return;
       placing.drag = null;
       const { w, h } = viewport();
-      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, PL);
+      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow());
       if (next) {
         places = next;
         savePlaces(diffStore, places);

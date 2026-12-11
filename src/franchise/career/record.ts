@@ -9,7 +9,7 @@
  * not sentences. Totals are summed when shown, never stored.
  */
 import { CHART_SLOTS, depthDataOf, gameSnaps, isRoleSlot, PACKAGES, playedGame, repsOf, teamChart, DEFAULT_REPS_CONFIG, type PackageId } from '../chart';
-import { learnOutlook } from '../fit';
+import { homePosition, learnOutlook } from '../fit';
 import { fullName } from '../player';
 import type { Position } from '../positions';
 import { whereIs } from '../roster';
@@ -216,7 +216,7 @@ export function recordGame(state: FranchiseState, g: { home: TeamId; away: TeamI
   const teams = [g.home, g.away] as const, year = state.clock.year;
   const snaps = teams.map((t) => gameSnaps(state, t, { ...DEFAULT_REPS_CONFIG, practiceSnaps: 0 }));
   // A position is learned in this game when he still had reps to go before it and none after.
-  const learning = snaps.flat().filter((s) => state.players[s.id] && state.players[s.id]!.position !== s.position && learnOutlook(state.players[s.id]!, s.position, { reps: repsOf(state, s.id) }).repsLeft > 0);
+  const learning = snaps.flat().filter((s) => state.players[s.id] && homePosition(state.players[s.id]!) !== s.position && learnOutlook(state.players[s.id]!, s.position, { reps: repsOf(state, s.id) }).repsLeft > 0);
   const after = playedGame(state, teams);
   const c = careerOf(after), gameNo = c.games.length, players = { ...c.players };
   const side = new Map<PlayerId, number>();

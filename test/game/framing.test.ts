@@ -40,6 +40,8 @@ function wideShot(playId: string, yardsToGoal: number) {
   const input = cameraInput({ view, prev: null, offense: 0, routePoints: routes, ballTarget: null, size, yardM, tickMs: 50 }, cam, W / H);
   const rigCfg = rigConfig(BROADCAST, cam.rig) as { behind: Record<string, number> };
   rigCfg.behind['ahead'] = input.ahead;
+  // Where the camera stands is the shot's (the broadcast camera), as the screen hands it to the rig.
+  if (input.behind) { rigCfg.behind['back'] = input.behind.back; rigCfg.behind['height'] = input.behind.height; }
   const rig = createBroadcast({ variant: 'behind', cfg: rigCfg });
   let shot = rig.update(input, 1 / 30);
   for (let i = 0; i < 300; i++) shot = rig.update(input, 1 / 30);

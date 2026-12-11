@@ -22,9 +22,45 @@ export interface StageConfig {
   camera: { near: number; far: number };
   /** The midfield logo canvas, px. */
   logoPx: number;
+  /**
+   * The stadium's ground (the plane under the field and stands, 3 cm under the turf) cut into this many squares a side.
+   * As built it is one quad, two triangles reaching 170 m each way; the broadcast camera stands over it, so a triangle
+   * runs behind the camera and is clipped at the near plane, and its depth, interpolated across that much, comes out
+   * centimetres short: the ground drew over the far turf in a dark wedge along the quad's diagonal (upright Wide,
+   * 2026-12-11). Small triangles keep the depth right.
+   */
+  groundGrid: number;
 }
 
-export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256 };
+export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256, groundGrid: 16 };
+
+/**
+ * A four-cornered plane (as three.js's PlaneGeometry lays them out: 0 1 / 2 3) cut into `n` x `n` squares, its positions,
+ * normals and uvs spread evenly between the corners. Anything else is returned as it is.
+ */
+export function gridQuad(g: any, n: number): any {
+  const P = g?.attributes?.position;
+  if (!P || P.count !== 4 || !(n > 1)) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes as Record<string, { itemSize: number; getComponent(i: number, c: number): number }>)) {
+    const k = a.itemSize, arr = new Float32Array((n + 1) * (n + 1) * k);
+    const at = (v: number, c: number) => a.getComponent(v, c);
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) for (let c = 0; c < k; c++) {
+      const s = i / n, t = j / n, top = at(0, c) + (at(1, c) - at(0, c)) * s, bottom = at(2, c) + (at(3, c) - at(2, c)) * s;
+      arr[(j * (n + 1) + i) * k + c] = top + (bottom - top) * t;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, k));
+  }
+  const idx: number[] = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+    idx.push(a, c, b, c, d, b);
+  }
+  out.setIndex(idx);
+  out.computeBoundingBox();
+  out.computeBoundingSphere();
+  return out;
+}
 
 let kitReady = false;
 /** Register the football kit's marking style (its presets come in as JSON imports: nothing is fetched). */
@@ -108,6 +144,12 @@ export class Stage {
     this.scene.add(field.group);
     const bowl = proStadium as Record<string, any>;
     const stadium = buildStadium({ ...bowl, crowd: { ...bowl.crowd, home_color: home.palette.primary, away_color: away.palette.primary }, bowl: { ...bowl.bowl, ribbon: home.palette.primary } }, { field: field.plan, device: this.device, renderer: this.renderer, stands: look.venue.stands });
+    const ground = stadium.group.getObjectByName('stadium_ground') as { geometry: any } | undefined;
+    if (ground) {
+      const old = ground.geometry;
+      ground.geometry = gridQuad(old, this.cfg.groundGrid);
+      if (ground.geometry !== old) old.dispose();
+    }
     this.scene.add(stadium.group);
     return { field, stadium };
   }

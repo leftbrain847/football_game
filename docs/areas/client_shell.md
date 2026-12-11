@@ -39,7 +39,10 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - A change that redraws the page it's on goes through `stayPut(redraw)` (`src/client/nav/keep.ts`): window scroll and kept parts put back, the focused control focused again (same place among the page's controls, same label), no entry animation (`#app > main.ui-still`). Used by every Sandbox/League rules redraw (presets, players' position, house rules add/delete, apply) and the rulebook's picks (league's `rules.ts`). A tab switch still goes to the top. A house rule's Delete moves focus to Add (`.sb-add`), so Enter twice can't delete two rules; Apply that finishes after you left redraws nothing. Tested in `test/client/stay_put.test.ts` (stand-in DOM).
 
+- Settings has "Camera style: TV / Classic" (J, 2026-12-11: Classic for every player; `src/client/camera_mode.ts`, stored as `football-game.camera-style.v1`, unset = TV). The game screen and the 3D replay read it as they open (`screenForPage` / `cameraFromQuery` in game_screen's `src/game/camera.ts`); `?camera=` in the URL wins. docs/decisions/camera.md.
 - Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
+
+- Player card (`src/client/explore/card.ts`): Move to… is a position picker (listed one marked) with `moveNote` saying the depth chart effect before the pick; the hook owner (franchise) does the move. docs/decisions/move_to_position.md.
 
 ## Next
 (What the next session should pick up, in order.)

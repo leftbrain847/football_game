@@ -62,7 +62,8 @@ export interface TradeModels {
 /** The position-fit model (src/franchise/fit): body, familiarity and the position's weights, on its overall scale. */
 export const DEFAULT_FIT_MODEL: FitModel = {
   fitAt: (_s, _t, p, pos, _c, learned) => fitAt(p, pos, learned ? { reps: { [pos]: DEFAULT_FIT_CONFIG.familiarity.repsToLearn } } : {}).overall,
-  positionsFor: (_s, _t, p) => [p.position],
+  // His listed position and, if he was relisted, where he learned the game (the trade values him at the better).
+  positionsFor: (_s, _t, p) => (p.trainedAt && p.trainedAt !== p.position ? [p.position, p.trainedAt] : [p.position]),
   schemeOf(state, teamId, cfg) {
     const keys = Object.keys(cfg.schemes).sort();
     return keys[Math.floor(hashUnit(state.seed, 'trade-scheme', teamId) * keys.length)] ?? 'balanced';

@@ -6,8 +6,8 @@
  * chart or accepting a trade writes the moments those changes made. Followed players' latest moments show here.
  */
 import {
-  careerOf, changedTeams, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
-  slotForPosition, toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
+  careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
+  toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName, type TeamSpec } from '../../teams';
@@ -128,8 +128,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
-  const explorer = (openPlayerId?: string, back: () => void = home): void => { markRoute('explore'); openExplorer({
-    onClose: returnTo(back), tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
+  /** The list screen a player's card is open on (explorer or roster), drawn again with his card open: after Move to…. */
+  let cardScreen: ((id: PlayerId) => void) | null = null;
+  const explorer = (openPlayerId?: string, back: () => void = home, closeTo: () => void = returnTo(back)): void => { markRoute('explore'); cardScreen = (id) => explorer(id, back, closeTo); openExplorer({
+    onClose: closeTo, tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
     views: {
       load: () => savedViewsOf(state),
       save: (v) => { edit(storeSavedView(state, v), true); return savedViewsOf(state); },
@@ -161,8 +163,17 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
     production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),
-    // Moving a player from the explorer: the chart's Back lands on the explorer as it was (sort, filters, scroll).
-    moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined, returnTo(() => explorer())); },
+    // Move to… on his card lists him at another position (src/franchise/chart/relist.ts; no depth chart screen) and
+    // saves at once; the screen under the card is drawn again as it was, with his card open on the new listing.
+    moveTo: (p, pos) => {
+      if (waitForSim()) return;
+      const next = changePosition(state, p.id, pos);
+      if (next === state) return;
+      change(noteRoleChanges(state, next, changedTeams(state, next)), true);
+      const at = captureView();
+      cardScreen?.(p.id);
+      restoreView(at);
+    },
     tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } })),
   });
 
@@ -248,8 +259,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }
 
   /** The roster: every attribute as a column; one tap opens a player's card, which swipes through the roster. */
-  function roster(back: () => void = returnTo(home)): void {
-    openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back });
+  function roster(back: () => void = returnTo(home), openPlayerId?: PlayerId): void {
+    cardScreen = (id) => roster(back, id);
+    openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back, ...(openPlayerId ? { openPlayerId } : {}) });
   }
 
   /** Your season: the schedule, this week's game to play or sim, the draft room each offseason (./season.ts). */
