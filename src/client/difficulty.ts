@@ -123,6 +123,7 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
 /** The Settings screen (from the title). */
 export function showSettings(onBack: () => void): void {
   const store = storage();
+  const device = el('div', { className: 'sm-slot' });
   render(
     page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onBack } }), [
       pageHeader({ kicker: 'Game', title: DIFFICULTY_COPY.settings, sub: 'How games you play feel. Your league and its sims never change with these.' }),
@@ -137,8 +138,11 @@ export function showSettings(onBack: () => void): void {
       section({ title: FIELD_LOOK.heading }, [card([fieldLookPanel(loadFieldLook(store), (l) => saveFieldLook(store, l))], { className: 'settings-card' })]),
       section({ title: SUGGEST_CHOICE.heading }, [card([suggestPanel(loadSuggest(store), (on) => saveSuggest(store, on))], { className: 'settings-card' })]),
       section({ title: QUARTER_REPORT_CHOICE.heading }, [card([quarterReportPanel(loadQuarterReport(store), (on) => saveQuarterReport(store, on))], { className: 'settings-card' })]),
-      el('p', { className: 'build-stamp', text: BUILD_WORDS }),
+      // This device (reload with the build stamp, move a league): loaded on demand, it carries the franchise save code
+      // (./save_move_panel.ts). If it can't load, the build stamp alone.
+      device,
     ], 'settings'),
   );
   window.scrollTo(0, 0);
+  void import('./save_move_panel').then((m) => { if (device.isConnected) device.replaceWith(m.deviceSection()); }, () => { device.replaceWith(el('p', { className: 'build-stamp', text: BUILD_WORDS })); });
 }
