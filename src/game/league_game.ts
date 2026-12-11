@@ -397,14 +397,14 @@ export class LeagueGame {
     return { kind: 'snap', snap, playback: new SnapPlayback(wh, snap.row), stage };
   }
 
-  /** The drawn snap's whistle: its record (for the banner), and the step's try and kicks after it, in words. */
-  whistle(): { record: PlayRecord | null; after: string } {
+  /** The drawn snap's whistle: its record (for the banner), its row, and the step's try and kicks after it, in words. */
+  whistle(): { record: PlayRecord | null; after: string; row: number | null } {
     const d = this.drawing;
     this.drawing = null;
-    if (!d) return { record: null, after: '' };
+    if (!d) return { record: null, after: '', row: null };
     const i = d.step.step.rows.indexOf(d.snap.row);
     const after = d.step.records.filter((x, k) => k !== i && x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
-    return { record: d.step.records[i] ?? null, after };
+    return { record: d.step.records[i] ?? null, after, row: d.snap.row };
   }
 
   /** Sim ▸▸: the drive to its end (`simDrive`), as a banner from the side that had the ball. */

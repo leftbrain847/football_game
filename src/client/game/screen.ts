@@ -184,7 +184,7 @@ import {
   DEFAULT_WARM,
   type WarmConfig,
 } from '../../game';
-import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone } from '../../franchise';
+import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
@@ -245,6 +245,7 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
+import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -277,6 +278,8 @@ export interface GameScreenConfig {
   coach: CoachConfig;
   /** Warming the real players in slices between frames once they load (src/game/warm.ts). */
   warm: WarmConfig;
+  /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
+  pause: PauseMenuConfig;
 }
 
 export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
@@ -296,6 +299,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   realPlayers: true,
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
+  pause: DEFAULT_PAUSE_MENU,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -609,6 +613,110 @@ export function runGame(
       ...(opts.tutorial || opts.rep ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
   });
+  // --- the pause menu (src/game/pause_menu.ts; docs/decisions/pause_menu.md) ------------------------------------------
+  // Open, the game holds still (the sheet's hold: no engine step, no league step, timers stopped). Its play-by-play
+  // watches any snap again on the 3D replay (./replay3d.ts, its own layer over the page): the latest snaps from the
+  // frames the screen drew (`frames`), older ones from their row (`replayPlay`). Reading or replaying changes nothing.
+  type PauseTab = 'plays' | 'box' | 'depth';
+  let pauseTab: PauseTab = 'plays';
+  // One replay at a time (`ReplayGate`): loading or up over the menu (its sheet hidden, the game still held).
+  const replay = new ReplayGate();
+  const PAUSE_WORDS = {
+    title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
+    note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
+    none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
+    watch: 'Watch ▸', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
+    noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
+    depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
+  };
+  const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
+  const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.view().lineups : lineups);
+  function pausePerson(id: string): { position?: Position; jersey?: number } | undefined {
+    const ls = pauseLineups();
+    for (const l of ls ?? []) {
+      const p = l.pool.find((x) => x.id === id) ?? Object.values(l.slots).flat().find((x) => x.id === id);
+      if (p) return { position: p.position, jersey: p.jersey };
+    }
+    return undefined;
+  }
+  function openPause(): void {
+    if (replay.busy) return;
+    if (sheetAt !== null) return closeSheet();
+    blur();
+    sheetAt = hold();
+    showPause();
+  }
+  function showPause(): void {
+    const tabs = el('div', { className: 'pm-tabs' });
+    tabs.setAttribute('role', 'tablist');
+    for (const t of ['plays', 'box', 'depth'] as const) {
+      const b = el('button', { className: 'pm-tab', text: PAUSE_WORDS.tabs[t], onClick: () => { pauseTab = t; showPause(); } });
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(t === pauseTab));
+      tabs.appendChild(b);
+    }
+    hud.showSheet(PAUSE_WORDS.title, [tabs, ...(pauseTab === 'plays' ? pausePlays() : pauseTab === 'box' ? pauseBox() : pauseDepth())], closeSheet, PAUSE_WORDS.resume);
+  }
+  function pausePlays(): Node[] {
+    const wh = pauseLog();
+    if (!wh) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.none })];
+    const lines = playByPlay(wh, [home.abbreviation, away.abbreviation], (row) => !!frames.frames(row), C.pause);
+    if (lines.length === 0) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.empty })];
+    const list = el('ul', { className: 'pm-list' }, lines.map((l) => pauseLine(wh, l)));
+    return [el('p', { className: 'pm-note', text: PAUSE_WORDS.note }), list];
+  }
+  function pauseLine(wh: Warehouse, l: PbpLine): HTMLElement {
+    const what = el('div', { className: 'pm-what' }, [el('div', { className: 'pm-sit', text: l.situation }), el('div', { className: 'pm-text', text: l.text })]);
+    const kids: Node[] = [what];
+    if (l.replay !== 'none') {
+      const b = el('button', { className: 'pm-watch', onClick: () => watchAgain(wh, l, b) }, [document.createTextNode(PAUSE_WORDS.watch), el('span', { className: 'pm-src', text: l.replay === 'frames' ? PAUSE_WORDS.exact : PAUSE_WORDS.fromLog })]);
+      kids.push(b);
+    }
+    return el('li', { className: l.big ? 'pm-play big' : 'pm-play' }, kids);
+  }
+  /** Watch row `l.row` again over the held game; closing it comes back to the menu. */
+  function watchAgain(wh: Warehouse, l: PbpLine, b: HTMLButtonElement): void {
+    // A second tap while one is loading or up does nothing: only one replay ever exists.
+    if (!replay.start()) return;
+    b.disabled = true;
+    b.textContent = PAUSE_WORDS.opening;
+    void import('./replay3d').then(({ openReplay3d }) => {
+      const r = pauseReel(wh, l.row, frames, pausePerson);
+      // The menu went away while it loaded (Resume, quit): no replay.
+      if (!r || sheetAt === null || stopped) return replay.ended();
+      replay.opened();
+      hud.hideSheet();
+      const title = `${l.situation} · ${l.text}`;
+      openReplay3d(r.reel, { home, away, title, screen: C.screen, realPlayers: C.realPlayers, onClose: () => {
+        replay.ended();
+        if (sheetAt !== null && !stopped) showPause();
+      } });
+    }).catch((e: unknown) => {
+      replay.ended();
+      b.disabled = false;
+      b.textContent = `${PAUSE_WORDS.failed}: ${e instanceof Error ? e.message : String(e)}`;
+    });
+  }
+  function pauseBox(): Node[] {
+    const teams = boxScore(game.box, pauseLineups());
+    if (teams.length === 0) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.noBox })];
+    return teams.flatMap((t) => {
+      const side = t.team === 0 ? home : away;
+      const head = el('h3', { className: 'pm-team', text: `${side.abbreviation} ${game.series.score[t.team]}` });
+      if (t.rows.length === 0) return [head, el('p', { className: 'pm-empty', text: PAUSE_WORDS.empty })];
+      return [head, el('dl', { className: 'pm-rows' }, t.rows.flatMap((r) => [el('dt', { text: r.name }), el('dd', { text: r.words })]))];
+    });
+  }
+  function pauseDepth(): Node[] {
+    const ls = pauseLineups();
+    if (!ls) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.noDepth })];
+    return [el('p', { className: 'pm-note', text: PAUSE_WORDS.depthNote }), ...ls.flatMap((l, t) => [
+      el('h3', { className: 'pm-team', text: (t === 0 ? home : away).abbreviation }),
+      el('dl', { className: 'pm-rows' }, depthRows(l).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })])),
+    ])];
+  }
+  hud.onPausePress(openPause);
+
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
@@ -673,6 +781,8 @@ export function runGame(
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
+  // The frames the screen drew of its latest snaps, by play-log row: the pause menu watches them again exactly.
+  const frames = new FrameBuffer(C.pause.bufferPlays);
   let stage: Stage = { kind: 'call' };
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
@@ -1335,6 +1445,7 @@ export function runGame(
     humanId = null;
     actionBtn = null;
     curr = prev = createPlay(cfg(), np.setup);
+    frames.begin(curr);
     tape = [];
     currV = prevV = renderView(curr, cfg());
     pending = [];
@@ -1403,6 +1514,7 @@ export function runGame(
     lgNext = null;
     lgPlay = d.playback;
     curr = prev = d.playback.first;
+    frames.begin(curr);
     currV = prevV = renderView(curr, cfg());
     playId = d.snap.playId;
     applyNow({ type: 'callPlay', playId });
@@ -2018,6 +2130,8 @@ export function runGame(
     if (lgMine) return finishYourLeaguePlay(lgMine, state);
     lgPlay = null;
     const w = lg!.whistle();
+    frames.push(state);
+    frames.close(w.row);
     const before = game;
     game = lg!.state();
     // Take over pressed while this snap was drawn: yours start now.
@@ -2057,9 +2171,13 @@ export function runGame(
       console.warn('league step refused your snap', r.refused);
       callout(r.refused);
       records = g.step()?.records ?? [];
+      frames.drop();
     } else {
       if (!r.matched) console.warn('the league step\'s row is not the snap the screen ran');
       records = r.records;
+      // Your frames are kept under its row only when the row is the snap you played (else it replays from the row).
+      frames.push(state);
+      frames.close(r.matched ? r.row : null);
     }
     game = g.state();
     const M = opts.milestones;
@@ -2083,7 +2201,9 @@ export function runGame(
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
       qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
-    liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
+    const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
+    frames.push(state);
+    frames.close(row ?? null);
     // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
     const M = opts.milestones;
     if (M && !repRun && !tut) {
@@ -2254,12 +2374,15 @@ export function runGame(
       if (!played) return;
     }
     const wasPre = curr.phase === 'presnap';
+    // A state set outside a step (a call, a presnap input) is a drawn frame too.
+    frames.push(curr);
     prev = curr;
     prevV = currV;
     liveLog?.inputs(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
+    frames.push(curr);
     pending = [];
     tape.push(...curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
@@ -2664,7 +2787,8 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
-    draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
+    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 
@@ -3041,9 +3165,16 @@ export function runGame(
       e.preventDefault();
       return helpAt === null ? openHelp() : closeHelp();
     }
+    // A replay from the pause menu takes the keys (it closes on Escape, back to the menu).
+    if (replay.busy) return;
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
       return;
+    }
+    // The pause menu (M): open it, or with it open, close it (Resume).
+    if (C.pause.keys.includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey && demoMs === null && (sheetAt === null || hud.sheetOpen)) {
+      e.preventDefault();
+      return openPause();
     }
     // The difficulty sheet takes the keys while it's open; Escape closes it.
     if (sheetAt !== null) {
