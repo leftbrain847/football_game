@@ -23,14 +23,15 @@ import {
 import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
-import { bookDesigns, leagueLayerOf } from '../../league/designs';
+import { bookDesigns } from '../../league/designs';
 import { runGame } from '../game/screen';
+import { playedOfResult, seasonGame, simRest } from './league_run';
+import type { Warehouse } from '../../league/playlog';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { franchiseMilestones } from './milestones';
 import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
 import type { LeagueSeason } from '../../league/season';
-import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { el, render } from '../ui';
 import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
@@ -101,32 +102,54 @@ export function openSeason(o: SeasonScreenOptions): void {
     draw();
   }
 
-  /** Your game this week, on the game screen; its result goes into the season, then the rest of the week is simmed. */
+  /**
+   * Your game this week, on the game screen; its result goes into the season, then the rest of the week is simmed.
+   * A home game is the league's own run of its job (./league_run.ts, docs/decisions/franchise_live_games.md): watched
+   * and simmed snaps are the sim's, the snaps you play are rows, and the result is the run's. An away game (and a
+   * season the sim would play again first) is still the screen's own loop, on the league's rules and clock (`seasonGame`).
+   */
   function play(v: SeasonView, job: GameJob): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
     const state = o.state(), opp = job.home === me ? job.away : job.home;
-    // This week as the league plays it: who is hurt, their staff's in-season chart; your chart as you set it.
-    const theirs = v.season.charts?.[opp];
-    const week = withInjuries(withCharts(state, theirs ? { [opp]: theirs } : undefined), v.season.injuries);
+    // The game as the league plays this job: its context (film, charts, decision records) and its rules and clock.
+    const sg = seasonGame(state, job, me);
+    const run = sg.kind === 'run' ? sg.run : null;
+    const gameBase = sg.kind === 'run' ? sg.run.view().base : sg.base;
     let finished = false;
-    // The league's rules for this season (its sandbox and rulebook as the year plays them) and the game's own
-    // overrides (a playoff game's overtime); no league saved yet: the sandbox as set.
-    const rules = leagueLayerOf(state);
-    const layer = deepMerge(rules as GameConfig, (job.engine ?? {}) as GameConfig) as DeepPartial<GameConfig>;
-    const gameBase = deepMerge(DEFAULT_GAME_CONFIG, layer as GameConfig);
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
     const miles = franchiseMilestones(state);
+    /** Save the finished game once: into the season (its result), careers, and your staff's film of your snaps. */
+    const keep = (g: PlayedGame, log: Warehouse | null): void => {
+      if (finished) return;
+      finished = true;
+      const now = o.state();
+      const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box: g.box, key: g.key, start: miles.start });
+      // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (team 0 of either log is you).
+      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, 0, gameBase)) : recorded;
+      void o.save(withPlayed(filmed, g)).catch((e: Error) => toast(e.message, 'bad'));
+    };
     runGame(teamOf(me), teamOf(opp), () => {
+      // Left before the final whistle (you confirmed): the rest of a run is simmed and saved like any finished game.
+      if (run && !finished && run.view().n > 0) {
+        try {
+          const res = simRest(run);
+          keep(playedOfResult(o.state(), job, res), res.log ?? null);
+          toast(`The rest was simmed: ${abbr(job.home)} ${res.score[0]}, ${abbr(job.away)} ${res.score[1]}.`);
+        } catch (e) {
+          toast(`The game couldn’t be finished, so it wasn’t saved: ${(e as Error).message}`, 'bad', 4000);
+        }
+      }
       markRoute('team');
       draw();
       if (finished && SEASON_UI.autoRestOfWeek) restOfWeek(job);
     }, {
-      seed: job.seed,
-      lineups: matchLineups(week, me, opp),
+      ...(sg.kind === 'run' ? { run: sg.run } : { seed: sg.seed, base: sg.base }),
+      // The rosters as the league plays this week: who is hurt, the staffs' in-season charts (the run's own; away, as
+      // before: their staff's chart, yours as you set it).
+      lineups: run ? run.view().lineups : awayLineups(state, v, me, opp),
       designs: bookDesigns(state, me),
-      layer,
       leagueRules: true,
-      // A league game on the clock, as the league plays its games.
+      // A league game on the clock, as the league plays its games (its Game clock rule).
       clocked: true,
       // Their staff calls their plays, defenses, fourth downs and tries, with this season's film so far (as the sim's games do).
       staff: seasonStaffOf(state, v.season, me, opp),
@@ -134,19 +157,26 @@ export function openSeason(o: SeasonScreenOptions): void {
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),
       milestones: miles,
+      leaveWarning: () => (!run ? 'Leave the game? It won’t count: you can play it again or sim it.'
+        : run.view().n === 0 ? null : 'Leave the game? The rest of it will be simmed and the result saved.'),
       onFinal: (score, box, log) => {
         if (finished) return;
-        finished = true;
+        if (run) {
+          const res = run.finish();
+          return keep(playedOfResult(o.state(), job, res), res.log ?? null);
+        }
         const now = o.state();
         // Who got hurt: the league's injury rule on the snaps you played (the log's team 0 is you).
         const hurt = log ? liveInjuries(now, log, [me, opp], job.seed) : [];
-        const g = { ...playedGameOf(now, job, me, score, box, log?.plays.length ?? 0), ...(hurt.length ? { injuries: hurt } : {}) };
-        const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box, key: g.key, start: miles.start });
-        // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are.
-        const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, 0, gameBase)) : recorded;
-        void o.save(withPlayed(filmed, g)).catch((e: Error) => toast(e.message, 'bad'));
+        keep({ ...playedGameOf(now, job, me, score, box, log?.plays.length ?? 0), ...(hurt.length ? { injuries: hurt } : {}) }, log);
       },
     });
+  }
+
+  /** An away game's rosters on the screen's own loop (you first): who is hurt this week, their staff's in-season chart, yours as you set it. */
+  function awayLineups(state: FranchiseState, v: SeasonView, me: TeamId, opp: TeamId): ReturnType<typeof matchLineups> {
+    const theirs = v.season.charts?.[opp];
+    return matchLineups(withInjuries(withCharts(state, theirs ? { [opp]: theirs } : undefined), v.season.injuries), me, opp);
   }
 
   /** After your game: the rest of its week (regular season), or on to your next game (playoffs). */

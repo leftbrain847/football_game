@@ -6,6 +6,7 @@
 import { leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { hero } from '../kit';
+import { returnTo, stayPut } from '../nav/keep';
 import { el } from '../ui';
 
 export interface RulesOptions {
@@ -14,7 +15,7 @@ export interface RulesOptions {
   busy: () => boolean;
   /** Save the franchise with its new rulebook. */
   onConfirm: (next: FranchiseState) => Promise<void>;
-  /** Draw the tab again (after a pick). */
+  /** Draw the tab again (after a pick: the page stays where it is, `stayPut`). */
   redraw: () => void;
   /** Open the review page (a full page with a way back). */
   review: (body: Node[], back: () => void) => void;
@@ -37,7 +38,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
         : now !== was && league.history.length ? `New for ${next}: was ${ruleWords(r, was)}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
       // A preset rule's choices are long ("7.5 min · ~68 snaps"): a list, one a row; others a segmented bar.
       const seg = el('div', { className: `lg-seg${r.kind === 'preset' ? ' lg-seg-list' : ''}` }, r.choices.map((c) => {
-        const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); } });
+        const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => stayPut(() => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); }) });
         b.setAttribute('aria-pressed', String(c.value === picked));
         return b;
       }));
@@ -61,22 +62,23 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     o.redraw();
     window.scrollTo(0, 0);
   };
-  const review = (): void => o.review([
+  // Back from the review (Not yet, or the bar's Back) lands where the rules were left.
+  const review = (): void => { const back = returnTo(o.redraw); o.review([
     hero('New rules', `From the ${next} season on.`, 'Commissioner'),
     el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: 'Changes' }), el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text })))]),
     el('p', { className: 'ui-note', text: 'Every staff notices: last season\'s film counts for less, and they try more new ideas in the offseason. Games already played keep the rules they were played under.' }),
     o.busy() ? el('p', { className: 'ui-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'ui-actionbar' }, [
-      el('button', { className: 'ghost', text: 'Not yet', onClick: o.redraw }),
+      el('button', { className: 'ghost', text: 'Not yet', onClick: back }),
       (() => { const b = el('button', { text: 'Confirm', onClick: () => { b.disabled = true; b.textContent = 'Saving…'; void confirm(); } }); return b; })(),
     ]),
-  ], o.redraw);
+  ], back); };
 
   const toStandard = Object.fromEntries(ruleGroups().flatMap((g) => g.rules).map((r) => [r.id, standardOf(r)]));
   const log = rulesLog(league.history, { year: next, rules });
   return el('div', { className: 'lg-rulebook' }, [
     el('div', { className: 'lg-rules-intro' }, [
       el('p', { className: 'ui-note', text: `You are the commissioner. Changes start with the ${next} season.` }),
-      el('button', { className: 'ghost lg-small-btn', text: 'Pick the standard rules', onClick: () => { draft = toStandard; said = ''; o.redraw(); } }),
+      el('button', { className: 'ghost lg-small-btn', text: 'Pick the standard rules', onClick: () => stayPut(() => { draft = toStandard; said = ''; o.redraw(); }) }),
     ]),
     ...(said ? [el('p', { className: 'lg-said', text: said })] : []),
     ...groups,
@@ -89,7 +91,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     ]),
     // The review bar shows once something is picked, in thumb reach at the bottom.
     ...(changes.length ? [el('div', { className: 'ui-actionbar lg-review' }, [
-      el('button', { className: 'ghost', text: 'Clear', onClick: () => { draft = {}; o.redraw(); } }),
+      el('button', { className: 'ghost', text: 'Clear', onClick: () => stayPut(() => { draft = {}; o.redraw(); }) }),
       el('button', { text: `Review ${changes.length} change${changes.length === 1 ? '' : 's'}`, onClick: review }),
     ])] : []),
   ]);

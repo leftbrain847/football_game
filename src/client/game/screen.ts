@@ -410,6 +410,11 @@ export function runGame(
      * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
      */
     milestones?: GameMilestones;
+    /**
+     * Leaving before the final whistle (‹ or Menu): words to confirm it with (a franchise game: what leaving does to
+     * it), read when you leave; null or absent: you leave at once, as before.
+     */
+    leaveWarning?: () => string | null;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -3368,6 +3373,8 @@ export function runGame(
 
   function quit(): void {
     if (tut) return endTutorial('menu');
+    const warn = credited ? null : opts.leaveWarning?.() ?? null;
+    if (warn && !window.confirm(warn)) return;
     stop();
     onExit();
   }
