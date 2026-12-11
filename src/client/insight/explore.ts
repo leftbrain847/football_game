@@ -172,8 +172,9 @@ async function run(nav: Nav, st: ExploreState, out: HTMLElement): Promise<void> 
   const moves = st.count === 'moves', unit = moves ? 'moves' : 'snaps', Unit = moves ? 'Tries' : 'Snaps';
   const dict = src.dictionary(), r = a.result, m = measureWords(moves)[st.measure], mi = r.measures.indexOf(st.measure);
   status.textContent = `${r.via === 'scan' ? `Scanned ${r.scanned.toLocaleString('en-US')} ${unit} in ${a.seasons} seasons${a.via === 'worker' ? ' (in the background)' : ''}` : `Answered from the season summaries (${a.seasons} seasons)`}: ${r.matched.toLocaleString('en-US')} matched, ${a.ms < 1 ? '<1' : Math.round(a.ms)} ms.`;
-  const film = exploreFilm(st, dict, v), toFilm = (f: FilmFilter): void => nav.go({ k: 'film', filter: f });
-  out.appendChild(el('p', { className: 'ins-foot ins-film-from' }, [
+  // The question's snaps in the Film Room (counting snaps: the Film Room lists snaps, not moves).
+  const film = exploreFilm(st, dict, v, src.seasons()), toFilm = (f: FilmFilter): void => nav.go({ k: 'film', filter: f });
+  if (!moves) out.appendChild(el('p', { className: 'ins-foot ins-film-from' }, [
     link('Watch these snaps in the Film Room ›', () => toFilm(film.filter)),
     ...(film.left.length ? [el('span', { className: 'ins-note', text: ` Without ${film.left.join(', ')}: the Film Room has no such filter.` })] : []),
   ]));

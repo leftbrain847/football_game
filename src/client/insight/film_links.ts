@@ -37,16 +37,19 @@ const NOT_IN_FILM: [keyof ExploreState, string][] = [['type', 'run or pass'], ['
 /**
  * An Explore question as the Film Room's filters: seasons, offense or defense (the Film Room takes one team: with
  * both, the offense), a run or pass concept, down, distance. `left`: what didn't carry, in words.
+ * Seasons: Explore reads an open end as the league's first or last season (no range: all of them), the Film Room an
+ * open end as 10 seasons from the other; so both ends are filled from `seasons` (the league's), and the Film Room
+ * reads exactly what Explore counted (a range with both ends picked has no cap there).
  */
-export function exploreFilm(s: ExploreState, dict: Dictionary, v: Vocabulary): { filter: FilmFilter; left: string[] } {
+export function exploreFilm(s: ExploreState, dict: Dictionary, v: Vocabulary, seasons: readonly number[]): { filter: FilmFilter; left: string[] } {
   const left = NOT_IN_FILM.filter(([k]) => s[k] !== null && s[k] !== undefined).map(([, w]) => w);
   const off = s.off !== null ? dict.teams[s.off] ?? null : null, def = s.def !== null ? dict.teams[s.def] ?? null : null;
   if (off !== null && def !== null) left.push('defense');
   const fam = s.family !== null ? dict.families[s.family] ?? null : null;
   if (fam !== null && !scrimmage(v, fam)) left.push('concept');
   const filter: FilmFilter = {
-    ...(s.from !== null ? { from: s.from } : {}),
-    ...(s.to !== null ? { to: s.to } : {}),
+    ...(s.from !== null ? { from: s.from } : seasons.length ? { from: seasons[0]! } : {}),
+    ...(s.to !== null ? { to: s.to } : seasons.length ? { to: seasons[seasons.length - 1]! } : {}),
     ...(off !== null ? { team: off, side: 'off' as const } : def !== null ? { team: def, side: 'def' as const } : {}),
     ...(fam !== null && scrimmage(v, fam) ? { family: fam } : {}),
     ...(s.down !== null ? { down: s.down } : {}),
