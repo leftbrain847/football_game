@@ -94,6 +94,7 @@ export class Hud {
   private readonly helpBtn: HTMLButtonElement;
   private help: HTMLElement | null = null;
   private onSettings: () => void = () => {};
+  private onPause: () => void = () => {};
   private readonly camBtn: HTMLButtonElement;
   private onCamera: () => void = () => {};
   private sheet: HTMLElement | null = null;
@@ -135,7 +136,11 @@ export class Hud {
     this.camBtn = el('button', { className: 'hud-cam', text: 'Auto', onClick: () => this.onCamera() });
     // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug is its own
     // piece (game.css places it: top centre between these upright, bottom centre held sideways).
-    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
+    // The pause menu (src/game/pause_menu.ts): play-by-play with replays, box score, depth charts, Resume.
+    const pause = el('button', { className: 'hud-pause', text: '\u275A\u275A', onClick: () => this.onPause() });
+    pause.setAttribute('aria-label', 'Pause menu');
+    pause.title = 'Pause (M)';
+    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn, pause]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -293,14 +298,19 @@ export class Hud {
     this.onSettings = fn;
   }
 
+  /** What the pause button does (open the pause menu). */
+  onPausePress(fn: () => void): void {
+    this.onPause = fn;
+  }
+
   get sheetOpen(): boolean {
     return this.sheet !== null;
   }
 
   /** A sheet over the game (outside the touch pad, so taps on it never reach the field): a title, Done, the body. */
-  showSheet(title: string, body: Node[], onClose: () => void): void {
+  showSheet(title: string, body: Node[], onClose: () => void, doneText = 'Done'): void {
     this.hideSheet();
-    const done = el('button', { className: 'sheet-done', text: 'Done', onClick: onClose });
+    const done = el('button', { className: 'sheet-done', text: doneText, onClick: onClose });
     const panel = el('div', { className: 'sheet' }, [el('div', { className: 'sheet-head' }, [el('h2', { text: title }), done]), el('div', { className: 'sheet-body' }, body)]);
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', title);
