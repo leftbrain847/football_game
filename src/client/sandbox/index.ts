@@ -28,6 +28,7 @@ import { rulesTab } from '../league/rules';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
+import { stayPut } from '../nav/keep';
 import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
 import { sandboxTabs, type SandboxTab } from './tabs';
@@ -77,7 +78,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
   const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
   const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || JSON.stringify(book) !== savedBook || reshapeNow;
-  const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) draw(); };
+  const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) stay(); };
+  /** A change that redraws the tab: the page stays where it is (nav/keep.ts). A tab switch goes to the top instead. */
+  const stay = (): void => stayPut(draw);
 
   const bar = el('div', { className: 'sb-applybar' });
   function paintBar(): void {
@@ -116,7 +119,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     if (league) book = {};
     savedBook = JSON.stringify(book);
     reshapeNow = false;
-    draw();
+    stay();
   }
 
   // In a league, League setup included, the commissioner's rulebook is a tab here, so every rule the league plays
@@ -155,7 +158,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const picks = Object.entries(book).flatMap(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return r ? [`${r.label}: ${ruleWords(r, v)}`] : []; });
     const own = !league && picks.length ? [el('div', { className: 'sb-book ds-card' }, [
       el('p', { className: 'sb-lede', text: `Rules for your exhibition games: ${picks.join(' · ')}.` }),
-      button('Standard rules', () => { book = {}; draw(); }, 'secondary'),
+      button('Standard rules', () => { book = {}; stay(); }, 'secondary'),
     ])] : [];
     return el('div', { className: 'sb-presets' }, [...own, ...SANDBOX_PRESETS.map((p) => {
       const sets: string[] = [];
@@ -170,7 +173,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
         draft = league ? next.sandbox : { ...next.sandbox, players: draft.players, coaches: draft.coaches };
         if (p.rulebook) book = { ...book, ...p.rulebook };
         toast(`${p.label}: in the sandbox. ${league ? 'Apply' : 'Save'} to keep it.`);
-        draw();
+        stay();
       }, 'secondary');
       return el('article', { className: 'sb-preset ds-card' }, [
         el('h3', { className: 'sb-preset-title', text: p.label }),
@@ -185,7 +188,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   // ---------- Players ----------
   function players(): HTMLElement {
     const shape = (draft.players ??= {});
-    const posPick = segmented(POSITIONS.map((p) => ({ id: p, label: p })), pos, (p) => { pos = p; draw(); }, 'Position');
+    const posPick = segmented(POSITIONS.map((p) => ({ id: p, label: p })), pos, (p) => { pos = p; stay(); }, 'Position');
     const editors = MEASURES.map((m: Measure) => {
       const std = standardDist(pos, m), lim = limitsOf(pos, m), L = MEASURE_LABELS[m];
       const step = m === 'heightIn' ? 0.5 : 1;
