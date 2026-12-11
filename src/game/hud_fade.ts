@@ -1,7 +1,7 @@
 /**
  * The game screen's HUD at the snap (J, 2026-12-06: "full display aside from clock should go full or near transparent
  * on snap"; "words on move performance flash too briefly to be seen"; 2026-12-11: the score bug, now TV size, and the
- * corner buttons fade to ~35% from the snap to the whistle, the buttons still tappable). Pure: which parts of the HUD fade while the ball
+ * corner buttons fade to ~35% from the snap to the whistle; the buttons still take no taps then, as on 2026-12-06). Pure: which parts of the HUD fade while the ball
  * is live, how far and how fast, how the controls you're using stay usable, and the timing of the words that pop over
  * the play. The DOM side is src/client/game/hud.ts (`Hud.snapFade`, `Hud.pop`) and game.css (`.game.snap-live`), whose
  * numbers a test holds to these.
@@ -28,8 +28,8 @@ export type HudPart =
 
 /**
  * What a part does at the snap. `keep`: as it is (the words that tell you what just happened, pointers that are part of
- * the read). `fade`: down to `fadeAlpha` and no taps until the whistle. `dim`: down to `dimAlpha`, still readable and
- * (the buttons) still tappable: the score bug and the corner buttons. `control`: something you play with:
+ * the read). `fade`: down to `fadeAlpha` and no taps until the whistle. `dim`: down to `dimAlpha` (still readable)
+ * and no taps until the whistle: the score bug and the corner buttons. `control`: something you play with:
  * down to `controlIdleAlpha` while you aren't touching it, full while you are (the knob held, the lit arm, a pull), and
  * it always takes touches.
  */

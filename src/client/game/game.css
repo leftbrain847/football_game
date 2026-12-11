@@ -43,8 +43,8 @@
    test/game/score_bug.test.ts holds these sizes to the config. */
 /* Upright (the default): small type so the bug stays one row between the corner buttons, and the spot drops its
    "Ball on"; held sideways the landscape block sets the larger sizes and the words come back. */
-.game { --bug-text: 10px; --bug-score: 14px; --bug-logo: 16px; --bug-h: 28px; --bug-pip-w: 7px; --bug-pip-h: 2px; --bug-pip-gap: 2px; --bug-bg: rgba(8, 11, 16, 0.72); }
-.hud-bug { position: absolute; z-index: 2; top: var(--g-top); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 2 * (8px + 44px + 6px));
+.game { --bug-text: 10px; --bug-score: 14px; --bug-logo: 16px; --bug-h: 28px; --bug-pip-w: 7px; --bug-pip-h: 2px; --bug-pip-gap: 2px; --bug-bg: rgba(8, 11, 16, 0.72); --bug-side: 58px; }
+.hud-bug { position: absolute; z-index: 2; top: var(--g-top); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 2 * var(--bug-side));
   height: var(--bug-h); display: flex; align-items: stretch; border-radius: 6px; overflow: hidden; background: var(--bug-bg); border: 1px solid var(--g-line);
   font-size: var(--bug-text); font-weight: var(--fw-heavy); line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .bug-team { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 0 6px 2px 4px; }
@@ -67,15 +67,22 @@
 .bug-tos .pip { width: var(--bug-pip-w); height: var(--bug-pip-h); border-radius: 1px; background: rgba(255, 255, 255, 0.22); }
 .bug-tos .pip.on { background: var(--g-gold); }
 .situation, .bug-clock { display: flex; align-items: center; padding: 0 6px; border-left: 1px solid var(--g-line); }
-.situation { min-width: 0; color: var(--g-gold); }
-.sit-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.situation { color: var(--g-gold); }
+.bug-team, .situation, .bug-clock { flex-shrink: 0; }
 .situation:empty, .bug-clock:empty { display: none; }
-.sit-ball { display: none; }
-.sit-spot::before { content: ' · '; }
+/* Too wide for its row (Hud.fitBug, `ScoreBugConfig.dropOrder`): the spot goes, then the logos, then the hurry-up's
+   word becomes its mark; what goes stays for a screen reader. Down and distance, the scores and the clock are never
+   cut: with everything dropped and still too wide (`over`), the bug may go past its widest. Upright the spot is shown
+   without its "Ball on". */
+.sit-ball, .hud-bug.drop-spot .sit-where, .hud-bug.drop-hurry .bug-hurry { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hud-bug.drop-logos .bug-logo { display: none; }
+.bug-hurry-mark { display: none; }
+.hud-bug.drop-hurry .bug-hurry-mark { display: inline; }
+.hud-bug.over { max-width: none !important; }
+.hud-bug.placed { transform: none; }
 .bug-clock { flex: 0 0 auto; }
 .bug-clock + .bug-team { border-left: 1px solid var(--g-line); }
 /* A narrow phone upright: no room for the logos on one row (the colour bars, names, dot and pips stay). */
-@container (max-width: 480px) { .bug-logo { display: none; } .bug-team { padding-left: 6px; } .bug-team.away { padding: 0 6px 2px; } }
 /* Narrower still (an iPhone mini or SE upright): a size down. */
 @container (max-width: 380px) { .hud-bug { font-size: 9px; } .bug-score { font-size: 13px; } }
 /* The snap fade (src/game/hud_fade.ts, `DEFAULT_HUD_FADE`; Hud.snapFade sets `snap-live` while the ball is live):
@@ -85,7 +92,7 @@
    test/game/hud_fade.test.ts holds these numbers to the config. */
 .hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout { transition: opacity 300ms ease; }
 .game.snap-live :is(.hud-banner.show, .hud-note.show, .hud-mile.show, .facecam, .help-callout) { opacity: 0.08; pointer-events: none; transition: opacity 180ms ease; }
-.game.snap-live :is(.hud-bug, .hud-side) { opacity: 0.35; transition: opacity 180ms ease; }
+.game.snap-live :is(.hud-bug, .hud-side) { opacity: 0.35; pointer-events: none; transition: opacity 180ms ease; }
 .game.snap-live .radar { opacity: 0.35; transition: opacity 180ms ease; }
 .game.snap-live .radar:active { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
@@ -252,7 +259,9 @@
 
 /* ---------- The first-run tutorial: no teams on the bug (no game yet), just the lesson's line; a small Skip in the top corner ---------- */
 .game.tutorial .bug-team { display: none; }
-.game.tutorial .situation { border-left: 0; }
+.game.tutorial .situation, .game.rep .situation { border-left: 0; flex-shrink: 1; min-width: 0; }
+/* A lesson's or a rep's line (no score on it) may be cut short with an ellipsis; a game's down and distance never is. */
+:is(.game.tutorial, .game.rep) .sit-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .game.tutorial .facecam { display: none; }
 .game.tutorial .hud-banner { top: calc(var(--g-top) + 88px); }
 .game .tut-skip { position: absolute; top: calc(var(--g-top) + 52px); right: 60px; z-index: 5; pointer-events: auto; }
@@ -381,14 +390,14 @@
   .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) :is(.game-3d, .game-overlay) { width: calc(100% - var(--g-panel)); }
   .hud-top { left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); align-items: center; }
   .hud-side { flex-direction: row; }
-  /* The score bug: bottom centre, under the play and between the thumbs (TV's spot); in the field's half beside an
-     open picker; up over Watch's row of buttons; out of the way of the final card (it has the score). The tutorial
-     and a rep keep their line at the top, where their lessons are read. */
+  /* The score bug: bottom centre, under the play and between the thumbs (TV's spot), kept clear of Change play, Hike,
+     an open picker, the pad, the stick and the safe area by Hud.placeBugEl (`placeBug`); up over Watch's row of
+     buttons; out of the way of the final card (it has the score). The tutorial and a rep keep their line at the top,
+     where their lessons are read, clear of the three buttons on the right (`--bug-side`). */
   .game { --bug-text: 11px; --bug-score: 15px; --bug-logo: 18px; }
-  .sit-ball { display: inline; }
-  .sit-spot::before { content: none; }
+  .game { --bug-side: 164px; }
+  .sit-ball { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .game:not(.tutorial):not(.rep) .hud-bug { top: auto; bottom: max(10px, var(--safe-b)); max-width: 48%; }
-  .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) .hud-bug { left: calc((100% - var(--g-panel)) / 2); max-width: calc(100% - var(--g-panel) - 24px); }
   .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > .their-row) .hud-bug { bottom: calc(max(10px, var(--safe-b)) + 62px); }
   .game-phone:has(.hud-bottom > .final) .hud-bug { visibility: hidden; }
   .hud-hint { top: var(--g-row); }
@@ -476,7 +485,6 @@
 
 /* ---------- Play rep: no teams on the bug (no game), just the rep's line on top; the reps so far at the whistle ---------- */
 .game.rep .bug-team { display: none; }
-.game.rep .situation { border-left: 0; }
 .game.rep .facecam { display: none; }
 .game .rep-call { max-width: calc(50% - 60px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rep-end { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-bottom: 8px; border-radius: var(--r-lg); border: 1px solid var(--g-line);

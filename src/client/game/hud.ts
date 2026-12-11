@@ -8,7 +8,7 @@ import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import { DEFAULT_HUD_FADE, partAlpha, popPlan, type HudFadeConfig } from '../../game/hud_fade';
-import { timeoutPips, timeoutWords, type BugClock } from '../../game/score_bug';
+import { bugDrops, DEFAULT_SCORE_BUG, placeBug, timeoutPips, timeoutWords, type BugClock, type BugDrop, type ScoreBugConfig, type Span } from '../../game/score_bug';
 import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -77,6 +77,10 @@ export class Hud {
   private readonly pips: [HTMLElement, HTMLElement];
   private readonly situation: HTMLElement;
   private readonly clockEl: HTMLElement;
+  private readonly bugCfg: ScoreBugConfig = DEFAULT_SCORE_BUG;
+  private bugQueued = false;
+  /** The stick and the pad as last drawn (overlay px): the bottom bug keeps clear of them held sideways. */
+  private discs: { dial: { x: number; y: number; r: number } | null; pad: { x: number; y: number; r: number } | null } = { dial: null, pad: null };
   private readonly banner: HTMLElement;
   private readonly bannerHead: HTMLElement;
   private readonly bannerDetail: HTMLElement;
@@ -144,6 +148,71 @@ export class Hud {
     this.pad = el('div', { className: 'hud' }, [top, this.bug, this.banner, this.hint, this.popEl, this.mileEl, this.noteEl, this.bottom]);
     this.phone = el('div', { className: 'game-phone' }, [this.canvas, this.overlay, this.pad]);
     this.root = el('div', { className: 'game' }, [this.phone]);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.layoutBug()).observe(this.phone);
+  }
+
+  /** Fit and place the score bug on the next frame (once however often it's asked). */
+  private layoutBug(): void {
+    if (this.bugQueued || typeof requestAnimationFrame === 'undefined') return;
+    this.bugQueued = true;
+    requestAnimationFrame(() => {
+      this.bugQueued = false;
+      this.fitBug();
+      if (this.placeBugEl()) this.fitBug();
+    });
+  }
+
+  /** The fewest drops (`ScoreBugConfig.dropOrder`) with which the row shows whole: never cuts down and distance, scores or clock. */
+  private fitBug(): void {
+    const b = this.bug;
+    const set = (drops: readonly BugDrop[], over: boolean) => {
+      for (const d of this.bugCfg.dropOrder) b.classList.toggle(`drop-${d}`, drops.includes(d));
+      b.classList.toggle('over', over);
+    };
+    const r = bugDrops(this.bugCfg.dropOrder, (drops) => {
+      set(drops, false);
+      return b.scrollWidth <= b.clientWidth + 0.5;
+    });
+    set(r.drops, r.over);
+  }
+
+  /**
+   * Held sideways (the bug at the bottom): keep it clear of the bottom controls, the pad, the stick and the safe area
+   * (`placeBug`). Returns whether its widest changed (then it's fitted again).
+   */
+  private placeBugEl(): boolean {
+    const b = this.bug;
+    const before = b.style.getPropertyValue('max-width');
+    const reset = () => {
+      b.classList.remove('placed');
+      b.style.removeProperty('left');
+      b.style.removeProperty('max-width');
+    };
+    const phone = this.phone.getBoundingClientRect();
+    const band = b.getBoundingClientRect();
+    // Only the bug at the bottom (held sideways, a game): upright and the tutorial's or a rep's line sit at the top.
+    if (band.height === 0 || band.top + band.height / 2 < phone.top + phone.height / 2) {
+      reset();
+      return before !== '';
+    }
+    const across = (top: number, bottom: number) => bottom > band.top - phone.top && top < band.bottom - phone.top;
+    const blocked: Span[] = [];
+    this.bottom.querySelectorAll('button, .picker, .route-chips, .their-row, .final, .rep-end').forEach((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && across(r.top - phone.top, r.bottom - phone.top)) blocked.push({ left: r.left - phone.left, right: r.right - phone.left });
+    });
+    for (const d of [this.discs.dial, this.discs.pad]) if (d && across(d.y - d.r, d.y + d.r)) blocked.push({ left: d.x - d.r, right: d.x + d.r });
+    // The top row's inset says where the safe area ends (it sits at max(8px, the inset) from each side).
+    const top = (this.pad.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
+    const inset = (px: number) => Math.max(0, px - this.bugCfg.clearPx);
+    const edge = top ? { left: inset(top.left - phone.left), right: inset(phone.right - top.right) } : { left: 0, right: 0 };
+    const share = phone.width * this.bugCfg.maxWidthShare;
+    const p = placeBug(phone.width, Math.min(b.scrollWidth, share), edge, blocked, this.bugCfg);
+    b.classList.add('placed');
+    b.style.setProperty('left', `${Math.round(p.left)}px`);
+    const max = `${Math.floor(Math.min(p.maxWidth, share))}px`;
+    b.style.setProperty('max-width', max);
+    return before !== max;
   }
 
   /** The score bug's teams (logo, abbreviation, score; a dot on the team with the ball; its timeout pips under it). */
@@ -157,6 +226,7 @@ export class Hud {
       team.className = `bug-team ${i === 0 ? 'home' : 'away'}${s.ball ? ' has-ball' : ''}${s.you ? ' you' : ''}`;
       team.replaceChildren(logo, el('span', { className: 'bug-abbr', text: s.abbr }), el('span', { className: 'bug-score', text: String(s.score) }), this.pips[i as 0 | 1], bar);
     });
+    this.layoutBug();
   }
 
   /** The sound button: shows muted or not; `onToggle` flips it. */
@@ -246,19 +316,22 @@ export class Hud {
   }
 
   /**
-   * The score bug's middle: the situation (`text`; `spot`, the ball's spot, after "Ball on", which the upright bug drops
-   * to stay on one row) and the game's clock: a clocked game's `BugClock` (period and time, the hurry-up's word, and
-   * the timeouts as pips under each team), or words (the snap or drive count in a drive-count game).
+   * The score bug's middle: the situation (`text`; `spot`, the ball's spot after "Ball on", which upright is only for a
+   * screen reader, and which goes first when the row is too wide) and the game's clock: a clocked game's `BugClock`
+   * (period and time, the hurry-up's word, the timeouts as pips under each team), or words (the snap or drive count).
    */
   setSituation(text: string, clock: string | BugClock = '', spot = ''): void {
     const parts: Node[] = [];
     if (text) parts.push(document.createTextNode(text));
-    if (spot) parts.push(el('span', { className: 'sit-ball', text: `${text ? ' · ' : ''}Ball on ` }), el('span', { className: 'sit-spot', text: spot }));
+    if (spot) parts.push(el('span', { className: 'sit-where' }, [el('span', { className: 'sit-sep', text: text ? ' · ' : '' }), el('span', { className: 'sit-ball', text: 'Ball on ' }), el('span', { className: 'sit-spot', text: spot })]));
     // one inline run (a flex item of its own would lose the spaces at its edges)
     this.situation.replaceChildren(...(parts.length ? [el('span', { className: 'sit-text' }, parts)] : []));
-    const words = typeof clock === 'string' ? clock : `${clock.time}${clock.hurry ? ` · ${clock.hurry}` : ''}`;
-    this.clockEl.textContent = words;
-    this.bug.classList.toggle('has-clock', words !== '');
+    if (typeof clock === 'string') this.clockEl.textContent = clock;
+    else {
+      const hurry = clock.hurry ? [el('span', { className: 'bug-hurry', text: ` · ${clock.hurry}` }), el('span', { className: 'bug-hurry-mark', text: ` · ${this.bugCfg.hurryMark}` })] : [];
+      hurry[1]?.setAttribute('aria-hidden', 'true');
+      this.clockEl.replaceChildren(el('span', { className: 'bug-clock-text' }, [el('span', { className: 'bug-time', text: clock.time }), ...hurry]));
+    }
     this.pips.forEach((p, i) => {
       if (typeof clock === 'string') {
         p.replaceChildren();
@@ -270,6 +343,7 @@ export class Hud {
       p.setAttribute('role', 'img');
       p.setAttribute('aria-label', timeoutWords(left));
     });
+    this.layoutBug();
   }
 
   /**
@@ -465,6 +539,7 @@ export class Hud {
   controls(...nodes: (Node | null)[]): void {
     this.bottom.replaceChildren();
     add(this.bottom, ...nodes);
+    this.layoutBug();
   }
 
   /**
@@ -540,9 +615,10 @@ export class Hud {
     if (!x) return;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, c.clientWidth, c.clientHeight);
+    const R = radiusPx + 14;
+    this.noteDisc('dial', centre ? { ...centre, r: R } : null);
     if (!centre) return;
     const C = pad.colors;
-    const R = radiusPx + 14;
     const disc = (r: number) => () => {
       x.beginPath();
       x.arc(0, 0, r, 0, Math.PI * 2);
@@ -751,6 +827,14 @@ export class Hud {
     x.closePath();
   }
 
+  /** The stick or the pad was drawn here: if it moved, the bottom bug looks again. */
+  private noteDisc(k: 'dial' | 'pad', d: { x: number; y: number; r: number } | null): void {
+    const o = this.discs[k];
+    if (o === d || (o && d && Math.abs(o.x - d.x) < 1 && Math.abs(o.y - d.y) < 1 && Math.abs(o.r - d.r) < 1)) return;
+    this.discs[k] = d;
+    this.layoutBug();
+  }
+
   /**
    * The flick pad (bottom left; src/game/flick_pad.ts): two crossed bars of glass (tinted, grained, a lit rim, a shaded
    * lower edge and a glare), a white chevron per short flick near the middle, two gold ones per long flick at the ends,
@@ -761,6 +845,7 @@ export class Hud {
     if (!x) return;
     const C = c.colors;
     const L = c.outerR + 4, B = c.barHalfW;
+    this.noteDisc('pad', { ...centre, r: L });
     x.save();
     x.translate(centre.x, centre.y);
     x.globalAlpha = (active ? 1 : c.dimAlpha) * partAlpha('pad', this.faded, lit !== null, this.fadeCfg);
