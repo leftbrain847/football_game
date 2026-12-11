@@ -5,7 +5,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [What it is](what_it_is.md): realistic 3D football, phone-first.
 - [Gameplay comes from RedZone (fork, not import)](gameplay_comes_from_redzone_fork_not_import.md): its deterministic engine, reads and controls (slingshot throw onto catch dots, touch vs bullet, dial to steer the carrier, tap to lateral).
 - [Visuals come from leftbrain847/3d_engine](visuals_come_from_leftbrain847_3d_engine.md): Anything reusable (stadium, field, gear, broadcast cameras) goes into 3d_engine first, then is vendored here.
-- [Camera](camera.md): runs zoom in on the play;
+- [Camera](camera.md): runs zoom in on the play; held sideways (2026-12-11), Wide is the TV all-22 view behind the offense and Tight keeps the whole offense and the box between the score bar and the controls.
 - [Ball in the middle](ball_in_the_middle.md): behind the play every shot is re-aimed at the ball (`centerOnBall` in `src/game/camera.ts`, settings `CameraConfig.ball`): before the snap,
 - [Screen UX pass](screen_ux_pass.md): Landscape ("Landscape should not flip to sideline cam.
 - [One field](one_field.md): `sport.field` (width, length, end zones;
