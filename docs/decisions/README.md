@@ -8,6 +8,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Camera](camera.md): runs zoom in on the play; held sideways (2026-12-11), Wide is the TV all-22 view behind the offense and Tight keeps the whole offense and the box between the score bar and the controls.
 - [Ball in the middle](ball_in_the_middle.md): behind the play every shot is re-aimed at the ball (`centerOnBall` in `src/game/camera.ts`, settings `CameraConfig.ball`): before the snap,
 - [Screen UX pass](screen_ux_pass.md): Landscape ("Landscape should not flip to sideline cam.
+- [TV score bug](screen_ux_pass.md): one compact translucent row (logo · score | down & distance · ball on | clock | score · logo, timeouts as pips), bottom centre held sideways, top centre upright; dims to 0.35 with the corner buttons (no taps) from snap to whistle; drops the spot, then logos, then shortens hurry-up when too wide (`src/game/score_bug.ts`).
 - [One field](one_field.md): `sport.field` (width, length, end zones;
 - [Look](look.md): realistic people and gear, never disks.
 - [Teams and league are fictional,](teams_and_league_are_fictional.md): set up the way Retro Bowl handles it: no real league, team names, logos or uniforms.
