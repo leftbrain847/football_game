@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { callTimeout, DEFAULT_GAME_CONFIG, resolveConfig } from '../../engine/src';
 import { clockWords, newGame } from '../../src/game';
-import { bugClock, bugDrops, DEFAULT_SCORE_BUG, placeBug, timeoutPips, timeoutWords, type BugDrop } from '../../src/game/score_bug';
+import { bugClock, bugDrops, DEFAULT_SCORE_BUG, placeBug, settleBug, timeoutPips, timeoutWords, type BugDrop } from '../../src/game/score_bug';
 
 const css = readFileSync('src/client/game/game.css', 'utf8');
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG);
@@ -52,7 +52,7 @@ describe('the TV score bug (J, 2026-12-11)', () => {
     expect(css).toContain(`.hud-bug { top: auto; bottom: max(${B.bottomPx}px, var(--safe-b)); max-width: ${Math.round(B.maxWidthShare * 100)}%; }`);
     expect(css).toContain(`.hud-bug { bottom: calc(max(${B.bottomPx}px, var(--safe-b)) + ${B.liftPx}px); }`);
     expect(css).toContain(`--bug-side: ${B.sideReservePx.upright}px; }`);
-    expect(css).toContain(`.game { --bug-side: ${B.sideReservePx.sideways}px; }`);
+    expect(css).toContain(`.game { --bug-side: calc(${B.sideReservePx.sideways}px + max(var(--safe-l), var(--safe-r))); }`);
     expect(css).toContain(`@container (max-width: ${B.narrow.belowPx}px) { .hud-bug { font-size: ${B.narrow.textPx}px; } .bug-score { font-size: ${B.narrow.scorePx}px; } }`);
   });
 
@@ -102,5 +102,56 @@ describe('held sideways the bug keeps clear of the bottom controls and the safe 
     expect(p.left).toBeGreaterThanOrEqual(pad.right + B.clearPx);
     expect(p.left + Math.min(384, p.maxWidth)).toBeLessThanOrEqual(change.left - B.clearPx);
     expect(p.maxWidth).toBe(change.left - B.clearPx - (pad.right + B.clearPx));
+  });
+});
+
+describe('fit and place settle together (review of #250)', () => {
+  // A model of the bottom bug at 844 px: its natural width by drops, and the room `placeBug` leaves it.
+  const W = 844;
+  const natural = (d: readonly BugDrop[]) => 390 - (d.includes('spot') ? 60 : 0) - (d.includes('logos') ? 40 : 0) - (d.includes('hurry') ? 30 : 0);
+  function run(blocked: { left: number; right: number }[]) {
+    let max = Math.round(W * B.maxWidthShare);
+    let drops: BugDrop[] = [];
+    let place = { left: 0, maxWidth: max };
+    const passes = settleBug(
+      () => {
+        drops = bugDrops(B.dropOrder, (d) => natural(d) <= max).drops;
+      },
+      () => {
+        const p = placeBug(W, Math.min(natural(drops), Math.round(W * B.maxWidthShare)), { left: 0, right: 0 }, blocked);
+        const m = Math.min(p.maxWidth, Math.round(W * B.maxWidthShare));
+        const changed = m !== max || p.left !== place.left;
+        max = m;
+        place = p;
+        return changed;
+      },
+    );
+    return { passes, drops, place, width: natural(drops) };
+  }
+
+  it('the last place uses the width of the last fit, so the bug ends clear of Change play', () => {
+    const change = { left: 560, right: 673 }, pad = { left: 36, right: 172 };
+    const r = run([change, pad]);
+    expect(r.passes).toBeLessThanOrEqual(3);
+    expect(r.width).toBeLessThanOrEqual(r.place.maxWidth);
+    expect(r.place.left).toBeGreaterThanOrEqual(pad.right + B.clearPx);
+    expect(r.place.left + r.width).toBeLessThanOrEqual(change.left - B.clearPx);
+    // It had to drop to fit the room left of Change play.
+    expect(r.drops.length).toBeGreaterThan(0);
+  });
+
+  it('with the pad gone (watching, defending) the bug has the room back: whole, as near the centre as Change play lets it', () => {
+    const change = { left: 617, right: 730 };
+    const r = run([change]);
+    expect(r.drops).toEqual([]);
+    expect(r.place.left + r.width).toBeCloseTo(change.left - B.clearPx, 6);
+    // With the stale pad still counted it would have had to drop.
+    expect(run([change, { left: 36, right: 290 }]).drops.length).toBeGreaterThan(0);
+  });
+
+  it('stops after the most passes even if the place keeps changing', () => {
+    let fits = 0;
+    expect(settleBug(() => fits++, () => true, 3)).toBe(3);
+    expect(fits).toBe(3);
   });
 });

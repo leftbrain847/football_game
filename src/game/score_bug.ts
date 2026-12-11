@@ -101,6 +101,20 @@ export function bugDrops(order: readonly BugDrop[], fits: (drops: readonly BugDr
   return { drops: [...order], over: true };
 }
 
+/**
+ * Fit, then place, until the place holds (at most `maxPasses` fits): placing can narrow the bug, which can drop more,
+ * which changes its width, so the last step is always a place made with the width of the last fit. `place` returns
+ * whether it changed anything. Returns the fits made.
+ */
+export function settleBug(fit: () => void, place: () => boolean, maxPasses = 3): number {
+  let n = 0;
+  do {
+    fit();
+    n++;
+  } while (place() && n < maxPasses);
+  return n;
+}
+
 /** A span across the screen (px). */
 export interface Span {
   left: number;

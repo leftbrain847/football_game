@@ -71,7 +71,7 @@
 .bug-team, .situation, .bug-clock { flex-shrink: 0; }
 .situation:empty, .bug-clock:empty { display: none; }
 /* Too wide for its row (Hud.fitBug, `ScoreBugConfig.dropOrder`): the spot goes, then the logos, then the hurry-up's
-   word becomes its mark; what goes stays for a screen reader. Down and distance, the scores and the clock are never
+   word becomes its mark; the spot and the word stay for a screen reader (the logos are decorative, aria-hidden). Down and distance, the scores and the clock are never
    cut: with everything dropped and still too wide (`over`), the bug may go past its widest. Upright the spot is shown
    without its "Ball on". */
 .sit-ball, .hud-bug.drop-spot .sit-where, .hud-bug.drop-hurry .bug-hurry { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -395,7 +395,7 @@
      buttons; out of the way of the final card (it has the score). The tutorial and a rep keep their line at the top,
      where their lessons are read, clear of the three buttons on the right (`--bug-side`). */
   .game { --bug-text: 11px; --bug-score: 15px; --bug-logo: 18px; }
-  .game { --bug-side: 164px; }
+  .game { --bug-side: calc(164px + max(var(--safe-l), var(--safe-r))); }
   .sit-ball { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .game:not(.tutorial):not(.rep) .hud-bug { top: auto; bottom: max(10px, var(--safe-b)); max-width: 48%; }
   .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > .their-row) .hud-bug { bottom: calc(max(10px, var(--safe-b)) + 62px); }

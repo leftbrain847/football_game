@@ -39,7 +39,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 5. Auto held sideways on a run before the snap is as tight as Tight was (players ~29% tall, 10 off screen): give Auto's run box the `tightSideways` treatment sideways (asked J).
 
 ## Gotchas
-- The score bug is its own element (`.hud-bug`), not in `.hud-top`; `coveredTop` counts it only when it sits in the top half (upright). Held sideways it is placed in JS (`placeBugEl`, from `.hud-bottom`'s buttons/panels and the drawn pad and stick; CSSOM `left`/`max-width`); Watch's row and the final card are CSS (`:has`). It re-fits on `score`, `setSituation`, `controls` and a resize only.
+- The score bug is its own element (`.hud-bug`), not in `.hud-top`; `coveredTop` counts it only when it sits in the top half (upright). Held sideways it is placed in JS (`placeBugEl`, from `.hud-bottom`'s buttons/panels and the drawn pad and stick; CSSOM `left`/`max-width`); Watch's row and the final card are CSS (`:has`). It re-fits (fit then place until stable, `settleBug`) on `score`, `setSituation`, `controls`, a resize, and when the pad or stick appears, moves or goes. Below ~347 px wide, upright, the bug (nothing cut, the trade-off) may run under the corner buttons: visual only, left as is.
 - `run` path: `tick` never steps the engine; it takes the playback's next state (`played`). Played snaps (b) will need the screen's own stepping back, with the row checked against it.
 - League sim quarters are 15 min (`DEFAULT_LEAGUE_SIM_CONFIG.game.engine`), the screen's 5: a decision for J once franchise games pass `run`.
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.

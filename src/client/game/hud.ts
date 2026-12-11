@@ -8,7 +8,7 @@ import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import { DEFAULT_HUD_FADE, partAlpha, popPlan, type HudFadeConfig } from '../../game/hud_fade';
-import { bugDrops, DEFAULT_SCORE_BUG, placeBug, timeoutPips, timeoutWords, type BugClock, type BugDrop, type ScoreBugConfig, type Span } from '../../game/score_bug';
+import { bugDrops, DEFAULT_SCORE_BUG, placeBug, settleBug, timeoutPips, timeoutWords, type BugClock, type BugDrop, type ScoreBugConfig, type Span } from '../../game/score_bug';
 import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
 import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
@@ -79,6 +79,8 @@ export class Hud {
   private readonly clockEl: HTMLElement;
   private readonly bugCfg: ScoreBugConfig = DEFAULT_SCORE_BUG;
   private bugQueued = false;
+  /** The pad was drawn since the last frame began (`drawDial` starts each frame). */
+  private padDrawn = false;
   /** The stick and the pad as last drawn (overlay px): the bottom bug keeps clear of them held sideways. */
   private discs: { dial: { x: number; y: number; r: number } | null; pad: { x: number; y: number; r: number } | null } = { dial: null, pad: null };
   private readonly banner: HTMLElement;
@@ -157,8 +159,7 @@ export class Hud {
     this.bugQueued = true;
     requestAnimationFrame(() => {
       this.bugQueued = false;
-      this.fitBug();
-      if (this.placeBugEl()) this.fitBug();
+      settleBug(() => this.fitBug(), () => this.placeBugEl());
     });
   }
 
@@ -178,11 +179,11 @@ export class Hud {
 
   /**
    * Held sideways (the bug at the bottom): keep it clear of the bottom controls, the pad, the stick and the safe area
-   * (`placeBug`). Returns whether its widest changed (then it's fitted again).
+   * (`placeBug`). Returns whether it moved or its widest changed (then it's fitted and placed again: `settleBug`).
    */
   private placeBugEl(): boolean {
     const b = this.bug;
-    const before = b.style.getPropertyValue('max-width');
+    const before = `${b.style.getPropertyValue('left')}|${b.style.getPropertyValue('max-width')}`;
     const reset = () => {
       b.classList.remove('placed');
       b.style.removeProperty('left');
@@ -193,7 +194,7 @@ export class Hud {
     // Only the bug at the bottom (held sideways, a game): upright and the tutorial's or a rep's line sit at the top.
     if (band.height === 0 || band.top + band.height / 2 < phone.top + phone.height / 2) {
       reset();
-      return before !== '';
+      return before !== '|';
     }
     const across = (top: number, bottom: number) => bottom > band.top - phone.top && top < band.bottom - phone.top;
     const blocked: Span[] = [];
@@ -212,13 +213,15 @@ export class Hud {
     b.style.setProperty('left', `${Math.round(p.left)}px`);
     const max = `${Math.floor(Math.min(p.maxWidth, share))}px`;
     b.style.setProperty('max-width', max);
-    return before !== max;
+    return before !== `${b.style.getPropertyValue('left')}|${max}`;
   }
 
   /** The score bug's teams (logo, abbreviation, score; a dot on the team with the ball; its timeout pips under it). */
   score(sides: [Side, Side]): void {
     sides.forEach((s, i) => {
+      // Decorative: the abbreviation names the team (and the logo goes when the row is too wide).
       const logo = el('span', { className: 'bug-logo' });
+      logo.setAttribute('aria-hidden', 'true');
       logo.appendChild(mount(s.logo));
       // the team's colour as a bar along the bottom (an SVG fill: the CSP allows no inline colours)
       const bar = mount(h('svg', { class: 'bug-color', viewBox: '0 0 10 1', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('rect', { width: 10, height: 1, fill: isHex(s.color) ? s.color : '#5a6573' })]));
@@ -615,6 +618,9 @@ export class Hud {
     if (!x) return;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, c.clientWidth, c.clientHeight);
+    // A new frame starts here: a pad not drawn in the last one is gone (watching, defending, a sheet up, the call).
+    if (!this.padDrawn) this.noteDisc('pad', null);
+    this.padDrawn = false;
     const R = radiusPx + 14;
     this.noteDisc('dial', centre ? { ...centre, r: R } : null);
     if (!centre) return;
@@ -846,6 +852,7 @@ export class Hud {
     const C = c.colors;
     const L = c.outerR + 4, B = c.barHalfW;
     this.noteDisc('pad', { ...centre, r: L });
+    this.padDrawn = true;
     x.save();
     x.translate(centre.x, centre.y);
     x.globalAlpha = (active ? 1 : c.dimAlpha) * partAlpha('pad', this.faded, lit !== null, this.fadeCfg);
