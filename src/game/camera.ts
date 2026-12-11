@@ -166,34 +166,64 @@ export function broadcastGeometry(cfg: CameraConfig, aspect: number): BroadcastG
   return aspect >= cfg.modes.landscapeAspect ? cfg.broadcast.landscape : cfg.broadcast.portrait;
 }
 
+/** Where a camera's stands check starts: the point it frames (world metres, x across and z along) and the field. */
+export interface StandsAt { x: number; z: number; size: FieldSize; yardM: number }
+
 /**
  * Where the rig stands behind the play (its `behind.back` and `behind.height`, metres): the broadcast camera, the line
  * of sight at `elevDeg`, `distM` times `k` from the point it frames (`k` < 1: closer along the same line, Tight), and
- * never inside or behind the stands at the end behind it (`standsClearM`: `toEndM` is that point's metres from the
- * offense's own end line; absent, no stands are checked).
+ * in front of the stands behind it (`standsClearM`: `at` is the point it frames and `dir` the way the offense attacks;
+ * absent, no stands are checked).
  */
-export function broadcastPlace(cfg: CameraConfig, aspect: number, k = 1, toEndM?: number): { back: number; height: number } {
+export function broadcastPlace(cfg: CameraConfig, aspect: number, k = 1, at?: StandsAt & { dir: number }): { back: number; height: number } {
   const G = broadcastGeometry(cfg, aspect), e = (G.elevDeg * Math.PI) / 180;
   let d = G.distM * k;
-  if (toEndM !== undefined) d = Math.min(d, standsClearM(cfg, toEndM, G.elevDeg));
+  if (at) d = standsClearM(cfg, at, { x: 0, z: -at.dir }, G.elevDeg, d);
   return { back: d * Math.cos(e), height: d * Math.sin(e) };
 }
 
-/**
- * How far back along a line of sight `elevDeg` above the ground the camera can stand before the stands behind the
- * offense's end line get between it and the point it frames, `toEndM` metres from that end line (metres along the
- * line; Infinity: nothing in the way). The stands are `cfg.stands`: their edges' distance past the end line and
- * height (metres), each kept `clearM` under the line of sight. A real end-zone camera sits on the stands, not in them:
- * a play near your own goal line brings it in along the same line (the lens then widens to hold the same ground).
- */
-export function standsClearM(cfg: CameraConfig, toEndM: number, elevDeg: number): number {
-  const S = cfg.stands, t = Math.tan((elevDeg * Math.PI) / 180), toEnd = Math.max(0, toEndM);
-  let back = Infinity;
-  for (const [s, h] of S.edges) {
-    const run = toEnd + S.fromEndLineM + s;
-    if (run * t < h + S.clearM) back = Math.min(back, run);
+/** The rig's place for a framing input: from the ball (`broadcastPlace`). */
+function placeFor(i: FramingInput, cfg: CameraConfig, aspect: number, k = 1, on: Vec = i.view.ball.pos): { back: number; height: number } {
+  const w = toWorld(on, 0, i.offense, i.size, i.yardM);
+  return broadcastPlace(cfg, aspect, k, { x: w.x, z: w.z, size: i.size, yardM: i.yardM, dir: attackSign(i.offense) });
+}
+
+/** How far past the start of the stands a point is (metres; under 0: in front of them, on the field or its apron), the stands a box round the field (`cfg.stands`). */
+export function standsDepthM(cfg: CameraConfig, x: number, z: number, size: FieldSize, yardM: number): number {
+  const S = cfg.stands;
+  return Math.max(Math.abs(z) - (size.totalYds / 2) * yardM - S.fromEndLineM, Math.abs(x) - (size.widthYds / 2) * yardM - S.fromSidelineM);
+}
+
+/** How high the stands are `s` metres past their start (`standsDepthM`): the highest tier over it, a tier's back solid behind it; 0 in front of them. */
+export function standsHeightM(cfg: CameraConfig, s: number): number {
+  let h = 0;
+  for (const t of cfg.stands.tiers) {
+    if (s < t.frontM) continue;
+    h = Math.max(h, s >= t.backM ? t.topM : t.baseM + ((s - t.frontM) / Math.max(1e-6, t.backM - t.frontM)) * (t.topM - t.baseM));
   }
-  return back / Math.cos((elevDeg * Math.PI) / 180);
+  return h;
+}
+
+/**
+ * How far back along a line of sight `elevDeg` above the ground, from the point it frames (`at`) the way `away` points
+ * (world x and z, the direction from that point to the camera), the camera can stand: `wantM` (metres along the line)
+ * unless the stands get in the way first. Walking out along the line every `stepM`, the line stays `clearM` over the
+ * stands (`standsHeightM`, over the crowd's heads); the camera stops `frontGapM` short of the first place it doesn't, so
+ * it sits in front of a tier's front edge, not under the deck above it or among the seats. A real end-zone camera sits on
+ * the stands, not in them: a play near your own goal line brings it in along the same line (the lens then widens to hold
+ * the same ground).
+ */
+export function standsClearM(cfg: CameraConfig, at: StandsAt, away: { x: number; z: number }, elevDeg: number, wantM: number): number {
+  const S = cfg.stands, e = (elevDeg * Math.PI) / 180, t = Math.tan(e), c = Math.cos(e);
+  const n = Math.hypot(away.x, away.z) || 1, ux = away.x / n, uz = away.z / n;
+  const far = wantM * c;
+  for (let r = 0; r <= far + S.stepM; r += S.stepM) {
+    const rr = Math.min(r, far);
+    const s = standsDepthM(cfg, at.x + ux * rr, at.z + uz * rr, at.size, at.yardM);
+    if (s >= 0 && rr * t < standsHeightM(cfg, s) + S.clearM) return Math.min(wantM, Math.max(0, rr - S.frontGapM) / c);
+    if (rr >= far) break;
+  }
+  return wantM;
 }
 
 /** A shot for the rig. `frameTight` (metres) narrows the rig's tightest strip for this shot (absent: the rig's own);
@@ -244,7 +274,7 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
     const f = world(focus, 0);
     const keep = carryKeep(i.view, carrier, cfg).map((p) => world(p));
-    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead: i.defense ? ahead : F.carryAheadM, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) };
+    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead: i.defense ? ahead : F.carryAheadM, behind: placeFor(i, cfg, aspect) };
   }
   const play = framingPlay(i, cfg);
   if (i.defense && kind === 'routes' && i.view.phase === 'live') {
@@ -253,7 +283,7 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     const qb = play.qb ?? play.ball;
     const keep = you ? [qb, { x: you.x, y: 1, z: you.z }] : [qb];
     const mid = you ? { x: (qb.x + you.x) / 2, z: (qb.z + you.z) / 2 } : { x: qb.x, z: qb.z };
-    return { focus: mid, keep, zoom: cfg.defense.liveZoom, dir, aspect, ahead, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) };
+    return { focus: mid, keep, zoom: cfg.defense.liveZoom, dir, aspect, ahead, behind: placeFor(i, cfg, aspect) };
   }
   if (!i.defense && i.view.playType === 'run' && (kind === 'formation' || kind === 'carrier')) {
     // Your run, from the call until the handoff: the box, `padYds` either side, at once.
@@ -261,7 +291,7 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     if (box.length) {
       const keep = [...widen(box, F.padYds), ...(i.keep ?? [])].map((p) => world(p));
       const mid = world(boxMiddle(box), 0);
-      return banded({ focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM), frameTight: F.frameTightM, quick: true }, i, cfg);
+      return banded({ focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: placeFor(i, cfg, aspect), frameTight: F.frameTightM, quick: true }, i, cfg);
     }
   }
   if (kind === 'formation' || kind === 'routes') {
@@ -274,10 +304,10 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     ];
     const xs = keep.map((p) => p.x), zs = keep.map((p) => p.z);
     const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
-    return banded({ focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) }, i, cfg);
+    return banded({ focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: placeFor(i, cfg, aspect) }, i, cfg);
   }
   const f = playFraming(play, { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
-  return { ...f, dir, aspect, ahead, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) };
+  return { ...f, dir, aspect, ahead, behind: placeFor(i, cfg, aspect) };
 }
 
 /** The shot the rig takes at this aspect (width / height): `variant`, where 'auto' is behind the play, or the sideline
@@ -581,25 +611,42 @@ export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConf
   };
   const keep = wideKeep.map(({ p, h }) => W({ x: spotP.x + (p.x - wideSpot.x) * k, y: spotP.y + (p.y - wideSpot.y) * k }, h));
   const spot = W(spotP, 0);
-  const behind = broadcastPlace(cfg, shot.aspect, k, spotP.y * i.yardM);
+  const behind = placeFor(i, cfg, shot.aspect, k, spotP);
   const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
   // The lens is the kept points' (a hair of strip of the rig's own, at no margin): the strip across is the lens.
-  const frameTight = 1, margin = 1;
+  const F = cfg.modes.fit, frameTight = F.frameTightM, margin = F.margin;
   const rigCfg = { ...base, behind: { ...base['behind'], ...behind, ahead: 0 }, frame: { ...base['frame'], tight: frameTight, margin } };
   const focus = { x: spot.x, z: spot.z };
   // Look further ahead and the spot slides down the screen: search for the look that puts it `losAt` down.
-  const losAt = (ahead: number) => {
+  const look = (ahead: number) => {
     rigCfg.behind['ahead'] = ahead;
-    const r = createBroadcast({ variant: 'behind', cfg: rigCfg }).update({ focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect });
-    return screenHeights(r, [spot])[0] ?? 1;
+    return createBroadcast({ variant: 'behind', cfg: rigCfg }).update({ focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect });
   };
-  let lo = -0.9 * behind.back, hi = 2 * behind.back + 100;
-  for (let j = 0; j < 30; j++) {
-    const m = (lo + hi) / 2;
-    if (losAt(m) < G.losAt) lo = m;
-    else hi = m;
-  }
-  return { focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect, ahead: (lo + hi) / 2, behind, frameTight, margin, held: true };
+  const halve = (lo: number, hi: number, below: (ahead: number) => boolean) => {
+    for (let j = 0; j < F.iterations; j++) {
+      const m = (lo + hi) / 2;
+      if (below(m)) lo = m;
+      else hi = m;
+    }
+    return lo;
+  };
+  const lo0 = F.aheadLoK * behind.back;
+  let ahead = halve(lo0, F.aheadHiK * behind.back + F.aheadHiM, (a) => (screenHeights(look(a), [spot])[0] ?? 1) < G.losAt);
+  // ...but never so far that the frame's top edge passes over the far stands into the dark (the lens wide for a deep
+  // route, or the camera close on a short field): then look nearer, the line a little higher up the screen.
+  if (!topOnStands(look(ahead), shot.dir, i, cfg)) ahead = halve(lo0, ahead, (a) => topOnStands(look(a), shot.dir, i, cfg));
+  return { focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect, ahead, behind, frameTight, margin, held: true };
+}
+
+/**
+ * Whether a camera's frame tops out on the field or the stands: its top edge (straight ahead) passes the back of the
+ * stands behind the far end line at least `topMarginM` under their top (`cfg.stands`' last tier), or meets the ground first.
+ */
+export function topOnStands(c: { pos: { x: number; y: number; z: number }; look: { x: number; y: number; z: number }; fov: number }, dir: number, i: Pick<FramingInput, 'size' | 'yardM'>, cfg: CameraConfig): boolean {
+  const last = cfg.stands.tiers[cfg.stands.tiers.length - 1]!;
+  const backZ = dir * ((i.size.totalYds / 2) * i.yardM + cfg.stands.fromEndLineM + last.backM);
+  const down = Math.atan2(c.pos.y - c.look.y, Math.hypot(c.look.x - c.pos.x, c.look.z - c.pos.z)) - (c.fov * Math.PI) / 360;
+  return c.pos.y - Math.tan(down) * Math.abs(backZ - c.pos.z) <= last.topM - cfg.stands.topMarginM;
 }
 
 /** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */

@@ -13,9 +13,11 @@
  *   the QB near the bottom middle (flick-to-throw starts from him), a run a little closer with the bottom corners
  *   clear for the run thumbs (`view.thumbCorners`).
  * - Before the snap the player sets it (`zoomView`, `orbitView`, `panView`, all held inside `view.limits`).
- * - At the snap it is frozen for the play (`startPlay`): the angle never changes until the whistle; the focal point
- *   follows the ball once it is `modes.wide.followPastYds` past the line; the distance changes only on one of the
- *   `view.triggers` events (`onPlayEvent`: a catch zooms in on the carrier).
+ * - At the snap it is frozen for the play (`startPlay`): the angle never changes until the whistle; the distance is
+ *   fixed then too (`viewDistanceM`, the stands checked once, from the snap), so the camera only travels with the play
+ *   (downfield, away from your own stands); the focal point follows the ball once it is the view's `followPastYds`
+ *   past the line; the distance changes only on one of the `view.triggers` events (`onPlayEvent`: a catch zooms in on
+ *   the carrier, centred on him whatever the pan). `playCamera` is the camera for a frame of the play.
  * - After the whistle the next snap starts from the view the player left for that kind of play (`rememberView`), not a
  *   reset: a run and a pass each keep their own.
  */
@@ -37,6 +39,8 @@ export interface UserView {
   anchor: ViewAnchor;
   /** Where the focal point sits down the screen (0 top - 1 bottom); null: the broadcast camera's `losAt`. */
   screenY: number | null;
+  /** The focal point follows the ball once it is this many yards past the line; null: `modes.wide.followPastYds`. */
+  followPastYds: number | null;
 }
 
 export const VIEW_ANCHORS = ['line', 'qb'] as const;
@@ -56,7 +60,7 @@ export function defaultViews(cfg: CameraConfig): CameraViews {
   return { run: copyView(d.run), pass: copyView(d.pass) };
 }
 
-const copyView = (v: UserView): UserView => ({ zoom: v.zoom, yawDeg: v.yawDeg, tiltDeg: v.tiltDeg, panYds: { x: v.panYds.x, y: v.panYds.y }, anchor: v.anchor, screenY: v.screenY });
+const copyView = (v: UserView): UserView => ({ zoom: v.zoom, yawDeg: v.yawDeg, tiltDeg: v.tiltDeg, panYds: { x: v.panYds.x, y: v.panYds.y }, anchor: v.anchor, screenY: v.screenY, followPastYds: v.followPastYds });
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** A view held inside `view.limits` (anything not a finite number: the default's). */
@@ -69,7 +73,8 @@ export function clampView(v: UserView, cfg: CameraConfig, fallback: UserView = c
     tiltDeg: clamp(num(v?.tiltDeg, fallback.tiltDeg), L.tiltDeg[0], L.tiltDeg[1]),
     panYds: { x: clamp(num(v?.panYds?.x, fallback.panYds.x), -L.panYds, L.panYds), y: clamp(num(v?.panYds?.y, fallback.panYds.y), -L.panYds, L.panYds) },
     anchor: (VIEW_ANCHORS as readonly unknown[]).includes(v?.anchor) ? v.anchor : fallback.anchor,
-    screenY: v?.screenY === null ? null : clamp(num(v?.screenY, fallback.screenY ?? 0.5), L.screenY[0], L.screenY[1]),
+    screenY: v?.screenY === null ? null : clamp(num(v?.screenY, fallback.screenY ?? cfg.view.centerY), L.screenY[0], L.screenY[1]),
+    followPastYds: v?.followPastYds === null ? null : typeof v?.followPastYds === 'number' && Number.isFinite(v.followPastYds) ? Math.max(0, v.followPastYds) : fallback.followPastYds,
   };
 }
 
@@ -82,16 +87,19 @@ export function parseViews(raw: unknown, cfg: CameraConfig): CameraViews {
 
 /**
  * The camera choices as views (Wide and Tight, `withCameraMode`): the broadcast camera on the line, the line `losAt`
- * down; Tight from `modes.tight.distK` of the distance. The screen keeps its own Auto/Wide/Tight shots until the views
+ * down, following the ball from `modes.wide.followPastYds`; Tight from `modes.tight.distK` of the distance, following
+ * it from `modes.tight.followPastYds`. The screen keeps its own Auto/Wide/Tight shots until the views
  * are wired (docs/areas/game_screen.md); these say what each would set.
  */
 export function presetView(mode: 'wide' | 'tight', cfg: CameraConfig): UserView {
-  return { zoom: mode === 'tight' ? cfg.modes.tight.distK : 1, yawDeg: 0, tiltDeg: 0, panYds: { x: 0, y: 0 }, anchor: 'line', screenY: null };
+  const tight = mode === 'tight';
+  return { zoom: tight ? cfg.modes.tight.distK : 1, yawDeg: 0, tiltDeg: 0, panYds: { x: 0, y: 0 }, anchor: 'line', screenY: null, followPastYds: tight ? cfg.modes.tight.followPastYds : null };
 }
 
-/** Pinch: the distance times `1 / scale` (fingers apart, `scale` > 1: closer). */
+/** Pinch: the distance times `1 / scale` (fingers apart, `scale` > 1: closer; not a positive number: no change). */
 export function zoomView(v: UserView, scale: number, cfg: CameraConfig): UserView {
-  return clampView({ ...v, zoom: v.zoom / Math.max(1e-3, scale) }, cfg, v);
+  if (!(scale > 0) || !Number.isFinite(scale)) return clampView(v, cfg, v);
+  return clampView({ ...v, zoom: v.zoom / scale }, cfg, v);
 }
 
 /** Orbit: round the focal point and up or down, in degrees. */
@@ -109,9 +117,11 @@ export function rememberView(views: CameraViews, kind: PlayKind, left: UserView,
   return { ...views, [kind]: clampView(left, cfg, views[kind]) };
 }
 
-/** A play's camera: the view frozen at the snap, where the snap was, the distance factor the play's events have set, and on whom. */
+/** A play's camera: the view frozen at the snap, its distance then, where the snap was, the distance factor the play's events have set, and on whom. */
 export interface PlayCamera {
   view: UserView;
+  /** The camera's distance (metres) fixed at the snap (`viewDistanceM`); null: worked out each frame (no snap seen). */
+  distM: number | null;
   /** The QB's spot at the snap (the ball in his hands; the offense's frame, yards): a `qb` view's anchor all play. */
   snap: Vec | null;
   /** The frozen view's distance times this (1 until a trigger). */
@@ -120,9 +130,9 @@ export interface PlayCamera {
   onCarrier: boolean;
 }
 
-/** At the snap: the view is frozen for the play, and the snap spot (the ball before the snap) kept. */
-export function startPlay(view: UserView, snap: Vec | null = null): PlayCamera {
-  return { view: copyView(view), snap: snap ? { x: snap.x, y: snap.y } : null, zoom: 1, onCarrier: false };
+/** At the snap: the view is frozen for the play, its distance then (`viewDistanceM`) and the snap spot (the ball before the snap) kept. */
+export function startPlay(view: UserView, snap: Vec | null = null, distM: number | null = null): PlayCamera {
+  return { view: copyView(view), distM, snap: snap ? { x: snap.x, y: snap.y } : null, zoom: 1, onCarrier: false };
 }
 
 /** An event during the play: only one of `view.triggers` changes anything, and only the distance (and on whom). */
@@ -132,39 +142,59 @@ export function onPlayEvent(pc: PlayCamera, ev: ViewEvent, cfg: CameraConfig): P
 }
 
 /**
- * The focal point (the offense's frame, yards), plus the view's pan: its anchor (the line under the ball, or the QB's
- * spot: `snap`, else the ball before the snap), level with the ball once it is `modes.wide.followPastYds` past that
- * (on the carrier after a trigger that says so).
+ * The focal point (the offense's frame, yards): its anchor (the line under the ball, or the QB's spot: `snap`, else the
+ * ball before the snap), level with the ball once it is the view's `followPastYds` past that, plus the view's pan, and
+ * kept within `view.limits.fieldMarginYds` of the field. After a trigger that says so, the carrier himself (no pan:
+ * the camera is on him).
  */
-export function focalPoint(view: Pick<RenderView, 'losY' | 'ball' | 'players' | 'phase'>, v: UserView, cfg: CameraConfig, onCarrier = false, snap: Vec | null = null): Vec {
+export function focalPoint(view: Pick<RenderView, 'losY' | 'ball' | 'players' | 'phase'>, v: UserView, cfg: CameraConfig, onCarrier = false, snap: Vec | null = null, size: FieldSize = FIELD): Vec {
   const carrier = onCarrier ? view.players.find((p) => p.id === view.ball.carrierId) : undefined;
+  if (carrier) return { x: carrier.pos.x, y: carrier.pos.y };
   const base = v.anchor === 'qb' ? (snap ?? (view.phase === 'presnap' ? view.ball.pos : { x: view.ball.pos.x, y: view.losY - cfg.view.qbBehindYds })) : { x: view.ball.pos.x, y: view.losY };
-  const at = carrier ? carrier.pos : { x: base.x, y: Math.max(base.y, view.ball.pos.y - cfg.modes.wide.followPastYds) };
-  return { x: at.x + v.panYds.x, y: at.y + v.panYds.y };
+  const at = { x: base.x, y: Math.max(base.y, view.ball.pos.y - (v.followPastYds ?? cfg.modes.wide.followPastYds)) };
+  const m = cfg.view.limits.fieldMarginYds;
+  return { x: clamp(at.x + v.panYds.x, -m, size.widthYds + m), y: clamp(at.y + v.panYds.y, -m, size.totalYds + m) };
 }
+
+/** The field as the engine plays it (yards across, end line to end line): `focalPoint`'s bounds when none are given. */
+const FIELD: FieldSize = { widthYds: 160 / 3, totalYds: 120 };
 
 type P3 = { x: number; y: number; z: number };
 
+/** The way from the focal point to the camera on the ground (world x and z), `yawDeg` round from behind the offense (toward its right). */
+function awayFrom(v: UserView, offense: Team): { x: number; z: number } {
+  const s = attackSign(offense), yaw = (v.yawDeg * Math.PI) / 180;
+  return { x: -s * Math.sin(yaw), z: -s * Math.cos(yaw) };
+}
+
+/**
+ * How far from the focal point a view puts the camera (metres along its line of sight): the orientation's `distM`
+ * times `zoom`, brought in along the same line if the stands (behind the end line or the sideline, whichever way the
+ * view looks) would be in the way (`standsClearM`). Worked out once at the snap (`startPlay`).
+ */
+export function viewDistanceM(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): number {
+  const G = broadcastGeometry(cfg, aspect);
+  const f = toWorld(focal, 0, offense, size, yardM);
+  return standsClearM(cfg, { x: f.x, z: f.z, size, yardM }, awayFrom(v, offense), G.elevDeg + v.tiltDeg, G.distM * v.zoom);
+}
+
 /**
  * The camera for a view (world metres, vertical fov in degrees), at rest: on the sphere round `focal` (the offense's
- * frame, yards), `distM` times `zoom` away at the orientation's `elevDeg` plus `tiltDeg`, `yawDeg` round from behind,
- * brought in along the same line if the stands behind the end line would be in the way (`standsClearM`). The lens is
- * fixed (the broadcast camera's: `acrossYds` across at `distM`), so zooming moves the camera; the focal point sits
- * `screenY` of the way down the screen (null: `losAt`).
+ * frame, yards), `distM` away (absent: `viewDistanceM`) at the orientation's `elevDeg` plus `tiltDeg`, `yawDeg` round
+ * from behind. The lens is fixed (the broadcast camera's: `acrossYds` across at `distM`), so zooming moves the camera;
+ * the focal point sits `screenY` of the way down the screen (null: `losAt`).
  */
-export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): { pos: P3; look: P3; fov: number } {
+export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number, distM?: number): { pos: P3; look: P3; fov: number } {
   const G = broadcastGeometry(cfg, aspect);
   const R = Math.PI / 180, elev = G.elevDeg + v.tiltDeg;
   const f = toWorld(focal, 0, offense, size, yardM);
-  const d = Math.min(G.distM * v.zoom, standsClearM(cfg, focal.y * yardM, elev));
-  const s = attackSign(offense);
-  // Behind the offense is -s along z; yaw turns that toward the offense's right (world -s x).
-  const hd = d * Math.cos(elev * R), yaw = v.yawDeg * R;
-  const pos = { x: f.x - s * hd * Math.sin(yaw), y: f.y + d * Math.sin(elev * R), z: f.z - s * hd * Math.cos(yaw) };
+  const d = distM ?? viewDistanceM(v, focal, cfg, aspect, offense, size, yardM);
+  const away = awayFrom(v, offense), hd = d * Math.cos(elev * R);
+  const pos = { x: f.x + away.x * hd, y: f.y + d * Math.sin(elev * R), z: f.z + away.z * hd };
   // The lens: `acrossYds` across at the broadcast distance, the focal point `screenY` down (the look tilted up from it).
   const half = (G.acrossYds * yardM) / 2;
   let t = 0, up = 0;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < cfg.view.lensIterations; k++) {
     t = half / (G.distM * Math.cos(up)) / aspect;
     up = Math.atan(((v.screenY ?? G.losAt) - 0.5) * 2 * t);
   }
@@ -173,4 +203,17 @@ export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: n
   const pitch = Math.asin(-dir.y) - up, hz = Math.hypot(dir.x, dir.z) || 1;
   const look = { x: pos.x + (dir.x / hz) * Math.cos(pitch) * d, y: pos.y - Math.sin(pitch) * d, z: pos.z + (dir.z / hz) * Math.cos(pitch) * d };
   return { pos, look, fov };
+}
+
+/**
+ * The camera for a frame of a play (`startPlay`): the frozen view round its focal point, at the distance fixed at the
+ * snap times the triggers' factor; after a trigger on the carrier, centred on him (the screen's `view.centerY`, no
+ * pan).
+ */
+export function playCamera(pc: PlayCamera, view: Pick<RenderView, 'losY' | 'ball' | 'players' | 'phase'>, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): { pos: P3; look: P3; fov: number } {
+  const focal = focalPoint(view, pc.view, cfg, pc.onCarrier, pc.snap, size);
+  const onHim = pc.onCarrier && view.players.some((p) => p.id === view.ball.carrierId);
+  const v = onHim ? { ...pc.view, panYds: { x: 0, y: 0 }, screenY: cfg.view.centerY } : pc.view;
+  const d = (pc.distM ?? viewDistanceM(pc.view, focal, cfg, aspect, offense, size, yardM)) * pc.zoom;
+  return viewCamera(v, focal, cfg, aspect, offense, size, yardM, d);
 }

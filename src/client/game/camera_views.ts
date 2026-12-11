@@ -11,6 +11,18 @@ export interface ViewStore { getItem(key: string): string | null; setItem(key: s
 
 export const CAMERA_VIEWS_KEY = 'football-game.camera-views.v1';
 
+/**
+ * This device's storage, or null: reaching localStorage itself can throw (storage blocked, a sandboxed frame, some
+ * private modes), not just reading from it. `reach` stands in for the browser's in tests.
+ */
+export function deviceStore(reach: () => ViewStore | null | undefined = () => globalThis.localStorage): ViewStore | null {
+  try {
+    return reach() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function loadViews(store: ViewStore | null, cfg: CameraConfig): CameraViews {
   try {
     const raw = store?.getItem(CAMERA_VIEWS_KEY);

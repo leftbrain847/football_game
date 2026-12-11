@@ -2,7 +2,7 @@
 // distance changed only by a trigger (a catch), the next snap from where the player left it, a run and a pass each
 // remembered. Pure rules; the camera they make is checked against Wide in broadcast_camera.test.ts.
 import { describe, expect, it } from 'vitest';
-import { clampView, DEFAULT_SCREEN, defaultViews, focalPoint, onPlayEvent, orbitView, panView, parseViews, presetView, rememberView, startPlay, toWorld, viewCamera, VIEW_EVENTS, zoomView, type CameraConfig, type UserView } from '../../src/game';
+import { clampView, DEFAULT_SCREEN, defaultViews, focalPoint, onPlayEvent, orbitView, panView, parseViews, playCamera, presetView, rememberView, standsDepthM, standsHeightM, startPlay, toWorld, viewCamera, viewDistanceM, VIEW_EVENTS, zoomView, type CameraConfig, type UserView } from '../../src/game';
 import { projector } from './screen_camera_harness';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step } from '../../engine/src';
 
@@ -11,11 +11,11 @@ const L = cam.view.limits;
 const size = { widthYds: 53.33, totalYds: 120 };
 
 describe('the user view', () => {
-  it('starts at the defaults: the broadcast camera for a pass (on the QB), a little closer for a run (on the line)', () => {
+  it('starts at the defaults: a pass on the QB from a little steeper and closer than the broadcast camera, a run on the line a little closer', () => {
     const v = defaultViews(cam);
-    expect(v.pass).toEqual({ zoom: 1, yawDeg: 0, tiltDeg: 0, panYds: { x: 0, y: 0 }, anchor: 'qb', screenY: 0.9 });
-    expect(v.run.zoom).toBeLessThan(v.pass.zoom);
-    expect(v.run).toMatchObject({ yawDeg: 0, tiltDeg: 0, anchor: 'line' });
+    expect(v.pass).toEqual({ zoom: 0.8, yawDeg: 0, tiltDeg: 5, panYds: { x: 0, y: 0 }, anchor: 'qb', screenY: 0.9, followPastYds: null });
+    expect(v.run.zoom).toBeLessThan(1);
+    expect(v.run).toMatchObject({ yawDeg: 0, tiltDeg: 0, anchor: 'line', followPastYds: null });
     // Copies: changing one doesn't change the config.
     v.pass.panYds.x = 5;
     expect(cam.view.defaults.pass.panYds.x).toBe(0);
@@ -23,7 +23,9 @@ describe('the user view', () => {
 
   it('pinch, orbit and drag stay inside the limits', () => {
     const v = defaultViews(cam).pass;
-    expect(zoomView(v, 2, cam).zoom).toBeCloseTo(Math.max(L.zoom[0], 0.5));
+    expect(zoomView(v, 2, cam).zoom).toBeCloseTo(Math.max(L.zoom[0], v.zoom / 2));
+    // Not a positive number: no change.
+    for (const bad of [0, -2, NaN, Infinity]) expect(zoomView(v, bad, cam)).toEqual(v);
     expect(zoomView(v, 100, cam).zoom).toBe(L.zoom[0]);
     expect(zoomView(v, 0.01, cam).zoom).toBe(L.zoom[1]);
     expect(orbitView(v, 500, 0, cam).yawDeg).toBe(L.yawDeg);
@@ -34,7 +36,7 @@ describe('the user view', () => {
   it('at the snap the view is frozen; only a trigger changes the distance, never the angle', () => {
     const v = orbitView(zoomView(defaultViews(cam).pass, 1.25, cam), 20, 5, cam);
     const pc = startPlay(v);
-    expect(pc).toEqual({ view: v, snap: null, zoom: 1, onCarrier: false });
+    expect(pc).toEqual({ view: v, distM: null, snap: null, zoom: 1, onCarrier: false });
     const caught = onPlayEvent(pc, 'catch', cam);
     expect(caught.zoom).toBe(cam.view.triggers.catch!.zoom);
     expect(caught.onCarrier).toBe(true);
@@ -62,8 +64,16 @@ describe('the user view', () => {
     expect(parseViews(null, cam)).toEqual(d);
     expect(parseViews('nonsense', cam)).toEqual(d);
     expect(parseViews({ run: { zoom: 'x' }, pass: { ...d.pass, zoom: 99 } }, cam)).toEqual({ run: d.run, pass: { ...d.pass, zoom: L.zoom[1] } });
-    expect(clampView({ zoom: NaN, yawDeg: 1e9, tiltDeg: -1e9, panYds: { x: 0, y: 1e9 }, anchor: 'nope', screenY: 5 } as unknown as UserView, cam)).toEqual({ zoom: 1, yawDeg: L.yawDeg, tiltDeg: L.tiltDeg[0], panYds: { x: 0, y: L.panYds }, anchor: 'qb', screenY: L.screenY[1] });
+    expect(clampView({ zoom: NaN, yawDeg: 1e9, tiltDeg: -1e9, panYds: { x: 0, y: 1e9 }, anchor: 'nope', screenY: 5 } as unknown as UserView, cam)).toEqual({ zoom: d.pass.zoom, yawDeg: L.yawDeg, tiltDeg: L.tiltDeg[0], panYds: { x: 0, y: L.panYds }, anchor: 'qb', screenY: L.screenY[1], followPastYds: null });
     expect(clampView({ ...presetView('wide', cam) }, cam).screenY).toBeNull();
+    // A view saved before followPastYds keeps its kind's default; a broken one too; a stored number is kept (not under 0).
+    const { followPastYds: _drop, ...old } = d.run;
+    expect(parseViews({ run: old }, cam).run).toEqual(d.run);
+    expect(clampView({ ...d.run, followPastYds: 'x' } as unknown as UserView, cam, d.run).followPastYds).toBeNull();
+    expect(clampView({ ...d.run, followPastYds: 7 }, cam, d.run).followPastYds).toBe(7);
+    expect(clampView({ ...d.run, followPastYds: -3 }, cam, d.run).followPastYds).toBe(0);
+    // No screenY and no fallback one: the screen's middle.
+    expect(clampView({ ...d.run, screenY: undefined } as unknown as UserView, cam, presetView('wide', cam)).screenY).toBe(cam.view.centerY);
   });
 
   it('the camera: the focal point on the line (or the carrier after a catch), the distance the zoom, the angle the yaw and tilt', () => {
@@ -136,4 +146,95 @@ describe('the user view', () => {
       }
     });
   }
+
+  // The review of #253 (2026-12-11).
+  const yardM = DEFAULT_SCREEN.yardM;
+  const LAST = cam.stands.tiers[cam.stands.tiers.length - 1]!;
+  const at = (ytg: number, playId = 'fourVerticals') => renderView(step(createPlay(config, { seed: 3, down: 1, distance: 10, yardsToGoal: ytg }), [{ type: 'callPlay', playId }], config), config);
+  const topOf = (c: ReturnType<typeof viewCamera>) => {
+    const down = Math.atan2(c.pos.y - c.look.y, Math.hypot(c.look.x - c.pos.x, c.look.z - c.pos.z)) - (c.fov * Math.PI) / 360;
+    const backZ = (size.totalYds / 2) * yardM + cam.stands.fromEndLineM + LAST.backM;
+    return c.pos.y - Math.tan(down) * (backZ - c.pos.z);
+  };
+  const dist3 = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  for (const [name, w, h] of [['sideways', 932, 430], ['upright', 390, 844]] as const) {
+    it(`${name}: both defaults' frame tops land on the field or the far stands from every spot (no dark band)`, () => {
+      for (const kind of ['pass', 'run'] as const) {
+        for (const ytg of [99, 95, 90, 75, 50, 25, 10, 5, 1]) {
+          const view = at(ytg), v = cam.view.defaults[kind];
+          const top = topOf(viewCamera(v, focalPoint(view, v, cam), cam, w / h, 0, size, yardM));
+          expect(top, `${kind} from the opponent's ${ytg}`).toBeLessThan(LAST.topM);
+        }
+      }
+    });
+    it(`${name}: after a catch the camera is on the carrier, centred, whatever the pre-snap pan and screen spot`, () => {
+      const view = at(50);
+      const v = panView({ ...cam.view.defaults.pass }, 12, 10, cam);
+      const pc = onPlayEvent(startPlay(v, view.ball.pos, viewDistanceM(v, focalPoint(view, v, cam), cam, w / h, 0, size, yardM)), 'catch', cam);
+      const wr = view.players.find((p) => p.role === 'WR')!;
+      const caught = { ...view, phase: 'live' as const, ball: { ...view.ball, carrierId: wr.id, pos: { x: wr.pos.x + 4, y: view.losY + 25 } }, players: view.players.map((p) => (p.id === wr.id ? { ...p, pos: { x: wr.pos.x + 4, y: view.losY + 25 } } : p)) };
+      const c = playCamera(pc, caught, cam, w / h, 0, size, yardM);
+      const him = projector(c, w, h)(toWorld({ x: wr.pos.x + 4, y: view.losY + 25 }, 0, 0, size, yardM));
+      expect(him.x / w).toBeCloseTo(0.5, 2);
+      expect(him.y / h).toBeCloseTo(cam.view.centerY, 2);
+      // ...at the trigger's share of the distance frozen at the snap.
+      expect(dist3(c.pos, toWorld({ x: wr.pos.x + 4, y: view.losY + 25 }, 0, 0, size, yardM))).toBeCloseTo(pc.distM! * cam.view.triggers.catch!.zoom, 3);
+    });
+    it(`${name}: the distance is fixed at the snap (the stands checked once); the camera travels with the play, only a trigger changes it`, () => {
+      for (const ytg of [99, 75, 50]) {
+        const view = at(ytg), v = cam.view.defaults.pass;
+        const d0 = viewDistanceM(v, focalPoint(view, v, cam), cam, w / h, 0, size, yardM);
+        const pc = startPlay(v, view.ball.pos, d0);
+        let back = -Infinity;
+        for (const gain of [0, 10, 20, 30, 45, 60]) {
+          const y = Math.min(size.totalYds - 10, view.losY + gain);
+          const live = { ...view, phase: 'live' as const, ball: { ...view.ball, pos: { x: view.ball.pos.x, y } } };
+          const f = focalPoint(live, pc.view, cam, false, pc.snap);
+          const c = playCamera(pc, live, cam, w / h, 0, size, yardM);
+          expect(dist3(c.pos, toWorld(f, 0, 0, size, yardM))).toBeCloseTo(d0, 3);
+          // Downfield the camera only moves away from your own stands.
+          expect(c.pos.z).toBeGreaterThanOrEqual(back - 1e-9);
+          back = c.pos.z;
+        }
+        expect(onPlayEvent(pc, 'catch', cam).zoom).toBe(cam.view.triggers.catch!.zoom);
+      }
+    });
+    it(`${name}: wherever the player pans or turns it, the camera never stands in the stands (behind an end line or a sideline)`, () => {
+      const L2 = cam.view.limits;
+      for (const ytg of [99, 50, 1]) {
+        const view = at(ytg);
+        for (const yaw of [-L2.yawDeg, -30, 0, 30, L2.yawDeg]) for (const tilt of L2.tiltDeg) for (const zoom of L2.zoom) for (const px of [-L2.panYds, 0, L2.panYds]) for (const py of [-L2.panYds, L2.panYds]) {
+          const v = clampView({ ...cam.view.defaults.run, yawDeg: yaw, tiltDeg: tilt, zoom, panYds: { x: px, y: py } }, cam);
+          const f = focalPoint(view, v, cam);
+          // The focal point stays on the field, give or take the margin.
+          expect(f.x).toBeGreaterThanOrEqual(-L2.fieldMarginYds);
+          expect(f.x).toBeLessThanOrEqual(size.widthYds + L2.fieldMarginYds);
+          expect(f.y).toBeGreaterThanOrEqual(-L2.fieldMarginYds);
+          expect(f.y).toBeLessThanOrEqual(size.totalYds + L2.fieldMarginYds);
+          const c = viewCamera(v, f, cam, w / h, 0, size, yardM);
+          const sd = standsDepthM(cam, c.pos.x, c.pos.z, size, yardM);
+          if (sd >= 0) expect(c.pos.y, `yaw ${yaw} tilt ${tilt} zoom ${zoom} pan ${px},${py} from ${ytg}: ${sd.toFixed(1)} m into the stands`).toBeGreaterThanOrEqual(standsHeightM(cam, sd) + cam.stands.clearM - 1e-6);
+        }
+      }
+    });
+    it(`${name}: offense 1 (attacking the other way) gets the same camera, turned round`, () => {
+      const view = at(40), v = orbitView(cam.view.defaults.run, 25, 5, cam);
+      const f = focalPoint(view, v, cam);
+      const a = viewCamera(v, f, cam, w / h, 0, size, yardM), b = viewCamera(v, f, cam, w / h, 1, size, yardM);
+      for (const k of ['pos', 'look'] as const) {
+        expect(b[k].x).toBeCloseTo(-a[k].x, 6);
+        expect(b[k].y).toBeCloseTo(a[k].y, 6);
+        expect(b[k].z).toBeCloseTo(-a[k].z, 6);
+      }
+      expect(b.fov).toBeCloseTo(a.fov, 9);
+    });
+  }
+  it('the presets are the modes: Wide follows the ball from modes.wide.followPastYds, Tight from modes.tight.followPastYds and distK of the distance', () => {
+    expect(presetView('wide', cam)).toMatchObject({ zoom: 1, followPastYds: null });
+    expect(presetView('tight', cam)).toMatchObject({ zoom: cam.modes.tight.distK, followPastYds: cam.modes.tight.followPastYds });
+    const view = at(50);
+    const live = { ...view, phase: 'live' as const, ball: { ...view.ball, pos: { x: view.ball.pos.x, y: view.losY + 12 } } };
+    expect(focalPoint(live, presetView('tight', cam), cam).y).toBeCloseTo(view.losY + 12 - cam.modes.tight.followPastYds, 6);
+    expect(focalPoint(live, presetView('wide', cam), cam).y).toBeCloseTo(view.losY, 6);
+  });
 });

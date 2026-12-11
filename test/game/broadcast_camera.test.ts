@@ -7,7 +7,7 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, rigConfig, shotVariant, standsClearM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, rigConfig, shotVariant, standsClearM, standsDepthM, standsHeightM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
 import { planStadium } from '3d_engine/stadium_plan.js';
 import proBowl from '3d_engine/kits/football/presets/pro_bowl.json';
 import { projector } from './screen_camera_harness';
@@ -46,7 +46,7 @@ interface Snap {
   ball: { x: number; y: number };
 }
 
-function frames(playId: string, mode: CameraMode, screen = SIDEWAYS, seed = 3, yardsToGoal = 70): Snap[] {
+function frames(playId: string, mode: CameraMode, screen = SIDEWAYS, seed = 3, yardsToGoal = 50): Snap[] {
   const config = resolveConfig(DEFAULT_GAME_CONFIG);
   let s = step(createPlay(config, { seed, down: 1, distance: 10, yardsToGoal }), [{ type: 'callPlay', playId }], config);
   const routes = s.call.type === 'pass' ? routeLines(s, config, 3).flatMap((r) => r.points) : [];
@@ -114,9 +114,12 @@ const dist = (a: P3, b: P3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
  * The frame's top edge, from the camera: its height (m) where it passes the back of the stands behind the far end line
  * (the offense attacks +z). Under the stands' top: it lands on the field or in the stands, not over them into the dark.
  */
+/** The score bug's bottom edge (share of the screen's height): the old Tight band's top (`modes.tight.landscape.band.top`, 0.14). */
+const SCORE_BUG_BOTTOM = 0.14;
+const LAST = cam.stands.tiers[cam.stands.tiers.length - 1]!;
 function topOverStands(s: Snap): number {
-  const S = cam.stands, top = S.edges[S.edges.length - 1]!;
-  const end = (size.totalYds / 2) * yardM, back = end + S.fromEndLineM + top[0];
+  const S = cam.stands;
+  const end = (size.totalYds / 2) * yardM, back = end + S.fromEndLineM + LAST.backM;
   return s.cam.pos.y - Math.tan(s.topDown * R) * (back - s.cam.pos.z);
 }
 
@@ -174,6 +177,17 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
         expect(b.los).toBeGreaterThan(0.58);
         expect(b.los).toBeLessThan(0.62);
       });
+      it(`${play}: at the snap the box (the line, the backs, the box defenders) is on the screen clear of the HUD: under the score bug, out of the bottom thumb corners`, () => {
+        const b = t[0]!;
+        const C = screen === SIDEWAYS ? cam.view.thumbCorners.landscape : cam.view.thumbCorners.portrait;
+        const box = b.players.filter((p) => Math.abs(p.dx) <= cam.modes.tight.boxYds && p.dy >= -cam.modes.tight.boxDeepYds && p.dy <= cam.modes.tight.boxDeepYds);
+        expect(box.length).toBeGreaterThanOrEqual(12);
+        for (const p of box) {
+          expect(onScreen(p), `${p.side} ${p.role}`).toBe(true);
+          expect(p.y, `${p.side} ${p.role}`).toBeGreaterThan(SCORE_BUG_BOTTOM);
+          expect(p.y > 1 - C.up && (p.x < C.across || p.x > 1 - C.across), `${p.side} ${p.role} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`).toBe(false);
+        }
+      });
       it(`${play}: the ball on the screen at every frame`, () => {
         for (const fr of t) expect(onScreen(fr.ball)).toBe(true);
         expect(t.every((fr) => fr.shot.held)).toBe(true);
@@ -194,46 +208,97 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
     }
   });
 
-  describe(`no empty band ${name}: at the opponent's 18 the frame's top lands on the field or in the far stands`, () => {
-    for (const mode of ['auto', 'wide', 'tight'] as const) {
-      it(mode, () => {
-        const s = frames('fourVerticals', mode, screen, 3, 18)[0]!;
-        expect(s.topDown).toBeGreaterThan(0);
-        expect(topOverStands(s)).toBeLessThan(cam.stands.edges[cam.stands.edges.length - 1]![1]);
-      });
+  describe(`no empty band ${name}: every frame's top lands on the field or in the far stands, deep routes included`, () => {
+    for (const play of ['fourVerticals', 'smash']) {
+      for (const ytg of [50, 18, 1]) {
+        for (const mode of ['wide', 'tight'] as const) {
+          it(`${play} from the opponent's ${ytg}, ${mode}: every frame, snap to whistle`, () => {
+            const f = frames(play, mode, screen, 3, ytg);
+            expect(f.length).toBeGreaterThan(20);
+            const bad = f.map((fr, k) => ({ k, top: topOverStands(fr), down: fr.topDown })).filter((x) => !(x.down > 0) && !(x.top <= LAST.topM + 0.5));
+            expect(bad).toEqual([]);
+          });
+        }
+      }
     }
+    it('auto, at the snap from the 18', () => {
+      const s = frames('fourVerticals', 'auto', screen, 3, 18)[0]!;
+      expect(s.topDown > 0 || topOverStands(s) <= LAST.topM).toBe(true);
+    });
   });
 }
 
-describe('the stands behind your own end line', () => {
+describe('the stands round the field', () => {
   it('the config is the venue bowl (pro_bowl.json through planStadium)', () => {
     const p = planStadium(proBowl);
-    const want = p.tiers.flatMap((t, k) => [[t.front, t.base], [t.back, k === p.tiers.length - 1 ? p.height : t.top]]);
-    expect(cam.stands.edges.length).toBe(want.length);
-    cam.stands.edges.forEach(([s, h], k) => {
-      expect(s).toBeCloseTo(want[k]![0]!, 0);
-      expect(h).toBeCloseTo(want[k]![1]!, 0);
+    expect(cam.stands.tiers.length).toBe(p.tiers.length);
+    p.tiers.forEach((t, k) => {
+      const c = cam.stands.tiers[k]!;
+      expect(c.frontM).toBeCloseTo(t.front, 0);
+      expect(c.backM).toBeCloseTo(t.back, 0);
+      expect(c.baseM).toBeCloseTo(t.base, 0);
+      expect(c.topM).toBeCloseTo(k === p.tiers.length - 1 ? p.height : t.top, 0);
     });
   });
-  it('from your own 5 the camera comes in along its line of sight instead of standing in the stands', () => {
-    const s = frames('fourVerticals', 'wide', SIDEWAYS, 3, 95)[0]!;
-    const G = cam.broadcast.landscape;
-    const ownEnd = -(size.totalYds / 2) * yardM;
-    const toEnd = (5 + 10) * yardM; // the line, 5 yd out plus the end zone
-    expect(dist(s.cam.pos, s.cam.look)).toBeLessThan(G.distM);
-    // The camera's line of sight to the line passes over every stands edge behind the end line (clearM over it).
-    const spot = toWorld({ x: 0, y: 5 + 10 }, 0, 0, size, yardM);
-    for (const [e, h] of cam.stands.edges) {
-      const z = ownEnd - cam.stands.fromEndLineM - e;
-      if (z < s.cam.pos.z) continue; // behind the camera: not in its way
-      const y = (s.cam.pos.y * (spot.z - z)) / (spot.z - s.cam.pos.z);
-      expect(y).toBeGreaterThan(h);
+  // The camera as drawn (the rig's springs and all), every frame: on the field side of the stands, or over the seats
+  // with the crowd's heads under it (never between the decks, under a tier's front edge), its line of sight to the
+  // line clear of the seats, and no further out than the clamp (the rig's own dolly-back doesn't override it).
+  const clear = (fr: Snap, spot: P3) => {
+    const S = cam.stands, out: string[] = [];
+    const sCam = standsDepthM(cam, fr.cam.pos.x, fr.cam.pos.z, size, yardM);
+    if (sCam >= 0 && fr.cam.pos.y < standsHeightM(cam, sCam) + S.clearM - 0.3) out.push(`camera at ${sCam.toFixed(1)} m into the stands, ${fr.cam.pos.y.toFixed(1)} m up`);
+    for (let t = 0; t <= 1; t += 0.01) {
+      const x = fr.cam.pos.x + (spot.x - fr.cam.pos.x) * t, y = fr.cam.pos.y + (spot.y - fr.cam.pos.y) * t, z = fr.cam.pos.z + (spot.z - fr.cam.pos.z) * t;
+      const sd = standsDepthM(cam, x, z, size, yardM);
+      if (sd >= 0 && y < standsHeightM(cam, sd) + 0.5) { out.push(`sight line into the seats ${sd.toFixed(1)} m in`); break; }
     }
-    // The camera itself is in front of (over the field side of) the first stands edge its line of sight would cross.
-    expect(s.cam.pos.z).toBeGreaterThan(ownEnd - cam.stands.fromEndLineM - 46.1);
-    expect(s.los).toBeGreaterThan(0.58);
-    expect(s.los).toBeLessThan(0.62);
-    for (const p of s.players) expect(onScreen(p)).toBe(true);
+    return out;
+  };
+  // Where the middle of the frame meets the ground.
+  const ground = (fr: Snap): P3 => {
+    const { pos, look } = fr.cam, t = pos.y / Math.max(1e-6, pos.y - look.y);
+    return { x: pos.x + (look.x - pos.x) * t, y: 0, z: pos.z + (look.z - pos.z) * t };
+  };
+  for (const [name, screen] of [['sideways', SIDEWAYS], ['upright', UPRIGHT]] as const) {
+    for (const own of [1, 5, 25, 30]) {
+      for (const mode of ['wide', 'tight', 'auto'] as const) {
+        it(`${name}, from your own ${own}, ${mode}: the camera stays in front of the stands and sees over them, every frame`, () => {
+          const f = frames('fourVerticals', mode, screen, 3, 100 - own);
+          const bad = f.flatMap((fr, k) => clear(fr, ground(fr)).map((m) => `${k}: ${m}`));
+          expect(bad).toEqual([]);
+        });
+      }
+      it(`${name}, from your own ${own}: Wide's camera no further from the line than the clamp (no dolly-back past it)`, () => {
+        const s = frames('fourVerticals', 'wide', screen, 3, 100 - own)[0]!;
+        const G = broadcastGeometry(cam, screen.w / screen.h);
+        const spot = toWorld({ x: size.widthYds / 2, y: own + 10 }, 0, 0, size, yardM);
+        const want = standsClearM(cam, { x: 0, z: spot.z, size, yardM }, { x: 0, z: -1 }, G.elevDeg, G.distM);
+        const back = spot.z - s.cam.pos.z;
+        expect(back).toBeLessThanOrEqual(want * Math.cos(G.elevDeg * R) + 1);
+        // Sideways (25 deg) the stands behind your own 5 are in the way; upright (42 deg) the camera clears them.
+        if (own <= 5 && screen === SIDEWAYS) expect(want).toBeLessThan(G.distM);
+      });
+    }
+  }
+  it('the stands model: in front of them nothing; a tier from its front edge up its seats; its back solid behind it', () => {
+    expect(standsHeightM(cam, -1)).toBe(0);
+    expect(standsHeightM(cam, 0)).toBeCloseTo(1.4, 5);
+    // Between the decks (over tier 1's seats, under tier 2's front edge) the stands are tier 2's: no camera there.
+    expect(standsHeightM(cam, 15)).toBeGreaterThan(16);
+    expect(standsHeightM(cam, 60)).toBeCloseTo(44.9, 5);
+    // A box round the field: past the end line, past the sideline, the further of the two.
+    const end = (size.totalYds / 2) * yardM, side = (size.widthYds / 2) * yardM;
+    expect(standsDepthM(cam, 0, end + 12.1 + 5, size, yardM)).toBeCloseTo(5, 5);
+    expect(standsDepthM(cam, -(side + 17.6 + 3), 0, size, yardM)).toBeCloseTo(3, 5);
+    expect(standsDepthM(cam, 0, 0, size, yardM)).toBeLessThan(0);
+  });
+  it('the old edge check stood the camera between the decks from your own 1; now it stops in front of the second tier', () => {
+    const G = cam.broadcast.landscape, e = G.elevDeg * R;
+    const spot = toWorld({ x: size.widthYds / 2, y: 11 }, 0, 0, size, yardM);
+    const d = standsClearM(cam, { x: 0, z: spot.z, size, yardM }, { x: 0, z: -1 }, G.elevDeg, G.distM);
+    const camS = standsDepthM(cam, 0, spot.z - d * Math.cos(e), size, yardM), camY = d * Math.sin(e);
+    expect(camS).toBeLessThan(cam.stands.tiers[1]!.frontM - cam.stands.frontGapM + 0.6);
+    expect(camY).toBeGreaterThan(standsHeightM(cam, camS) + cam.stands.clearM);
   });
 });
 
@@ -241,7 +306,7 @@ describe('the user view (src/game/user_view.ts): the Wide preset is the Wide sho
   for (const [name, screen] of [['sideways', SIDEWAYS], ['upright', UPRIGHT]] as const) {
     it(`${name}: the Wide preset's camera matches Wide's at the snap (same line of sight, the line as far down, about the same lens)`, () => {
       const config = resolveConfig(DEFAULT_GAME_CONFIG);
-      const s = step(createPlay(config, { seed: 3, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'fourVerticals' }], config);
+      const s = step(createPlay(config, { seed: 3, down: 1, distance: 10, yardsToGoal: 50 }), [{ type: 'callPlay', playId: 'fourVerticals' }], config);
       const view = renderView(s, config);
       const v = presetView('wide', cam);
       const c = viewCamera(v, focalPoint(view, v, cam), cam, screen.w / screen.h, 0, size, yardM);

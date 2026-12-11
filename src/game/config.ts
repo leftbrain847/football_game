@@ -25,7 +25,9 @@ export interface CameraConfig {
   /**
    * Overrides on 3d_engine's broadcast rig (BROADCAST), section by section. Where the camera stands is `broadcast`'s
    * (every shot hands the rig its own `behind.back` and `behind.height`); these are the rig's other knobs: how far it
-   * trails the play across (`behind.follow_x`), the strip it frames at zoom 0 and 1, the margin round the kept points.
+   * trails the play across (`behind.follow_x`), the strip it frames at zoom 0 and 1, the margin round the kept points,
+   * and its widest lens (`fov.max`, degrees): wide enough that the lens widens rather than the rig dollying back, so the
+   * camera stays where `broadcastPlace` put it, in front of the stands.
    */
   rig: RigOverrides;
   /**
@@ -105,31 +107,50 @@ export interface CameraConfig {
     portrait: BroadcastGeometry;
   };
   /**
-   * The stands behind each end line, as the camera must see over them (`standsClearM`): the venue's bowl
-   * (3d_engine's kits/football/presets/pro_bowl.json through planStadium: the turf runs 9.1 m past the end line, the
-   * stands start 3 m further, three tiers to 46.1 m back and 44.9 m up). `edges`: each tier's front and back top
-   * edge, [metres past the stands' front, metres up]; the line of sight stays `clearM` over every one. A test holds
-   * these to the plan.
+   * The stands round the field, as the camera must stay in front of them and see over them (`standsClearM`): the
+   * venue's bowl (3d_engine's kits/football/presets/pro_bowl.json through planStadium: the turf runs 9.1 m past each
+   * end line and 14.6 m past each sideline, the stands start 3 m further, three tiers to 46.1 m back and 44.9 m up).
+   * Modelled as a box round the field (the bowl's rounded corners sit further out, so the box errs on the safe side):
+   * the stands start `fromEndLineM` past each end line and `fromSidelineM` past each sideline, and each of `tiers`
+   * climbs from `baseM` up at `frontM` (metres past the stands' start) to `topM` at `backM`; behind a tier its back
+   * stays solid (the deck above, the concourse under it). The camera's line of sight to the point it frames stays
+   * `clearM` over the seats all the way (over the crowd's heads), and the camera stops `frontGapM` short of the first
+   * place it wouldn't (in front of a tier's front edge, not under the deck above or among the seats), checked every
+   * `stepM` along. `topM` of the last tier, `backM` past the far end line, is also how high the frame's top edge may
+   * pass there, `topMarginM` under it (the rig's springs trail a lens that widens fast; `broadcastShot`: over that is
+   * the dark over the stands). A test holds these to the plan.
    */
-  stands: { fromEndLineM: number; edges: [number, number][]; clearM: number };
+  stands: { fromEndLineM: number; fromSidelineM: number; tiers: StandsTier[]; clearM: number; frontGapM: number; stepM: number; topMarginM: number };
   /**
    * The camera as the player's own view (J, 2026-12-11; src/game/user_view.ts): set before the snap, its angle frozen
    * for the play, the next snap starting from where the player left it, a run and a pass each remembered. `defaults`:
-   * the views a device starts with, both the `broadcast` camera's angle and lens. A pass (J, 2026-12-11: flick-to-throw
+   * the views a device starts with, from the `broadcast` camera's angle and lens. A pass (J, 2026-12-11: flick-to-throw
    * starts from the QB at the bottom middle) anchors on the QB's snap spot, `screenY` 0.9 (10% of the screen from the
-   * bottom), the rest of the screen downfield. A run is `run.zoom` of the distance (a little closer), the line half way
+   * bottom), the rest of the screen downfield: tilted `tiltDeg` steeper and `zoom` closer than the broadcast camera, as
+   * the look tipped up that far would otherwise carry the frame's top over the far stands upright (the dark band); so
+   * from every spot the top lands on the field or the stands. A run is `run.zoom` of the distance (a little closer), the line half way
    * down, so the bottom corners stay clear for the run thumbs: `thumbCorners`, for each orientation the share of the
    * width from each side and of the height from the bottom that the stick and the pad cover (measured on the 932 x 430
    * and 390 x 844 screens). `qbBehindYds`: the QB's spot behind the line when the snap spot isn't known (the ball sits
    * there before the snap). `limits`: how far the player can take it (`zoom` min and max, `yawDeg` either way,
-   * `tiltDeg` min and max, `panYds` either way, `screenY` min and max). `triggers`: the only events that change the distance during a play (kept short: a catch zooms in on
-   * the carrier, `zoom` of the frozen view's distance).
+   * `tiltDeg` min and max, `panYds` either way, `screenY` min and max, and the focal point never more than
+   * `fieldMarginYds` off the field). `centerY`: the screen's middle, where a view with no `screenY` of its own falls
+   * back to when read from storage. `lensIterations`: passes fitting the lens to the tilt it needs. `followPastYds`
+   * (per view): the focal point follows the ball once it is this far past the line (null: `modes.wide`'s). `triggers`:
+   * the only events that change the distance during a play (kept short: a catch zooms in on the carrier, `zoom` of the
+   * distance frozen at the snap, the carrier centred whatever the pan).
+   *
+   * Zoom and tilt are relative to each orientation's `broadcast` camera (its distance, its elevation), so a stored view
+   * looks different after the phone turns (the same zoom 1 is 100 m sideways, 120 m upright); yaw and pan are in the
+   * field's own terms and read the same either way.
    */
   view: {
     defaults: { run: UserViewConfig; pass: UserViewConfig };
     thumbCorners: { landscape: { across: number; up: number }; portrait: { across: number; up: number } };
     qbBehindYds: number;
-    limits: { zoom: [number, number]; yawDeg: number; tiltDeg: [number, number]; panYds: number; screenY: [number, number] };
+    limits: { zoom: [number, number]; yawDeg: number; tiltDeg: [number, number]; panYds: number; screenY: [number, number]; fieldMarginYds: number };
+    centerY: number;
+    lensIterations: number;
     triggers: Partial<Record<'catch', { zoom: number; onCarrier: boolean }>>;
   };
   /**
@@ -143,9 +164,14 @@ export interface CameraConfig {
    *   sight, on the ball across, following it from `tight.followPastYds` past the line. Players outside the frame get
    *   their edge pointers. `tight.boxYds` and `boxDeepYds` are the box (`boxOf`): the line, the QB and the backs and
    *   TEs within `boxYds` of the ball across and `boxDeepYds` behind it (Auto's run shot).
+   * - `fit`: how Wide and Tight hand the rig their lens: its tightest strip `frameTightM` (metres) at `margin` (the kept
+   *   points are the lens), and the look-ahead searched by halving `iterations` times between `aheadLoK` and
+   *   `aheadHiK` times the camera's distance back plus `aheadHiM` metres (for the line `losAt` down, and the frame's top
+   *   no higher than the stands' top: `stands`).
    */
   modes: {
     landscapeAspect: number;
+    fit: { frameTightM: number; margin: number; aheadLoK: number; aheadHiK: number; aheadHiM: number; iterations: number };
     tight: { boxYds: number; boxDeepYds: number; distK: number; followPastYds: number };
     wide: { followPastYds: number; padYds: number; leadS: number };
   };
@@ -173,10 +199,13 @@ export interface CameraConfig {
 }
 
 /** A user view (src/game/user_view.ts `UserView`): distance factor, degrees round and up, the focal point's offset in yards. */
-export interface UserViewConfig { zoom: number; yawDeg: number; tiltDeg: number; panYds: { x: number; y: number }; anchor: 'line' | 'qb'; screenY: number | null }
+export interface UserViewConfig { zoom: number; yawDeg: number; tiltDeg: number; panYds: { x: number; y: number }; anchor: 'line' | 'qb'; screenY: number | null; followPastYds: number | null }
 
 /** The broadcast camera for one orientation (`CameraConfig.broadcast`): degrees, metres, yards, screen fraction (0 top - 1 bottom). */
 export interface BroadcastGeometry { elevDeg: number; distM: number; losAt: number; acrossYds: number }
+
+/** One tier of the stands (`CameraConfig.stands`): metres past where the stands start, metres up. */
+export interface StandsTier { frontM: number; backM: number; baseM: number; topM: number }
 
 /** Partial sections of 3d_engine's BROADCAST (metres, degrees): `behind`, `frame`, `fov`, `ease`, ... */
 export type RigOverrides = Record<string, Record<string, number>>;
@@ -235,7 +264,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     padBehindYds: 6,
     padPastYds: 3,
     ballLeadS: 0.35,
-    rig: { behind: { ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 } },
+    rig: { behind: { ahead: 6, follow_x: 0.6 }, frame: { tight: 9, wide: 40, margin: 1.03 }, fov: { max: 100 } },
     aheadM: { formation: 6, routes: -10, ball: 6, carrier: 6, dead: 6 },
     defense: { padBehindYds: 6, padPastYds: 3, liveZoom: 0.45, aheadM: { formation: 2, routes: 2, ball: 6, carrier: 6, dead: 6 } },
     carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, threats: 2, threatYds: 9, behindYds: 1, sideYds: 11, aheadYds: 10, pursuitYds: 12 },
@@ -244,19 +273,30 @@ export const DEFAULT_SCREEN: ScreenConfig = {
       landscape: { elevDeg: 25, distM: 100, losAt: 0.6, acrossYds: 60 },
       portrait: { elevDeg: 42, distM: 120, losAt: 0.6, acrossYds: 40 },
     },
-    stands: { fromEndLineM: 12.1, edges: [[0, 1.4], [18.7, 8.6], [13.7, 16], [32.4, 25.1], [27.4, 32.5], [46.1, 44.9]], clearM: 2 },
+    stands: {
+      fromEndLineM: 12.1,
+      fromSidelineM: 17.6,
+      tiers: [{ frontM: 0, backM: 18.7, baseM: 1.4, topM: 8.6 }, { frontM: 13.7, backM: 32.4, baseM: 16, topM: 25.1 }, { frontM: 27.4, backM: 46.1, baseM: 32.5, topM: 44.9 }],
+      clearM: 2.5,
+      frontGapM: 3,
+      stepM: 0.5,
+      topMarginM: 8,
+    },
     view: {
       defaults: {
-        run: { zoom: 0.8, yawDeg: 0, tiltDeg: 0, panYds: { x: 0, y: 0 }, anchor: 'line', screenY: 0.5 },
-        pass: { zoom: 1, yawDeg: 0, tiltDeg: 0, panYds: { x: 0, y: 0 }, anchor: 'qb', screenY: 0.9 },
+        run: { zoom: 0.8, yawDeg: 0, tiltDeg: 0, panYds: { x: 0, y: 0 }, anchor: 'line', screenY: 0.5, followPastYds: null },
+        pass: { zoom: 0.8, yawDeg: 0, tiltDeg: 5, panYds: { x: 0, y: 0 }, anchor: 'qb', screenY: 0.9, followPastYds: null },
       },
       thumbCorners: { landscape: { across: 0.2, up: 0.42 }, portrait: { across: 0.37, up: 0.22 } },
       qbBehindYds: 5,
-      limits: { zoom: [0.35, 1.6], yawDeg: 60, tiltDeg: [-15, 25], panYds: 30, screenY: [0.1, 0.95] },
+      limits: { zoom: [0.35, 1.6], yawDeg: 60, tiltDeg: [-15, 25], panYds: 30, screenY: [0.1, 0.95], fieldMarginYds: 5 },
+      centerY: 0.5,
+      lensIterations: 3,
       triggers: { catch: { zoom: 0.65, onCarrier: true } },
     },
     modes: {
       landscapeAspect: 1,
+      fit: { frameTightM: 1, margin: 1, aheadLoK: -0.9, aheadHiK: 2, aheadHiM: 100, iterations: 30 },
       tight: { boxYds: 6, boxDeepYds: 8, distK: 0.65, followPastYds: 5 },
       wide: { followPastYds: 15, padYds: 1, leadS: 0.5 },
     },

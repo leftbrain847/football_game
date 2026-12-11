@@ -1,7 +1,7 @@
 // The two camera views kept per device (src/client/game/camera_views.ts): saved and read back, broken or blocked
 // storage falls back to the defaults.
 import { describe, expect, it } from 'vitest';
-import { CAMERA_VIEWS_KEY, loadViews, saveViews, type ViewStore } from '../../../src/client/game/camera_views';
+import { CAMERA_VIEWS_KEY, deviceStore, loadViews, saveViews, type ViewStore } from '../../../src/client/game/camera_views';
 import { DEFAULT_SCREEN, defaultViews, panView, rememberView } from '../../../src/game';
 
 const cam = DEFAULT_SCREEN.camera;
@@ -27,5 +27,14 @@ describe('camera views on this device', () => {
     const throwing: ViewStore = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } };
     expect(loadViews(throwing, cam)).toEqual(defaultViews(cam));
     expect(() => saveViews(throwing, defaultViews(cam))).not.toThrow();
+  });
+  it('reaching the storage itself throws (blocked, a sandboxed frame): no storage, the defaults', () => {
+    const blocked = deviceStore(() => { throw new Error('SecurityError'); });
+    expect(blocked).toBeNull();
+    expect(loadViews(blocked, cam)).toEqual(defaultViews(cam));
+    expect(() => saveViews(blocked, defaultViews(cam))).not.toThrow();
+    const store = memory();
+    expect(deviceStore(() => store)).toBe(store);
+    expect(deviceStore(() => undefined)).toBeNull();
   });
 });

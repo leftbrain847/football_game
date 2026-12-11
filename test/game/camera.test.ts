@@ -80,6 +80,12 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(Math.max(...zs)).toBeGreaterThanOrEqual(losZ + (20 + cam.padPastYds) * 0.9144 - 1e-6);
   });
 
+  // The point the rig's stands check starts from: the ball (offense 0 attacks +z).
+  const at = (v: RenderView) => {
+    const w = toWorld(v.ball.pos, 0, 0, size, 0.9144);
+    return { x: w.x, z: w.z, size, yardM: 0.9144, dir: 1 };
+  };
+
   it('once someone runs with the ball (after the handoff), zooms in tighter than the rule\'s run shot from the same broadcast camera (the lens zooms), led along his run', () => {
     let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }], [{ type: 'snap' }]);
     let prev = renderView(s, cfg);
@@ -89,7 +95,7 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     // Before the handoff the QB has it: the box, from the broadcast camera (J, 2026-12-11: every shot from its height and angle).
     expect(pre.zoom).toBe(1);
     expect(pre.quick).toBe(true);
-    expect(pre.behind).toEqual(broadcastPlace(cam, PORTRAIT, 1, prev.ball.pos.y * 0.9144));
+    expect(pre.behind).toEqual(broadcastPlace(cam, PORTRAIT, 1, at(prev)));
     while (s.phase === 'live' && !s.yac) {
       prev = renderView(s, cfg);
       s = step(s, [], cfg);
@@ -103,7 +109,7 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.run!);
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.after_catch!);
     // The same camera: the tighter shot is the lens's, not a lower, closer camera (that was before 2026-12-11).
-    expect(tight.behind).toEqual(broadcastPlace(cam, PORTRAIT, 1, v.ball.pos.y * 0.9144));
+    expect(tight.behind).toEqual(broadcastPlace(cam, PORTRAIT, 1, at(v)));
     expect(tight.behind).toEqual(pre.behind);
     // J (2026-12-06: "zooms too far in post-handoff"): no narrowed strip and no quick ease once he carries.
     expect(tight.quick).toBeUndefined();

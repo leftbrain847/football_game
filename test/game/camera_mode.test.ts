@@ -75,10 +75,12 @@ describe('camera choice (Tight, Wide, Auto)', () => {
     };
     expect(width('tight') / width('wide')).toBeGreaterThan(0.9 / cam.modes.tight.distK);
     expect(width('tight') / width('wide')).toBeLessThan(1.1 / cam.modes.tight.distK);
-    // On the formation: the box below the middle (the line `losAt` down), on the screen.
+    // On the formation: a little under the middle (the defense above it), clear of the bottom controls.
     const ys = project(settle(presnap, 'tight'), pts).map((p) => p.y);
-    expect(Math.max(...ys)).toBeLessThan(0.2);
-    expect(Math.min(...ys)).toBeGreaterThan(-1);
+    const mid = (Math.max(...ys) + Math.min(...ys)) / 2;
+    expect(mid).toBeGreaterThan(-0.55);
+    expect(mid).toBeLessThan(0.1);
+    expect(Math.min(...ys)).toBeGreaterThan(-0.75);
     // Auto on a run call frames the same box (J: a run zooms straight to tight), from the broadcast camera.
     const auto = width('auto');
     expect(auto).toBeGreaterThanOrEqual(0.7);
