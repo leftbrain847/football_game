@@ -44,6 +44,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Settings has "Camera style: TV / Classic" (J, 2026-12-11: Classic for every player; `src/client/camera_mode.ts`, stored as `football-game.camera-style.v1`, unset = TV). The game screen and the 3D replay read it as they open (`screenForPage` / `cameraFromQuery` in game_screen's `src/game/camera.ts`); `?camera=` in the URL wins. docs/decisions/camera.md.
 - Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
 
+- Make again (`remakeSeason`, `src/client/plays/rewind.ts`) plays a season again from its start snapshot under one world, so it refuses a season changed part-way through (played_games_stay.md): rules changed (`SeasonSummary.eras` > 1 stretch) before any sim; anything else (depth chart, trade, a game the person played, which isn't kept past its year) when a simmed season's results (champion, runner-up, records, playoffs, averages) don't match the file's record. Rows of a season are written only after its check; the reason shows as the toast (`REMAKE_WORDS`). Tested in `test/client/remake_edited.test.ts`.
+
 - Player card (`src/client/explore/card.ts`): Move to… is a position picker (listed one marked) with `moveNote` saying the depth chart effect before the pick; the hook owner (franchise) does the move. docs/decisions/move_to_position.md.
 
 ## Next
@@ -51,6 +53,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Reels next: Save to reel from a Film Room row (rows are whole-row taps today; it needs a recall first), Watch in 3D on a reel's snap, a stored `ReplayFrames` track and the editor time track (6b/6c), a reel's export alone.
 - Film Room, rest of item 4: a `list` request in `scan_handler.ts` (run `listRows`) passed as `findSnaps`' `scan` from `data.ts`; an LRU on `data.ts`'s SeasonIndex cache (and drop evicted seasons from the worker); a player filter (needs rows; a picker of players); a season > week > game > drive browse; cancel/progress over long ranges. The hub tile is franchise's.
 - Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
+
+- Make again for a season whose only change was its rules: replay it in legs (to each era's week, the rules swapped, `carryYear`, on), then the same results check. Today it's refused.
 
 - Film links that still need a filter the Film Room lacks: defensive call, run/pass, field zone (call facts and those Explore filters carry seasons only). No insight row names a result kind yet (the route carries one).
 
