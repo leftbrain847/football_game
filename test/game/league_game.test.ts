@@ -116,20 +116,24 @@ describe('a game watched on the screen is the league\'s game', () => {
   });
 });
 
-describe('the screen keeps a league game watched', () => {
-  // No DOM harness for screen.ts: these read its source for the guards (the behaviour itself is the module above).
+describe('the screen plays and watches a league game on the stepper', () => {
+  // No DOM harness for screen.ts: these read its source for the wiring (the behaviour itself is the module above and
+  // test/game/league_game_played.test.ts).
   const src = readFileSync('src/client/game/screen.ts', 'utf8');
-  it('T and the watch row are Sim ▸▸, never Take over; takeOver refuses a league game', () => {
-    expect(src).toMatch(/if \(key === 't'\) \{\s*if \(lg\) leagueSim\(\);\s*else takeOver\(\);/);
-    expect(src).toMatch(/function takeOver\(\): void \{[^}]*if \(!watching \|\| lg\) return;/);
+  it('T takes over; the watch row has Take over, and Sim ▸▸ in a league game; a watched league snap plays out first', () => {
+    expect(src).toMatch(/if \(key === 't'\) takeOver\(\);/);
+    expect(src).toMatch(/const sim = lg \? \[el\('button', \{ className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim \}\)\] : \[\];/);
+    expect(src).toMatch(/if \(lg && lgPlay && whistledAt === null\) \{\s*lgTakeOver = true;/);
   });
-  it('nothing of yours goes onto a league snap: calls, routes, audibles and defenders are refused', () => {
-    for (const f of ['call(id: string)', 'callDefense(id: string)', 'setRoute(id: string, routeId: string)', 'takeDefender(id: string | null)', 'audible(id: string)', 'select(id: string | null)']) {
-      expect(src.includes(`function ${f}: void {\n    if (lg) return;`), f).toBe(true);
-    }
-  });
-  it('a league snap is drawn from its row\'s playback, never stepped by the screen', () => {
+  it('a watched league snap is drawn from its row\'s playback; a snap you play steps the engine with every input taken down', () => {
     expect(src).toMatch(/curr = played \?\? step\(curr, pending, cfg\(\)\);/);
-    expect(src).toMatch(/played = lgPlay \? lgPlay\.next\(shown\) : null;\s*if \(!played\) return;/);
+    expect(src).toMatch(/if \(lg && !lgMine\) \{[^}]*played = lgPlay \? lgPlay\.next\(shown\) : null;\s*if \(!played\) return;/);
+    expect(src).toMatch(/if \(lgMine && curr\.phase !== 'resolved'\) taken\.add\(curr\.tick, pending\);\s*curr = played \?\? step/);
+  });
+  it('your league snaps are lined up and taken by the stepper, with the screen\'s layers', () => {
+    expect(src).toMatch(/lg\.lineUp\(\{ play: id \}, leagueLayers\)/);
+    expect(src).toMatch(/lg\.lineUp\(\{ defense: yourDefenseCall\(p, np\.setup, base, defSeed\(\)\) \}, leagueLayers\)/);
+    expect(src).toMatch(/const leagueLayers: LayersFor = \(type, side\) => \[\.\.\.\(type \? \[difficultyLayer\(base, difficulty, axisOfPlay\(type\), side\)\] : \[\]\), \.\.\.paceLayers\(\), \.\.\.realismLayers\(\)\];/);
+    expect(src).toMatch(/g\.playYours\(l, taken\.all, state, lgTry, lgPick\)/);
   });
 });
