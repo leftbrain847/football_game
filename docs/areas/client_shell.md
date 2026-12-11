@@ -29,6 +29,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
 - The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
 
+- `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade.
+
 ## Next
 (What the next session should pick up, in order.)
 

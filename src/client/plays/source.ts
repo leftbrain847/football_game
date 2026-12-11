@@ -8,8 +8,8 @@
  */
 import { unpackWarehouse, type PackedWarehouse, type Warehouse } from '../../league';
 import { lineageWorlds, worldForSeason, type PlaysLineage } from '../../league/store/chunks';
-import type { LeagueDigestState } from '../../league/store/digest';
-import { emptyDictionary, unpackLines, unpackSeasonIndex, withFantasy, type Dictionary, type PlayerSeason, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
+import { gradeIndex, type KeptPlays, type LeagueDigestState } from '../../league/store/digest';
+import { emptyDictionary, packSeasonIndex, unpackLines, unpackSeasonIndex, withFantasy, type Dictionary, type PlayerSeason, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
 import { DICT_SEASON } from './seasons';
 import { getBooks } from './snapshots';
 import type { BookEntry } from '../../league/adapt/staff';
@@ -59,8 +59,19 @@ export async function storeParts(store: PlaysStore, lineage: PlaysLineage): Prom
     rollups,
     dictionary: dict,
     index: (season) => once(`index/${season}`, async () => {
-      const b = await store.get<Uint8Array>({ world: at(season), kind: 'index', season });
-      return b ? unpackSeasonIndex(b, dict) : null;
+      const world = at(season), b = await store.get<Uint8Array>({ world, kind: 'index', season });
+      if (!b) return null;
+      const idx = unpackSeasonIndex(b, dict);
+      if (idx.graded) return idx;
+      // An index from before grades: graded once from its rows while they're stored, and stored again so the grades
+      // outlive the rows. Rows gone: it stays ungraded (every row `NO_GRADE`; a re-sim brings the rows back).
+      const packed = await store.get<PackedWarehouse>({ world, kind: 'rows', season });
+      if (!packed) return idx;
+      const wh = unpackWarehouse(packed);
+      if (wh.plays.length !== idx.rows) return idx; // not this index's rows: left ungraded rather than graded wrong
+      gradeIndex(idx, wh, await store.get<KeptPlays>({ world, kind: 'keep', season }));
+      await store.put({ world, kind: 'index', season }, packSeasonIndex(idx, dict));
+      return idx;
     }),
     playerSeasonsAll: seasons,
     playerSeasons: async (season) => (await seasons(season))?.filter((r) => r.season_type === 'REG') ?? null,

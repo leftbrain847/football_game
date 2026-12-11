@@ -120,7 +120,7 @@ describe('explore questions', () => {
       down: Uint8Array.from({ length: rows }, (_, i) => 1 + (i % 4)), dist: Uint8Array.from({ length: rows }, (_, i) => i % 3), zone: new Uint8Array(rows).fill(2),
       outcome: new Uint8Array(rows), yards: Int8Array.from({ length: rows }, (_, i) => (i % 7) - 1), epa: Int16Array.from({ length: rows }, (_, i) => (i % 9) * 10 - 30),
       body: Uint8Array.from({ length: rows }, (_, i) => 19 + (i % 7)), success: Uint8Array.from({ length: rows }, (_, i) => i % 2), type: Uint8Array.from({ length: rows }, (_, i) => (i % 2 ? 2 : 1)),
-      move: new Uint8Array(rows), moveWins: new Uint8Array(rows),
+      move: new Uint8Array(rows), moveWins: new Uint8Array(rows), grade: new Uint8Array(rows).fill(255),
     };
     const index = { season: 2040, rows, cols };
     const roll = rollupOf(index, dict);
