@@ -33,6 +33,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade. Backfills run one at a time per store, oldest season first; the write-back is skipped if the chunk changed meanwhile, and a failed write-back still returns the grades (stored next open).
 
+- Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
+
 ## Next
 (What the next session should pick up, in order.)
 - Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.

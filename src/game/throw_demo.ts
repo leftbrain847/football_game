@@ -26,6 +26,12 @@ export interface ThrowDemoConfig {
   /** The thumb starts on the QB unless that's this close to the dial (a touch there grabs the dial: a scramble), px past its grab radius. */
   dialClearPx: number;
   words: { place: string; pull: string; release: string; skip: string; skipKeys: string };
+  /**
+   * With the flick (src/game/flick_throw.ts, the default throw control): the same demo as a flick. The thumb lands on
+   * the throw stick (on the QB), flicks quickly to the dot and lifts there (no hold: a thumb that stops before it lifts
+   * throws slow).
+   */
+  flick: { phases: Record<DemoPhase, number>; words: { place: string; pull: string; release: string } };
 }
 
 export const DEFAULT_THROW_DEMO: ThrowDemoConfig = {
@@ -42,7 +48,21 @@ export const DEFAULT_THROW_DEMO: ThrowDemoConfig = {
     skip: 'Tap to skip',
     skipKeys: 'Press Enter to skip',
   },
+  flick: {
+    phases: { place: 650, pull: 260, hold: 0, fly: 650, rest: 700 },
+    words: { place: 'Start on the throw stick', pull: 'Flick quickly toward your target', release: 'Lift = aim. Faster = harder' },
+  },
 };
+
+/** The demo as the throw control plays it: the slingshot's as it is, the flick's beats and words. */
+export function demoFor(c: ThrowDemoConfig, flick: boolean): ThrowDemoConfig {
+  return flick ? { ...c, phases: c.flick.phases, words: { ...c.words, ...c.flick.words } } : c;
+}
+
+/** The flick's ghost: the thumb `k` (0..1) of the way from `start` to the dot on screen; it aims where it is. */
+export function flickGhost(start: Vec, dotAt: Vec, k: number): Vec {
+  return { x: start.x + (dotAt.x - start.x) * k, y: start.y + (dotAt.y - start.y) * k };
+}
 
 const ORDER: readonly DemoPhase[] = ['place', 'pull', 'hold', 'fly', 'rest'];
 

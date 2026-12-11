@@ -135,7 +135,12 @@ import {
   demoAim,
   demoFrame,
   demoStart,
+  demoFor,
+  flickGhost,
   pullFor,
+  lessonWords,
+  lessonHikeWords,
+  lessonWaitsForHike,
   lessonKeep,
   lessonPlay,
   type ScreenBand,
@@ -192,6 +197,12 @@ import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
+import { CONTROL_PLACES, loadPlaces, resetPlaces, savePlaces } from './control_places';
+import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
+import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
+import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, type ControlId } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -232,6 +243,7 @@ import { lookFor, lookForRep, lookPaint, lookTints, type FigurePaint } from '../
 import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../game/highlight';
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
+import { hikeSpots as hikeSpotEls } from './hike_spots';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -468,7 +480,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -529,6 +541,19 @@ export function runGame(
       controlsSidePanel(controlsSide, (c) => {
         controlsSide = c;
         saveControlsSide(diffStore, c);
+      }),
+      // The controls' places: Place controls (closes the sheet; before your snap) and Reset.
+      el('div', { className: 'diff-panel control-places-panel' }, [
+        el('p', { className: 'diff-blurb', text: CONTROL_PLACES.note }),
+        el('div', { className: 'hike-row' }, [
+          el('button', { className: 'ghost small', text: CONTROL_PLACES.place, onClick: () => { closeSheet(); startPlacing(); } }),
+          el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } }),
+        ]),
+      ]),
+      // The throw control: from the next touch (and the next lesson's words).
+      throwControlPanel(throwControl, (c) => {
+        throwControl = c;
+        saveThrowControl(diffStore, c);
       }),
       // Pace: the stick from the next touch, auto patience from the next snap.
       pacePanel(pace, (p) => {
@@ -653,8 +678,14 @@ export function runGame(
   // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
   // zone and the share last sent to the engine (a new snap starts at full speed).
   let pace = shared ? { ...loadPace(diffStore), auto: false } : loadPace(diffStore);
-  // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up.
+  // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up. It mirrors
+  // the corner defaults; a control the player placed (./control_places.ts) sits where he put it.
   let controlsSide = loadControlsSide(diffStore);
+  let places = loadPlaces(diffStore);
+  // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
+  // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
+  let throwControl = loadThrowControl(diffStore);
+  let flickTuning = DEFAULT_FLICK_TUNING;
   let paceNow: PaceZone = 'free';
   let sentPace = 1;
   /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
@@ -812,6 +843,21 @@ export function runGame(
   const held = new Set<string>();
   let aiming: { id: string; since: number; key: string | null } | null = null;
   let sling: { id: number; start: Sample; samples: Sample[]; pull: Vec } | null = null;
+  // The flick (src/game/flick_throw.ts): the thumb's samples while it flicks; the last throw's marks (field yd) for a
+  // moment after; and a touch on HIKE before the snap (a tap there snaps).
+  let flick: { id: number; start: Sample; samples: Sample[] } | null = null;
+  let flickMark: { aim: Vec; land: Vec; short: boolean; words: string; at: number } | null = null;
+  const hikeTouches = new Set<number>();
+  // Placing the controls (src/game/control_places.ts; ⚙ › Place controls, or a long press on one before the snap):
+  // the one being dragged and where the finger is; null when not placing.
+  let placing: { drag: { id: ControlId; pointerId: number; at: Vec } | null } | null = null;
+  const pressTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const clearPress = (id?: number) => {
+    for (const [k, t] of pressTimers) if (id === undefined || k === id) {
+      clearTimeout(t);
+      pressTimers.delete(k);
+    }
+  };
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
@@ -850,7 +896,9 @@ export function runGame(
   // The demo throws (src/game/throw_demo.ts): once a run of the tutorial, the first ghost lesson's field holds while a
   // ghost thumb throws to the glowing dot (`demoMs`: how far into it, null when it isn't playing). Then the live ghost
   // (`ghostMs`, its own clock) repeats the gesture until your first attempt.
-  const DEMO = opts.tutorial?.config.demo ?? null;
+  const DEMO_BASE = opts.tutorial?.config.demo ?? null;
+  /** The demo as the throw control in use plays it (the flick's beats and words, or the slingshot's). */
+  const demoC = () => (DEMO_BASE ? demoFor(DEMO_BASE, throwControl === 'flick') : null);
   let demoShown = false;
   let demoMs: number | null = null;
   let demoCaption = '';
@@ -870,6 +918,12 @@ export function runGame(
     // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
     hud.highlightHelp(tut.config.helpCallout);
   }
+  // The see-through HIKEs' hit targets (first on the pad, so a button over one still wins).
+  const hikeEls = hikeSpotEls(() => { if (hikeNow().length > 0) snapNow(); });
+  hud.pad.insertBefore(hikeEls.root, hud.pad.firstChild);
+  // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
+  // its import and ./throw_tuning.ts (+ .css) after user testing.
+  flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -885,16 +939,10 @@ export function runGame(
     const v = viewport();
     return v.w > v.h;
   };
-  /** The steering stick, bottom right (`controlSpots`). */
-  const dialCentre = () => {
-    const v = viewport();
-    return controlSpots(v.w, v.h, C.layout, controlsSide).stick;
-  };
-  /** The flick pad, bottom left. */
-  const padCentre = () => {
-    const v = viewport();
-    return controlSpots(v.w, v.h, C.layout, controlsSide).pad;
-  };
+  /** The run stick: bottom right (`controlSpots`), or where the player put it (`placesNow`). */
+  const dialCentre = () => placesNow().run;
+  /** The moves pad: bottom left, or where the player put it. */
+  const padCentre = () => placesNow().moves;
   /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
   const freeBand = (h: number): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
@@ -907,6 +955,60 @@ export function runGame(
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
   const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
   const canAim = () => yours() && curr.call.type === 'pass' && ((stage.kind === 'presnap' && selectedId === null) || canThrow());
+  const FT = DEFAULT_FLICK_THROW;
+  /** The QB on the screen (px), if he's on it. */
+  const qbScreen = (): Vec | null => {
+    const qb = qbOf();
+    if (!qb) return null;
+    const { w, h } = viewport();
+    return field.screenOf(venue.camera, currV, [qb.id], w, h)[0]?.at ?? null;
+  };
+  /** Your pass, played with the flick. */
+  const flickPass = () => throwControl === 'flick' && curr.call.type === 'pass';
+  /** HIKE before the snap (your ball, lined up, nothing picked): where it sits and its size (`hikeSpot`); null when there's none. */
+  /** The three controls now (src/game/control_places.ts): placed, or at their defaults (the throw stick over the QB). */
+  const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
+  const placesNow = (): Record<ControlId, Vec> => {
+    const v = viewport();
+    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, PL);
+    // While one is dragged it follows the finger.
+    return placing?.drag ? { ...at, [placing.drag.id]: placing.drag.at } : at;
+  };
+  /** Placing starts (before your snap only: the play holds still): Done and Reset in the controls row. */
+  function startPlacing(drag: { id: ControlId; pointerId: number; at: Vec } | null = null): void {
+    if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
+    placing = { drag };
+    hikeTouches.clear();
+    // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
+    sling = null;
+    const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } });
+    const done = el('button', { className: 'small', text: CONTROL_PLACES.done, onClick: () => endPlacing() });
+    hud.controls(el('div', { className: 'their-row place-row' }, [el('span', { className: 'their-label', text: CONTROL_PLACES.placing }), reset, done]));
+    hud.setHint(CONTROL_PLACES.placing, true);
+  }
+  function endPlacing(): void {
+    if (!placing) return;
+    placing = null;
+    hud.setHint('');
+    // A lesson's own pre-snap screen (no audibles or Change play: they would swap the lesson's play), else the game's.
+    if (stage.kind === 'presnap') tut ? lessonPresnap() : presnapControls();
+  }
+  /** A lesson waiting for HIKE: no controls row, and its HIKE hint (`lessonHikeWords`). */
+  function lessonPresnap(): void {
+    if (!tut) return;
+    hud.controls();
+    hint(lessonHikeWords(lessonIx, missed, tut.config.words));
+  }
+  const throwCentre = (): Vec => placesNow().throw;
+  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on all three controls (`hikeSpots`); none otherwise. */
+  const hikeNow = (): ReturnType<typeof hikeSpots> => {
+    if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
+    if (pending.some((i) => i.type === 'snap')) return [];
+    const { w, h } = viewport();
+    const at = qbScreen();
+    const ring = throwControl === 'sling' && curr.call.type === 'pass' && at ? ringGeometry(at, w, h, T).centre : null;
+    return hikeSpots(curr.call.type === 'run' ? 'run' : 'pass', throwControl, { ...placesNow(), ring }, FT, flickTuning);
+  };
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
   function refreshScore(): void {
@@ -1131,15 +1233,14 @@ export function runGame(
 
   function presnapControls(): void {
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
-    const hike = el('button', { className: 'hike', text: 'Hike', onClick: () => snapNow() });
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     if (sel) {
       const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change, hike]));
-    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [change, hike]));
-    hint(curr.call.type === 'run' ? 'Hike, then steer with the dial' : 'Pull back to throw · tap a receiver for routes');
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change]));
+    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [change]));
+    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -1179,6 +1280,11 @@ export function runGame(
     dots = { prev: [], curr: [] };
     snapThrow = null;
     sling = null;
+    flick = null;
+    flickMark = null;
+    hikeTouches.clear();
+    clearPress();
+    placing = null;
     aiming = null;
     lateralTaps = null;
     sentSteer = { x: 0, y: 0 };
@@ -1273,6 +1379,9 @@ export function runGame(
         const sides = thumbSides(landscape(), controlsSide);
         const W = tut.config.thumbs;
         hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
+      } else if (l && lessonWaitsForHike(l, throwControl)) {
+        // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
+        lessonPresnap();
       } else snapNow();
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();
@@ -1515,7 +1624,8 @@ export function runGame(
     stage = advance(stage, { type: 'snapped' });
     if (tut) {
       const l = lesson();
-      if (l) hint(ranIt ? tut.config.words.qbRun : missed ? l.retry : say(l.hint));
+      const lw = l ? lessonWords(l, throwControl) : null;
+      if (l && lw) hint(ranIt ? tut.config.words.qbRun : missed ? lw.retry : say(lw.hint));
     } else if (watching) {
       watchControls();
     } else if (yours()) {
@@ -1540,7 +1650,7 @@ export function runGame(
     ranIt = verdict === 'qbRun';
     attempted = true;
     const W = tut.config.words;
-    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? W.qbRunDetail : l.retry, passed ? 'good' : 'bad', tut.config.verdictMs);
+    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? (throwControl === 'flick' ? W.qbRunDetailFlick : W.qbRunDetail) : lessonWords(l, throwControl).retry, passed ? 'good' : 'bad', tut.config.verdictMs);
     if (passed) venue.stadium.cheer(1);
     if (passed && hud.helpHighlighted) hud.clearHelpHighlight();
     // The coaching note (a QB run has its own words in the banner).
@@ -2137,7 +2247,9 @@ export function runGame(
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
-    drawSlingRingNow(w, h, performance.now());
+    if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
+    drawFlickNow(performance.now());
+    if (placing) drawPlacing(hud.overlay, placesNow(), PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending()) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
       hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
@@ -2170,6 +2282,30 @@ export function runGame(
     }
     hud.drawTags(tags, HIGHLIGHT.tag);
   }
+
+  /** HIKE before the snap; with the flick, the throw stick, a flick's trail, and the last throw's marks. */
+  function drawFlickNow(now: number): void {
+    const hks = hikeNow();
+    hikeEls.sync(hks);
+    for (const hk of hks) drawHike(hud.overlay, hk.centre, hk.r, FT.hike.label);
+    if (watching || !yours() || throwControl !== 'flick') return;
+    // The throw stick while the QB holds the ball (where a flick starts), and the flick's trail.
+    if (canThrow()) drawStartRing(hud.overlay, throwCentre(), flickTuning.startPx);
+    const last = flick?.samples[flick.samples.length - 1];
+    if (flick && last) {
+      const mph = flickMph(flickSpeed(flick.samples, last.at, FT.windowMs), flickTuning, armNow());
+      drawTrail(hud.overlay, flick.samples, flickLabel(mph, reachYds(mph, cfg().qb.flight, flickTuning, armNow())));
+    }
+    if (flickMark) {
+      const { w, h } = viewport();
+      const t = (now - flickMark.at) / Math.max(1, FT.markMs);
+      if (t >= 1) flickMark = null;
+      else drawMarks(hud.overlay, field.screenAt(venue.camera, flickMark.aim, w, h), field.screenAt(venue.camera, flickMark.land, w, h), flickMark.short, flickMark.words, t);
+    }
+  }
+
+  /** Your QB's arm, as the engine reads it, and an elite arm's: the flick's top speed scales by it. */
+  const armNow = () => flickArmOf(qbOf()?.ratings, cfg().ratings, FT);
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
   /** The slingshot's ring round the QB (src/game/sling_ring.ts) while you hold the ball on a pass: the reference for the pull. */
@@ -2216,9 +2352,10 @@ export function runGame(
 
   /** Start the demo throws when the first ghost lesson's receiver has settled (once a run), run its clocks, end it. */
   function demoStep(dtMs: number): void {
+    const DEMO = demoC();
     if (!DEMO || !tut) return;
     if (demoMs === null) {
-      const go = !demoShown && DEMO.loops > 0 && !!lesson()?.ghost && !attempted && sling === null && curr.phase === 'live' && curr.timeMs >= DEMO.atMs && canThrow() && ghostTarget() !== null;
+      const go = !demoShown && DEMO.loops > 0 && !!lesson()?.ghost && !attempted && sling === null && flick === null && curr.phase === 'live' && curr.timeMs >= DEMO.atMs && canThrow() && ghostTarget() !== null;
       if (!go) return;
       demoShown = true;
       demoMs = 0;
@@ -2238,14 +2375,20 @@ export function runGame(
     demoMs = null;
     acc = 0;
     const l = lesson();
-    if (l) hint(say(l.hint));
+    if (l) hint(say(lessonWords(l, throwControl).hint));
   }
 
-  /** While the demo pulls: where its pull lands the ball (`slingSpot`, the real aim shadow) and the dot it snaps to. */
+  /** While the demo pulls: where its pull lands the ball (`slingSpot`, the real aim shadow) and the dot it snaps to; a flick aims where the ghost thumb is. */
   function demoAimNow(): { spot: Vec; dot: CatchDot | null } | null {
+    const DEMO = demoC();
     if (!DEMO || demoMs === null) return null;
     const f = demoFrame(demoMs, DEMO);
     const g = ghostTarget();
+    if (throwControl === 'flick') {
+      if (!g || !f.down || f.pull <= 0) return null;
+      const spot = flickGhost(g.qb, g.dot.at, f.pull);
+      return { spot, dot: snapToDot(spot, g.qb, dots.curr, snapRule()) };
+    }
     const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
     if (!g || !pull || !f.down || f.pull <= 0) return null;
     const spot = demoAim(g.qb, pull, f.pull, T);
@@ -2254,11 +2397,13 @@ export function runGame(
 
   /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
   function drawGhost(w: number, h: number, dtS: number): void {
+    const DEMO = demoC();
+    const flicking = throwControl === 'flick';
     const l = lesson();
     const demo = demoMs !== null;
     const live = !demo && !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow();
     const g = demo || live ? ghostTarget() : null;
-    const pull = g ? pullFor(g.qb, g.dot.at, T) : null;
+    const pull = g ? (flicking ? { x: 0, y: 0 } : pullFor(g.qb, g.dot.at, T)) : null;
     const qbAt = g ? field.screenOf(venue.camera, currV, [qbOf()?.id ?? ''], w, h)[0]?.at ?? null : null;
     if (!DEMO || !g || !pull || !qbAt) {
       ghostMs = 0;
@@ -2268,14 +2413,15 @@ export function runGame(
     const f = demoFrame(demo ? (demoMs ?? 0) : ghostMs, DEMO, !demo);
     const dotAt = field.screenAt(venue.camera, g.dot.at, w, h);
     const dial = dialCentre();
-    const start = demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
-    const aimSpot = f.down && f.pull > 0 ? demoAim(g.qb, pull, f.pull, T) : null;
+    // The flick: the thumb lands on the throw stick and flicks to the dot; the slingshot pulls back.
+    const start = flicking ? throwCentre() : demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
+    const aimSpot = f.down && f.pull > 0 ? (flicking ? flickGhost(g.qb, g.dot.at, f.pull) : demoAim(g.qb, pull, f.pull, T)) : null;
     hud.ghost({
       demo,
       start,
       ring: f.down,
       ringPx: DEMO.ringPx,
-      thumb: { x: start.x + pull.x * f.pull, y: start.y + pull.y * f.pull },
+      thumb: flicking ? flickGhost(start, dotAt, f.pull) : { x: start.x + pull.x * f.pull, y: start.y + pull.y * f.pull },
       down: f.down,
       aimFrom: aimSpot ? qbAt : null,
       aimTo: aimSpot ? field.screenAt(venue.camera, aimSpot, w, h) : null,
@@ -2324,6 +2470,7 @@ export function runGame(
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   function aimTarget(): { spot: Vec; dot: CatchDot | null } | null {
+    if (throwControl === 'flick') return flickAimNow();
     const qb = qbOf();
     const spot = sling && qb && canAim() ? slingSpot(qb.pos, sling.pull, T) : null;
     if (!spot || !qb) return null;
@@ -2338,6 +2485,13 @@ export function runGame(
       if (to) return { spot: to.at, dot: to };
     }
     return { spot, dot };
+  }
+  /** While a flick is under way: the aim is the field under the thumb (where it lifts is where it aims), snapped to a dot. */
+  function flickAimNow(): { spot: Vec; dot: CatchDot | null } | null {
+    const qb = qbOf(), last = flick?.samples[flick.samples.length - 1];
+    const spot = last && qb && canThrow() ? fieldAt(last) : null;
+    if (!spot || !qb || spot.y < qb.pos.y) return null;
+    return { spot, dot: snapToDot(spot, qb.pos, dots.curr, snapRule()) };
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
   const steerVector = (): Vec => {
@@ -2385,6 +2539,10 @@ export function runGame(
     const ids = curr.disks.filter(isReceiver).map((d) => d.id);
     return pickAt(p, field.screenOf(venue.camera, currV, ids, w, h), T.pickRadiusPx);
   }
+  function receiverScreen(id: string): Vec | null {
+    const { w, h } = viewport();
+    return field.screenOf(venue.camera, currV, [id], w, h)[0]?.at ?? null;
+  }
   function release(now: number): void {
     if (!aiming) return;
     const style: ThrowStyle = now - aiming.since >= K.bulletHoldMs ? 'bullet' : 'touch';
@@ -2431,13 +2589,52 @@ export function runGame(
       return;
     }
     if (!yours()) return;
-    if (stage.kind === 'presnap') {
-      const hit = receiverAt(p);
-      if (hit) return select(hit);
-      if (selectedId) return select(null);
+    // Placing: a press on a control picks it up.
+    if (placing) {
+      const id = controlAt(p, placesNow(), PL);
+      if (id && !placing.drag) placing.drag = { id, pointerId: e.pointerId, at: p };
+      return;
     }
-    // Holding the ball on a pass: the stick moves him in the pocket (past its rim and held, or across the line, he runs).
-    if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null) {
+    // Before the snap, a long press on a control picks it up to move it (the finger stays down: drag it).
+    if (stage.kind === 'presnap' && !watching) {
+      const id = controlAt(p, placesNow(), PL);
+      clearPress(e.pointerId);
+      if (id) pressTimers.set(e.pointerId, setTimeout(() => {
+        pressTimers.delete(e.pointerId);
+        const t = touches.get(e.pointerId);
+        if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId: e.pointerId, at: { x: t.x, y: t.y } });
+      }, PL.longPressMs));
+    }
+    // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
+    // so a slingshot pull from there still pulls; each finger its own), then a press elsewhere puts a picked one down.
+    const hk = hikeNow().find((k) => within(p, k.centre, k.r));
+    const hit = stage.kind === 'presnap' && !tut ? receiverAt(p) : null;
+    const hitAt = hit ? receiverScreen(hit) : null;
+    switch (presnapPress(hitAt ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null, hk ? Math.hypot(p.x - hk.centre.x, p.y - hk.centre.y) : null, stage.kind === 'presnap' && selectedId !== null)) {
+      case 'receiver':
+        clearPress(e.pointerId);
+        return select(hit);
+      case 'hike':
+        hikeTouches.add(e.pointerId);
+        // With the slingshot a pull from its ring still pulls (a tap there snaps).
+        if (!(throwControl === 'sling' && curr.call.type === 'pass' && hk?.id === 'throw')) return;
+        break;
+      case 'unpick':
+        return select(null);
+      case 'other':
+        break;
+    }
+    // The flick: a thumb that lands on the throw stick flicks a throw (nearer the run stick than the throw stick, the
+    // run stick has it: they can sit close).
+    const tc = throwCentre(), dc = dialCentre();
+    if (throwControl === 'flick' && flick === null && canThrow() && within(p, tc, flickTuning.startPx) && Math.hypot(p.x - tc.x, p.y - tc.y) <= Math.hypot(p.x - dc.x, p.y - dc.y)) {
+      flick = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }] };
+      flickMark = null;
+      attempted = true;
+      return;
+    }
+    // Holding the ball on a pass: the run stick moves him in the pocket (past its rim and held, or across the line, he runs).
+    if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null && flick === null) {
       const c = dialCentre();
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
@@ -2472,7 +2669,7 @@ export function runGame(
         return;
       }
     }
-    if (canAim() && sling === null) {
+    if (throwControl === 'sling' && canAim() && sling === null) {
       sling = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }], pull: { x: 0, y: 0 } };
       attempted = true;
     }
@@ -2484,6 +2681,14 @@ export function runGame(
     if (t) {
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
+    }
+    if (placing?.drag && e.pointerId === placing.drag.pointerId) {
+      placing.drag.at = p;
+      return;
+    }
+    if (flick && e.pointerId === flick.id) {
+      flick.samples.push({ ...p, at: now });
+      trimTrail(flick.samples, now, FT.windowMs * 4);
     }
     if (sling && e.pointerId === sling.id) {
       sling.samples.push({ ...p, at: now });
@@ -2508,6 +2713,31 @@ export function runGame(
     touches.delete(e.pointerId);
     const now = performance.now();
     const p = local(e);
+    clearPress(e.pointerId);
+    if (placing) {
+      const d = placing.drag;
+      if (!d || e.pointerId !== d.pointerId) return;
+      placing.drag = null;
+      const { w, h } = viewport();
+      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, PL);
+      if (next) {
+        places = next;
+        savePlaces(diffStore, places);
+      } else hud.setHint(CONTROL_PLACES.noRoom, true);
+      return;
+    }
+    if (hikeTouches.delete(e.pointerId)) {
+      if (t && hikeTapped(now - t.at, t.moved, PL.longPressMs, FT) && hikeNow().length > 0) {
+        hikeTouches.clear();
+        sling = null;
+        return snapNow();
+      }
+    }
+    if (flick && e.pointerId === flick.id) {
+      const f = flick;
+      flick = null;
+      return flickRelease(f, p, now);
+    }
     if (e.pointerId === steerTouch && pocket) {
       pocketIn(pocketStep(pocket, null));
       pocket = null;
@@ -2566,6 +2796,31 @@ export function runGame(
     }
     const qb = qbOf();
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
+  }
+
+  /** A flick lifts at `p`: the throw (`flickThrow`): onto a catch dot near where it comes down, else to that spot; behind the QB, thrown away. */
+  /** A flick lifted at `p`: the release rules are pure (`flickRelease` in src/game/flick_throw.ts); this sends what they say. */
+  function flickRelease(f: { start: Sample; samples: Sample[] }, p: Vec, now: number): void {
+    const qb = qbOf();
+    if (!qb || !canThrow()) return;
+    f.samples.push({ ...p, at: now });
+    const out = releaseRule({ start: f.start, end: p, lift: fieldAt(p), qb: qb.pos, samples: f.samples, now, arm: armNow(), flight: cfg().qb.flight, dots: dots.curr, snap: snapRule() }, FT, flickTuning);
+    switch (out.kind) {
+      case 'none':
+        return;
+      case 'hint':
+        return void hud.setHint(out.words, true);
+      case 'away':
+        return void pending.push({ type: 'throwAway' });
+      case 'throw':
+        pending.push({ type: 'throw', receiverId: out.receiverId, style: out.style });
+        if (out.throw) flickMark = { aim: out.throw.aim, land: out.land, short: false, words: flickMarkWords(out.throw), at: now };
+        return;
+      case 'throwAt':
+        pending.push({ type: 'throwAt', x: out.spot.x, y: out.spot.y, style: out.style });
+        flickMark = { aim: out.throw.aim, land: out.spot, short: out.throw.short, words: flickMarkWords(out.throw), at: now };
+        return;
+    }
   }
 
   function keydown(e: KeyboardEvent): void {
@@ -2735,10 +2990,25 @@ export function runGame(
       sendSteer();
     }
   }
+  /** A touch the browser took back (a system gesture, a call): it never throws, snaps or drops a control. */
+  function cancel(e: PointerEvent): void {
+    const id = e.pointerId;
+    clearPress(id);
+    hikeTouches.delete(id);
+    if (flick?.id === id) flick = null;
+    if (sling?.id === id) sling = null;
+    if (placing?.drag?.pointerId === id) placing.drag = null;
+    // A steering thumb lets go as it would on a lift (it throws nothing and snaps nothing).
+    if (id === steerTouch) return up(e);
+    touches.delete(id);
+  }
   function blur(): void {
     held.clear();
     aiming = null;
     sling = null;
+    flick = null;
+    hikeTouches.clear();
+    clearPress();
     steerTouch = null;
     thumb = null;
     pocket = null;
@@ -2751,7 +3021,7 @@ export function runGame(
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
-  hud.pad.addEventListener('pointercancel', up);
+  hud.pad.addEventListener('pointercancel', cancel);
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);
@@ -2765,6 +3035,7 @@ export function runGame(
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(raf);
+    clearPress();
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', blur);
@@ -2774,7 +3045,7 @@ export function runGame(
   }
 
   // A debugging and play-testing handle (read-only use): the stage, the play and the move cue.
-  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow() };
+  const hooks: Record<string, unknown> = { stage: () => stage, play: () => curr, game: () => game, keys: () => keys, cue: () => cueNow(), flick: () => ({ control: throwControl, places: placesNow(), hike: hikeNow(), tuning: flickTuning, placing: !!placing }) };
   // Play-testing (dev server only): hand them the ball now, to reach the defense without playing a drive.
   if (import.meta.env.DEV) {
     hooks['theirBall'] = () => {

@@ -1,0 +1,5 @@
+/* The see-through HIKEs' hit targets (hike_spots.ts): invisible, the overlay draws them; a ring when focused by keyboard. */
+.game .hike-spots { position: absolute; inset: 0; pointer-events: none; }
+.game .hike-spot { position: absolute; border-radius: 50%; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.game .hike-spot:focus { outline: none; }
+.game .hike-spot:focus-visible { outline: 3px solid var(--g-gold, #f5c542); outline-offset: 2px; }
