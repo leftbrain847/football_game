@@ -25,8 +25,7 @@ import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
 import { runGame } from '../game/screen';
-import { playedOfResult, seasonRun, simRest } from './league_run';
-import type { GameRun } from '../../league/match';
+import { playedOfResult, seasonGame, simRest } from './league_run';
 import type { Warehouse } from '../../league/playlog';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
@@ -106,17 +105,16 @@ export function openSeason(o: SeasonScreenOptions): void {
   /**
    * Your game this week, on the game screen; its result goes into the season, then the rest of the week is simmed.
    * A home game is the league's own run of its job (./league_run.ts, docs/decisions/franchise_live_games.md): watched
-   * and simmed snaps are the sim's, the snaps you play are rows, and the result is the run's. An away game is still
-   * the screen's own loop (the screen plays team 0, the run's home team), on the league's rules and clock.
+   * and simmed snaps are the sim's, the snaps you play are rows, and the result is the run's. An away game (and a
+   * season the sim would play again first) is still the screen's own loop, on the league's rules and clock (`seasonGame`).
    */
   function play(v: SeasonView, job: GameJob): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
     const state = o.state(), opp = job.home === me ? job.away : job.home;
     // The game as the league plays this job: its context (film, charts, decision records) and its rules and clock.
-    let run: GameRun;
-    try { run = seasonRun(state, job); } catch (e) { toast((e as Error).message, 'bad'); return; }
-    const onRun = job.home === me;
-    const gameBase = run.view().base;
+    const sg = seasonGame(state, job, me);
+    const run = sg.kind === 'run' ? sg.run : null;
+    const gameBase = sg.kind === 'run' ? sg.run.view().base : sg.base;
     let finished = false;
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
     const miles = franchiseMilestones(state);
@@ -132,7 +130,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     };
     runGame(teamOf(me), teamOf(opp), () => {
       // Left before the final whistle (you confirmed): the rest of a run is simmed and saved like any finished game.
-      if (onRun && !finished && run.view().n > 0) {
+      if (run && !finished && run.view().n > 0) {
         try {
           const res = simRest(run);
           keep(playedOfResult(o.state(), job, res), res.log ?? null);
@@ -145,10 +143,10 @@ export function openSeason(o: SeasonScreenOptions): void {
       draw();
       if (finished && SEASON_UI.autoRestOfWeek) restOfWeek(job);
     }, {
-      ...(onRun ? { run } : { seed: job.seed, base: gameBase }),
+      ...(sg.kind === 'run' ? { run: sg.run } : { seed: sg.seed, base: sg.base }),
       // The rosters as the league plays this week: who is hurt, the staffs' in-season charts (the run's own; away, as
       // before: their staff's chart, yours as you set it).
-      lineups: onRun ? run.view().lineups : awayLineups(state, v, me, opp),
+      lineups: run ? run.view().lineups : awayLineups(state, v, me, opp),
       designs: bookDesigns(state, me),
       leagueRules: true,
       // A league game on the clock, as the league plays its games (its Game clock rule).
@@ -159,11 +157,11 @@ export function openSeason(o: SeasonScreenOptions): void {
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),
       milestones: miles,
-      leaveWarning: () => (!onRun ? 'Leave the game? It won’t count: you can play it again or sim it.'
+      leaveWarning: () => (!run ? 'Leave the game? It won’t count: you can play it again or sim it.'
         : run.view().n === 0 ? null : 'Leave the game? The rest of it will be simmed and the result saved.'),
       onFinal: (score, box, log) => {
         if (finished) return;
-        if (onRun) {
+        if (run) {
           const res = run.finish();
           return keep(playedOfResult(o.state(), job, res), res.log ?? null);
         }

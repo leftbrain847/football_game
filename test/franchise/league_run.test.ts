@@ -4,14 +4,18 @@
  * leaving part-way sims the rest to the same result; the played game goes into the season as the simmed one would;
  * the game's length is the league's Game clock rule.
  */
-import { describe, expect, it } from 'vitest';
-import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, startYear, stepYear, withLeague, withResults, withRule, type GameResult, type YearJob } from '../../src/league';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, CLOCK_STANDARD, startJob, startYear, stepYear, withLeague, withResults, withRule, type GameJob, type GameResult, type YearJob } from '../../src/league';
 import { checkOf, pauseCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
 import { resultOf, seasonView } from '../../src/league/myseason';
-import { exhibitionRun, playedOfResult, seasonContext, seasonRun, simRest } from '../../src/client/franchise/league_run';
+import { exhibitionRun, jobBase, playedOfResult, seasonContext, seasonGame, seasonRun, simRest, yearNow } from '../../src/client/franchise/league_run';
 import { isRefused, LeagueGame } from '../../src/game/league_game';
 import type { FranchiseState } from '../../src/franchise';
 import { adaptedWorld, TINY } from '../league/stepper_fixtures';
+import { CLOCK_PRESETS } from '../../src/league/clock_presets';
+
+/** The config `startJob` gives a job on the year as the sim starts it (the long way). */
+const startJobBase = (st: FranchiseState, j: GameJob): ReturnType<typeof jobBase> => startJob(startYear(yearWorld(st), TINY).context, j).view().base;
 
 const noLog = (r: GameResult): GameResult => { const { log: _log, ...rest } = r; return rest; };
 
@@ -28,6 +32,9 @@ let memo: ReturnType<typeof weekIn> | null = null;
 const fixture = (): ReturnType<typeof weekIn> => (memo ??= weekIn());
 
 describe('franchise games on the league stepper', () => {
+  // The league a season in (an adaptive season simmed): built once, outside any one test's time.
+  beforeAll(() => { fixture(); }, 180_000);
+
   it('the screen\'s context for a due game is the sim\'s own (film, in-season charts, decision records)', () => {
     const { state, year } = fixture();
     expect(year.season.week).toBe(1);
@@ -89,12 +96,14 @@ describe('franchise games on the league stepper', () => {
     const { state } = fixture();
     const me = state.userTeamId!, them = state.league.teams.find((t) => t.id !== me)!.id;
     const clock = RULEBOOK.find((r) => r.id === 'clock')!;
-    expect(exhibitionRun(state, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(seasonContext(state, TINY).game.engine.clock?.quarterSeconds ?? 300);
+    expect(exhibitionRun(state, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(seasonContext(state, TINY)!.game.engine.clock?.quarterSeconds ?? 300);
     const l = leagueFor(state);
     const short = withLeague(state, { ...l, rules: withRule(l.rules, clock, 'q7.5') });
     expect(exhibitionRun(short, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(450);
-    const job = pendingJobs(startYear(yearWorld(short), TINY))[0]!;
-    expect(seasonRun(short, job, TINY).view().base.clock.quarterSeconds).toBe(450);
+    // A rule change is a new world: the sim plays the year again from its start (no checkpoint to resume).
+    const fresh = withCheckpoint(short, null), job = pendingJobs(startYear(yearWorld(fresh), TINY))[0]!;
+    expect(seasonRun(fresh, job, TINY).view().base.clock.quarterSeconds).toBe(450);
+    expect(jobBase(short, job, TINY).clock.quarterSeconds).toBe(450);
   });
 
   it('an exhibition plays both saved charts, you at home, with its own seed', () => {
@@ -110,5 +119,47 @@ describe('franchise games on the league stepper', () => {
     expect(a.view().base.customRules?.list.map((r) => r.name)).toEqual(['Laterals pay']);
     expect(noLog(simRest(a))).toEqual(noLog(simRest(b)));
     expect(simRest(a).log?.games[0]?.seed).toBe(7);
+  });
+
+  it('an away game plays on the screen\'s own loop with the league\'s config: its rules (XFL tries, house rule) and clock, no run built', () => {
+    const { state, year } = fixture();
+    const job = pendingJobs(year).find((j) => !j.engine)!;
+    const away = seasonGame(state, job, job.away, TINY);
+    expect(away.kind).toBe('own');
+    if (away.kind !== 'own') return;
+    expect([away.why, away.seed]).toEqual(['away', job.seed]);
+    expect(away.base.specialTeams.tries.mode).toBe('xfl');
+    expect(away.base.customRules?.list.map((r) => r.name)).toEqual(['Laterals pay']);
+    // Exactly the config the league's run of the same job has.
+    expect(away.base).toEqual(seasonRun(state, job, TINY).view().base);
+    const home = seasonGame(state, job, job.home, TINY);
+    expect(home.kind).toBe('run');
+  });
+
+  it('the cheap config (`jobBase`) is the run\'s: regular season, a playoff game\'s overtime, every clock preset', () => {
+    const { state, year } = fixture();
+    const job = pendingJobs(year)[0]!;
+    const playoff = { ...job, engine: { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: 2 } } } };
+    const clock = RULEBOOK.find((r) => r.id === 'clock')!;
+    const l = leagueFor(state);
+    for (const v of [CLOCK_STANDARD, ...CLOCK_PRESETS.map((p) => p.id)]) {
+      const st = withLeague(state, { ...l, rules: withRule(l.rules, clock, v) });
+      for (const j of [job, playoff]) expect(jobBase(st, j, TINY)).toEqual(startJobBase(st, j));
+    }
+    expect(jobBase(state, job, TINY)).toEqual(seasonRun(state, job, TINY).view().base);
+    expect(jobBase(state, playoff, TINY)).toEqual(seasonRun(state, playoff, TINY).view().base);
+  });
+
+  it('the sim\'s checkpoint rule: a season the sim would play again from week 1 (the world changed) is not run; the screen plays it itself', () => {
+    const { state, year } = fixture();
+    const id = Object.keys(state.players)[0]!;
+    const changed = { ...state, players: { ...state.players, [id]: { ...state.players[id]!, firstName: 'Changed' } } };
+    expect(yearNow(changed, TINY)).toBeNull();
+    const job = pendingJobs(year)[0]!;
+    const g = seasonGame(changed, job, job.home, TINY);
+    expect(g.kind === 'own' ? g.why : g.kind).toBe('stale');
+    expect(() => seasonRun(changed, job, TINY)).toThrow();
+    // An exhibition still starts (its checkpoint as it stands).
+    expect(exhibitionRun(changed, job.home, job.away, 3, TINY).view().home).toBe(job.home);
   });
 });

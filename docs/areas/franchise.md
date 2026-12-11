@@ -30,7 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Season games and exhibitions on the league's stepper (`src/client/franchise/league_run.ts`, docs/decisions/franchise_live_games.md): `seasonRun(state, job)` is `startJob` on the sim's own context (`yearNow`: the file's checkpoint resumed), passed to `runGame` as `run`; the exhibition is `exhibitionRun` (you at home, saved charts). Result, injuries and play log are the run's (`run.finish()`, `playedOfResult`); saved once (`keep`), then the rest of the week sims.
 - Game length is the league's Game clock rule (Standard: the sim's 15-minute quarters).
 - Leaving a started season game (confirm via `runGame`'s `leaveWarning`) sims the rest and saves; an exhibition or away game left part-way doesn't count.
-- Away season games still use the screen's own loop (the screen plays team 0 = the job's home), with the run's config as `base` and the lineups as before (`awayLineups`).
+- Away season games still use the screen's own loop (the screen plays team 0 = the job's home): `seasonGame` gives the job's seed and `jobBase` (the league's rules and clock, without building the year), lineups as before (`awayLineups`). So does a season the sim would replay first (`yearNow` null: `usableCheckpoint` refused) and a run that fails to start.
 - Tests: `test/franchise/league_run.test.ts` (context = the sim's, lined-up-not-played = `playJob`, leave = simmed, standings as simmed, clock rule).
 
 ## Next
@@ -41,5 +41,5 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Gotchas
 - `yearNow` builds a `startYear`/`resumeYear` (~35–60 ms in node for a 32-team league): call it once per game, not per frame.
-- Mirror the sim, not the screen: the context comes from the checkpoint (`checkpointIn`); the sim itself uses `usableCheckpoint` and restarts the year when the world changed under it (a chart edit), so after such an edit the two can differ until the sim runs.
+- Mirror the sim, not the screen: `yearNow` uses the sim's `usableCheckpoint`; any change to the world (a chart edit, a rule) makes the sim replay the year, so home games fall back to the own loop until the sim has run again.
 - In the run, team 0 is the job's home team: never pass `run` for a game where you are away.

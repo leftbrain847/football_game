@@ -63,8 +63,11 @@ describe('tries in a league game on the screen', () => {
       const src = readFileSync(f, 'utf8');
       // The league's run (src/client/franchise/league_run.ts: `startJob` on the sim's context, the league's rules
       // merged by `startYear`): its config is the game's (behaviour: test/franchise/league_run.test.ts).
-      expect(src).toMatch(/seasonRun\(state, job\)|exhibitionRun\(state, team\.id, t\.id,/);
+      expect(src).toMatch(/seasonGame\(state, job, me\)|exhibitionRun\(state, team\.id, t\.id,/);
       expect(src).toContain('leagueRules: true');
     }
+    // An away game (the screen's own loop) takes the league's config from `seasonGame` (its rules and clock: behaviour
+    // in test/franchise/league_run.test.ts).
+    expect(readFileSync('src/client/franchise/season.ts', 'utf8')).toContain('{ seed: sg.seed, base: sg.base }');
   });
 });
