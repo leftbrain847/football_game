@@ -56,8 +56,10 @@ describe('logged league snaps: drawn tacklers connect', () => {
  * The leash cut a tracked man before the hands landed (2026-12-11): a trucked man (or a broken tackle's) is kept on the
  * carrier until the clips' hands land, but the sim has him knocked aside at once, so he was more than `leashM` from his
  * sim spot within a frame or two, let go, and walked back to it: the hands landed 1.4–2.2 yd short (a broken tackle's
- * 4.3). Main's own logged games (seed 2027, `loggedGames`' schedule order), no flips: game 4 row 66 (a truck) and game 9
- * row 8 (broken tackles), both far short before the fix.
+ * 4.3). Pinned on main's logged games (seed 2027, `loggedGames`' schedule order) at #270: game 4 row 66 (a truck) and
+ * game 9 row 8 (broken tackles). Re-pinned once every caller flips (docs/decisions/ai_flip.md), which changes those games:
+ * game 0 row 59 (a truck, unflipped; 1.90 yd short without the fix) and game 2 row 114 (a truck, flipped; 1.72). No
+ * broken tackle in the first 30 games hits the leash now; it takes the same path (`track`).
  */
 describe('a tracked man is on the carrier when the hands land, even when the sim has already knocked him aside', () => {
   const game = (index: number): Warehouse => {
@@ -75,10 +77,10 @@ describe('a tracked man is on the carrier when the hands land, even when the sim
       return yd[Math.min(yd.length - 1, Math.max(0, Math.round(h.contactS * 60) - 1))]!;
     });
   };
-  it('a truck (game 4, row 66) and broken tackles (game 9, row 8)', () => {
-    const truck = atContact(game(4), 66, 'truck'), broken = atContact(game(9), 8, 'broken');
-    expect(truck.length).toBe(1);
-    expect(broken.length).toBe(3);
-    for (const g of [...truck, ...broken]) expect(g).toBeLessThan(0.05);
+  it('a truck unflipped (game 0, row 59) and flipped (game 2, row 114)', () => {
+    const plain = atContact(game(0), 59, 'truck'), flipped = atContact(game(2), 114, 'truck');
+    expect(plain.length).toBe(1);
+    expect(flipped.length).toBe(1);
+    for (const g of [...plain, ...flipped]) expect(g).toBeLessThan(0.05);
   }, 120_000);
 });
