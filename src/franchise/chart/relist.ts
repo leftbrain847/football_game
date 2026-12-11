@@ -10,13 +10,14 @@
  *   If nobody can take over, he keeps starting.
  * - Backup places, special-teams roles (holder, snapper, returners) and slots of his new position are untouched.
  * - At his new position he's a candidate like any other there (the Add sheet's "TEs only" tab reads the listing);
- *   he isn't put on the chart there.
+ *   he isn't put on the chart there. A pin on him follows him to 3rd (writeChart). An auto-fill or the offseason's
+ *   depth rebuild may put him back by fit later, unless he's pinned.
  */
 import { teamOfPlayer } from '../faces';
 import { homePosition } from '../fit';
 import type { Position } from '../positions';
-import type { FranchiseState, Player, PlayerId } from '../types';
-import { teamChart, writeChart, type PackageChart } from './chart';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../types';
+import { teamChart, writeChart, type PackageChart, type TeamChart } from './chart';
 import { CHART_SLOTS, DEFAULT_CHART_CONFIG, isRoleSlot, PACKAGE_IDS, PACKAGES, type ChartConfig, type ChartSlot, type PackageId } from './config';
 
 /** The player listed at `pos`: `trainedAt` keeps where he learned the game (none when that's `pos`). */
@@ -26,28 +27,41 @@ export function relisted(p: Player, pos: Position): Player {
   return out;
 }
 
-/** One start he gives up: at `slot` (in `pkg`, the first package that has it with him starting), `up` starts instead. */
+/** One start he gives up: at `slot` in `pkg`, `up` starts instead. */
 export interface StartDrop { pkg: PackageId; slot: ChartSlot; up: PlayerId }
+
+/**
+ * The drops and the packages after them, worked slot by slot on each package as it changes: a man moved up to start
+ * at one slot isn't moved up at another (he'd start twice), the next one behind is.
+ */
+function plan(state: FranchiseState, id: PlayerId, pos: Position | null, cfg: ChartConfig): { teamId: TeamId; drops: StartDrop[]; packages: TeamChart['packages'] } | null {
+  const teamId = teamOfPlayer(state, id);
+  if (!teamId || !state.rosters[teamId]!.active.includes(id)) return null;
+  const chart = teamChart(state, teamId, cfg), drops: StartDrop[] = [], packages = { ...chart.packages };
+  for (const pkg of PACKAGE_IDS) {
+    const pc: PackageChart = { ...chart.packages[pkg] };
+    for (const slot of PACKAGES[pkg].slots) {
+      const list = pc[slot] ?? [];
+      if (list[0] !== id || isRoleSlot(slot) || CHART_SLOTS[slot].position === pos) continue;
+      const starting = new Set(PACKAGES[pkg].slots.filter((s) => s !== slot).map((s) => pc[s]?.[0]).filter((x): x is PlayerId => !!x));
+      const up = list.slice(1).find((x) => !starting.has(x));
+      if (!up) continue;
+      // The man who takes over starts, the rest close up behind him, and he goes in 3rd (or last, on a short list).
+      const rest = list.filter((x) => x !== id && x !== up);
+      pc[slot] = [up, ...rest.slice(0, 1), id, ...rest.slice(1)];
+      drops.push({ pkg, slot, up });
+    }
+    packages[pkg] = pc;
+  }
+  return { teamId, drops, packages };
+}
 
 /**
  * What listing him at `pos` does to the chart: every package slot where he'd drop from starter to 3rd, with the man
  * who takes over (see the file comment). `pos` null: every position slot he starts at (what the card says before a pick).
  */
 export function startDrops(state: FranchiseState, id: PlayerId, pos: Position | null, cfg: ChartConfig = DEFAULT_CHART_CONFIG): StartDrop[] {
-  const teamId = teamOfPlayer(state, id);
-  if (!teamId || !state.rosters[teamId]!.active.includes(id)) return [];
-  const chart = teamChart(state, teamId, cfg), out: StartDrop[] = [];
-  for (const pkg of PACKAGE_IDS) {
-    const pc = chart.packages[pkg];
-    for (const slot of PACKAGES[pkg].slots) {
-      const list = pc[slot] ?? [];
-      if (list[0] !== id || isRoleSlot(slot) || CHART_SLOTS[slot].position === pos) continue;
-      const startsElsewhere = new Set(PACKAGES[pkg].slots.filter((s) => s !== slot).map((s) => pc[s]?.[0]).filter((x): x is PlayerId => !!x));
-      const up = list.slice(1).find((x) => !startsElsewhere.has(x));
-      if (up) out.push({ pkg, slot, up });
-    }
-  }
-  return out;
+  return plan(state, id, pos, cfg)?.drops ?? [];
 }
 
 /** List a player at another position (see the file comment). The same state when he's already listed there. */
@@ -56,14 +70,7 @@ export function changePosition(state: FranchiseState, id: PlayerId, pos: Positio
   if (!p) throw new Error(`no player ${id}`);
   if (p.position === pos) return state;
   const next: FranchiseState = { ...state, players: { ...state.players, [id]: relisted(p, pos) } };
-  const drops = startDrops(state, id, pos, cfg);
-  if (!drops.length) return next;
-  const teamId = teamOfPlayer(state, id)!, chart = teamChart(state, teamId, cfg), packages = { ...chart.packages };
-  for (const d of drops) {
-    // The man who takes over starts, the rest close up behind him, and he goes in 3rd (or last, on a short list).
-    const rest = (packages[d.pkg][d.slot] ?? []).filter((x) => x !== id && x !== d.up);
-    const pc: PackageChart = { ...packages[d.pkg], [d.slot]: [d.up, ...rest.slice(0, 1), id, ...rest.slice(1)] };
-    packages[d.pkg] = pc;
-  }
-  return writeChart(next, teamId, { ...chart, packages });
+  const pl = plan(state, id, pos, cfg);
+  if (!pl || !pl.drops.length) return next;
+  return writeChart(next, pl.teamId, { ...teamChart(state, pl.teamId, cfg), packages: pl.packages });
 }

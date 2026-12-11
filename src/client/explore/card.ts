@@ -101,7 +101,7 @@ export function moveNote(p: Pick<Player, 'id' | 'position'>): string | null {
     ? `Moving him drops him to 3rd at ${at[0]!.short}; ${at[0]!.up} takes over.`
     : `Moving him drops him to 3rd at each; ${at.map((x, i) => `${x.up}${i === 0 ? ' takes over' : ''} at ${x.short}`).join(', ')}.`;
   const keeps = [...new Set(at.filter((x) => x.pos !== p.position).map((x) => x.pos))].map((pos) => `Listing him at ${pos} keeps him starting there.`);
-  return [head, what, ...keeps].join(' ');
+  return [head, what, ...keeps, 'An auto-fill or the offseason depth rebuild may put him back by fit unless he’s pinned.'].join(' ');
 }
 
 /**

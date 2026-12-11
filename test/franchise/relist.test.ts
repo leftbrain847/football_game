@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  candidatesFor, changePosition, homePosition, isRoleSlot, PACKAGE_IDS, PACKAGES, readSave, setSlot, slotFit, startDrops, teamChart, validateFranchise, writeSave,
+  candidatesFor, changePosition, homePosition, isRoleSlot, PACKAGE_IDS, PACKAGES, pinOf, pinPlayer, readSave, relisted, setSlot, slotFit, startDrops, teamChart, validateFranchise, writeSave,
   type ChartSlot, type FranchiseState, type PlayerId,
 } from '../../src/franchise';
 import { moveNote } from '../../src/client/explore/card';
 import { registerExploreHooks } from '../../src/client/explore/hooks';
+import { marketOf, marketValue, percentileOf } from '../../src/franchise/contracts';
+import { DEFAULT_FIT_MODEL } from '../../src/franchise/trade/models';
 import { smallFranchise } from '../league/fixtures';
 
 const f0 = smallFranchise(31), t = f0.league.teams[0]!.id;
@@ -76,7 +78,53 @@ describe('Move to… lists a player at another position (chart/relist.ts)', () =
     const up = f1.players[spare[0]!]!.lastName;
     expect(moveNote(f1.players[y0]!)).toContain(`drops him to 3rd at Y`);
     expect(moveNote(f1.players[y0]!)).toContain(`${up} takes over`);
+    expect(moveNote(f1.players[y0]!)).toContain('unless he’s pinned');
     const benchOnly = f1.rosters[t]!.active.find((id) => !startsIn(f1, id))!;
     expect(moveNote(f1.players[benchOnly]!)).toBeNull();
+  });
+
+  it('works in every package, on its own list there', () => {
+    const shortStart = new Set(PACKAGES.off_short.slots.map((sl) => list(f1, sl, 'off_short')[0]));
+    const sp = f1.rosters[t]!.active.filter((id) => id !== y0 && !shortStart.has(id)).slice(0, 2);
+    const s0 = setSlot(f1, t, 'off_short', 'Y', [y0, ...sp]), s = changePosition(s0, y0, 'RB');
+    expect(list(s, 'Y', 'off_short')).toEqual([sp[0], sp[1], y0]);
+    expect(list(s, 'Y')).toEqual([spare[0], spare[1], y0, spare[2]]);
+  });
+
+  it('short lists: [him, B] becomes [B, him]; [him] alone keeps him starting', () => {
+    expect(list(changePosition(setSlot(f0, t, 'off_base', 'Y', [y0, spare[0]!]), y0, 'RB'), 'Y')).toEqual([spare[0], y0]);
+    const alone = setSlot(f0, t, 'off_base', 'Y', [y0]);
+    expect(list(changePosition(alone, y0, 'RB'), 'Y')).toEqual([y0]);
+  });
+
+  it('a pinned starter keeps his pin, which follows him to 3rd', () => {
+    const pinned = pinPlayer(f1, t, y0, 'Y', 0), s = changePosition(pinned, y0, 'RB');
+    expect(list(s, 'Y')).toEqual([spare[0], spare[1], y0, spare[2]]);
+    expect(pinOf(s, t, y0)).toMatchObject({ slot: 'Y', index: 2 });
+  });
+
+  it('special-teams roles are untouched', () => {
+    const others = f1.rosters[t]!.active.filter((id) => id !== y0).slice(0, 2);
+    const s0 = setSlot(f1, t, 'st_kr', 'KR', [y0, ...others]), s = changePosition(s0, y0, 'RB');
+    expect(list(s, 'KR', 'st_kr')).toEqual([y0, ...others]);
+  });
+
+  it('starting at two slots of one package with the same 2nd: he starts at one only, nobody starts twice', () => {
+    const shortStart = new Set(PACKAGES.off_short.slots.map((sl) => list(f1, sl, 'off_short')[0]));
+    const [x, a, b] = f1.rosters[t]!.active.filter((id) => id !== y0 && !shortStart.has(id));
+    const s0 = setSlot(setSlot(f1, t, 'off_short', 'Y', [y0, x!, a!]), t, 'off_short', 'Y2', [y0, x!, b!]);
+    const s = changePosition(s0, y0, 'RB');
+    expect(list(s, 'Y', 'off_short')).toEqual([x, a, y0]);
+    expect(list(s, 'Y2', 'off_short')).toEqual([b, x, y0]);
+    const firsts = PACKAGES.off_short.slots.map((sl) => list(s, sl, 'off_short')[0]).filter(Boolean);
+    expect(new Set(firsts).size).toBe(firsts.length);
+  });
+
+  it('prices him at the higher of where he learned the game and where he is listed (no cheap re-sign as a kicker)', () => {
+    const qb = Object.values(f0.players).find((p) => p.position === 'QB' && p.ratings.throwAccuracy >= 70)!;
+    const market = marketOf(f0), asK = relisted(qb, 'K');
+    expect(marketValue(asK, f0.clock.year, market)).toBeGreaterThanOrEqual(marketValue(qb, f0.clock.year, market));
+    expect(percentileOf(market, asK)).toBeGreaterThanOrEqual(percentileOf(market, qb));
+    expect(DEFAULT_FIT_MODEL.positionsFor(f0, t, asK, {} as never)).toEqual(['K', 'QB']);
   });
 });

@@ -35,4 +35,6 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Gotchas
 - `moveOutlook` returns null at his home position (which can differ from the listed one): callers must not `!` it per position.
-- The explore hooks are global: the draft room sets `moveTo` undefined and nothing puts the hub's back (was already so).
+- Draft-room bug (not fixed, own PR): `src/client/franchise/draft.ts` registers `moveTo: undefined` on the global explore hooks and nothing restores the hub's, so after the draft room the card's Move to says "Open a franchise" until the hub is opened again.
+- After a relist, an auto-fill or the offseason depth rebuild may put him back by fit unless he's pinned (the card's move note says so).
+- Contracts and trades price a relisted player at the higher of `trainedAt` and his listed position (`pricedAt` in contracts.ts, `positionsFor` in trade/models.ts); `marketOf`'s yardstick still counts him at his listed position.
