@@ -7,10 +7,11 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, restShot, rigConfig, rootAt, shotVariant, standsClearM, standsDepthM, standsHeightM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, restShot, rigConfig, rigVariant, rootAt, shotVariant, standsClearM, standsDepthM, standsHeightM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
 import { planStadium } from '3d_engine/stadium_plan.js';
 import proBowl from '3d_engine/kits/football/presets/pro_bowl.json';
 import { projector } from './screen_camera_harness';
+import { flippedConfig } from '../../src/game/flip';
 import { DEFAULT_CONTROL_PLACES, NO_PLACES, orientationOf, resolvePlaces } from '../../src/game/control_places';
 
 const size = { widthYds: 53.33, totalYds: 120 };
@@ -47,14 +48,16 @@ interface Snap {
   ball: { x: number; y: number };
 }
 
-function frames(playId: string, mode: CameraMode, screen = SIDEWAYS, seed = 3, yardsToGoal = 50): Snap[] {
-  const config = resolveConfig(DEFAULT_GAME_CONFIG);
+function frames(playId: string, mode: CameraMode, screen = SIDEWAYS, seed = 3, yardsToGoal = 50, flip = false, replay = false): Snap[] {
+  const plain = resolveConfig(DEFAULT_GAME_CONFIG);
+  const config = flip ? flippedConfig(plain) : plain;
   let s = step(createPlay(config, { seed, down: 1, distance: 10, yardsToGoal }), [{ type: 'callPlay', playId }], config);
   const routes = s.call.type === 'pass' ? routeLines(s, config, 3).flatMap((r) => r.points) : [];
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...cam.rig }) as { behind: Record<string, number>; frame: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!, rigMargin = rigCfg.frame['margin']!;
   const aspect = screen.w / screen.h;
-  const rig = createBroadcast({ variant: shotVariant(cam, aspect), cfg: rigCfg });
+  // `replay`: the pause menu's replay overlay (src/client/game/replay3d.ts): cameraInput straight into the rig, no mode, aim or trim.
+  const rig = createBroadcast({ variant: replay ? rigVariant(cam) : shotVariant(cam, aspect), cfg: rigCfg });
   const dtS = config.sim.tickMs / 1000 / 3;
   let prev: RenderView | null = null, trim: GroundOffset = NO_OFFSET;
   const out: Snap[] = [];
@@ -67,7 +70,15 @@ function frames(playId: string, mode: CameraMode, screen = SIDEWAYS, seed = 3, y
     const framing: FramingInput = { view, prev, offense: 0, routePoints: routes, ballTarget: s.ball.status === 'inFlight' ? s.ball.to : null, size, yardM, tickMs: config.sim.tickMs, ...(dots.length ? { catchPoints: dots } : {}) };
     const moded = withCameraMode(cameraInput(framing, cam, aspect), mode, framing, cam);
     let shot = null as unknown as { pos: { x: number; y: number; z: number }; look: { x: number; y: number; z: number }; fov: number };
-    for (let f = 0; f < 3; f++) {
+    for (let f = 0; f < 3 && replay; f++) {
+      const shot0 = cameraInput({ ...framing, catchPoints: undefined } as FramingInput, cam, aspect);
+      rigCfg.behind['ahead'] = shot0.ahead;
+      rigCfg.frame['tight'] = shot0.frameTight ?? rigTight;
+      rigCfg.frame['margin'] = shot0.margin ?? rigMargin;
+      if (shot0.behind) { rigCfg.behind['back'] = shot0.behind.back; rigCfg.behind['height'] = shot0.behind.height; }
+      shot = rig.update(shot0, dtS);
+    }
+    for (let f = 0; f < 3 && !replay; f++) {
       const fit = aimShot(moded, framing, cam, trim, !!s.yac);
       rigCfg.behind['ahead'] = fit.ahead;
       rigCfg.frame['tight'] = fit.frameTight ?? rigTight;
@@ -297,6 +308,60 @@ describe('sideways near your own goal line (the camera brought in by the stands)
       expect(t.playerH).toBeGreaterThan(w.playerH * 1.2);
       for (const p of w.players) expect(onScreen(p)).toBe(true);
     });
+  }
+});
+
+describe('flip play (#260): a flipped formation is framed as the plain one', () => {
+  for (const [name, screen] of [['sideways', SIDEWAYS], ['upright', UPRIGHT]] as const) {
+    for (const play of ['fourVerticals', 'outsideZone']) {
+      const plainT = frames(play, 'tight', screen)[0]!;
+      const w = frames(play, 'wide', screen, 3, 50, true), t = frames(play, 'tight', screen, 3, 50, true);
+      it(`${name} ${play}: flipped (the offense mirrored), Wide keeps every player on the screen every frame; Tight's box is clear of the HUD at the snap`, () => {
+        // It is the flip: the offense stands mirrored across the ball.
+        const off = (p: Snap['players']) => p.filter((q) => q.side === 'offense').map((q) => Math.round(q.dx)).sort((a, b) => a - b);
+        expect(off(t[0]!.players)).toEqual(off(plainT.players).map((x) => 0 - x).sort((a, b) => a - b));
+        for (const fr of w) expect(fr.players.filter((p) => !onScreen(p))).toEqual([]);
+        const box = t[0]!.players.filter((p) => Math.abs(p.dx) <= cam.modes.tight.boxYds && Math.abs(p.dy) <= cam.modes.tight.boxDeepYds);
+        expect(box.length).toBeGreaterThanOrEqual(12);
+        for (const p of box) {
+          expect(onScreen(p)).toBe(true);
+          expect(p.y).toBeGreaterThan(SCORE_BUG_BOTTOM);
+          expect(p.y).toBeLessThan(OLD_TIGHT_BAND_BOTTOM);
+        }
+      });
+      if (screen === SIDEWAYS) it(`sideways ${play}: flipped, Tight still holds both widest receivers and the backs at the snap (0.14-0.74, QB and backs below the line)`, () => {
+        const b = t[0]!;
+        const kept = b.players.filter((p) => p.side === 'offense' || (Math.abs(p.dx) <= cam.modes.tight.boxYds && p.dy <= 8));
+        expect(kept.length).toBeGreaterThan(14);
+        for (const p of kept) {
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x).toBeLessThanOrEqual(1);
+          expect(p.y).toBeGreaterThan(SCORE_BUG_BOTTOM);
+          expect(p.y).toBeLessThan(OLD_TIGHT_BAND_BOTTOM);
+        }
+        for (const p of b.players.filter((q) => q.role === 'RB' || q.role === 'QB')) expect(p.y).toBeGreaterThan(b.los);
+      });
+    }
+  }
+});
+
+describe('the pause menu\'s replay overlay (#262; replay3d: cameraInput straight into the rig) from the broadcast camera', () => {
+  for (const [name, screen] of [['sideways', SIDEWAYS], ['upright', UPRIGHT]] as const) {
+    for (const play of ['fourVerticals', 'outsideZone', 'smash']) {
+      for (const flip of [false, true]) {
+        it(`${name} ${play}${flip ? ' flipped' : ''}: the ball on the screen every frame${play === 'outsideZone' ? '' : ', the box on it at the snap'}`, () => {
+          const f = frames(play, 'auto', screen, 3, 50, flip, true);
+          expect(f.length).toBeGreaterThan(20);
+          for (const fr of f) expect(onScreen(fr.ball), `${fr.phase} ${fr.ball.x.toFixed(2)}, ${fr.ball.y.toFixed(2)}`).toBe(true);
+          // A run's box at the snap is not held: the replay has no aim step (aimShot), and Auto's run box puts the QB
+          // under the bottom edge sideways (on main too: 0.067 of the screen under it on main, 0.082 here; upright an
+          // LB 0.003 off the side on main, 0.035 here). Noted in docs/areas/game_screen.md, Next.
+          if (play === 'outsideZone') return;
+          const box = f[0]!.players.filter((p) => Math.abs(p.dx) <= cam.modes.tight.boxYds && Math.abs(p.dy) <= cam.modes.tight.boxDeepYds);
+          for (const p of box) expect(onScreen(p), `${p.side} ${p.role} ${p.x.toFixed(2)},${p.y.toFixed(2)} dx${p.dx.toFixed(1)} dy${p.dy.toFixed(1)}`).toBe(true);
+        });
+      }
+    }
   }
 });
 
