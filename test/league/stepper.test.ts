@@ -277,6 +277,10 @@ describe('a bad override or an open live step never leaves a half-played game', 
     ['coverage', { team: 0, defense: { packageId: 'nickel', coverage: 'cover9' as 'cover3', blitzers: 0 } }],
     ['inputs with no snap', { team: 0, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'x' } }] }],
     ['inputs with no call', { team: 0, inputs: [{ tick: 1, input: { type: 'snap' } }] }],
+    ['layers not a list', { team: 0, layers: { yac: {} } as never }],
+    ['layers with a non-object', { team: 0, layers: [null as never] }],
+    ['timeout not a boolean', { team: 0, timeout: 'yes' as never }],
+    ['hurry not a boolean', { team: 1, hurry: 1 as never }],
   ];
   it('is refused before the step changes anything: the run then plays out as playGame', () => {
     const run = startJob(g.ctx, g.job);
