@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView, type Team } from '../../engine/src';
-import { aimOnGround, boxOf, broadcastPlace, cameraInput, carryFocus, carryKeep, centerOnBall, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { aimOnGround, boxOf, cameraInput, carryFocus, carryKeep, centerOnBall, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { broadcastPlace } from '../../src/game/camera_tv';
 
 const cam = DEFAULT_SCREEN.camera;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);

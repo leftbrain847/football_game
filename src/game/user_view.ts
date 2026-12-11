@@ -23,7 +23,7 @@
  *   reset: a run and a pass each keep their own.
  */
 import type { RenderView, Team, Vec } from '../../engine/src';
-import { broadcastGeometry, standsClearM } from './camera';
+import { standsClear, viewBasis } from './camera';
 import type { CameraConfig } from './config';
 import { attackSign, toWorld, type FieldSize } from './frame';
 
@@ -171,30 +171,36 @@ function awayFrom(v: UserView, offense: Team): { x: number; z: number } {
 /**
  * How far from the focal point a view puts the camera (metres along its line of sight): the orientation's `distM`
  * times `zoom`, brought in along the same line if the stands (behind the end line or the sideline, whichever way the
- * view looks) would be in the way (`standsClearM`). Worked out once at the snap (`startPlay`).
+ * view looks) would be in the way (`standsClear`). Worked out once at the snap (`startPlay`). Null under the Classic
+ * camera (`viewBasis`): no user view there, the screen shows Wide.
  */
-export function viewDistanceM(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number, wantM: number = distanceOf(v, cfg, aspect)): number {
-  const G = broadcastGeometry(cfg, aspect);
+export function viewDistanceM(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number, wantM: number | null = distanceOf(v, cfg, aspect)): number | null {
+  const G = viewBasis(cfg, aspect);
+  if (!G || wantM === null) return null;
   const f = toWorld(focal, 0, offense, size, yardM);
-  return standsClearM(cfg, { x: f.x, z: f.z, size, yardM }, awayFrom(v, offense), G.elevDeg + v.tiltDeg, wantM);
+  return standsClear(cfg, { x: f.x, z: f.z, size, yardM }, awayFrom(v, offense), G.elevDeg + v.tiltDeg, wantM);
 }
 
 /** The distance a view asks for (metres): the orientation's `distM` times its `zoom`, before the stands. */
-function distanceOf(v: UserView, cfg: CameraConfig, aspect: number): number {
-  return broadcastGeometry(cfg, aspect).distM * v.zoom;
+function distanceOf(v: UserView, cfg: CameraConfig, aspect: number): number | null {
+  const G = viewBasis(cfg, aspect);
+  return G ? G.distM * v.zoom : null;
 }
 
 /**
  * The camera for a view (world metres, vertical fov in degrees), at rest: on the sphere round `focal` (the offense's
  * frame, yards), `distM` away (absent: `viewDistanceM`) at the orientation's `elevDeg` plus `tiltDeg`, `yawDeg` round
  * from behind. The lens is fixed (the broadcast camera's: `acrossYds` across at `distM`), so zooming moves the camera;
- * the focal point sits `screenY` of the way down the screen (null: `losAt`).
+ * the focal point sits `screenY` of the way down the screen (null: `losAt`). Null under the Classic camera
+ * (`viewBasis`): a saved view falls back to Wide there.
  */
-export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number, distM?: number): { pos: P3; look: P3; fov: number } {
-  const G = broadcastGeometry(cfg, aspect);
+export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number, distM?: number | null): { pos: P3; look: P3; fov: number } | null {
+  const G = viewBasis(cfg, aspect);
+  if (!G) return null;
   const R = Math.PI / 180, elev = G.elevDeg + v.tiltDeg;
   const f = toWorld(focal, 0, offense, size, yardM);
   const d = distM ?? viewDistanceM(v, focal, cfg, aspect, offense, size, yardM);
+  if (d === null) return null;
   const away = awayFrom(v, offense), hd = d * Math.cos(elev * R);
   const pos = { x: f.x + away.x * hd, y: f.y + d * Math.sin(elev * R), z: f.z + away.z * hd };
   // The lens: `acrossYds` across at the broadcast distance, the focal point `screenY` down (the look tilted up from it).
@@ -215,14 +221,15 @@ export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: n
  * The camera for a frame of a play (`startPlay`): the frozen view round its focal point, at the distance fixed at the
  * snap times the triggers' factor, brought in along the same line on any frame where the stands would be in the way
  * (`standsClearM`, checked every frame: the focal point moves with the play); after a trigger on the carrier, centred on him (the screen's `view.centerY`, no
- * pan).
+ * pan). Null under the Classic camera (`viewBasis`): the screen shows Wide there.
  */
-export function playCamera(pc: PlayCamera, view: Pick<RenderView, 'losY' | 'ball' | 'players' | 'phase'>, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): { pos: P3; look: P3; fov: number } {
+export function playCamera(pc: PlayCamera, view: Pick<RenderView, 'losY' | 'ball' | 'players' | 'phase'>, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): { pos: P3; look: P3; fov: number } | null {
   const focal = focalPoint(view, pc.view, cfg, pc.onCarrier, pc.snap, size);
   const onHim = pc.onCarrier && view.players.some((p) => p.id === view.ball.carrierId);
   const v = onHim ? { ...pc.view, panYds: { x: 0, y: 0 }, screenY: cfg.view.centerY } : pc.view;
   // The distance fixed at the snap (times the triggers'), brought in only where the stands would now be in the way:
   // the focal point travels with the play, and with the view turned the camera can come up on a sideline's stands.
-  const d = viewDistanceM(pc.view, focal, cfg, aspect, offense, size, yardM, (pc.distM ?? distanceOf(pc.view, cfg, aspect)) * pc.zoom);
+  const want = pc.distM ?? distanceOf(pc.view, cfg, aspect);
+  const d = want === null ? null : viewDistanceM(pc.view, focal, cfg, aspect, offense, size, yardM, want * pc.zoom);
   return viewCamera(v, focal, cfg, aspect, offense, size, yardM, d);
 }

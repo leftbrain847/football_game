@@ -8,7 +8,19 @@
  * runs tight on the carrier, passes wide on the route tree until the throw, then the ball). These are the game's
  * own knobs on top.
  */
+/** Which camera runs (`CameraConfig.style`): the TV broadcast camera, or Classic (main's camera before it, frozen). */
+export const CAMERA_STYLES = ['tv', 'classic'] as const;
+export type CameraStyle = (typeof CAMERA_STYLES)[number];
+
 export interface CameraConfig {
+  /**
+   * The camera that runs, through src/game/camera.ts (the one interface): 'tv' (default), the TV all-22 broadcast camera
+   * (#253, src/game/camera_tv.ts), or 'classic', the camera as it was before it, frozen (src/game/camera_classic.ts with
+   * its own config, `CLASSIC_CAMERA`). Classic is the emergency fallback, not a player choice: flipping it is this one
+   * line in a PR. A tester can compare without a change: `?camera=classic` in the URL (read once when the game screen
+   * starts, `cameraStyleFromQuery`). See docs/decisions/camera.md, "Removing the TV camera".
+   */
+  style: CameraStyle;
   /** 'auto': behind the play, held either way up (the sideline shot sideways only with `landscapeSideline`). */
   variant: 'auto' | 'sideline' | 'endzone' | 'behind';
   /**
@@ -265,6 +277,7 @@ export interface ScreenConfig {
 export const DEFAULT_SCREEN: ScreenConfig = {
   yardM: 0.9144,
   camera: {
+    style: 'tv',
     variant: 'auto',
     landscapeSideline: false,
     padBehindYds: 6,

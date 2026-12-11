@@ -7,7 +7,10 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, restShot, rigConfig, rigVariant, rootAt, shotVariant, standsClearM, standsDepthM, standsHeightM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { aimShot, ballTrimStep, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, rigConfig, rigVariant, shotVariant, toWorld, viewCamera as viewCameraOr, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { broadcastGeometry, restShot, rootAt, standsClearM, standsDepthM, standsHeightM } from '../../src/game/camera_tv';
+
+const viewCamera = (...a: Parameters<typeof viewCameraOr>) => viewCameraOr(...a)!;
 import { planStadium } from '3d_engine/stadium_plan.js';
 import proBowl from '3d_engine/kits/football/presets/pro_bowl.json';
 import { projector } from './screen_camera_harness';

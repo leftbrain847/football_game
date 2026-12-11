@@ -2,7 +2,13 @@
 // distance changed only by a trigger (a catch), the next snap from where the player left it, a run and a pass each
 // remembered. Pure rules; the camera they make is checked against Wide in broadcast_camera.test.ts.
 import { describe, expect, it } from 'vitest';
-import { clampView, DEFAULT_SCREEN, defaultViews, focalPoint, onPlayEvent, orbitView, panView, parseViews, playCamera, presetView, rememberView, standsDepthM, standsHeightM, startPlay, toWorld, viewCamera, viewDistanceM, VIEW_EVENTS, zoomView, type CameraConfig, type UserView } from '../../src/game';
+import { clampView, DEFAULT_SCREEN, defaultViews, focalPoint, onPlayEvent, orbitView, panView, parseViews, playCamera as playCameraOr, presetView, rememberView, startPlay, toWorld, viewCamera as viewCameraOr, viewDistanceM as viewDistanceOr, VIEW_EVENTS, zoomView, type CameraConfig, type UserView } from '../../src/game';
+import { standsDepthM, standsHeightM } from '../../src/game/camera_tv';
+
+// The TV camera (the default style): the user view is always there (null only under Classic, `viewBasis`).
+const playCamera = (...a: Parameters<typeof playCameraOr>) => playCameraOr(...a)!;
+const viewCamera = (...a: Parameters<typeof viewCameraOr>) => viewCameraOr(...a)!;
+const viewDistanceM = (...a: Parameters<typeof viewDistanceOr>) => viewDistanceOr(...a)!;
 import { projector } from './screen_camera_harness';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step } from '../../engine/src';
 

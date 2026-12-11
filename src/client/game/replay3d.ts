@@ -7,7 +7,7 @@
  */
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
-import { cameraInput, DEFAULT_SCREEN, dimsOf, moveShown, rigConfig, rigVariant, type FieldSize, type ScreenConfig } from '../../game';
+import { cameraInput, DEFAULT_SCREEN, rigFor, dimsOf, moveShown, rigConfig, rigVariant, type FieldSize, type ScreenConfig } from '../../game';
 import { lookFor, lookPaint } from '../../game/field_look';
 import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
@@ -85,7 +85,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   field.setLook(look);
   field.setSolid(lookPaint(look, null, [o.home.palette, o.away.palette]));
-  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...S.camera.rig }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
+  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(S.camera) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
   const rigMargin = rigCfg.frame['margin']!;
   const rig = createBroadcast({ variant: rigVariant(S.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
