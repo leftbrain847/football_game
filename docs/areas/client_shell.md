@@ -33,13 +33,17 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade. Backfills run one at a time per store, oldest season first; the write-back is skipped if the chunk changed meanwhile, and a failed write-back still returns the grades (stored next open).
 
+- Film Room screen (#241 item 4, docs/decisions/film_room.md): `src/client/insight/filmroom.ts`, the insight section's fifth top tab "Film" (`{ k: 'film' }`): filters, sorts, a list of snaps opening the existing `snapPage`. It runs `findSnaps` (src/league/filmroom) on the page. Seasons that can't answer show "Rows cleared · Rebuild" when the host passes `InsightCtx.rebuild` (the League screen: its Data tab). Pure parts tested in `test/client/filmroom.test.ts`.
+
 - Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
 
 ## Next
 (What the next session should pick up, in order.)
+- Film Room, rest of item 4: a `list` request in `scan_handler.ts` (run `listRows`) passed as `findSnaps`' `scan` from `data.ts`; an LRU on `data.ts`'s SeasonIndex cache (and drop evicted seasons from the worker); a player filter (needs rows; a picker of players); a season > week > game > drive browse; cancel/progress over long ranges. The hub tile is franchise's.
 - Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
 
 ## Gotchas
+- The insight top bar has five tabs; under 480px wide their padding shrinks so they fit a 390px phone. A sixth won't fit.
 - Move a league is still to be tried on an iPhone Home Screen app (blob download + Files picker in standalone mode); the Franchise screen's copy-paste Export/Import is the fallback.
 - League setup's Rulebook tab must read `setup.rulebook.state` (clock year + 1), not the franchise as is: the rulebook names the season it changes from the clock.
 - `vendor/nfl_data/` is generated: re-vendor with `node tools/vendor-nfl-data.mjs <grader checkout>`, never hand-edit (a hash test fails).
