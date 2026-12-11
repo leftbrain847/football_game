@@ -32,7 +32,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Next
 1. Franchise (item 2 of #241): pass `yourStaff` (with season film) from `src/client/franchise/season.ts` and `hub.ts`.
-2. Watch vs league-sim parity waits on J's call (decision file `the_ai_staff_on_the_game_screen.md`).
+2. The play log doesn't mark who called a snap, so franchise `liveFilmOf(log, 0)` films watched and simmed snaps as yours (it already did before staffs). Excluding them needs a marker, or a filter on the franchise side.
+3. Watch vs league-sim parity waits on J's call (decision file `the_ai_staff_on_the_game_screen.md`).
 
 ## Gotchas
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.

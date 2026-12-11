@@ -7,9 +7,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, callDefense, deepMerge, resolveConfig, runPlay, type CustomRule, type GameConfig } from '../../engine/src';
 import { generateFranchise, matchLineups } from '../../src/franchise';
-import { DEFAULT_SCREEN, LiveLog, aiKick, aiPlayOf, aiSnapOf, aiTry, finishPlay, kickTry, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type AiCaller, type AiCallers, type GameState, type Lineups } from '../../src/game';
-import { staffCaller, staffDefense, staffPlay, type LiveStaff } from '../../src/game/staff_calls';
-import { COL, PLAY_KINDS, replayPlay, stateCheck } from '../../src/league';
+import { DEFAULT_SCREEN, LiveLog, aiKick, aiPlayOf, aiSnapOf, aiTry, chooseTry, finishPlay, kickTry, newGame, nextPlay, playSeed, simTheirDrive, simTheirPlay, theirCall, type AiCaller, type AiCallers, type GameState, type Lineups } from '../../src/game';
+import { staffCaller, staffDefense, staffFourth, staffPlay, staffTry, type LiveStaff } from '../../src/game/staff_calls';
+import { COL, PLAY_KINDS, callKeyOf, replayPlay, stateCheck } from '../../src/league';
+import { TRY_DECISION } from '../../src/league/adapt/decisions';
+import { decisionKey } from '../../src/league/adapt/choose';
 import { newAdaptState } from '../../src/league/adapt/learn';
 import type { TeamStaff } from '../../src/league/adapt/staff';
 
@@ -35,6 +37,23 @@ function adapted(st: TeamStaff): TeamStaff {
 }
 const yours = (): LiveStaff => ({ staff: adapted(adapt.staffs[you]!), opponentMix: {} });
 const theirs = (): LiveStaff => ({ staff: adapted(adapt.staffs[them]!), opponentMix: {} });
+/** Your staff with try film that says two points pay and the kick doesn't (every try situation). */
+const twoMinded = (): LiveStaff => {
+  const decisions: Record<string, [number, number]> = {};
+  for (const sit of ['kick', 'kick-late', 'two', 'two-late']) { decisions[decisionKey(TRY_DECISION, sit, 'two')] = [400, 400 * 1.6]; decisions[decisionKey(TRY_DECISION, sit, 'kick')] = [400, 400 * 0.2]; }
+  const s = yours();
+  return { ...s, staff: { ...s.staff, decisions } };
+};
+/** A 53-bit fingerprint of a string (cyrb53): enough to hold a recorded game byte for byte. */
+const sha = (x: string): string => {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < x.length; i++) { const c = x.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${x.length}:${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16)}`;
+};
+/** The no-staff Sim drive below as the code before this change played it (main 4536bca). */
+const SIM_DRIVE_BEFORE = '2762:5f989ef89daf5';
 const kindOf = (s: LiveStaff, id: string) => s.staff.book.find((e) => e.program.id === id)?.program.kind;
 
 /** One watched snap as screen.ts builds it: the try and fourth down by the offense's caller, then its play and the defense's call. */
@@ -103,18 +122,61 @@ describe('your staff calls your side while you watch', () => {
     }
   });
 
-  it('Sim drive: your staff calls your defense; without it the engine\'s caller, exactly as before', () => {
+  it('Sim drive: your staff calls every defense of their drive (the log keeps each call); without it, the pre-PR game', () => {
     const ai = staffCaller(theirs());
     const g0 = newGame(24, base, true);
     const g: GameState = { ...g0, series: { ...g0.series, drive: { ...g0.series.drive, offense: 1 } } };
     const play = aiPlayOf(g, base, ai);
     expect(aiSnapOf(g, base, [staffCaller(yours()), ai], play).defense).toEqual(staffDefense(yours(), g, base, play.layer));
     expect(aiSnapOf(g, base, [null, ai], play).defense).toBeUndefined();
-    const a = simTheirDrive(g, base, flow, lineups, undefined, ai);
-    const b = simTheirDrive(g, base, flow, lineups, undefined, ai, null);
-    expect(JSON.stringify(b.game)).toBe(JSON.stringify(a.game));
-    const c = simTheirDrive(g, base, flow, lineups, undefined, ai, staffCaller(yours()));
-    expect(c.records.length).toBeGreaterThan(0);
+    // No staff of yours: byte for byte the game and play log the code before this change gave (recorded on main 4536bca).
+    const log0 = new LiveLog({ seed: 24, home: you, away: them, engine: [{}] });
+    const a = simTheirDrive(g, base, flow, lineups, log0, ai);
+    expect(sha(JSON.stringify({ game: a.game, plays: log0.wh.plays, calls: log0.wh.calls }))).toBe(SIM_DRIVE_BEFORE);
+    // With your staff: each of their snaps, one at a time, its logged defense is your staff's against their play.
+    const log = new LiveLog({ seed: 24, home: you, away: them, engine: [{}] });
+    const y = staffCaller(yours());
+    let w = g, checked = 0;
+    for (let i = 0; i < flow.maxPlaysPerDrive && !w.over && (w.try ? w.try.team === 1 : w.series.drive.offense === 1); i++) {
+      const before = log.wh.plays.length, pre = aiTry(w, base, ai);
+      const next = simTheirPlay(w, base, flow, lineups, log, ai, y).game;
+      const row = log.wh.plays[before];
+      if (row && PLAY_KINDS[row[COL.kind]!] === 'scrimmage') {
+        expect(log.wh.calls[row[COL.call]!]).toBe(callKeyOf(staffDefense(yours(), pre, base, aiPlayOf(pre, base, ai).layer)));
+        checked++;
+      }
+      w = next;
+    }
+    expect(checked).toBeGreaterThan(2);
+    // And Sim drive itself is that loop.
+    expect(JSON.stringify(simTheirDrive(g, base, flow, lineups, undefined, ai, y).game)).toBe(JSON.stringify(w));
+  });
+
+  it('your try is your staff\'s: where its film says go for two, it goes for two where the engine\'s rule kicks', () => {
+    const g0 = newGame(26, base, true, true);
+    const after = { ...g0.series, score: [6, 0] as [number, number] };
+    const g: GameState = { ...g0, series: after, try: { team: 0, after, option: null } };
+    const two = twoMinded();
+    const got = aiTry(g, base, staffCaller(two));
+    expect(got).toEqual(chooseTry(g, cfg, staffTry(two, g, cfg)));
+    expect(got.try!.option!.kick).toBeUndefined();
+    expect(aiTry(g, base, null).try!.option!.kick).toBe(true);
+    // XFL tries too: the staff's pick, an index into the tiers.
+    const xfl = deepMerge(base, { specialTeams: { tries: { mode: 'xfl' } } }) as GameConfig;
+    const xg: GameState = { ...newGame(27, xfl, true), series: after, try: { team: 0, after, option: null } };
+    expect(aiTry(xg, xfl, staffCaller(yours()))).toEqual(chooseTry(xg, resolveConfig(xfl), staffTry(yours(), xg, resolveConfig(xfl))));
+  });
+
+  it('your fourth down is your staff\'s: it kicks the field goal or goes for it, where with no staff you always go', () => {
+    const y = staffCaller(yours()), g = newGame(6, base, true);
+    const at = (down: number, distance: number, ytg: number): GameState => ({ ...g, series: { ...g.series, drive: { offense: 0, down, distance, yardsToGoal: ytg, spotX: 26.65, plays: 0 } } });
+    expect(staffFourth(yours(), at(4, 9, 12), cfg)).toBe('fieldGoal');
+    const fg = aiKick(at(4, 9, 12), base, flow, y, lineups)!;
+    expect(fg.call).toBe('fieldGoal');
+    expect(fg.record.offense).toBe(0);
+    expect(aiKick(at(4, 9, 12), base, flow, null, lineups)).toBeNull();
+    expect(staffFourth(yours(), at(4, 1, 50), cfg)).toBe('go');
+    expect(aiKick(at(4, 1, 50), base, flow, y, lineups)).toBeNull();
   });
 
   it('no staff of yours: your watched snap is the engine\'s, as before (and their staff reads your play\'s layer, none)', () => {
