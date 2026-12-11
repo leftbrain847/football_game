@@ -2,7 +2,8 @@
  * Classic: the camera as it was on main before the TV camera (#253), frozen (no new features). Its config type and
  * values are main's `CameraConfig` and `DEFAULT_SCREEN.camera` copied verbatim (2026-12-11, main at #264), so Classic
  * gives exactly main's shots whatever later PRs tune in `CameraConfig`. It is the break-glass fallback for the TV camera:
- * `CameraConfig.style: 'classic'` (or `?camera=classic` in the URL) picks it, through `src/game/camera.ts`.
+ * `CameraConfig.style: 'classic'`, the player's Settings choice or `?camera=classic` in the URL picks it, through
+ * `src/game/camera.ts`.
  * See docs/decisions/camera.md, "Removing the TV camera".
  */
 import type { RigOverrides } from './config';

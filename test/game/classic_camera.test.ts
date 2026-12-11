@@ -12,7 +12,7 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView } from '../../engine/src';
-import { aimShot, boxOf, cameraInput, cameraStyleFromQuery, DEFAULT_SCREEN, defaultViews, isCarry, NO_OFFSET, playCamera, rigConfig, rigFor, rigVariant, startPlay, toWorld, viewBasis, viewCamera, viewDistanceM, withCameraMode, withCameraStyle, YOU_PLAY, type CameraMode, type FramingInput } from '../../src/game';
+import { aimShot, ballTrimStep, boxOf, cameraInput, cameraStyleFromQuery, quickFor, rigVariantFor, screenForPage, shotVariantFor, DEFAULT_SCREEN, defaultViews, isCarry, NO_OFFSET, playCamera, rigConfig, rigFor, startPlay, toWorld, viewBasis, viewCamera, viewDistanceM, withCameraMode, withCameraStyle, YOU_PLAY, type CameraMode, type FramingInput } from '../../src/game';
 import { CLASSIC_CAMERA } from '../../src/game/camera_classic_config';
 
 const TV = DEFAULT_SCREEN.camera;
@@ -41,8 +41,44 @@ describe('Classic guard: the shots are origin/main\'s camera\'s', () => {
       rc['behind']!['ahead'] = aimed.ahead;
       if (aimed.behind) { rc['behind']!['back'] = aimed.behind.back; rc['behind']!['height'] = aimed.behind.height; }
       if (aimed.frameTight !== undefined) rc['frame']!['tight'] = aimed.frameTight;
-      const rig = createBroadcast({ variant: rigVariant(cam), cfg: rc }).update(aimed, 1 / 60);
+      const rig = createBroadcast({ variant: rigVariantFor(cam), cfg: rc }).update(aimed, 1 / 60);
       expect(JSON.parse(JSON.stringify({ input, moded, aimed, rig }))).toEqual(c.out);
+    });
+  }
+});
+
+describe('Classic guard: the ball-centering loop is origin/main\'s', () => {
+  // main's ballTrimStep run as the screen runs it (aim, rig, trim, four frames), captured the same way from 55ad667
+  // (test/fixtures/classic_camera_main_trim.json; the snaps are the guard's above).
+  const fx = JSON.parse(readFileSync('test/fixtures/classic_camera_main.json', 'utf8')) as { snaps: { name: string; input: FramingInput }[] };
+  const tf = JSON.parse(readFileSync('test/fixtures/classic_camera_main_trim.json', 'utf8')) as {
+    from: string;
+    cases: { name: string; snap: string; aspect: number; mode: CameraMode; carry: boolean; steps: unknown[] }[];
+  };
+  it('24 cases, the trim moving in most frames', () => {
+    expect(tf.from).toContain('origin/main 55ad667');
+    expect(tf.cases).toHaveLength(24);
+    const moved = tf.cases.flatMap((c) => c.steps as { trim: { x: number; z: number } }[]).filter((st) => st.trim.x !== 0 || st.trim.z !== 0);
+    expect(moved.length).toBeGreaterThan(50);
+  });
+  for (const c of tf.cases) {
+    it(c.name, () => {
+      const i = JSON.parse(JSON.stringify(fx.snaps.find((s) => s.name === c.snap)!.input)) as FramingInput;
+      const moded = withCameraMode(cameraInput(i, cam, c.aspect), c.mode, i, cam);
+      const rc = rigConfig(BROADCAST, { ease: {}, ...rigFor(cam) }) as Record<string, Record<string, number>>;
+      const rig = createBroadcast({ variant: rigVariantFor(cam), cfg: rc });
+      let trim = NO_OFFSET;
+      const steps = [];
+      for (let f = 0; f < 4; f++) {
+        const aimed = aimShot(moded, i, cam, trim, c.carry);
+        rc['behind']!['ahead'] = aimed.ahead;
+        if (aimed.behind) { rc['behind']!['back'] = aimed.behind.back; rc['behind']!['height'] = aimed.behind.height; }
+        if (aimed.frameTight !== undefined) rc['frame']!['tight'] = aimed.frameTight;
+        const shot = rig.update(aimed, 1 / 60);
+        trim = shotVariantFor(cam, c.aspect) === 'behind' ? ballTrimStep(trim, i, shot, 1 / 60, cam) : NO_OFFSET;
+        steps.push({ shot, trim });
+      }
+      expect(JSON.parse(JSON.stringify(steps))).toEqual(c.steps);
     });
   }
 });
@@ -152,6 +188,32 @@ describe('picking Classic', () => {
     expect(cameraInput(i, picked, 0.5).behind).toEqual({ back: CC.rig['behind']!['back'], height: CC.rig['behind']!['height'] });
     expect(cameraInput(i, withCameraStyle(TV, cameraStyleFromQuery('?camera=junk', TV.style)), 0.5).behind).not.toEqual({ back: CC.rig['behind']!['back'], height: CC.rig['behind']!['height'] });
     expect(rigFor(picked)).toBe(CC.rig);
+  });
+
+  it('under Classic the rig variant, the shot variant and the quick ease are Classic\'s own (not TV\'s, whatever TV is tuned to)', () => {
+    const tuned = withCameraStyle({ ...TV, variant: 'sideline', landscapeSideline: true, frame: { ...TV.frame, quickMs: 1, quickEaseS: 9 } }, 'classic');
+    expect(rigVariantFor(tuned)).toBe('behind');
+    expect(shotVariantFor(tuned, 2)).toBe('behind');
+    expect(quickFor(tuned)).toEqual({ quickMs: CC.frame.quickMs, quickEaseS: CC.frame.quickEaseS });
+    const tv = withCameraStyle(tuned, 'tv');
+    expect(rigVariantFor(tv)).toBe('sideline');
+    expect(shotVariantFor(tv, 2)).toBe('sideline');
+    expect(quickFor(tv)).toEqual({ quickMs: 1, quickEaseS: 9 });
+  });
+
+  it('?camera=classic reaches every 3D view: the game screen, the pause menu\'s replay and Film Room\'s Watch in 3D (no screen settings: the defaults with the flag)', () => {
+    expect(screenForPage(undefined, '?camera=classic').camera.style).toBe('classic');
+    expect(screenForPage(undefined, '?camera=junk').camera.style).toBe('tv');
+    expect(screenForPage(undefined, '')).toBe(DEFAULT_SCREEN);
+    expect(screenForPage({ ...DEFAULT_SCREEN, yardM: 1 }, '?camera=classic')).toMatchObject({ yardM: 1, camera: { style: 'classic' } });
+    // The 3D replay (Watch in 3D opens it with no screen settings) and the game screen read the page's flag there.
+    const replay = readFileSync('src/client/game/replay3d.ts', 'utf8'), screen = readFileSync('src/client/game/screen.ts', 'utf8'), watch = readFileSync('src/client/game/watch3d.ts', 'utf8');
+    expect(replay).toContain("screenForPage(o.screen, globalThis.location?.search ?? ''");
+    expect(screen).toContain("cameraFromQuery(C.screen.camera, globalThis.location?.search ?? ''");
+    expect(watch).toContain('openReplay3d(reel, {');
+    for (const src of [replay, screen]) {
+      expect(src).not.toMatch(/\brigVariant\(|\bshotVariant\(|camera\.rig\b|\.frame\.quick/);
+    }
   });
 
   it('under Classic the user view is off (no broadcast camera to stand on): the screen shows Wide instead', () => {

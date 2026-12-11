@@ -16,9 +16,10 @@ export interface CameraConfig {
   /**
    * The camera that runs, through src/game/camera.ts (the one interface): 'tv' (default), the TV all-22 broadcast camera
    * (#253, src/game/camera_tv.ts), or 'classic', the camera as it was before it, frozen (src/game/camera_classic.ts with
-   * its own config, `CLASSIC_CAMERA`). Classic is the emergency fallback, not a player choice: flipping it is this one
-   * line in a PR. A tester can compare without a change: `?camera=classic` in the URL (read once when the game screen
-   * starts, `cameraStyleFromQuery`). See docs/decisions/camera.md, "Removing the TV camera".
+   * its own config, `CLASSIC_CAMERA`). This is the default for everyone (flipping it is this one line in a PR); a
+   * player can pick Classic in Settings (J, 2026-12-11: "a light for when all other lights go out"; stored on the
+   * device, src/client/camera_mode.ts), and `?camera=classic` (or `tv`) in the URL wins over both, for a tester
+   * (`cameraFromQuery`). See docs/decisions/camera.md, "Classic beside TV, and removing the TV camera".
    */
   style: CameraStyle;
   /** 'auto': behind the play, held either way up (the sideline shot sideways only with `landscapeSideline`). */

@@ -10,23 +10,26 @@
 **Two cameras, one interface** (J, 2026-12-11: keep Classic intact beside TV so TV can be removed without breaking later PRs):
 - **The interface:** `src/game/camera.ts`. The screen, the replays and every later camera feature (the user view, Custom 1/2/3, a reel's camera track) call only this. Never call `camera_tv.ts` or `camera_classic.ts` internals (`broadcastShot`, `restShot` and the rest). It provides:
   - the dispatched `cameraInput`, `withCameraMode`, `aimShot`, `ballTrimStep`;
-  - `rigFor` (the overrides the rig is built from);
+  - `rigFor`, `rigVariantFor`, `shotVariantFor` and `quickFor` (the rig's overrides and variant, the ball-centering gate, the quick ease: each camera's own config);
   - `viewBasis` and `standsClear` (what the user view stands on);
   - `withCameraStyle` and `cameraStyleFromQuery`;
   - the helpers both cameras share unchanged.
 - **The switch:** `CameraConfig.style` (`src/game/config.ts`), `'tv'` by default, `'classic'` the emergency fallback.
-  - Classic is not a player choice and has no UI. Flipping the default is a one-line config change in a PR.
-  - A tester can compare without a change: `?camera=classic` in the URL is read once when the game screen starts (`runGame` in `screen.ts`). Any other value means the config's style.
+  - **For every player** (J, 2026-12-11: "a light for when all other lights go out"; this replaces the same day's "break-glass only, no UI"):
+    - Settings has a row, "Camera style: TV / Classic" (`cameraStylePanel` in `src/client/camera_mode.ts`).
+    - It is stored on the device under `football-game.camera-style.v1`, with the other settings. Unset means the config's default, TV.
+    - The game screen and the 3D replay (pause menu, Film Room's Watch in 3D) read it as they open.
+  - Flipping everyone's default is still a one-line config change in a PR.
+  - A tester can compare without a change: `?camera=classic` (or `tv`) in the URL wins over the setting. Every 3D view reads it once as it opens: the game screen (`cameraFromQuery` in `runGame`), the pause menu's replay and Film Room's Watch in 3D (`screenForPage` in `replay3d.ts`). Any other value means the config's style.
   - The style reaches the pure camera through the config (`withCameraStyle`), not a global.
 - **TV:** `src/game/camera_tv.ts`, with its keys in `CameraConfig` (listed below).
 - **Classic:** `src/game/camera_classic.ts`, main's `camera.ts` from before #253, verbatim apart from its config import. Its own config is `src/game/camera_classic_config.ts`: main's `CameraConfig` type as `ClassicCameraConfig`, and main's `DEFAULT_SCREEN.camera` values as `CLASSIC_CAMERA`.
   - Frozen, no new features. It ignores later tuning of `CameraConfig`.
-  - Exception: the screen reads `frame.quickMs` and `frame.quickEaseS` from `CameraConfig` directly; they hold main's values today.
 - **The user view under Classic:**
   - `viewBasis` is null, and so are `viewDistanceM`, `viewCamera` and `playCamera`.
   - The screen shows Wide (`withCameraMode(..., 'wide', ...)`) in place of a saved view. Stored views are kept untouched for when TV is back.
 - **Tests:**
-  - `test/game/classic_camera.test.ts` is the guard. With style `'classic'`, 4 snaps (fourVerticals before the snap and with the ball in the air, outsideZone before the snap and on the carry), each sideways and upright, in Tight, Wide and Auto, give exactly origin/main's shots and rig frame. The 24 expected results and their framing inputs were captured by running main's own code on origin/main at 55ad667 and stored in `test/fixtures/classic_camera_main.json`. The file also holds main's expectations that TV changed, the URL flag test, and the user view under Classic.
+  - `test/game/classic_camera.test.ts` is the guard. With style `'classic'`, 4 snaps (fourVerticals before the snap and with the ball in the air, outsideZone before the snap and on the carry), each sideways and upright, in Tight, Wide and Auto, give exactly origin/main's shots and rig frame. The 24 expected results and their framing inputs were captured by running main's own code on origin/main at 55ad667 and stored in `test/fixtures/classic_camera_main.json`. A second guard runs main's ball-centering loop (aim, rig, `ballTrimStep`, 4 frames) for the same 24 cases, captured the same way (`test/fixtures/classic_camera_main_trim.json`). The file also holds main's expectations that TV changed, the URL flag test, and the user view under Classic.
   - `test/game/landscape_camera.test.ts` is main's, restored and run under Classic.
 - **Rules for later camera PRs:**
   - Go through the interface.
@@ -47,7 +50,7 @@
   - `view.*` (`UserViewConfig`)
 - `src/game/user_view.ts` (the user view; it stands on TV's camera through `viewBasis`) and its export in `src/game/index.ts`.
 - `src/client/game/camera_views.ts`: the views kept per device under the localStorage key `football-game.camera-views.v1`. Not wired yet, so only tests touch it.
-- `src/client/game/stage.ts`: `StageConfig.groundGrid` (16) and `gridQuad` (the dark wedge under the far camera).
+- `src/client/game/stage.ts`: `StageConfig.groundGrid` (16) and `gridQuad` (the dark wedge under the far camera). It applies under both styles: it changes how the ground is cut, not what is drawn.
 - `src/client/game/3d_engine.d.ts`: the `3d_engine/stadium_plan.js` declaration (the stands test only).
 
 *Tests*
@@ -67,11 +70,12 @@
    - `src/game/camera_tv.ts`, `src/game/user_view.ts` (and its line in `src/game/index.ts`), `src/client/game/camera_views.ts`;
    - their tests (`broadcast_camera`, `user_view`, `camera_views`);
    - the TV keys listed above from `CameraConfig` and `DEFAULT_SCREEN.camera`;
-   - `CameraConfig.style`, `CAMERA_STYLES` and the URL flag (`cameraStyleFromQuery`, `withCameraStyle`, and their line in `runGame`).
+   - the Settings row and its storage (`CAMERA_STYLE_CHOICE`, `cameraStylePanel`, `load`/`saveCameraStyle` in `src/client/camera_mode.ts`, its line in `src/client/difficulty.ts`, `chosenCameraStyle`, and the `loadCameraStyle(storage())` and `chosenCameraStyle()` arguments in `screen.ts` and `replay3d.ts`), whose stored value becomes dead data like the views';
+   - `CameraConfig.style`, `CAMERA_STYLES` and the URL flag (`cameraStyleFromQuery`, `withCameraStyle`, `cameraFromQuery`, `screenForPage`, and their lines in `runGame` and `replay3d.ts`).
 4. In `src/game/camera.ts`:
    - re-export the shared helpers from `camera_classic.ts`;
    - make each dispatched function call Classic with `CLASSIC_CAMERA`;
-   - have `rigFor` return `CLASSIC_CAMERA.rig`;
+   - have `rigFor`, `rigVariantFor`, `shotVariantFor` and `quickFor` read `CLASSIC_CAMERA`;
    - drop `viewBasis` and `standsClear`.
 
    Callers don't change.
