@@ -37,6 +37,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Film Room deep links (#241 item 5b): `{ k: 'film', filter }` carries the filters (`FilmFilter` = part of `FilmState`), set over a fresh state when the page opens; changing a filter swaps the route to plain `{ k: 'film' }` (Back from a snap keeps the change). Links are `nav.go` (a page of their own; Back returns). Sources (`src/client/insight/film_links.ts`, pure): a fact row's "On film ›" (its seasons, and its concept for a run/pass concept's fact), Explore's "Watch these snaps in the Film Room ›" (counting snaps only; what doesn't carry is named) and a "Film ›" cell per row grouped by concept/offense/defense/season/down/distance, a team page, a concept page. Tested in `test/client/film_links.test.ts`.
 
+- A change that redraws the page it's on goes through `stayPut(redraw)` (`src/client/nav/keep.ts`): window scroll and kept parts put back, the focused control focused again (same place among the page's controls, same label), no entry animation (`#app > main.ui-still`). Used by every Sandbox/League rules redraw (presets, players' position, house rules add/delete, apply) and the rulebook's picks (league's `rules.ts`). A tab switch still goes to the top. A house rule's Delete moves focus to Add (`.sb-add`), so Enter twice can't delete two rules; Apply that finishes after you left redraws nothing. Tested in `test/client/stay_put.test.ts` (stand-in DOM).
+
 - Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
 
 ## Next
@@ -48,6 +50,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Gotchas
 - A Back's scroll restore (`restoreView`, nav/keep.ts) runs for up to 90 frames and returns a cancel: whoever starts one keeps the cancel and calls it when the page changes. The insight section does (`mountSection`: go, swap, back, leaving); `returnTo`'s restores in the hub and League screens still drop it (a user's tap or key stops them). Tested in `test/client/restore_cancel.test.ts`.
+- A new rules or options menu that redraws on a change: wrap the change in `stayPut`, or update in place (Settings does). A bare redraw keeps the scroll in Chromium but drops focus and replays the page's fade-in; the live build before #247 sent League setup's rulebook to the top on every pick.
 - Explore reads an open season end as the league's first or last season; its Film links fill both ends from `src.seasons()` (a two-ended range has no 10-season cap in the Film Room), so the counts match. A link's value the Film Room's pickers don't offer is dropped and named on the page (`applyFilter`).
 - The insight top bar has five tabs; under 480px wide their padding shrinks so they fit a 390px phone. A sixth won't fit.
 - Move a league is still to be tried on an iPhone Home Screen app (blob download + Files picker in standalone mode); the Franchise screen's copy-paste Export/Import is the fallback.
