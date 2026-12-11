@@ -139,6 +139,7 @@ import {
   flickGhost,
   pullFor,
   lessonWords,
+  lessonHikeWords,
   lessonWaitsForHike,
   lessonKeep,
   lessonPlay,
@@ -978,6 +979,8 @@ export function runGame(
     if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
     placing = { drag };
     hikeTouches.clear();
+    // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
+    sling = null;
     const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } });
     const done = el('button', { className: 'small', text: CONTROL_PLACES.done, onClick: () => endPlacing() });
     hud.controls(el('div', { className: 'their-row place-row' }, [el('span', { className: 'their-label', text: CONTROL_PLACES.placing }), reset, done]));
@@ -987,7 +990,14 @@ export function runGame(
     if (!placing) return;
     placing = null;
     hud.setHint('');
-    if (stage.kind === 'presnap') presnapControls();
+    // A lesson's own pre-snap screen (no audibles or Change play: they would swap the lesson's play), else the game's.
+    if (stage.kind === 'presnap') tut ? lessonPresnap() : presnapControls();
+  }
+  /** A lesson waiting for HIKE: no controls row, and its HIKE hint (`lessonHikeWords`). */
+  function lessonPresnap(): void {
+    if (!tut) return;
+    hud.controls();
+    hint(lessonHikeWords(lessonIx, missed, tut.config.words));
   }
   const throwCentre = (): Vec => placesNow().throw;
   /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on all three controls (`hikeSpots`); none otherwise. */
@@ -1371,7 +1381,7 @@ export function runGame(
         hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
       } else if (l && lessonWaitsForHike(l, throwControl)) {
         // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
-        hint(lessonIx === 0 && !missed ? tut.config.words.hikeFlick : lessonIx === 1 && !missed ? tut.config.words.hikePlace : tut.config.words.hike);
+        lessonPresnap();
       } else snapNow();
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();

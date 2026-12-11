@@ -26,6 +26,7 @@ import {
   flickSpeed,
   flickThrow,
   hikeSpots,
+  lessonHikeWords,
   lessonWaitsForHike,
   lessonWords,
   parseFlickTuning,
@@ -260,6 +261,14 @@ describe('Learn to play with the flick', () => {
     expect(lessonWaitsForHike(throwLesson!, 'flick')).toBe(true);
     expect(lessonWaitsForHike(throwLesson!, 'sling')).toBe(false);
     expect(lessonWaitsForHike(run!, 'flick')).toBe(false);
+  });
+
+  it('the waiting hint (also put back after placing the controls in a lesson): the flick, then the controls, then HIKE', () => {
+    const W = DEFAULT_TUTORIAL.words;
+    expect(lessonHikeWords(0, false, W)).toBe(W.hikeFlick);
+    expect(lessonHikeWords(1, false, W)).toBe(W.hikePlace);
+    expect(lessonHikeWords(2, false, W)).toBe(W.hike);
+    expect(lessonHikeWords(0, true, W)).toBe(W.hike);
   });
 
   it('teaches the flick: HIKE, flick from the QB, lift = aim, speed = power, and names the Slingshot setting', () => {

@@ -140,6 +140,7 @@ export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Ve
   const mine = saved[orientationOf(w, h)];
   const d = defaultPlaces(w, h, qbAt, side, c);
   const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
+  // On a screen too small for even the defaults apart, the defaults as they are: they may overlap there (none we ship to).
   return separate(want, w, h, c) ?? separate(d, w, h, c) ?? d;
 }
 

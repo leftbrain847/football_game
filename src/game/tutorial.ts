@@ -257,6 +257,12 @@ export function lessonWords(lesson: LessonConfig, control: ThrowControl): { hint
 /** With the flick, a throwing lesson waits for you to tap HIKE (the real snap), so the lesson teaches it; else it snaps at once. */
 export const lessonWaitsForHike = (lesson: Pick<LessonConfig, 'throwDrill'>, control: ThrowControl): boolean => control === 'flick' && lesson.throwDrill;
 
+/** The hint while a lesson waits for HIKE: lesson 1 teaches the flick, lesson 2 says the controls move; a retry or a later lesson, just HIKE. */
+export function lessonHikeWords(lessonIx: number, missed: boolean, w: Pick<TutorialConfig['words'], 'hike' | 'hikeFlick' | 'hikePlace'>): string {
+  if (missed) return w.hike;
+  return lessonIx === 0 ? w.hikeFlick : lessonIx === 1 ? w.hikePlace : w.hike;
+}
+
 /** A lesson's engine settings before you take the controls: the base the game screen's difficulty layer scales. */
 export function lessonBase(t: TutorialConfig, i: number): GameConfig {
   const lesson = t.lessons[i];
