@@ -306,6 +306,8 @@ export function openLeague(o: LeagueScreenOptions): void {
         }) satisfies OpenPlay,
         // "Rewind to here" on a season's page: back lands on that page as it was.
         ...(o.rewind ? { rewindTo: (season: number) => { insightAt = nav.memo(); goBack(season, () => { tab = 'story'; home(); }); } } : {}),
+        // The Film Room's Rebuild: the Data tab's Make again; the Story tab comes back to the Film Room as it was.
+        rebuild: () => { insightAt = nav.memo(); tab = 'data'; home(); },
         // A rewound file: "Compare with the original" (its seasons along the plays store's lineage).
         ...(branch ? { whatIf: { from: branch.from, load: () => playsStore().then((store) => originalSource(store, branch.parent, branch.from)) } } : {}),
       }, at);
