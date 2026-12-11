@@ -49,7 +49,7 @@ describe('clock presets', () => {
 
   it('the list J tries, each with its measured snaps in its label', () => {
     expect(CLOCK_PRESETS.map((p) => [p.name, p.quarterMinutes, p.pace, p.scaleWindows])).toEqual([
-      ['Full (15, NFL)', 15, 1, true], ['10 min, fast clock', 10, 0.67, true], ['10 min', 10, 1, true], ['7.5 min, fast clock', 7.5, 0.67, true],
+      ['Full (15, pro)', 15, 1, true], ['10 min, fast clock', 10, 0.67, true], ['10 min', 10, 1, true], ['7.5 min, fast clock', 7.5, 0.67, true],
       ['7.5 min', 7.5, 1, true], ['5 min, fast clock', 5, 0.5, true], ["Today's 5 min (unscaled)", 5, 1, false],
     ]);
     expect(new Set(CLOCK_PRESETS.map((p) => p.id)).size).toBe(CLOCK_PRESETS.length);

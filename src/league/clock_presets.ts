@@ -84,7 +84,7 @@ export interface ClockPreset {
 
 /** The presets J tries (J, 2026-12-11), longest game first. The last is today's short game, for comparison only. */
 export const CLOCK_PRESETS: readonly ClockPreset[] = [
-  { id: 'q15', name: 'Full (15, NFL)', quarterMinutes: 15, pace: 1, scaleWindows: true, snaps: 129 },
+  { id: 'q15', name: 'Full (15, pro)', quarterMinutes: 15, pace: 1, scaleWindows: true, snaps: 129 },
   { id: 'q10-fast', name: '10 min, fast clock', quarterMinutes: 10, pace: 0.67, scaleWindows: true, snaps: 126 },
   { id: 'q10', name: '10 min', quarterMinutes: 10, pace: 1, scaleWindows: true, snaps: 89 },
   { id: 'q7.5-fast', name: '7.5 min, fast clock', quarterMinutes: 7.5, pace: 0.67, scaleWindows: true, snaps: 96 },
