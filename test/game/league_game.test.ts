@@ -128,7 +128,7 @@ describe('the screen plays and watches a league game on the stepper', () => {
   it('a watched league snap is drawn from its row\'s playback; a snap you play steps the engine with every input taken down', () => {
     expect(src).toMatch(/curr = played \?\? step\(curr, pending, cfg\(\)\);/);
     expect(src).toMatch(/if \(lg && !lgMine\) \{[^}]*played = lgPlay \? lgPlay\.next\(shown\) : null;\s*if \(!played\) return;/);
-    expect(src).toMatch(/if \(lgMine\) taken\.add\(curr\.tick, pending\);\s*curr = played \?\? step/);
+    expect(src).toMatch(/if \(lgMine && curr\.phase !== 'resolved'\) taken\.add\(curr\.tick, pending\);\s*curr = played \?\? step/);
   });
   it('your league snaps are lined up and taken by the stepper, with the screen\'s layers', () => {
     expect(src).toMatch(/lg\.lineUp\(\{ play: id \}, leagueLayers\)/);

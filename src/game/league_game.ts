@@ -259,9 +259,12 @@ export class LeagueGame {
 
   /**
    * Line up a snap you play: your call (none yet: the sim's, for the picker to draw over), you as the passer and
-   * carrier on your ball, a go on fourth down (you call your own snaps), your clock, and the screen's layers for the
-   * kind of play the offense runs (`layersFor`; their play on their ball is the sim's, seen by a first peek). Nothing
-   * moves: the step is taken by `playYours`. A kick or the end of the game in the gap comes back as the peek alone.
+   * carrier on your ball, your clock, and the screen's layers for the kind of play the offense runs (`layersFor`; their
+   * play on their ball is the sim's, seen by a first peek). Nothing moves: the step is taken by `playYours`.
+   * Fourth down is your staff's call, as the sim makes it: the first peek has no `fourth`, so when your staff punts or
+   * kicks, that kick comes back (the peek alone, as does the end of the game in the gap) and the screen takes it as a
+   * step; `fourth: 'go'` only goes on a snap your staff was already going for. (A go-for-it choice of your own is J's
+   * to decide.)
    */
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
     const clock = this.clockOv();
@@ -305,8 +308,12 @@ export class LeagueGame {
 
   /** Your try, by its place in the screen's try picker (`tryChoices`), as the override's `try`. */
   tryOf(index: number): SnapOverride['try'] {
-    const cfg = this.view().config;
-    return cfg.specialTeams.tries.mode === 'xfl' ? index : tryChoices(cfg)[index]?.kick ? 'kick' : 'two';
+    const cfg = this.view().config, choices = tryChoices(cfg);
+    // An index the picker doesn't have: no try of yours (your staff's call stands).
+    if (!choices[index]) return undefined;
+    // XFL tries: the option's index itself. Kick tries: the picker has exactly the extra point (`kick`) and the two
+    // (`tryChoices`), so the pick maps one for one onto the override's `kick`/`two`.
+    return cfg.specialTeams.tries.mode === 'xfl' ? index : choices[index]!.kick ? 'kick' : 'two';
   }
 
   /**
@@ -320,7 +327,8 @@ export class LeagueGame {
     // The stepper's own checks, before the step begins (once it has begun, a refusal would break the run).
     if (!inputs.some((x) => x.tick === 0 && x.input.type === 'callPlay') || !inputs.some((x) => x.input.type === 'snap')) return { refused: 'the snap was not called and snapped' };
     if (inputs.some((x) => x.input.type === 'callPlay' && x.input.playId !== l.snap.playId)) return { refused: 'a call that is not the snap\'s play' };
-    const ov: SnapOverride = { ...l.ov, inputs: [...inputs], ...(tryPick !== undefined ? { try: tryPick } : {}) };
+    // Inputs at or after the whistle's tick never reach the engine (`runPlay` stops at the resolved state): not logged.
+    const ov: SnapOverride = { ...l.ov, inputs: inputs.filter((x) => x.tick < local.tick), ...(tryPick !== undefined ? { try: tryPick } : {}) };
     try {
       this.run.peek(ov);
     } catch (e) {

@@ -11,6 +11,7 @@ import { COL, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck, type GameRe
 import { isRefused, LeagueGame, TakenInputs, type LayersFor, type YourLineup } from '../../src/game/league_game';
 import { axisOfPlay, difficultyLayer } from '../../src/game/difficulty';
 import { parityGames, type ParityGame } from '../league/stepper_fixtures';
+import { readFileSync } from 'node:fs';
 
 const games = parityGames();
 const byName = (n: string): ParityGame => games.find((g) => g.name === n)!;
@@ -173,5 +174,68 @@ describe('snaps you play in a league game are rows of the stepper\'s game', () =
     expect(after.clockNote!.timeouts).toContain(0);
     lg.step();
     expect(lg.view().clock.timeouts[0]).toBe(before.clock!.timeouts[0] - 1);
+  });
+});
+
+describe('fourth down, the whistle and your try on a league snap you play', () => {
+  it('fourth down is your staff\'s call: when it kicks, lineUp hands back the kick; a go is only put on a snap it was going for', () => {
+    let kicks = 0, goes = 0;
+    for (const g of games) {
+      const lg = new LeagueGame(startJob(g.ctx, g.job));
+      for (let i = 0; i < 3000 && !lg.done; i++) {
+        const sim = lg.upcoming();
+        if (sim && sim.kind !== 'over' && sim.series.drive.offense === 0 && sim.series.drive.down >= lg.view().config.sport.series.downsPerSeries) {
+          const l = lg.lineUp({ play: lg.view().base.plays.entries[0]!.id });
+          if (sim.kind === 'kick') {
+            // Your staff punts or kicks: the same kick, no snap of yours to play.
+            expect(l && !isRefused(l) && !('ov' in l) ? l.kind : null).toBe('kick');
+            kicks++;
+          } else if (l && !isRefused(l) && 'ov' in l) {
+            expect(l.ov.fourth).toBe('go');
+            goes++;
+          }
+        }
+        lg.step();
+      }
+    }
+    expect(kicks).toBeGreaterThan(0);
+    expect(goes).toBeGreaterThan(0);
+  });
+
+  it('inputs at or after the whistle\'s tick are not logged: the row is the same as without them', () => {
+    const g = byName('standard 2');
+    const take = (junk: boolean): string => {
+      const lg = new LeagueGame(startJob(g.ctx, g.job));
+      let l = lg.lineUp({});
+      while (!l || isRefused(l) || !('ov' in l) || l.snap.offense !== 0) { lg.step(); l = lg.lineUp({}); }
+      l = lg.lineUp({ play: lg.view().base.plays.entries[0]!.id }) as YourLineup;
+      const local = playLocally(l, { 9: [{ type: 'snap' }] });
+      const extra = junk ? [{ tick: local.state.tick, input: { type: 'steer', x: 1, y: 0 } as PlayerInput }, { tick: local.state.tick + 30, input: { type: 'defAction' } as PlayerInput }] : [];
+      const r = lg.playYours(l, [...local.taken.all, ...extra], local.state);
+      if (isRefused(r)) throw new Error(r.refused);
+      expect(r.matched).toBe(true);
+      const wh = lg.view().log!;
+      return JSON.stringify([wh.plays[r.row!], wh.inputs]);
+    };
+    expect(take(true)).toBe(take(false));
+  });
+
+  it('your try pick maps onto the override; a pick the picker doesn\'t have is no try of yours', () => {
+    const lg = new LeagueGame(startJob(byName('standard 2').ctx, byName('standard 2').job));
+    expect(lg.view().config.specialTeams.tries.mode).toBe('kick');
+    expect(lg.tryOf(0)).toBe('kick');
+    expect(lg.tryOf(1)).toBe('two');
+    expect(lg.tryOf(5)).toBeUndefined();
+    const xfl = new LeagueGame(startJob(byName('standard xfl + house rule').ctx, byName('standard xfl + house rule').job));
+    expect(xfl.tryOf(2)).toBe(2);
+  });
+
+  it('the screen stops the engine while your try picker is up, and redraws the picker after your timeout or hurry-up', () => {
+    const src = readFileSync('src/client/game/screen.ts', 'utf8');
+    expect(src).toMatch(/if \(lgTryOpen\) return;/);
+    expect(src).toMatch(/lgTryOpen = true;\s*return showLeagueTryPicker/);
+    expect(src).toMatch(/if \(lgMine && curr\.phase !== 'resolved'\) taken\.add\(curr\.tick, pending\);/);
+    expect(src).toMatch(/lg\.callTimeout\(\);[^}]*leagueYours\(true\);/);
+    expect(src).toMatch(/lg\.setHurry\(on\);\s*leagueYours\(true\);/);
   });
 });

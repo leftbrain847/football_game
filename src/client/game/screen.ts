@@ -663,6 +663,8 @@ export function runGame(
   let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
   // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
   let lgTakeOver = false;
+  // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
+  let lgTryOpen = false;
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
@@ -1145,7 +1147,10 @@ export function runGame(
     if (lg) {
       // A league game: the gap before the step runs again with your timeout (`SnapOverride.timeout`).
       lg.callTimeout();
-      game = lg.state(lg.upcoming());
+      // The picker is drawn again from the snap lined up after your timeout.
+      leagueYours(true);
+      callout(YC.words.timeoutCalled);
+      return;
     } else game = yourTimeout(game, cfg0Of());
     refreshScore();
     callout(YC.words.timeoutCalled);
@@ -1158,7 +1163,9 @@ export function runGame(
     if (on && !canHurry(game)) return;
     if (lg) {
       lg.setHurry(on);
-      game = lg.state(lg.upcoming());
+      leagueYours(true);
+      if (on) callout(YC.words.hurryCalled);
+      return;
     } else game = setHurry(game, cfg0Of(), on);
     refreshScore();
     if (on) callout(YC.words.hurryCalled);
@@ -1289,6 +1296,7 @@ export function runGame(
     taken.begin();
     lgMine = null;
     lgTry = undefined;
+    lgTryOpen = false;
     coachIn = [];
     openTrack = {};
     coverage = [];
@@ -1375,7 +1383,7 @@ export function runGame(
    * with the sim's calls for now, and the picker (your ball) or the defense picker (theirs) over it. A kick or the end
    * of the game in the gap is a step with no snap of yours: taken and drawn as a watched step is (`leagueNext`).
    */
-  function leagueYours(): void {
+  function leagueYours(now = false): void {
     const g = lg!;
     lgPlay = null;
     aiPlay = null;
@@ -1394,6 +1402,12 @@ export function runGame(
     newSnap();
     lgNext = null;
     lgPick = undefined;
+    // `now`: a picker already up (a timeout, the hurry-up) is drawn again at once, no beat.
+    if (now) {
+      pickerAt = null;
+      refreshScore();
+      return ours ? showPicker() : showDefensePicker();
+    }
     pickerSoon(ours ? showPicker : showDefensePicker);
   }
 
@@ -1768,7 +1782,9 @@ export function runGame(
     // A league snap of yours that scored: your try is taken in the same step, so you pick it first.
     if (lg && lgMine && lgTry === undefined && lg.yourTouchdown(lgMine, curr, tape)) {
       whistledAt = now;
+      lgTryOpen = true;
       return showLeagueTryPicker(() => {
+        lgTryOpen = false;
         whistledAt = null;
         onWhistle(performance.now());
       });
@@ -2191,6 +2207,7 @@ export function runGame(
     // A watched league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the
     // snap shows; nothing pressed reaches it. A league snap you play steps the engine here, as any snap you play.
     let played: PlayState | null = null;
+    if (lgTryOpen) return;
     if (lg && !lgMine) {
       const shown = pending.some((i) => i.type === 'snap');
       pending = [];
@@ -2202,7 +2219,7 @@ export function runGame(
     prevV = currV;
     liveLog?.inputs(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
-    if (lgMine) taken.add(curr.tick, pending);
+    if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     pending = [];
     tape.push(...curr.events);
