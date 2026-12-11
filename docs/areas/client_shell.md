@@ -47,6 +47,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Film links that still need a filter the Film Room lacks: defensive call, run/pass, field zone (call facts and those Explore filters carry seasons only). No insight row names a result kind yet (the route carries one).
 
 ## Gotchas
+- A Back's scroll restore (`restoreView`, nav/keep.ts) runs for up to 90 frames and returns a cancel: whoever starts one keeps the cancel and calls it when the page changes. The insight section does (`mountSection`: go, swap, back, leaving); `returnTo`'s restores in the hub and League screens still drop it (a user's tap or key stops them). Tested in `test/client/restore_cancel.test.ts`.
 - Explore reads an open season end as the league's first or last season; its Film links fill both ends from `src.seasons()` (a two-ended range has no 10-season cap in the Film Room), so the counts match. A link's value the Film Room's pickers don't offer is dropped and named on the page (`applyFilter`).
 - The insight top bar has five tabs; under 480px wide their padding shrinks so they fit a 390px phone. A sixth won't fit.
 - Move a league is still to be tried on an iPhone Home Screen app (blob download + Files picker in standalone mode); the Franchise screen's copy-paste Export/Import is the fallback.
