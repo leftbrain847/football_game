@@ -170,8 +170,8 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         if (n === 0) cur = carryYear(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
         const now = o.onWeek || sink ? checkOf(w) : null;
-        // The world as the year began (`YearCheckpoint.from`; unknown for a save from before it): kept on every
-        // checkpoint of the year, whatever was edited since. `exact`: the world is still that one.
+        // The world as the year began (`YearCheckpoint.from`), kept only while the year was never changed (`carryYear`
+        // drops it at the first edit, for good). `exact`: never changed, so its weeks may be played again.
         const prior = n === 0 ? checkpointIn(cur) : null, inYear = prior && prior.year === year ? prior : null;
         const from = inYear ? inYear.from ?? null : now, exact = from !== null && from === now;
         // The rules' stretches on record (a save from before them: from its next week; a new year: none yet, all of it

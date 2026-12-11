@@ -7,8 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { emptyBox, setDepthSlot, type FranchiseState } from '../../src/franchise';
-import { checkOf, checkpointIn, COL, isKickRow, leagueOf, pauseCheckpoint, replayPlay, rulesLog, startYear, stateCheck, stepYear, usableCheckpoint, withCheckpoint, yearWorld, type WeekPart } from '../../src/league';
-import { withLeague } from '../../src/league/saved';
+import { bracketAhead, checkOf, checkpointIn, resumeYear, withAhead, COL, isKickRow, leagueOf, pauseCheckpoint, replayPlay, rulesLog, startYear, stateCheck, stepYear, usableCheckpoint, withCheckpoint, yearWorld, type WeekPart } from '../../src/league';
+import { leagueFor, withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
 import { carryYear, CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { seasonView, withPlayed } from '../../src/league/myseason';
@@ -27,8 +27,8 @@ async function leg(state: FranchiseState, week: number | null, o: SimOptions = {
 const weeks = (s: FranchiseState, f: (w: number) => boolean): string => JSON.stringify(checkpointIn(s)!.season.games.filter((g) => f(g.week ?? 0)));
 
 /** The person's depth chart, one slot turned around (as the depth chart screen saves it). */
-function depthEdit(s: FranchiseState): FranchiseState {
-  const me = s.userTeamId!, slots = s.depthCharts[me]!.slots as Record<string, string[]>;
+function depthEdit(s: FranchiseState, team = s.userTeamId!): FranchiseState {
+  const me = team, slots = s.depthCharts[me]!.slots as Record<string, string[]>;
   const slot = Object.keys(slots).find((k) => (slots[k]?.length ?? 0) > 1)!;
   return setDepthSlot(s, me, slot as Parameters<typeof setDepthSlot>[2], [...slots[slot]!].reverse());
 }
@@ -99,9 +99,10 @@ describe('changes during a franchise year apply from the next game and never mov
     // As the hub does it: the edit stamped into the checkpoint (`carryYear`) before the sim runs, over two legs.
     const sink = memSink(1), stamped = carryYear(depthEdit(s2));
     expect(usableCheckpoint(stamped)).not.toBeNull();
-    expect(checkpointIn(stamped)!.from).toBe(from);
+    // The first edit marks the year changed for good: no `from`.
+    expect(checkpointIn(stamped)!.from).toBeUndefined();
     const leg1 = await leg(stamped, 4, { sink });
-    expect(checkpointIn(leg1)!.from).toBe(from);
+    expect(checkpointIn(leg1)!.from).toBeUndefined();
     expect(checkpointIn(leg1)!.check).not.toBe(from);
     const leg2 = await leg(carryYear(leg1), 5, { sink });
     expect(weeks(leg1, (w) => w <= 2)).toBe(weeks(s2, (w) => w <= 2));
@@ -110,9 +111,21 @@ describe('changes during a franchise year apply from the next game and never mov
     expect(weeks(same, (w) => w <= 3)).toBe(weeks(plain, (w) => w <= 3));
   }, 900_000);
 
+  it('an edit undone after a week played under it, with a week\'s log missing: the week stays as played', async () => {
+    const y2 = await leg(mine(), null);
+    const s2 = await leg(y2, 3, { sink: memSink(1) });
+    // Every team's chart turned around, so every game of week 3 is played under the edit.
+    const all = (s: FranchiseState) => s.league.teams.reduce((x, t) => depthEdit(x, t.id), s);
+    const leg1 = await leg(carryYear(all(s2)), 4, { sink: memSink(1) });
+    const undone = carryYear(all(leg1));
+    expect(JSON.stringify(yearWorld(undone))).toBe(JSON.stringify(yearWorld(s2)));
+    const back = await leg(undone, 5, { sink: memSink(1) });
+    expect(weeks(back, (w) => w <= 3)).toBe(weeks(leg1, (w) => w <= 3));
+  }, 900_000);
+
   it('a year paused part-way through the playoffs keeps the playoff games already played after an edit', async () => {
     // Four teams in: two rounds, so the year can stop after the first game.
-    const cfg = { ...TINY, playoffs: { ...TINY.playoffs, perConference: 4 } }, f = mine(), w = yearWorld(f);
+    const cfg = { ...TINY, playoffs: { ...TINY.playoffs, perConference: 4 } }, f0 = mine(), f = withLeague(f0, leagueFor(f0)), w = yearWorld(f);
     let j = startYear(w, cfg);
     for (let i = 0; i < 10_000 && !(j.stage === 'playoffs' && j.playoffs!.played === 1); i++) j = stepYear(j);
     expect(j.stage).toBe('playoffs');
@@ -123,6 +136,22 @@ describe('changes during a franchise year apply from the next game and never mov
     for (const s of [paused, depthEdit(paused), carryYear(depthEdit(paused))]) {
       expect(firstOf(await leg(s, null, { config: cfg }))).toMatchObject({ h: first.home, a: first.away, s: first.score, ot: first.ot });
     }
+    // An edit, the next playoff game played under it (paused again, as the sim saves it), then the edit undone: both
+    // games stay as played, though the world is the year's start again.
+    // A rule (three downs), then the rules put back.
+    const downs = (s: FranchiseState, n: number | null): FranchiseState => { const l = leagueFor(s); return withLeague(s, { ...l, rules: n === null ? {} : withRules(l.rules, { downs: n }) }); };
+    const edited = carryYear(downs(paused, 3)), we = yearWorld(edited), held = checkpointIn(edited)!;
+    let k = withAhead(resumeYear(we, cfg, held.season), bracketAhead(resumeYear(we, cfg, held.season), held.bracket!.results!)).j;
+    expect(k.playoffs!.played).toBe(1);
+    k = stepYear(k);
+    expect(k.playoffs!.played).toBe(2);
+    const keep = { ...(held.from !== undefined ? { from: held.from } : {}), ...(held.eras ? { eras: held.eras } : {}) };
+    const twice = withCheckpoint(edited, pauseCheckpoint(k, checkOf(we), keep)), second = checkpointIn(twice)!.bracket!.games[1]!;
+    const undone = carryYear(downs(twice, null));
+    expect(JSON.stringify(yearWorld(undone))).toBe(JSON.stringify(w));
+    const end = leagueOf(await leg(undone, null, { config: cfg }))!.history.at(-1)!.playoffs;
+    expect(end[0]).toMatchObject({ h: first.home, a: first.away, s: first.score, ot: first.ot });
+    expect(end[1]).toMatchObject({ h: second.home, a: second.away, s: second.score, ot: second.ot });
   }, 900_000);
 
   it('a game you played stays as you played it after a depth chart edit', async () => {

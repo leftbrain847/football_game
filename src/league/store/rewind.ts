@@ -65,9 +65,9 @@ export interface YearCheckpoint {
    */
   eras?: RulesEra[];
   /**
-   * The check of the world as the year began (`check` is stamped again after an edit: `carryYear`; this never is). A
-   * year whose world still has it is unchanged, so playing its weeks again gives the same games; any other (and a save
-   * from before it, which has none) never plays a week again.
+   * The check of the world as the year began, kept only while nothing in the year has changed: the first edit that
+   * stamps `check` again (`carryYear`) drops it for good, even if a later edit puts the world back. Only a year that
+   * has it plays its weeks again (the same games); any other (and a save from before it) never does.
    */
   from?: number;
   /**
@@ -209,9 +209,11 @@ export function carryYear(state: FranchiseState, world: LeagueWorld = yearWorld(
   if (!cp || cp.year !== world.franchise.clock.year) return state;
   const check = checkOf(world);
   if (cp.check === check) return state;
-  // A rule changed: from the next game on (the games before keep theirs on record).
+  // A rule changed: from the next game on (the games before keep theirs on record). The year is changed for good: no
+  // `from` (games played under the change can't be played again, even if the change is undone).
   const eras = cp.eras ? erasWith(cp.eras, cp.week + 1, world.rules) : undefined;
-  return withCheckpoint(state, { ...cp, check, ...(eras ? { eras } : {}) });
+  const { from: _from, ...rest } = cp;
+  return withCheckpoint(state, { ...rest, check, ...(eras ? { eras } : {}) });
 }
 
 /** The checkpoint, if it still fits the file (the same year, from the same world); else null. */

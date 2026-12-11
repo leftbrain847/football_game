@@ -38,7 +38,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     el('div', { className: 'lg-rules' }, g.rules.map((r) => {
       const now = ruleValue(rules, r), picked = ruleValue(pending, r), was = ruleValue(lastPlayed, r);
       const status = picked !== now ? `Not confirmed: ${ruleWords(r, now)} → ${ruleWords(r, picked)}`
-        : now !== was && league.history.length ? `Changed since ${last}: was ${ruleWords(r, was)}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
+        : now !== was && league.history.length ? `Was ${ruleWords(r, was)} in ${last}` : picked === standardOf(r) ? 'The standard rule' : `Standard: ${ruleWords(r, standardOf(r))}`;
       // A preset rule's choices are long ("7.5 min · ~68 snaps"): a list, one a row; others a segmented bar.
       const seg = el('div', { className: `lg-seg${r.kind === 'preset' ? ' lg-seg-list' : ''}` }, r.choices.map((c) => {
         const b = el('button', { className: `lg-choice${c.value === picked ? ' on' : ''}`, text: c.label, onClick: () => stayPut(() => { draft = { ...draft, [r.id]: c.value }; said = ''; o.redraw(); }) });
