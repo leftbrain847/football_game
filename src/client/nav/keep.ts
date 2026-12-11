@@ -118,7 +118,8 @@ export function stayPut(redraw: () => void, root: ParentNode = document): void {
   if (spot < 0) return;
   const now = [...root.querySelectorAll<HTMLElement>(CONTROLS)];
   let best = -1;
-  now.forEach((c, i) => { if (labelOf(c) === label && (best < 0 || Math.abs(i - spot) < Math.abs(best - spot))) best = i; });
+  // A tie (as far above as below): the one below, where a removed control's place moves to.
+  now.forEach((c, i) => { if (labelOf(c) === label && (best < 0 || Math.abs(i - spot) <= Math.abs(best - spot))) best = i; });
   if (best >= 0 && now[best] !== had) now[best]!.focus({ preventScroll: true });
 }
 

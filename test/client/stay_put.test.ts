@@ -13,7 +13,7 @@ import { mountSandbox } from '../../src/client/sandbox';
 
 const VIEW_H = 844, PAGE_H = 5000;
 let active: FakeNode | null = null;
-let scrollY = 0;
+let scrollY = 0, pageH = PAGE_H, jumps = true;
 
 class FakeNode {
   children: FakeNode[] = [];
@@ -39,7 +39,7 @@ class FakeNode {
     for (const c of cs) this.appendChild(c);
     if (active && !active.isConnected) active = null;
     // The jump J saw: the page lands at the top when #app is redrawn.
-    if (this.id === 'app') scrollY = 0;
+    if (this.id === 'app' && jumps) scrollY = 0;
   }
   setAttribute(k: string, v: string): void { this.attrs[k] = v; }
   getAttribute(k: string): string | null { return this.attrs[k] ?? null; }
@@ -48,6 +48,7 @@ class FakeNode {
   removeEventListener(): void {}
   click(): void { for (let n: FakeNode | null = this; n; n = n.parent) for (const f of n.on.get('click') ?? []) f({ stopPropagation: () => {}, preventDefault: () => {} }); }
   focus(): void { active = this; }
+  contains(n: unknown): boolean { return this.all().includes(n as FakeNode); }
   classList = {
     add: (...cs: string[]): void => { for (const c of cs) if (!this.has(c)) this.className = `${this.className} ${c}`.trim(); },
     remove: (c: string): void => { this.className = this.className.split(' ').filter((x) => x !== c).join(' '); },
@@ -84,18 +85,20 @@ beforeAll(() => {
   g['document'] = Object.assign(doc, {
     createElement: (t: string) => new FakeNode(t), createElementNS: (_ns: string, t: string) => new FakeNode(t), createTextNode: (t: string) => new FakeNode('#text', t),
     getElementById: (id: string) => doc.all().find((n) => n.id === id) ?? null,
-    body, documentElement: { get scrollHeight() { return PAGE_H; } },
+    body, documentElement: { get scrollHeight() { return pageH; } },
   });
   Object.defineProperty(doc, 'activeElement', { get: () => active ?? body, configurable: true });
   g['window'] = {
     get scrollY() { return scrollY; }, innerHeight: VIEW_H,
-    scrollTo: (_x: number, y: number) => { scrollY = Math.max(0, Math.min(PAGE_H - VIEW_H, y)); },
+    scrollTo: (_x: number, y: number) => { scrollY = Math.max(0, Math.min(pageH - VIEW_H, y)); },
     addEventListener: () => {}, removeEventListener: () => {}, setTimeout, clearTimeout, localStorage: undefined,
   };
   g['requestAnimationFrame'] = (f: () => void) => setTimeout(f, 0);
 });
 afterAll(() => { g['document'] = had.document; g['window'] = had.window; g['requestAnimationFrame'] = had.requestAnimationFrame; });
-beforeEach(() => { app.replaceChildren(); active = null; scrollY = 0; });
+beforeEach(() => { app.replaceChildren(); active = null; scrollY = 0; pageH = PAGE_H; jumps = true; });
+const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
+const main = (): FakeNode => app.children[0]!;
 
 const buttons = (): FakeNode[] => app.querySelectorAll('button');
 const named = (text: string): FakeNode[] => buttons().filter((b) => b.textContent === text);
@@ -115,6 +118,46 @@ describe('stayPut: the shared fix', () => {
     draw(0);
     expect(scrollY).toBe(0);
     expect(active).toBeNull();
+  });
+  it('a tie (the label as far above as below) goes to the one below, where the removed control’s place moved', () => {
+    const draw = (labels: string[]): void => { app.replaceChildren(...labels.map((t) => new FakeNode('button', t))); };
+    draw(['P', 'X', 'Q']);
+    named('X')[0]!.focus();
+    stayPut(() => draw(['X', 'P', 'X']));
+    expect(buttons().indexOf(active!)).toBe(2);
+    // The same label at the same place wins outright.
+    stayPut(() => draw(['X', 'X', 'X']));
+    expect(buttons().indexOf(active!)).toBe(2);
+  });
+
+  it('only the redrawn page is still (.ui-still); a page drawn plainly keeps its entry animation', () => {
+    const draw = (): void => { app.replaceChildren(new FakeNode('main')); };
+    draw();
+    const first = main();
+    expect(first.has('ui-still')).toBe(false);
+    stayPut(draw);
+    expect(main()).not.toBe(first);
+    expect(main().has('ui-still')).toBe(true);
+    expect(first.has('ui-still')).toBe(false);
+    draw();
+    expect(main().has('ui-still')).toBe(false);
+  });
+
+  it('a page that comes back shorter for a while gets its scroll once it’s tall again (several frames)', async () => {
+    app.replaceChildren(new FakeNode('main'));
+    scrollY = 3000;
+    stayPut(() => { app.replaceChildren(new FakeNode('main')); pageH = 1200; setTimeout(() => { pageH = PAGE_H; }, 30); });
+    expect(scrollY).toBe(0);
+    await wait(150);
+    expect(scrollY).toBe(3000);
+  });
+
+  it('a page that stays shorter: on the last frame it goes as far as there is', async () => {
+    app.replaceChildren(new FakeNode('main'));
+    scrollY = 3000;
+    stayPut(() => { app.replaceChildren(new FakeNode('main')); pageH = 1200; });
+    for (let k = 0; k < 100 && scrollY !== 1200 - VIEW_H; k++) await wait(10);
+    expect(scrollY).toBe(1200 - VIEW_H);
   });
 });
 
@@ -162,11 +205,33 @@ describe('the commissioner’s rulebook (League setup, the hub’s League rules,
     expect(scrollY).toBe(3100);
     expect(backFromReview).not.toBeNull();
   });
+  it('Confirm still goes to the top, where the Saved line is', async () => {
+    jumps = false; // a browser that holds the scroll on a redraw: the top is Confirm's own doing
+    let confirmed = false;
+    const state = startFranchise(7, 'post_draft');
+    const draw = (): void => app.replaceChildren(rulesTab({
+      state: () => state, busy: () => false, onConfirm: async () => { confirmed = true; }, redraw: draw,
+      review: (kids) => app.replaceChildren(...(kids as unknown as FakeNode[])),
+    }) as unknown as FakeNode);
+    draw();
+    named('Clear')[0]?.click(); // picks left from the tests above (they're kept while the section is open)
+    const off = app.querySelectorAll('.lg-choice').filter((b) => b.attrs['aria-pressed'] === 'false');
+    scrollY = 2400;
+    off[off.length - 1]!.click();
+    expect(scrollY).toBe(2400);
+    buttons().find((b) => b.textContent.startsWith('Review '))!.click();
+    named('Confirm')[0]!.click();
+    await wait(10);
+    expect(confirmed).toBe(true);
+    expect(scrollY).toBe(0);
+    expect(app.querySelectorAll('.lg-said')[0]?.textContent).toMatch(/^Saved\./);
+  });
 });
 
 describe('the Sandbox’s tabs (League rules in a league, the title screen’s Sandbox)', () => {
   it('Presets: Use this far down keeps the scroll and focus on the same card’s button; a tab switch still goes to the top', () => {
     mountSandbox(app as unknown as HTMLElement, { onBack: () => {} });
+    expect(main().has('ui-still')).toBe(false);
     const uses = named('Use this'), k = uses.length - 1;
     scrollY = 3300;
     uses[k]!.focus();
@@ -177,6 +242,7 @@ describe('the Sandbox’s tabs (League rules in a league, the title screen’s S
     expect(scrollY).toBe(3300);
     app.querySelectorAll('.ui-tab').find((t) => t.textContent === 'Physics')!.click();
     expect(scrollY).toBe(0);
+    expect(main().has('ui-still')).toBe(false);
   });
 
   it('House rules: adding a rule keeps the scroll, and focus stays on Add a house rule (now below the new card)', () => {
@@ -188,5 +254,36 @@ describe('the Sandbox’s tabs (League rules in a league, the title screen’s S
     expect(scrollY).toBe(900);
     expect(active?.textContent).toBe('Add a house rule');
     expect(buttons().indexOf(active!)).toBeGreaterThan(at);
+  });
+  it('House rules: Delete keeps the scroll and puts focus on Add a house rule, never the next rule’s Delete', () => {
+    mountSandbox(app as unknown as HTMLElement, { onBack: () => {}, tab: 'rules' });
+    named('Add a house rule')[0]!.click();
+    named('Add a house rule')[0]!.click();
+    expect(named('Delete')).toHaveLength(2);
+    scrollY = 700;
+    const del = named('Delete')[0]!;
+    del.focus();
+    del.click();
+    expect(scrollY).toBe(700);
+    expect(named('Delete')).toHaveLength(1);
+    expect(active?.textContent).toBe('Add a house rule');
+  });
+
+  it('Apply that finishes after the person left redraws nothing', async () => {
+    let finish = (): void => {};
+    const state = startFranchise(7, 'pre_draft');
+    mountSandbox(app as unknown as HTMLElement, {
+      state: () => state, onBack: () => {},
+      setup: { apply: () => new Promise<void>((ok) => { finish = ok; }), rulebook: { state: () => state, onConfirm: async () => {} } },
+    });
+    named('Use this')[0]!.click();
+    const apply = named('Apply from season 1')[0]!;
+    expect(apply.disabled).toBe(false);
+    apply.click();
+    const elsewhere = new FakeNode('main', 'somewhere else');
+    app.replaceChildren(elsewhere);
+    finish();
+    await wait(10);
+    expect(main()).toBe(elsewhere);
   });
 });
