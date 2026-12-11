@@ -7,10 +7,11 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, rigConfig, shotVariant, standsClearM, standsDepthM, standsHeightM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { aimShot, ballTrimStep, broadcastGeometry, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, focalPoint, presetView, NO_OFFSET, restShot, rigConfig, rootAt, shotVariant, standsClearM, standsDepthM, standsHeightM, toWorld, viewCamera, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
 import { planStadium } from '3d_engine/stadium_plan.js';
 import proBowl from '3d_engine/kits/football/presets/pro_bowl.json';
 import { projector } from './screen_camera_harness';
+import { DEFAULT_CONTROL_PLACES, NO_PLACES, orientationOf, resolvePlaces } from '../../src/game/control_places';
 
 const size = { widthYds: 53.33, totalYds: 120 };
 const yardM = DEFAULT_SCREEN.yardM;
@@ -116,6 +117,8 @@ const dist = (a: P3, b: P3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
  */
 /** The score bug's bottom edge (share of the screen's height): the old Tight band's top (`modes.tight.landscape.band.top`, 0.14). */
 const SCORE_BUG_BOTTOM = 0.14;
+/** The old Tight band's bottom (`modes.tight.landscape.band.bottom`, 0.74): the controls' row below it. */
+const OLD_TIGHT_BAND_BOTTOM = 0.74;
 const LAST = cam.stands.tiers[cam.stands.tiers.length - 1]!;
 function topOverStands(s: Snap): number {
   const S = cam.stands;
@@ -177,7 +180,7 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
         expect(b.los).toBeGreaterThan(0.58);
         expect(b.los).toBeLessThan(0.62);
       });
-      it(`${play}: at the snap the box (the line, the backs, the box defenders) is on the screen clear of the HUD: under the score bug, out of the bottom thumb corners`, () => {
+      it(`${play}: at the snap the box (the line, the backs, the box defenders) is on the screen clear of the HUD: under the score bug, over the old Tight band's bottom (0.74), out of the bottom thumb corners`, () => {
         const b = t[0]!;
         const C = screen === SIDEWAYS ? cam.view.thumbCorners.landscape : cam.view.thumbCorners.portrait;
         const box = b.players.filter((p) => Math.abs(p.dx) <= cam.modes.tight.boxYds && p.dy >= -cam.modes.tight.boxDeepYds && p.dy <= cam.modes.tight.boxDeepYds);
@@ -185,6 +188,8 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
         for (const p of box) {
           expect(onScreen(p), `${p.side} ${p.role}`).toBe(true);
           expect(p.y, `${p.side} ${p.role}`).toBeGreaterThan(SCORE_BUG_BOTTOM);
+          // The old Tight band's bottom: nobody low in the bottom middle, where the throw stick, HIKE and Change play sit.
+          expect(p.y, `${p.side} ${p.role}`).toBeLessThan(OLD_TIGHT_BAND_BOTTOM);
           expect(p.y > 1 - C.up && (p.x < C.across || p.x > 1 - C.across), `${p.side} ${p.role} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`).toBe(false);
         }
       });
@@ -208,6 +213,28 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
     }
   });
 
+  describe(`the throw stick ${name}: it sits on the QB before the snap (control_places.ts), so the framing decides where`, () => {
+    for (const mode of ['auto', 'wide', 'tight'] as const) {
+      it(`${mode}: the QB leaves room for the throw stick and HIKE on it, inside the safe area (clear of Change play and the score bar) and clear of the corner controls, from your own 5 to the opponent's 5`, () => {
+        const S = DEFAULT_CONTROL_PLACES.safe[orientationOf(screen.w, screen.h)], r = DEFAULT_CONTROL_PLACES.radiusPx.throw;
+        for (const play of ['fourVerticals', 'smash', 'outsideZone', 'power']) {
+          for (const ytg of [95, 50, 18, 5]) {
+            const s = frames(play, mode, screen, 3, ytg)[0]!;
+            const qb = s.players.find((p) => p.role === 'QB')!;
+            const at = { x: qb.x * screen.w, y: qb.y * screen.h };
+            const where = `${play} from the opponent's ${ytg}: QB at ${at.x.toFixed(0)}, ${at.y.toFixed(0)}`;
+            // Whole inside the safe area: the score bar above, Change play and the home bar below.
+            expect(at.y - r, where).toBeGreaterThanOrEqual(S.top);
+            expect(at.y + r, where).toBeLessThanOrEqual(screen.h - S.bottom);
+            // ...and where the stick lands with the defaults is on him: nothing pushed it off (corner controls, edges).
+            const placed = resolvePlaces(NO_PLACES, screen.w, screen.h, at).throw;
+            expect(Math.hypot(placed.x - at.x, placed.y - at.y), where).toBeLessThan(1);
+          }
+        }
+      });
+    }
+  });
+
   describe(`no empty band ${name}: every frame's top lands on the field or in the far stands, deep routes included`, () => {
     for (const play of ['fourVerticals', 'smash']) {
       for (const ytg of [50, 18, 1]) {
@@ -227,6 +254,56 @@ for (const [name, screen] of [['sideways (932 x 430)', SIDEWAYS], ['upright (390
     });
   });
 }
+
+describe('sideways near your own goal line (the camera brought in by the stands): the same framing targets as midfield', () => {
+  for (const own of [1, 5, 25, 30]) {
+    it(`from your own ${own}: Wide's line 0.58-0.62 down, players 6-8% tall, both sidelines; Tight's line as Wide's, players bigger`, () => {
+      const w = frames('fourVerticals', 'wide', SIDEWAYS, 3, 100 - own)[0]!, t = frames('fourVerticals', 'tight', SIDEWAYS, 3, 100 - own)[0]!;
+      expect(w.los).toBeGreaterThan(0.58);
+      expect(w.los).toBeLessThan(0.62);
+      expect(w.playerH).toBeGreaterThan(0.06);
+      expect(w.playerH).toBeLessThan(0.08);
+      expect(w.sides[0]).toBeGreaterThan(0.02);
+      expect(w.sides[1]).toBeLessThan(0.98);
+      expect(t.los).toBeGreaterThan(0.58);
+      expect(t.los).toBeLessThan(0.62);
+      expect(t.playerH).toBeGreaterThan(w.playerH * 1.3);
+      for (const p of w.players) expect(onScreen(p)).toBe(true);
+    });
+  }
+});
+
+describe('the fit (broadcastShot): the rig worked out at rest, not built for every try', () => {
+  it('restShot is the rig\'s first frame, for held shots across plays, spots, modes and both orientations (dolly-back included)', () => {
+    let n = 0;
+    for (const [screen, ytg, play, mode] of [[SIDEWAYS, 50, 'fourVerticals', 'wide'], [UPRIGHT, 18, 'smash', 'tight'], [UPRIGHT, 95, 'outsideZone', 'wide'], [SIDEWAYS, 1, 'fourVerticals', 'tight']] as const) {
+      for (const fr of frames(play, mode, screen, 3, ytg).filter((_, k) => k % 15 === 0)) {
+        const sh = fr.shot, rc = rigConfig(BROADCAST, { ...cam.rig }) as Record<string, Record<string, number>>;
+        rc['behind'] = { ...rc['behind'], ...sh.behind!, ahead: sh.ahead };
+        rc['frame'] = { ...rc['frame'], tight: sh.frameTight!, margin: sh.margin! };
+        const want = createBroadcast({ variant: 'behind', cfg: rc }).update({ focus: sh.focus, keep: sh.keep, zoom: 1, dir: sh.dir, aspect: sh.aspect });
+        const got = restShot(rc, sh.focus, sh.keep, sh.dir, sh.aspect);
+        for (const k of ['pos', 'look'] as const) for (const a of ['x', 'y', 'z'] as const) expect(got[k][a]).toBeCloseTo(want[k][a], 6);
+        expect(got.fov).toBeCloseTo(want.fov, 6);
+        // ...and a squeezed lens (the rig dollies back when its widest lens can't hold them): the same.
+        const tight = { ...rc, fov: { ...rc['fov'], max: 20 } };
+        const w2 = createBroadcast({ variant: 'behind', cfg: tight }).update({ focus: sh.focus, keep: sh.keep, zoom: 1, dir: sh.dir, aspect: sh.aspect });
+        const g2 = restShot(tight, sh.focus, sh.keep, sh.dir, sh.aspect);
+        for (const a of ['x', 'y', 'z'] as const) expect(g2.pos[a]).toBeCloseTo(w2.pos[a], 6);
+        expect(g2.fov).toBeCloseTo(w2.fov, 6);
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(8);
+  });
+  it('rootAt finds where a rising function crosses 0, and keeps to the ends when it doesn\'t cross', () => {
+    const g = (x: number) => Math.atan(x - 3.7) + 0.1 * x - 0.37;
+    const r = rootAt(-100, 100, g, 1e-9, 60);
+    expect(Math.abs(g(r))).toBeLessThan(1e-6);
+    expect(rootAt(5, 9, g, 1e-9, 60)).toBe(5);
+    expect(rootAt(-9, -5, g, 1e-9, 60)).toBe(-5);
+  });
+});
 
 describe('the stands round the field', () => {
   it('the config is the venue bowl (pro_bowl.json through planStadium)', () => {

@@ -14,8 +14,9 @@
  *   clear for the run thumbs (`view.thumbCorners`).
  * - Before the snap the player sets it (`zoomView`, `orbitView`, `panView`, all held inside `view.limits`).
  * - At the snap it is frozen for the play (`startPlay`): the angle never changes until the whistle; the distance is
- *   fixed then too (`viewDistanceM`, the stands checked once, from the snap), so the camera only travels with the play
- *   (downfield, away from your own stands); the focal point follows the ball once it is the view's `followPastYds`
+ *   fixed then too (`viewDistanceM`), so the camera travels with the play (downfield, away from your own stands),
+ *   brought in only on a frame where the stands would be in the way (`playCamera` checks every frame: turned round, the
+ *   play can carry it up to a sideline's stands); the focal point follows the ball once it is the view's `followPastYds`
  *   past the line; the distance changes only on one of the `view.triggers` events (`onPlayEvent`: a catch zooms in on
  *   the carrier, centred on him whatever the pan). `playCamera` is the camera for a frame of the play.
  * - After the whistle the next snap starts from the view the player left for that kind of play (`rememberView`), not a
@@ -172,10 +173,15 @@ function awayFrom(v: UserView, offense: Team): { x: number; z: number } {
  * times `zoom`, brought in along the same line if the stands (behind the end line or the sideline, whichever way the
  * view looks) would be in the way (`standsClearM`). Worked out once at the snap (`startPlay`).
  */
-export function viewDistanceM(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): number {
+export function viewDistanceM(v: UserView, focal: Vec, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number, wantM: number = distanceOf(v, cfg, aspect)): number {
   const G = broadcastGeometry(cfg, aspect);
   const f = toWorld(focal, 0, offense, size, yardM);
-  return standsClearM(cfg, { x: f.x, z: f.z, size, yardM }, awayFrom(v, offense), G.elevDeg + v.tiltDeg, G.distM * v.zoom);
+  return standsClearM(cfg, { x: f.x, z: f.z, size, yardM }, awayFrom(v, offense), G.elevDeg + v.tiltDeg, wantM);
+}
+
+/** The distance a view asks for (metres): the orientation's `distM` times its `zoom`, before the stands. */
+function distanceOf(v: UserView, cfg: CameraConfig, aspect: number): number {
+  return broadcastGeometry(cfg, aspect).distM * v.zoom;
 }
 
 /**
@@ -207,13 +213,16 @@ export function viewCamera(v: UserView, focal: Vec, cfg: CameraConfig, aspect: n
 
 /**
  * The camera for a frame of a play (`startPlay`): the frozen view round its focal point, at the distance fixed at the
- * snap times the triggers' factor; after a trigger on the carrier, centred on him (the screen's `view.centerY`, no
+ * snap times the triggers' factor, brought in along the same line on any frame where the stands would be in the way
+ * (`standsClearM`, checked every frame: the focal point moves with the play); after a trigger on the carrier, centred on him (the screen's `view.centerY`, no
  * pan).
  */
 export function playCamera(pc: PlayCamera, view: Pick<RenderView, 'losY' | 'ball' | 'players' | 'phase'>, cfg: CameraConfig, aspect: number, offense: Team, size: FieldSize, yardM: number): { pos: P3; look: P3; fov: number } {
   const focal = focalPoint(view, pc.view, cfg, pc.onCarrier, pc.snap, size);
   const onHim = pc.onCarrier && view.players.some((p) => p.id === view.ball.carrierId);
   const v = onHim ? { ...pc.view, panYds: { x: 0, y: 0 }, screenY: cfg.view.centerY } : pc.view;
-  const d = (pc.distM ?? viewDistanceM(pc.view, focal, cfg, aspect, offense, size, yardM)) * pc.zoom;
+  // The distance fixed at the snap (times the triggers'), brought in only where the stands would now be in the way:
+  // the focal point travels with the play, and with the view turned the camera can come up on a sideline's stands.
+  const d = viewDistanceM(pc.view, focal, cfg, aspect, offense, size, yardM, (pc.distM ?? distanceOf(pc.view, cfg, aspect)) * pc.zoom);
   return viewCamera(v, focal, cfg, aspect, offense, size, yardM, d);
 }

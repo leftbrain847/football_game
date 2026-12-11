@@ -199,6 +199,28 @@ describe('the user view', () => {
         expect(onPlayEvent(pc, 'catch', cam).zoom).toBe(cam.view.triggers.catch!.zoom);
       }
     });
+    it(`${name}: turned round (yaw ±60), the play carried to either sideline or end zone never takes the camera into the stands; where the stands aren't near, the snap's distance holds`, () => {
+      const view = at(50), L2 = cam.view.limits;
+      const bad: string[] = [];
+      for (const yaw of [-L2.yawDeg, L2.yawDeg]) for (const tilt of [L2.tiltDeg[0], 0]) for (const zoom of [1, L2.zoom[1]]) for (const kind of ['run', 'pass'] as const) {
+        const v = clampView({ ...cam.view.defaults[kind], yawDeg: yaw, tiltDeg: tilt, zoom }, cam);
+        const d0 = viewDistanceM(v, focalPoint(view, v, cam), cam, w / h, 0, size, yardM);
+        const pc = startPlay(v, view.ball.pos, d0);
+        // The ball (and the focal point) at midfield, at each sideline, deep in each end zone.
+        for (const b of [{ x: size.widthYds / 2, y: 60 }, { x: 0, y: 60 }, { x: size.widthYds, y: 60 }, { x: size.widthYds / 2, y: 115 }, { x: size.widthYds / 2, y: 5 }, { x: 0, y: 115 }, { x: size.widthYds, y: 5 }]) {
+          const live = { ...view, phase: 'live' as const, losY: Math.min(view.losY, b.y), ball: { ...view.ball, pos: b } };
+          const vv = { ...pc.view, followPastYds: 0, anchor: 'line' as const };
+          const c = playCamera({ ...pc, view: vv }, live, cam, w / h, 0, size, yardM);
+          const sd = standsDepthM(cam, c.pos.x, c.pos.z, size, yardM);
+          if (sd >= 0 && c.pos.y < standsHeightM(cam, sd) + cam.stands.clearM - 1e-6) bad.push(`yaw ${yaw} tilt ${tilt} zoom ${zoom} ${kind} ball ${b.x.toFixed(0)},${b.y}: ${sd.toFixed(1)} m in at ${c.pos.y.toFixed(1)} m`);
+        }
+        // At midfield nothing is near: the distance frozen at the snap holds.
+        const mid = { ...view, phase: 'live' as const };
+        const f = focalPoint(mid, pc.view, cam, false, pc.snap);
+        expect(dist3(playCamera(pc, mid, cam, w / h, 0, size, yardM).pos, toWorld(f, 0, 0, size, yardM))).toBeCloseTo(d0, 3);
+      }
+      expect(bad).toEqual([]);
+    });
     it(`${name}: wherever the player pans or turns it, the camera never stands in the stands (behind an end line or a sideline)`, () => {
       const L2 = cam.view.limits;
       for (const ytg of [99, 50, 1]) {

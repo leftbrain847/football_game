@@ -165,13 +165,15 @@ export interface CameraConfig {
    *   their edge pointers. `tight.boxYds` and `boxDeepYds` are the box (`boxOf`): the line, the QB and the backs and
    *   TEs within `boxYds` of the ball across and `boxDeepYds` behind it (Auto's run shot).
    * - `fit`: how Wide and Tight hand the rig their lens: its tightest strip `frameTightM` (metres) at `margin` (the kept
-   *   points are the lens), and the look-ahead searched by halving `iterations` times between `aheadLoK` and
-   *   `aheadHiK` times the camera's distance back plus `aheadHiM` metres (for the line `losAt` down, and the frame's top
-   *   no higher than the stands' top: `stands`).
+   *   points are the lens), and the look-ahead searched (false position, at most `maxIterations` tries) between
+   *   `aheadLoK` and `aheadHiK` times the camera's distance back plus `aheadHiM` metres: for the line `losAt` down
+   *   (within `toleranceY` of the screen's height), and the frame's top no higher than the stands' top (`stands`;
+   *   within `toleranceM` metres under it). The line's search starts from `guesses` closed-form guesses (the pitch
+   *   that puts the line there for the last guess's lens) and a bracket `bracketM` metres either side of the last.
    */
   modes: {
     landscapeAspect: number;
-    fit: { frameTightM: number; margin: number; aheadLoK: number; aheadHiK: number; aheadHiM: number; iterations: number };
+    fit: { frameTightM: number; margin: number; aheadLoK: number; aheadHiK: number; aheadHiM: number; maxIterations: number; toleranceY: number; toleranceM: number; guesses: number; bracketM: number };
     tight: { boxYds: number; boxDeepYds: number; distK: number; followPastYds: number };
     wide: { followPastYds: number; padYds: number; leadS: number };
   };
@@ -296,7 +298,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     },
     modes: {
       landscapeAspect: 1,
-      fit: { frameTightM: 1, margin: 1, aheadLoK: -0.9, aheadHiK: 2, aheadHiM: 100, iterations: 30 },
+      fit: { frameTightM: 1, margin: 1, aheadLoK: -0.9, aheadHiK: 2, aheadHiM: 100, maxIterations: 16, toleranceY: 0.0005, toleranceM: 0.25, guesses: 2, bracketM: 1.5 },
       tight: { boxYds: 6, boxDeepYds: 8, distK: 0.65, followPastYds: 5 },
       wide: { followPastYds: 15, padYds: 1, leadS: 0.5 },
     },

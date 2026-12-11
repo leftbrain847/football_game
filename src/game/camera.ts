@@ -595,21 +595,30 @@ export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConf
   const half = G.acrossYds / 2;
   // Every player, and where he'll be `wide.leadS` from now (the rig's springs trail a man running for the sideline).
   const L = cfg.modes.wide.leadS;
-  const men = i.view.players.flatMap((p) => [p.pos, { x: p.pos.x + p.vel.x * L, y: p.pos.y + p.vel.y * L }]);
-  const midX = men.length ? (Math.min(...men.map((p) => p.x)) + Math.max(...men.map((p) => p.x))) / 2 : ball.x;
+  const men: Vec[] = [];
+  let minX = Infinity, maxX = -Infinity;
+  for (const p of i.view.players) {
+    const a = p.pos, b = { x: a.x + p.vel.x * L, y: a.y + p.vel.y * L };
+    men.push(a, b);
+    minX = Math.min(minX, a.x, b.x);
+    maxX = Math.max(maxX, a.x, b.x);
+  }
+  const midX = men.length ? (minX + maxX) / 2 : ball.x;
   const wideSpot = { x: midX, y: wideY };
-  const wideKeep: { p: Vec; h: number }[] = [
-    { p: { x: ball.x - half, y: wideY }, h: 0 }, { p: { x: ball.x + half, y: wideY }, h: 0 },
-    ...[...widen(men, cfg.modes.wide.padYds), ...(i.keep ?? []), ...(i.catchPoints ?? [])].map((p) => ({ p, h: 1 })),
-  ];
   // Tight: Wide's frame shrunk by `distK` round its own spot (on the ball, following it from `tight.followPastYds`),
   // seen from `distK` of the distance: the same angle and the same lens, closer.
   const spotP = tight ? { x: ball.x, y: Math.max(i.view.losY, ball.y - cfg.modes.tight.followPastYds) } : wideSpot;
-  const W = (p: Vec, h: number) => {
-    const q = toWorld(p, h, i.offense, i.size, i.yardM);
-    return { x: q.x, y: q.y, z: q.z };
-  };
-  const keep = wideKeep.map(({ p, h }) => W({ x: spotP.x + (p.x - wideSpot.x) * k, y: spotP.y + (p.y - wideSpot.y) * k }, h));
+  const W = (p: Vec, h: number) => toWorld(p, h, i.offense, i.size, i.yardM);
+  const at = (p: Vec, h: number) => W({ x: spotP.x + (p.x - wideSpot.x) * k, y: spotP.y + (p.y - wideSpot.y) * k }, h);
+  // The strip across at the line, then every man (`wide.padYds` either side of him), a lesson's kept points, the catch dots.
+  const keep = [at({ x: ball.x - half, y: wideY }, 0), at({ x: ball.x + half, y: wideY }, 0)];
+  const pad = cfg.modes.wide.padYds;
+  for (const m of men) {
+    if (pad > 0) keep.push(at({ x: m.x - pad, y: m.y }, 1), at({ x: m.x + pad, y: m.y }, 1));
+    keep.push(at(m, 1));
+  }
+  for (const p of i.keep ?? []) keep.push(at(p, 1));
+  for (const p of i.catchPoints ?? []) keep.push(at(p, 1));
   const spot = W(spotP, 0);
   const behind = placeFor(i, cfg, shot.aspect, k, spotP);
   const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
@@ -617,24 +626,26 @@ export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConf
   const F = cfg.modes.fit, frameTight = F.frameTightM, margin = F.margin;
   const rigCfg = { ...base, behind: { ...base['behind'], ...behind, ahead: 0 }, frame: { ...base['frame'], tight: frameTight, margin } };
   const focus = { x: spot.x, z: spot.z };
-  // Look further ahead and the spot slides down the screen: search for the look that puts it `losAt` down.
+  // Look further ahead and the spot slides down the screen: search for the look that puts it `losAt` down. The rig is
+  // worked out at rest (`restShot`, as its first frame) rather than built for every try.
+  const pts = pointSet(keep);
   const look = (ahead: number) => {
     rigCfg.behind['ahead'] = ahead;
-    return createBroadcast({ variant: 'behind', cfg: rigCfg }).update({ focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect });
+    return restShot(rigCfg, focus, pts, shot.dir, shot.aspect);
   };
-  const halve = (lo: number, hi: number, below: (ahead: number) => boolean) => {
-    for (let j = 0; j < F.iterations; j++) {
-      const m = (lo + hi) / 2;
-      if (below(m)) lo = m;
-      else hi = m;
-    }
-    return lo;
-  };
-  const lo0 = F.aheadLoK * behind.back;
-  let ahead = halve(lo0, F.aheadHiK * behind.back + F.aheadHiM, (a) => (screenHeights(look(a), [spot])[0] ?? 1) < G.losAt);
+  const lo0 = F.aheadLoK * behind.back, hi0 = F.aheadHiK * behind.back + F.aheadHiM;
+  const g = (a: number) => (screenHeights(look(a), [spot])[0] ?? 1) - G.losAt;
+  // A first guess in closed form (`aheadFor`: the look that puts the spot `losAt` down for the lens at the last
+  // guess), then false position from a bracket `fit.bracketM` either side of it (the whole range if that misses).
+  let a0 = 0;
+  for (let k = 0; k < F.guesses; k++) a0 = Math.max(lo0, Math.min(hi0, aheadFor(look(a0), spot, G.losAt, shot.dir, focus.z)));
+  const near = [Math.max(lo0, a0 - F.bracketM), Math.min(hi0, a0 + F.bracketM)] as const;
+  const gl = g(near[0]), gh = g(near[1]);
+  let ahead = gl < 0 && gh > 0 ? rootAt(near[0], near[1], g, F.toleranceY, F.maxIterations, gl, gh) : rootAt(lo0, hi0, g, F.toleranceY, F.maxIterations);
   // ...but never so far that the frame's top edge passes over the far stands into the dark (the lens wide for a deep
   // route, or the camera close on a short field): then look nearer, the line a little higher up the screen.
-  if (!topOnStands(look(ahead), shot.dir, i, cfg)) ahead = halve(lo0, ahead, (a) => topOnStands(look(a), shot.dir, i, cfg));
+  const over = (a: number) => topOverStandsM(look(a), shot.dir, i, cfg);
+  if (over(ahead) > 0) ahead = rootAt(lo0, ahead, over, F.toleranceM, F.maxIterations);
   return { focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect, ahead, behind, frameTight, margin, held: true };
 }
 
@@ -642,11 +653,123 @@ export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConf
  * Whether a camera's frame tops out on the field or the stands: its top edge (straight ahead) passes the back of the
  * stands behind the far end line at least `topMarginM` under their top (`cfg.stands`' last tier), or meets the ground first.
  */
-export function topOnStands(c: { pos: { x: number; y: number; z: number }; look: { x: number; y: number; z: number }; fov: number }, dir: number, i: Pick<FramingInput, 'size' | 'yardM'>, cfg: CameraConfig): boolean {
+export function topOnStands(c: { pos: P3; look: P3; fov: number }, dir: number, i: Pick<FramingInput, 'size' | 'yardM'>, cfg: CameraConfig): boolean {
+  return topOverStandsM(c, dir, i, cfg) <= 0;
+}
+
+/** How far (metres) the frame's top edge passes over the limit `topOnStands` holds it to (at most 0: within it). */
+export function topOverStandsM(c: { pos: P3; look: P3; fov: number }, dir: number, i: Pick<FramingInput, 'size' | 'yardM'>, cfg: CameraConfig): number {
   const last = cfg.stands.tiers[cfg.stands.tiers.length - 1]!;
   const backZ = dir * ((i.size.totalYds / 2) * i.yardM + cfg.stands.fromEndLineM + last.backM);
   const down = Math.atan2(c.pos.y - c.look.y, Math.hypot(c.look.x - c.pos.x, c.look.z - c.pos.z)) - (c.fov * Math.PI) / 360;
-  return c.pos.y - Math.tan(down) * Math.abs(backZ - c.pos.z) <= last.topM - cfg.stands.topMarginM;
+  return c.pos.y - Math.tan(down) * Math.abs(backZ - c.pos.z) - (last.topM - cfg.stands.topMarginM);
+}
+
+/**
+ * Where `g` (rising with its argument) crosses 0 between `lo` and `hi`, by false position (the Illinois kind): within
+ * `tol` of 0, or after `maxIter` tries (then the bracket's low side, where `g` is under 0). An end where `g` is already
+ * past 0 is the answer (`lo` if `g(lo)` >= 0, `hi` if `g(hi)` <= 0). `gLo` and `gHi`: `g` at the ends, when known.
+ */
+export function rootAt(lo: number, hi: number, g: (x: number) => number, tol: number, maxIter: number, gLo = g(lo), gHi?: number): number {
+  let gl = gLo;
+  if (gl >= 0) return lo;
+  let gh = gHi ?? g(hi);
+  if (gh <= 0) return hi;
+  let side = 0;
+  for (let k = 0; k < maxIter; k++) {
+    const m = (lo * gh - hi * gl) / (gh - gl);
+    const gm = g(m);
+    if (Math.abs(gm) <= tol) return m;
+    if (gm < 0) {
+      lo = m; gl = gm;
+      if (side === -1) gh /= 2;
+      side = -1;
+    } else {
+      hi = m; gh = gm;
+      if (side === 1) gl /= 2;
+      side = 1;
+    }
+  }
+  return lo;
+}
+
+/**
+ * The look-ahead (metres past the focus at `focusZ`, the way the play goes) that would put `spot` `losAt` of the way
+ * down the screen, keeping `c`'s camera and lens: the spot's angle under level, less the angle `losAt` sits under the
+ * frame's middle, is the look's pitch, and the look meets the rig's ground that far out (Infinity: it never does).
+ */
+export function aheadFor(c: { pos: P3; look: P3; fov: number }, spot: P3, losAt: number, dir: number, focusZ: number): number {
+  const t = Math.tan((c.fov * Math.PI) / 360), d = dir >= 0 ? 1 : -1;
+  const below = Math.atan2(c.pos.y - spot.y, Math.hypot(spot.x - c.pos.x, spot.z - c.pos.z));
+  const pitch = below - Math.atan((losAt - 0.5) * 2 * t);
+  if (!(pitch > 0)) return Infinity;
+  const D = (c.pos.y - c.look.y) / Math.tan(pitch), dx = c.look.x - c.pos.x;
+  const along = Math.sqrt(Math.max(0, D * D - dx * dx));
+  return d * (c.pos.z - focusZ) + along;
+}
+
+/**
+ * The rig's camera at rest for a held shot (3d_engine's broadcast rig, the 'behind' variant at zoom 1: what its first
+ * `update` gives, without building a rig): behind and above `focus` by `behind.back` and `behind.height` (across,
+ * `behind.follow_x` of it), looking `behind.ahead` past it at the rig's ground; dollied back if its widest lens can't
+ * hold the kept points; the lens fitted to them and the strip `frame.tight` across. A test holds it to the rig.
+ */
+export function restShot(rc: Record<string, Record<string, number>>, focus: { x: number; z: number }, keep: PointSet | readonly { x: number; y?: number; z: number }[], dir: number, aspect: number): { pos: P3; look: P3; fov: number } {
+  const P = 'xs' in keep ? keep : pointSet(keep);
+  const B = rc['behind']!, Fr = rc['frame']!, Fv = rc['fov']!, d = dir >= 0 ? 1 : -1;
+  const look = { x: focus.x, y: Fr['ground']!, z: focus.z + d * B['ahead']! };
+  let pos = { x: focus.x * B['follow_x']!, y: B['height']!, z: focus.z - d * B['back']! };
+  const e = Fr['tight']! / 2, margin = Fr['margin']!;
+  const tMax = Math.tan((Fv['max']! * Math.PI) / 360) / margin;
+  let t = tanFit(pos, look, e, P, aspect);
+  for (let k = 0; k < 3; k++) {
+    const need = t / tMax;
+    if (need <= 1.001) break;
+    pos = { x: look.x + (pos.x - look.x) * need, y: look.y + (pos.y - look.y) * need, z: look.z + (pos.z - look.z) * need };
+    t = tanFit(pos, look, e, P, aspect);
+  }
+  const fov = (2 * Math.atan(t * margin) * 180) / Math.PI;
+  return { pos, look, fov: Math.max(Fv['min']!, Math.min(Fv['max']!, fov || Fv['min']!)) };
+}
+
+/** Kept points as flat arrays (world metres; a point with no height is 1 m up, as the rig takes it), for fitting a lens many times. */
+export interface PointSet { xs: Float64Array; ys: Float64Array; zs: Float64Array }
+export function pointSet(pts: readonly { x: number; y?: number; z: number }[]): PointSet {
+  const n = pts.length, xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const p = pts[k]!;
+    xs[k] = p.x;
+    ys[k] = p.y ?? 1;
+    zs[k] = p.z;
+  }
+  return { xs, ys, zs };
+}
+
+/**
+ * tan(half the vertical fov) that keeps in view, from `pos` looking at `look`, the strip `e` metres either side of the
+ * look point on the ground and every kept point (3d_engine's `tanToFit` over the rig's own list; points within 0.5 m
+ * in front of the camera or behind it don't count).
+ */
+function tanFit(pos: P3, look: P3, e: number, P: PointSet, aspect: number): number {
+  let fx = look.x - pos.x, fy = look.y - pos.y, fz = look.z - pos.z;
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl;
+  fy /= fl;
+  fz /= fl;
+  const rl = Math.hypot(fz, fx) || 1, rx = -fz / rl, rz = fx / rl;
+  // up = right x forward (right is level)
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  let t = 0;
+  const one = (x: number, y: number, z: number) => {
+    const dx = x - pos.x, dy = y - pos.y, dz = z - pos.z, zz = dx * fx + dy * fy + dz * fz;
+    if (zz <= 0.5) return;
+    t = Math.max(t, Math.abs(dx * ux + dy * uy + dz * uz) / zz, Math.abs(dx * rx + dz * rz) / zz / aspect);
+  };
+  one(look.x + rx * e, 0, look.z + rz * e);
+  one(look.x - rx * e, 0, look.z - rz * e);
+  const { xs, ys, zs } = P;
+  for (let k = 0; k < xs.length; k++) one(xs[k]!, ys[k]!, zs[k]!);
+  return t;
 }
 
 /** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */
