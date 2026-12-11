@@ -213,7 +213,7 @@ import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import type { GameRun } from '../../league/match';
-import { LeagueGame, type Banner, type SnapPlayback } from '../../game/league_game';
+import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
@@ -396,8 +396,8 @@ export function runGame(
     ep?: EpModel;
     /**
      * A league game run by the league's stepper (`startJob`/`startGame` with its play log on; src/game/league_game.ts,
-     * docs/decisions/one_game_loop.md): the screen watches it and sims it (Sim ▸▸), step by step, as `playGame` plays
-     * it. Your own snaps aren't on this path yet: the game is watched. Its rules are the run's; `base` is ignored.
+     * docs/decisions/one_game_loop.md): the screen plays, watches and sims it (Sim ▸▸), step by step, as `playGame`
+     * plays it; the snaps you play are its rows (with your inputs and layers). Its rules are the run's; `base` is ignored.
      */
     run?: GameRun;
     /**
@@ -655,6 +655,14 @@ export function runGame(
   const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation]) : null;
   // The snap being drawn: the row played back on the field (its step already taken).
   let lgPlay: SnapPlayback | null = null;
+  // A snap you play in a league game: the snap you called, lined up (`LeagueGame.lineUp`; its step not yet taken),
+  // the inputs the engine was given tick by tick (`TakenInputs`), your picker's id for it, and your try once you scored.
+  let lgMine: YourLineup | null = null;
+  const taken = new TakenInputs();
+  let lgPick: string | undefined;
+  let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
+  // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
+  let lgTakeOver = false;
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
@@ -768,6 +776,8 @@ export function runGame(
     const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
+  /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
   let playId = '';
   // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
@@ -791,7 +801,7 @@ export function runGame(
     return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc) }] : [];
   });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
-  let watching = !!lg;
+  let watching = false;
   // This game's milestones so far (none said twice) and the caption the last snap earned.
   const mileSeen: Milestone[] = [];
   let mileNow: Milestone | null = null;
@@ -1123,7 +1133,6 @@ export function runGame(
   }
   /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
   function audible(id: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
     stage = advance(stage, { type: 'recall' });
     call(id);
@@ -1133,7 +1142,11 @@ export function runGame(
   function pressTimeout(): void {
     const onCall = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call');
     if (!onCall || !canCallTimeout(game)) return;
-    game = yourTimeout(game, cfg0Of());
+    if (lg) {
+      // A league game: the gap before the step runs again with your timeout (`SnapOverride.timeout`).
+      lg.callTimeout();
+      game = lg.state(lg.upcoming());
+    } else game = yourTimeout(game, cfg0Of());
     refreshScore();
     callout(YC.words.timeoutCalled);
     refreshClockRow();
@@ -1143,7 +1156,10 @@ export function runGame(
     if (stage.kind !== 'call') return;
     const on = !game.hurry;
     if (on && !canHurry(game)) return;
-    game = setHurry(game, cfg0Of(), on);
+    if (lg) {
+      lg.setHurry(on);
+      game = lg.state(lg.upcoming());
+    } else game = setHurry(game, cfg0Of(), on);
     refreshScore();
     if (on) callout(YC.words.hurryCalled);
     showPicker();
@@ -1190,14 +1206,19 @@ export function runGame(
     if (tut || watching) return;
     watching = true;
     // Watching hands your clock back to your coach's rule: no hurry-up of yours carries on.
-    if (game.hurry) game = setHurry(game, cfg0Of(), false);
+    if (lg) lg.setHurry(false);
+    else if (game.hurry) game = setHurry(game, cfg0Of(), false);
     enter(stage);
   }
 
   /** Take over: the play under way finishes as the AI's; your next call is yours. */
   function takeOver(): void {
-    // A league game is watched until your own snaps come to it (T and the button are Sim ▸▸ there).
-    if (!watching || lg) return;
+    if (!watching) return;
+    // A league snap being drawn is the sim's, its step already taken: it plays out, and yours start after its whistle.
+    if (lg && lgPlay && whistledAt === null) {
+      lgTakeOver = true;
+      return callout('Yours from the next snap');
+    }
     watching = false;
     pickerAt = null;
     if (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) {
@@ -1211,10 +1232,11 @@ export function runGame(
   }
 
   function watchControls(afterWhistle = false, easeMs = 0): void {
-    // A league game on the stepper is watched (your own snaps come later): Sim ▸▸ in place of Take over.
-    const take = lg ? el('button', { className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim }) : el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
+    // A league game also sims from here (Sim ▸▸: the drive to its end, as the stepper takes it).
+    const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
+    const sim = lg ? [el('button', { className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim })] : [];
     const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next])));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...sim, ...next])));
     hud.setHint('');
   }
 
@@ -1263,6 +1285,10 @@ export function runGame(
     // A new game (first snap) starts a new log (reps keep none).
     if (!tut && !repRun && !lg && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
+    // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
+    taken.begin();
+    lgMine = null;
+    lgTry = undefined;
     coachIn = [];
     openTrack = {};
     coverage = [];
@@ -1344,11 +1370,54 @@ export function runGame(
     watchSoon();
   }
 
+  /**
+   * A league game, your next snap (not watching): lined up by the stepper (`LeagueGame.lineUp`: a peek, nothing taken)
+   * with the sim's calls for now, and the picker (your ball) or the defense picker (theirs) over it. A kick or the end
+   * of the game in the gap is a step with no snap of yours: taken and drawn as a watched step is (`leagueNext`).
+   */
+  function leagueYours(): void {
+    const g = lg!;
+    lgPlay = null;
+    aiPlay = null;
+    theirSnapAt = null;
+    const l = g.lineUp({}, leagueLayers);
+    if (!l || isRefused(l) || !('ov' in l)) {
+      // Not expected: a refused lineup is the sim's step instead, and you're told why.
+      if (isRefused(l)) callout(l.refused);
+      return leagueNext();
+    }
+    game = g.state(l.peeked);
+    const ours = l.snap.offense === 0;
+    stage = ours ? { kind: 'call' } : { kind: 'theirs', step: 'call' };
+    // Your ball: the picker draws every play on the league's own config (a staff's program config holds only its play).
+    lgNext = ours ? { ...l.next, config: cfg0Of(), layers: [] } : l.next;
+    newSnap();
+    lgNext = null;
+    lgPick = undefined;
+    pickerSoon(ours ? showPicker : showDefensePicker);
+  }
+
+  /** A snap you called in a league game, lined up as its step will run it: on the field now, nothing moved yet. */
+  function lineUpYours(l: YourLineup): void {
+    game = lg!.state(l.peeked);
+    lgNext = l.next;
+    newSnap();
+    lgNext = null;
+    lgMine = l;
+    playId = l.snap.playId;
+    applyNow({ type: 'callPlay', playId });
+  }
+
   /** Sim ▸▸ in a league game (`LeagueGame.sim`): the drive to its end, a banner, and on from the next step. */
   function leagueSim(): void {
     if (stage.kind === 'live' || (stage.kind === 'theirs' && stage.step === 'live')) return;
     const before = game;
+    if (lgTakeOver) {
+      lgTakeOver = false;
+      watching = false;
+    }
     lgPlay = null;
+    lgMine = null;
     theirSnapAt = null;
     pickerAt = null;
     const r = lg!.sim();
@@ -1362,8 +1431,10 @@ export function runGame(
   function enter(s: Stage): void {
     if (quarterCardBefore(s)) return;
     stage = s;
-    if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+    if (lg && watching && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       leagueNext();
+    } else if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+      leagueYours();
     } else if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
     } else if (s.kind === 'call' && tut) {
@@ -1477,7 +1548,7 @@ export function runGame(
     const d = game.series.drive;
     const cards = C.defense.plays.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
-      const n = repRun ? repSnap(base, repSpec(call), repN) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
+      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
@@ -1488,12 +1559,29 @@ export function runGame(
     hint('Pick a defense, or sim the drive');
   }
 
+  /** A defense card in a league game: their snap as the stepper would line it up against this call. */
+  function leagueCard(call: DefenseCall): NextPlay {
+    const l = lg!.lineUp({ defense: call });
+    return l && !isRefused(l) && 'ov' in l ? l.next : np;
+  }
+
   /** Line up in your call; they call theirs and snap after a moment to read it. */
   function callDefense(id: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
+    if (lg) {
+      // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
+      if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
+      defCallId = id;
+      lineUpYours(l);
+      coverage = coverageLines(curr, cfg(), C.defense.marks);
+      takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
+      stage = advance(stage, { type: 'called' });
+      theirSnapAt = performance.now() + C.theirPresnapMs;
+      return theirPresnapControls();
+    }
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
@@ -1517,7 +1605,6 @@ export function runGame(
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
   function takeDefender(id: string | null): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (!id || id === humanId) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
     curr = applyHumanInputs(curr, [input], cfg());
@@ -1573,8 +1660,17 @@ export function runGame(
   }
 
   function call(id: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'call') return;
+    if (lg && !tut) {
+      // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
+      // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
+      const l = lg.lineUp({ play: id }, leagueLayers);
+      if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to call');
+      lineUpYours(l);
+      lgPick = id;
+      stage = advance(stage, { type: 'called' });
+      return presnapControls();
+    }
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
     if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')], designLayer(id)[0] ?? {});
     playId = id;
@@ -1600,14 +1696,12 @@ export function runGame(
   }
 
   function select(id: string | null): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap') return;
     selectedId = id === selectedId ? null : id;
     presnapControls();
   }
 
   function setRoute(id: string, routeId: string): void {
-    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap') return;
     applyNow({ type: 'setRoute', diskId: id, routeId });
     presnapControls();
@@ -1659,9 +1753,26 @@ export function runGame(
     hud.setHint('');
   }
 
+  /** Your try in a league game, picked at your touchdown's whistle (it is part of the step), then the whistle goes on. */
+  function showLeagueTryPicker(then: () => void): void {
+    const options = tryChoices(cfg0Of()).map((o, i) => el('button', { className: 'try-opt', onClick: () => { lgTry = lg!.tryOf(i); then(); } }, [
+      el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: o.kick ? 'kick it' : `from the ${o.yardsToGoal}` }),
+    ]));
+    hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Touchdown! Go for…' })]), el('div', { className: 'try-grid' }, options)]));
+    hud.setHint('');
+  }
+
   function onWhistle(now: number): void {
     if (tut) return lessonWhistle(now);
     if (repRun) return repWhistle(now);
+    // A league snap of yours that scored: your try is taken in the same step, so you pick it first.
+    if (lg && lgMine && lgTry === undefined && lg.yourTouchdown(lgMine, curr, tape)) {
+      whistledAt = now;
+      return showLeagueTryPicker(() => {
+        whistledAt = null;
+        onWhistle(performance.now());
+      });
+    }
     const r = finishPlay(curr);
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
@@ -1848,11 +1959,17 @@ export function runGame(
    * A league snap's whistle (`LeagueGame.whistle`): the game is the run's after its step (taken before the snap was
    * drawn); the snap's record comes back for the banner, its try and kicks in `lgAfter`.
    */
-  function finishLeaguePlay(): PlayRecord {
+  function finishLeaguePlay(state: PlayState): PlayRecord {
+    if (lgMine) return finishYourLeaguePlay(lgMine, state);
     lgPlay = null;
     const w = lg!.whistle();
     const before = game;
     game = lg!.state();
+    // Take over pressed while this snap was drawn: yours start now.
+    if (lgTakeOver) {
+      lgTakeOver = false;
+      watching = false;
+    }
     const M = opts.milestones;
     if (M) {
       const hits = snapMilestones(M.start, before.box, game.box, mileSeen);
@@ -1865,9 +1982,45 @@ export function runGame(
   // A league snap's try and kicks after it, in words for its banner.
   let lgAfter = '';
 
+  /**
+   * A league snap you played, over: its step is taken through the stepper's live path with the inputs you gave, tick
+   * by tick, and your try (`LeagueGame.playYours`); its row is the snap you played. The game is the run's after it.
+   */
+  function finishYourLeaguePlay(l: YourLineup, state: PlayState): PlayRecord {
+    const g = lg!, before = game;
+    lgMine = null;
+    // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
+    if (game.clock) {
+      const after = applyPlay(game.series, state, cfg(), tape);
+      const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
+    }
+    const r = g.playYours(l, taken.all, state, lgTry, lgPick);
+    let records: PlayRecord[];
+    if (isRefused(r)) {
+      // Not expected (the screen sends what the step takes): the sim's snap stands in for it, and you're told.
+      console.warn('league step refused your snap', r.refused);
+      callout(r.refused);
+      records = g.step()?.records ?? [];
+    } else {
+      if (!r.matched) console.warn('the league step\'s row is not the snap the screen ran');
+      records = r.records;
+    }
+    game = g.state();
+    const M = opts.milestones;
+    if (M) {
+      const hits = snapMilestones(M.start, before.box, game.box, mileSeen);
+      mileSeen.push(...hits);
+      mileNow = pickMilestone(hits, M.followed);
+    }
+    const [snap, ...rest] = records;
+    lgAfter = rest.filter((x) => x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
+    return snap ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' };
+  }
+
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    if (lg) return finishLeaguePlay();
+    if (lg) return finishLeaguePlay(state);
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     // The quarter report counts the scrimmage snaps you played (not watched, simmed or a try), by the quarter they were in.
     if (game.clock && !watching && !game.try && !tut && !repRun) {
@@ -1913,6 +2066,7 @@ export function runGame(
 
   function skipDrive(): void {
     if (stage.kind !== 'theirs' || repRun) return;
+    if (lg) return leagueSim();
     const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller);
     game = r.game;
     const last = r.records[r.records.length - 1];
@@ -2034,10 +2188,10 @@ export function runGame(
   // --- the clock ----------------------------------------------------------------------------------------------------
   function tick(now: number): void {
     if (mouseSteer) sendSteer();
-    // A league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the snap
-    // shows; nothing pressed reaches it.
+    // A watched league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the
+    // snap shows; nothing pressed reaches it. A league snap you play steps the engine here, as any snap you play.
     let played: PlayState | null = null;
-    if (lg) {
+    if (lg && !lgMine) {
       const shown = pending.some((i) => i.type === 'snap');
       pending = [];
       played = lgPlay ? lgPlay.next(shown) : null;
@@ -2047,6 +2201,8 @@ export function runGame(
     prev = curr;
     prevV = currV;
     liveLog?.inputs(curr.tick, pending);
+    // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
+    if (lgMine) taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     pending = [];
     tape.push(...curr.events);
@@ -2869,10 +3025,7 @@ export function runGame(
     if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return setCamMode(nextCameraMode(camMode));
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
-      if (key === 't') {
-        if (lg) leagueSim();
-        else takeOver();
-      }
+      if (key === 't') takeOver();
       else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key)) && endSeen()) goOn();
       return;
     }
