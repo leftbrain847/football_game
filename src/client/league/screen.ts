@@ -21,6 +21,8 @@ import { startPlayRep } from './play_rep';
 import { rulesTab } from './rules';
 import { dataTab } from '../plays/panel';
 import { playsStore } from '../plays/store';
+import { reelShelf } from '../plays/reels';
+import { reelWorld } from '../../league/store/reels';
 import { lineageOf, worldKey } from '../../league/store/chunks';
 import { timeLeftWords } from './sim';
 import { offersWake, type SimHost } from './job';
@@ -287,7 +289,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   function storyTab(src: AlmanacSource): HTMLElement {
     const host = el('div', { className: 'lg-insight' }, [el('p', { className: 'ui-note', text: 'Reading the league…' })]);
     const s = o.state(), branch = branchOf(lineageOf(s));
-    void insightSource(src).then((source) => {
+    void Promise.all([insightSource(src), playsStore()]).then(([source, store]) => {
       if (!source.seasons().length) { host.replaceChildren(empty('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here, and the story builds from them.')); return; }
       // Back from a player's franchise page lands on the insight page he was opened from, as it was left.
       const at = insightAt;
@@ -308,6 +310,8 @@ export function openLeague(o: LeagueScreenOptions): void {
         ...(o.rewind ? { rewindTo: (season: number) => { insightAt = nav.memo(); goBack(season, () => { tab = 'story'; home(); }); } } : {}),
         // The Film Room's Rebuild: the Data tab's Make again; the Story tab comes back to the Film Room as it was.
         rebuild: () => { insightAt = nav.memo(); tab = 'data'; home(); },
+        // Reels: kept under the league's first world, so a rewound file has the reels of the one it came from.
+        reels: reelShelf(store, reelWorld(lineageOf(s))),
         // A rewound file: "Compare with the original" (its seasons along the plays store's lineage).
         ...(branch ? { whatIf: { from: branch.from, load: () => playsStore().then((store) => originalSource(store, branch.parent, branch.from)) } } : {}),
       }, at);

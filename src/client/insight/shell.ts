@@ -10,6 +10,7 @@ import { stackBack, stackGo, stackLeft, stackOf, stackSwap, type PageStack } fro
 import { el } from '../ui';
 import { factFilm, type FilmFilter } from './film_links';
 import type { Watch3dLook } from '../game/watch3d';
+import type { ReelShelf } from '../plays/reels';
 import './insight.css';
 
 /** Every page of the section. */
@@ -31,7 +32,10 @@ export type Route =
   | { k: 'rule'; season: number }
   | { k: 'snap'; season: number; row: number }
   | { k: 'compare'; a: [number, number]; b: [number, number] }
-  | { k: 'whatif' };
+  | { k: 'whatif' }
+  /** The Reels list, and one reel (src/client/insight/reels.ts). */
+  | { k: 'reels' }
+  | { k: 'reel'; id: number };
 
 export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'moves' | 'scoring';
 
@@ -61,6 +65,8 @@ export interface InsightCtx {
   rebuild?: (seasons: number[]) => void;
   /** Who the teams and players are in a snap's "Watch in 3D" (their uniforms, positions and jerseys). Absent: plain teams, neutral builds. */
   look?: Watch3dLook;
+  /** The league's reels on this device (src/client/plays/reels.ts). Absent: no Save to reel, no Reels list. */
+  reels?: ReelShelf;
 }
 
 /** The section's state while it's on screen. */
@@ -135,6 +141,8 @@ export function routeName(r: Route, src: InsightSource): string {
     case 'snap': return 'Snap';
     case 'compare': return 'Compare';
     case 'whatif': return 'What if';
+    case 'reels': return 'Reels';
+    case 'reel': return 'Reel';
   }
 }
 

@@ -61,7 +61,11 @@ interface Layer { svg: SVGElement; disks: SVGElement[]; trails: Map<string, SVGE
 export const readClass = (i: number): string => `lg-rd${(i % FILM_UI.readSlots) + 1}`;
 
 /** Options for a film: `classOf` gives a player's trail an extra class (a read's colour). */
-export interface FilmOptions { classOf?: (id: string) => string | undefined }
+export interface FilmOptions {
+  classOf?: (id: string) => string | undefined;
+  /** Called once the film has held on its last frame (a reel's next snap). Absent: the film loops. */
+  onEnd?: () => void;
+}
 
 function filmLayer(f: PlayFilm, o: FilmOptions = {}): Layer {
   const span = filmSpan(f), H = span.maxY - span.minY, W = f.widthYds;
@@ -150,7 +154,7 @@ export function filmPlayer(f: PlayFilm, o: FilmOptions = {}): HTMLElement {
     if (!playing) return;
     if (prev !== null && root.isConnected) {
       const dt = Math.min(100, now - prev);
-      if (at >= last) { held += dt; if (held >= FILM_UI.holdMs) { at = 0; held = 0; } }
+      if (at >= last) { held += dt; if (held >= FILM_UI.holdMs) { if (o.onEnd) { setPlaying(false); o.onEnd(); return; } at = 0; held = 0; } }
       else at = Math.min(last, at + (dt * speed) / f.tickMs);
       show();
     } else if (prev !== null && !root.isConnected) return; // left the page

@@ -24,6 +24,9 @@ import { factRow, grid, head, kpi, legend, link, section, table, later, type Nav
 import { ruleMarkers } from './story';
 import { delta, epa, int, lb, one, pct, span, unitWords } from './words';
 import { watch3dButton } from '../game/watch3d';
+import { entryOf } from '../../league/store/reels';
+import { PLAYOFF_WEEK } from '../../league/season';
+import { saveToReel } from './reels';
 
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const within = (rs: readonly SeasonRollup[], from: number, to: number): SeasonRollup[] => rs.filter((r) => r.season >= from && r.season <= to);
@@ -322,8 +325,13 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
     const playOpen = f.playId ? playGo(nav, f.playId) : null;
     const shown = wh;
     const film = (() => { try { return el('div', {}, [filmPlayer(snapFilm(shown, row)), watch3dButton(shown, row, nav.ctx.look, `${f.offense} against ${f.defense} · ${f.situation}`)]); } catch (e) { return el('p', { className: 'ins-note', text: `The film couldn't be rebuilt: ${e instanceof Error ? e.message : String(e)}` }); } })();
+    // The snap into a reel: its own row (so it plays after the season's rows go) and where it is in this league.
+    const wk = f.week === null || f.week < 0 ? '' : f.week >= PLAYOFF_WEEK ? ` · playoffs ${f.week - PLAYOFF_WEEK}` : ` · week ${f.week}`;
+    const caption = `${r.season}${wk} · ${f.offense} v ${f.defense} · ${f.situation}`;
+    const save = saveToReel(nav, () => entryOf(shown, row, { world: src.id, season: r.season, row: r.row }, caption));
     return el('div', {}, [
       el('div', { className: 'ins-film' }, [film]),
+      ...(save ? [el('div', { className: 'ins-reel-bar' }, [save])] : []),
       ...(exact ? [] : [el('p', { className: 'ins-note', text: 'This replay doesn\'t match the record of the snap (another engine version?).' })]),
       grid([
         kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · week ${f.week}` : ''}` }),
