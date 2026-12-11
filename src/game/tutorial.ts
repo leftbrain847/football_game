@@ -21,6 +21,7 @@ import {
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
 import { DEFAULT_THROW_DEMO, type ThrowDemoConfig } from './throw_demo';
+import type { ThrowControl } from './flick_throw';
 import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
 export type LessonId = 'throw' | 'in' | 'read' | 'run';
@@ -35,6 +36,8 @@ export interface LessonConfig {
   hint: { touch: string; keys: string };
   /** Shown again after a miss. */
   retry: string;
+  /** With the flick (the default throw control, src/game/flick_throw.ts): its own words; absent, `hint` and `retry` serve both. */
+  flick?: { hint: { touch: string; keys: string }; retry: string };
   /** Shown once the ball is caught (the run lesson's carry), or null to keep the hint. */
   carryHint: { touch: string; keys: string } | null;
   /** The play called and snapped at once (the field is live as soon as the lesson starts). */
@@ -86,7 +89,7 @@ export interface TutorialConfig {
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
-  words: { heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string; intro: string; tile: string };
+  words: { hike: string; hikeFlick: string; hikePlace: string; qbRunDetailFlick: string; heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string; intro: string; tile: string };
 }
 
 /** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you, and the receivers split
@@ -125,6 +128,10 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       step: 'Make a throw',
       hint: { touch: 'Thumb on the QB. Pull back away from the glowing dot. Let go', keys: 'Press on the QB, pull back away from the glowing dot and let go (or press A)' },
       retry: 'Not quite. Start on the QB, pull back away from the dot, let go',
+      flick: {
+        hint: { touch: 'Thumb on the throw stick, on the QB. Flick toward the glowing dot and lift on it. Faster flick, harder throw', keys: 'Press on the throw stick, flick toward the glowing dot and let go on it (or press A)' },
+        retry: 'Not quite. Start on the throw stick, flick at the dot, lift on it. Too slow falls short',
+      },
       carryHint: null,
       playId: 'tutorialHitch',
       layer: { formation: { offenseCount: 2, defenseCount: 0 }, plays: { entries: withPlays(lessonPassPlay('tutorialHitch', 'Hitch', 'hitch')) } },
@@ -143,6 +150,10 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       step: 'Hit a man on the move',
       hint: { touch: "He's running across. Let go on his dot", keys: "He's running across. Let go on his dot (or press A)" },
       retry: 'Again. Let go on his dot as he crosses',
+      flick: {
+        hint: { touch: "He's running across. Flick from the throw stick and lift on his dot", keys: "He's running across. Flick from the throw stick and let go on his dot (or press A)" },
+        retry: 'Again. Flick a little faster and lift on his dot as he crosses',
+      },
       carryHint: null,
       playId: 'tutorialIn',
       // The library's in as it is: 6 yards from where he stands, a yard off the ball, so he breaks 5 yards past the line.
@@ -213,6 +224,10 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
   helpCallout: 'All controls are here',
   noteMs: 2600,
   words: {
+    hike: 'Tap HIKE to snap',
+    hikeFlick: 'Tap HIKE. Then flick from the throw stick on the QB: lift = aim, speed = power. Slingshot: Settings',
+    hikePlace: 'Tap HIKE. You can move the controls in Settings',
+    qbRunDetailFlick: 'Flick from the throw stick and lift on the dot',
     heading: 'Your first snap',
     pass: 'Nice!',
     miss: 'Try again',
@@ -233,6 +248,14 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     tile: 'Four quick plays',
   },
 };
+
+/** A lesson's hint and retry line for the throw control in use (the flick's own words where it has them). */
+export function lessonWords(lesson: LessonConfig, control: ThrowControl): { hint: { touch: string; keys: string }; retry: string } {
+  return control === 'flick' && lesson.flick ? lesson.flick : { hint: lesson.hint, retry: lesson.retry };
+}
+
+/** With the flick, a throwing lesson waits for you to tap HIKE (the real snap), so the lesson teaches it; else it snaps at once. */
+export const lessonWaitsForHike = (lesson: Pick<LessonConfig, 'throwDrill'>, control: ThrowControl): boolean => control === 'flick' && lesson.throwDrill;
 
 /** A lesson's engine settings before you take the controls: the base the game screen's difficulty layer scales. */
 export function lessonBase(t: TutorialConfig, i: number): GameConfig {

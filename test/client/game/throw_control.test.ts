@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { loadThrowControl, saveThrowControl, THROW_CONTROL } from '../../../src/client/game/throw_control';
+import { loadThrowTuning, saveThrowTuning, THROW_TUNING_STORE } from '../../../src/client/game/throw_tuning';
+import { DEFAULT_FLICK_TUNING } from '../../../src/game/flick_throw';
+
+const memory = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
+};
+
+describe('the throw control and the throw tuning, stored', () => {
+  it('the control: flick by default, the slingshot once saved; a broken store is the default', () => {
+    const s = memory();
+    expect(loadThrowControl(s)).toBe('flick');
+    saveThrowControl(s, 'sling');
+    expect(s.m.get(THROW_CONTROL.key)).toBe('sling');
+    expect(loadThrowControl(s)).toBe('sling');
+    expect(loadThrowControl(null)).toBe('flick');
+    expect(loadThrowControl({ getItem: () => { throw new Error('blocked'); }, setItem: () => {} })).toBe('flick');
+  });
+
+  it('the tuning (TEMP-UAT): saved and read back; nothing stored is the defaults', () => {
+    const s = memory();
+    expect(loadThrowTuning(s)).toEqual(DEFAULT_FLICK_TUNING);
+    saveThrowTuning(s, { ...DEFAULT_FLICK_TUNING, maxMph: 70 });
+    expect(JSON.parse(s.m.get(THROW_TUNING_STORE.key)!)).toMatchObject({ maxMph: 70 });
+    expect(loadThrowTuning(s).maxMph).toBe(70);
+  });
+});
+
+describe('the controls layout, stored', () => {
+  it('saved and read back; Reset puts every control back at its default', async () => {
+    const { CONTROL_PLACES, loadPlaces, resetPlaces, savePlaces } = await import('../../../src/client/game/control_places');
+    const s = memory();
+    expect(loadPlaces(s)).toEqual({ portrait: {}, landscape: {} });
+    savePlaces(s, { portrait: { throw: { x: 0.5, y: 0.8 } }, landscape: {} });
+    expect(loadPlaces(s).portrait.throw).toEqual({ x: 0.5, y: 0.8 });
+    expect(resetPlaces(s)).toEqual({ portrait: {}, landscape: {} });
+    expect(loadPlaces(s)).toEqual({ portrait: {}, landscape: {} });
+    expect(JSON.parse(s.m.get(CONTROL_PLACES.key)!)).toEqual({ portrait: {}, landscape: {} });
+  });
+});

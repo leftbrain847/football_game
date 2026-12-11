@@ -1,0 +1,143 @@
+/**
+ * Drawing the flick throw (src/game/flick_throw.ts) on the HUD's overlay canvas, after the stick and the pad: the
+ * see-through HIKE circle before the snap (over the QB on a pass, in the middle of the stick on a run, in the slingshot's
+ * ring), the start ring while the QB holds the ball, the flick's trail, and for a moment after the throw where it was
+ * aimed and where it comes down (short: warm). Colours and sizes are this file's `FLICK_LOOK`.
+ */
+import type { Vec } from '../../../engine/src';
+import type { Sample } from '../../game/controls';
+
+export const FLICK_LOOK = {
+  hikeFill: 'rgba(255,255,255,0.16)',
+  hikeRim: 'rgba(255,255,255,0.7)',
+  hikeText: 'rgba(255,255,255,0.95)',
+  hikeShadow: 'rgba(0,0,0,0.55)',
+  hikeFont: '800 22px Inter, system-ui, sans-serif',
+  rimPx: 2,
+  startRing: 'rgba(255,255,255,0.35)',
+  startDash: [5, 5] as number[],
+  trail: 'rgba(255,255,255,0.85)',
+  trailPx: 3,
+  aim: 'rgba(255,255,255,0.7)',
+  aimR: 10,
+  land: '#ffc83a',
+  short: '#ff7a59',
+  landR: 7,
+  readFont: '700 13px Inter, system-ui, sans-serif',
+};
+
+const ctxOf = (c: HTMLCanvasElement): CanvasRenderingContext2D | null => c.getContext('2d');
+
+/** HIKE, see-through and readable, in a circle of radius `r` at `centre`. */
+export function drawHike(c: HTMLCanvasElement, centre: Vec, r: number, label: string): void {
+  const x = ctxOf(c);
+  if (!x) return;
+  x.save();
+  x.beginPath();
+  x.arc(centre.x, centre.y, r, 0, Math.PI * 2);
+  x.fillStyle = FLICK_LOOK.hikeFill;
+  x.fill();
+  x.lineWidth = FLICK_LOOK.rimPx;
+  x.strokeStyle = FLICK_LOOK.hikeRim;
+  x.stroke();
+  x.font = FLICK_LOOK.hikeFont;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.shadowColor = FLICK_LOOK.hikeShadow;
+  x.shadowBlur = 4;
+  x.fillStyle = FLICK_LOOK.hikeText;
+  x.fillText(label, centre.x, centre.y);
+  x.restore();
+}
+
+/** While the QB holds the ball: a quiet dashed ring where a flick may start. */
+export function drawStartRing(c: HTMLCanvasElement, centre: Vec, r: number): void {
+  const x = ctxOf(c);
+  if (!x) return;
+  x.save();
+  x.beginPath();
+  x.arc(centre.x, centre.y, r, 0, Math.PI * 2);
+  x.setLineDash(FLICK_LOOK.startDash);
+  x.lineWidth = 1.5;
+  x.strokeStyle = FLICK_LOOK.startRing;
+  x.stroke();
+  x.restore();
+}
+
+/** The flick's trail, and the ball speed it would throw now (`mph`, shown by the thumb). */
+export function drawTrail(c: HTMLCanvasElement, trail: readonly Sample[], mph: number | null): void {
+  const x = ctxOf(c);
+  const last = trail[trail.length - 1];
+  if (!x || !last || trail.length < 2) return;
+  x.save();
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  x.lineWidth = FLICK_LOOK.trailPx;
+  x.strokeStyle = FLICK_LOOK.trail;
+  x.beginPath();
+  trail.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)));
+  x.stroke();
+  if (mph !== null) {
+    x.font = FLICK_LOOK.readFont;
+    x.textAlign = 'center';
+    x.shadowColor = FLICK_LOOK.hikeShadow;
+    x.shadowBlur = 4;
+    x.fillStyle = FLICK_LOOK.hikeText;
+    x.fillText(`${Math.round(mph)} mph`, last.x, last.y - 26);
+  }
+  x.restore();
+}
+
+/** After a throw, fading by `t` (0 just thrown .. 1 gone): the aim ring at the lift, the landing spot, and the throw's numbers. */
+export function drawMarks(c: HTMLCanvasElement, aim: Vec, land: Vec, short: boolean, words: string, t: number): void {
+  const x = ctxOf(c);
+  if (!x || t >= 1) return;
+  x.save();
+  x.globalAlpha = Math.max(0, 1 - t);
+  x.setLineDash([5, 5]);
+  x.lineWidth = 1.5;
+  x.strokeStyle = FLICK_LOOK.aim;
+  x.beginPath();
+  x.arc(aim.x, aim.y, FLICK_LOOK.aimR, 0, Math.PI * 2);
+  x.stroke();
+  x.setLineDash([]);
+  x.fillStyle = short ? FLICK_LOOK.short : FLICK_LOOK.land;
+  x.beginPath();
+  x.arc(land.x, land.y, FLICK_LOOK.landR, 0, Math.PI * 2);
+  x.fill();
+  x.font = FLICK_LOOK.readFont;
+  x.textAlign = 'center';
+  x.shadowColor = FLICK_LOOK.hikeShadow;
+  x.shadowBlur = 4;
+  x.fillStyle = FLICK_LOOK.hikeText;
+  x.fillText(words, land.x, land.y - 14);
+  x.restore();
+}
+
+/** Placing the controls: each one's footprint and its name, the one being dragged brighter. */
+export function drawPlacing(c: HTMLCanvasElement, at: Record<string, Vec>, radius: Record<string, number>, labels: Record<string, string>, dragging: string | null): void {
+  const x = ctxOf(c);
+  if (!x) return;
+  x.save();
+  for (const id of Object.keys(at)) {
+    const p = at[id]!, r = radius[id] ?? 50;
+    x.beginPath();
+    x.arc(p.x, p.y, r, 0, Math.PI * 2);
+    x.fillStyle = id === dragging ? 'rgba(245,198,68,0.28)' : FLICK_LOOK.hikeFill;
+    x.fill();
+    x.setLineDash(id === dragging ? [] : [6, 5]);
+    x.lineWidth = 2;
+    x.strokeStyle = id === dragging ? '#f5c644' : FLICK_LOOK.hikeRim;
+    x.stroke();
+    x.setLineDash([]);
+    x.font = FLICK_LOOK.readFont;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.shadowColor = FLICK_LOOK.hikeShadow;
+    x.shadowBlur = 4;
+    x.fillStyle = FLICK_LOOK.hikeText;
+    x.fillText(labels[id] ?? id, p.x, p.y - r - 10);
+    x.shadowBlur = 0;
+  }
+  x.restore();
+}

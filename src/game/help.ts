@@ -11,6 +11,7 @@ import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
 import { DEFAULT_TWO_THUMBS, sideWords, type ControlsSide } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
+import { DEFAULT_THROW_CONTROL, type ThrowControl } from './flick_throw';
 import { DEFAULT_PRESNAP } from './presnap';
 import { DEFAULT_YOUR_CLOCK, type YourClockConfig } from './your_clock';
 
@@ -47,11 +48,12 @@ const SPEED = { action: 'Speed', how: 'He always runs full speed' };
 const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
-export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean; side?: ControlsSide } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
+export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean; side?: ControlsSide; throwControl?: ThrowControl } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
   const touch = mode === 'touch';
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
   const moveKeys = (m: MoveKind): string => keys(Object.entries(mv.keys).filter(([, v]) => v.move === m).map(([k]) => k));
+  const flick = (pace.throwControl ?? DEFAULT_THROW_CONTROL) === 'flick';
   return [
     {
       title: 'Before the snap',
@@ -60,7 +62,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Call a play', how: 'Tap a card' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
             { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
-            { action: 'Snap', how: 'Tap Hike' },
+            { action: 'Snap', how: flick ? 'Tap HIKE on any control' : 'Tap Hike' },
           ]
         : [
             { action: 'Call a play', how: `1–9 · ${keyLabel('tab')}: Run / Pass` },
@@ -73,7 +75,15 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
     {
       title: 'Passing',
       rows: touch
-        ? [
+        ? flick ? [
+            { action: 'Move or throw', how: sideWords('Right thumb on the run stick moves the QB; flick from the throw stick (on the QB) to throw', pace.side) },
+            { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
+            { action: 'Power', how: 'Faster flick, harder throw; too slow for the distance and it falls short' },
+            { action: 'Throw it away', how: 'Flick back behind the QB' },
+            { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
+            { action: 'Tuck and run', how: POCKET_HELP.tuck },
+            { action: 'Slingshot instead', how: 'Settings › Throw control' },
+          ] : [
             { action: 'Throw', how: 'Pull back anywhere, let go on a dot' },
             { action: 'Move or throw', how: sideWords(POCKET_HELP.how, pace.side) },
             { action: 'Tuck and run', how: POCKET_HELP.tuck },
