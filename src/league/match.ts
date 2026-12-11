@@ -63,6 +63,7 @@ import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
+import { callFlip, DEFAULT_FLIP_CONFIG, flipKey, type FlipConfig } from './adapt/flip';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
@@ -291,6 +292,11 @@ export interface PlayGameOptions {
   usage?: boolean;
   /** Each team's rotation shares (home, away), learned by its staff (src/league/usage); absent: `config.rotation`. */
   rotation?: readonly [RotationConfig, RotationConfig];
+  /**
+   * Coaches flip plays (the league's rule, `AdaptState.flip`; ./adapt/flip.ts): each staff picks the side of its call
+   * from its film, logged as the mirror layer. `true`: the standard config. Absent: no staff flips (as before).
+   */
+  flip?: boolean | FlipConfig;
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
@@ -549,6 +555,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const kickMen = lineups.map((l) => ({ kicker: l.slots.K[0], punter: l.slots.P[0] ?? l.slots.K[0] }));
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
+  // Coaches flip plays (the league's rule): only adaptive staffs decide a side.
+  const flipCfg: FlipConfig | null = o.staffs && o.flip ? (o.flip === true ? DEFAULT_FLIP_CONFIG : o.flip) : null;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
   const counters = [counterMemo(), counterMemo()] as const;
   // The play log: written only when asked (it adds nothing to the game itself).
@@ -781,6 +789,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
     const pkgNote: { packageSituation?: string } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
+    let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -790,6 +799,12 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (mine?.play !== undefined) { pcall = programCall(offS.staff, mine.play, s * 13); used.push('play'); }
       playId = pcall.entry.program.id;
       entry = pcall.entry;
+      // The side of the call (the league's rule): a play the player picked keeps his side (his Flip is in his layers).
+      if (flipCfg && mine?.play === undefined) {
+        const f = callFlip(offS.staff, pcall.entry.program.kind, base, pcall.layer, sr.drive.spotX, sr.drive.yardsToGoal, s, DEFAULT_CALLER_CONFIG, flipCfg);
+        flipK = flipKey(f.sit, f.option);
+        flipLayer = f.layer;
+      }
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
@@ -799,7 +814,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
         if (lat.rate !== cfg.yac.lateral.aiChancePerTick) latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
       }
-      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...own);
+      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
@@ -808,10 +823,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, defenseLayer(dcall), ...own);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...own]) : null;
+    const extra = latLayer || flipLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, extra, personnel: p, snap: snapNow };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, extra, personnel: p, snap: snapNow };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -863,7 +878,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
     }
     if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
-    const { raw, dcall, pc, playId, entry, pkgNote, latKey, extra } = P;
+    const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, extra } = P;
     const team = offense === 0 ? home : away;
     const { setup, onField } = keep(P.personnel);
     const given = yield P.snap;
@@ -898,6 +913,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (fourthKey) addTapeLine(dec, fourthKey, line);
         if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
         if (latKey) addTapeLine(dec, latKey, line);
+        if (flipK) addTapeLine(dec, flipK, line);
       }
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;

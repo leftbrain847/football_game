@@ -79,10 +79,19 @@ export interface LeagueWorld {
 
 export const LEAGUE_WORLD_VERSION = 1;
 
-export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean } = {}, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
+/** `flip`: the adaptive league's rule "Coaches flip plays" (`AdaptState.flip`) on from the start. */
+export function newWorld(franchise: FranchiseState, o: { adaptive?: boolean; flip?: boolean } = {}, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   // Every rostered player has a deal (a franchise from before contracts gets them here).
   const f = rebuildDepthCharts(withContracts({ ...franchise, userTeamId: null }));
-  return { kind: 'league-world', version: LEAGUE_WORLD_VERSION, franchise: f, history: [], careers: {}, hall: [], unsigned: {}, rules: {}, adapt: o.adaptive ? newAdaptState(f, acfg) : null };
+  const adapt = o.adaptive ? newAdaptState(f, acfg) : null;
+  return { kind: 'league-world', version: LEAGUE_WORLD_VERSION, franchise: f, history: [], careers: {}, hall: [], unsigned: {}, rules: {}, adapt: adapt && o.flip ? { ...adapt, flip: true } : adapt };
+}
+
+/** The adaptive league's rule "Coaches flip plays" on or off (from the next game on). A league that isn't adaptive has no staffs to flip. */
+export function setFlipping(w: LeagueWorld, on: boolean): LeagueWorld {
+  if (!w.adapt) return w;
+  const { flip: _was, ...rest } = w.adapt;
+  return { ...w, adapt: on ? { ...rest, flip: true } : rest };
 }
 
 /** Turn the adaptive league on (every staff starts from the standard book) or off. */
@@ -90,7 +99,7 @@ export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEF
   ({ ...w, adapt: on ? (w.adapt ?? newAdaptState(w.franchise, acfg)) : null });
 
 /** An adaptive league's coaching for a season; each staff with its team's live film (src/league/livefilm.ts: the snaps you played). */
-export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
+export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(w.adapt.flip ? { flip: true } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>

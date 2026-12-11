@@ -24,11 +24,11 @@ const bare = (state: FranchiseState): FranchiseState => ({ ...state, extra: { ..
 
 /**
  * The franchise as a league world: its saved league, or a new adaptive one (every staff starts from the standard
- * book) when it has none. Every team is AI-run inside a world.
+ * book; coaches flip plays, `AdaptState.flip`) when it has none. Every team is AI-run inside a world.
  */
 export function worldOf(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const saved = leagueOf(state);
-  if (!saved) return newWorld(bare(state), { adaptive: true }, acfg);
+  if (!saved) return newWorld(bare(state), { adaptive: true, flip: true }, acfg);
   return { ...saved, franchise: { ...bare(state), userTeamId: null } };
 }
 
