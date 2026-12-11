@@ -102,7 +102,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Quarter report](quarter_report.md): in a clocked game on the game screen (franchise, quick play), when a quarter ends (and at the final whistle, before the final card) a card "
 - [Watch in 3D](watch_in_3d.md): "Watch in 3D ▸" under the disk film on the League snap page (`src/client/insight/drill.ts`), Play of the week and Worth a look (`watch3dButt
 - [The HUD at the snap](the_hud_at_the_snap.md): `src/game/hud_fade.ts` (pure, `DEFAULT_HUD_FADE`) says what each part of the game screen's HUD does while the ball is live (`snapFaded`: pha
-- [The AI staff on the game screen](the_ai_staff_on_the_game_screen.md): in a franchise game the AI opponent is its league staff (`src/game/staff_calls.ts`: `liveStaffOf(state, you, them)` from the saved league, e
+- [The AI staff on the game screen](the_ai_staff_on_the_game_screen.md): in a franchise game the AI opponent is its league staff (`src/game/staff_calls.ts`: `liveStaffOf(state, you, them)` from the saved league, e Watching or Sim drive (2026-12-11): both staffs call everything, your side by `yourStaff`; you still go for it only on snaps you play.
 - [Your coach learns, and suggests](your_coach_learns_and_suggests.md): the live log now measures each scrimmage snap's EPA as a league game does (`snapEpa`, the league's EP model via `runGame`'s `ep`;
 - [Build space](build_space.md): the player files (body, morphs, motions: glTF, JSON and binaries) go into the bundle gzipped and base64-encoded (`?gz` imports, the `gzInlin
 - [Draft room list](draft_room_list.md): the rookie class was always 19 to 24 as the room shows ages (the draft year);

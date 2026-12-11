@@ -85,6 +85,7 @@ import {
   aiPlayOf,
   aiSnapOf,
   type AiCaller,
+  type AiCallers,
   type AiPlay,
   clockNoteWords,
   clockWords,
@@ -116,7 +117,6 @@ import {
   slingSpot,
   snapToDot,
   steerFromKeys,
-  theirCall,
   throwFor,
   type CatchDot,
   type ControlsConfig,
@@ -368,6 +368,12 @@ export function runGame(
      * calls the AI's plays, defenses, fourth downs and tries as in a simmed league game. None: the engine's callers.
      */
     staff?: LiveStaff | null;
+    /**
+     * Your team's staff (a franchise game in an adaptive league, `liveStaffOf` from your side): while you watch or Sim
+     * drive, it calls your plays (with their programs), your defenses, your fourth downs and your tries, as in a simmed
+     * league game. Snaps you play yourself are yours. None: the engine's callers, as before.
+     */
+    yourStaff?: LiveStaff | null;
     /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
@@ -677,7 +683,11 @@ export function runGame(
   let playId = '';
   // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
-  // The AI's play for the snap on its ball (its staff's program and layer, or an engine play).
+  // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
+  const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
+  /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
+  const callers = (): AiCallers => [watching ? yourCaller : null, ai];
+  // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
   let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
   const designs = opts.designs ?? [];
@@ -1085,7 +1095,7 @@ export function runGame(
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
     } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
-    else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, ai, 1, aiPlay, yourOffense));
+    else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
@@ -1142,16 +1152,18 @@ export function runGame(
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();
     } else if (s.kind === 'call' && watching) {
-      // Watching: the AI calls your play (as it calls theirs), and your try, and snaps it after a moment.
-      if (game.try && !game.try.option) game = aiTry(game, base);
-      if (tryKicked()) return;
-      aiPlay = null;
+      // Watching: the AI calls your play (as it calls theirs), and your try, and snaps it after a moment. With your
+      // staff: its play (program and all), its try, and its fourth down (a punt or field goal is kicked now).
+      if (game.try && !game.try.option) game = aiTry(game, base, yourCaller);
+      if (tryKicked() || aiKicks()) return;
+      aiPlay = aiPlayOf(game, base, yourCaller);
       newSnap();
-      playId = theirCall(game, base);
+      playId = aiPlay.playId;
       applyNow({ type: 'callPlay', playId });
       stage = advance(stage, { type: 'called' });
       watchSoon();
     } else if (s.kind === 'call') {
+      aiPlay = null;
       newSnap();
       pickerSoon(showPicker);
     } else if (s.kind === 'theirs' && s.step === 'call' && watching) {
@@ -1546,13 +1558,18 @@ export function runGame(
     refreshScore();
   }
 
-  /** Fourth down on their ball: their staff's punt or field goal is kicked now (banner), and the game goes on. */
+  /**
+   * Fourth down on a staff's ball: their staff's punt or field goal (or, while you watch, your staff's on yours) is
+   * kicked now (banner), and the game goes on. Snaps you call yourself: you go for it or not by your own call.
+   */
   function aiKicks(): boolean {
-    if (repRun || stage.kind !== 'theirs') return false;
-    const k = aiKick(game, base, F, ai, lineups, liveLog ?? undefined);
+    if (repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
+    const ours = stage.kind === 'call';
+    const k = aiKick(game, base, F, ours ? yourCaller : ai, lineups, liveLog ?? undefined);
     if (!k) return false;
     game = k.game;
-    hud.showBanner(`${away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), k.record.headline === 'Field goal good' ? 'bad' : 'plain', F.resultHoldMs);
+    const good = k.record.headline === 'Field goal good';
+    hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
     return true;
@@ -1626,7 +1643,7 @@ export function runGame(
 
   function skipDrive(): void {
     if (stage.kind !== 'theirs' || repRun) return;
-    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai);
+    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller);
     game = r.game;
     const last = r.records[r.records.length - 1];
     const yards = r.records.reduce((n, p) => n + p.yards, 0);

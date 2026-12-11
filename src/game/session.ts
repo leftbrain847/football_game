@@ -339,11 +339,21 @@ export const theirCall = (g: GameState, base: GameConfig): string => callOffense
 /** The AI's play: its staff's (`AiCaller`), else the engine caller's (`theirCall`). */
 export const aiPlayOf = (g: GameState, base: GameConfig, ai: AiCaller | null): AiPlay => (ai ? ai.play(g, base) : { playId: theirCall(g, base) });
 
-/** What the AI's staff puts on a snap: on its ball its play (the defense the engine's, as in a league game against it), on yours its defense. */
-export function aiSnapOf(g: GameState, base: GameConfig, ai: AiCaller | null, aiTeam: Team, play: AiPlay | null, yourOffense: DeepPartial<LayeredConfig> = {}): AiSnap {
-  if (!ai) return {};
-  if (g.series.drive.offense === aiTeam) return play ? { offense: play } : {};
-  return { defense: ai.defense(g, base, yourOffense) };
+/** Each team's caller, by team (0: yours, 1: theirs): a staff's `AiCaller`, or null for the engine's callers (or you). */
+export type AiCallers = readonly [AiCaller | null, AiCaller | null];
+
+/**
+ * What the staffs put on a snap: the offense's staff its play (`play`), the defense's staff its defense, read against
+ * the offense as it lines up (the staff play's layer, else `offenseLayer`: your design's). A team with no caller (the
+ * engine's callers, or you calling it yourself) puts nothing on it. Watching and Sim drive give your side your staff.
+ */
+export function aiSnapOf(g: GameState, base: GameConfig, callers: AiCallers, play: AiPlay | null, offenseLayer: DeepPartial<LayeredConfig> = {}): AiSnap {
+  const off = g.series.drive.offense, offCaller = callers[off], defCaller = callers[otherTeam(off)];
+  const staffPlay = offCaller && play ? play : null;
+  return {
+    ...(staffPlay ? { offense: staffPlay } : {}),
+    ...(defCaller ? { defense: defCaller.defense(g, base, staffPlay?.layer ?? offenseLayer) } : {}),
+  };
 }
 
 /**
@@ -509,15 +519,18 @@ function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick
   return { ...g, series, drives, over };
 }
 
-/** Run one of the AI's plays headless (Skip): call, snap, step to the whistle. */
-export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null): { game: GameState; record: PlayRecord } {
+/**
+ * Run one of the AI's plays headless (Skip): call, snap, step to the whistle. `yours`: your staff, which calls your
+ * defense on Sim drive (none: the engine's caller, as before).
+ */
+export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null): { game: GameState; record: PlayRecord } {
   const g = aiTry(g0, base, ai);
   const pat = kickTry(g, base, flow, lineups, log);
   if (pat) return pat;
   const kicked = aiKick(g, base, flow, ai, lineups, log);
   if (kicked) return kicked;
   const play = aiPlayOf(g, base, ai);
-  const n = nextPlay(g, base, null, lineups, [], false, aiSnapOf(g, base, ai, 1, play));
+  const n = nextPlay(g, base, null, lineups, [], false, aiSnapOf(g, base, [yours, ai], play));
   const playId = play.playId;
   // inputsAt sees the state after each step: it collects that step's events for the box score (the last step's are on r.state).
   const events: SimEvent[] = [];
@@ -527,12 +540,12 @@ export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowCon
   return done;
 }
 
-/** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null): { game: GameState; records: PlayRecord[] } {
+/** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. `yours`: your staff, on defense. */
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && (game.try ? game.try.team === 1 : game.series.drive.offense === 1); i++) {
-    const r = simTheirPlay(game, base, flow, lineups, log, ai);
+    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours);
     game = r.game;
     records.push(r.record);
   }

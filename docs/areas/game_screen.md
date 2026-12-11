@@ -26,10 +26,14 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- Franchise games: the AI opponent is its league staff (`staff_calls.ts` `staffCaller`). Your side gets your staff (`runGame` option `yourStaff`) only while you watch or Sim drive: plays, defenses, fourth downs, tries. Snaps you play are yours.
+- `aiSnapOf` takes one caller per team (`AiCallers`); `simTheirDrive(…, ai, yours)`.
+- Watched games are not yet snap-for-snap the same as `src/league/match.ts` with the same seed and staffs (see Gotchas).
 
 ## Next
-(What the next session should pick up, in order.)
+1. Franchise (item 2 of #241): pass `yourStaff` (with season film) from `src/client/franchise/season.ts` and `hub.ts`.
+2. Watch vs league-sim parity waits on J's call (decision file `the_ai_staff_on_the_game_screen.md`).
 
 ## Gotchas
-(Things that cost a session time and would again.)
+- `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.
+- Parity with match.ts breaks on snap 1: different seed schemes (`playSeed` vs `snapSeed`), salts (`Math.imul` vs `s * 13`), match.ts's familiarity and lateral layers, and its mid-game rotation and injuries.
