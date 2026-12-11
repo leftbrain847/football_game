@@ -14,7 +14,6 @@ import type { PlayProgram } from './adapt/program';
 import type { BookEntry } from './adapt/staff';
 import { leagueFor, leagueOf, withLeague } from './saved';
 import { sandboxEngine, sandboxOf } from './sandbox';
-import { yearRules } from './store/rewind';
 
 export const DESIGNS_VERSION = 1;
 
@@ -152,11 +151,10 @@ export function takeBack(state: FranchiseState, id: string, teams: readonly Team
  * league's `rules` (the commissioner's rulebook, the sandbox's physics and house rules, tries), else, before a league
  * is saved, its sandbox as set. Every league game on the screen plays these, never the device's own settings.
  */
-export const leagueLayerOf = (state: FranchiseState): DeepPartial<GameConfig> => yearRules(state) ?? sandboxEngine(sandboxOf(state));
+export const leagueLayerOf = (state: FranchiseState): DeepPartial<GameConfig> => leagueOf(state)?.rules ?? sandboxEngine(sandboxOf(state));
 
-/** The league's rules as played now: the year in progress's (a rule changed during it waits for next season). */
 export function leagueRulesOf(state: FranchiseState): GameConfig {
-  const rules = yearRules(state);
+  const rules = leagueOf(state)?.rules;
   return rules ? deepMerge(DEFAULT_GAME_CONFIG, rules) : DEFAULT_GAME_CONFIG;
 }
 

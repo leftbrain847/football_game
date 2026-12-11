@@ -1,19 +1,19 @@
 /**
- * Edits made while a franchise year is in progress never move games already played (J, 2026-12-11): a depth chart
- * or a rule changed between weeks, then the sim picks the year up. Played and simmed weeks stay as recorded; a chart
- * edit plays from the next game; a rule waits for the next season (the rulebook's timing); the same save with the
- * same edit gives the same future.
+ * Changes made while a franchise year is in progress apply from the next game and never move games already played
+ * (J, 2026-12-11: "any rule change/ any change can be implemented at any time ... and it just impacts going forward -
+ * never history"). A depth chart or a rule changed between weeks, then the sim picks the year up: played and simmed
+ * games stay as recorded and replay under their own rules; the change plays from the next game; the same save with
+ * the same change gives the same future.
  */
 import { describe, expect, it } from 'vitest';
 import { emptyBox, setDepthSlot, type FranchiseState } from '../../src/franchise';
-import { checkpointIn, leagueOf, leagueRulesOf, pendingRules, rulesWait, usableCheckpoint, yearRules, yearWorld, type WeekPart } from '../../src/league';
-import { carryYear, CHECKPOINT_KEY } from '../../src/league/store/rewind';
+import { checkOf, checkpointIn, COL, isKickRow, leagueOf, pauseCheckpoint, replayPlay, rulesLog, startYear, stateCheck, stepYear, usableCheckpoint, withCheckpoint, yearWorld, type WeekPart } from '../../src/league';
 import { withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
+import { carryYear, CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { seasonView, withPlayed } from '../../src/league/myseason';
 import { simSeasons, type SimOptions, type SimSink } from '../../src/client/league/sim';
 import { playedGameOf } from '../../src/client/franchise/season';
-import { jobBase, yearNow } from '../../src/client/franchise/league_run';
 import { mine, TINY } from './sim_fixtures';
 
 /** A leg of the sim to `week`'s start (null: the season through), saved after every week, as the sim job runs it. */
@@ -36,18 +36,30 @@ function depthEdit(s: FranchiseState): FranchiseState {
 const ruleEdit = (s: FranchiseState): FranchiseState => { const l = leagueOf(s)!; return withLeague(s, { ...l, rules: withRules(l.rules, { downs: 3 }) }); };
 
 /** The plays store, in memory; `drop`: a week whose log never got stored. */
-function memSink(drop: number | null): SimSink {
-  const parts: WeekPart[] = [];
+function memSink(drop: number | null = null): SimSink & { kept: WeekPart[] } {
+  const kept: WeekPart[] = [];
   return {
+    kept,
     state: async () => ({ names: {}, seasons: [] }) as never, lastSnapshot: async () => null, snapshot: async () => {},
-    week: async (_y, p) => { if (p.week !== drop) parts.push(p); }, parts: async () => [...parts], season: async () => {},
+    week: async (_y, p) => { if (p.week !== drop) kept.push(p); }, parts: async () => [...kept], season: async () => {},
   };
 }
 
-describe('edits during a franchise year never move games already played', () => {
-  it('a depth chart edit plays from the next game; a rule waits for next season; both the same every time', async () => {
+/** Every snap row of a week's log replays bit for bit from the log alone; the downs its games were played with. */
+function replays(p: WeekPart): number[] {
+  const downs = new Set<number>();
+  p.log.plays.forEach((r, i) => {
+    if (isKickRow(r)) return;
+    expect(stateCheck(replayPlay(p.log, i).state), `week ${p.week} row ${i}`).toBe(r[COL.check]);
+    downs.add(r[COL.down]!);
+  });
+  return [...downs];
+}
+
+describe('changes during a franchise year apply from the next game and never move games already played', () => {
+  it('a depth chart edit and a rule change mid-season: the past stays, the next game on plays them, the same every time', async () => {
     const y2 = await leg(mine(), null);
-    const at2 = await leg(y2, 3), year = at2.clock.year;
+    const sink = memSink(), at2 = await leg(y2, 3, { sink }), year = at2.clock.year;
     expect(checkpointIn(at2)!.week).toBe(2);
     const control = await leg(at2, 4);
 
@@ -60,30 +72,23 @@ describe('edits during a franchise year never move games already played', () => 
     expect(weeks(d3, (w) => w === 3)).not.toBe(weeks(control, (w) => w === 3));
     expect(JSON.stringify(await leg(depthEdit(at2), 4))).toBe(JSON.stringify(d3));
 
-    // A rule: the year keeps the rules it began with, its checkpoint still fits, and the rule starts next season.
-    const r = ruleEdit(at2);
-    expect(rulesWait(r)).toBe(true);
-    expect(usableCheckpoint(r)).not.toBeNull();
-    expect(yearWorld(r).rules).toEqual(leagueOf(at2)!.rules);
-    expect(yearNow(r, TINY)!.ruled.game).toEqual(yearNow(at2, TINY)!.ruled.game);
-    // Games on the screen (an away game on its own loop, the designer's legality, a rep) play the year's rules too.
-    const away = seasonView(at2, at2.userTeamId!, TINY).mine ?? { engine: undefined };
-    expect(yearRules(r)).toEqual(leagueOf(at2)!.rules);
-    expect(jobBase(r, away, TINY)).toEqual(jobBase(at2, away, TINY));
-    expect(jobBase(r, away, TINY).sport.series.downsPerSeries).not.toBe(3);
-    expect(leagueRulesOf(r)).toEqual(leagueRulesOf(at2));
-    const r3 = await leg(r, 4);
-    expect(weeks(r3, (w) => w <= 3)).toBe(weeks(control, (w) => w <= 3));
-    expect(JSON.stringify(checkpointIn(r3)!.season.players)).toBe(JSON.stringify(checkpointIn(control)!.season.players));
-    expect(pendingRules(r3)).toEqual(leagueOf(r)!.rules);
-    const end = await leg(r3, null), endControl = await leg(control, null);
-    const h = leagueOf(end)!.history.at(-1)!;
-    expect(h.year).toBe(year);
-    expect(JSON.stringify(h)).toBe(JSON.stringify(leagueOf(endControl)!.history.at(-1)));
-    expect(leagueOf(end)!.rules).toEqual(leagueOf(r)!.rules);
-    expect(leagueOf(endControl)!.rules).toEqual(leagueOf(at2)!.rules);
-    expect(rulesWait(end)).toBe(false);
-  }, 600_000);
+    // A rule: from the next game, mid-season; the weeks before keep theirs, on record and in their replays.
+    const before = leagueOf(at2)!.rules, r = ruleEdit(at2), after = leagueOf(r)!.rules;
+    const r3 = await leg(r, 4, { sink });
+    expect(weeks(r3, (w) => w <= 2)).toBe(weeks(control, (w) => w <= 2));
+    expect(weeks(r3, (w) => w === 3)).not.toBe(weeks(control, (w) => w === 3));
+    expect(JSON.stringify(await leg(ruleEdit(at2), 4))).toBe(JSON.stringify(r3));
+    expect(checkpointIn(r3)!.eras).toEqual([{ week: 1, rules: before }, { week: 3, rules: after }]);
+    const part = (w: number): WeekPart => sink.kept.filter((p) => p.week === w).at(-1)!;
+    expect(Math.max(...replays(part(1)))).toBe(4);
+    expect(Math.max(...replays(part(3)))).toBe(3);
+    // The season's record keeps both stretches, and the rules log says when the change came in.
+    const end = await leg(r3, null), h = leagueOf(end)!.history.find((x) => x.year === year)!;
+    expect(h.rules).toEqual(after);
+    expect(h.eras).toEqual([{ week: 1, rules: before }, { week: 3, rules: after }]);
+    expect(rulesLog(leagueOf(end)!.history)[0]).toMatchObject({ year, week: 3 });
+    expect(leagueOf(await leg(control, null))!.history.find((x) => x.year === year)!.eras).toBeUndefined();
+  }, 900_000);
 
   it('a week missing from the plays store: a changed file keeps its games, on every leg; an unchanged one replays to the same games', async () => {
     const y2 = await leg(mine(), null);
@@ -103,7 +108,22 @@ describe('edits during a franchise year never move games already played', () => 
     expect(weeks(leg2, (w) => w <= 3)).toBe(weeks(leg1, (w) => w <= 3));
     const same = await leg(s2, 4, { sink: memSink(1) }), plain = await leg(s2, 4);
     expect(weeks(same, (w) => w <= 3)).toBe(weeks(plain, (w) => w <= 3));
-  }, 600_000);
+  }, 900_000);
+
+  it('a year paused part-way through the playoffs keeps the playoff games already played after an edit', async () => {
+    // Four teams in: two rounds, so the year can stop after the first game.
+    const cfg = { ...TINY, playoffs: { ...TINY.playoffs, perConference: 4 } }, f = mine(), w = yearWorld(f);
+    let j = startYear(w, cfg);
+    for (let i = 0; i < 10_000 && !(j.stage === 'playoffs' && j.playoffs!.played === 1); i++) j = stepYear(j);
+    expect(j.stage).toBe('playoffs');
+    const cp = pauseCheckpoint(j, checkOf(w))!;
+    expect(cp.bracket!.results!.length).toBe(1);
+    const paused = withCheckpoint(f, cp), first = cp.bracket!.games[0]!;
+    const firstOf = (s: FranchiseState) => leagueOf(s)!.history.at(-1)!.playoffs[0]!;
+    for (const s of [paused, depthEdit(paused), carryYear(depthEdit(paused))]) {
+      expect(firstOf(await leg(s, null, { config: cfg }))).toMatchObject({ h: first.home, a: first.away, s: first.score, ot: first.ot });
+    }
+  }, 900_000);
 
   it('a game you played stays as you played it after a depth chart edit', async () => {
     const y2 = await leg(mine(), null);
@@ -116,14 +136,15 @@ describe('edits during a franchise year never move games already played', () => 
     const after = await leg(depthEdit(withPlayed(s, g)), job.week! + 2);
     const line = checkpointIn(after)!.season.games.find((x) => x.week === job.week && x.home === job.home && x.away === job.away)!;
     expect(line.score).toEqual(g.score);
-  }, 600_000);
+  }, 900_000);
 
-  it('a checkpoint\'s rulebook or start check that isn\'t one is read as a save from before them', () => {
+  it('a checkpoint\'s rules record or start check that isn\'t one is read as a save from before them', () => {
     const f = mine(), cp = { kind: 'year-checkpoint', v: 1, year: f.clock.year, week: 1, season: {}, check: 1 };
     const at = (extra: object): FranchiseState => ({ ...f, extra: { ...f.extra, [CHECKPOINT_KEY]: { ...cp, ...extra } } });
-    expect(checkpointIn(at({ rules: 'x', from: 'y' }))).toEqual(cp);
-    expect(checkpointIn(at({ rules: [1], from: 7 }))).toEqual({ ...cp, from: 7 });
-    expect(checkpointIn(at({ rules: { a: 1 }, from: null }))).toEqual({ ...cp, rules: { a: 1 } });
-    expect(rulesWait(at({ rules: 'x' }))).toBe(false);
+    expect(checkpointIn(at({ eras: 'x', from: 'y' }))).toEqual(cp);
+    expect(checkpointIn(at({ eras: [{ week: 1 }], from: 7 }))).toEqual({ ...cp, from: 7 });
+    expect(checkpointIn(at({ eras: [], from: 7 }))).toEqual({ ...cp, from: 7 });
+    const eras = [{ week: 1, rules: {} }];
+    expect(checkpointIn(at({ eras, from: null }))).toEqual({ ...cp, eras });
   });
 });

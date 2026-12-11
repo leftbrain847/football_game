@@ -235,7 +235,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onBack: ((ret) => () => { if (dirty) void persist().then(ret); else ret(); })(returnTo(back)),
   }); };
 
-  // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from next season.
+  // The Sandbox (src/client/sandbox): its settings are saved with the franchise and apply from the next game.
   const sandbox = (back: () => void = home, tab?: SandboxTab): void => { if (waitForSim()) return; openSandbox({
     state: () => state, busy: simming, ...(tab ? { tab } : {}), save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to the hub',
   }); };
@@ -389,7 +389,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         tile('League explorer', 'Find, trade for and move any player', () => explorer()),
         tile('Roster Grader', 'Rankings, value, the cap and every move, from your league’s snaps', () => openNflData({ state: () => state, backLabel: 'Back to the hub', onBack: returnTo(home) })),
         tile('Play designer', 'Draw a play, test it, give it to any team', () => designer()),
-        tile('League rules', 'The rulebook, house rules, physics, bodies and coaches, from next season', () => sandbox()),
+        tile('League rules', 'The rulebook, house rules, physics, bodies and coaches, from the next game', () => sandbox()),
       ])]),
       followed(),
     ], 'fr'));

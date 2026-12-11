@@ -1,9 +1,9 @@
 /**
  * The commissioner's rulebook: the league rules a player can change, each with plain words, its choices and the
- * engine setting it writes (`LeagueWorld.rules`, overrides on the engine's game from the next season on). Only
+ * engine setting it writes (`LeagueWorld.rules`, overrides on the engine's game from the next game played on; J, 2026-12-11). Only
  * settings that change a simmed league game are here. A rule back at its standard value is taken out of the
  * rulebook, so a league that changed nothing has `{}`. The log of changes comes from the history: every season keeps
- * the rules it was played under. Pure.
+ * the rules it was played under, each stretch of a season changed part-way through too (`SeasonSummary.eras`). Pure.
  */
 import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig } from '../../engine/src';
 import { customRuleWords, type CustomRule } from '../../engine/src';
@@ -235,19 +235,24 @@ function sandboxChanges(before: DeepPartial<GameConfig>, after: DeepPartial<Game
   return out;
 }
 
-export interface RulesLogEntry { year: number; changes: RuleChange[] }
+/** A season's rule changes; `week`: made during the season, from that regular-season week on (past the last: the playoffs). */
+export interface RulesLogEntry { year: number; week?: number; changes: RuleChange[] }
 
 /**
  * Every rule change, newest first: each season's rules against the season before (the first against the standard
- * game). `next` (the rulebook waiting for next season) adds an entry for `nextYear` when it differs.
+ * game), and each stretch of a season whose rules changed during it. `next` (the rulebook in effect now, not yet on a
+ * season's record) adds an entry for its year when it differs.
  */
-export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules'>[], next?: { year: number; rules: DeepPartial<GameConfig> }): RulesLogEntry[] {
+export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules' | 'eras'>[], next?: { year: number; rules: DeepPartial<GameConfig> }): RulesLogEntry[] {
   const out: RulesLogEntry[] = [];
   let prev: DeepPartial<GameConfig> = {};
   for (const h of history) {
-    const changes = ruleChanges(prev, h.rules);
-    if (changes.length) out.push({ year: h.year, changes });
-    prev = h.rules;
+    // A season whose rules changed during it: each stretch against the one before.
+    for (const e of h.eras?.length ? h.eras : [{ week: 1, rules: h.rules }]) {
+      const changes = ruleChanges(prev, e.rules);
+      if (changes.length) out.push({ year: h.year, ...(e.week > 1 ? { week: e.week } : {}), changes });
+      prev = e.rules;
+    }
   }
   if (next) {
     const changes = ruleChanges(prev, next.rules);

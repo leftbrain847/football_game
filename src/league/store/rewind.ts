@@ -18,10 +18,11 @@ import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import type { LeagueSimConfig } from '../config';
 import type { Warehouse } from '../playlog';
-import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type YearJob, type YearLogPart } from '../runner';
+import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type AheadGame, type YearJob, type YearLogPart } from '../runner';
+import type { GameResult } from '../match';
 import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../season';
 import type { PlayerWeek } from '../warehouse/lines';
-import { franchiseOf, leagueOf, worldOf, type LeagueSave } from '../saved';
+import { franchiseOf, worldOf, type LeagueSave } from '../saved';
 import type { LeagueSeason } from '../season';
 import type { LeagueWorld } from '../world';
 import { lineageOf, type PlaysLineage } from './chunks';
@@ -58,11 +59,11 @@ export interface YearCheckpoint {
   season: LeagueSeason;
   check: number;
   /**
-   * The rulebook the year is played under (`LeagueWorld.rules` as it began). A rule changed while the year is in
-   * progress waits for the next season (the rulebook's own timing): the rest of the year keeps these. Absent (a save
-   * from before): the rulebook as the file has it.
+   * The rulebook each stretch of the year was played under, from regular-season week `week` on (past the last week:
+   * the playoffs). A rule changes whenever it's confirmed and applies from the next game (J, 2026-12-11): a change
+   * adds a stretch (`carryYear`), so the games before it keep their rules on record. Absent: a save from before.
    */
-  rules?: DeepPartial<GameConfig>;
+  eras?: RulesEra[];
   /**
    * The check of the world as the year began (`check` is stamped again after an edit: `carryYear`; this never is). A
    * year whose world still has it is unchanged, so playing its weeks again gives the same games; any other (and a save
@@ -77,8 +78,24 @@ export interface YearCheckpoint {
   bracket?: Bracket;
 }
 
-/** Playoff games played so far, and the one due next (null: none). */
-export interface Bracket { games: PlayoffGame[]; next: GameJob | null }
+/**
+ * Playoff games played so far, and the one due next (null: none). `results`: those games' results, so a year resumed
+ * after an edit keeps them instead of playing them again (absent: a save from before).
+ */
+export interface Bracket { games: PlayoffGame[]; next: GameJob | null; results?: GameResult[] }
+
+/** A stretch of a year under one rulebook: from regular-season week `week` on. */
+export interface RulesEra { week: number; rules: DeepPartial<GameConfig> }
+
+/** What a year's checkpoints carry on, whatever was edited: the world's check as the year began, the rules' stretches. */
+export interface YearKeep { from?: number; eras?: RulesEra[] }
+
+/** The year's stretches with `rules` in effect from week `week` on (unchanged when they already are). */
+export function erasWith(eras: readonly RulesEra[] | undefined, week: number, rules: DeepPartial<GameConfig>): RulesEra[] {
+  const list = (eras ?? []).filter((e) => e.week < week);
+  const last = list.at(-1);
+  return last && checkOf(last.rules) === checkOf(rules) ? list : [...list, { week, rules }];
+}
 
 /** A 32-bit check of a value (FNV-1a over its JSON): the same world, the same check. */
 export function checkOf(v: unknown): number {
@@ -92,21 +109,40 @@ export function checkOf(v: unknown): number {
  * A checkpoint of the year, if it stands between weeks (none in the middle of a week or of the playoffs), or once the
  * season is over (its offseason not yet run).
  */
-export function checkpointOf(j: YearJob, check: number, from: number | null = check): YearCheckpoint | null {
+export function checkpointOf(j: YearJob, check: number, keep: YearKeep = { from: check }): YearCheckpoint | null {
   const between = j.week.length === 0 && (j.stage === 'season' || j.stage === 'offseason' || (j.stage === 'playoffs' && j.playoffs?.played === 0));
   if (!between || j.season.week === 0) return null;
-  return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, rules: j.start.rules, ...(from !== null ? { from } : {}) };
+  return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, ...keepOf(j, keep) };
 }
 
 /**
  * Where a year stopped, as a checkpoint: between weeks or with the season over as `checkpointOf`; part-way through the
  * playoffs, the regular season's end with the bracket so far (resuming plays those games again: the same games).
  */
-export function pauseCheckpoint(j: YearJob, check: number, from: number | null = check): YearCheckpoint | null {
+export function pauseCheckpoint(j: YearJob, check: number, keep: YearKeep = { from: check }): YearCheckpoint | null {
   if (j.stage === 'playoffs' && j.playoffs && j.playoffs.played > 0 && j.week.length === 0) {
-    return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, rules: j.start.rules, ...(from !== null ? { from } : {}), bracket: bracketOf(j) };
+    return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, ...keepOf(j, keep), bracket: { ...bracketOf(j), results: j.playoffs.fed.map(({ log: _log, ...r }) => r) } };
   }
-  return checkpointOf(j, check, from);
+  return checkpointOf(j, check, keep);
+}
+
+/** A checkpoint's `from` and `eras` (a year with none on record yet: all of it under its starting rules). */
+const keepOf = (j: YearJob, keep: YearKeep): YearKeep => ({ ...(keep.from !== undefined ? { from: keep.from } : {}), eras: keep.eras ?? [{ week: 1, rules: j.start.rules }] });
+
+/**
+ * The playoff games a checkpoint kept (`Bracket.results`) as games handed back when they come due (`withAhead`), for
+ * the year resumed at the regular season's end: walked from the results, no game is played.
+ */
+export function bracketAhead(j: YearJob, results: readonly GameResult[]): AheadGame[] {
+  if (j.stage !== 'playoffs' || !j.playoffs) return [];
+  const g = playoffJobs(j.start.franchise, j.season, j.ruled), out: AheadGame[] = [];
+  let n = g.next();
+  for (const r of results) {
+    if (n.done) break;
+    out.push({ job: n.value, result: r });
+    n = g.next(r);
+  }
+  return out;
 }
 
 /** The playoff games handed back so far, and the next one due (walked again from the results: no game is played). */
@@ -129,10 +165,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function checkpointIn(state: FranchiseState): YearCheckpoint | null {
   const c = state.extra?.[CHECKPOINT_KEY];
   if (!(isObj(c) && c['kind'] === 'year-checkpoint' && c['v'] === 1 && isObj(c['season']) && typeof c['week'] === 'number')) return null;
-  // A malformed rulebook or start check is read as a save from before them (none).
-  if ((c['rules'] !== undefined && !isObj(c['rules'])) || (c['from'] !== undefined && typeof c['from'] !== 'number')) {
-    const { rules, from, ...rest } = c;
-    return { ...(rest as unknown as YearCheckpoint), ...(isObj(rules) ? { rules: rules as DeepPartial<GameConfig> } : {}), ...(typeof from === 'number' ? { from } : {}) };
+  // A malformed start check or rules record is read as a save from before them (none).
+  const erasOk = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.every((e) => isObj(e) && typeof e['week'] === 'number' && isObj(e['rules']));
+  if ((c['eras'] !== undefined && !erasOk(c['eras'])) || (c['from'] !== undefined && typeof c['from'] !== 'number')) {
+    const { eras, from, ...rest } = c;
+    return { ...(rest as unknown as YearCheckpoint), ...(erasOk(eras) ? { eras: eras as RulesEra[] } : {}), ...(typeof from === 'number' ? { from } : {}) };
   }
   return c as unknown as YearCheckpoint;
 }
@@ -153,32 +190,14 @@ export function withoutYear(state: FranchiseState): FranchiseState {
   return { ...state, extra };
 }
 
-/**
- * The world a year starts from, as the sim builds it: the franchise without its year in progress, under the rulebook
- * the year began with when one is in progress (a rule changed since starts with the next season: `pendingRules`).
- */
-export function yearWorld(state: FranchiseState): LeagueWorld {
-  const w = worldOf(withoutYear(state)), cp = checkpointIn(state);
-  return cp?.rules && cp.year === w.franchise.clock.year ? { ...w, rules: cp.rules } : w;
+/** The finished world with the year's rules stretches on its season's record, when the rules changed during it. */
+export function withEras(w: LeagueWorld, year: number, eras: readonly RulesEra[] | undefined): LeagueWorld {
+  if (!eras?.length || (eras.length === 1 && eras[0]!.week === 1)) return w;
+  return { ...w, history: w.history.map((h) => (h.year === year ? { ...h, eras: [...eras] } : h)) };
 }
 
-/**
- * The rulebook games are played under now (cheap: no world built): the year in progress's, else the league's (null:
- * no league saved). Every game of a year, simmed or on the screen, plays these.
- */
-export function yearRules(state: FranchiseState): DeepPartial<GameConfig> | null {
-  const cp = checkpointIn(state);
-  return cp?.rules && cp.year === state.clock.year ? cp.rules : leagueOf(state)?.rules ?? null;
-}
-
-/** The rulebook as the file has it now (the next season's, when a rule changed during the year in progress). */
-export const pendingRules = (state: FranchiseState): DeepPartial<GameConfig> => worldOf(withoutYear(state)).rules;
-
-/** A year in progress whose rulebook was changed since it began: the change starts with the next season. */
-export function rulesWait(state: FranchiseState): boolean {
-  const cp = checkpointIn(state);
-  return !!cp?.rules && cp.year === state.clock.year && checkOf(cp.rules) !== checkOf(pendingRules(state));
-}
+/** The world a year starts from, as the sim builds it: the franchise without its year in progress. */
+export const yearWorld = (state: FranchiseState): LeagueWorld => worldOf(withoutYear(state));
 
 /**
  * The franchise with its checkpoint stamped for the file as it is now, when it's this year's but the file changed
@@ -189,7 +208,10 @@ export function carryYear(state: FranchiseState, world: LeagueWorld = yearWorld(
   const cp = checkpointIn(state);
   if (!cp || cp.year !== world.franchise.clock.year) return state;
   const check = checkOf(world);
-  return cp.check === check ? state : withCheckpoint(state, { ...cp, check });
+  if (cp.check === check) return state;
+  // A rule changed: from the next game on (the games before keep theirs on record).
+  const eras = cp.eras ? erasWith(cp.eras, cp.week + 1, world.rules) : undefined;
+  return withCheckpoint(state, { ...cp, check, ...(eras ? { eras } : {}) });
 }
 
 /** The checkpoint, if it still fits the file (the same year, from the same world); else null. */

@@ -105,8 +105,8 @@ export const rulebookPart = (rules: DeepPartial<GameConfig>, sandboxWrites: Deep
   }, {});
 
 /**
- * A league with the sandbox applied: saved in the franchise; engine settings into the rules (next season on, with the
- * commissioner's rulebook kept); coaches drawn onto the staffs now. Players change as draft classes arrive
+ * A league with the sandbox applied: saved in the franchise; engine settings into the rules (from the next game on,
+ * with the commissioner's rulebook kept); coaches drawn onto the staffs now. Players change as draft classes arrive
  * (`addScoutingClass` reads the saved shape); `reshapeNow` moves every current player too (a brand-new league).
  */
 export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshapeNow?: boolean } = {}): LeagueWorld {
