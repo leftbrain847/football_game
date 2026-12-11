@@ -13,7 +13,9 @@ const kv = (): Pick<Storage, 'getItem' | 'setItem'> => { const m = new Map<strin
 
 describe('recall from the plays store: kept, rows, or re-simmed', () => {
   it('a simmed season keeps graded plays; any play comes back exactly, with or without its rows', async () => {
-    const f0 = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
+    // Seed 22 (was 21): once every caller flips (docs/decisions/ai_flip.md), seed 21's season kept no play of your team's
+    // whose top reasons name it; 22 to 32 all do.
+    const f0 = generateFranchise(22, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
     const f: FranchiseState = { ...f0, userTeamId: f0.league.teams[0]!.id };
     const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
     const lineage = lineageOf(f);
