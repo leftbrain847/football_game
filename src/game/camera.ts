@@ -12,7 +12,7 @@
 import { BROADCAST, createBroadcast } from '3d_engine/broadcast.js';
 import { FOOTBALL_CAMERA, playFraming, type PlayForFraming } from '3d_engine/kits/football/camera.js';
 import type { RenderView, Team, Vec } from '../../engine/src';
-import type { CameraConfig, RigOverrides } from './config';
+import type { BroadcastGeometry, CameraConfig, RigOverrides } from './config';
 import { attackSign, toWorld, type FieldSize } from './frame';
 
 export const SHOT_KINDS = ['formation', 'routes', 'ball', 'carrier', 'dead'] as const;
@@ -161,11 +161,39 @@ export function carryKeep(view: Pick<RenderView, 'players'>, carrier: Pick<Rende
   ];
 }
 
-/** The rig's `behind` placement for a shot: closer and lower on a carry, `rig.behind`'s otherwise (`null` = leave the rig's). */
-function behindFor(carry: boolean, cfg: CameraConfig): { back: number; height: number } | null {
-  if (carry) return { back: cfg.carry.backM, height: cfg.carry.heightM };
-  const b = cfg.rig['behind'];
-  return b && b['back'] !== undefined && b['height'] !== undefined ? { back: b['back'], height: b['height'] } : null;
+/** The broadcast camera for this aspect (width / height): `broadcast.landscape` sideways, `broadcast.portrait` upright. */
+export function broadcastGeometry(cfg: CameraConfig, aspect: number): BroadcastGeometry {
+  return aspect >= cfg.modes.landscapeAspect ? cfg.broadcast.landscape : cfg.broadcast.portrait;
+}
+
+/**
+ * Where the rig stands behind the play (its `behind.back` and `behind.height`, metres): the broadcast camera, the line
+ * of sight at `elevDeg`, `distM` times `k` from the point it frames (`k` < 1: closer along the same line, Tight), and
+ * never inside or behind the stands at the end behind it (`standsClearM`: `toEndM` is that point's metres from the
+ * offense's own end line; absent, no stands are checked).
+ */
+export function broadcastPlace(cfg: CameraConfig, aspect: number, k = 1, toEndM?: number): { back: number; height: number } {
+  const G = broadcastGeometry(cfg, aspect), e = (G.elevDeg * Math.PI) / 180;
+  let d = G.distM * k;
+  if (toEndM !== undefined) d = Math.min(d, standsClearM(cfg, toEndM, G.elevDeg));
+  return { back: d * Math.cos(e), height: d * Math.sin(e) };
+}
+
+/**
+ * How far back along a line of sight `elevDeg` above the ground the camera can stand before the stands behind the
+ * offense's end line get between it and the point it frames, `toEndM` metres from that end line (metres along the
+ * line; Infinity: nothing in the way). The stands are `cfg.stands`: their edges' distance past the end line and
+ * height (metres), each kept `clearM` under the line of sight. A real end-zone camera sits on the stands, not in them:
+ * a play near your own goal line brings it in along the same line (the lens then widens to hold the same ground).
+ */
+export function standsClearM(cfg: CameraConfig, toEndM: number, elevDeg: number): number {
+  const S = cfg.stands, t = Math.tan((elevDeg * Math.PI) / 180), toEnd = Math.max(0, toEndM);
+  let back = Infinity;
+  for (const [s, h] of S.edges) {
+    const run = toEnd + S.fromEndLineM + s;
+    if (run * t < h + S.clearM) back = Math.min(back, run);
+  }
+  return back / Math.cos((elevDeg * Math.PI) / 180);
 }
 
 /** A shot for the rig. `frameTight` (metres) narrows the rig's tightest strip for this shot (absent: the rig's own);
@@ -216,7 +244,7 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     const carrier = i.view.players.find((p) => p.id === i.view.ball.carrierId)!;
     const f = world(focus, 0);
     const keep = carryKeep(i.view, carrier, cfg).map((p) => world(p));
-    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead: i.defense ? ahead : F.carryAheadM, behind: behindFor(true, cfg) };
+    return { focus: { x: f.x, z: f.z }, keep, zoom: cfg.carry.zoom, dir, aspect, ahead: i.defense ? ahead : F.carryAheadM, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) };
   }
   const play = framingPlay(i, cfg);
   if (i.defense && kind === 'routes' && i.view.phase === 'live') {
@@ -225,7 +253,7 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     const qb = play.qb ?? play.ball;
     const keep = you ? [qb, { x: you.x, y: 1, z: you.z }] : [qb];
     const mid = you ? { x: (qb.x + you.x) / 2, z: (qb.z + you.z) / 2 } : { x: qb.x, z: qb.z };
-    return { focus: mid, keep, zoom: cfg.defense.liveZoom, dir, aspect, ahead, behind: behindFor(false, cfg) };
+    return { focus: mid, keep, zoom: cfg.defense.liveZoom, dir, aspect, ahead, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) };
   }
   if (!i.defense && i.view.playType === 'run' && (kind === 'formation' || kind === 'carrier')) {
     // Your run, from the call until the handoff: the box, `padYds` either side, at once.
@@ -233,7 +261,7 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     if (box.length) {
       const keep = [...widen(box, F.padYds), ...(i.keep ?? [])].map((p) => world(p));
       const mid = world(boxMiddle(box), 0);
-      return banded({ focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: behindFor(false, cfg), frameTight: F.frameTightM, quick: true }, i, cfg);
+      return banded({ focus: { x: mid.x, z: mid.z }, keep, zoom: 1, dir, aspect, ahead: cfg.aheadM.formation, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM), frameTight: F.frameTightM, quick: true }, i, cfg);
     }
   }
   if (kind === 'formation' || kind === 'routes') {
@@ -246,10 +274,10 @@ export function cameraInput(i: FramingInput, cfg: CameraConfig, aspect: number):
     ];
     const xs = keep.map((p) => p.x), zs = keep.map((p) => p.z);
     const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
-    return banded({ focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: behindFor(false, cfg) }, i, cfg);
+    return banded({ focus: mid, keep, zoom: 1, dir, aspect, ahead, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) }, i, cfg);
   }
   const f = playFraming(play, { ...FOOTBALL_CAMERA, lead: cfg.ballLeadS });
-  return { ...f, dir, aspect, ahead, behind: behindFor(false, cfg) };
+  return { ...f, dir, aspect, ahead, behind: broadcastPlace(cfg, aspect, 1, i.view.ball.pos.y * i.yardM) };
 }
 
 /** The shot the rig takes at this aspect (width / height): `variant`, where 'auto' is behind the play, or the sideline
@@ -508,95 +536,70 @@ export function boxOf(view: Pick<RenderView, 'players' | 'ball'>, cfg: CameraCon
 }
 
 /**
- * A shot from `cameraInput` (Auto) for the player's camera choice (`cfg.modes`). Tight: the box filling the screen
- * before the snap, the carrier and his nearest defenders on a carry, from low and close (never nearer the play than
- * `minClearM`); other shots zoomed up. Wide: zoom held at the pass shot's, every player kept, the rig's own placement.
- * Auto returns the shot unchanged.
+ * A shot from `cameraInput` (Auto) for the player's camera choice (`cfg.modes`): Wide is the broadcast shot
+ * (`broadcastShot`), Tight the same from closer along the camera's line of sight. Auto returns the shot unchanged.
  */
 export function withCameraMode(shot: CameraShot, mode: CameraMode, i: FramingInput, cfg: CameraConfig): CameraShot {
-  if (mode === 'auto') return shot;
-  const world = (p: Vec, h = 1) => {
+  if (mode === 'auto' || shotVariant(cfg, shot.aspect) !== 'behind') return shot;
+  return broadcastShot(shot, i, cfg, mode);
+}
+
+/**
+ * The broadcast shot (`cfg.broadcast`, J 2026-12-11: the TV's all-22 camera), Wide or Tight. The rig stands on the
+ * broadcast camera's line of sight to the spot (on the line, or level with the ball once it is `followPastYds` past
+ * the line; across, on the ball for Tight and the players' middle for Wide), `distM` away for Wide and `distM` times `tight.distK` for Tight, and looks where the spot sits `losAt` of
+ * the way down the screen. The lens holds `acrossYds` of ground across at the spot (times `distK` for Tight: the
+ * same lens from closer). Wide also keeps every player (`wide.padYds` either side of him, and where he'll be
+ * `wide.leadS` from now: the rig's springs trail a man running for the sideline) and a lesson's kept points and the
+ * catch dots, so the lens widens rather than lose one. Held: the ball isn't re-centered (`aimShot`), and the ball-centering loop rests.
+ */
+export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConfig, mode: 'wide' | 'tight'): CameraShot {
+  heldFrames.add(i);
+  const G = broadcastGeometry(cfg, shot.aspect);
+  const tight = mode === 'tight';
+  const k = tight ? cfg.modes.tight.distK : 1;
+  const ball = i.view.ball.pos;
+  // Wide: on the line (or level with the ball once it is `wide.followPastYds` past it), across on the middle of the
+  // players (it pans less: a throw to one side doesn't swing the frame off the other).
+  const wideY = Math.max(i.view.losY, ball.y - cfg.modes.wide.followPastYds);
+  const half = G.acrossYds / 2;
+  // Every player, and where he'll be `wide.leadS` from now (the rig's springs trail a man running for the sideline).
+  const L = cfg.modes.wide.leadS;
+  const men = i.view.players.flatMap((p) => [p.pos, { x: p.pos.x + p.vel.x * L, y: p.pos.y + p.vel.y * L }]);
+  const midX = men.length ? (Math.min(...men.map((p) => p.x)) + Math.max(...men.map((p) => p.x))) / 2 : ball.x;
+  const wideSpot = { x: midX, y: wideY };
+  const wideKeep: { p: Vec; h: number }[] = [
+    { p: { x: ball.x - half, y: wideY }, h: 0 }, { p: { x: ball.x + half, y: wideY }, h: 0 },
+    ...[...widen(men, cfg.modes.wide.padYds), ...(i.keep ?? []), ...(i.catchPoints ?? [])].map((p) => ({ p, h: 1 })),
+  ];
+  // Tight: Wide's frame shrunk by `distK` round its own spot (on the ball, following it from `tight.followPastYds`),
+  // seen from `distK` of the distance: the same angle and the same lens, closer.
+  const spotP = tight ? { x: ball.x, y: Math.max(i.view.losY, ball.y - cfg.modes.tight.followPastYds) } : wideSpot;
+  const W = (p: Vec, h: number) => {
     const q = toWorld(p, h, i.offense, i.size, i.yardM);
     return { x: q.x, y: q.y, z: q.z };
   };
-  const sideways = shot.aspect >= cfg.modes.landscapeAspect && shotVariant(cfg, shot.aspect) === 'behind';
-  if (mode === 'wide' && sideways) return broadcastShot(shot, i, cfg);
-  if (mode === 'tight' && sideways && i.view.phase === 'presnap') return tightSideways(shot, i, cfg);
-  if (mode === 'tight' && sideways && isCarry(i.view)) {
-    // A carry sideways: the Auto carry shot (him, room either side and ahead, his pursuers), from a little closer.
-    const c = cfg.modes.tight.landscape.carry;
-    return { ...shot, behind: { back: c.backM, height: c.heightM } };
-  }
-  if (mode === 'wide') {
-    const keep = [...shot.keep, ...i.view.players.map((p) => world(p.pos))];
-    const { frameTight: _t, quick: _q, ...rest } = shot;
-    return { ...rest, zoom: Math.min(shot.zoom, cfg.modes.wide.zoom), keep, behind: behindFor(false, cfg) };
-  }
-  const t = cfg.modes.tight;
-  const place = (s: { backM: number; heightM: number }) => ({ back: Math.max(t.minClearM, s.backM), height: Math.max(t.minClearM / 2, s.heightM) });
-  const pts = i.view.phase === 'presnap' ? boxOf(i.view, cfg) : [];
-  if (pts.length) {
-    // The box, `padYds` wider either side, with the look on its middle.
-    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    const minX = Math.min(...xs) - t.padYds, maxX = Math.max(...xs) + t.padYds, minY = Math.min(...ys), maxY = Math.max(...ys);
-    const keep = [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: minX, y: maxY }, { x: maxX, y: maxY }, ...pts].map((p) => world(p));
-    const mid = world({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 }, 0);
-    return { ...shot, focus: { x: mid.x, z: mid.z }, keep, zoom: 1, ahead: t.presnap.aheadM, behind: place(t.presnap), frameTight: t.frameTightM };
-  }
-  const carrier = isCarry(i.view) ? i.view.players.find((p) => p.id === i.view.ball.carrierId) : undefined;
-  if (carrier) {
-    // The carrier and his nearest defenders, from low behind him.
-    const threats = carryThreats(i.view, carrier, { ...cfg, carry: { ...cfg.carry, threats: t.carry.threats } });
-    const keep = [world(carrier.pos), ...threats.map((p) => world(p))];
-    return { ...shot, keep, zoom: 1, ahead: t.carry.aheadM, behind: place(t.carry), frameTight: t.frameTightM };
-  }
-  return { ...shot, zoom: Math.min(1, shot.zoom + t.zoomUp) };
-}
-
-/**
- * Wide held sideways (`modes.wide.broadcast`): the TV all-22 view behind the offense. The camera stands `backM` behind
- * the line and `heightM` up (once the ball is `followPastYds` past the line it follows the ball), and looks where the
- * ground `behindYds` behind that spot and `aheadYds` past it sit evenly at the bottom and top of the screen; the rig's
- * strip is `acrossM` across, and every player (and a lesson's kept points and the catch dots) stays in frame (a deep
- * route or a long run widens the lens). Held: the ball isn't re-centered (it sits on the line, below the middle).
- */
-export function broadcastShot(shot: CameraShot, i: FramingInput, cfg: CameraConfig): CameraShot {
-  heldFrames.add(i);
-  const B = cfg.modes.wide.broadcast;
-  const ballY = i.view.ball.pos.y;
-  const spotY = Math.max(i.view.losY, ballY - B.followPastYds);
-  const ground = (y: number, h = 0) => {
-    const q = toWorld({ x: i.view.ball.pos.x, y }, h, i.offense, i.size, i.yardM);
-    return { x: q.x, y: q.y, z: q.z };
+  const keep = wideKeep.map(({ p, h }) => W({ x: spotP.x + (p.x - wideSpot.x) * k, y: spotP.y + (p.y - wideSpot.y) * k }, h));
+  const spot = W(spotP, 0);
+  const behind = broadcastPlace(cfg, shot.aspect, k, spotP.y * i.yardM);
+  const base = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig);
+  // The lens is the kept points' (a hair of strip of the rig's own, at no margin): the strip across is the lens.
+  const frameTight = 1, margin = 1;
+  const rigCfg = { ...base, behind: { ...base['behind'], ...behind, ahead: 0 }, frame: { ...base['frame'], tight: frameTight, margin } };
+  const focus = { x: spot.x, z: spot.z };
+  // Look further ahead and the spot slides down the screen: search for the look that puts it `losAt` down.
+  const losAt = (ahead: number) => {
+    rigCfg.behind['ahead'] = ahead;
+    const r = createBroadcast({ variant: 'behind', cfg: rigCfg }).update({ focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect });
+    return screenHeights(r, [spot])[0] ?? 1;
   };
-  const spot = ground(spotY);
-  const look = rigConfig(BROADCAST as Record<string, Record<string, number>>, cfg.rig)['frame']!['ground']!;
-  // The look's depression is the middle of the two edges' (seen from the camera), so they sit evenly about it.
-  const rise = (d: number) => Math.atan(B.heightM / Math.max(0.5, d));
-  const near = B.backM - B.behindYds * i.yardM, far = B.backM + B.aheadYds * i.yardM;
-  const pitch = (rise(near) + rise(far)) / 2;
-  const ahead = (B.heightM - look) / Math.tan(pitch) - B.backM;
-  const keep = [ground(spotY - B.behindYds), ground(spotY + B.aheadYds), ...[...i.view.players.map((p) => p.pos), ...(i.keep ?? []), ...(i.catchPoints ?? [])].map((p) => toWorld(p, 1, i.offense, i.size, i.yardM))];
-  return { focus: { x: spot.x, z: spot.z }, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect, ahead, behind: { back: B.backM, height: B.heightM }, frameTight: B.acrossM, held: true };
-}
-
-/**
- * Tight held sideways before the snap (`modes.tight.landscape`): the whole offense and the box defenders (within
- * `boxYds` of the ball across, up to `defDeepYds` past the line), `padYds` either side, fitted into the free part of
- * the screen (`band`: under the score bar, over the controls) from `backM` behind and `heightM` up (`fitBand`). Held.
- */
-export function tightSideways(shot: CameraShot, i: FramingInput, cfg: CameraConfig): CameraShot {
-  heldFrames.add(i);
-  const t = cfg.modes.tight, L = t.landscape;
-  const ball = i.view.ball.pos;
-  const pts = i.view.players
-    .filter((p) => p.side === 'offense' || (Math.abs(p.pos.x - ball.x) <= t.boxYds && p.pos.y <= i.view.losY + L.defDeepYds))
-    .map((p) => p.pos);
-  // A lesson's players and the catch dots too (as in the shots above).
-  const keep = [...widen(pts, L.padYds), ...(i.keep ?? []), ...(i.catchPoints ?? [])].map((p) => toWorld(p, 1, i.offense, i.size, i.yardM));
-  const spot = toWorld({ x: i.view.spotX, y: i.view.losY }, 0, i.offense, i.size, i.yardM);
-  const base: CameraShot = { focus: { x: spot.x, z: spot.z }, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect, ahead: 0, behind: { back: L.backM, height: L.heightM }, held: true };
-  return { ...fitBand(base, i, cfg, L.band), held: true };
+  let lo = -0.9 * behind.back, hi = 2 * behind.back + 100;
+  for (let j = 0; j < 30; j++) {
+    const m = (lo + hi) / 2;
+    if (losAt(m) < G.losAt) lo = m;
+    else hi = m;
+  }
+  return { focus, keep, zoom: 1, dir: shot.dir, aspect: shot.aspect, ahead: (lo + hi) / 2, behind, frameTight, margin, held: true };
 }
 
 /** 3d_engine's rig settings with the game's overrides laid over them section by section (a section keeps the keys it isn't given). */
