@@ -12,6 +12,7 @@ import { LIST_SORTS, listRows, type ListSort, type ResultKind } from '../../leag
 import { chip } from '../kit';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
+import type { FilmFilter } from './film_links';
 import { head, section, table, type Nav } from './shell';
 import { DIST_WORDS, DOWN_WORDS, epa, int } from './words';
 
@@ -95,8 +96,48 @@ const answers = new WeakMap<object, { key: string; r: FilmResult }>();
 /** Let the page paint between chunks (progress shows, taps answer): a macrotask, not a resolved promise. */
 const yieldToPage = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 
-export function filmRoom(nav: Nav): HTMLElement {
+/** What the page's pickers offer: a link's value outside them is dropped (the pickers never show Any while the query filters). */
+export interface FilmOptions { seasons: readonly number[]; teams: readonly string[]; families: readonly string[] }
+
+/**
+ * A link's filters over a fresh state, keeping only values the page's pickers offer; `dropped` names the rest in
+ * words ("team t9"), so the page can say the link asked for something this league doesn't have. Pure.
+ */
+export function applyFilter(filter: FilmFilter, o: FilmOptions): { state: FilmState; dropped: string[] } {
+  const st = fresh(), dropped: string[] = [];
+  const keep = <K extends keyof FilmState>(k: K, ok: boolean, words: string): void => {
+    const x = filter[k];
+    if (x === undefined || x === null) return;
+    if (ok) st[k] = x as FilmState[K]; else dropped.push(words);
+  };
+  keep('from', o.seasons.includes(filter.from as number), `season ${String(filter.from)}`);
+  keep('to', o.seasons.includes(filter.to as number), `season ${String(filter.to)}`);
+  keep('team', o.teams.includes(filter.team as string), `team ${String(filter.team)}`);
+  keep('side', filter.side === 'off' || filter.side === 'def' || filter.side === 'either', `side ${String(filter.side)}`);
+  keep('down', typeof filter.down === 'number' && filter.down >= 1 && filter.down < DOWN_WORDS.length && Number.isInteger(filter.down), `down ${String(filter.down)}`);
+  keep('dist', typeof filter.dist === 'number' && filter.dist >= 0 && filter.dist < DIST_WORDS.length && Number.isInteger(filter.dist), `distance ${String(filter.dist)}`);
+  keep('family', o.families.includes(filter.family as string), `concept ${String(filter.family)}`);
+  keep('result', typeof filter.result === 'string' && filter.result in RESULT_WORDS, `result ${String(filter.result)}`);
+  keep('sort', (LIST_SORTS as readonly string[]).includes(filter.sort as string), `sort ${String(filter.sort)}`);
+  return { state: st, dropped };
+}
+
+/**
+ * The page. `filter`: a deep link's filters (the route's), set over a fresh state when the page opens; changing any
+ * filter then swaps the route for a plain `{ k: 'film' }`, so Back from a snap keeps the changes.
+ */
+export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
   const src = nav.src, dict = src.dictionary(), v = src.vocabulary, seasons = src.seasons();
+  const byName = (list: readonly string[], words: (k: string) => string): { v: string; label: string }[] =>
+    list.map((k) => ({ v: k, label: words(k) })).filter((x) => x.label && x.label !== '–').sort((a, b) => a.label.localeCompare(b.label));
+  const scrimmage = dict.families.filter((k) => { const kind = v.familyKind(k); return kind === 'run' || kind === 'pass'; });
+  const teamOpts = byName(dict.teams, (k) => v.team(k).name), familyOpts = byName(scrimmage, v.family);
+  let dropped: string[] = [];
+  if (filter) {
+    const a = applyFilter(filter, { seasons, teams: teamOpts.map((x) => x.v), families: familyOpts.map((x) => x.v) });
+    states.set(nav, a.state);
+    dropped = a.dropped;
+  }
   let s = states.get(nav);
   if (!s) { s = fresh(); states.set(nav, s); }
   const st = s;
@@ -115,17 +156,14 @@ export function filmRoom(nav: Nav): HTMLElement {
       ...opts.map((o) => chip(o.label, value === o.v, () => { set(o.v); redraw(); })),
     ])]);
   const num = (x: string): number | null => (x === '' ? null : Number(x));
-  const byName = (list: readonly string[], words: (k: string) => string): { v: string; label: string }[] =>
-    list.map((k) => ({ v: k, label: words(k) })).filter((x) => x.label && x.label !== '–').sort((a, b) => a.label.localeCompare(b.label));
   const any = { v: null, label: 'Any' };
-  const scrimmage = dict.families.filter((k) => { const kind = v.familyKind(k); return kind === 'run' || kind === 'pass'; });
 
   const filters = el('div', { className: 'ins-ex-filters' }, [
     el('div', { className: 'ins-ex-row' }, [
       select('From', st.from, [{ v: null, label: 'Auto' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.from = num(x); }),
       select('To', st.to, [{ v: null, label: 'Auto' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.to = num(x); }),
-      select('Team', st.team, [any, ...byName(dict.teams, (k) => v.team(k).name)], (x) => { st.team = x === '' ? null : x; }),
-      select('Concept', st.family, [any, ...byName(scrimmage, v.family)], (x) => { st.family = x === '' ? null : x; }),
+      select('Team', st.team, [any, ...teamOpts], (x) => { st.team = x === '' ? null : x; }),
+      select('Concept', st.family, [any, ...familyOpts], (x) => { st.family = x === '' ? null : x; }),
     ]),
     ...(st.team !== null ? [chips('Team on', st.side, [{ v: 'either' as const, label: 'Either side' }, { v: 'off' as const, label: 'Offense' }, { v: 'def' as const, label: 'Defense' }], (x) => { st.side = x ?? 'either'; }, false)] : []),
     chips('Down', st.down, DOWN_WORDS.map((w, i) => ({ v: i, label: w })).slice(1), (x) => { st.down = x; }),
@@ -140,7 +178,10 @@ export function filmRoom(nav: Nav): HTMLElement {
   void run(nav, st, out);
   return keepState(el('div', { className: 'ins-page ins-film-room' }, [
     head(`${src.label} · ${seasons.length} seasons`, 'Film Room', 'Every snap the league has played. Filter, sort, tap one to watch it.'),
-    section('Find', [filters, shape]),
+    section('Find', [
+      ...(dropped.length ? [el('p', { className: 'ins-note ins-film-dropped', text: `The link asked for ${dropped.join(', ')}, which this league doesn't have here; left out.` })] : []),
+      filters, shape,
+    ]),
     out,
   ]), 'ins-film-room', {
     get: () => ({ ...st }),
