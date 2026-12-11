@@ -23,6 +23,8 @@ export interface RosterOptions {
   /** The kicker over the title (the team's name). */
   kicker: string;
   onBack: () => void;
+  /** Open with this player's card showing (drawn again after his card's Move to…). */
+  openPlayerId?: string;
 }
 
 export function openRoster(o: RosterOptions): void {
@@ -94,4 +96,6 @@ export function openRoster(o: RosterOptions): void {
   keepScroll(grid.root, 'roster-grid');
   render(root);
   apply(view);
+  const row = o.openPlayerId ? table.players.findIndex((p) => p.id === o.openPlayerId) : -1;
+  if (row >= 0) openPlayer(row);
 }

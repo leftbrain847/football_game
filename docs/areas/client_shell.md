@@ -39,6 +39,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
 
+- Player card (`src/client/explore/card.ts`): Move to… is a position picker (listed one marked) with `moveNote` saying the depth chart effect before the pick; the hook owner (franchise) does the move. docs/decisions/move_to_position.md.
+
 ## Next
 (What the next session should pick up, in order.)
 - Film Room, rest of item 4: a `list` request in `scan_handler.ts` (run `listRows`) passed as `findSnaps`' `scan` from `data.ts`; an LRU on `data.ts`'s SeasonIndex cache (and drop evicted seasons from the worker); a player filter (needs rows; a picker of players); a season > week > game > drive browse; cancel/progress over long ranges. The hub tile is franchise's.

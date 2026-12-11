@@ -4,7 +4,7 @@
  * game's snaps; everyone listed at a slot also gets a few practice snaps there, so backups learn too, slowly.
  * Special teams don't count (returning kicks doesn't teach a position). Pure and deterministic.
  */
-import { learnOutlook, type FitPlayer, type LearnOutlook, type PositionReps } from '../fit';
+import { homePosition, learnOutlook, type FitPlayer, type LearnOutlook, type PositionReps } from '../fit';
 import type { Position } from '../positions';
 import type { FranchiseState, PlayerId, TeamId } from '../types';
 import { recordSnaps, teamChart } from './chart';
@@ -85,7 +85,7 @@ export interface MoveOutlook extends LearnOutlook {
 
 /** The outlook of playing `p` at `pos` (null at his own position). */
 export function moveOutlook(p: FitPlayer, pos: Position, reps: PositionReps = {}, cfg: RepsConfig = DEFAULT_REPS_CONFIG): MoveOutlook | null {
-  if (p.position === pos) return null;
+  if (homePosition(p) === pos) return null;
   const o = learnOutlook(p, pos, { reps }), slot = slotForPosition(pos);
   return { ...o, position: pos, games: gamesToLearn(o.repsLeft, slot ? snapsPerGameAt(slot, 0, cfg) : 0) };
 }

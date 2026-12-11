@@ -1,12 +1,13 @@
 /**
  * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), a ratings
- * radar, fit at every position (tap one for the reasons), players like him, and the Move to… / Trade for him seams.
+ * radar, fit at every position (tap one for the reasons), players like him, and the Move to… (list him at another
+ * position) / Trade for him seams.
  * Everything shown is what the user knows (estimates as ranges).
  *
  * Opened from a list (`CardContext.list`), the card steps through that list in its order as shown: swipe left or
  * right, the arrow keys, or the ‹ › buttons, with "12 of 240" between them.
  */
-import { fitAt, gapsLine, moveOutlook, outlookLine, POSITION_SPECS, POSITIONS, repsOf, type Player, type Position } from '../../franchise';
+import { CHART_SLOTS, fitAt, gapsLine, moveOutlook, outlookLine, POSITION_SPECS, POSITIONS, repsOf, startDrops, type Player, type Position } from '../../franchise';
 import {
   bucketOf, display, fitColumnId, indexIn, keyStep, knownRatings, percentiles, positionText, RATING_LABELS, RATING_ORDER, similarTo, stepIn, swipeStep,
   type Table,
@@ -79,18 +80,54 @@ function lookalikes(c: CardContext, row: number): HTMLElement {
 /** Snaps he has played per position, from the loaded franchise (none in the stand-in league). */
 const repsKnown = (p: Player): ReturnType<typeof repsOf> => repsOf(exploreHooks().franchise(), p.id);
 
+const andList = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
 /**
- * A "Move to…" panel: position chips (now → learned) that call the depth chart seam, best once learned first, and
- * the bet spelled out for the best one: about how many games, and the technique he'd have to learn.
+ * What a move does to the depth chart, said before the pick; null when he starts nowhere it would change:
+ * "He starts at LT now. Moving him drops him to 3rd at LT; Okafor takes over." Slots of the position you pick keep him.
+ */
+export function moveNote(p: Pick<Player, 'id' | 'position'>): string | null {
+  const s = exploreHooks().franchise();
+  if (!s.players[p.id]) return null;
+  const bySlot = new Map<string, { short: string; pos: Position; up: string }>();
+  for (const d of startDrops(s, p.id, null)) {
+    const spec = CHART_SLOTS[d.slot];
+    if (!bySlot.has(spec.short)) bySlot.set(spec.short, { short: spec.short, pos: spec.position, up: s.players[d.up]?.lastName ?? d.up });
+  }
+  const at = [...bySlot.values()];
+  if (!at.length) return null;
+  const head = `He starts at ${andList(at.map((x) => x.short))} now.`;
+  const what = at.length === 1
+    ? `Moving him drops him to 3rd at ${at[0]!.short}; ${at[0]!.up} takes over.`
+    : `Moving him drops him to 3rd at each; ${at.map((x, i) => `${x.up}${i === 0 ? ' takes over' : ''} at ${x.short}`).join(', ')}.`;
+  const keeps = [...new Set(at.filter((x) => x.pos !== p.position).map((x) => x.pos))].map((pos) => `Listing him at ${pos} keeps him starting there.`);
+  return [head, what, ...keeps].join(' ');
+}
+
+/**
+ * A "Move to…" panel (docs/decisions/move_to_position.md): every position as a chip, the one he's listed at marked;
+ * a tap lists him there through the hook (no depth chart screen). Each other chip carries the bet (now → learned),
+ * best once learned first, and the line under them says what the move does to the depth chart.
  */
 function moveTo(p: Player, done: () => void): HTMLElement {
   const move = exploreHooks().moveTo;
   if (!move) return el('p', { className: 'muted', text: 'Open a franchise to move players.' });
-  const outs = POSITIONS.filter((x) => x !== p.position).map((pos) => moveOutlook(p, pos, repsKnown(p))!)
-    .sort((a, b) => b.learned - a.learned || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position));
-  const best = outs[0];
+  const reps = repsKnown(p);
+  const outs = POSITIONS.filter((x) => x !== p.position).map((pos) => ({ pos, o: moveOutlook(p, pos, reps), now: fitAt(p, pos, { reps }).overall }))
+    .sort((a, b) => (b.o?.learned ?? b.now) - (a.o?.learned ?? a.now) || POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos));
+  const here = chip(`${p.position} ✓ listed`, true, () => undefined);
+  here.disabled = true;
+  here.setAttribute('aria-current', 'true');
+  here.setAttribute('aria-label', `${POSITION_SPECS[p.position].label}: listed there now`);
+  const best = outs.find((x) => x.o && x.o.repsLeft > 0)?.o;
   return el('div', {}, [
-    el('div', { className: 'xc-move' }, outs.map((o) => chip(`${o.position} ${o.now}→${o.learned}`, false, () => { move(p, o.position as Position); done(); }))),
+    el('div', { className: 'xc-move' }, [here, ...outs.map(({ pos, o, now }) => {
+      const b = chip(o && o.repsLeft > 0 ? `${pos} ${o.now}→${o.learned}` : `${pos} ${now}`, false, () => { move(p, pos); done(); });
+      b.setAttribute('aria-label', `List him at ${POSITION_SPECS[pos].label}`);
+      return b;
+    })]),
+    el('p', { className: 'xc-why muted', text: 'Changes the position he’s listed at. The depth chart stays as it is.' }),
+    ...((): Node[] => { const n = moveNote(p); return n ? [el('p', { className: 'xc-why xc-movenote', text: n })] : []; })(),
     ...(best ? [el('p', { className: 'xc-why muted', text: `${best.position}: ${outlookLine(best)}${best.gaps.length ? `; ${gapsLine(best)}` : ''}.` })] : []),
   ]);
 }
@@ -139,7 +176,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   const known = knownRatings(t, row);
   return [
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
-      el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label} · ${display(t, 'team', row)} · #${p.jersey}` }),
+      el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
       el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
     ])]),
     el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),

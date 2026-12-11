@@ -27,10 +27,12 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- Player card Move to… lists a player at another position (`src/franchise/chart/relist.ts` `changePosition`, `startDrops`; docs/decisions/move_to_position.md). The hub's hook saves and redraws the explorer/roster with his card open; over the depth chart, the chart screen swaps in its own hook while a card is open (`card()` in `src/client/depth/screen.ts`).
+- `Player.trainedAt` (optional) + `homePosition` in `fit.ts`: the fit model's natural position. Use `homePosition`, not `p.position`, wherever "natural / learned" is meant.
 
 ## Next
 (What the next session should pick up, in order.)
 
 ## Gotchas
-(Things that cost a session time and would again.)
+- `moveOutlook` returns null at his home position (which can differ from the listed one): callers must not `!` it per position.
+- The explore hooks are global: the draft room sets `moveTo` undefined and nothing puts the hub's back (was already so).

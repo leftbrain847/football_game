@@ -3,7 +3,7 @@
  * his memory (the moments the sim wrote, in words). Pure drawing over src/franchise/career; text goes in as text.
  */
 import {
-  addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
+  addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
 import { leagueOf } from '../../league/saved';
@@ -78,7 +78,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     `${team ? team.city : 'Free agent'} · #${p.jersey}`,
     `Age ${ageOf(p, state.clock.year)} · ${feet(p.heightIn)}, ${p.weightLb} lb · ${p.origin}`,
   ];
-  const move = role && role.pos !== p.position ? moveOutlook(p, role.pos, repsOf(state, id)) : null;
+  const move = role && role.pos !== homePosition(p) ? moveOutlook(p, role.pos, repsOf(state, id)) : null;
   const snaps = POSITIONS.filter((x) => c.sn[x]).map((x) => `${x} ${c.sn[x]}`).join(' · ');
   const log = [...c.l].reverse().slice(0, CAREER_UI.gameLog).map((g) => {
     const e = games[g[0]!], side = g[1] ?? 0;
