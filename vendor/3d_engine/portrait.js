@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeFigure, teamCache } from './figures.js';
 import { FACES, faceKey } from './faces.js';
+import { makeComposer } from './look.js';
 
 export const PORTRAIT = {
   /** Bump when the picture changes for the same face (lights, framing): caches key on it with FACES.version. */
@@ -34,11 +35,15 @@ export const PORTRAIT = {
     rimR: { i: 2.0, c: '#ffffff', at: [1.4, 0.7, -1.1] },
     env: 0.25, exposure: 0.95,
   },
+  /** Still-frame accumulation (src/scene_pass.js): sub-pixel-jittered frames averaged per portrait (0 = off: one
+   * frame, the canvas's own MSAA). Each frame is a full draw, so on for a few big pictures (a player card, photo mode),
+   * not a roster of thumbnails. opts.still overrides it per portrait. */
+  still: 0,
   /** Backdrop: the team's primary, lighter behind the head, darker at the edges; a faint secondary sweep. */
   backdrop: { centre: 0.18, edge: -0.45, sweep: 0.12 },
 };
 
-const hashOpts = (o) => JSON.stringify([o.size, o.helmet ? 1 : 0, o.team?.primary, o.team?.secondary, o.number ?? null, o.body ?? null, o.uniformKey ?? null, o.scale ?? null]);
+const hashOpts = (o) => JSON.stringify([o.size, o.helmet ? 1 : 0, o.team?.primary, o.team?.secondary, o.number ?? null, o.body ?? null, o.uniformKey ?? null, o.scale ?? null, ...(o.still > 1 ? [o.still] : [])]);
 /** A cache key for a portrait: the face's own key (FACES.version in it), the studio version and the options. */
 export function portraitKey(face, o = {}) {
   let h = 0x811c9dc5; const s = hashOpts(o); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
@@ -66,7 +71,8 @@ function backdrop(team, w, h) {
  * for the renderer), antialias (default true) }.
  * -> { render(face, opts) -> canvas (a new 2D canvas you own), renderer, stats, dispose() }.
  * opts: { size: 'row'|'thumb'|'card' | [w, h], scale (device pixels per CSS pixel), helmet, team: { primary,
- * secondary }, uniform (the kit's uniform), number, name, body (a body type), uniformKey (a short id for caches) }.
+ * secondary }, uniform (the kit's uniform), number, name, body (a body type), uniformKey (a short id for caches),
+ * still (frames of still-frame accumulation; default PORTRAIT.still) }.
  */
 export function createPortraitStudio(assets, o = {}) {
   const canvas = o.canvas || (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : document.createElement('canvas'));
@@ -78,6 +84,7 @@ export function createPortraitStudio(assets, o = {}) {
   const rig = new THREE.Group(); scene.add(rig);
   for (const L of Object.values(PORTRAIT.lights)) if (L && L.at) { const d = new THREE.DirectionalLight(L.c, L.i); d.position.set(...L.at); d.target.position.set(0, 0, 0); rig.add(d, d.target); }
   const camera = new THREE.PerspectiveCamera(PORTRAIT.frame.fov, 1, 0.1, 20);
+  let comp = null; // the accumulating composer, made on the first portrait that asks for still frames
   let held = null; // the last figure: disposed after the next frame, so its shader programs stay compiled
   const teams = new Map(), stats = { renders: 0, ms: 0, last: 0, build: 0, draw: 0, copy: 0 };
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -110,7 +117,13 @@ export function createPortraitStudio(assets, o = {}) {
     const cy = (top + bottom) / 2;
     camera.position.set(hp.x, cy + F.lookDown * dist * 0.2, hp.z + 0.06 + dist); camera.lookAt(hp.x, cy, hp.z + 0.06);
     rig.position.copy(hp);
-    const t1 = now(); renderer.render(scene, camera); const t2 = now();
+    const t1 = now(), still = opts.still ?? PORTRAIT.still;
+    if (still > 1) {
+      if (!comp) comp = makeComposer(renderer, scene, camera, w, h, { post: false, still, msaa: o.antialias === false ? 0 : undefined });
+      comp.setSize(w, h); const p = comp.scenePass; p.accumulate = still; p.still = true; p.reset();
+      for (let i = 0; i < still; i++) comp.render();
+    } else renderer.render(scene, camera);
+    const t2 = now();
     // copy out: the caller owns a plain 2D canvas
     const out = typeof OffscreenCanvas !== 'undefined' && !o.domOut ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
     out.getContext('2d').drawImage(renderer.domElement, 0, 0);
@@ -120,7 +133,7 @@ export function createPortraitStudio(assets, o = {}) {
   }
   return {
     render, renderer, stats,
-    dispose() { held?.dispose(); held = null; renderer.dispose(); scene.environment?.dispose(); teams.clear(); },
+    dispose() { held?.dispose(); held = null; comp?.dispose(); comp = null; renderer.dispose(); scene.environment?.dispose(); teams.clear(); },
   };
 }
 

@@ -88,7 +88,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   });
 
   // The move you might be trading him for: his best other positions once learned, and what the bet costs.
-  const moves = POSITIONS.filter((x) => x !== p.position).map((pos) => moveOutlook(p, pos, repsOf(state, p.id))!)
+  const moves = POSITIONS.filter((x) => x !== p.position).flatMap((pos) => moveOutlook(p, pos, repsOf(state, p.id)) ?? [])
     .sort((a, b) => b.learned - a.learned || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position)).slice(0, TRADE_SHEET.moves);
   const moveRow = (o: MoveOutlook): HTMLElement => el('li', { text: `${o.position}: ${outlookLine(o)}${o.gaps.length ? `; ${gapsLine(o)}` : ''}` });
 

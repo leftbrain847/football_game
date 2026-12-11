@@ -1,20 +1,4 @@
-// The 1924 kit: Boomtown 1924's content for the engine, as plain data plus small builder functions.
-// It imports nothing from src/: layouts get the engine's toolkit as an argument. Register it with useKit(kit1924)
-// (the engine does that by default, in src/defaults.js).
-import { vehicles } from './vehicles.js';
-import { interiors } from './interiors.js';
-import { furnitureVerbs } from './verbs.js';
-import { colors } from './colors.js';
-import { schema } from './schema.js';
-import { presets } from './presets.js';
-
-export const kit1924 = {
-  name: '1924',
-  vehicles,
-  interiors,
-  furnitureVerbs,
-  colors,
-  schema,
-  presets,
-};
-export default kit1924;
+// Stub: kit '1924' was left out when vendoring. Every export is here so imports link, and loading it throws.
+throw new Error("3d_engine: kit '1924' was not vendored into this game (vendored kits: football, soccer). Add it to \"3d_engine\".kits in the game's package.json (or pass --kits=football,soccer,1924) and re-run node scripts/vendor.mjs from the engine.");
+export let kit1924;
+export default undefined;

@@ -2,6 +2,7 @@
 export * from './content.js';
 export * from './budget.js';
 export * from './look.js';
+export * from './scene_pass.js';
 export * from './camera.js';
 export * from './pick.js';
 export * from './nav.js';

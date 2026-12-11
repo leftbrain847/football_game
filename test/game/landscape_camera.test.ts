@@ -2,16 +2,20 @@
 // behind the offense, Tight keeps the whole offense and the box defenders between the score bar and the controls.
 // The camera runs as the screen runs it (framing, mode, aim, the rig with its springs, the ball-centering loop), from
 // the formation through the play; upright both stay as they were.
+// CLASSIC: main's test for the camera before the TV camera (#253), restored unchanged but for running it with
+// `style: 'classic'` through the camera interface (src/game/camera.ts) and reading Classic's own config.
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../engine/src';
 import { routeLines } from '../../src/client/game/diagram';
-import { aimShot, ballTrimStep, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, NO_OFFSET, rigConfig, shotVariant, toWorld, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { aimShot, ballTrimStep, cameraInput, catchDots, DEFAULT_CONTROLS, DEFAULT_SCREEN, NO_OFFSET, rigConfig, rigFor, shotVariant, withCameraStyle, toWorld, withCameraMode, type CameraMode, type CameraShot, type FramingInput, type GroundOffset } from '../../src/game';
+import { CLASSIC_CAMERA } from '../../src/game/camera_classic_config';
 import { projector } from './screen_camera_harness';
 
 const size = { widthYds: 53.33, totalYds: 120 };
 const yardM = DEFAULT_SCREEN.yardM;
-const cam = DEFAULT_SCREEN.camera;
+const cam = withCameraStyle(DEFAULT_SCREEN.camera, 'classic');
+const CC = CLASSIC_CAMERA;
 const PHONE = { w: 932, h: 430 };
 
 interface Snap {
@@ -35,7 +39,7 @@ function frames(playId: string, mode: CameraMode, screen = PHONE, seed = 3): Sna
   const config = resolveConfig(DEFAULT_GAME_CONFIG);
   let s = step(createPlay(config, { seed, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'callPlay', playId }], config);
   const routes = s.call.type === 'pass' ? routeLines(s, config, 3).flatMap((r) => r.points) : [];
-  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...cam.rig }) as { behind: Record<string, number>; frame: Record<string, number> };
+  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(cam) }) as { behind: Record<string, number>; frame: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!, rigMargin = rigCfg.frame['margin']!;
   const aspect = screen.w / screen.h;
   const rig = createBroadcast({ variant: shotVariant(cam, aspect), cfg: rigCfg });
@@ -114,11 +118,11 @@ describe('Wide held sideways: the TV all-22 view behind the offense', () => {
 });
 
 describe('Tight held sideways: the offense and the box defenders between the score bar and the controls', () => {
-  const band = cam.modes.tight.landscape.band;
+  const band = CC.modes.tight.landscape.band;
   for (const play of ['outsideZone', 'fourVerticals']) {
     const snap = frames(play, 'tight')[0]!;
     it(`${play}: at the snap both widest receivers, the box defenders and the backs are on the screen, clear of the HUD`, () => {
-      const kept = snap.players.filter((p) => p.side === 'offense' || (Math.abs(p.dx) <= cam.modes.tight.boxYds && p.dy <= cam.modes.tight.landscape.defDeepYds));
+      const kept = snap.players.filter((p) => p.side === 'offense' || (Math.abs(p.dx) <= CC.modes.tight.boxYds && p.dy <= CC.modes.tight.landscape.defDeepYds));
       expect(kept.length).toBeGreaterThan(14);
       for (const p of kept) {
         expect(p.x).toBeGreaterThanOrEqual(0);
@@ -135,7 +139,7 @@ describe('Tight held sideways: the offense and the box defenders between the sco
   }
   it('a carry sideways keeps the Auto carry shot (not the carrier and three tacklers from low)', () => {
     const f = frames('outsideZone', 'tight');
-    const carried = f.filter((fr) => fr.phase === 'live' && fr.shot.behind?.back === cam.modes.tight.landscape.carry.backM);
+    const carried = f.filter((fr) => fr.phase === 'live' && fr.shot.behind?.back === CC.modes.tight.landscape.carry.backM);
     expect(carried.length).toBeGreaterThan(0);
     for (const fr of carried) expect(fr.playerH).toBeLessThan(0.2);
   });

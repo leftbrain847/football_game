@@ -6,17 +6,19 @@
  * chart or accepting a trade writes the moments those changes made. Followed players' latest moments show here.
  */
 import {
-  careerOf, changedTeams, fullName, isFollowed, latestMoment, matchLineups, noteRoleChanges, noteTrade, recordGame,
-  slotForPosition, toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
+  careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
+  toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
-import { teamName } from '../../teams';
+import { teamName, type TeamSpec } from '../../teams';
 import { openDepthChart } from '../depth/screen';
 import { chartsTool } from '../explore/charts/charts';
 import { registerExploreHooks } from '../explore/hooks';
 import { openExplorer } from '../explore/screen';
 import { teamButton } from '../game/pick';
 import { runGame } from '../game/screen';
+import { exhibitionRun } from './league_run';
+import type { GameRun } from '../../league/match';
 import { appBar, emptyState, hero, list, page, row, stat, teamBandEl, tile, toast } from '../kit';
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
@@ -39,11 +41,10 @@ import { graderSection } from '../nfldata/grade';
 import { openDesigner } from '../designer/designer';
 import { openSandbox, type SandboxTab } from '../sandbox';
 import { leagueOf } from '../../league/saved';
-import { epOf, liveStaffOf, yourCoachOf } from '../../game/staff_calls';
+import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
-import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import { usableCheckpoint } from '../../league';
-import { bookDesigns, leagueLayerOf } from '../../league/designs';
+import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
 import { challengeSection } from '../challenge/card';
@@ -125,8 +126,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
-  const explorer = (openPlayerId?: string, back: () => void = home): void => { markRoute('explore'); openExplorer({
-    onClose: returnTo(back), tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
+  /** The list screen a player's card is open on (explorer or roster), drawn again with his card open: after Move to…. */
+  let cardScreen: ((id: PlayerId) => void) | null = null;
+  const explorer = (openPlayerId?: string, back: () => void = home, closeTo: () => void = returnTo(back)): void => { markRoute('explore'); cardScreen = (id) => explorer(id, back, closeTo); openExplorer({
+    onClose: closeTo, tools: chartsTool, ...(openPlayerId ? { openPlayerId } : {}),
     views: {
       load: () => savedViewsOf(state),
       save: (v) => { edit(storeSavedView(state, v), true); return savedViewsOf(state); },
@@ -158,8 +161,17 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
     production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),
-    // Moving a player from the explorer: the chart's Back lands on the explorer as it was (sort, filters, scroll).
-    moveTo: (p, pos) => { const s = slotForPosition(pos); depth(s ? { slot: s, playerId: p.id } : undefined, returnTo(() => explorer())); },
+    // Move to… on his card lists him at another position (src/franchise/chart/relist.ts; no depth chart screen) and
+    // saves at once; the screen under the card is drawn again as it was, with his card open on the new listing.
+    moveTo: (p, pos) => {
+      if (waitForSim()) return;
+      const next = changePosition(state, p.id, pos);
+      if (next === state) return;
+      change(noteRoleChanges(state, next, changedTeams(state, next)), true);
+      const at = captureView();
+      cardScreen?.(p.id);
+      restoreView(at);
+    },
     tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } })),
   });
 
@@ -245,8 +257,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }
 
   /** The roster: every attribute as a column; one tap opens a player's card, which swipes through the roster. */
-  function roster(back: () => void = returnTo(home)): void {
-    openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back });
+  function roster(back: () => void = returnTo(home), openPlayerId?: PlayerId): void {
+    cardScreen = (id) => roster(back, id);
+    openRoster({ state, teamId: team.id, kicker: teamName(team), onBack: back, ...(openPlayerId ? { openPlayerId } : {}) });
   }
 
   /** Your season: the schedule, this week's game to play or sim, the draft room each offseason (./season.ts). */
@@ -272,34 +285,43 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   function play(): void {
     if (waitForSim()) return;
     const others = state.league.teams.filter((t) => t.id !== team.id);
-    // The game's rules as its film reads them (situations by the league's downs and yardage bands).
-    const rules = leagueLayerOf(state), gameBase = deepMerge(DEFAULT_GAME_CONFIG, rules as GameConfig);
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
     const miles = franchiseMilestones(state);
-    sub('Exhibition', returnTo(home),
-      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
-      el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => runGame(team, t, home, {
-        lineups: matchLineups(state, team.id, t.id),
+    /**
+     * An exhibition on the league's stepper (./league_run.ts): you are its home team; the league's rules, clock and
+     * staffs, both saved depth charts. Leaving before the end: it doesn't count (nothing is saved).
+     */
+    const start = (t: TeamSpec): void => {
+      let run: GameRun;
+      try { run = exhibitionRun(state, team.id, t.id, crypto.getRandomValues(new Uint32Array(1))[0] ?? 1); } catch (e) { toast((e as Error).message, 'bad'); return; }
+      // The game's rules as its film reads them (situations by the league's downs and yardage bands).
+      const gameBase = run.view().base;
+      runGame(team, t, home, {
+        run,
+        lineups: run.view().lineups,
         // Plays you designed and gave your team: cards in your play picker.
         designs: bookDesigns(state, team.id),
         // The league's own rules (never the device's settings: its tries included), as its season games play them.
-        layer: rules,
         leagueRules: true,
-        // A real game on the clock: quarters, timeouts and tempo by the league's clock rules.
+        // A real game on the clock: quarters, timeouts and tempo by the league's Game clock rule.
         clocked: true,
-        // Their staff calls their plays, defenses, fourth downs and tries, as in the league's own games.
-        staff: liveStaffOf(state, team.id, t.id),
         // Your coach's film and the Coach's suggestion: your staff, your snaps included; the league's EP model measures them.
         coach: yourCoachOf(state, team.id, t.id),
         ...(epOf(state) ? { ep: epOf(state)! } : {}),
         milestones: miles,
+        leaveWarning: () => (run.view().n === 0 ? null : 'Leave the exhibition? It won’t count.'),
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
         // your snaps as your staff's film (src/league/livefilm.ts).
-        onFinal: (score, box, log) => {
-          const played = recordGame(state, { home: team.id, away: t.id, score, box, start: miles.start });
-          change(log ? addLiveFilm(played, team.id, liveFilmOf(log, 0, gameBase)) : played, true);
+        onFinal: () => {
+          const res = run.finish();
+          const played = recordGame(state, { home: team.id, away: t.id, score: res.score, box: res.box, start: miles.start });
+          change(res.log ? addLiveFilm(played, team.id, liveFilmOf(res.log, 0, gameBase)) : played, true);
         },
-      })))),
+      });
+    };
+    sub('Exhibition', returnTo(home),
+      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
+      el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => start(t)))),
     );
   }
 

@@ -131,7 +131,7 @@ describe('the screen plays and watches a league game on the stepper', () => {
     expect(src).toMatch(/if \(lgMine && curr\.phase !== 'resolved'\) taken\.add\(curr\.tick, pending\);\s*curr = played \?\? step/);
   });
   it('your league snaps are lined up and taken by the stepper, with the screen\'s layers', () => {
-    expect(src).toMatch(/lg\.lineUp\(\{ play: id \}, leagueLayers\)/);
+    expect(src).toMatch(/lg\.lineUp\(\{ play: id, flip \}, leagueLayers\)/);
     expect(src).toMatch(/lg\.lineUp\(\{ defense: yourDefenseCall\(p, np\.setup, base, defSeed\(\)\) \}, leagueLayers\)/);
     expect(src).toMatch(/const leagueLayers: LayersFor = \(type, side\) => \[\.\.\.\(type \? \[difficultyLayer\(base, difficulty, axisOfPlay\(type\), side\)\] : \[\]\), \.\.\.paceLayers\(\), \.\.\.realismLayers\(\)\];/);
     expect(src).toMatch(/g\.playYours\(l, taken\.all, state, lgTry, lgPick\)/);

@@ -94,11 +94,14 @@ export class Hud {
   private readonly helpBtn: HTMLButtonElement;
   private help: HTMLElement | null = null;
   private onSettings: () => void = () => {};
+  private onPause: () => void = () => {};
   private readonly camBtn: HTMLButtonElement;
   private onCamera: () => void = () => {};
   private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
   private radarEl: HTMLElement | null = null;
+  private topEl!: HTMLElement;
+  private topAt: { w: number; h: number; px: number } | null = null;
   private onRadarTap: ((p: { x: number; y: number }) => void) | null = null;
   private readonly popEl: HTMLElement;
   private popTimer = 0;
@@ -135,7 +138,12 @@ export class Hud {
     this.camBtn = el('button', { className: 'hud-cam', text: 'Auto', onClick: () => this.onCamera() });
     // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug is its own
     // piece (game.css places it: top centre between these upright, bottom centre held sideways).
-    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
+    // The pause menu (src/game/pause_menu.ts): play-by-play with replays, box score, depth charts, Resume.
+    const pause = el('button', { className: 'hud-pause', text: '\u275A\u275A', onClick: () => this.onPause() });
+    pause.setAttribute('aria-label', 'Pause menu');
+    pause.title = 'Pause (M)';
+    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn, pause]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
+    this.topEl = top;
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
     this.banner = el('div', { className: 'hud-banner' }, [this.bannerHead, this.bannerDetail]);
@@ -293,14 +301,30 @@ export class Hud {
     this.onSettings = fn;
   }
 
+  /**
+   * The top HUD's top edge now, px (game.css `--g-top`: 8, or deeper under a notch), read once per screen size; the
+   * thumb controls' safe area moves down with it (`withHudTop`), so none can sit under ❚❚.
+   */
+  hudTop(): number {
+    const w = innerWidth, h = innerHeight;
+    if (!this.topEl.isConnected) return 0;
+    if (!this.topAt || this.topAt.w !== w || this.topAt.h !== h) this.topAt = { w, h, px: this.topEl.offsetTop };
+    return this.topAt.px;
+  }
+
+  /** What the pause button does (open the pause menu). */
+  onPausePress(fn: () => void): void {
+    this.onPause = fn;
+  }
+
   get sheetOpen(): boolean {
     return this.sheet !== null;
   }
 
   /** A sheet over the game (outside the touch pad, so taps on it never reach the field): a title, Done, the body. */
-  showSheet(title: string, body: Node[], onClose: () => void): void {
+  showSheet(title: string, body: Node[], onClose: () => void, doneText = 'Done'): void {
     this.hideSheet();
-    const done = el('button', { className: 'sheet-done', text: 'Done', onClick: onClose });
+    const done = el('button', { className: 'sheet-done', text: doneText, onClick: onClose });
     const panel = el('div', { className: 'sheet' }, [el('div', { className: 'sheet-head' }, [el('h2', { text: title }), done]), el('div', { className: 'sheet-body' }, body)]);
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', title);

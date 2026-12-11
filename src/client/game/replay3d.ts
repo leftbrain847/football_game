@@ -7,7 +7,8 @@
  */
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
-import { cameraInput, DEFAULT_SCREEN, dimsOf, moveShown, rigConfig, rigVariant, type FieldSize, type ScreenConfig } from '../../game';
+import { chosenCameraStyle } from '../camera_mode';
+import { cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
 import { lookFor, lookPaint } from '../../game/field_look';
 import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
@@ -51,7 +52,9 @@ const readStore = (): Storage | null => {
 /** Open the 3D replay of `reel` over the page. Returns a close function. */
 export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const cfg = o.config ?? DEFAULT_REPLAY_3D;
-  const S = o.screen ?? DEFAULT_SCREEN;
+  // The pause menu's replay: the game's screen settings, its camera as it ran (Settings not read again). Watch in 3D:
+  // the defaults with the page's camera style (the `?camera=` flag, the config's break glass, the Settings choice).
+  const S = replayScreen(o.screen, globalThis.location?.search ?? '', chosenCameraStyle);
   const opener = document.activeElement as HTMLElement | null;
   const field0 = reel.config.sport.field;
   const size: FieldSize = { widthYds: field0.widthYds, totalYds: field0.lengthYds + 2 * field0.endZoneYds };
@@ -85,10 +88,10 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   field.setLook(look);
   field.setSolid(lookPaint(look, null, [o.home.palette, o.away.palette]));
-  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...S.camera.rig }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
+  const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(S.camera) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
   const rigMargin = rigCfg.frame['margin']!;
-  const rig = createBroadcast({ variant: rigVariant(S.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
+  const rig = createBroadcast({ variant: rigVariantFor(S.camera), field: venue.field.plan, stadium: venue.stadium.plan, cfg: rigCfg });
 
   // The pass's route tree, as the screen draws it at the snap (the wide shot keeps it).
   const lined = reel.states[reel.start]!;

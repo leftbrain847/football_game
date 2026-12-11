@@ -4,6 +4,7 @@
  * panel. Stored in localStorage; changed live from the gear, the HUD's camera button or the C key.
  */
 import { CAMERA_MODES, type CameraMode } from '../game/camera';
+import { CAMERA_STYLES, type CameraStyle } from '../game/config';
 import { el } from './ui';
 import type { KeyValue } from './teams/store';
 
@@ -115,4 +116,73 @@ export function radarPanel(initial: boolean, onChange: (on: boolean) => void): H
   label.id = 'radar-label';
   paint();
   return el('div', { className: 'diff-row diff-radar' }, [label, seg, el('p', { className: 'diff-blurb', text: RADAR_CHOICE.note })]);
+}
+
+/**
+ * Which camera (J, 2026-12-11: "a light for when all other lights go out"): TV, the broadcast camera (the default), or
+ * Classic, the camera from before it, for every player. Stored on this device; every 3D view reads it as it opens
+ * (the game screen, the pause menu's replay, Film Room's Watch in 3D; `screenForPage` in src/game/camera.ts). A
+ * `?camera=` flag in the URL wins over it (a tester comparing).
+ */
+export const CAMERA_STYLE_CHOICE = {
+  key: 'football-game.camera-style.v1',
+  heading: 'Camera style',
+  labels: { tv: 'TV', classic: 'Classic' } as Record<CameraStyle, string>,
+  note: 'TV is the broadcast camera, high behind the offense. Classic is the camera from before it: there if TV ever lets you down.',
+};
+
+/** A stored value back as a style; anything else (or nothing stored): null, the game's default. */
+export function parseCameraStyle(raw: unknown): CameraStyle | null {
+  return (CAMERA_STYLES as readonly unknown[]).includes(raw) ? (raw as CameraStyle) : null;
+}
+
+export function loadCameraStyle(store: KeyValue | null): CameraStyle | null {
+  try { return parseCameraStyle(store?.getItem(CAMERA_STYLE_CHOICE.key) ?? null); } catch { return null; }
+}
+
+/** The style this device's player chose (`loadCameraStyle` on localStorage; null if none, or storage is blocked). For the 3D views that open without the Settings storage at hand. */
+export function chosenCameraStyle(): CameraStyle | null {
+  try { return loadCameraStyle(globalThis.localStorage ?? null); } catch { return null; }
+}
+
+export function saveCameraStyle(store: KeyValue | null, s: CameraStyle): void {
+  try { store?.setItem(CAMERA_STYLE_CHOICE.key, s); } catch { /* storage full or blocked: the choice holds until the page reloads */ }
+}
+
+/** The choice as a row of buttons (the camera choice's look and keys). */
+export function cameraStylePanel(initial: CameraStyle, onChange: (s: CameraStyle) => void): HTMLElement {
+  let current = initial;
+  const buttons: HTMLButtonElement[] = [];
+  const paint = () => {
+    for (const b of buttons) {
+      const on = b.dataset['style'] === current;
+      b.className = on ? 'diff-opt on' : 'diff-opt';
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+  };
+  const choose = (s: CameraStyle) => { current = s; paint(); onChange(s); };
+  for (const s of CAMERA_STYLES) {
+    const b = el('button', { className: 'diff-opt', text: CAMERA_STYLE_CHOICE.labels[s], onClick: () => choose(s) });
+    b.type = 'button';
+    b.dataset['style'] = s;
+    b.setAttribute('role', 'radio');
+    buttons.push(b);
+  }
+  const seg = el('div', { className: 'diff-seg' }, buttons);
+  seg.setAttribute('role', 'radiogroup');
+  seg.setAttribute('aria-labelledby', 'camera-style-label');
+  seg.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = CAMERA_STYLES.indexOf(current);
+    const next = CAMERA_STYLES[Math.min(CAMERA_STYLES.length - 1, Math.max(0, i + step))]!;
+    if (next !== current) { choose(next); buttons.find((b) => b.dataset['style'] === next)?.focus(); }
+  });
+  const label = el('h3', { className: 'diff-label', text: CAMERA_STYLE_CHOICE.heading });
+  label.id = 'camera-style-label';
+  paint();
+  return el('div', { className: 'diff-row diff-camera-style' }, [label, seg, el('p', { className: 'diff-blurb', text: CAMERA_STYLE_CHOICE.note })]);
 }

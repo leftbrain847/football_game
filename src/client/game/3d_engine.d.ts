@@ -74,6 +74,14 @@ declare module '3d_engine/broadcast.js' {
   export { BROADCAST, createBroadcast } from '3d_engine/index.js';
 }
 
+declare module '3d_engine/stadium_plan.js' {
+  /** A stand's plan (metres): its tiers past the stands' front, and how high the bowl rises. Used by the camera's stands test. */
+  export function planStadium(spec?: unknown, fieldPlan?: unknown, opts?: { device?: string }): {
+    tiers: { tier: number; front: number; back: number; base: number; top: number }[];
+    height: number;
+    back: number;
+  };
+}
 declare module '3d_engine/kits/football/field.js' {
   export const gridiron: Record<string, unknown>;
 }

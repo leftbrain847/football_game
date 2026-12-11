@@ -28,6 +28,7 @@ import { rulesTab } from '../league/rules';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
+import { stayPut } from '../nav/keep';
 import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
 import { sandboxTabs, type SandboxTab } from './tabs';
@@ -77,7 +78,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
   const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
   const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || JSON.stringify(book) !== savedBook || reshapeNow;
-  const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) draw(); };
+  const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) stay(); };
+  /** A change that redraws the tab: the page stays where it is (nav/keep.ts). A tab switch goes to the top instead. */
+  const stay = (): void => stayPut(draw);
 
   const bar = el('div', { className: 'sb-applybar' });
   function paintBar(): void {
@@ -116,7 +119,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     if (league) book = {};
     savedBook = JSON.stringify(book);
     reshapeNow = false;
-    draw();
+    // Left while it saved (Back, another tab of the app): nothing to redraw.
+    if (shown?.isConnected) stay();
   }
 
   // In a league, League setup included, the commissioner's rulebook is a tab here, so every rule the league plays
@@ -124,12 +128,14 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const rulebookHere = league;
   const TABS = sandboxTabs(league);
 
+  /** The page last drawn: gone from the document once the person has left the sandbox. */
+  let shown: HTMLElement | null = null;
   function draw(): void {
     if (tab === 'rulebook' && !rulebookHere) tab = 'presets';
     const body = tab === 'rulebook' ? rulebook() : tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
     paintBar();
     const title = rulebookHere ? 'League rules' : 'Sandbox';
-    root.replaceChildren(page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
+    root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
       pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
@@ -144,7 +150,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       onConfirm: async (next) => { await (ctx.setup ? ctx.setup.rulebook.onConfirm(next) : ctx.save?.(next)); },
       redraw: () => { tab = 'rulebook'; draw(); },
       review: (kids, back) => {
-        root.replaceChildren(page(appBar({ kicker: 'Commissioner', title: 'Review', back: { label: 'Back to the rules', onClick: back } }), kids, 'sb'));
+        root.replaceChildren(shown = page(appBar({ kicker: 'Commissioner', title: 'Review', back: { label: 'Back to the rules', onClick: back } }), kids, 'sb'));
         window.scrollTo(0, 0);
       },
     });
@@ -155,7 +161,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const picks = Object.entries(book).flatMap(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return r ? [`${r.label}: ${ruleWords(r, v)}`] : []; });
     const own = !league && picks.length ? [el('div', { className: 'sb-book ds-card' }, [
       el('p', { className: 'sb-lede', text: `Rules for your exhibition games: ${picks.join(' · ')}.` }),
-      button('Standard rules', () => { book = {}; draw(); }, 'secondary'),
+      button('Standard rules', () => { book = {}; stay(); }, 'secondary'),
     ])] : [];
     return el('div', { className: 'sb-presets' }, [...own, ...SANDBOX_PRESETS.map((p) => {
       const sets: string[] = [];
@@ -170,7 +176,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
         draft = league ? next.sandbox : { ...next.sandbox, players: draft.players, coaches: draft.coaches };
         if (p.rulebook) book = { ...book, ...p.rulebook };
         toast(`${p.label}: in the sandbox. ${league ? 'Apply' : 'Save'} to keep it.`);
-        draw();
+        stay();
       }, 'secondary');
       return el('article', { className: 'sb-preset ds-card' }, [
         el('h3', { className: 'sb-preset-title', text: p.label }),
@@ -185,7 +191,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   // ---------- Players ----------
   function players(): HTMLElement {
     const shape = (draft.players ??= {});
-    const posPick = segmented(POSITIONS.map((p) => ({ id: p, label: p })), pos, (p) => { pos = p; draw(); }, 'Position');
+    const posPick = segmented(POSITIONS.map((p) => ({ id: p, label: p })), pos, (p) => { pos = p; stay(); }, 'Position');
     const editors = MEASURES.map((m: Measure) => {
       const std = standardDist(pos, m), lim = limitsOf(pos, m), L = MEASURE_LABELS[m];
       const step = m === 'heightIn' ? 0.5 : 1;
@@ -240,7 +246,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const latWords = el('span', { className: 'sb-dial-val num', text: latText(draft.aiLaterals ?? 0) });
     lat.addEventListener('input', () => { const v = Number(lat.value); latWords.textContent = latText(v); edit((s) => { s.aiLaterals = v; }); repaints.forEach((f) => f()); });
     const cards = list.map((r, i) => ruleCard(r, i));
-    const add = button('Add a house rule', () => { list.push({ when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } }); edit(() => {}, true); }, 'secondary');
+    const add = button('Add a house rule', () => { list.push({ when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } }); edit(() => {}, true); }, 'secondary', 'sb-add');
     return el('div', { className: 'sb-rules' }, [
       el('p', { className: 'sb-lede', text: 'A house rule: when every condition happens on a snap, the outcome replaces what the play did. The first rule that matches wins. Built from the lists below, never code.' }),
       el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: league ? 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' : 'How often the computer’s ball carriers pitch it to a teammate in your exhibition games.' }), lat]),
@@ -311,7 +317,11 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
         tryBtn.disabled = false;
       });
     }, 'secondary');
-    const del = button('Delete', () => { list.splice(i, 1); tries.clear(); edit(() => {}, true); }, 'quiet');
+    // Focus goes to Add, not the next rule's Delete (Enter twice would delete two rules).
+    const del = button('Delete', () => {
+      list.splice(i, 1); tries.clear(); edit(() => {}, true);
+      if (root.contains(document.activeElement)) root.querySelector<HTMLElement>('.sb-add')?.focus({ preventScroll: true });
+    }, 'quiet');
     return el('article', { className: `sb-rule ds-card${r.off ? ' off' : ''}` }, [
       el('div', { className: 'sb-rule-head' }, [name, el('label', { className: 'sb-toggle' }, [on, el('span', { text: 'On' })])]),
       chips,

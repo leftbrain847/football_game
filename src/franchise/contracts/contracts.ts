@@ -61,7 +61,7 @@ export const minSalary = (p: Pick<Player, 'experience'>, cfg: ContractConfig = D
 /** What a player is worth on the market's yardstick: his overall, or (an adaptive league) his overall plus his production. */
 export type WorthFn = (p: Pick<Player, 'position' | 'ratings'> & { id?: string }) => number;
 
-/** The league's overalls by position (rostered players), sorted: the market's yardstick (and the worth it was measured by). */
+/** The league's overalls by position (rostered players, at the position they're listed at), sorted: the market's yardstick (and the worth it was measured by). */
 export type Market = Record<Position, number[]> & { worth?: WorthFn };
 
 export function marketOf(state: FranchiseState, worth?: WorthFn): Market {
@@ -75,21 +75,33 @@ export function marketOf(state: FranchiseState, worth?: WorthFn): Market {
   return m;
 }
 
-/** His percentile (0–1) at his position: the share of the league's players there below him, ties counted half. */
-export function percentileOf(market: Market, p: Pick<Player, 'position' | 'ratings'> & { id?: string }): number {
-  const xs = market[p.position], o = market.worth ? market.worth(p) : overall(p);
+/**
+ * The positions he's priced at: his listed one and, if he was relisted, where he learned the game. Every price takes the
+ * higher (relisting a QB as a kicker before he re-signs doesn't make him cheap).
+ */
+const pricedAt = (p: Pick<Player, 'position' | 'trainedAt'>): Position[] => (p.trainedAt && p.trainedAt !== p.position ? [p.position, p.trainedAt] : [p.position]);
+
+function percentileAt(market: Market, p: Pick<Player, 'position' | 'ratings'> & { id?: string }, pos: Position): number {
+  const q = { ...p, position: pos }, xs = market[pos], o = market.worth ? market.worth(q) : overall(q);
   if (!xs.length) return 0.5;
   let below = 0, same = 0;
   for (const x of xs) { if (x < o) below++; else if (x === o) same++; }
   return Math.min(1, Math.max(0, (below + same / 2) / xs.length));
 }
 
-/** What he's worth a season on the open market in `year` (thousands). */
+/** His percentile (0–1) at his position: the share of the league's players there below him, ties counted half (the higher of `pricedAt`). */
+export function percentileOf(market: Market, p: Pick<Player, 'position' | 'trainedAt' | 'ratings'> & { id?: string }): number {
+  return Math.max(...pricedAt(p).map((pos) => percentileAt(market, p, pos)));
+}
+
+/** What he's worth a season on the open market in `year` (thousands): the higher of `pricedAt`. */
 export function marketValue(p: Player, year: number, market: Market, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG): number {
-  const min = minSalary(p, cfg), pct = percentileOf(market, p);
-  const top = cfg.topShare[p.position] * cfg.cap;
+  const min = minSalary(p, cfg);
   const age = Math.max(cfg.ageFloor, 1 - cfg.agePerYear * Math.max(0, ageOf(p, year) - cfg.ageFrom));
-  return money(Math.max(min, min + (top - min) * pow(pct, cfg.curve) * age));
+  return Math.max(...pricedAt(p).map((pos) => {
+    const top = cfg.topShare[pos] * cfg.cap;
+    return money(Math.max(min, min + (top - min) * pow(percentileAt(market, p, pos), cfg.curve) * age));
+  }));
 }
 
 /** Seasons of a new deal for him in `year` (by age; seeded). */
