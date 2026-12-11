@@ -3,7 +3,8 @@
  * a kept part (`keepState`: a sortable table's sort, the explorer's view; `keepScroll`: a scrolling box); leaving a
  * page captures every part on it plus the window's scroll (`captureView`), and coming back puts them back once the
  * redrawn page has them (`restoreView`, a pass per frame). `returnTo(back)` wraps any Back: it captures now and
- * restores after `back` redraws. One mechanism for every screen: nothing per page but the parts it marks.
+ * restores after `back` redraws. `stayPut(redraw)` wraps a change that redraws the page it's on (a rules menu's
+ * option): the page stays where it is. One mechanism for every screen: nothing per page but the parts it marks.
  */
 import { captureParts, numberKeys, restorePass, sameState, scrollFits, VIEW_STATE, type Part, type ViewState } from './view_state';
 
@@ -91,6 +92,35 @@ export function restoreView(saved: ViewState | null, root: ParentNode = document
 export function returnTo(back: () => void, root: ParentNode = document): () => void {
   const at = captureView(root);
   return () => { back(); restoreView(at, root); };
+}
+
+/** The controls of a page, in page order: how the control that changed is found again after a redraw. */
+const CONTROLS = 'button, input, select, textarea';
+const labelOf = (e: Element): string => `${e.tagName}|${e.getAttribute('aria-label') ?? ''}|${(e.textContent ?? '').trim()}`;
+
+/** A restore still running from the last `stayPut`: cancelled by the next one, so two never fight over the page. */
+let restoring: (() => void) | null = null;
+
+/**
+ * A change that redraws the page it's on (an option picked, a rule added): the page stays where it is. Captures the
+ * view (the window's scroll, the kept parts), runs `redraw`, puts the view back, and focuses the control that had
+ * focus again (the one at the same place among the page's controls with the same label, else the nearest with that
+ * label) without scrolling. The redrawn page doesn't replay its entry animation (`.ui-still`). One for every menu.
+ */
+export function stayPut(redraw: () => void, root: ParentNode = document): void {
+  restoring?.();
+  const at = captureView(root);
+  const had = document.activeElement, before = had ? [...root.querySelectorAll(CONTROLS)] : [];
+  const spot = had ? before.indexOf(had) : -1, label = spot >= 0 ? labelOf(had!) : '';
+  redraw();
+  document.querySelector?.('#app > main')?.classList.add('ui-still');
+  restoring = restoreView(at, root);
+  if (spot < 0) return;
+  const now = [...root.querySelectorAll<HTMLElement>(CONTROLS)];
+  let best = -1;
+  // A tie (as far above as below): the one below, where a removed control's place moves to.
+  now.forEach((c, i) => { if (labelOf(c) === label && (best < 0 || Math.abs(i - spot) <= Math.abs(best - spot))) best = i; });
+  if (best >= 0 && now[best] !== had) now[best]!.focus({ preventScroll: true });
 }
 
 /** For a part's `set`: skip the redraw when the state is already what's shown. */
