@@ -180,7 +180,10 @@
 .clock-row { display: flex; gap: 6px; margin: 0 0 8px; }
 .game .clock-btn { flex: 0 0 auto; min-height: 36px; }
 .game .clock-btn[disabled] { opacity: 0.4; }
-.game .hurry-btn.on { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); color: var(--c-select); }
+.game :is(.hurry-btn, .flip-btn).on { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); color: var(--c-select); }
+/* Flip play (src/game/flip.ts): in the picker's clock row, and at the line beside Change play (same row, same height). */
+.hike-row .line-calls { position: absolute; left: 0; bottom: 30px; display: flex; gap: 8px; }
+.hike-row .line-calls .small { position: static; }
 .hurry-row { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 8px; min-width: 0; }
 .hurry-head { flex: 0 0 100%; padding: 0 2px; color: var(--c-select); font-size: 11px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; }
 .game .hurry-pick { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 5px 9px; border-radius: var(--r-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -413,7 +416,7 @@
   .play-blurb { display: none; }
   /* Hike under the right thumb, Change play beside it; the dial (left) only shows while you carry. */
   .hike-row { justify-content: flex-end; gap: 12px; }
-  .hike-row .small { position: static; order: -1; }
+  .hike-row .small, .hike-row .line-calls { position: static; order: -1; }
   .game .hike { width: 84px; height: 84px; min-height: 84px; margin: 0 6px 4px 0; font-size: 17px; }
   .game .def-action { right: max(16px, var(--safe-r)); bottom: max(18px, var(--safe-b)); width: 84px; height: 84px; min-height: 84px; }
   .hud-bottom > .their-row { align-self: center; width: min(560px, 100%); }

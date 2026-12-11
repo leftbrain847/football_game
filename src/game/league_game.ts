@@ -22,6 +22,7 @@ import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '.
 import { replayPlay, snapOf } from '../league/replay';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
 import type { Stage } from './flow';
+import { flipLayers } from './flip';
 
 /** A snap of a taken step, as the screen draws it: the row, what the engine takes, who is on the field, the result's check. */
 export interface WatchedSnap {
@@ -130,8 +131,11 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
 export interface Refused { refused: string }
 export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'object' && 'refused' in x;
 
-/** What you call on a snap you play (team 0 is you): your play on your ball (a picker id), your call on theirs. */
-export interface YourSnap { play?: string; defense?: DefenseCall }
+/**
+ * What you call on a snap you play (team 0 is you): your play on your ball (a picker id), flipped or not (`flip`:
+ * src/game/flip.ts, your ball only), your call on theirs.
+ */
+export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -260,7 +264,8 @@ export class LeagueGame {
   /**
    * Line up a snap you play: your call (none yet: the sim's, for the picker to draw over), you as the passer and
    * carrier on your ball, your clock, and the screen's layers for the kind of play the offense runs (`layersFor`; their
-   * play on their ball is the sim's, seen by a first peek). Nothing moves: the step is taken by `playYours`.
+   * play on their ball is the sim's, seen by a first peek), flipped if you flipped it (`FLIP_PLAY`, a layer like the
+   * others: the row keeps it, so it replays flipped). Nothing moves: the step is taken by `playYours`.
    * Fourth down is your staff's call, as the sim makes it: the first peek has no `fourth`, so when your staff punts or
    * kicks, that kick comes back (the peek alone, as does the end of the game in the gap) and the screen takes it as a
    * step; `fourth: 'go'` only goes on a snap your staff was already going for. (A go-for-it choice of your own is J's
@@ -283,7 +288,7 @@ export class LeagueGame {
     const called = this.tryPeek(ov);
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
     const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY] : []), ...layersFor(type, offense ? 'offense' : 'defense')].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense')].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;

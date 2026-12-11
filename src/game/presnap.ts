@@ -16,12 +16,17 @@ export interface PresnapConfig {
     audibleHead: string;
     /** The callout when you audible. */
     audibleCalled: string;
+    /** The flip button (src/game/flip.ts), in the play picker and at the line: on, your call runs to the other side. */
+    flip: string;
+    /** The callout when you flip the play at the line, and when you flip it back. */
+    flipped: string;
+    unflipped: string;
   };
 }
 
 export const DEFAULT_PRESNAP: PresnapConfig = {
   audibles: 3,
-  words: { audibleHead: 'Audible', audibleCalled: 'Audible!' },
+  words: { audibleHead: 'Audible', audibleCalled: 'Audible!', flip: '⇄ Flip', flipped: 'Flipped!', unflipped: 'Back as drawn' },
 };
 
 /**
