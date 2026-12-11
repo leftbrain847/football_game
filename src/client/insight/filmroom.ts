@@ -12,6 +12,7 @@ import { LIST_SORTS, listRows, type ListSort, type ResultKind } from '../../leag
 import { chip } from '../kit';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
+import type { FilmFilter } from './film_links';
 import { head, section, table, type Nav } from './shell';
 import { DIST_WORDS, DOWN_WORDS, epa, int } from './words';
 
@@ -95,8 +96,13 @@ const answers = new WeakMap<object, { key: string; r: FilmResult }>();
 /** Let the page paint between chunks (progress shows, taps answer): a macrotask, not a resolved promise. */
 const yieldToPage = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 
-export function filmRoom(nav: Nav): HTMLElement {
+/**
+ * The page. `filter`: a deep link's filters (the route's), set over a fresh state when the page opens; changing any
+ * filter then swaps the route for a plain `{ k: 'film' }`, so Back from a snap keeps the changes.
+ */
+export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
   const src = nav.src, dict = src.dictionary(), v = src.vocabulary, seasons = src.seasons();
+  if (filter) states.set(nav, { ...fresh(), ...filter });
   let s = states.get(nav);
   if (!s) { s = fresh(); states.set(nav, s); }
   const st = s;

@@ -15,6 +15,7 @@ import { chartBox } from '../viz/box';
 import { barList, lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
 import { indexesFor, ask } from './data';
+import { familyFilm, teamFilm } from './film_links';
 import '../league/league.css';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { leadersSection, movesSpanSection, teamMovesSection } from './moves';
@@ -216,6 +217,7 @@ export function familyPageView(nav: Nav, r: Extract<Route, { k: 'family' }>): HT
     }, 'Reading every snap of it…'),
     p.facts.length ? section('What happened to it', p.facts.slice(0, 8).map((f) => factRow(nav, f))) : null,
     famId < 0 ? null : el('p', { className: 'ins-foot' }, [link('Break it down in Explore ›', () => nav.go({ k: 'explore' }))]),
+    ((): HTMLElement | null => { const f = familyFilm(r.key, v); return f ? el('p', { className: 'ins-foot' }, [link('Its snaps in the Film Room ›', () => nav.go({ k: 'film', filter: f }))]) : null; })(),
   ]);
 }
 
@@ -268,6 +270,7 @@ export function teamPageView(nav: Nav, r: Extract<Route, { k: 'team' }>): HTMLEl
     staffSection(nav, r.team, r.season),
     section('Season by season', [table([{ label: 'Season' }, { label: 'Record', num: true }, { label: 'PF', num: true }, { label: 'PA', num: true }, { label: 'Off', num: true }, { label: 'Def', num: true }],
       [...ss].reverse().map((x) => ({ cells: [`${x.season}${x.champion ? ' ★' : ''}`, x.record ?? '–', x.pf === null ? '–' : String(x.pf), x.pa === null ? '–' : String(x.pa), epa(x.offEpa), epa(x.defEpa)], go: () => nav.go({ k: 'season', season: x.season }) })))]),
+    el('p', { className: 'ins-foot' }, [link(r.season !== undefined ? `Its ${r.season} snaps in the Film Room ›` : 'Its snaps in the Film Room ›', () => nav.go({ k: 'film', filter: teamFilm(r.team, r.season) }))]),
   ]);
 }
 

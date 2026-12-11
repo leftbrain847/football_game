@@ -35,6 +35,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Film Room screen (#241 item 4, docs/decisions/film_room.md): `src/client/insight/filmroom.ts`, the insight section's fifth top tab "Film" (`{ k: 'film' }`): filters, sorts, a list of snaps opening the existing `snapPage`. It runs `findSnaps` (src/league/filmroom) on the page, yielding (`setTimeout`) before each chunk's scan; one picked end of the range reads 10 seasons (`seasonsOf`); the last answer is kept per section (back from a snap draws at once). Seasons that can't answer show "Rows cleared · Rebuild" when the host passes `InsightCtx.rebuild` (the League screen: its Data tab). Tested in `test/client/filmroom.test.ts` (real games through `findSnaps`, and the page on a small stand-in DOM: no DOM library in the tests).
 
+- Film Room deep links (#241 item 5b): `{ k: 'film', filter }` carries the filters (`FilmFilter` = part of `FilmState`), set over a fresh state when the page opens; changing a filter swaps the route to plain `{ k: 'film' }` (Back from a snap keeps the change). Links are `nav.go` (a page of their own; Back returns). Sources (`src/client/insight/film_links.ts`, pure): a fact row's "On film ›" (its seasons, and its concept for a run/pass concept's fact), Explore's "Watch these snaps in the Film Room ›" (what doesn't carry is named) and a "Film ›" cell per row grouped by concept/offense/defense/season/down/distance, a team page, a concept page. Tested in `test/client/film_links.test.ts`.
+
 - Settings has "Throw control: Flick / Slingshot" and "Controls layout" (how to place the controls, and Reset) from game_screen's `src/client/game/throw_control.ts` and `src/client/game/control_places.ts` (`src/client/difficulty.ts`). docs/decisions/flick_throw.md.
 
 ## Next
@@ -42,7 +44,10 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Film Room, rest of item 4: a `list` request in `scan_handler.ts` (run `listRows`) passed as `findSnaps`' `scan` from `data.ts`; an LRU on `data.ts`'s SeasonIndex cache (and drop evicted seasons from the worker); a player filter (needs rows; a picker of players); a season > week > game > drive browse; cancel/progress over long ranges. The hub tile is franchise's.
 - Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
 
+- Film links that still need a filter the Film Room lacks: defensive call, run/pass, field zone (call facts and those Explore filters carry seasons only). No insight row names a result kind yet (the route carries one).
+
 ## Gotchas
+- Explore with no season range reads every season; its Film link then reads the latest decade (the Film Room's default). The Film Room's status line names the seasons it read.
 - The insight top bar has five tabs; under 480px wide their padding shrinks so they fit a 390px phone. A sixth won't fit.
 - Move a league is still to be tried on an iPhone Home Screen app (blob download + Files picker in standalone mode); the Franchise screen's copy-paste Export/Import is the fallback.
 - League setup's Rulebook tab must read `setup.rulebook.state` (clock year + 1), not the franchise as is: the rulebook names the season it changes from the clock.
