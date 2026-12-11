@@ -88,7 +88,6 @@ import {
   type AiCallers,
   type AiPlay,
   clockNoteWords,
-  clockWords,
   canCallTimeout,
   canHurry,
   DEFAULT_YOUR_CLOCK,
@@ -186,6 +185,7 @@ import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
+import { bugClock } from '../../game/score_bug';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -908,10 +908,10 @@ export function runGame(
       const l = lesson();
       return hud.setSituation(`${tut.config.words.heading} · ${lessonIx + 1}/${tut.config.lessons.length}${l ? ` · ${l.title}` : ''}`);
     }
-    // The clock goes apart (it stays up through the snap fade): the game clock, else the snap or drive count.
-    const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? clockWords(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
+    // The bug's clock cell: the game clock (timeouts as pips), else the snap or drive count.
+    const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? bugClock(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
     if (stage.kind === 'final') hud.setSituation('Final');
-    else hud.setSituation(`${downAndDistance(d.down, d.distance, d.yardsToGoal)} · Ball on ${ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds)}`, clock);
+    else hud.setSituation(downAndDistance(d.down, d.distance, d.yardsToGoal), clock, ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 

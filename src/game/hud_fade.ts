@@ -1,6 +1,7 @@
 /**
  * The game screen's HUD at the snap (J, 2026-12-06: "full display aside from clock should go full or near transparent
- * on snap"; "words on move performance flash too briefly to be seen"). Pure: which parts of the HUD fade while the ball
+ * on snap"; "words on move performance flash too briefly to be seen"; 2026-12-11: the score bug, now TV size, and the
+ * corner buttons fade to ~35% from the snap to the whistle; the buttons still take no taps then, as on 2026-12-06). Pure: which parts of the HUD fade while the ball
  * is live, how far and how fast, how the controls you're using stay usable, and the timing of the words that pop over
  * the play. The DOM side is src/client/game/hud.ts (`Hud.snapFade`, `Hud.pop`) and game.css (`.game.snap-live`), whose
  * numbers a test holds to these.
@@ -8,9 +9,9 @@
 
 /** Every part of the game screen's HUD. */
 export type HudPart =
-  | 'clock' // the game clock readout (period, time, timeouts; the snap or drive count in a drive-count game)
-  | 'scorebug' // teams and score
-  | 'situation' // down, distance and the ball's spot
+  | 'clock' // the score bug's clock (period, time; the snap or drive count in a drive-count game)
+  | 'scorebug' // the score bug's teams, scores and timeout pips
+  | 'situation' // the score bug's down, distance and the ball's spot
   | 'buttons' // leave, Controls, sound, gear, camera
   | 'facecam' // the carrier's face shot
   | 'banner' // the result banner (it comes up after the whistle)
@@ -26,12 +27,13 @@ export type HudPart =
   | 'pop'; // the word over the play ("TRUCK!", "Juked him!")
 
 /**
- * What a part does at the snap. `keep`: as it is (the clock, the words that tell you what just happened, pointers that
- * are part of the read). `fade`: down to `fadeAlpha` and no taps until the whistle. `control`: something you play with:
+ * What a part does at the snap. `keep`: as it is (the words that tell you what just happened, pointers that are part of
+ * the read). `fade`: down to `fadeAlpha` and no taps until the whistle. `dim`: down to `dimAlpha` (still readable)
+ * and no taps until the whistle: the score bug and the corner buttons. `control`: something you play with:
  * down to `controlIdleAlpha` while you aren't touching it, full while you are (the knob held, the lit arm, a pull), and
  * it always takes touches.
  */
-export type FadeRole = 'keep' | 'fade' | 'control';
+export type FadeRole = 'keep' | 'fade' | 'dim' | 'control';
 
 export interface HudPopConfig {
   /** Time to come in (scale from `inScale` to 1, fade in). */
@@ -51,6 +53,8 @@ export interface HudFadeConfig {
   enabled: boolean;
   /** Opacity of a faded part while the ball is live (0 = gone). */
   fadeAlpha: number;
+  /** Opacity of a dimmed part (the score bug, the corner buttons) while the ball is live: see-through, still there. */
+  dimAlpha: number;
   /** Opacity of a control you aren't touching while the ball is live. */
   controlIdleAlpha: number;
   /** Fade out at the snap, ms. */
@@ -64,14 +68,15 @@ export interface HudFadeConfig {
 export const DEFAULT_HUD_FADE: HudFadeConfig = {
   enabled: true,
   fadeAlpha: 0.08,
+  dimAlpha: 0.35,
   controlIdleAlpha: 0.35,
   outMs: 180,
   backMs: 300,
   roles: {
-    clock: 'keep',
-    scorebug: 'fade',
-    situation: 'fade',
-    buttons: 'fade',
+    clock: 'dim',
+    scorebug: 'dim',
+    situation: 'dim',
+    buttons: 'dim',
     facecam: 'fade',
     banner: 'fade',
     note: 'fade',
@@ -102,6 +107,7 @@ export function partAlpha(part: HudPart, faded: boolean, held: boolean, cfg: Hud
   const role = cfg.roles[part];
   if (role === 'keep') return 1;
   if (role === 'fade') return cfg.fadeAlpha;
+  if (role === 'dim') return cfg.dimAlpha;
   return held ? 1 : cfg.controlIdleAlpha;
 }
 

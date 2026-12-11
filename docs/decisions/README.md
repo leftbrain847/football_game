@@ -8,6 +8,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Camera](camera.md): runs zoom in on the play; held sideways (2026-12-11), Wide is the TV all-22 view behind the offense and Tight keeps the whole offense and the box between the score bar and the controls.
 - [Ball in the middle](ball_in_the_middle.md): behind the play every shot is re-aimed at the ball (`centerOnBall` in `src/game/camera.ts`, settings `CameraConfig.ball`): before the snap,
 - [Screen UX pass](screen_ux_pass.md): Landscape ("Landscape should not flip to sideline cam.
+- [TV score bug](screen_ux_pass.md): one compact translucent row (logo · score | down & distance · ball on | clock | score · logo, timeouts as pips), bottom centre held sideways, top centre upright; dims to 0.35 with the corner buttons (no taps) from snap to whistle; drops the spot, then logos, then shortens hurry-up when too wide (`src/game/score_bug.ts`).
 - [One field](one_field.md): `sport.field` (width, length, end zones;
 - [Look](look.md): realistic people and gear, never disks.
 - [Teams and league are fictional,](teams_and_league_are_fictional.md): set up the way Retro Bowl handles it: no real league, team names, logos or uniforms.
@@ -98,6 +99,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play grade, recall and Worth a look](play_grade_recall_and_worth_a_look.md): ";
 - [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
+- [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
 - [Your clock](your_clock.md): on the play pickers of a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
 - [Quarter report](quarter_report.md): in a clocked game on the game screen (franchise, quick play), when a quarter ends (and at the final whistle, before the final card) a card "

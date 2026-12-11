@@ -5,7 +5,9 @@
  * changed, shifted. Each fact carries its numbers and a pointer to a snap where there is one. Facts are counted from
  * the rollups, never invented. Adding an influence = adding one entry to `INFLUENCES`. Pure.
  */
+import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { dominantOf } from '../longrun/verdict';
+import { RULEBOOK, ruleValue, ruleWords } from '../rulebook';
 import { DEFAULT_INFLUENCE_CONFIG, type InfluenceConfig } from './config';
 import { epaPerPlay, shareIn, type Pointer, type SeasonRollup } from './rollup';
 
@@ -205,6 +207,23 @@ const moveInfluence: Influence = {
   },
 };
 
+/**
+ * One season's rule changes as facts: one per changed setting, except that a preset rule (the game clock, which writes
+ * a dozen settings at once) is one fact in its rulebook words, "Game clock from Standard (…) to 7.5 min · ~68 snaps".
+ */
+function ruleFacts(before: DeepPartial<GameConfig>, after: DeepPartial<GameConfig>, season: number): Fact[] {
+  const presets = RULEBOOK.filter((x) => x.kind === 'preset'), out: Fact[] = [], told = new Set<string>();
+  for (const [path, b, a] of ruleDiff(before, after)) {
+    const r = presets.find((x) => x.paths.some((p) => path === p.join('.') || path.startsWith(`${p.join('.')}.`)));
+    if (!r) { out.push({ influence: 'rules', kind: 'ruleChanged', season, subject: path, text: `Season ${season} changed ${path} from ${b} to ${a}.`, evidence: { before: b, after: a } }); continue; }
+    if (told.has(r.id)) continue;
+    told.add(r.id);
+    const wb = ruleWords(r, ruleValue(before, r)), wa = ruleWords(r, ruleValue(after, r));
+    out.push({ influence: 'rules', kind: 'ruleChanged', season, subject: r.id, text: `Season ${season} changed the ${r.label.toLowerCase()} from ${wb} to ${wa}.`, evidence: { before: wb, after: wa } });
+  }
+  return out;
+}
+
 const rulesInfluence: Influence = {
   id: 'rules',
   label: 'Rule eras',
@@ -213,10 +232,7 @@ const rulesInfluence: Influence = {
     rs.forEach((r, i) => eras.push(i && JSON.stringify(r.rules) !== JSON.stringify(rs[i - 1]!.rules) ? eras[i - 1]! + 1 : (eras[i - 1] ?? 0)));
     return { seasons: rs.map((r) => r.season), lines: { era: eras } };
   },
-  facts: (rs) => rs.flatMap((r, i) => (i === 0 ? [] : ruleDiff(rs[i - 1]!.rules, r.rules).map(([path, before, after]): Fact => ({
-    influence: 'rules', kind: 'ruleChanged', season: r.season, subject: path,
-    text: `Season ${r.season} changed ${path} from ${before} to ${after}.`, evidence: { before, after },
-  })))),
+  facts: (rs) => rs.flatMap((r, i) => (i === 0 ? [] : ruleFacts(rs[i - 1]!.rules, r.rules, r.season))),
 };
 
 /** The registry: add an influence by adding an entry. */
