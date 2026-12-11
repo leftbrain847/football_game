@@ -10,7 +10,8 @@ import { PACE_CHOICE, loadPace, pacePanel, savePace } from './pace';
 import { CONTROLS_SIDE, controlsSidePanel, loadControlsSide, saveControlsSide } from './controls_side';
 import { THROW_CONTROL, loadThrowControl, saveThrowControl, throwControlPanel } from './game/throw_control';
 import { CONTROL_PLACES, controlPlacesPanel } from './game/control_places';
-import { CAMERA_CHOICE, cameraPanel, loadCameraMode, saveCameraMode } from './camera_mode';
+import { CAMERA_CHOICE, CAMERA_STYLE_CHOICE, cameraPanel, cameraStylePanel, loadCameraMode, loadCameraStyle, saveCameraMode, saveCameraStyle } from './camera_mode';
+import { DEFAULT_SCREEN } from '../game/config';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from './field_look';
 import { FIELD_LOOK } from '../game/field_look';
 import { SUGGEST_CHOICE, loadSuggest, saveSuggest, suggestPanel } from './coach_suggest';
@@ -139,6 +140,7 @@ export function showSettings(onBack: () => void): void {
       section({ title: CONTROL_PLACES.heading }, [card([controlPlacesPanel(store)], { className: 'settings-card' })]),
       section({ title: PACE_CHOICE.heading }, [card([pacePanel(loadPace(store), (p) => savePace(store, p))], { className: 'settings-card' })]),
       section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => saveCameraMode(store, m))], { className: 'settings-card' })]),
+      section({ title: CAMERA_STYLE_CHOICE.heading }, [card([cameraStylePanel(loadCameraStyle(store) ?? DEFAULT_SCREEN.camera.style, (c) => saveCameraStyle(store, c))], { className: 'settings-card' })]),
       section({ title: FIELD_LOOK.heading }, [card([fieldLookPanel(loadFieldLook(store), (l) => saveFieldLook(store, l))], { className: 'settings-card' })]),
       section({ title: SUGGEST_CHOICE.heading }, [card([suggestPanel(loadSuggest(store), (on) => saveSuggest(store, on))], { className: 'settings-card' })]),
       section({ title: QUARTER_REPORT_CHOICE.heading }, [card([quarterReportPanel(loadQuarterReport(store), (on) => saveQuarterReport(store, on))], { className: 'settings-card' })]),

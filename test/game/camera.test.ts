@@ -3,6 +3,7 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import { FOOTBALL_CAMERA } from '3d_engine/kits/football/camera.js';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type PlayerInput, type PlayState, type RenderView, type Team } from '../../engine/src';
 import { aimOnGround, boxOf, cameraInput, carryFocus, carryKeep, centerOnBall, carryThreats, DEFAULT_SCREEN, isCarry, shotKind, toWorld, YOU_PLAY, type FramingInput } from '../../src/game';
+import { broadcastPlace } from '../../src/game/camera_tv';
 
 const cam = DEFAULT_SCREEN.camera;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, YOU_PLAY);
@@ -80,16 +81,22 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     expect(Math.max(...zs)).toBeGreaterThanOrEqual(losZ + (20 + cam.padPastYds) * 0.9144 - 1e-6);
   });
 
-  it('once someone runs with the ball (after the handoff), zooms in tighter than the rule\'s run shot, closer and lower, led along his run', () => {
+  // The point the rig's stands check starts from: the ball (offense 0 attacks +z).
+  const at = (v: RenderView) => {
+    const w = toWorld(v.ball.pos, 0, 0, size, 0.9144);
+    return { x: w.x, z: w.z, size, yardM: 0.9144, dir: 1 };
+  };
+
+  it('once someone runs with the ball (after the handoff), zooms in tighter than the rule\'s run shot from the same broadcast camera (the lens zooms), led along his run', () => {
     let s = feed(createPlay(cfg, SETUP), [{ type: 'callPlay', playId: 'power' }], [{ type: 'snap' }]);
     let prev = renderView(s, cfg);
     // Before the handoff the QB has it: the rule's run shot, the rig's usual placement.
     const pre = cameraInput(input(prev), cam, PORTRAIT);
     expect(isCarry(prev)).toBe(false);
-    // Before the handoff the QB has it: the box, from the rig's usual spot.
+    // Before the handoff the QB has it: the box, from the broadcast camera (J, 2026-12-11: every shot from its height and angle).
     expect(pre.zoom).toBe(1);
     expect(pre.quick).toBe(true);
-    expect(pre.behind).toEqual({ back: cam.rig['behind']!['back'], height: cam.rig['behind']!['height'] });
+    expect(pre.behind).toEqual(broadcastPlace(cam, PORTRAIT, 1, at(prev)));
     while (s.phase === 'live' && !s.yac) {
       prev = renderView(s, cfg);
       s = step(s, [], cfg);
@@ -102,11 +109,12 @@ describe('camera rules (fed to 3d_engine\'s broadcast rig)', () => {
     const tight = cameraInput(input(v, 0, { prev }), cam, PORTRAIT);
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.run!);
     expect(tight.zoom).toBeGreaterThan(FOOTBALL_CAMERA.after_catch!);
-    expect(tight.behind).toEqual({ back: cam.carry.backM, height: cam.carry.heightM });
+    // The same camera: the tighter shot is the lens's, not a lower, closer camera (that was before 2026-12-11).
+    expect(tight.behind).toEqual(broadcastPlace(cam, PORTRAIT, 1, at(v)));
+    expect(tight.behind).toEqual(pre.behind);
     // J (2026-12-06: "zooms too far in post-handoff"): no narrowed strip and no quick ease once he carries.
     expect(tight.quick).toBeUndefined();
     expect(tight.frameTight).toBeUndefined();
-    expect(tight.behind!.back).toBeLessThan(pre.behind!.back);
     // Led along his run: the focus is ahead of him the way he's going, no further than the cap.
     const c = v.players.find((p) => p.id === v.ball.carrierId)!;
     const b = prev.players.find((p) => p.id === c.id)!;

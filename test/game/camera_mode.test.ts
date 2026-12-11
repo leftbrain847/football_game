@@ -20,6 +20,7 @@ function settle(view: RenderView, mode: CameraMode): { pos: P3; look: P3; fov: n
   rc.behind['ahead'] = shot.ahead;
   if (shot.behind) { rc.behind['back'] = shot.behind.back; rc.behind['height'] = shot.behind.height; }
   if (shot.frameTight !== undefined) rc.frame['tight'] = shot.frameTight;
+  if (shot.margin !== undefined) rc.frame['margin'] = shot.margin;
   const rig = createBroadcast({ variant: 'behind', cfg: rc });
   rig.snap();
   return rig.update(shot, 1 / 60);
@@ -64,35 +65,35 @@ describe('camera choice (Tight, Wide, Auto)', () => {
     }
   });
 
-  it('Tight: before the snap the box (±1 yd) spans at least 70% of a 390x844 screen, centred on it', () => {
+  it('Tight before the snap is Wide from closer (J, 2026-12-11: same angle and lens): the box 1/distK as wide on the screen; Auto on a run call frames the box', () => {
     const box = boxOf(presnap, cam);
     expect(box.length).toBeGreaterThanOrEqual(7);
     const pts = box.flatMap((p) => [{ x: p.x - 1, y: p.y }, { x: p.x + 1, y: p.y }]).map((p) => toWorld(p, 1, 0, size, 0.9144));
-    const on = project(settle(presnap, 'tight'), pts);
-    const xs = on.map((p) => p.x), ys = on.map((p) => p.y);
-    const width = (Math.max(...xs) - Math.min(...xs)) / 2;
-    expect(width).toBeGreaterThanOrEqual(0.7);
-    expect(width).toBeLessThanOrEqual(1);
+    const width = (m: CameraMode) => {
+      const xs = project(settle(presnap, m), pts).map((p) => p.x);
+      return (Math.max(...xs) - Math.min(...xs)) / 2;
+    };
+    expect(width('tight') / width('wide')).toBeGreaterThan(0.9 / cam.modes.tight.distK);
+    expect(width('tight') / width('wide')).toBeLessThan(1.1 / cam.modes.tight.distK);
     // On the formation: a little under the middle (the defense above it), clear of the bottom controls.
+    const ys = project(settle(presnap, 'tight'), pts).map((p) => p.y);
     const mid = (Math.max(...ys) + Math.min(...ys)) / 2;
     expect(mid).toBeGreaterThan(-0.55);
     expect(mid).toBeLessThan(0.1);
     expect(Math.min(...ys)).toBeGreaterThan(-0.75);
-    // Auto on a run call frames the same box (J: a run zooms straight to tight), from the rig's usual spot.
-    const auto = project(settle(presnap, 'auto'), pts).map((p) => p.x);
-    expect((Math.max(...auto) - Math.min(...auto)) / 2).toBeGreaterThanOrEqual(0.7);
-    expect((Math.max(...auto) - Math.min(...auto)) / 2).toBeLessThanOrEqual(1);
+    // Auto on a run call frames the same box (J: a run zooms straight to tight), from the broadcast camera.
+    const auto = width('auto');
+    expect(auto).toBeGreaterThanOrEqual(0.7);
+    expect(auto).toBeLessThanOrEqual(1);
   });
 
-  it('Tight on a carry keeps him and his nearest defenders, low and close but clear of the players; Wide keeps everyone', () => {
+  it('on a carry Tight and Wide are held broadcast shots, Tight distK of Wide\'s distance; Wide keeps everyone', () => {
     const r = input(run);
     const t = withCameraMode(cameraInput(r, cam, PORTRAIT), 'tight', r, cam);
-    expect(t.keep.length).toBeGreaterThanOrEqual(1);
-    expect(t.keep.length).toBeLessThanOrEqual(1 + cam.modes.tight.carry.threats);
-    expect(t.behind!.back).toBeGreaterThanOrEqual(cam.modes.tight.minClearM);
-    expect(t.behind!.back).toBeLessThan(cam.carry.backM);
     const w = withCameraMode(cameraInput(r, cam, PORTRAIT), 'wide', r, cam);
-    expect(w.zoom).toBe(cam.modes.wide.zoom);
+    expect(t.held && w.held).toBe(true);
+    expect(t.behind!.back / w.behind!.back).toBeCloseTo(cam.modes.tight.distK, 6);
+    expect(t.behind!.height / t.behind!.back).toBeCloseTo(w.behind!.height / w.behind!.back, 6);
     expect(w.keep.length).toBeGreaterThanOrEqual(run.players.length);
   });
 });
