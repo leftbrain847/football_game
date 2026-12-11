@@ -38,6 +38,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 5. Auto held sideways on a run before the snap is as tight as Tight was (players ~29% tall, 10 off screen): give Auto's run box the `tightSideways` treatment sideways (asked J).
 
 ## Gotchas
+- 3d_engine is 0.46 (vendored with `--kits=football,soccer`; the 1924 and modern kits are throwing stubs). Its opt-ins stay off for game figures: `makeFigure({ face, faceDetail, expressions })`, `fig.stepCloth`, the full morph set (`body.morphs_full.*`, 1.8 MB: vendored, not imported, so not bundled). Turning any on is J's call; measure it first.
+- For the close-zoom face (later PR): `makeFigure({ face, faceDetail: true })` with the default GPU hair strands threw in render in headless Chromium (TypeError reading 'count' under traverseVisible, 2026-12-11 bench); with `hairStrands: false` it works (~3 s extra build, ~62 MB heap, 170k tris for one figure). Check strands on a real phone before turning them on.
 - `run` path: `tick` never steps the engine; it takes the playback's next state (`played`). Played snaps (b) will need the screen's own stepping back, with the row checked against it.
 - League sim quarters are 15 min (`DEFAULT_LEAGUE_SIM_CONFIG.game.engine`), the screen's 5: a decision for J once franchise games pass `run`.
 - `screen.ts` already has a `yours()` (is it your snap); your staff's caller is `yourCaller`.
