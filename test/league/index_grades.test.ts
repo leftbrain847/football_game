@@ -12,7 +12,8 @@ import {
   type Dictionary, type DictKind, type SeasonIndex,
 } from '../../src/league/warehouse';
 import { ByteWriter, writeColumn, writeJson } from '../../src/league/warehouse/bits';
-import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
+import { memoryChunks, openPlaysStore, type PlaysStore } from '../../src/client/plays/store';
+import type { ChunkKey } from '../../src/league/store/chunks';
 import { storeParts } from '../../src/client/plays/source';
 import { DICT_SEASON } from '../../src/client/plays/seasons';
 import { SMALL } from './fixtures';
@@ -39,6 +40,21 @@ function packFormat2(idx: SeasonIndex, dict: Dictionary): Uint8Array {
   for (const col of cols) writeColumn(w, col);
   w.uvarint(idx.moves!.rows);
   for (const c of MOVE_INDEX_COLUMNS) writeColumn(w, idx.moves!.cols[c.id]);
+  return w.done();
+}
+
+/** Format 1: format 2 without the move columns and the moves table. */
+function packFormat1(idx: SeasonIndex, dict: Dictionary): Uint8Array {
+  const w = new ByteWriter();
+  w.byte(1); w.uvarint(idx.season); w.uvarint(idx.rows);
+  const local: Record<DictKind, string[]> = { teams: [], families: [], programs: [], calls: [] };
+  const cols = INDEX_COLUMNS.slice(0, INDEX_COLUMNS.findIndex((c) => c.id === 'move')).map((c) => {
+    if (!('dict' in c)) return idx.cols[c.id];
+    const names = local[c.dict];
+    return Array.from(idx.cols[c.id], (g) => { const nm = dict[c.dict][g]!; const k = names.indexOf(nm); return k >= 0 ? k : names.push(nm) - 1; });
+  });
+  writeJson(w, local);
+  for (const col of cols) writeColumn(w, col);
   return w.done();
 }
 
@@ -84,23 +100,21 @@ describe('the season index stores every snap\'s grade (format 3)', () => {
   it('a format-1 index (before moves) still reads, with no grade', () => {
     const dict = emptyDictionary(), fresh = buildSeasonIndex(log, dict, { season });
     const b2 = packFormat2(fresh, dict);
-    // Format 1 is format 2 without the move columns and the moves table: rebuild it from the same parts.
-    const w = new ByteWriter();
-    w.byte(1); w.uvarint(fresh.season); w.uvarint(fresh.rows);
-    const local: Record<DictKind, string[]> = { teams: [], families: [], programs: [], calls: [] };
-    const cols = INDEX_COLUMNS.slice(0, INDEX_COLUMNS.findIndex((c) => c.id === 'move')).map((c) => {
-      if (!('dict' in c)) return fresh.cols[c.id];
-      const names = local[c.dict];
-      return Array.from(fresh.cols[c.id], (g) => { const nm = dict[c.dict][g]!; const k = names.indexOf(nm); return k >= 0 ? k : names.push(nm) - 1; });
-    });
-    writeJson(w, local);
-    for (const col of cols) writeColumn(w, col);
-    const v1 = unpackSeasonIndex(w.done(), emptyDictionary());
+    const v1 = unpackSeasonIndex(packFormat1(fresh, dict), emptyDictionary());
     expect(v1.graded).toBe(false);
     expect(v1.moves).toBeUndefined();
     expect(Array.from(v1.cols.epa)).toEqual(Array.from(fresh.cols.epa));
     expect(v1.cols.grade.every((g) => g === NO_GRADE)).toBe(true);
     expect(b2[0]).toBe(2);
+  });
+
+  it('grades 0 and 100 pack and read back as themselves (not as no grade, not clipped)', () => {
+    const dict = emptyDictionary(), idx = buildSeasonIndex(log, dict, { season });
+    const ends = gradeSeason(log).map((g, i) => ({ ...g, score: i % 2 ? 100 : 0 }));
+    withGrades(idx, ends);
+    const back = unpackSeasonIndex(packSeasonIndex(idx, dict), emptyDictionary());
+    for (let i = 0; i < idx.rows; i++) expect(back.cols.grade[i]).toBe(isKick(i) ? NO_GRADE : i % 2 ? 100 : 0);
+    expect(back.cols.grade.some((g) => g === 0) && back.cols.grade.some((g) => g === 100)).toBe(true);
   });
 
   it('withGrades refuses grades that are not one per row', () => {
@@ -124,16 +138,25 @@ describe('the season index stores every snap\'s grade (format 3)', () => {
 describe('grades from the store: old indexes graded while their rows last', () => {
   const kv = (): Pick<Storage, 'getItem' | 'setItem'> => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
   const world = 'league-test';
-  async function oldStore(withRows: boolean) {
+  type Packer = (idx: SeasonIndex, dict: Dictionary) => Uint8Array;
+  async function oldStore(withRows: boolean, o: { seasons?: number[]; pack?: Packer; index?: (idx: SeasonIndex) => SeasonIndex } = {}) {
     const store = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null, gzip: false });
-    const dict = emptyDictionary(), idx = buildSeasonIndex(log, dict, { season });
+    const dict = emptyDictionary();
     await store.put({ world, kind: 'dict', season: DICT_SEASON }, { ...d.state, dict });
-    await store.put({ world, kind: 'rollup', season }, d.rollup);
-    await store.put({ world, kind: 'index', season }, packFormat2(idx, dict));
-    await store.put({ world, kind: 'keep', season }, d.keep);
-    if (withRows) await store.put({ world, kind: 'rows', season }, d.rows);
+    // The same logged season stored under each season number (rows and kept plays alike), its index as an old format wrote it.
+    for (const s of o.seasons ?? [season]) {
+      const idx = (o.index ?? ((x) => x))(buildSeasonIndex(log, dict, { season: s }));
+      await store.put({ world, kind: 'rollup', season: s }, { ...d.rollup, season: s });
+      await store.put({ world, kind: 'index', season: s }, (o.pack ?? packFormat2)(idx, dict));
+      await store.put({ world, kind: 'keep', season: s }, d.keep);
+      if (withRows) await store.put({ world, kind: 'rows', season: s }, d.rows);
+    }
     return store;
   }
+  const wantGrades = (): number[] => {
+    const plain = gradeSeason(log, { flags: d.keep.flags }), kept = new Map(d.keep.grades!.map((g) => [g.row, g.score]));
+    return log.plays.map((_, i) => (isKick(i) ? NO_GRADE : kept.get(i) ?? plain[i]!.score));
+  };
 
   it('a format-2 index with its rows stored is graded when opened and stored again as format 3', async () => {
     const store = await oldStore(true);
@@ -158,5 +181,69 @@ describe('grades from the store: old indexes graded while their rows last', () =
     expect(idx!.rows).toBe(log.plays.length);
     expect(idx!.cols.grade.every((g) => g === NO_GRADE)).toBe(true);
     expect(Array.from((await store.get<Uint8Array>({ world, kind: 'index', season }))!)).toEqual(Array.from(before!));
+  });
+
+  it('a format-1 index (before moves) with its rows stored is graded and stored again as format 3', async () => {
+    const store = await oldStore(true, { pack: packFormat1 });
+    const idx = await (await storeParts(store, { world })).index(season);
+    expect(idx!.graded).toBe(true);
+    expect(Array.from(idx!.cols.grade)).toEqual(wantGrades());
+    const bytes = await store.get<Uint8Array>({ world, kind: 'index', season });
+    expect(bytes![0]).toBe(3);
+    expect(Array.from(unpackSeasonIndex(bytes!, emptyDictionary()).cols.grade)).toEqual(wantGrades());
+  });
+
+  it('rows that are not the index\'s (a different row count) leave it ungraded and untouched', async () => {
+    const short = (x: SeasonIndex): SeasonIndex => ({ ...x, rows: x.rows - 1, cols: Object.fromEntries(Object.entries(x.cols).map(([k, v]) => [k, v.subarray(0, x.rows - 1)])) as unknown as SeasonIndex['cols'] });
+    const store = await oldStore(true, { index: short });
+    const before = await store.get<Uint8Array>({ world, kind: 'index', season });
+    const idx = await (await storeParts(store, { world })).index(season);
+    expect(idx!.rows).toBe(log.plays.length - 1);
+    expect(idx!.graded).toBe(false);
+    expect(idx!.cols.grade.every((g) => g === NO_GRADE)).toBe(true);
+    expect(Array.from((await store.get<Uint8Array>({ world, kind: 'index', season }))!)).toEqual(Array.from(before!));
+  });
+
+  it('a write-back that fails (quota full, read-only) still answers with the grades, and the old index stays', async () => {
+    const real = await oldStore(true);
+    const before = await real.get<Uint8Array>({ world, kind: 'index', season });
+    let tried = 0;
+    const store: PlaysStore = { ...real, put: async (key, value) => { if (key.kind === 'index') { tried++; throw new DOMException('full', 'QuotaExceededError'); } return real.put(key, value); } };
+    const parts = await storeParts(store, { world });
+    const idx = await parts.index(season);
+    expect(tried).toBe(1);
+    expect(idx!.graded).toBe(true);
+    expect(Array.from(idx!.cols.grade)).toEqual(wantGrades());
+    expect(await parts.index(season)).toBe(idx);
+    expect(Array.from((await real.get<Uint8Array>({ world, kind: 'index', season }))!)).toEqual(Array.from(before!));
+  });
+
+  it('a newer index written while it grades is not overwritten', async () => {
+    const real = await oldStore(true);
+    const newer = d.index;
+    // Another tab (or a re-sim) writes the season's format-3 index just after the rows are read.
+    const store: PlaysStore = { ...real, get: async <T>(key: ChunkKey): Promise<T | null> => {
+      const v = await real.get<T>(key);
+      if (key.kind === 'rows') await real.put({ world, kind: 'index', season }, newer);
+      return v;
+    } };
+    const idx = await (await storeParts(store, { world })).index(season);
+    expect(idx!.graded).toBe(true);
+    expect(Array.from((await real.get<Uint8Array>({ world, kind: 'index', season }))!)).toEqual(Array.from(newer));
+  });
+
+  it('several old seasons opened at once are graded one at a time, oldest first', async () => {
+    const seasons = [season, season + 1, season + 2];
+    const real = await oldStore(true, { seasons });
+    const events: string[] = [];
+    const store: PlaysStore = {
+      ...real,
+      get: async <T>(key: ChunkKey): Promise<T | null> => { if (key.kind === 'rows') events.push(`rows ${key.season}`); return real.get<T>(key); },
+      put: async (key, value) => { const r = await real.put(key, value); if (key.kind === 'index') events.push(`put ${key.season}`); return r; },
+    };
+    const parts = await storeParts(store, { world });
+    const got = await Promise.all([season + 2, season, season + 1].map((s) => parts.index(s)));
+    expect(got.every((x) => x!.graded)).toBe(true);
+    expect(events).toEqual(seasons.flatMap((s) => [`rows ${s}`, `put ${s}`]));
   });
 });

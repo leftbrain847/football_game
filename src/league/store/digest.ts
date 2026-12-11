@@ -170,7 +170,8 @@ export function digestSeason(log: Warehouse | readonly Warehouse[], state: Leagu
  * A season index from before grades (format 1–2) graded from its rows, which must still be stored: the season's flags
  * come from its kept plays (`keep`), and the kept rows take the grades stored with them (worked out at digest time, with
  * the people who mattered then). The rest are graded without people: who you follow now is not who you followed then.
- * Changes `idx` and returns it.
+ * Changes `idx` and returns it. `cfg` is the config the digest graded with (`digestSeason`'s `o.grade`): no caller sets
+ * one today (src/league/remote.ts), so both use `DEFAULT_GRADE_CONFIG`; a caller that does must pass the same here.
  */
 export function gradeIndex(idx: SeasonIndex, wh: Warehouse, keep: KeptPlays | null, cfg: GradeConfig = DEFAULT_GRADE_CONFIG): SeasonIndex {
   const grades = gradeSeason(wh, { flags: keep?.flags ?? [], cfg });
