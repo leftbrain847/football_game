@@ -33,6 +33,8 @@ export function parityGames(): ParityGame[] {
   const std: GameSimConfig = SMALL.game;
   for (const seed of [1, 2, 3]) out.push({ name: `standard ${seed}`, ctx: { franchise: f, game: std, log: true }, job: { home: t[0]!, away: t[1]!, seed, injuries: [], season: 1, week: 1 } });
   out.push({ name: 'standard full length', ctx: { franchise: f, game: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }, job: { home: t[1]!, away: t[2]!, seed: 5, injuries: [] } });
+  const ot: GameSimConfig = { ...SMALL.game, engine: { clock: { quarterSeconds: 60, overtime: { rule: 'bothPossess', maxPeriods: 2 } } } };
+  out.push({ name: 'standard overtime', ctx: { franchise: f, game: ot, log: true }, job: { home: t[0]!, away: t[3]!, seed: 1, injuries: [] } });
   const ruled: GameSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { clock: { quarterSeconds: 300 }, customRules: { list: [NO_CATCH] }, specialTeams: { tries: { mode: 'xfl' } } } };
   out.push({ name: 'standard xfl + house rule', ctx: { franchise: f, game: ruled, log: true }, job: { home: t[2]!, away: t[3]!, seed: 44, injuries: [] } });
   const w = adaptedWorld(), c = coachingOf(w)!;

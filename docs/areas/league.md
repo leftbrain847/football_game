@@ -36,6 +36,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Gotchas
 - Keep `snapSeed`'s n one per step: a fourth-down kick (and the kickoff after a field goal) is its own step; a touchdown's try and kickoff belong to the snap's step. Any change to `match.ts` must keep `test/league/stepper.test.ts`'s fingerprints (they also cover rotation, injuries, XFL tries and house rules); if a change is meant to alter games, that's a new decision and new fingerprints.
+- A bad override throws before the step starts (run unharmed); a failure mid-step or a `live()` generator left early breaks the run for good (restart with `startGame`); while a `live()` step is open, `step`/`live` throw. `StepResult.override` lists applied vs ignored fields.
 - An override's AI call is still computed then replaced (pure), so nothing else moves; the defense's counter reads the offense's actual (overridden) call. Inputs equal to the sim's own are logged as a simmed snap.
 - In the 8-team test fixture the grader's projections read high (pressure ~40% of dropbacks; one WR at ~239 receiving yd/game). The game's own box score agrees with the adapter (checked 2026-12-10), so it's the sim's output, not the mapping.
 - `runNflDataJob` takes an optional `live` season (the client's season in progress); `contractOf` then uses its schedule, week and injuries.

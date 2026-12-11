@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DefenseCall, PlayerInput } from '../../engine/src';
-import { COL, finishGame, isKickRow, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck, stepSnap, type GameResult, type GameRun, type SnapOverride, type StepResult, type TimedInput } from '../../src/league';
+import { COL, startGame, finishGame, isKickRow, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck, stepSnap, type GameResult, type GameRun, type SnapOverride, type StepResult, type TimedInput } from '../../src/league';
 import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
 
 /** `[result without log, log]` fingerprints of each parity game, recorded on main at 28e22fd before the stepper. */
@@ -14,6 +14,7 @@ const EXPECTED: Record<string, [string, string]> = {
   'standard 2': ['4b6395870b7f8df8:7789', '5b874aa3e24e2bd2:28588'],
   'standard 3': ['30435b0f29ac427d:8397', 'a7b86c01220330b8:30446'],
   'standard full length': ['03ff19fdac44ce97:16298', '61c0456940718b28:55598'],
+  'standard overtime': ['db308e2b39f25c29:10175', '8fa62f08b7562185:35690'],
   'standard xfl + house rule': ['a600dff459b53e3c:11552', 'caea014c7a5cb311:40592'],
   'adaptive 0': ['ae5deba2a6c54620:11254', '096a6d3c29f1aa9b:34796'],
   'adaptive 1': ['4a4da12e0838efc6:12836', 'aa80771399536460:39693'],
@@ -44,6 +45,7 @@ describe('the league sim is one per-snap loop', () => {
       expect([fingerprint(rest), fingerprint(log)], g.name).toEqual(EXPECTED[g.name]);
     }
     // The fixtures cover what they claim: tries, kicks, injuries and rotation, an adaptive game's film.
+    expect(played.get('standard overtime')!.overtime).toBe(true);
     const hurt = played.get('adaptive injuries + rotation')!;
     expect(hurt.injuries.length).toBeGreaterThan(0);
     expect(Object.keys(hurt.tape.usage?.rot ?? {}).length).toBeGreaterThan(0);
@@ -180,5 +182,143 @@ describe('an override is one team\'s call for one snap, and the rest is the sim'
     expect(isKickRow(two.plays[j]!)).toBe(false);
     expect(stateCheck(replayPlay(two, j).state)).toBe(two.plays[j]![COL.check]);
     expect(() => stepAll(g, (n) => (n === x.n ? { team: scorer, try: 1 } : undefined))).toThrow(/kick tries/);
+  });
+});
+
+/** Steps of a plain run whose rows include a row of `kind`. */
+const stepsWith = (res: GameResult, steps: StepResult[], kind: string): StepResult[] => steps.filter((s) => s.rows.some((j) => PLAY_KINDS[res.log!.plays[j]![COL.kind]!] === kind));
+const replays = (res: GameResult, j: number): void => {
+  const wh = res.log!, re = replayPlay(wh, j);
+  expect(re.state.tick).toBe(wh.plays[j]![COL.ticks]);
+  expect(stateCheck(re.state)).toBe(wh.plays[j]![COL.check]);
+};
+
+describe('overrides, more cases', () => {
+  it('an XFL try by its option number, and the try snap\'s play and call', () => {
+    const g = byName('standard xfl + house rule'), base = played.get(g.name)!, plain = stepAll(g);
+    const x = stepsWith(base, plain.steps, 'twoPoint')[0]!;
+    const j = x.rows.find((q) => PLAY_KINDS[base.log!.plays[q]![COL.kind]!] === 'twoPoint')!;
+    const scorer = base.log!.plays[j]![COL.offense] as 0 | 1, other = (1 - scorer) as 0 | 1;
+    const yards = base.log!.plays[j]![COL.yardsToGoal]!;
+    // Each option's spot: the forced option's try is run from its own spot.
+    const spots = new Set<number>();
+    for (const opt of [0, 1, 2]) {
+      const res = stepAll(g, (n) => (n === x.n ? { team: scorer, try: opt } : undefined));
+      expect(res.steps.find((q) => q.n === x.n)!.override).toEqual({ applied: ['try'], ignored: [] });
+      spots.add(res.result.log!.plays[j]![COL.yardsToGoal]!);
+      replays(res.result, j);
+    }
+    expect(spots.size).toBe(3);
+    expect(spots.has(yards)).toBe(true);
+    const ids = base.log!.programs.map((p) => (p.kind === 'engine' ? p.id : p.program.id));
+    const aiPlay = ids[base.log!.plays[j]![COL.program]!]!;
+    const tp = startJob(g.ctx, g.job).view().base.plays.entries.map((p) => p.id).find((p) => p !== aiPlay)!;
+    const a = stepAll(g, (n) => (n === x.n ? { team: scorer, tryPlay: tp } : undefined));
+    expect(a.steps.find((q) => q.n === x.n)!.override).toEqual({ applied: ['tryPlay'], ignored: [] });
+    const ra = a.result.log!;
+    expect(ra.programs[ra.plays[j]![COL.program]!]).toEqual({ kind: 'engine', id: tp });
+    replays(a.result, j);
+    const b = stepAll(g, (n) => (n === x.n ? { team: other, tryDefense: { packageId: 'dime', coverage: 'quarters', blitzers: 0 } } : undefined));
+    const rb = b.result.log!;
+    expect(rb.calls[rb.plays[j]![COL.call]!]).toBe('dime|quarters|0');
+    replays(b.result, j);
+  });
+
+  it('a fourth-down choice in an adaptive game is the team\'s own, filmed as its decision', () => {
+    const g = byName('adaptive injuries + rotation'), base = played.get(g.name)!, plain = stepAll(g);
+    const k = plain.steps.find((s) => s.rows.length > 0 && ['punt', 'fieldGoal'].includes(PLAY_KINDS[base.log!.plays[s.rows[0]!]![COL.kind]!]!))!;
+    const team = base.log!.plays[k.rows[0]!]![COL.offense] as 0 | 1;
+    const res = stepAll(g, (n) => (n === k.n ? { team, fourth: 'go' } : undefined));
+    const r = res.result.log!.plays[k.rows[0]!]!;
+    expect(PLAY_KINDS[r[COL.kind]!]).toBe('scrimmage');
+    expect(r[COL.n]).toBe(k.n);
+    replays(res.result, k.rows[0]!);
+    expect(Object.keys(res.result.tape.decisions ?? {}).some((d) => d.endsWith('|go'))).toBe(true);
+  });
+
+  it('an override on the step that ends the game, and the steps after the end', () => {
+    for (const name of ['standard overtime', 'adaptive injuries + rotation']) {
+      const g = byName(name), plain = stepAll(g);
+      const last = [...plain.steps].reverse().find((s) => s.rows.length > 0)!;
+      const row = played.get(name)!.log!.plays[last.rows[0]!]!;
+      const def = (1 - row[COL.offense]!) as 0 | 1;
+      const run = startJob(g.ctx, g.job);
+      let r: StepResult;
+      do r = stepSnap(run, run.view().n + 1 === last.n ? { team: def, defense: { packageId: 'nickel', coverage: 'cover3', blitzers: 2 } } : undefined); while (!r.done);
+      const res = finishGame(run);
+      expect(res.log!.plays.length).toBeGreaterThan(0);
+      if (PLAY_KINDS[row[COL.kind]!] === 'scrimmage') replays(res, last.rows[0]!);
+      expect(stepSnap(run, { team: 0, defense: { packageId: 'nickel', coverage: 'cover3', blitzers: 0 } })).toEqual({ done: true, n: 0, rows: [], override: { applied: [], ignored: ['defense'] } });
+      expect(stepSnap(run)).toEqual({ done: true, n: 0, rows: [] });
+      expect(finishGame(run)).toBe(res);
+    }
+  });
+
+  it('fields an override could not use are reported as ignored', () => {
+    const g = byName('standard full length'), base = played.get(g.name)!, plain = stepAll(g);
+    const k = plain.steps.find((s) => s.rows.length > 0 && PLAY_KINDS[base.log!.plays[s.rows[0]!]![COL.kind]!] === 'punt')!;
+    const team = base.log!.plays[k.rows[0]!]![COL.offense] as 0 | 1;
+    const res = stepAll(g, (n) => (n === k.n ? { team, play: base.log!.programs.map((p) => (p.kind === 'engine' ? p.id : p.program.id))[0]!, try: 'two', defense: { packageId: 'nickel', coverage: 'cover3', blitzers: 1 } } : undefined));
+    expect(res.steps.find((s) => s.n === k.n)!.override).toEqual({ applied: [], ignored: ['play', 'try', 'defense'] });
+    expect(JSON.stringify(res.result)).toBe(JSON.stringify(base));
+  });
+});
+
+describe('a bad override or an open live step never leaves a half-played game', () => {
+  const g = byName('adaptive injuries + rotation');
+  const bad: [string, SnapOverride][] = [
+    ['team', { team: 2 as 0 }],
+    ['play', { team: 0, play: 'no.such.play' }],
+    ['tryPlay', { team: 1, tryPlay: 'no.such.play' }],
+    ['try under XFL tries', { team: 0, try: 'two' }],
+    ['try option', { team: 0, try: 7 }],
+    ['fourth', { team: 0, fourth: 'kneel' as 'go' }],
+    ['defense package', { team: 0, defense: { packageId: 'base', coverage: 'cover3', blitzers: 0 } }],
+    ['coverage', { team: 0, defense: { packageId: 'nickel', coverage: 'cover9' as 'cover3', blitzers: 0 } }],
+    ['inputs with no snap', { team: 0, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'x' } }] }],
+    ['inputs with no call', { team: 0, inputs: [{ tick: 1, input: { type: 'snap' } }] }],
+  ];
+  it('is refused before the step changes anything: the run then plays out as playGame', () => {
+    const run = startJob(g.ctx, g.job);
+    let i = 0, r: StepResult;
+    do {
+      const b = bad[i++ % bad.length]!;
+      expect(() => stepSnap(run, b[1]), b[0]).toThrow();
+      r = stepSnap(run);
+    } while (!r.done);
+    expect(JSON.stringify(finishGame(run))).toBe(JSON.stringify(played.get(g.name)));
+  });
+
+  it('inputs that call another play than the snap\'s break the run (found only at the snap)', () => {
+    const run = startJob(g.ctx, g.job);
+    expect(() => stepSnap(run, { team: 0, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'not.the.play' } }, { tick: 1, input: { type: 'snap' } }] })).toThrow(/calls not.the.play/);
+    expect(() => stepSnap(run)).toThrow(/broken/);
+    expect(() => run.view()).not.toThrow();
+  });
+
+  it('a live step left open blocks the run; one ended early breaks it', () => {
+    const a = startJob(g.ctx, g.job), it1 = a.live();
+    expect(it1.next().done).toBe(false);
+    expect(() => stepSnap(a)).toThrow(/still open/);
+    expect(() => a.live().next()).toThrow(/still open/);
+    it1.return({ done: false, n: 0, rows: [] });
+    expect(() => stepSnap(a)).toThrow(/broken/);
+    // A live step that is never started changes nothing.
+    const b = startJob(g.ctx, g.job);
+    b.live();
+    let r: StepResult;
+    do r = stepSnap(b); while (!r.done);
+    expect(JSON.stringify(finishGame(b))).toBe(JSON.stringify(played.get(g.name)));
+  });
+
+  it('the sim\'s own inputs, in any key order, are a simmed snap', () => {
+    const s = startGame(g.ctx.franchise, g.job.home, g.job.away, 1, { log: true });
+    const it1 = s.live();
+    const p = it1.next();
+    if (p.done) return;
+    const r = it1.next([{ input: { playId: p.value.playId, type: 'callPlay' }, tick: 0 } as TimedInput, { input: { type: 'snap' }, tick: 1 } as TimedInput]);
+    expect(r.done).toBe(true);
+    expect(s.view().log!.inputs.length).toBe(0);
+    expect(Object.isFrozen(s.view())).toBe(true);
   });
 });
