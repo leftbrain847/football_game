@@ -87,18 +87,22 @@
 /* Narrower still (an iPhone mini or SE upright): a size down. */
 @container (max-width: 380px) { .hud-bug { font-size: 9px; } .bug-score { font-size: 13px; } }
 /* The snap fade (src/game/hud_fade.ts, `DEFAULT_HUD_FADE`; Hud.snapFade sets `snap-live` while the ball is live):
-   the score bug and the corner buttons dim to 0.35 (the buttons still take taps); the banner, notes, face cam and
-   callout go to 0.08 and take no taps; the radar (a control) to 0.35, full under a finger. Out in 180 ms at the snap,
-   back in 300 ms at the whistle. The pop word, the hint line and the edge pointers are left alone.
-   test/game/hud_fade.test.ts holds these numbers to the config. */
-.hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout { transition: opacity 300ms ease; }
+   the score bug dims to 0.35 and takes no taps; every corner button is hidden (no taps) except ❚❚, which stays at 0.35
+   and takes taps, so a phone can pause mid-play (J, 2026-12-11); the banner, notes, face cam and callout go to 0.08
+   and take no taps; the radar (a control) to 0.35, full under a finger. Out in 180 ms at the snap (a hidden button
+   keeps its place, so ❚❚ doesn't move), back in 300 ms at the whistle. The pop word, the hint line and the edge
+   pointers are left alone. test/game/hud_fade.test.ts holds these numbers to the config. */
+.hud-bug, .hud-side, .hud-side > *, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout { transition: opacity 300ms ease; }
 .game.snap-live :is(.hud-banner.show, .hud-note.show, .hud-mile.show, .facecam, .help-callout) { opacity: 0.08; pointer-events: none; transition: opacity 180ms ease; }
-.game.snap-live :is(.hud-bug, .hud-side) { opacity: 0.35; pointer-events: none; transition: opacity 180ms ease; }
+.game.snap-live :is(.hud-bug) { opacity: 0.35; pointer-events: none; transition: opacity 180ms ease; }
+.game.snap-live .hud-side > :not(.hud-pause) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease, visibility 0s linear 180ms; }
+.game.snap-live .hud-side > .hud-pause { opacity: 0.35; pointer-events: auto; transition: opacity 180ms ease; }
 .game.snap-live .radar { opacity: 0.35; transition: opacity 180ms ease; }
 .game.snap-live .radar:active { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout,
-  .game.snap-live :is(.hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout) { transition: none; }
+  .hud-bug, .hud-side, .hud-side > *, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout,
+  .game.snap-live :is(.hud-bug, .hud-side, .hud-banner, .hud-note, .hud-mile, .facecam, .radar, .help-callout),
+  .game.snap-live .hud-side > :not(.hud-pause), .game.snap-live .hud-side > .hud-pause { transition: none; }
 }
 
 /* ---------- The result: a broadcast banner that wipes in over the field ---------- */

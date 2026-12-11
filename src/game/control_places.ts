@@ -31,7 +31,9 @@ export interface ControlPlacesConfig {
   /** Squeezed between two, the spots tried around each other control (this many round it). */
   ringSteps: number;
   /**
-   * The safe area per orientation, px from each edge: the score bar and the hint above; the notch at the sides; below,
+   * The safe area per orientation, px from each edge: the score bar, the hint and ❚❚ above (❚❚ stays up mid-snap,
+   * J 2026-12-11; upright it is third in the left column, and 162 keeps every footprint plus the gap clear of it); the
+   * notch at the sides; below,
    * the home bar and the row before the snap (Change play: 40 px tall, 42 px off the bottom upright, 10 sideways).
    */
   safe: Record<Orientation, { top: number; side: number; bottom: number }>;
@@ -48,7 +50,7 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   radiusPx: { moves: 56, run: 58, throw: 58 },
   gapPx: 6,
   ringSteps: 36,
-  safe: { portrait: { top: 150, side: 6, bottom: 90 }, landscape: { top: 70, side: 40, bottom: 56 } },
+  safe: { portrait: { top: 162, side: 6, bottom: 90 }, landscape: { top: 70, side: 40, bottom: 56 } },
   layout: DEFAULT_CONTROLS_LAYOUT,
   longPressMs: 600,
   longPressMovePx: 10,
