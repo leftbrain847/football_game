@@ -91,14 +91,33 @@ export interface CameraConfig {
    * `carry.threats` defenders fill it from `carry`'s spot. The rig's tightest strip is `frameTightM` across, and the
    * camera never comes nearer the play than `minClearM` (so it can't sit in a player). Other shots: zoom up `zoomUp`.
    * Wide holds the pass shot all play: zoom no more than `wide.zoom`, every player in frame, the rig's own placement.
+   *
+   * Held sideways (aspect at least `landscapeAspect`; J, 2026-12-11, from his iPhone Home Screen app), both change:
+   * - Tight before the snap (`tight.landscape`): the whole offense (both widest receivers) and the box defenders (within
+   *   `boxYds` of the ball across and `defDeepYds` past the line), `padYds` either side, fitted into the screen between
+   *   the score bar and the controls (`band`, 0 top - 1 bottom), from `backM` behind and `heightM` up. The low, close
+   *   box shot above filled a short, wide screen with two backs and cut the defense and a receiver off. On a carry, the
+   *   Auto carry shot (`carry`'s keep) from `carry.backM` behind and `carry.heightM` up, not the carrier and three
+   *   tacklers from low (players a quarter of the screen tall).
+   * - Wide (`wide.broadcast`): the TV all-22 view behind the offense. The camera `heightM` up and `backM` behind the line
+   *   (or the ball, once it is `followPastYds` past the line), its look chosen so the ground `behindYds` behind the line
+   *   and `aheadYds` past it fit the screen's height evenly, and `acrossM` of ground across at the look (the field's
+   *   width and the benches); every player stays in frame. With these the line sits about 60% down a 2.16:1 screen and a
+   *   player stands about 4% of its height.
+   * Upright, Tight and Wide are as above.
    */
   modes: {
+    landscapeAspect: number;
     tight: {
       zoomUp: number; boxYds: number; boxDeepYds: number; padYds: number; frameTightM: number; minClearM: number;
       presnap: { backM: number; heightM: number; aheadM: number };
       carry: { backM: number; heightM: number; aheadM: number; threats: number };
+      landscape: { defDeepYds: number; padYds: number; backM: number; heightM: number; band: { top: number; bottom: number }; carry: { backM: number; heightM: number } };
     };
-    wide: { zoom: number };
+    wide: {
+      zoom: number;
+      broadcast: { backM: number; heightM: number; behindYds: number; aheadYds: number; acrossM: number; followPastYds: number };
+    };
   };
   /**
    * J's framing (2026-12-04; Auto, under the modes): frame the players, never the field. Before the snap and on a pass
@@ -186,8 +205,12 @@ export const DEFAULT_SCREEN: ScreenConfig = {
     carry: { zoom: 1, leadS: 0.6, maxLeadYds: 5, backM: 26, heightM: 19, threats: 2, threatYds: 9, behindYds: 1, sideYds: 11, aheadYds: 10, pursuitYds: 12 },
     ball: { on: true, leadS: 0.25, deadZoneM: 1.2, minMoveMps: 0.5, maxMps: 40, trimGain: 2, maxTrimM: 6 },
     modes: {
-      tight: { zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, padYds: 1, frameTightM: 5, minClearM: 6, presnap: { backM: 9, heightM: 9, aheadM: 6 }, carry: { backM: 11, heightM: 7, aheadM: 2, threats: 3 } },
-      wide: { zoom: 0 },
+      landscapeAspect: 1,
+      tight: {
+        zoomUp: 0.3, boxYds: 6, boxDeepYds: 8, padYds: 1, frameTightM: 5, minClearM: 6, presnap: { backM: 9, heightM: 9, aheadM: 6 }, carry: { backM: 11, heightM: 7, aheadM: 2, threats: 3 },
+        landscape: { defDeepYds: 8, padYds: 2, backM: 22, heightM: 14, band: { top: 0.14, bottom: 0.74 }, carry: { backM: 18, heightM: 13 } },
+      },
+      wide: { zoom: 0, broadcast: { backM: 16, heightM: 22, behindYds: 12, aheadYds: 60, acrossM: 60, followPastYds: 15 } },
     },
     frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 4 },
     band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14 },
