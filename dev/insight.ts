@@ -2,9 +2,9 @@
  * Dev-only page (never built into the app): the insight section over a fixture league (`npm run sims:build` then
  * `node dist/sims/insight.js --seasons N --out <dir>`), served by `vite` at /football-game/dev/insight.html. The
  * fixture is read from ./insight-fixture.json beside this page (a Playwright script routes it there). `?at=` opens a
- * page: `explore`, `trends`, `season:2040`, `family:<key>`, `rule:2051`, `team:<id>`, `people[:season[:group]]`, `player:<id>`, `play:<id>`.
+ * page: `explore`, `film`, `trends`, `season:2040`, `family:<key>`, `rule:2051`, `team:<id>`, `people[:season[:group]]`, `player:<id>`, `play:<id>`.
  */
-import { unpackWarehouse, type AlmanacSource, type LeagueWorld, type PackedWarehouse } from '../src/league';
+import { gradeIndex, unpackWarehouse, type AlmanacSource, type LeagueWorld, type PackedWarehouse } from '../src/league';
 import { memorySource, partsSource, type PlayerSeasonRow } from '../src/league/insight';
 import { mountAt, type Route } from '../src/client/insight';
 
@@ -19,6 +19,9 @@ async function main(): Promise<void> {
   // Player rows per season (fixtures made since player lines were kept), regular season only, as the store gives them.
   const lines = new Map((fx.lines ?? []).filter((rows) => rows.length).map((rows) => [rows[0]!.season, rows.filter((r) => (r as { season_type?: string }).season_type !== 'POST')]));
   const base = memorySource({ almanac, logs, label: 'Fixture league', ...(fx.lines ? { playerSeasons: async (s: number) => lines.get(s) ?? null } : {}) });
+  // Graded as the store's digest grades them (the Film Room's grade sort), but for `?ungraded=<season>` (its Rebuild).
+  const ungraded = Number(new URLSearchParams(location.search).get('ungraded') ?? NaN);
+  for (const y of base.seasons()) { const idx = await base.index(y), wh = await base.rows!(y); if (idx && wh && y !== ungraded) gradeIndex(idx, wh, null); }
   // ?repeat=N: the fixture's seasons N times end to end (a long league for first-paint timing; rollups only).
   const repeat = Number(new URLSearchParams(location.search).get('repeat') ?? 1);
   const n = base.seasons().length;
@@ -30,12 +33,12 @@ async function main(): Promise<void> {
   const t2 = performance.now();
   const at = new URLSearchParams(location.search).get('at') ?? 'story';
   const [k, arg] = at.split(':');
-  const route: Route = k === 'explore' ? { k: 'explore' } : k === 'trends' ? { k: 'trends', ...(arg ? { view: arg as 'moves' } : {}) } : k === 'season' ? { k: 'season', season: Number(arg) }
+  const route: Route = k === 'explore' ? { k: 'explore' } : k === 'film' ? { k: 'film' } : k === 'trends' ? { k: 'trends', ...(arg ? { view: arg as 'moves' } : {}) } : k === 'season' ? { k: 'season', season: Number(arg) }
     : k === 'family' ? { k: 'family', key: at.slice(7) } : k === 'rule' ? { k: 'rule', season: Number(arg) } : k === 'team' ? { k: 'team', team: arg! }
     : k === 'snap' ? { k: 'snap', season: Number(arg), row: Number(at.split(':')[2] ?? 0) } : k === 'era' ? { k: 'era', cube: 'call', from: Number(arg), to: Number(at.split(':')[2]) } : k === 'decade' ? { k: 'decade', from: Number(arg) }
     : k === 'people' ? { k: 'people', ...(arg ? { season: Number(arg) } : {}), ...(at.split(':')[2] ? { group: at.split(':')[2] } : {}) } : k === 'player' ? { k: 'player', id: at.slice(7) } : k === 'play' ? { k: 'play', id: at.slice(5) }
     : k === 'call' ? { k: 'call', key: at.slice(5) } : k === 'compare' ? { k: 'compare', a: [source.seasons()[0]!, source.seasons()[9]!], b: [source.seasons().at(-10)!, source.seasons().at(-1)!] } : { k: 'story' };
-  mountAt(root, { source, onBack: () => history.back(), backLabel: 'League' }, route);
+  mountAt(root, { source, onBack: () => history.back(), backLabel: 'League', rebuild: (ss) => console.info('rebuild', ss) }, route);
   const t3 = performance.now();
   // Charts draw in a microtask after mounting: wait for the frame they're in.
   await new Promise<void>((r) => requestAnimationFrame(() => r()));

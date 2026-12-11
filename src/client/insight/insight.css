@@ -226,3 +226,12 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-move-board { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .ins-move-board .ins-sub { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--c-ink); }
 .ins-move-fact { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-ink-2); line-height: 1.5; }
+
+/* Film Room (filmroom.ts): seasons that can't answer, and their Rebuild link. Five top tabs fit a phone. */
+.ins-film-rebuild-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.ins-film-rebuild-box .ins-note { margin: 0; flex: 1 1 220px; }
+.ins-film-rebuild { min-height: 40px; }
+@media (max-width: 480px) { .ins-top-tab { padding: 7px 10px; } }
+.ins-film-shape { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--sp-3); }
+.ins-film-addr { display: flex; flex-direction: column; white-space: nowrap; }
+.ins-film-addr > span + span { color: var(--c-ink-3); font-size: var(--fs-xs); }
