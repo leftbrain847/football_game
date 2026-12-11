@@ -34,3 +34,18 @@
 .rr-name { font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--diff-ink, var(--c-ink)); }
 .rr-value { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--diff-on, var(--c-accent)); }
 .rr-range { width: 100%; min-height: 44px; margin: 0; accent-color: var(--diff-on, var(--c-accent)); }
+
+/* Settings → This device (save_move_panel.ts): the leagues on this device, each with Save to a file; the file input
+   is hidden behind its button (a real input, so iOS opens the Files picker). */
+.sm-move { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sm-list { display: flex; flex-direction: column; }
+.sm-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; }
+.sm-row + .sm-row { border-top: 1px solid var(--c-line); }
+.sm-row-main { display: flex; flex-direction: column; min-width: 0; }
+.sm-row-title { font-weight: var(--fw-semi); color: var(--c-ink); overflow-wrap: anywhere; }
+.sm-row-sub { font-size: var(--fs-sm); color: var(--c-ink-3); }
+.sm-row .ds-btn, .sm-move .sm-pick, .ds-setting .sm-reload { min-height: 44px; flex: none; }
+.sm-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.sm-ask { margin: 0 0 var(--sp-4); line-height: var(--lh-snug); color: var(--c-ink-2); }
+.sm-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.sm-ask-actions .ds-btn { min-height: 44px; }
