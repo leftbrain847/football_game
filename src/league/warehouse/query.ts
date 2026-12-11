@@ -34,13 +34,14 @@ export const resultValues = (kinds: readonly ResultKind[]): number[] => {
 };
 
 const TD = SERIES_OUTCOMES.indexOf('touchdown'), INT = SERIES_OUTCOMES.indexOf('interception'), FUMBLE = SERIES_OUTCOMES.indexOf('fumbleLost');
-const results = new WeakMap<IntArray, { cfg: IndexConfig; a: Uint8Array }>();
+const results = new WeakMap<IntArray, { run: number; pass: number; a: Uint8Array }>();
 /** An index's `result` column (cached on the index for the config it was worked out with). */
 export function resultsOf(x: SeasonIndex, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): Uint8Array {
-  const hit = results.get(x.cols.type), ex0 = cfg.explosiveYards;
-  // Same thresholds (by value: a config sent to a worker arrives as a copy).
-  if (hit && hit.cfg.explosiveYards.run === ex0.run && hit.cfg.explosiveYards.pass === ex0.pass) return hit.a;
-  const { type, down, outcome, yards, body } = x.cols, a = new Uint8Array(x.rows), ex = cfg.explosiveYards;
+  // Cached by the thresholds' values, copied: a config sent to a worker arrives as a copy, and one changed in place
+  // after a read must not get the old column.
+  const run = cfg.explosiveYards.run, pass = cfg.explosiveYards.pass, hit = results.get(x.cols.type);
+  if (hit && hit.run === run && hit.pass === pass) return hit.a;
+  const { type, down, outcome, yards, body } = x.cols, a = new Uint8Array(x.rows), ex = { run, pass };
   for (let i = 0; i < x.rows; i++) {
     const t = type[i]!;
     if (t === 3) continue;
@@ -52,7 +53,7 @@ export function resultsOf(x: SeasonIndex, cfg: IndexConfig = DEFAULT_INDEX_CONFI
     if ((t === 1 && y >= ex.run) || (t === 2 && y >= ex.pass)) v |= RESULT_BITS.explosive;
     a[i] = v;
   }
-  results.set(x.cols.type, { cfg, a });
+  results.set(x.cols.type, { run, pass, a });
   return a;
 }
 
@@ -302,12 +303,15 @@ class TopK {
   sorted(): ListHit[] { return [...this.h].sort(compareHits); }
 }
 
-/** A listing's limit as a count: whole, at least 0; anything not a finite number (NaN, ±Infinity) lists nothing. */
-export const limitOf = (limit: number): number => (Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0);
+/**
+ * A listing's limit as a count: whole, at least 0. Infinity: no limit here (the Film Room caps it at its `maxLimit`);
+ * NaN and -Infinity: 0, nothing listed.
+ */
+export const limitOf = (limit: number): number => (limit === Infinity ? Infinity : Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0);
 
 /**
  * List snaps by scanning the indexes: one pass, a bounded top-K (memory: `limit` hits, whatever the seasons). A limit of
- * 0 or less, or not a number, still scans and counts (`matched`) but lists no hits. `cfg`: what `result` reads.
+ * 0 or less, or NaN, still scans and counts (`matched`) but lists no hits. `cfg`: what `result` reads.
  */
 export function listRows(indexes: readonly SeasonIndex[], q: ListQuery, cfg: IndexConfig = DEFAULT_INDEX_CONFIG): ListResult {
   const top = new TopK(q.limit);
@@ -417,5 +421,5 @@ export function queryRollups(rollups: readonly SeasonRollup[], dict: Dictionary,
 export function answer(q: Query, from: { indexes?: readonly SeasonIndex[]; rollups?: readonly SeasonRollup[]; dict?: Dictionary; cfg?: IndexConfig }): QueryResult {
   if (from.rollups && from.dict && cubeFor(q)) return queryRollups(from.rollups, from.dict, q, from.cfg);
   if (!from.indexes) throw new Error('warehouse: this query needs the indexes');
-  return query(from.indexes, q);
+  return query(from.indexes, q, from.cfg);
 }

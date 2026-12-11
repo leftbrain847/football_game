@@ -12,7 +12,7 @@ import {
 import { MCOL, PLAY_KINDS } from '../../src/league/playlog';
 import { SERIES_OUTCOMES } from '../../engine/src';
 import {
-  DEFAULT_INDEX_CONFIG, emptyDictionary, findId, involvedOf, listRows, mergeLists, NO_GRADE, playTypeOf, programName, query, resultsOf, RESULT_BITS, unpackSeasonIndex,
+  answer, DEFAULT_INDEX_CONFIG, emptyDictionary, findId, involvedOf, listRows, mergeLists, NO_GRADE, playTypeOf, programName, query, resultsOf, resultValues, RESULT_BITS, unpackSeasonIndex,
   type Dictionary, type ListHit, type ResultKind, type SeasonIndex, type SeasonRollup,
 } from '../../src/league/warehouse';
 import {
@@ -382,7 +382,7 @@ describe('film room: top-K bench', () => {
 describe('film room: review fixes (#251)', () => {
   const d = emptyDictionary(), idxs = real.map((s) => unpackSeasonIndex(s.packed, d));
 
-  for (const limit of [0, -5, NaN, Infinity]) {
+  for (const limit of [0, -5, NaN, -Infinity]) {
     it(`a limit of ${limit} lists no hits and doesn't throw (still counts what matched)`, async () => {
       const r = listRows(idxs, { sort: 'grade', limit });
       expect(r.hits).toEqual([]);
@@ -392,6 +392,51 @@ describe('film room: review fixes (#251)', () => {
       expect(f.matched).toBe(r.matched);
     });
   }
+
+  it('a limit of Infinity: every match in listRows, up to maxLimit in findSnaps', async () => {
+    const all = snaps.filter((x) => !x.tryRow).length;
+    expect(listRows(idxs, { sort: 'grade', limit: Infinity }).hits).toHaveLength(all);
+    const f = await findSnaps(source(), { seasons: ALL, sort: 'epa', limit: Infinity }, { cfg: { limit: 50, maxLimit: 40, defaultSeasons: 10, chunk: 4 } });
+    expect(keys(f.hits)).toEqual(brute({ seasons: ALL, sort: 'epa', limit: 40 }));
+  });
+
+  it('the result cache: a structuredClone of the config (the worker path) hits; a config changed in place does not get the old column', () => {
+    const idx = unpackSeasonIndex(real[0]!.packed, emptyDictionary());
+    const cfg = { ...DEFAULT_INDEX_CONFIG, explosiveYards: { run: 3, pass: 5 } };
+    const a = resultsOf(idx, cfg);
+    expect(resultsOf(idx, structuredClone(cfg))).toBe(a);
+    const before = Array.from(a);
+    cfg.explosiveYards.run = 30; cfg.explosiveYards.pass = 50;
+    const b = resultsOf(idx, cfg);
+    expect(b).not.toBe(a);
+    expect(Array.from(b)).toEqual(Array.from(resultsOf(unpackSeasonIndex(real[0]!.packed, emptyDictionary()), { ...DEFAULT_INDEX_CONFIG, explosiveYards: { run: 30, pass: 50 } })));
+    expect(Array.from(b).filter((v) => v & RESULT_BITS.explosive).length).toBeLessThan(before.filter((v) => v & RESULT_BITS.explosive).length);
+    // listRows with a cloned config answers the same as with the original.
+    const filters = [{ col: 'result' as const, in: resultValues(['explosive']) }];
+    const c2 = { ...DEFAULT_INDEX_CONFIG, explosiveYards: { run: 3, pass: 5 } };
+    expect(listRows(idxs, { sort: 'yards', limit: 20, filters }, structuredClone(c2))).toEqual(listRows(idxs, { sort: 'yards', limit: 20, filters }, c2));
+  });
+
+  it('queryMoves and answer() read a custom config too', () => {
+    const cfg = { ...DEFAULT_INDEX_CONFIG, explosiveYards: { run: 3, pass: 5 } };
+    const filters = [{ col: 'result' as const, in: resultValues(['explosive']) }];
+    const moves = (c?: typeof cfg): number => query(idxs, { table: 'moves', filters, measures: ['snaps'] }, c).rows[0]?.values[0] ?? 0;
+    // By brute force: carrier moves aimed at a man on scrimmage snaps whose play is explosive under each threshold.
+    const count = (run: number, pass: number): number => idxs.reduce((n, x) => {
+      let k = 0;
+      for (let j = 0; j < (x.moves?.rows ?? 0); j++) {
+        const i = x.moves!.cols.row[j]!, t = x.cols.type[i]!, y = x.cols.yards[i]!;
+        if (x.cols.down[i]! >= 1 && ((t === 1 && y >= run) || (t === 2 && y >= pass))) k++;
+      }
+      return n + k;
+    }, 0);
+    expect(moves(cfg)).toBe(count(3, 5));
+    expect(moves()).toBe(count(10, 20));
+    expect(count(3, 5)).toBeGreaterThan(count(10, 20));
+    const ans = (c?: typeof cfg): number => answer({ filters, measures: ['snaps'] }, { indexes: idxs, ...(c ? { cfg: c } : {}) }).rows[0]!.values[0]!;
+    expect(ans(cfg)).toBe(query(idxs, { filters, measures: ['snaps'] }, cfg).rows[0]!.values[0]);
+    expect(ans(cfg)).toBeGreaterThan(ans());
+  });
 
   it('a season whose index doesn\'t come back is listed to rebuild (why: index); the rest answer', async () => {
     const src = source(), inner = src.index;

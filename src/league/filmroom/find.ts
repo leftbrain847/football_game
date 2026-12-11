@@ -15,7 +15,7 @@ import { addressOf, type SnapAddress } from './address';
 import { programIndexName, ruleEraSeasons } from './lineage';
 
 export interface FilmRoomConfig {
-  /** Snaps a listing returns unless asked (a limit asked that isn't a finite number lists none: `limitOf`). */
+  /** Snaps a listing returns unless asked (`limitOf`: Infinity means up to `maxLimit`, NaN lists none). */
   limit: number;
   /** The most a listing returns. */
   maxLimit: number;

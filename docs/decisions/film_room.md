@@ -17,5 +17,5 @@
   - **Grades**: a grade sort or minimum skips seasons never graded and lists them to rebuild (`why: 'grade'`); other sorts still read them (their hits show no grade).
   - **Rule era**: the seasons under one rulebook, from the rules each rollup records (`ruleEras`): `before` a change = the era it ended, `after` = from it to the next change.
   - **Lineage**: a program and every program grown from it, down the books' `parent` links (`lineageTree` over `booksOf`-decoded books, `lineageOf`); copies are the same program on another team, so they're in by id. Descendants only, not ancestors.
-  - **Limits** (review of #251): a limit of 0 or less, or one that isn't a finite number (NaN), lists no hits; the scan still counts what matched. A season in range whose index doesn't come back is listed to rebuild (`why: 'index'`).
+  - **Limits** (review of #251): a limit of 0 or less, or NaN, lists no hits; Infinity lists up to `maxLimit` (500); the scan still counts what matched. A season in range whose index doesn't come back is listed to rebuild (`why: 'index'`).
   - **Default range**: the latest 10 seasons (a decade) when no seasons, game or rule era is asked.
