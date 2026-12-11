@@ -201,6 +201,8 @@ import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadRadar, nextCameraMode, 
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
+import type { GameRun } from '../../league/match';
+import { LeagueGame, type Banner, type SnapPlayback } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
@@ -379,6 +381,12 @@ export function runGame(
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
     ep?: EpModel;
     /**
+     * A league game run by the league's stepper (`startJob`/`startGame` with its play log on; src/game/league_game.ts,
+     * docs/decisions/one_game_loop.md): the screen watches it and sims it (Sim ▸▸), step by step, as `playGame` plays
+     * it. Your own snaps aren't on this path yet: the game is watched. Its rules are the run's; `base` is ignored.
+     */
+    run?: GameRun;
+    /**
      * Milestones (a franchise game: players have careers; `gameMilestones` in src/franchise/career/milestones.ts): a
      * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
      */
@@ -396,7 +404,7 @@ export function runGame(
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
   const engineLayer: DeepPartial<GameConfig> = opts.base ?? (opts.leagueRules ? opts.layer ?? {} : deepMerge<GameConfig>(triesLayer(loadTries(storage())) as GameConfig, (opts.layer ?? {}) as GameConfig));
-  const base: GameConfig = opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
+  const base: GameConfig = opts.run ? opts.run.view().base : opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
   const sport = base.sport;
   const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
   const yardM = C.screen.yardM;
@@ -597,7 +605,12 @@ export function runGame(
       .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
 
   let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
-  let game: GameState = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
+  // A league game on the stepper (`opts.run`): the screen draws the steps it takes. None: the screen's own loop.
+  if (opts.run && (opts.tutorial || opts.rep)) throw new Error('a league run is a game: not the tutorial or play rep');
+  const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation]) : null;
+  // The snap being drawn: the row played back on the field (its step already taken).
+  let lgPlay: SnapPlayback | null = null;
+  let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
   let stage: Stage = { kind: 'call' };
@@ -703,7 +716,7 @@ export function runGame(
     return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc) }] : [];
   });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
-  let watching = false;
+  let watching = !!lg;
   // This game's milestones so far (none said twice) and the caption the last snap earned.
   const mileSeen: Milestone[] = [];
   let mileNow: Milestone | null = null;
@@ -964,6 +977,7 @@ export function runGame(
   }
   /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
   function audible(id: string): void {
+    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
     stage = advance(stage, { type: 'recall' });
     call(id);
@@ -1036,7 +1050,8 @@ export function runGame(
 
   /** Take over: the play under way finishes as the AI's; your next call is yours. */
   function takeOver(): void {
-    if (!watching) return;
+    // A league game is watched until your own snaps come to it (T and the button are Sim ▸▸ there).
+    if (!watching || lg) return;
     watching = false;
     pickerAt = null;
     if (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap'))) {
@@ -1050,7 +1065,8 @@ export function runGame(
   }
 
   function watchControls(afterWhistle = false, easeMs = 0): void {
-    const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
+    // A league game on the stepper is watched (your own snaps come later): Sim ▸▸ in place of Take over.
+    const take = lg ? el('button', { className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim }) : el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
     const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
     hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...next])));
     hud.setHint('');
@@ -1095,11 +1111,12 @@ export function runGame(
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
     } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
+    else if (lg && lgNext) np = lgNext;
     else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
-    if (!tut && !repRun && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
+    if (!tut && !repRun && !lg && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
     coachIn = [];
     openTrack = {};
@@ -1130,10 +1147,73 @@ export function runGame(
     field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
   }
 
+  // The lined-up snap a league step hands `newSnap`.
+  let lgNext: NextPlay | null = null;
+
+  /** A league banner (src/game/league_game.ts words), held as long as a result's. */
+  function leagueBanner(b: Banner | null): void {
+    if (b) hud.showBanner(b.headline, b.detail, b.tone, F.resultHoldMs);
+  }
+
+  /** Milestones reached since `before` (a simmed or kicked step): the caption, as after a whistle. */
+  function leagueMilestones(before: GameState): void {
+    const M = opts.milestones;
+    if (!M) return;
+    const hits = snapMilestones(M.start, before.box, game.box, mileSeen);
+    mileSeen.push(...hits);
+    const m = pickMilestone(hits, M.followed);
+    if (m) hud.milestone(milestoneText(m, M.name(m.id), M.seed), DEFAULT_MILESTONE_CONFIG.captionMs);
+  }
+
+  /**
+   * A league game's next step (`opts.run`, `LeagueGame.next`): taken whole, then drawn. Its scrimmage snap lines up as
+   * the row has it and the field plays the row's replay back (held at tick 1 until the snap shows); a step with no snap
+   * is a banner and the game goes on.
+   */
+  function leagueNext(): void {
+    const g = lg!, before = game;
+    const d = g.next();
+    if (d.kind !== 'snap') {
+      game = g.state();
+      leagueMilestones(before);
+      if (d.kind === 'banner') leagueBanner(d.banner);
+      stage = d.kind === 'over' ? { kind: 'final' } : advance(stage, { type: 'skipped', next: nextOf(game) });
+      return enter(stage);
+    }
+    stage = d.stage;
+    lgNext = d.snap.next;
+    newSnap();
+    lgNext = null;
+    lgPlay = d.playback;
+    curr = prev = d.playback.first;
+    currV = prevV = renderView(curr, cfg());
+    playId = d.snap.playId;
+    applyNow({ type: 'callPlay', playId });
+    stage = advance(stage, { type: 'called' });
+    watchSoon();
+  }
+
+  /** Sim ▸▸ in a league game (`LeagueGame.sim`): the drive to its end, a banner, and on from the next step. */
+  function leagueSim(): void {
+    if (stage.kind === 'live' || (stage.kind === 'theirs' && stage.step === 'live')) return;
+    const before = game;
+    lgPlay = null;
+    theirSnapAt = null;
+    pickerAt = null;
+    const r = lg!.sim();
+    game = lg!.state();
+    leagueMilestones(before);
+    leagueBanner(r.banner);
+    stage = advance({ kind: 'theirs', step: 'call' }, { type: 'skipped', next: nextOf(game) });
+    enter(stage);
+  }
+
   function enter(s: Stage): void {
     if (quarterCardBefore(s)) return;
     stage = s;
-    if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+    if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
+      leagueNext();
+    } else if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
     } else if (s.kind === 'call' && tut) {
       // A lesson: its play is called and snapped at once, so the field is live from the start. A lesson with the
@@ -1184,6 +1264,14 @@ export function runGame(
       newSnap();
       theirSnapAt = null;
       pickerSoon(showDefensePicker);
+    } else if (s.kind === 'final' && lg) {
+      if (!credited) {
+        const res = lg.finish();
+        game = lg.state();
+        opts.onFinal?.([res.score[0], res.score[1]], res.box, res.log ?? null);
+      }
+      credited = true;
+      showFinal();
     } else if (s.kind === 'final') {
       if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]], game.box, liveLog?.wh ?? null);
       credited = true;
@@ -1248,6 +1336,7 @@ export function runGame(
 
   /** Line up in your call; they call theirs and snap after a moment to read it. */
   function callDefense(id: string): void {
+    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
@@ -1274,6 +1363,7 @@ export function runGame(
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
   function takeDefender(id: string | null): void {
+    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (!id || id === humanId) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
     curr = applyHumanInputs(curr, [input], cfg());
@@ -1329,6 +1419,7 @@ export function runGame(
   }
 
   function call(id: string): void {
+    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'call') return;
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
     if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense')], designLayer(id)[0] ?? {});
@@ -1355,12 +1446,14 @@ export function runGame(
   }
 
   function select(id: string | null): void {
+    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap') return;
     selectedId = id === selectedId ? null : id;
     presnapControls();
   }
 
   function setRoute(id: string, routeId: string): void {
+    if (lg) return; // a league game is watched: nothing of yours goes onto its snaps yet
     if (stage.kind !== 'presnap') return;
     applyNow({ type: 'setRoute', diskId: id, routeId });
     presnapControls();
@@ -1427,7 +1520,7 @@ export function runGame(
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
-    hud.showBanner(`${who}${words.headline}`, withClockNote(words.detail), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -1563,7 +1656,7 @@ export function runGame(
    * kicked now (banner), and the game goes on. Snaps you call yourself: you go for it or not by your own call.
    */
   function aiKicks(): boolean {
-    if (repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
+    if (lg || repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
     const ours = stage.kind === 'call';
     const k = aiKick(game, base, F, ours ? yourCaller : ai, lineups, liveLog ?? undefined);
     if (!k) return false;
@@ -1596,8 +1689,30 @@ export function runGame(
     return w ? (detail ? `${detail} · ${w}` : w) : detail;
   }
 
+  /**
+   * A league snap's whistle (`LeagueGame.whistle`): the game is the run's after its step (taken before the snap was
+   * drawn); the snap's record comes back for the banner, its try and kicks in `lgAfter`.
+   */
+  function finishLeaguePlay(): PlayRecord {
+    lgPlay = null;
+    const w = lg!.whistle();
+    const before = game;
+    game = lg!.state();
+    const M = opts.milestones;
+    if (M) {
+      const hits = snapMilestones(M.start, before.box, game.box, mileSeen);
+      mileSeen.push(...hits);
+      mileNow = pickMilestone(hits, M.followed);
+    }
+    lgAfter = w.after;
+    return w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' };
+  }
+  // A league snap's try and kicks after it, in words for its banner.
+  let lgAfter = '';
+
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
+    if (lg) return finishLeaguePlay();
     const res = finishGamePlay(game, state, playId, cfg(), F, { events: tape, onField: np.onField });
     // The quarter report counts the scrimmage snaps you played (not watched, simmed or a try), by the quarter they were in.
     if (game.clock && !watching && !game.try && !tut && !repRun) {
@@ -1744,7 +1859,7 @@ export function runGame(
         ]),
         el('div', { className: 'final-line', text: line }),
         el('div', { className: 'final-actions' }, [
-          el('button', {
+          ...(lg ? [] : [el('button', {
             text: 'Play again',
             onClick: () => {
               game = newGame(randomSeed(), base, F.clocked, !!opts.leagueRules);
@@ -1754,7 +1869,7 @@ export function runGame(
               yourPlays = C.hintPlays;
               enter({ kind: 'call' });
             },
-          }),
+          })]),
           el('button', { className: 'ghost', text: 'Menu', onClick: () => quit() }),
         ]),
       ]),
@@ -1763,12 +1878,21 @@ export function runGame(
 
   // --- the clock ----------------------------------------------------------------------------------------------------
   function tick(now: number): void {
-    const wasPre = curr.phase === 'presnap';
     if (mouseSteer) sendSteer();
+    // A league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the snap
+    // shows; nothing pressed reaches it.
+    let played: PlayState | null = null;
+    if (lg) {
+      const shown = pending.some((i) => i.type === 'snap');
+      pending = [];
+      played = lgPlay ? lgPlay.next(shown) : null;
+      if (!played) return;
+    }
+    const wasPre = curr.phase === 'presnap';
     prev = curr;
     prevV = currV;
     liveLog?.inputs(curr.tick, pending);
-    curr = step(curr, pending, cfg());
+    curr = played ?? step(curr, pending, cfg());
     pending = [];
     tape.push(...curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
@@ -2420,7 +2544,10 @@ export function runGame(
     if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return setCamMode(nextCameraMode(camMode));
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
-      if (key === 't') takeOver();
+      if (key === 't') {
+        if (lg) leagueSim();
+        else takeOver();
+      }
       else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key)) && endSeen()) goOn();
       return;
     }
