@@ -31,15 +31,26 @@ export const SAVE_MOVE = {
     importButton: 'Open a league file',
     none: 'No leagues on this device yet.',
     nothingChanged: 'Nothing was changed.',
+    full: 'Every save slot on this device is full. Delete a league under Franchise first. Nothing was changed.',
   },
 } as const;
 
-/** "Founders 2031 regular season" → "founders-2031-regular-season.league.json": letters and digits only, never empty. */
+/**
+ * "Founders 2031 regular season" → "founders-2031-regular-season.league.json": letters (any script) and digits only,
+ * dashes between, never empty.
+ */
 export function leagueFileName(meta: Pick<SaveMeta, 'name' | 'year' | 'phase'>, cfg = SAVE_MOVE): string {
-  const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  const name = slug(meta.name).slice(0, cfg.maxSlugChars).replace(/-+$/g, '') || 'league';
+  const slug = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  const name = Array.from(slug(meta.name)).slice(0, cfg.maxSlugChars).join('').replace(/-+$/g, '') || 'league';
   return `${name}-${meta.year}-${slug(String(meta.phase)) || 'season'}${cfg.ext}`;
 }
+
+/**
+ * A write that failed: it may have stopped after the swap (store.ts `saveFranchise` writes several keys), so it never
+ * claims nothing changed. Refusals before any write say "Nothing was changed." instead.
+ */
+export const writeFailed = (e: unknown): string =>
+  `The import stopped partway (${e instanceof Error ? e.message : String(e)}). The league may be partly in: check the list of leagues on this device and under Franchise.`;
 
 /** A file too big to be a save, by its size in bytes (refused before it's read into memory). */
 export const fileTooBig = (bytes: number, save: SaveConfig = DEFAULT_SAVE_CONFIG, cfg = SAVE_MOVE): boolean => bytes > save.maxImportChars * cfg.maxBytesPerChar;

@@ -33,6 +33,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Next
 (What the next session should pick up, in order.)
+- Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
 
 ## Gotchas
 - Move a league is still to be tried on an iPhone Home Screen app (blob download + Files picker in standalone mode); the Franchise screen's copy-paste Export/Import is the fallback.
