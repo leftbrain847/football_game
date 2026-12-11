@@ -53,6 +53,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 8. Pause menu follow-ups: a richer box score (team totals, the career page's table) and a jump from the depth chart tab to the hub's editor are J's call; lessons and reps have no play log, so no play-by-play there.
 
 ## Gotchas
+- `Contacts`' leash (`leashM`) never cuts a tracked man (`track`: the trucked man, a broken tackle's) before the hands land: the sim has him knocked aside at once, so the leash would let him go and the hit would land on air (1.4–4.3 yd short; `test/game/tackle_gap.test.ts`). After the hands land the leash works as before.
 - 3d_engine is 0.46 (vendored with `--kits=football,soccer`; the 1924 and modern kits are throwing stubs). Its opt-ins stay off for game figures: `makeFigure({ face, faceDetail, expressions })`, `fig.stepCloth`, the full morph set (`body.morphs_full.*`, 1.8 MB: vendored, not imported, so not bundled). Turning any on is J's call; measure it first.
 - For the close-zoom face (later PR): `makeFigure({ face, faceDetail: true })` with the default GPU hair strands threw in render in headless Chromium (TypeError reading 'count' under traverseVisible, 2026-12-11 bench); with `hairStrands: false` it works (~3 s extra build, ~62 MB heap, 170k tris for one figure). Check strands on a real phone before turning them on.
 - Flip at the line re-lines the snap up: route changes made at the line before it are dropped (as with an audible). On the `run` path a two-point try snap is your staff's, so it is never flipped.
