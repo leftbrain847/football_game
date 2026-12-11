@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, slotsOf, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
 import { COL, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck } from '../../src/league';
 import { isRefused, LeagueGame, TakenInputs, type YourLineup } from '../../src/game/league_game';
-import { FLIP_PLAY, flippedConfig, flipLayers } from '../../src/game/flip';
+import { FLIP_PLAY, flippedConfig, flipLayers, flipOnEnter } from '../../src/game/flip';
+import { readFileSync } from 'node:fs';
 import { DEFAULT_SCREEN, LiveLog, finishPlay, newGame, nextPlay } from '../../src/game';
 import { base } from './difficulty_harness';
 import { parityGames, type ParityGame } from '../league/stepper_fixtures';
@@ -67,6 +68,13 @@ describe('flip play through the one game loop', () => {
           const who = (x: YourLineup): string[] => Object.values(x.snap.onField).map((p) => p.id).sort();
           expect(who(l)).toEqual(who(plain));
           for (const id of Object.keys(sides(a))) expect(l.snap.onField[id]?.id, id).toBe(plain.snap.onField[id]?.id);
+          // The line's engine ids are reflected (o6, left unflipped, is the right end flipped), but the line is filled by
+          // where each spot stands: the same player at each spot left to right (the left tackle still on the left).
+          const line = (x: YourLineup, st: PlayState): (string | undefined)[] => st.disks.filter((d) => d.role === 'OL').sort((p, q) => p.pos.x - q.pos.x).map((d) => x.snap.onField[d.id]?.id);
+          const olA = a.disks.filter((d) => d.role === 'OL').sort((p, q) => p.pos.x - q.pos.x).map((d) => d.id);
+          const olB = b.disks.filter((d) => d.role === 'OL').sort((p, q) => p.pos.x - q.pos.x).map((d) => d.id);
+          expect(olB).toEqual([...olA].reverse());
+          expect(line(l, b)).toEqual(line(plain, a));
         } else expect(JSON.stringify(l.ov)).toBe(JSON.stringify(plain.ov));
         const local = playLocally(l);
         const scored = lg.yourTouchdown(l, local.state);
@@ -151,6 +159,25 @@ describe('flip play on the screen\'s own loop', () => {
     const cfg = newGameConfig();
     expect(flippedConfig(cfg)).toBe(flippedConfig(cfg));
     expect(flippedConfig(flippedConfig(cfg))).toBe(flippedConfig(cfg));
+  });
+});
+
+describe('a flip is for one snap: the next picker never opens flipped', () => {
+  it('entering any stage drops the flip, except Change play back to the same snap\'s picker', () => {
+    expect(flipOnEnter(true, false)).toBe(false);
+    expect(flipOnEnter(true, true)).toBe(true);
+    expect(flipOnEnter(false, true)).toBe(false);
+    expect(flipOnEnter(false, false)).toBe(false);
+  });
+
+  it('the screen applies it on every stage it enters (new snap, watched snap, side change, staff kick), and at the whistle', () => {
+    const src = readFileSync('src/client/game/screen.ts', 'utf8');
+    // First thing in enter(), before the quarter card or any branch can return.
+    expect(src).toMatch(/function enter\(s: Stage\): void \{\s*(\/\/[^\n]*\n\s*)*flip = flipOnEnter\(flip, recalled\);\s*recalled = false;\s*if \(quarterCardBefore\(s\)\) return;/);
+    // Only Change play marks the next enter as the same snap.
+    expect(src.match(/recalled = true;/g)?.length).toBe(1);
+    expect(src).toMatch(/stage = advance\(stage, \{ type: 'recall' \}\);\s*recalled = true;\s*enter\(stage\);/);
+    expect(src).toMatch(/const r = finishPlay\(curr\);[\s\S]{0,200}flip = false;/);
   });
 });
 

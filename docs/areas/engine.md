@@ -25,4 +25,5 @@ Files other areas import (changing these can break them; typecheck and tests cat
 (What the next session should pick up, in order.)
 
 ## Gotchas
+- Known asymmetry under `formation.mirror`: the run-blitz safety always rolls to the offense's right (`packageSpots`, `cx + runBlitz.boxOffsetYds`), so on a flipped play he rolls to the weak side. Possible follow-up: roll to the strong side (changes the fingerprint; ask J). Line ids are reflected on a flipped snap (o6 is the right end); personnel is filled by spot, not id.
 - A new left/right rule in the engine must say what it does under `formation.mirror` (as-drawn sides are reflected by `pathFor`; field-side rules like the strong side already follow the men).

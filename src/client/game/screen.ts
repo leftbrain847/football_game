@@ -220,7 +220,7 @@ import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
-import { flipLayers, flippedConfig } from '../../game/flip';
+import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
@@ -663,6 +663,8 @@ export function runGame(
   let lgPick: string | undefined;
   // Your call flipped (src/game/flip.ts): set in the picker or at the line, for this snap only.
   let flip = false;
+  // Change play pressed: the next `enter` is this snap's picker again, so the flip holds.
+  let recalled = false;
   let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
   // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
   let lgTakeOver = false;
@@ -1473,6 +1475,10 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
+    // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
+    // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
+    flip = flipOnEnter(flip, recalled);
+    recalled = false;
     if (quarterCardBefore(s)) return;
     stage = s;
     if (lg && watching && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
@@ -1728,6 +1734,7 @@ export function runGame(
     // A rep on defense: Change goes back to the picker (the next rep keeps whatever you pick there).
     if (repRun) repDefId = null;
     stage = advance(stage, { type: 'recall' });
+    recalled = true;
     enter(stage);
   }
 

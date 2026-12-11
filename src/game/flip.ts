@@ -14,6 +14,13 @@ export const FLIP_PLAY: DeepPartial<LayeredConfig> = { formation: { mirror: true
 /** The flip layer when flipped, else none (an unflipped snap carries nothing new, so its row is as before). */
 export const flipLayers = (flip: boolean): DeepPartial<LayeredConfig>[] => (flip ? [FLIP_PLAY] : []);
 
+/**
+ * The flip as the screen enters a stage: a flip is for one snap, so every stage entered drops it (a new snap of
+ * yours, theirs, a watched one, a kick, a change of sides), except going back to the same snap's picker with Change
+ * play (`recalled`), where your flip holds and the cards are still drawn flipped.
+ */
+export const flipOnEnter = (flip: boolean, recalled: boolean): boolean => flip && recalled;
+
 const flippedOf = new WeakMap<ResolvedConfig, ResolvedConfig>();
 
 /**
