@@ -21,14 +21,16 @@
  * - `lines`: player season lines (`player_season`, src/league/warehouse/lines.ts). Kept forever.
  * - `weeks`: player game lines (`player_week`). Evicted with the season's rows (a re-sim makes both again).
  * - `dict`: the league's warehouse state (digest.ts `LeagueDigestState`), one chunk at season 0. Kept forever.
+ * - `reel`: one of the player's reels (./reels.ts), keyed by the league's first world and the reel's id in place of a
+ *   season. Each holds its plays whole, so it never depends on a season's rows. Kept forever (never evicted).
  * - `part`: a season in progress, one chunk per finished week (season = year × 1000 + week): the week's play log,
  *   so a run stopped mid-season (a closed tab, the phone locking) resumes with every row. Deleted once the season ends.
  * A chunk's value is JSON, or bytes as they are (`ChunkMeta.bin`).
  */
 
-export const CHUNK_KINDS = ['rows', 'snapshot', 'index', 'rollup', 'keep', 'lines', 'weeks', 'dict', 'part', 'programs', 'books', 'people', 'blobs', 'codec'] as const;
+export const CHUNK_KINDS = ['rows', 'snapshot', 'index', 'rollup', 'keep', 'lines', 'weeks', 'dict', 'part', 'programs', 'books', 'people', 'blobs', 'codec', 'reel'] as const;
 /** Kinds that aren't a season of their own in the Data panel (parts of other seasons, or the league's). */
-export const SIDE_KINDS: readonly ChunkKind[] = ['part', 'dict', 'programs', 'people', 'blobs', 'codec'];
+export const SIDE_KINDS: readonly ChunkKind[] = ['part', 'dict', 'programs', 'people', 'blobs', 'codec', 'reel'];
 export type ChunkKind = (typeof CHUNK_KINDS)[number];
 
 export const STORE_CONFIG = {

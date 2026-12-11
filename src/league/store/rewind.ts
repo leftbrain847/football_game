@@ -107,9 +107,10 @@ export function checkOf(v: unknown): number {
 
 /**
  * A checkpoint of the year, if it stands between weeks (none in the middle of a week or of the playoffs), or once the
- * season is over (its offseason not yet run).
+ * season is over (its offseason not yet run). `keep`: what it carries on; without a `from` the year never plays its
+ * weeks again (pass the year's own, never a guess).
  */
-export function checkpointOf(j: YearJob, check: number, keep: YearKeep = { from: check }): YearCheckpoint | null {
+export function checkpointOf(j: YearJob, check: number, keep: YearKeep = {}): YearCheckpoint | null {
   const between = j.week.length === 0 && (j.stage === 'season' || j.stage === 'offseason' || (j.stage === 'playoffs' && j.playoffs?.played === 0));
   if (!between || j.season.week === 0) return null;
   return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, ...keepOf(j, keep) };
@@ -119,7 +120,7 @@ export function checkpointOf(j: YearJob, check: number, keep: YearKeep = { from:
  * Where a year stopped, as a checkpoint: between weeks or with the season over as `checkpointOf`; part-way through the
  * playoffs, the regular season's end with the bracket so far (resuming plays those games again: the same games).
  */
-export function pauseCheckpoint(j: YearJob, check: number, keep: YearKeep = { from: check }): YearCheckpoint | null {
+export function pauseCheckpoint(j: YearJob, check: number, keep: YearKeep = {}): YearCheckpoint | null {
   if (j.stage === 'playoffs' && j.playoffs && j.playoffs.played > 0 && j.week.length === 0) {
     return { kind: 'year-checkpoint', v: 1, year: j.season.year, week: j.season.week, season: j.season, check, ...keepOf(j, keep), bracket: { ...bracketOf(j), results: j.playoffs.fed.map(({ log: _log, ...r }) => r) } };
   }
@@ -276,7 +277,8 @@ export async function newFileFrom(
   // One week at a time: `play` hands back the year with the week's games in.
   const play = o.play ?? (async (x: YearJob) => { let y = x; const at = y.season.week; while (y.stage === 'season' && y.season.week === at && pendingJobs(y).length) y = stepYear(y); return y; });
   while (j.stage === 'season' && j.season.week < week) j = await play(j);
-  const cp = checkpointOf(j, checkOf(w));
+  // A new file's year is unchanged from its start: its weeks may be played again (`from`).
+  const check = checkOf(w), cp = checkpointOf(j, check, { from: check });
   if (!cp) return { state, lineage, season: snap.season, week: 0, parts: [] };
   const parts: WeekPart[] = [];
   for (let k = 1; k <= cp.week; k++) { const p = weekLog(j, k); if (p) parts.push({ week: k, log: p.log, rows: p.rows ?? [] }); }

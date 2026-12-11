@@ -13,7 +13,7 @@ import { chip } from '../kit';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
 import type { FilmFilter } from './film_links';
-import { head, section, table, type Nav } from './shell';
+import { head, link, section, table, type Nav } from './shell';
 import { DIST_WORDS, DOWN_WORDS, epa, int } from './words';
 
 export const FILM_UI = {
@@ -178,6 +178,7 @@ export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
   void run(nav, st, out);
   return keepState(el('div', { className: 'ins-page ins-film-room' }, [
     head(`${src.label} · ${seasons.length} seasons`, 'Film Room', 'Every snap the league has played. Filter, sort, tap one to watch it.'),
+    ...(nav.ctx.reels ? [el('div', { className: 'ins-reel-bar' }, [link('Your reels ›', () => nav.go({ k: 'reels' }))])] : []),
     section('Find', [
       ...(dropped.length ? [el('p', { className: 'ins-note ins-film-dropped', text: `The link asked for ${dropped.join(', ')}, which this league doesn't have here; left out.` })] : []),
       filters, shape,
