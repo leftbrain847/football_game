@@ -27,16 +27,17 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
-- Season games and exhibitions on the league's stepper (`src/client/franchise/league_run.ts`, docs/decisions/franchise_live_games.md): `seasonRun(state, job)` is `startJob` on the sim's own context (`yearNow`: the file's checkpoint resumed), passed to `runGame` as `run`; the exhibition is `exhibitionRun` (you at home, saved charts). Result, injuries and play log are the run's (`run.finish()`, `playedOfResult`); saved once (`keep`), then the rest of the week sims.
+- Season games and exhibitions on the league's stepper (`src/client/franchise/league_run.ts`, docs/decisions/franchise_live_games.md): `seasonRun(state, job)` is `startJob` on the sim's own context (`yearNow`: the year carried on with `carryYear`, then its checkpoint resumed, as the sim does), passed to `runGame` as `run`; the exhibition is `exhibitionRun` (you at home, saved charts). Result, injuries and play log are the run's (`run.finish()`, `playedOfResult`); saved once (`keep`), then the rest of the week sims.
 - Game length is the league's Game clock rule (Standard: the sim's 15-minute quarters).
-- Leaving a started season game (confirm via `runGame`'s `leaveWarning`) sims the rest and saves; an exhibition or away game left part-way doesn't count.
-- Away season games still use the screen's own loop (the screen plays team 0 = the job's home): `seasonGame` gives the job's seed and `jobBase` (the league's rules and clock, without building the year), lineups as before (`awayLineups`). So does a season the sim would replay first (`yearNow` null: `usableCheckpoint` refused) and a run that fails to start.
-- Tests: `test/franchise/league_run.test.ts` (context = the sim's, lined-up-not-played = `playJob`, leave = simmed, standings as simmed, clock rule).
+- Away season games are on the run too: `seasonGame` gives `seat` 1, passed to `runGame` (`seat`), lineups you-first (`youFirst`), film `liveFilmOf(log, seat)`. Recorded home first as the schedule has it (`playedOfResult`).
+- Leaving a started season game, home or away (confirm via `runGame`'s `leaveWarning`), sims the rest and saves; an exhibition left part-way doesn't count (agreed with J).
+- The screen's own loop is left only for a run that fails to start (`seasonGame` why `failed`, an error): the job's seed and `jobBase`, lineups from `awayLineups`, result from `playedGameOf`/`liveInjuries`. A world changed since the last saved week no longer falls back: `yearNow` carries the year on first, so every season game is on the run.
+- Tests: `test/franchise/league_run.test.ts` (context = the sim's, lined-up-not-played = `playJob` home and away, leave = simmed, standings as simmed, away recorded the right way round, exhibitions never in the season, clock rule).
 - Player card Move to… lists a player at another position (`src/franchise/chart/relist.ts` `changePosition`, `startDrops`; docs/decisions/move_to_position.md). The hub's hook saves and redraws the explorer/roster with his card open; over the depth chart, the chart screen swaps in its own hook while a card is open (`card()` in `src/client/depth/screen.ts`).
 - `Player.trainedAt` (optional) + `homePosition` in `fit.ts`: the fit model's natural position. Use `homePosition`, not `p.position`, wherever "natural / learned" is meant.
 
 ## Next
-1. Away games on the run: needs a game_screen PR seating you as team 1 in `LeagueGame` (state, records, overrides, pause menu rows and lineups). Then drop `awayLineups`, `liveInjuries` and `playedGameOf` from season.ts.
+1. The `failed` fallback (a run that throws on start) still plays the own loop, where a game left part-way doesn't count. If it never fires in practice, replace it with a toast and drop `awayLineups`, `liveInjuries` and `playedGameOf` from season.ts.
 2. League follow-up: a played game keeps no tape, call counts or learned records in the season (`resultOf` in src/league/myseason/played.ts); keep them in `PlayedGame` so a played game is the simmed one in full.
 3. `yourStaff` with season film (#241 item 2 rest); the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 4. J: Standard's 15-minute quarters on a phone (see the decision).
@@ -45,8 +46,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - A screen redrawn in place with its scroll kept (Move to…, a trade accepted) uses client_shell's `restoreScreen(captureView())`, not bare `restoreView`, so leaving the screen cancels the restore (nav/keep.ts).
 - The hub's `change` carries the year in progress on with every edit (`carryYear`, not while the sim runs): any change applies from the next game, never to games already played (J, 2026-12-11, docs/decisions/played_games_stay.md). The League rules tile says "from the next game".
 - `yearNow` builds a `startYear`/`resumeYear` (~35–60 ms in node for a 32-team league): call it once per game, not per frame.
-- Mirror the sim, not the screen: `yearNow` uses the sim's `usableCheckpoint`; any change to the world (a chart edit, a rule) makes the sim replay the year, so home games fall back to the own loop until the sim has run again.
-- In the run, team 0 is the job's home team: never pass `run` for a game where you are away.
+- Mirror the sim, not the screen: `yearNow` does what the sim does at its start, `carryYear` then `usableCheckpoint`. A change to the world (a chart edit, a rule, a followed player while the sim ran: openSeason gets the raw state) goes on from the next game under the world as it is now. If the sim's resume rule changes, change `yearNow` with it.
+- In the run, team 0 is the job's home team: for an away game pass `seat: 1` with `run`, and anything you read straight from the run (`view()`, `finish()`, its log) is home first.
 - `moveOutlook` returns null at his home position (which can differ from the listed one): callers must not `!` it per position.
 - Draft-room bug (not fixed, own PR): `src/client/franchise/draft.ts` registers `moveTo: undefined` on the global explore hooks and nothing restores the hub's, so after the draft room the card's Move to says "Open a franchise" until the hub is opened again.
 - After a relist, an auto-fill or the offseason depth rebuild may put him back by fit unless he's pinned (the card's move note says so).

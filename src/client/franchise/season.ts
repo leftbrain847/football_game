@@ -104,9 +104,11 @@ export function openSeason(o: SeasonScreenOptions): void {
 
   /**
    * Your game this week, on the game screen; its result goes into the season, then the rest of the week is simmed.
-   * A home game is the league's own run of its job (./league_run.ts, docs/decisions/franchise_live_games.md): watched
-   * and simmed snaps are the sim's, the snaps you play are rows, and the result is the run's. An away game (and a
-   * season the sim would play again first) is still the screen's own loop, on the league's rules and clock (`seasonGame`).
+   * Home or away, it is the league's own run of its job (./league_run.ts, docs/decisions/franchise_live_games.md):
+   * watched and simmed snaps are the sim's, the snaps you play are rows, and the result is the run's (home first, as
+   * the schedule has it). Away, the screen seats you as the run's team 1 (`seat`). A season changed since its last
+   * saved week is carried on first, as the sim does (`yearNow`). Only a run that fails to start falls back to the
+   * screen's own loop, on the league's rules and clock (`seasonGame`).
    */
   function play(v: SeasonView, job: GameJob): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
@@ -114,6 +116,8 @@ export function openSeason(o: SeasonScreenOptions): void {
     // The game as the league plays this job: its context (film, charts, decision records) and its rules and clock.
     const sg = seasonGame(state, job, me);
     const run = sg.kind === 'run' ? sg.run : null;
+    // Your team in the game's log: the run's seat (1 away), or 0 on the screen's own loop (you are its team 0).
+    const seat = sg.kind === 'run' ? sg.seat : 0;
     const gameBase = sg.kind === 'run' ? sg.run.view().base : sg.base;
     let finished = false;
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
@@ -124,8 +128,8 @@ export function openSeason(o: SeasonScreenOptions): void {
       finished = true;
       const now = o.state();
       const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box: g.box, key: g.key, start: miles.start });
-      // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (team 0 of either log is you).
-      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, 0, gameBase)) : recorded;
+      // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (your team in the log: `seat`).
+      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase)) : recorded;
       void o.save(withPlayed(filmed, g)).catch((e: Error) => toast(e.message, 'bad'));
     };
     runGame(teamOf(me), teamOf(opp), () => {
@@ -143,10 +147,10 @@ export function openSeason(o: SeasonScreenOptions): void {
       draw();
       if (finished && SEASON_UI.autoRestOfWeek) restOfWeek(job);
     }, {
-      ...(sg.kind === 'run' ? { run: sg.run } : { seed: sg.seed, base: sg.base }),
-      // The rosters as the league plays this week: who is hurt, the staffs' in-season charts (the run's own; away, as
-      // before: their staff's chart, yours as you set it).
-      lineups: run ? run.view().lineups : awayLineups(state, v, me, opp),
+      ...(sg.kind === 'run' ? { run: sg.run, seat: sg.seat } : { seed: sg.seed, base: sg.base }),
+      // The rosters as the league plays this week, yours first: who is hurt, the staffs' in-season charts (the run's
+      // own; on the screen's own loop: their staff's chart, yours as you set it).
+      lineups: run ? youFirst(run.view().lineups, seat) : awayLineups(state, v, me, opp),
       designs: bookDesigns(state, me),
       leagueRules: true,
       // A league game on the clock, as the league plays its games (its Game clock rule).
@@ -173,7 +177,10 @@ export function openSeason(o: SeasonScreenOptions): void {
     });
   }
 
-  /** An away game's rosters on the screen's own loop (you first): who is hurt this week, their staff's in-season chart, yours as you set it. */
+  /** A pair by team (home, away), yours first. */
+  function youFirst<T>(p: readonly [T, T], seat: 0 | 1): [T, T] { return seat === 0 ? [p[0], p[1]] : [p[1], p[0]]; }
+
+  /** A game's rosters on the screen's own loop (you first): who is hurt this week, their staff's in-season chart, yours as you set it. */
   function awayLineups(state: FranchiseState, v: SeasonView, me: TeamId, opp: TeamId): ReturnType<typeof matchLineups> {
     const theirs = v.season.charts?.[opp];
     return matchLineups(withInjuries(withCharts(state, theirs ? { [opp]: theirs } : undefined), v.season.injuries), me, opp);
