@@ -1,10 +1,16 @@
 /**
- * Where the three thumb controls sit, each placeable by the player (J, 2026-12-11; docs/decisions/flick_throw.md):
- *  - **moves**: the moves pad (juke, spin, …; flick_pad.ts). Default: bottom left (`controlSpots`' pad).
- *  - **run**: the run stick (steers the carrier; moves the QB in the pocket). Default: bottom right (`controlSpots`' stick).
- *  - **throw**: the throw stick (flick to throw, flick_throw.ts). Default: on top of the QB, following him on screen,
- *    held inside the safe area (bottom middle with the pass camera).
- * The Stick left/right setting still mirrors the corner defaults. A placed control is stored as a fraction of the
+ * Where the four thumb controls sit, each placeable by the player (J, 2026-12-11 and 2026-12-12;
+ * docs/decisions/flick_throw.md):
+ *  - **moves**: the moves pad (juke, spin, …; flick_pad.ts).
+ *  - **run**: the run stick (steers the carrier; moves the QB in the pocket).
+ *  - **throw**: the throw stick (flick to throw, flick_throw.ts).
+ *  - **camera**: the camera dial (turns the camera round the play, camera_dial.ts).
+ * Each kind of play has its own defaults and its own saved places (`LayoutKind`):
+ *  - a **run** keeps the three it had: moves pad bottom left, run stick bottom right (`controlSpots`), the throw stick
+ *    on top of the QB (following him on screen, held inside the safe area); the camera dial over the moves pad.
+ *  - a **pass** stacks two each side (J, 2026-12-12): the non-dominant thumb's side has the camera dial over the run
+ *    stick (pocket movement), the other side the moves pad over the throw stick (the flick).
+ * The Stick left/right setting mirrors both layouts. A placed control is stored as a fraction of the
  * screen, per orientation (portrait, landscape), so it survives rotation and other phone sizes; it is kept inside the
  * safe area, and two controls never overlap (a drop is pushed clear, or refused when it can't be).
  *
@@ -14,9 +20,11 @@ import type { Vec } from '../../engine/src';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, type ControlsLayout } from './flick_pad';
 import { DEFAULT_CONTROLS_SIDE, type ControlsSide } from './two_thumbs';
 
-export const CONTROL_IDS = ['moves', 'run', 'throw'] as const;
+export const CONTROL_IDS = ['moves', 'run', 'throw', 'camera'] as const;
 export type ControlId = (typeof CONTROL_IDS)[number];
 export type Orientation = 'portrait' | 'landscape';
+/** Which layout: a run's (the default, and on defense) or a pass's. */
+export type LayoutKind = 'run' | 'pass';
 
 /** A placed control: its centre as a share of the screen's width and height (0..1). */
 export type Fraction = { x: number; y: number };
@@ -45,6 +53,13 @@ export interface ControlPlacesConfig {
   hudTopPx: number;
   /** The corner defaults (the moves pad and the run stick: `controlSpots`). */
   layout: ControlsLayout;
+  /** Two stacked on one side (the camera dial over the moves pad or the run stick; the moves pad over the throw stick): the space between their footprints, px (room for the run stick's label and the throw stick's wider HIKE). */
+  stackGapPx: number;
+  /**
+   * Controls a long press never picks up: the camera dial (a slow turn would read as a long press and move it; it is
+   * moved from ⚙ › Place controls instead).
+   */
+  noLongPress: readonly ControlId[];
   /** A long press this long (ms), moving less than `longPressMovePx`, picks a control up to move it (before the snap). */
   longPressMs: number;
   longPressMovePx: number;
@@ -53,15 +68,17 @@ export interface ControlPlacesConfig {
 }
 
 export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
-  radiusPx: { moves: 56, run: 58, throw: 58 },
+  radiusPx: { moves: 56, run: 58, throw: 58, camera: 50 },
   gapPx: 6,
   ringSteps: 36,
   safe: { portrait: { top: 162, side: 6, bottom: 90 }, landscape: { top: 70, side: 40, bottom: 56 } },
   hudTopPx: 8,
   layout: DEFAULT_CONTROLS_LAYOUT,
+  stackGapPx: 26,
+  noLongPress: ['camera'],
   longPressMs: 600,
   longPressMovePx: 10,
-  labels: { moves: 'Moves', run: 'Run', throw: 'Throw' },
+  labels: { moves: 'Moves', run: 'Run', throw: 'Throw', camera: 'Camera' },
 };
 
 export const NO_PLACES: SavedPlaces = { portrait: {}, landscape: {} };
@@ -87,13 +104,28 @@ export function clampSafe(p: Vec, r: number, w: number, h: number, c: ControlPla
 export const toFraction = (p: Vec, w: number, h: number): Fraction => ({ x: w > 0 ? p.x / w : 0.5, y: h > 0 ? p.y / h : 0.5 });
 export const fromFraction = (f: Fraction, w: number, h: number): Vec => ({ x: f.x * w, y: f.y * h });
 
-/** Each control's default spot: the corners (mirrored by `side`), and the throw stick over the QB (`qbAt`; none on screen, the bottom middle). */
-export function defaultPlaces(w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): Record<ControlId, Vec> {
-  const spots = controlSpots(w, h, c.layout, side);
+/** `lower`'s spot with a control of radius `rUp` stacked straight above one of radius `rLow` (`stackGapPx` between them). */
+const above = (lower: Vec, rLow: number, rUp: number, c: ControlPlacesConfig): Vec => ({ x: lower.x, y: lower.y - rLow - rUp - c.stackGapPx });
+
+/**
+ * Each control's default spot. A run: the corners (mirrored by `side`), the throw stick over the QB (`qbAt`; none on
+ * screen, the bottom middle), the camera dial over the moves pad. A pass: the run stick where the pad sits on a run
+ * (the non-dominant thumb's corner) with the camera dial over it; the throw stick where the run stick sits on a run
+ * with the moves pad over it.
+ */
+export function defaultPlaces(w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): Record<ControlId, Vec> {
+  const spots = controlSpots(w, h, c.layout, side), r = c.radiusPx;
+  const safe = (id: ControlId, p: Vec) => clampSafe(p, r[id], w, h, c);
+  if (kind === 'pass') {
+    const run = safe('run', spots.pad), thr = safe('throw', spots.stick);
+    return { run, throw: thr, camera: safe('camera', above(run, r.run, r.camera, c)), moves: safe('moves', above(thr, r.throw, r.moves, c)) };
+  }
+  const moves = safe('moves', spots.pad);
   return {
-    moves: clampSafe(spots.pad, c.radiusPx.moves, w, h, c),
-    run: clampSafe(spots.stick, c.radiusPx.run, w, h, c),
-    throw: clampSafe(qbAt ?? { x: w / 2, y: h }, c.radiusPx.throw, w, h, c),
+    moves,
+    run: safe('run', spots.stick),
+    throw: safe('throw', qbAt ?? { x: w / 2, y: h }),
+    camera: safe('camera', above(moves, r.moves, r.camera, c)),
   };
 }
 
@@ -138,38 +170,46 @@ export function snapApart(id: ControlId, want: Vec, others: Partial<Record<Contr
   return best;
 }
 
-/** The three placed in turn (moves, then run clear of it, then throw clear of both), or null when one can't fit. */
+/** The order they're placed in: each one clear of those before it (the throw stick last: on a run it follows the QB, so it gives way). */
+const PLACE_ORDER: readonly ControlId[] = ['moves', 'run', 'camera', 'throw'];
+
+/** All placed in turn (`PLACE_ORDER`, each pushed clear of those before it), or null when one can't fit. */
 function separate(want: Record<ControlId, Vec>, w: number, h: number, c: ControlPlacesConfig): Record<ControlId, Vec> | null {
-  const moves = clampSafe(want.moves, c.radiusPx.moves, w, h, c);
-  const run = snapApart('run', want.run, { moves }, w, h, c);
-  if (!run) return null;
-  const thr = snapApart('throw', want.throw, { moves, run }, w, h, c);
-  return thr ? { moves, run, throw: thr } : null;
+  const out: Partial<Record<ControlId, Vec>> = {};
+  for (const id of PLACE_ORDER) {
+    const at = Object.keys(out).length === 0 ? clampSafe(want[id], c.radiusPx[id], w, h, c) : snapApart(id, want[id], out, w, h, c);
+    if (!at) return null;
+    out[id] = at;
+  }
+  return out as Record<ControlId, Vec>;
 }
 
 /**
- * Where the three controls sit now on a `w` × `h` screen: each placed one from its stored fraction (held to the safe
- * area), the rest at their defaults; then all three pushed apart pairwise (a layout saved on a bigger screen can
+ * Where the controls sit now on a `w` × `h` screen for a `kind` of play (`saved`: that kind's places): each placed one
+ * from its stored fraction (held to the safe area), the rest at their defaults; then all pushed apart pairwise (a layout saved on a bigger screen can
  * crowd on a smaller one; the throw stick follows the QB by default, so it can wander onto a corner one). If they
  * can't all fit apart, the defaults (and failing even those, the defaults as they are).
  */
-export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): Record<ControlId, Vec> {
+export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): Record<ControlId, Vec> {
   const mine = saved[orientationOf(w, h)];
-  const d = defaultPlaces(w, h, qbAt, side, c);
+  const d = defaultPlaces(w, h, qbAt, side, c, kind);
   const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
   // On a screen too small for even the defaults apart, the defaults as they are: they may overlap there (none we ship to).
   return separate(want, w, h, c) ?? separate(d, w, h, c) ?? d;
 }
 
-/** Drop control `id` at `p`: the new saved places (pushed clear, stored as a fraction for this orientation), or null when refused. */
-export function dropControl(saved: SavedPlaces, id: ControlId, p: Vec, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): SavedPlaces | null {
-  const now = resolvePlaces(saved, w, h, qbAt, side, c);
+/** Drop control `id` at `p` (`saved`: the places of the `kind` of play on screen): the new saved places (pushed clear, stored as a fraction for this orientation), or null when refused. */
+export function dropControl(saved: SavedPlaces, id: ControlId, p: Vec, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): SavedPlaces | null {
+  const now = resolvePlaces(saved, w, h, qbAt, side, c, kind);
   const others = Object.fromEntries(CONTROL_IDS.filter((o) => o !== id).map((o) => [o, now[o]])) as Partial<Record<ControlId, Vec>>;
   const at = snapApart(id, p, others, w, h, c);
   if (!at) return null;
   const o = orientationOf(w, h);
   return { ...saved, [o]: { ...saved[o], [id]: toFraction(at, w, h) } };
 }
+
+/** Whether a long press on control `id` before the snap picks it up to move it (`noLongPress`: not the camera dial). */
+export const picksUpOnLongPress = (id: ControlId, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): boolean => !c.noLongPress.includes(id);
 
 /** The control under `p` (within its footprint), nearest first; null if none. */
 export function controlAt(p: Vec, places: Record<ControlId, Vec>, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): ControlId | null {

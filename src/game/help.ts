@@ -76,7 +76,8 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       title: 'Passing',
       rows: touch
         ? flick ? [
-            { action: 'Move or throw', how: sideWords('Right thumb on the run stick moves the QB; flick from the throw stick (on the QB) to throw', pace.side) },
+            { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right, HIKE on it) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
+            { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
             { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
             { action: 'Power', how: 'Faster flick, harder throw; too slow for the distance and it falls short' },
             { action: 'Throw it away', how: 'Flick back behind the QB' },

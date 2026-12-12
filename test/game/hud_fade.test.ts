@@ -171,8 +171,8 @@ describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause
     // The screen places and drops the controls with the HUD's top now.
     const screen = readFileSync('src/client/game/screen.ts', 'utf8');
     expect(screen).toContain('const plNow = () => withHudTop(PL, hud.hudTop());');
-    expect(screen).toContain('resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow())');
-    expect(screen).toContain('dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow())');
+    expect(screen).toContain('resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow(), kind)');
+    expect(screen).toContain('dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow(), kind)');
   });
 
   it('the radar (when on) never covers ❚❚, upright or sideways', () => {
