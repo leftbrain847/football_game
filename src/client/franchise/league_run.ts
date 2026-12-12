@@ -55,18 +55,19 @@ export function jobBase(state: FranchiseState, job: Pick<GameJob, 'engine'>, cfg
 }
 
 /**
- * How the screen plays your season game: on the league's run (a home game), or on its own loop with the job's seed
- * and the league's config (`jobBase`: rules and clock) when it can't: an away game (the screen plays team 0, the
- * run's home team), a season the sim would play again first (`yearNow` null), or a run that fails to start.
+ * How the screen plays your season game: on the league's run, home or away (`seat`: your team in the run, 1 when you
+ * are its away team; the screen is seated there, `runGame`'s `seat`), or on its own loop with the job's seed and the
+ * league's config (`jobBase`: rules and clock) when it can't: a season the sim would play again first (`yearNow`
+ * null), or a run that fails to start.
  */
-export type SeasonGame = { kind: 'run'; run: GameRun } | { kind: 'own'; seed: number; base: GameConfig; why: 'away' | 'stale' | 'failed' };
+export type SeasonGame = { kind: 'run'; run: GameRun; seat: 0 | 1 } | { kind: 'own'; seed: number; base: GameConfig; why: 'stale' | 'failed' };
 
 export function seasonGame(state: FranchiseState, job: GameJob, me: TeamId, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): SeasonGame {
-  const own = (why: 'away' | 'stale' | 'failed'): SeasonGame => ({ kind: 'own', seed: job.seed, base: jobBase(state, job, cfg), why });
-  if (job.home !== me) return own('away');
+  const own = (why: 'stale' | 'failed'): SeasonGame => ({ kind: 'own', seed: job.seed, base: jobBase(state, job, cfg), why });
+  if (job.home !== me && job.away !== me) throw new Error(`${me} doesn't play in the ${job.away}@${job.home} game`);
   try {
     const ctx = seasonContext(state, cfg);
-    return ctx ? { kind: 'run', run: startJob(ctx, job) } : own('stale');
+    return ctx ? { kind: 'run', run: startJob(ctx, job), seat: job.home === me ? 0 : 1 } : own('stale');
   } catch (e) {
     console.warn('the league run did not start; the screen plays the game itself', e);
     return own('failed');

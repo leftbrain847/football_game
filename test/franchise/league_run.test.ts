@@ -7,7 +7,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, CLOCK_STANDARD, startJob, startYear, stepYear, withLeague, withResults, withRule, type GameJob, type GameResult, type YearJob } from '../../src/league';
 import { checkOf, pauseCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
-import { resultOf, seasonView } from '../../src/league/myseason';
+import { playedOf, resultOf, seasonView, teamSchedule, withPlayed } from '../../src/league/myseason';
+import { readFileSync } from 'node:fs';
 import { exhibitionRun, jobBase, playedOfResult, seasonContext, seasonGame, seasonRun, simRest, yearNow } from '../../src/client/franchise/league_run';
 import { isRefused, LeagueGame } from '../../src/game/league_game';
 import type { FranchiseState } from '../../src/franchise';
@@ -122,19 +123,85 @@ describe('franchise games on the league stepper', () => {
     expect(simRest(a).log?.games[0]?.seed).toBe(7);
   });
 
-  it('an away game plays on the screen\'s own loop with the league\'s config: its rules (XFL tries, house rule) and clock, no run built', () => {
+  it('an away game is the league\'s run too, with you seated as its team 1, on the league\'s config', () => {
     const { state, year } = fixture();
     const job = pendingJobs(year).find((j) => !j.engine)!;
-    const away = seasonGame(state, job, job.away, TINY);
-    expect(away.kind).toBe('own');
-    if (away.kind !== 'own') return;
-    expect([away.why, away.seed]).toEqual(['away', job.seed]);
-    expect(away.base.specialTeams.tries.mode).toBe('xfl');
-    expect(away.base.customRules?.list.map((r) => r.name)).toEqual(['Laterals pay']);
-    // Exactly the config the league's run of the same job has.
-    expect(away.base).toEqual(seasonRun(state, job, TINY).view().base);
-    const home = seasonGame(state, job, job.home, TINY);
-    expect(home.kind).toBe('run');
+    const away = seasonGame(state, job, job.away, TINY), home = seasonGame(state, job, job.home, TINY);
+    expect(away.kind === 'run' ? away.seat : away.why).toBe(1);
+    expect(home.kind === 'run' ? home.seat : home.why).toBe(0);
+    if (away.kind !== 'run') return;
+    // The job's own game: the schedule's home team is the run's home team, its rules (XFL tries, house rule) and seed.
+    expect([away.run.view().home, away.run.view().away]).toEqual([job.home, job.away]);
+    expect(away.run.view().base).toEqual(jobBase(state, job, TINY));
+    expect(away.run.view().base.specialTeams.tries.mode).toBe('xfl');
+    expect(away.run.view().log?.games[0]?.seed).toBe(job.seed);
+    expect(() => seasonGame(state, job, 'no_such_team', TINY)).toThrow();
+  });
+
+  it('an away game, every snap lined up as team 1 and none played: playJob\'s result and log; left part-way: the rest simmed, the same game', () => {
+    const { state, year } = fixture();
+    const job = pendingJobs(year)[0]!, want = playJob({ ...year.context, log: true }, job);
+    const sg = seasonGame(state, job, job.away, TINY);
+    if (sg.kind !== 'run') throw new Error(sg.why);
+    const lg = new LeagueGame(sg.run, ['YOU', 'HOM'], sg.seat);
+    let lined = 0;
+    for (let i = 0; i < 5000 && !lg.done; i++) {
+      const l = lg.lineUp({});
+      if (l && !isRefused(l) && 'ov' in l) { lined++; expect(l.ov.team).toBe(1); }
+      lg.step();
+    }
+    expect(lined).toBeGreaterThan(5);
+    const got = lg.run.finish();
+    expect(noLog(got)).toEqual(noLog(want));
+    expect(got.log).toEqual(want.log);
+    const left = seasonGame(state, job, job.away, TINY);
+    if (left.kind !== 'run') throw new Error(left.why);
+    const lg2 = new LeagueGame(left.run, ['YOU', 'HOM'], left.seat);
+    for (let i = 0; i < 10 && !lg2.done; i++) lg2.step();
+    expect(lg2.done).toBe(false);
+    expect(noLog(simRest(lg2.run))).toEqual(noLog(want));
+  });
+
+  it('a played away game is recorded the right way round: home and away, the score, the season\'s games and standings, the box', () => {
+    const { state, year } = fixture();
+    const jobs = pendingJobs(year), job = jobs[0]!, me = job.away;
+    const sg = seasonGame(state, job, me, TINY);
+    if (sg.kind !== 'run') throw new Error(sg.why);
+    const lg = new LeagueGame(sg.run, ['YOU', 'HOM'], sg.seat);
+    const res = simRest(lg.run), played = playedOfResult(state, job, res);
+    // The screen's final is yours first; the record is the schedule's (home first).
+    expect(lg.seated(res.score)).toEqual([res.score[1], res.score[0]]);
+    expect([played.home, played.away, played.key]).toEqual([job.home, job.away, `${job.season}:${job.week}:${job.away}@${job.home}`]);
+    expect(played.score).toEqual([res.score[0], res.score[1]]);
+    expect(played.score[0] === played.score[1]).toBe(false);
+    // The box has both teams' men (careers are recorded from it for both).
+    const men = (t: 0 | 1): Set<string> => new Set(lg.view().lineups[t].pool.map((p) => p.id)), lines = Object.keys(played.box.lines);
+    expect([lines.some((id) => men(0).has(id)), lines.some((id) => men(1).has(id))]).toEqual([true, true]);
+    expect(played.box).toEqual(res.box);
+    // Into the season: the same games and standings as the simmed week, the score on the away team's row.
+    const simmed = jobs.map((j) => playJob(year.context, j));
+    const a = withResults(year, simmed).season, b = withResults(year, simmed.map((r) => (r.home === job.home && r.away === job.away ? resultOf(played) : r))).season;
+    const standings = (r: typeof a.records) => Object.fromEntries(Object.entries(r).map(([t, x]) => [t, { ...x, run: 0, pass: 0 }]));
+    expect(standings(b.records)).toEqual(standings(a.records));
+    expect(b.games).toEqual(a.games);
+    const row = teamSchedule(b, me).find((r) => r.week === job.week)!;
+    expect([row.home, row.opponent]).toEqual([false, job.home]);
+    expect([row.result?.us, row.result?.them]).toEqual([played.score[1], played.score[0]]);
+    expect(row.result?.outcome).toBe(played.score[1] > played.score[0] ? 'W' : 'L');
+    const before = year.season.records[me]!, after = b.records[me]!;
+    expect([after.pf - before.pf, after.pa - before.pa]).toEqual([played.score[1], played.score[0]]);
+    expect(after.w - before.w).toBe(played.score[1] > played.score[0] ? 1 : 0);
+    // Kept in the file under the game's key, the same way a home game is.
+    expect(playedOf(withPlayed(state, played), played.year)[played.key]).toEqual(played);
+  });
+
+  it('an exhibition is never a season game: the hub records careers only, nothing into the season', () => {
+    const hub = readFileSync('src/client/franchise/hub.ts', 'utf8');
+    expect(hub).toContain('exhibitionRun(');
+    expect(hub).not.toMatch(/withPlayed|playedOfResult/);
+    const { state } = fixture();
+    const me = state.userTeamId!, them = state.league.teams.find((t) => t.id !== me)!.id;
+    expect(simRest(exhibitionRun(state, me, them, 5, TINY)).log?.games[0]?.season).toBeUndefined();
   });
 
   it('the cheap config (`jobBase`) is the run\'s: regular season, a playoff game\'s overtime, every clock preset', () => {
