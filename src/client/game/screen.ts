@@ -251,6 +251,7 @@ import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
+import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -410,6 +411,12 @@ export function runGame(
      * plays it; the snaps you play are its rows (with your inputs and layers). Its rules are the run's; `base` is ignored.
      */
     run?: GameRun;
+    /**
+     * Your team in `run`: 0, its home team (the default), or 1, its away team (an away game). `home` is still you on the
+     * screen (team 0 of what it draws, `LeagueGame.seated`); `lineups`, if given, are yours first. `onFinal`'s score is
+     * yours first; its log is the run's (home first).
+     */
+    seat?: 0 | 1;
     /**
      * Milestones (a franchise game: players have careers; `gameMilestones` in src/franchise/career/milestones.ts): a
      * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
@@ -644,7 +651,13 @@ export function runGame(
     depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
   };
   const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
-  const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.view().lineups : lineups);
+  // Yours first, as the screen draws them (a league run's are home first).
+  const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.seated(lg.view().lineups) : lineups);
+  // The play log's teams (a league run's: home first; the screen's own log: you first).
+  const logSides = (): [TeamSpec, TeamSpec] => (lg ? lg.seated([home, away]) : [home, away]);
+  // A replay drawn as the field drew it live: you are team 0 (the direction your drives go, your uniform), so a seated
+  // run's reel (its log's teams) is turned round the same way as the snap was (`LeagueGame.side`).
+  const seatedReel = (reel: ReplayReel): ReplayReel => (lg && lg.seat !== 0 ? { ...reel, offense: lg.side(reel.offense) } : reel);
   function pausePerson(id: string): { position?: Position; jersey?: number } | undefined {
     const ls = pauseLineups();
     for (const l of ls ?? []) {
@@ -674,7 +687,8 @@ export function runGame(
   function pausePlays(): Node[] {
     const wh = pauseLog();
     if (!wh) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.none })];
-    const lines = playByPlay(wh, [home.abbreviation, away.abbreviation], (row) => !!frames.frames(row), C.pause);
+    const [h, a] = logSides();
+    const lines = playByPlay(wh, [h.abbreviation, a.abbreviation], (row) => !!frames.frames(row), C.pause);
     if (lines.length === 0) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.empty })];
     const list = el('ul', { className: 'pm-list' }, lines.map((l) => pauseLine(wh, l)));
     return [el('p', { className: 'pm-note', text: PAUSE_WORDS.note }), list];
@@ -701,7 +715,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      openReplay3d(r.reel, { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
@@ -777,7 +791,7 @@ export function runGame(
   let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
   // A league game on the stepper (`opts.run`): the screen draws the steps it takes. None: the screen's own loop.
   if (opts.run && (opts.tutorial || opts.rep)) throw new Error('a league run is a game: not the tutorial or play rep');
-  const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation]) : null;
+  const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation], opts.seat ?? 0) : null;
   // The snap being drawn: the row played back on the field (its step already taken).
   let lgPlay: SnapPlayback | null = null;
   // A snap you play in a league game: the snap you called, lined up (`LeagueGame.lineUp`; its step not yet taken),
@@ -1700,7 +1714,7 @@ export function runGame(
       if (!credited) {
         const res = lg.finish();
         game = lg.state();
-        opts.onFinal?.([res.score[0], res.score[1]], res.box, res.log ?? null);
+        opts.onFinal?.(lg.seated(res.score), res.box, res.log ?? null);
       }
       credited = true;
       showFinal();
