@@ -212,7 +212,9 @@ import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
-import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadCameraStyle, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
+import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
+import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView } from '../../game/custom_views';
+import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -599,8 +601,8 @@ export function runGame(
         realism = r;
         saveRunRealism(diffStore, r);
       })]),
-      // The camera choice applies at once (the rig eases to the new shot).
-      cameraPanel(camMode, setCamMode),
+      // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
+      viewPickerPanel({ mode: () => camMode, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom }),
       // The Coach's suggestion (franchise games): on or off from the next picker.
       ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
         suggestOn = on;
@@ -1028,12 +1030,49 @@ export function runGame(
   const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
+  // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each a camera choice and a dial
+  // turn. A picked one sets both; the stored standard choice is left as it was, for when he goes back to it. The
+  // tutorial and play reps always open square on the standard choice (the stored pick stays stored).
+  const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
+  let customViews = openingCam.views;
+  camMode = openingCam.mode;
+  camYaw = openingCam.yawDeg;
+  const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
+  /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
   function setCamMode(m: typeof camMode): void {
+    const left = leaveForStandard(customViews, camYaw);
+    if (left.left) {
+      customViews = left.views;
+      saveCustomViews(diffStore, customViews);
+      setCamYaw(left.yawDeg);
+    }
     camMode = m;
     saveCameraMode(diffStore, m);
-    hud.setCamera(CAMERA_CHOICE.labels[m]);
+    hud.setCamera(camLabel());
   }
-  hud.setCamera(CAMERA_CHOICE.labels[camMode], () => setCamMode(nextCameraMode(camMode)));
+  /** Custom slot `i` picked: its camera choice and turn (an empty slot: nothing). */
+  function setCustomView(i: number): void {
+    customViews = pickCustomView(customViews, i);
+    const v = pickedView(customViews);
+    if (!v || customViews.pick !== i) return;
+    camMode = v.mode;
+    setCamYaw(v.yawDeg);
+    saveCustomViews(diffStore, customViews);
+    hud.setCamera(camLabel());
+  }
+  /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
+  function saveCustom(i: number): void {
+    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw });
+    saveCustomViews(diffStore, customViews);
+    hud.setCamera(camLabel());
+  }
+  /** The HUD button and C: Tight → Wide → Auto → each used Custom slot → Tight. */
+  function stepView(): void {
+    const n = nextView(camMode, customViews);
+    if (n.kind === 'mode') setCamMode(n.mode);
+    else setCustomView(n.slot);
+  }
+  hud.setCamera(camLabel(), stepView);
   // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
   // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
   let radarOn = loadRadar(diffStore);
@@ -3249,6 +3288,15 @@ export function runGame(
       attempted = true;
     }
   }
+  /**
+   * The camera's turn set (the dial, its tap, or a view picked from the sheet, the HUD button or C): a thumb on the run,
+   * defense or pocket stick steers by the new turn at once.
+   */
+  function setCamYaw(y: number, now = performance.now()): void {
+    camYaw = y;
+    if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
+    else if (thumb) sendSteer();
+  }
   function move(e: PointerEvent): void {
     const t = touches.get(e.pointerId);
     const p = local(e);
@@ -3258,12 +3306,10 @@ export function runGame(
       t.samples.push({ ...p, at: now });
     }
     if (camTouch && e.pointerId === camTouch.id) {
-      camYaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
+      const turned = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
       camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
       camTouch.last = p;
-      // A thumb on the run, defense or pocket stick steers by the new turn at once.
-      if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
-      else if (thumb) sendSteer();
+      setCamYaw(turned, now);
       return;
     }
     if (placing?.drag && e.pointerId === placing.drag.pointerId) {
@@ -3300,7 +3346,7 @@ export function runGame(
     clearPress(e.pointerId);
     if (camTouch && e.pointerId === camTouch.id) {
       // A tap on the dial: the camera square behind the play again.
-      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) camYaw = 0;
+      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) setCamYaw(0, now);
       camTouch = null;
       return;
     }
@@ -3463,8 +3509,8 @@ export function runGame(
     }
     sound.unlock();
     const key = e.key.toLowerCase();
-    // C: the next camera choice (Tight, Wide, Auto), at any moment of the game.
-    if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return setCamMode(nextCameraMode(camMode));
+    // C: the next camera choice (Tight, Wide, Auto, then each used Custom view), at any moment of the game.
+    if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return stepView();
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
       if (key === 't') takeOver();

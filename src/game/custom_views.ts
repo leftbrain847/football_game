@@ -1,0 +1,165 @@
+/**
+ * The player's saved camera views (J, 2026-12-11; docs/decisions/camera.md): three slots, Custom 1, 2 and 3. A slot
+ * keeps the camera as it was dialed when saved: the camera choice (Tight, Wide or Auto) and the camera dial's turn.
+ * Picked like any other view. Auto, Wide, Tight and the Classic style stay as they are.
+ *
+ * Presentation only: nothing here reaches the simulation, the replays or any record. Pure; stored by
+ * src/client/game/custom_views.ts. Everything read back is checked (`parseCustomViews`): a broken, old or out of range
+ * value becomes an empty slot or a turn held within the dial's range, never a crash.
+ */
+import { CAMERA_MODES, type CameraMode } from './camera';
+import { DEFAULT_CAMERA_DIAL, type CameraDialConfig } from './camera_dial';
+
+export interface CustomViewsConfig {
+  /** The slots' names, in order; their count is the number of slots (J: three). */
+  labels: readonly string[];
+  /** What an empty slot reads as (it cannot be picked). */
+  emptyLabel: string;
+  /** The save button's word on an empty slot, and on a used one (the save replaces what was there). */
+  saveLabel: string;
+  overwriteLabel: string;
+  /** How a slot's camera choice reads in its description. */
+  modeLabels: Record<CameraMode, string>;
+  /** A turn this small (degrees) reads as square. */
+  squareDeg: number;
+  /** Saved turns are kept to this many decimal places (a stored value stays short and exact). */
+  yawDecimals: number;
+  /** localStorage key, and the shape's version inside it (another version reads as nothing saved). */
+  key: string;
+  version: number;
+}
+
+export const CUSTOM_VIEWS: CustomViewsConfig = {
+  labels: ['Custom 1', 'Custom 2', 'Custom 3'],
+  emptyLabel: 'Empty',
+  saveLabel: 'Save to',
+  overwriteLabel: 'Overwrite',
+  modeLabels: { tight: 'Tight', wide: 'Wide', auto: 'Auto' },
+  squareDeg: 0.5,
+  yawDecimals: 1,
+  key: 'football-game.camera-custom.v1',
+  version: 1,
+};
+
+/** One saved view: the camera choice and the dial's turn (degrees, `camera_dial.ts`'s sign). */
+export interface CustomView { mode: CameraMode; yawDeg: number }
+
+/** The slots (null: empty) and which one is picked now (null: one of the standard views). */
+export interface CustomViews { slots: (CustomView | null)[]; pick: number | null }
+
+/** Nothing saved: every slot empty, none picked. */
+export function emptyCustomViews(c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+  return { slots: c.labels.map(() => null), pick: null };
+}
+
+/** A turn held within the dial's range and rounded to `yawDecimals`; anything not a finite number: null. */
+export function clampYaw(yaw: unknown, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): number | null {
+  if (typeof yaw !== 'number' || !Number.isFinite(yaw)) return null;
+  const held = Math.min(dial.maxYawDeg, Math.max(-dial.maxYawDeg, yaw));
+  const k = 10 ** c.yawDecimals;
+  const r = Math.round(held * k) / k;
+  return r === 0 ? 0 : r; // never -0
+}
+
+/** One stored slot back as a view; anything broken: null (empty). */
+export function parseCustomView(raw: unknown, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomView | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (!(CAMERA_MODES as readonly unknown[]).includes(r['mode'])) return null;
+  const yawDeg = clampYaw(r['yawDeg'], dial, c);
+  return yawDeg === null ? null : { mode: r['mode'] as CameraMode, yawDeg };
+}
+
+/**
+ * The stored value back as slots: another version or shape, nothing saved; each slot checked on its own (a broken one
+ * is empty, the others kept); the pick kept only if it names a used slot.
+ */
+export function parseCustomViews(raw: unknown, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+  const none = emptyCustomViews(c);
+  if (!raw || typeof raw !== 'object') return none;
+  const r = raw as Record<string, unknown>;
+  if (r['v'] !== c.version || !Array.isArray(r['slots'])) return none;
+  const stored = r['slots'] as unknown[];
+  const slots = c.labels.map((_, i) => parseCustomView(stored[i], dial, c));
+  const p = r['pick'];
+  const pick = typeof p === 'number' && Number.isInteger(p) && p >= 0 && p < slots.length && slots[p] ? p : null;
+  return { slots, pick };
+}
+
+/** The value to store (`parseCustomViews` reads it back the same). */
+export function storedCustomViews(v: CustomViews, c: CustomViewsConfig = CUSTOM_VIEWS): { v: number; slots: (CustomView | null)[]; pick: number | null } {
+  return { v: c.version, slots: v.slots, pick: v.pick };
+}
+
+/**
+ * The camera as dialed now saved into slot `i` (replacing whatever it held) and picked. A slot out of range or a
+ * broken turn changes nothing.
+ */
+export function saveCustomView(v: CustomViews, i: number, now: { mode: CameraMode; yawDeg: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+  if (!Number.isInteger(i) || i < 0 || i >= v.slots.length) return v;
+  const view = parseCustomView(now, dial, c);
+  if (!view) return v;
+  const slots = v.slots.slice();
+  slots[i] = view;
+  return { slots, pick: i };
+}
+
+/** Slot `i` picked, if it holds a view (an empty slot cannot be picked: nothing changes). */
+export function pickCustomView(v: CustomViews, i: number): CustomViews {
+  return v.slots[i] ? { ...v, pick: i } : v;
+}
+
+/** One of the standard views picked: no slot is. */
+export function pickStandardView(v: CustomViews): CustomViews {
+  return v.pick === null ? v : { ...v, pick: null };
+}
+
+/** The picked view, if a slot is picked. */
+export function pickedView(v: CustomViews): CustomView | null {
+  return v.pick === null ? null : v.slots[v.pick] ?? null;
+}
+
+/** A slot as the player reads it: its name and what it holds ("Wide · +30°", "Auto · square") or `emptyLabel`. */
+export function describeCustomView(view: CustomView | null, c: CustomViewsConfig = CUSTOM_VIEWS): string {
+  if (!view) return c.emptyLabel;
+  const turn = Math.abs(view.yawDeg) < c.squareDeg ? 'square' : `${view.yawDeg > 0 ? '+' : '−'}${Math.round(Math.abs(view.yawDeg))}°`;
+  return `${c.modeLabels[view.mode]} · ${turn}`;
+}
+
+/** The save button's words for slot `i`: "Save to Custom 1" while empty, "Overwrite Custom 1" once used. */
+export function saveButtonLabel(v: CustomViews, i: number, c: CustomViewsConfig = CUSTOM_VIEWS): string {
+  return `${v.slots[i] ? c.overwriteLabel : c.saveLabel} ${c.labels[i] ?? ''}`.trim();
+}
+
+/** A view the HUD button and the C key step through: a standard choice, or a used slot. */
+export type ViewStep = { kind: 'mode'; mode: CameraMode } | { kind: 'custom'; slot: number };
+
+/**
+ * The next view round the cycle: Tight → Wide → Auto, then each used slot in order, then Tight again. Empty slots are
+ * skipped; with none used, the cycle is the standard one unchanged.
+ */
+export function nextView(mode: CameraMode, v: CustomViews): ViewStep {
+  const order: ViewStep[] = [...CAMERA_MODES.map((m): ViewStep => ({ kind: 'mode', mode: m })), ...v.slots.flatMap((s, i): ViewStep[] => (s ? [{ kind: 'custom', slot: i }] : []))];
+  const at = v.pick !== null && v.slots[v.pick] ? order.findIndex((s) => s.kind === 'custom' && s.slot === v.pick) : order.findIndex((s) => s.kind === 'mode' && s.mode === mode);
+  return order[(at + 1) % order.length]!;
+}
+
+/**
+ * The camera a game opens with: the stored pick's choice and turn, or the stored standard choice square. A guided run
+ * (the tutorial, play reps: `square`) always opens square on the standard choice; the stored pick is ignored for that
+ * run (left in storage, not picked in memory).
+ */
+export function openingView(stored: CustomViews, mode: CameraMode, square: boolean): { mode: CameraMode; yawDeg: number; views: CustomViews } {
+  if (square) return { mode, yawDeg: 0, views: pickStandardView(stored) };
+  const v = pickedView(stored);
+  return v ? { mode: v.mode, yawDeg: v.yawDeg, views: stored } : { mode, yawDeg: 0, views: stored };
+}
+
+/**
+ * A standard view (Tight, Wide or Auto) picked with the camera turned `yawDeg`: from a Custom view the turn was the
+ * view's, so it goes square and no slot is picked (`left`: the stored views changed); between standard views the turn
+ * is kept, as before.
+ */
+export function leaveForStandard(v: CustomViews, yawDeg: number): { views: CustomViews; yawDeg: number; left: boolean } {
+  return v.pick === null ? { views: v, yawDeg, left: false } : { views: pickStandardView(v), yawDeg: 0, left: true };
+}
