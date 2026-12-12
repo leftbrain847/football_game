@@ -204,9 +204,9 @@ import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
-import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, turnYaw } from '../../game/camera_dial';
+import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -828,6 +828,8 @@ export function runGame(
   const DIAL = DEFAULT_CAMERA_DIAL;
   let camYaw = 0;
   let camTouch: { id: number; last: Vec; at: number; moved: number } | null = null;
+  // The turn the camera shows now (none while watching): the sticks read their thumbs by it, so stick up is up on the screen.
+  const yawNow = () => (watching ? 0 : camYaw);
   // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
   // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
   let throwControl = loadThrowControl(diffStore);
@@ -2604,7 +2606,7 @@ export function runGame(
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
-    const placed = dialedPos(shot, watching ? 0 : camYaw, CAM, { size, yardM }, DIAL);
+    const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     venue.camera.position.set(shot.look.x + (placed.x - shot.look.x) * k, shot.look.y + (placed.y - shot.look.y) * k, shot.look.z + (placed.z - shot.look.z) * k);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
@@ -2876,7 +2878,7 @@ export function runGame(
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
   const steerVector = (): Vec => {
-    if (thumb) return thumb.heading;
+    if (thumb) return stickHeading(thumb, T.dial.deadZonePx, yawNow(), DIAL);
     const from = defending() ? youPos() : curr.yac ? (curr.disks.find((d) => d.id === curr.yac?.carrierId)?.pos ?? null) : null;
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
     return steerFromKeys(held, K);
@@ -2950,11 +2952,10 @@ export function runGame(
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
-    // The camera dial: a thumb on it turns the camera, before and after the snap, either side of the ball (a long
-    // press on it before the snap still picks it up to move it).
+    // The camera dial: a thumb on it turns the camera, before and after the snap, either side of the ball. A long press
+    // never picks it up (a slow turn would): it moves from ⚙ › Place controls.
     if (!placing && camTouch === null && dialOn() && within(p, cameraCentre(), PL.radiusPx.camera)) {
       camTouch = { id: e.pointerId, last: p, at: now, moved: 0 };
-      if (stage.kind === 'presnap' && yours()) armLongPress(e.pointerId, 'camera');
       return;
     }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
@@ -2986,7 +2987,7 @@ export function runGame(
     // Before the snap, a long press on a control picks it up to move it (the finger stays down: drag it).
     if (stage.kind === 'presnap' && !watching) {
       const id = controlAt(p, placesNow(), PL);
-      if (id) armLongPress(e.pointerId, id);
+      if (id && picksUpOnLongPress(id, PL)) armLongPress(e.pointerId, id);
       else clearPress(e.pointerId);
     }
     // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
@@ -3023,7 +3024,7 @@ export function runGame(
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
-        pocketIn(pocketStep(POCKET_IDLE, stickAt(p, now)));
+        pocketIn(pocketStep(POCKET_IDLE, screenSampleToField(stickAt(p, now), yawNow(), DIAL)));
         return;
       }
     }
@@ -3070,6 +3071,8 @@ export function runGame(
       camYaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
       camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
       camTouch.last = p;
+      // A thumb on the run or defense stick steers by the new turn at once.
+      if (thumb && !pocket) sendSteer();
       return;
     }
     if (placing?.drag && e.pointerId === placing.drag.pointerId) {
@@ -3087,7 +3090,7 @@ export function runGame(
     }
     if (e.pointerId === steerTouch && pocket && !curr.yac) {
       thumb = dialSteer(p, dialCentre(), T);
-      pocketIn(pocketStep(pocket, stickAt(p, now)));
+      pocketIn(pocketStep(pocket, screenSampleToField(stickAt(p, now), yawNow(), DIAL)));
     } else if (e.pointerId === steerTouch) {
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();

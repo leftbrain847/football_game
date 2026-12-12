@@ -65,9 +65,40 @@ export function orbitAbout(pos: P3, look: P3, yawDeg: number): P3 {
 }
 
 /**
+ * A stick's direction on the screen (x right, y up: the way a run or defense stick reads its thumb) as a direction on
+ * the field (the offense's frame), with the camera turned `yawDeg`: the field shows turned that way on the screen
+ * (clockwise for positive), so screen up is the field's up turned back the other way. Stick up is up on the screen.
+ * Square (under `squareDeg`), `v` itself.
+ */
+export function screenToField(v: Vec, yawDeg: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): Vec {
+  if (Math.abs(yawDeg) < c.squareDeg) return v;
+  const a = (yawDeg * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+  return { x: v.x * cs - v.y * sn, y: v.x * sn + v.y * cs };
+}
+
+/**
+ * The run or defense stick's heading with the camera turned: its thumb direction (`heading`, already field-up) turned
+ * by `screenToField`; a thumb in the dead zone (`knob` within `deadZonePx`) keeps the stick's own resting heading (a
+ * run stick's is straight downfield, whatever the camera).
+ */
+export function stickHeading(st: { heading: Vec; knob: Vec }, deadZonePx: number, yawDeg: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): Vec {
+  return Math.hypot(st.knob.x, st.knob.y) <= deadZonePx ? st.heading : screenToField(st.heading, yawDeg, c);
+}
+
+/**
+ * A stick sample in screen terms (x right, y down, as the pocket stick reads it) turned so that what it moves on the
+ * field is up on the screen (`screenToField`). Square, `s` itself.
+ */
+export function screenSampleToField<S extends { x: number; y: number }>(s: S, yawDeg: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): S {
+  if (Math.abs(yawDeg) < c.squareDeg) return s;
+  const f = screenToField({ x: s.x, y: -s.y }, yawDeg, c);
+  return { ...s, x: f.x, y: -f.y };
+}
+
+/**
  * The camera's place with the dial's turn: the rig's shot (`pos` looking at `look`) taken `yawDeg` round, then brought
- * in along its line of sight to stay in front of the stands (`standsClear`; Classic has no stands model). Square (under
- * `squareDeg`): the rig's own place, untouched.
+ * in along its line of sight by however much nearer the stands come that way than square behind (`standsClear` both
+ * ways from the look point; Classic has no stands model). Square (under `squareDeg`): the rig's own place, untouched.
  */
 export function dialedPos(shot: { pos: P3; look: P3 }, yawDeg: number, cam: CameraConfig, field: { size: FieldSize; yardM: number }, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): P3 {
   if (Math.abs(yawDeg) < c.squareDeg) return shot.pos;
@@ -76,7 +107,12 @@ export function dialedPos(shot: { pos: P3; look: P3 }, yawDeg: number, cam: Came
   const flat = Math.hypot(dx, dz), dist = Math.hypot(flat, dy);
   if (flat < 1e-6 || dist < 1e-6) return p;
   const elevDeg = (Math.atan2(dy, flat) * 180) / Math.PI;
-  const d = standsClear(cam, { x: shot.look.x, z: shot.look.z, size: field.size, yardM: field.yardM }, { x: dx / flat, z: dz / flat }, elevDeg, dist);
-  const k = d / dist;
+  const at = { x: shot.look.x, z: shot.look.z, size: field.size, yardM: field.yardM };
+  // The rig cleared the stands from the ball, not from the point it looks at: the turned way is measured against the
+  // unturned way from the same point (the rig's own place counts as clear), so a turn just off square moves nothing.
+  const clear = (x: number, z: number) => standsClear(cam, at, { x: x / flat, z: z / flat }, elevDeg, dist);
+  const sx = shot.pos.x - shot.look.x, sz = shot.pos.z - shot.look.z;
+  const square = clear(sx, sz), turned = clear(dx, dz);
+  const k = square > 1e-6 ? Math.min(1, turned / square) : 1;
   return { x: shot.look.x + dx * k, y: shot.look.y + dy * k, z: shot.look.z + dz * k };
 }

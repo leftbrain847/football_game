@@ -55,6 +55,11 @@ export interface ControlPlacesConfig {
   layout: ControlsLayout;
   /** Two stacked on one side (the camera dial over the moves pad or the run stick; the moves pad over the throw stick): the space between their footprints, px (room for the run stick's label and the throw stick's wider HIKE). */
   stackGapPx: number;
+  /**
+   * Controls a long press never picks up: the camera dial (a slow turn would read as a long press and move it; it is
+   * moved from ⚙ › Place controls instead).
+   */
+  noLongPress: readonly ControlId[];
   /** A long press this long (ms), moving less than `longPressMovePx`, picks a control up to move it (before the snap). */
   longPressMs: number;
   longPressMovePx: number;
@@ -70,6 +75,7 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   hudTopPx: 8,
   layout: DEFAULT_CONTROLS_LAYOUT,
   stackGapPx: 26,
+  noLongPress: ['camera'],
   longPressMs: 600,
   longPressMovePx: 10,
   labels: { moves: 'Moves', run: 'Run', throw: 'Throw', camera: 'Camera' },
@@ -201,6 +207,9 @@ export function dropControl(saved: SavedPlaces, id: ControlId, p: Vec, w: number
   const o = orientationOf(w, h);
   return { ...saved, [o]: { ...saved[o], [id]: toFraction(at, w, h) } };
 }
+
+/** Whether a long press on control `id` before the snap picks it up to move it (`noLongPress`: not the camera dial). */
+export const picksUpOnLongPress = (id: ControlId, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): boolean => !c.noLongPress.includes(id);
 
 /** The control under `p` (within its footprint), nearest first; null if none. */
 export function controlAt(p: Vec, places: Record<ControlId, Vec>, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): ControlId | null {

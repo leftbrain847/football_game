@@ -12,7 +12,7 @@ export const CONTROL_PLACES = {
   key: 'football-game.control-places.v1',
   passKey: 'football-game.control-places.pass.v1',
   heading: 'Controls layout',
-  note: 'Move the moves pad, the run stick, the throw stick and the camera dial anywhere, on runs and passes apart: in a game, ⚙ › Place controls, or press and hold a control before the snap and drag it.',
+  note: 'Move the moves pad, the run stick, the throw stick and the camera dial anywhere: in a game, ⚙ › Place controls, or press and hold a control (not the dial) before the snap and drag it. Passes have their own layout: line up a pass, then Place controls.',
   place: 'Place controls',
   placing: 'Drag a control to move it',
   done: 'Done',

@@ -11,6 +11,7 @@ import {
   NO_PLACES,
   orientationOf,
   overlaps,
+  picksUpOnLongPress,
   resolvePlaces,
 } from '../../src/game';
 
@@ -111,5 +112,18 @@ describe('a run: the same three where they were, the camera dial over the moves 
         expect(overlaps(id, at[id], at)).toBe(false);
       }
     }
+  });
+});
+
+describe('the camera dial never picks up on a long press', () => {
+  it('a long press picks up the moves pad, the run stick and the throw stick, not the dial (a slow turn would read as one)', () => {
+    expect(CONTROL_IDS.filter((id) => picksUpOnLongPress(id))).toEqual(['moves', 'run', 'throw']);
+  });
+
+  it('the screen arms the long press only through picksUpOnLongPress, and not on the dial', async () => {
+    const { readFileSync } = await import('node:fs');
+    const screen = readFileSync('src/client/game/screen.ts', 'utf8');
+    expect(screen).toContain('if (id && picksUpOnLongPress(id, PL)) armLongPress(e.pointerId, id);');
+    expect(screen.match(/armLongPress\(/g)?.length).toBe(1); // that one call (its definition is `armLongPress = (`)
   });
 });
