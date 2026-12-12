@@ -158,8 +158,29 @@ describe('play log', () => {
       row.unitD = w.unit(SLOTS.slice(11).map(key));
       const k = w.play(row);
       for (const t of taken) w.input(k, t.tick, t.input);
-      const wh = unpackWarehouse(packWarehouse(w.wh));
+      const packed = packWarehouse(w.wh);
+      expect(packed.v).toBe(PLAY_LOG.schema);
+      const wh = unpackWarehouse(packed);
       expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
+      // Newer than this reader: refused with a clear message, never replayed at the engine's speed.
+      expect(() => unpackWarehouse({ ...packed, v: (PLAY_LOG.schema + 1) as never })).toThrow(/newer than this game reads/);
+      const newer = { ...wh, games: wh.games.map((g) => ({ ...g, schema: PLAY_LOG.schema + 1 })) };
+      expect(() => replayPlay(newer, k)).toThrow(/newer than this game reads/);
+      // An older pack (schema 6, from before the speed: its throw rows carry e = 0) still reads and replays exactly.
+      const { s: plain, taken: plainTaken } = run();
+      const w6 = new LogWriter();
+      w6.game({ seed: 0, home, away, engine: [{}], schema: 6, engineVersion: PLAY_LOG.engineVersion });
+      const row6 = Object.fromEntries(PLAY_COLUMNS.map((c) => [c.id, 0])) as Record<PlayColumn, number>;
+      Object.assign(row6, { down: raw.down, distance: raw.distance, yardsToGoal: raw.yardsToGoal, spotX: raw.spotX, seed: raw.seed, program: w6.program({ kind: 'engine', id: 'smash' }), family: w6.family('engine:smash'), ctx: w6.context([-1, -1]), call: w6.call(callKeyOf(call)), layer: w6.layer(JSON.stringify(extra)), ticks: plain.tick, inputs: plainTaken.length, carrier: -1, check: stateCheck(plain) });
+      const key6 = (slot: string): number => { const p = onField[slot]; return p ? w6.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }) : -1; };
+      row6.unitO = w6.unit(SLOTS.slice(0, 11).map(key6));
+      row6.unitD = w6.unit(SLOTS.slice(11).map(key6));
+      const k6 = w6.play(row6);
+      for (const t of plainTaken) w6.input(k6, t.tick, t.input);
+      const old = { ...packWarehouse(w6.wh), v: 6 as const };
+      const wh6 = unpackWarehouse(old);
+      expect(wh6.inputs.filter((r) => r[2] === 1 || r[2] === 2).every((r) => r[7] === 0)).toBe(true);
+      expect(JSON.stringify(replayPlay(wh6, k6).state)).toBe(JSON.stringify(plain));
     }
   });
 

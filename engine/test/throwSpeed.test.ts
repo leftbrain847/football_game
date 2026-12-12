@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armOf, createLog, createPlay, fromJsonl, holder, inputBallSpeed, inputsFromLog, recordTick, step, toJsonl, type PlayerInput, type PlayState, type ResolvedConfig } from '../src';
+import { armOf, armTopSpeed, createLog,  createPlay, fromJsonl, holder, inputBallSpeed, inputsFromLog, recordTick, step, toJsonl, type PlayerInput, type PlayState, type ResolvedConfig } from '../src';
 import { SETUP, fullConfig, idle } from './helpers';
 
 const human = () => fullConfig({ qb: { policy: 'player' } });
@@ -41,12 +41,37 @@ describe('a person sets the ball speed (throw / throwAt speedYdsPerS, qb.inputSp
     // A weaker arm tops out lower.
     const weak = { ...qb, ratings: { ...(qb.ratings ?? {}), throwPower: 20 } };
     expect(inputBallSpeed(weak, 1000, cfg)!).toBeLessThan(top);
+    expect(armTopSpeed(qb, cfg)).toBe(top);
+  });
+
+  it('an arm whose top is under the floor throws at his top, never faster', () => {
+    const high = fullConfig({ qb: { policy: 'player', inputSpeed: { minYdsPerS: 40 } } });
+    const armTop = armTopSpeed(qb, high);
+    expect(armTop).toBeLessThan(40);
+    for (const sp of [1, 20, 40, 1000]) expect(inputBallSpeed(qb, sp, high)).toBe(armTop);
+  });
+
+  it('range follows the speed: a soft lob comes down short and lands when it gets there; his top still goes deep', () => {
+    const deep = { type: 'throwAt' as const, x: s0.spotX, y: s0.losY + 40 };
+    const lob = step(s0, [{ ...deep, speedYdsPerS: cfg.qb.inputSpeed.minYdsPerS }], cfg);
+    if (lob.ball.status !== 'inFlight') throw new Error('no ball in flight');
+    const lobYds = Math.hypot(lob.ball.to.x - qb.pos.x, lob.ball.to.y - qb.pos.y);
+    // About 12 yd for an average arm: 75 × (12 / top)².
+    expect(lobYds).toBeLessThan(16);
+    expect(lobYds).toBeGreaterThan(8);
+    // It lands when it gets to where it came down (about a second), not after the 40-yard flight it was aimed for.
+    expect(flightMs(lob)).toBeLessThan(1600);
+    expect(lob.qb.decision).toMatchObject({ type: 'throw', flightMs: flightMs(lob) + cfg.sim.tickMs });
+    const hard = step(s0, [{ ...deep, speedYdsPerS: top }], cfg);
+    if (hard.ball.status !== 'inFlight') throw new Error('no ball in flight');
+    expect(Math.hypot(hard.ball.to.x - qb.pos.x, hard.ball.to.y - qb.pos.y)).toBeGreaterThan(30);
   });
 
   it('no speed (absent, 0, NaN, negative) is the engine’s own throw, exactly', () => {
     for (const make of [(sp?: number): PlayerInput => ({ type: 'throw', receiverId: 'o1', ...(sp === undefined ? {} : { speedYdsPerS: sp }) }), (sp?: number): PlayerInput => ({ ...spot(s0), ...(sp === undefined ? {} : { speedYdsPerS: sp }) })]) {
       const own = JSON.stringify(step(s0, [make()], cfg));
-      for (const sp of [0, Number.NaN, -5]) expect(JSON.stringify(step(s0, [make(sp)], cfg))).toBe(own);
+      // Infinity too: a JSON log can't hold it, so it's played as it would replay (none).
+      for (const sp of [0, Number.NaN, -5, Number.POSITIVE_INFINITY]) expect(JSON.stringify(step(s0, [make(sp)], cfg))).toBe(own);
     }
   });
 
@@ -61,8 +86,10 @@ describe('a person sets the ball speed (throw / throwAt speedYdsPerS, qb.inputSp
   it('the wind blows a slower ball further (its time aloft)', () => {
     const windy = fullConfig({ qb: { policy: 'player', wind: { speedYdsPerS: 8, towardDeg: 90, gustShare: 0, pushShare: 0.3 } } });
     const w0 = idle(pass(windy), 16, windy);
-    const landX = (sp: number): number => { const s = step(w0, [{ ...spot(w0), speedYdsPerS: sp }], windy); return s.ball.status === 'inFlight' ? s.ball.to.x : Number.NaN; };
-    expect(landX(14)).toBeGreaterThan(landX(28));
+    // A short throw, inside both speeds' range (a soft ball's range would shorten the line, push and all).
+    const at = { type: 'throwAt' as const, x: w0.spotX, y: w0.losY + 6 };
+    const landX = (sp: number): number => { const s = step(w0, [{ ...at, speedYdsPerS: sp }], windy); return s.ball.status === 'inFlight' ? s.ball.to.x : Number.NaN; };
+    expect(landX(16)).toBeGreaterThan(landX(28));
   });
 
   it('the engine’s own log keeps the speed: its inputs replay the play exactly', () => {

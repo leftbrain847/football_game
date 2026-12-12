@@ -30,6 +30,17 @@ export function rangeYds(arm: number, raw: Partial<FlightConfig> | undefined): n
   return S.rangeYds * arm * (S.gravity / gravityOf(f));
 }
 
+/**
+ * The longest a person's throw at `speed` (yd/s) goes, for an arm `arm` whose top speed is `top`: the arm's longest at
+ * his top (`FLIGHT_STANDARD.rangeYds` × arm, over the gravity; finite even at the standard gravity) × (speed/top)^`power`
+ * (2: range as v²/g). Only a person's speed reads it; the engine's own throws keep `rangeYds`.
+ */
+export function speedRangeYds(arm: number, speed: number, top: number, power: number, raw: Partial<FlightConfig> | undefined): number {
+  const f = norm(raw);
+  const g = f ? gravityOf(f) : S.gravity;
+  return S.rangeYds * arm * (S.gravity / g) * det.pow(Math.max(0, speed) / Math.max(1e-6, top), power);
+}
+
 /** Scatter against a normal spiral (1 at the standard). */
 export function spiralScatter(raw: Partial<FlightConfig> | undefined): number {
   const f = norm(raw);

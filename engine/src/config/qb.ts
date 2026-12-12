@@ -201,9 +201,13 @@ export interface QbPolicyConfig {
    * to his arm's top speed, `ballSpeed` × his arm (throw power) × `topFactor`, and to at least `minYdsPerS` (the arm's
    * top wins if it's lower); it then replaces `ballSpeed` × arm × the style's `speedFactor` for that throw: its flight
    * time, its arc (from the flight time), the aim that leads the receiver, and the wind's push. On the move it still
-   * comes out slower (`pocket.throwSpeed`). The style still sets the miss and the catch (`throwStyles`).
+   * comes out slower (`pocket.throwSpeed`). The style still sets the miss and the catch (`throwStyles`). His range
+   * follows it: the arm's longest throw at his top (`FLIGHT_STANDARD.rangeYds` × arm, over the gravity) × (speed/top)^
+   * `rangePower` (sim/flight.ts `speedRangeYds`), so a soft ball comes down short (and lands when it gets there). Not
+   * a finite number above 0 = none. The engine's own throws time the wind on bare `ballSpeed`; a person's speed uses
+   * his own, so a person throwing at the style's own speed drifts a little differently in the wind.
    */
-  inputSpeed: { minYdsPerS: number; topFactor: number };
+  inputSpeed: { minYdsPerS: number; topFactor: number; rangePower: number };
   /** A free (unblocked) rusher closing on the passer. */
   pressure: {
     /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it once he feels it. */
@@ -284,7 +288,8 @@ export const DEFAULT_QB: QbPolicyConfig = {
   pocket: { enabled: true, speedShare: 0.5, rolloutSpeedShare: 0.8, boxYds: 4, aheadYds: 10, throwSpeed: { perYdPerS: 0.02, acrossBodyPerYdPerS: 0.03, minShare: 0.6 } },
   // The arm's top is his bullet (`throwStyles.bullet.speedFactor` 1.35): about 29.7 yd/s (61 mph) for an average arm.
   // The floor, 12 yd/s (about 25 mph), is a soft lob; anything slower would hang for seconds on a short throw.
-  inputSpeed: { minYdsPerS: 12, topFactor: 1.35 },
+  // rangePower 2: range as v²/g. A 12 yd/s lob goes about 12 yd for an average arm (a real 25 mph ball at 45°: ~13 yd).
+  inputSpeed: { minYdsPerS: 12, topFactor: 1.35, rangePower: 2 },
   pressure: {
     radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100,
     choice: { enabled: true, priorTries: 12, modelWeight: 3, forcePrior: 0.5, leanPerEpa: 4, maxShift: 2.5 },
