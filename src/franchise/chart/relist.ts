@@ -74,3 +74,18 @@ export function changePosition(state: FranchiseState, id: PlayerId, pos: Positio
   if (!pl || !pl.drops.length) return next;
   return writeChart(next, pl.teamId, { ...teamChart(state, pl.teamId, cfg), packages: pl.packages });
 }
+
+/**
+ * The listings changed from `before` to `after` (two states of one world, e.g. the offseason's draft room as you left
+ * it and as it is now), done again on `onto` with `changePosition`, for every player `onto` has. A player listed back
+ * where he was is listed back on `onto` too; one already listed there is left as he is.
+ */
+export function carryRelists(before: FranchiseState, after: FranchiseState, onto: FranchiseState, cfg: ChartConfig = DEFAULT_CHART_CONFIG): FranchiseState {
+  let out = onto;
+  for (const [id, p] of Object.entries(after.players)) {
+    const was = before.players[id];
+    if (!was || was.position === p.position || !out.players[id]) continue;
+    out = changePosition(out, id, p.position, cfg);
+  }
+  return out;
+}

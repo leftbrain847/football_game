@@ -14,7 +14,7 @@
  *   for me runs the offseason with the AI picking for you too (the league's own draft).
  */
 import {
-  gameSnaps, matchLineups, recordGame, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
+  carryRelists, gameSnaps, matchLineups, recordGame, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
 import { teamName, type TeamSpec } from '../../teams';
 import {
@@ -200,12 +200,15 @@ export function openSeason(o: SeasonScreenOptions): void {
     requestAnimationFrame(() => setTimeout(() => {
       let room: FranchiseState;
       try { room = draftRoomOf(o.state()); } catch (e) { toast((e as Error).message, 'bad', 4000); draw(); return; }
+      // The room as last kept: a card's Move to… in the room (one of your players listed at another position) is
+      // done again on the file, which the offseason runs on from.
+      let last = room;
       const keep = (s: FranchiseState, done: boolean): Promise<void> => {
         const d = seasonDraftFrom(s, year);
         // The watchlist lives in the file as ever (the room's ☆).
-        const now = o.state(), watch = s.extra?.['watch'];
+        const now = carryRelists(last, s, o.state()), watch = s.extra?.['watch'];
         const next = withSeasonDraft(watch === undefined ? now : { ...now, extra: { ...now.extra, watch } }, { ...d, done: done && d.done });
-        return o.save(next);
+        return o.save(next).then(() => { last = s; });
       };
       openDraftRoom(room, {
         save: (s) => keep(s, false),

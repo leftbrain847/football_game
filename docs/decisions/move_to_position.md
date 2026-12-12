@@ -12,3 +12,4 @@ Update the same day: a starter drops to **3rd**, not 2nd; the picker says what w
 - Not kept: an auto-fill or the offseason depth rebuild may put him back by fit unless he's pinned (the card says so). A pin on him follows him to 3rd.
 - Saves: `trainedAt` is optional (no version bump); `validateFranchise` rejects an unknown one.
 - The depth editor and its Add sheet are as they were, including adding players of any position anywhere and its own row "Move to another position…" (that one moves him on the chart).
+- **Every entry point** (Q6, 2026-12-12): the hub's explorer and roster, the card over the depth chart, and the draft room's cards (your roster) all list him the same way. The draft room used to switch Move to… off on the shared hooks and never switch it back, so after the draft every card said "Open a franchise to move players"; it now puts the hub's hooks back on leaving, and in the offseason's room a listing is carried onto the file (`carryRelists`).
