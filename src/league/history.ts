@@ -176,11 +176,12 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
 }
 
 /**
- * The season's film without who played where (`Tape.usage`) or the win-probability samples (`Tape.wp`): the staffs read
- * them once, after the season; the history keeps the rest.
+ * The season's film without who played where (`Tape.usage`), the win-probability samples (`Tape.wp`) or the side record
+ * (`Tape.sides`): the staffs read the first two once, after the season, and the defense reads the side record only
+ * within its own season (`staffsOf`); the history keeps the rest.
  */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage && !t.wp) return t;
-  const { usage: _u, wp: _w, ...rest } = t;
+  if (!t.usage && !t.wp && !t.sides) return t;
+  const { usage: _u, wp: _w, sides: _s, ...rest } = t;
   return rest;
 }
