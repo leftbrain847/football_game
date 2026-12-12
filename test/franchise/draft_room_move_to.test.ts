@@ -12,6 +12,7 @@ import {
   type ChartSlot, type FranchiseState, type PlayerId, type Position,
 } from '../../src/franchise';
 import { borrowExploreHooks, openDraftRoom } from '../../src/client/franchise/draft';
+import { draftRoomKeep } from '../../src/client/franchise/season';
 import { exploreHooks, registerExploreHooks } from '../../src/client/explore/hooks';
 
 const ME = generateFranchise(41, { year: 2026 }).league.teams[3]!.id;
@@ -139,6 +140,16 @@ describe('the draft room and Move to…', () => {
     expect(exploreHooks().follow).toBe(follow);
   });
 
+  it('a restore works once: a late way out of a room already left keeps the next room’s hooks', () => {
+    hubHooks(PRE);
+    const a = (): void => {}, b = (): void => {};
+    const leaveA = borrowExploreHooks({ moveTo: a });
+    leaveA();
+    borrowExploreHooks({ moveTo: b });
+    leaveA();
+    expect(exploreHooks().moveTo).toBe(b);
+  });
+
   it('leaving the room by Back gives the hub its Move to… and Trade for him back (the bug)', () => {
     const hub = hubHooks(PRE);
     let left = 0;
@@ -166,6 +177,54 @@ describe('the draft room and Move to…', () => {
     }
   });
 
+  it('…and so does the report (What’s working)', () => {
+    const hub = hubHooks(PRE);
+    let reported = 0;
+    openDraftRoom(PRE, { save: async () => {}, onLeave: () => {}, onDone: () => {}, report: () => { reported++; } });
+    expect(exploreHooks().moveTo).not.toBe(hub.moveTo);
+    app.querySelectorAll('button').find((b) => b.textContent === 'What’s working')!.click();
+    expect(reported).toBe(1);
+    expect(exploreHooks().moveTo).toBe(hub.moveTo);
+    expect(exploreHooks().franchise).toBe(hub.franchise);
+  });
+
+  it('tapping a position chip on his card (My team → card → Move to…) lists him there and opens his card again', async () => {
+    hubHooks(PRE);
+    const saved: FranchiseState[] = [];
+    openDraftRoom(PRE, { save: async (s) => { saved.push(s); }, onLeave: () => {}, onDone: () => {} });
+    const { id, slot, to } = aStarter(PRE), p = PRE.players[id]!;
+    const before = teamChart(PRE, ME).packages.off_base[slot]!;
+    app.querySelectorAll('button').find((b) => b.textContent === 'My team')!.click();
+    app.querySelectorAll('.dr-tm-p').find((b) => b.textContent.includes(`${p.firstName[0]}. ${p.lastName}`))!.click();
+    const card = (): FakeNode => app.querySelectorAll('.xc-sheet').at(-1)!;
+    card().querySelectorAll('button').find((b) => b.textContent === 'Move to…')!.click();
+    // The note says what will happen before the pick.
+    expect(card().querySelector('.xc-movenote')!.textContent).toContain('drops him to 3rd');
+    card().querySelectorAll('button').find((b) => b.getAttribute('aria-label') === 'List him at Running back')!.click();
+    await Promise.resolve();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.players[id]!.position).toBe(to);
+    expect(teamChart(saved[0]!, ME).packages.off_base[slot]!.slice(0, 3)).toEqual([before[1], before[2], id]);
+    // His card is open again, on the new listing.
+    expect(card().querySelector('.xc-sub')!.textContent).toMatch(/^Running back/);
+  });
+
+  it('a move tapped while a sim runs waits for it and is saved with its result', async () => {
+    hubHooks(PRE);
+    const saved: FranchiseState[] = [];
+    openDraftRoom(PRE, { save: async (s) => { saved.push(s); }, onLeave: () => {}, onDone: () => {} });
+    const { id, to } = aStarter(PRE);
+    app.querySelectorAll('button').find((b) => b.textContent === 'Round')!.click();
+    exploreHooks().moveTo!(PRE.players[id]!, to);
+    expect(app.querySelector('.dr-status')!.textContent).toContain(`moves to ${to} once this finishes`);
+    expect(saved).toHaveLength(0);
+    runTimers();
+    await Promise.resolve();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.players[id]!.position).toBe(to);
+    expect(draftOf(saved[0]!)!.picks.length).toBeGreaterThan(0);
+  });
+
   it('in the room, Move to… lists one of your players there and saves it; a starter drops to 3rd, no chart screen', async () => {
     hubHooks(PRE);
     const saved: FranchiseState[] = [];
@@ -183,6 +242,37 @@ describe('the draft room and Move to…', () => {
     // The room stays (no depth chart screen) and its draft is untouched.
     expect(app.firstElementChild).toBe(screen);
     expect(draftOf(s)).toEqual(draftOf(PRE));
+  });
+});
+
+describe('the offseason room’s keep (season.ts draftRoomKeep)', () => {
+  const { id, to } = aStarter(PRE);
+  const home = PRE.players[id]!.position;
+
+  it('moved and moved back before the first save is stored: the file ends where the room is', async () => {
+    let file = PRE;
+    const pending: (() => void)[] = [];
+    // The hub's save: the file changes at once, the store resolves later.
+    const keep = draftRoomKeep(PRE, 2026, { state: () => file, save: (next) => { file = next; return new Promise<void>((r) => pending.push(r)); } });
+    const moved = changePosition(PRE, id, to);
+    const k1 = keep(moved, false);
+    expect(file.players[id]!.position).toBe(to);
+    const k2 = keep(changePosition(moved, id, home), false);
+    expect(file.players[id]!.position).toBe(home);
+    for (const r of pending) r();
+    await Promise.all([k1, k2]);
+    expect(file.players[id]!.position).toBe(home);
+  });
+
+  it('a save that fails is tried again with the next keep', async () => {
+    let file = PRE, fail = true;
+    const keep = draftRoomKeep(PRE, 2026, { state: () => file, save: async (next) => { if (fail) throw new Error('simming'); file = next; } });
+    const moved = changePosition(PRE, id, to);
+    await expect(keep(moved, false)).rejects.toThrow('simming');
+    expect(file.players[id]!.position).toBe(home);
+    fail = false;
+    await keep(moved, false);
+    expect(file.players[id]!.position).toBe(to);
   });
 });
 

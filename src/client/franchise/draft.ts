@@ -71,7 +71,14 @@ export function borrowExploreHooks(room: Partial<ExploreHooks>): () => void {
   const before = { ...exploreHooks() };
   const keys = Object.keys(room) as (keyof ExploreHooks)[];
   registerExploreHooks(room);
-  return () => registerExploreHooks(Object.fromEntries(keys.map((k) => [k, before[k]])) as Partial<ExploreHooks>);
+  // Once only: a late way out of a room already left (a save's `.finally(onDone)` after Back) must not put back the
+  // hooks under a room opened since.
+  let back = false;
+  return () => {
+    if (back) return;
+    back = true;
+    registerExploreHooks(Object.fromEntries(keys.map((k) => [k, before[k]])) as Partial<ExploreHooks>);
+  };
 }
 
 export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): void {
@@ -114,14 +121,26 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   /**
    * His card's Move to… (one of your players): listed at `pos` as on the hub (src/franchise/chart/relist.ts: no depth
    * chart screen; a starter drops to 3rd), saved at once; the table is built again and his card opens on the new
-   * listing once the old one has closed.
+   * listing once the old one has closed. While a pick or a sim is running the move waits for it (`queued`) and the
+   * status line says so; it is done, and saved, with the pick's result.
    */
-  function moveTo(p: { id: PlayerId }, pos: Position): void {
-    if (busy) return;
-    const next = changePosition(state, p.id, pos);
-    if (next === state) return;
+  let queued: { id: PlayerId; pos: Position }[] = [];
+  /** List him at `pos` on the room's state (the table built again when anyone moved); false when nothing changed. */
+  function relist(moves: readonly { id: PlayerId; pos: Position }[]): boolean {
+    const next = moves.reduce((s, m) => changePosition(s, m.id, m.pos), state);
+    if (next === state) return false;
     state = next;
     table = tableOf(state);
+    return true;
+  }
+  function moveTo(p: { id: PlayerId }, pos: Position): void {
+    if (busy) {
+      queued.push({ id: p.id, pos });
+      note = `${state.players[p.id]?.lastName ?? 'He'} moves to ${pos} once this finishes.`;
+      drawStatus();
+      return;
+    }
+    if (!relist([{ id: p.id, pos }])) return;
     note = '';
     void o.save(state).catch((e: Error) => { note = e.message; drawStatus(); });
     drawRows();
@@ -173,6 +192,10 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
         state = move(state);
         note = '';
       } catch (e) { note = (e as Error).message; }
+      // Moves tapped while it ran (Move to… on a card), saved with its result.
+      const waiting = queued;
+      queued = [];
+      if (waiting.length) try { relist(waiting); } catch (e) { note = (e as Error).message; }
       busy = false;
       if (isDraftDone(draft()) && o.complete) { status.textContent = 'Draft complete.'; o.complete(state); return; }
       if (isDraftDone(draft())) {
