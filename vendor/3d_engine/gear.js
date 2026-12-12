@@ -325,12 +325,14 @@ export function garmentShell(geometry, garment, ctx, o = {}) {
 export function edgeDistance(points, tris, seed = null) {
   const n = points.length, nb = Array.from({ length: n }, () => []), edges = new Map();
   for (const [a, b, c] of tris) for (const [x, y] of [[a, b], [b, c], [c, a]]) { const e = x < y ? `${x},${y}` : `${y},${x}`; const m = edges.get(e); if (m) m.n++; else { edges.set(e, { x, y, n: 1 }); const d = points[x].distanceTo(points[y]); nb[x].push([y, d]); nb[y].push([x, d]); } }
-  const dist = new Float32Array(n).fill(Infinity), heap = [];
+  // float64 while it runs: a float32 store rounds d + w up past d, so a zero-length (or shorter than float32's step)
+  // edge keeps re-pushing the same two vertices forever. Exact stores make every push a strict decrease: it ends.
+  const dist = new Float64Array(n).fill(Infinity), heap = [];
   const push = (d, i) => { heap.push([d, i]); let k = heap.length - 1; while (k > 0) { const pk = (k - 1) >> 1; if (heap[pk][0] <= heap[k][0]) break; [heap[pk], heap[k]] = [heap[k], heap[pk]]; k = pk; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
   for (const { x, y, n: c } of edges.values()) if (c === 1) for (const v of [x, y]) if (dist[v] && (!seed || seed(v))) { dist[v] = 0; push(0, v); }
   while (heap.length) { const [d, i] = pop(); if (d > dist[i]) continue; for (const [j, w] of nb[i]) if (d + w < dist[j]) { dist[j] = d + w; push(d + w, j); } }
-  return dist;
+  return Float32Array.from(dist);
 }
 
 /** Drop the triangles of pieces (connected by shared vertices) smaller than `share` of the biggest, in place. */

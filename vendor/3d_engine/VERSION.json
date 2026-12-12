@@ -1,7 +1,7 @@
 {
   "engine": "3d_engine",
-  "version": "0.46.0",
-  "commit": "32ae2eaefa82e2ad73c18c6c3b1a4d561007d9b0",
+  "version": "0.46.1",
+  "commit": "bebef2bae173338d9ec9a6056605670ceb505cd0",
   "branch": "main",
   "dirty": false,
   "kits": [
@@ -13,7 +13,7 @@
     "modern"
   ],
   "files": {
-    "README.md": "7677f77113b22f8878ae3eeceb4dadd17f43556fe5739c05025b2ba8c0d6fcbd",
+    "README.md": "16dfaf40f26e9e9c1028f52bb817c88db84a6f5eac6f70680b95a21f5d0772cf",
     "arm_pose.js": "60c9da674ba7b66725ed28b8aaa687fc454979c3b5fe7421e22fa3ff36259061",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "beard_strands.js": "ef1ca8a330d1b467f8df54e94af3d49ee55cb6d560d4cd228ed348f4e966f242",
@@ -54,7 +54,7 @@
     "furniture_materials.js": "91c1712f372b083a593cdfbdd0be0cebada58d19edb9f63bebd67bf800a2041b",
     "furniture_parts.js": "8b7ccf7c58075f6cc6a613d3422b27efe2cae77961274a4e69c44d86a843bbf7",
     "furniture_state.js": "2ce615f64acecc880a2325faf37120d9bb6f439f264df52361b803afb99c539a",
-    "gear.js": "086787177fed26b7efdbb3f85e1e82b3c5f06e5ae6ef69b50ae6fdac52e0566c",
+    "gear.js": "dbb97f8baadd47c06937d8e7b3179af52692e3eccade59fd60e1a20bf1ae096e",
     "gltf.js": "07d6110f2f0c8401565b426b1246b1e8288384045dfcc77bd3fa719c7acec993",
     "hair_strands.js": "829b1c3b7f1f27c98580cb1132668bb8f8929eb2283ee8f2319bd513f62fd850",
     "index.js": "bd8a809a4476805f08a5c1f48e1a564c643e0018286cef932d309de3df051102",
