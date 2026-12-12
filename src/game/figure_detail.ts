@@ -67,18 +67,42 @@ export interface DetailAsk {
   tris: Partial<Record<FigureDetail, number>>;
 }
 
+/** Scratch arrays `pickDetails` may reuse frame to frame (no garbage per frame); a fresh one is made when absent. */
+export interface DetailScratch {
+  out: FigureDetail[];
+  order: number[];
+  key: number[];
+}
+export const detailScratch = (): DetailScratch => ({ out: [], order: [], key: [] });
+
 /**
  * Every figure's level: each starts at `far`; then, biggest on screen first (ties by order), each takes the finest level
  * it wants that still fits the budget (else the next coarser). At most `close.max` close at once (the rest drop to near).
  * `close` costs what `near` does when the kit gives no close cost.
+ *
+ * The budget goes to incumbents first: a figure already drawn finer than `far` queues as if `hold` bigger, so two men
+ * of nearly the same size can't trade a level back and forth every frame when the budget is full; a newcomer takes it
+ * only once he is drawn `hold` bigger than the man who has it.
+ *
+ * `scratch`: arrays to reuse (the result is `scratch.out`, overwritten on the next call).
  */
-export function pickDetails(figs: readonly DetailAsk[], device: 'phone' | 'desktop' = 'phone', cfg: FigureDetailConfig = DEFAULT_FIGURE_DETAIL): FigureDetail[] {
+export function pickDetails(figs: readonly DetailAsk[], device: 'phone' | 'desktop' = 'phone', cfg: FigureDetailConfig = DEFAULT_FIGURE_DETAIL, scratch: DetailScratch = detailScratch()): FigureDetail[] {
   const cost = (f: DetailAsk, d: FigureDetail): number => f.tris[d] ?? (d === 'close' ? f.tris.near : undefined) ?? 0;
-  const out: FigureDetail[] = figs.map(() => 'far');
-  let spent = figs.reduce((s, f) => s + cost(f, 'far'), 0);
+  const n = figs.length, out = scratch.out, order = scratch.order, key = scratch.key;
+  out.length = n;
+  order.length = n;
+  key.length = n;
+  let spent = 0;
+  for (let i = 0; i < n; i++) {
+    const f = figs[i]!;
+    out[i] = 'far';
+    spent += cost(f, 'far');
+    order[i] = i;
+    key[i] = f.prev && f.prev !== 'far' ? f.share * (1 + cfg.hold) : f.share;
+  }
   const budget = cfg.trisBudget[device];
   let closeLeft = cfg.close.max;
-  const order = figs.map((_, i) => i).sort((a, b) => figs[b]!.share - figs[a]!.share || a - b);
+  order.sort((a, b) => key[b]! - key[a]! || a - b);
   for (const i of order) {
     const f = figs[i]!;
     let want = wantedDetail(f.share, f.prev, cfg);

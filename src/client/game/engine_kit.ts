@@ -91,6 +91,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       level: ENGINE_KIT_UI.level,
     });
     const perLevel = levelTris(fig);
+    const parts = [...new Set([...(fig.levels ?? []).flat(), ...(fig.pieces ?? []).flat()])];
     const tris: Partial<Record<FigureDetail, number>> = {};
     for (const [d, k] of Object.entries(ENGINE_KIT_UI.detailLevel) as [FigureDetail, number][]) if (perLevel[k] !== undefined) tris[d] = perLevel[k];
     // His size: the whole figure (gear and helmet with it) scales about his feet; the game places `root` on the turf.
@@ -129,7 +130,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         motion.update(dtS);
       },
       // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
-      detail: { tris, set: (d: FigureDetail) => fig.setLevel(ENGINE_KIT_UI.detailLevel[d]) },
+      detail: { tris, set: (d: FigureDetail) => fig.setLevel(ENGINE_KIT_UI.detailLevel[d]), parts },
       hand() {
         const hand = ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;

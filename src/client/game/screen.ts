@@ -735,6 +735,8 @@ export function runGame(
   hud.phone.appendChild(faceCam);
   let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
+  // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
+  field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
   // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
   // Once loaded, each figure's gear is sewn a slice at a time between frames (src/game/warm.ts: built all at once, it
@@ -3422,8 +3424,8 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
-    // Figure detail now (how many at each level, their triangles), the lens and the device class: the perf check.
-    hooks['detail'] = () => ({ ...field.detailCounts(), fov: venue.camera.fov, device: venue.device });
+    // Figure detail now (how many at each level, their triangles), the lens, the device class and the last level prewarm (ms): the perf check.
+    hooks['detail'] = () => ({ ...field.detailCounts(), fov: venue.camera.fov, device: venue.device, prewarmMs: field.lastPrewarmMs });
     // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.
     hooks['follow'] = (spots: string[] | null) => {
       devFollow = spots ? new Set(spots) : null;

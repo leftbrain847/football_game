@@ -19,7 +19,7 @@ import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
-import { DEFAULT_FIGURE_DETAIL, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
+import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 
 export interface MarksConfig {
@@ -172,12 +172,22 @@ interface Figure {
   toy?: { dispose(): void; color?: any; emissive?: any } | null;
   /** The detail he was drawn at last frame (null: not picked yet). */
   detail: FigureDetail | null;
+  /** His entry for `pickDetails`, reused every frame (null: one level only). */
+  ask: DetailAsk | null;
 }
 
 export class FieldPlay {
   private readonly group = new THREE.Group();
   /** How figure detail is picked (src/game/figure_detail.ts). */
   detailCfg: FigureDetailConfig = DEFAULT_FIGURE_DETAIL;
+  /** Draws the scene once off screen (the host's renderer): `prewarmLevels` runs it after each new set of figures. None: no prewarm. */
+  warmDraw: (() => void) | null = null;
+  /** How long the last prewarm took, ms (0: none needed). */
+  lastPrewarmMs = 0;
+  private readonly warmed = new WeakSet<object>();
+  private readonly detailFigs: Figure[] = [];
+  private readonly detailAsks: DetailAsk[] = [];
+  private readonly detailBuf = detailScratch();
   private figures = new Map<string, Figure>();
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
@@ -331,6 +341,8 @@ export class FieldPlay {
       const fig = kit.player(teams[team], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks));
       figs.push(fig);
       g.add(fig.root);
+      // Every level shown, so the shaders of all of them link now (the near level's eyes too), not on first use.
+      for (const p of fig.detail?.parts ?? []) p.visible = true;
     }
     try {
       await compile(g);
@@ -429,9 +441,10 @@ export class FieldPlay {
       const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
       shadow.scale.setScalar(this.m.shadow.radiusM * 2);
       this.group.add(shadow);
-      this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy, detail: null });
+      this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy, detail: null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null });
     });
     this.routeKey = '';
+    this.prewarmLevels();
   }
 
   /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
@@ -549,24 +562,59 @@ export class FieldPlay {
     this.drawDots(o, curr);
   }
 
-  /** Each figure's detail from how big he is drawn now (src/game/figure_detail.ts), all under one triangle budget. */
+  /** Each figure's detail from how big he is drawn now (src/game/figure_detail.ts), all under one triangle budget. Reuses its arrays: nothing allocated per frame. */
   private pickDetail(o: Overlay): void {
-    const figs: Figure[] = [], asks: DetailAsk[] = [];
+    const figs = this.detailFigs, asks = this.detailAsks;
+    figs.length = 0;
+    asks.length = 0;
     const c = o.camera, cfg = this.detailCfg;
     for (const f of this.figures.values()) {
-      if (!f.fig.detail) continue;
+      if (!f.fig.detail || !f.ask) continue;
       const k = f.fig.scale ?? 1, at = f.fig.root.position;
       const dist = Math.hypot(at.x - c.x, (cfg.heightM * k) / 2 - c.y, at.z - c.z);
+      f.ask.share = screenShare(cfg.heightM * k, dist, o.lens.fovDeg);
+      f.ask.prev = f.detail;
       figs.push(f);
-      asks.push({ share: screenShare(cfg.heightM * k, dist, o.lens.fovDeg), prev: f.detail, tris: f.fig.detail.tris });
+      asks.push(f.ask);
     }
     if (figs.length === 0) return;
-    const picked = pickDetails(asks, o.lens.device, cfg);
-    figs.forEach((f, i) => {
-      const d = picked[i]!;
+    const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
+    for (let i = 0; i < figs.length; i++) {
+      const f = figs[i]!, d = picked[i]!;
       if (d !== f.detail) f.fig.detail!.set(d);
       f.detail = d;
-    });
+    }
+  }
+
+  /**
+   * Upload every level of the figures on the field to the GPU now (`warmDraw` draws the scene off screen with every
+   * level shown), so a man switching level later (11 at once when a Tight carry shot zooms in) doesn't stall on first
+   * draw. Only figures with a level mesh never drawn here are shown; none: nothing is drawn. Returns the ms it took.
+   */
+  prewarmLevels(): number {
+    const draw = this.warmDraw;
+    if (!draw) return 0;
+    const fresh: { obj: any; was: boolean }[] = [];
+    for (const f of this.figures.values()) {
+      const parts = f.fig.detail?.parts;
+      if (!parts) continue;
+      let isNew = false;
+      for (const p of parts) p.traverse?.((m: any) => { if (m.geometry && !this.warmed.has(m.geometry)) isNew = true; });
+      if (isNew) for (const p of parts) fresh.push({ obj: p, was: p.visible });
+    }
+    if (fresh.length === 0) return 0;
+    const t0 = performance.now();
+    for (const x of fresh) x.obj.visible = true;
+    try {
+      draw();
+    } finally {
+      for (const x of fresh) {
+        x.obj.visible = x.was;
+        x.obj.traverse?.((m: any) => { if (m.geometry) this.warmed.add(m.geometry); });
+      }
+    }
+    this.lastPrewarmMs = performance.now() - t0;
+    return this.lastPrewarmMs;
   }
 
   /** How many figures are drawn at each detail now, and their triangles (play-testing and the perf check). */

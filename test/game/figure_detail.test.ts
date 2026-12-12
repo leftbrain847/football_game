@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_FIGURE_DETAIL, FIGURE_DETAILS, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetailConfig } from '../../src/game/figure_detail';
+import { DEFAULT_FIGURE_DETAIL, FIGURE_DETAILS, detailScratch, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetailConfig } from '../../src/game/figure_detail';
 import { figureLooksOf } from '../../src/game/figure_look';
 import { faceSpec } from '3d_engine/faces.js';
 
@@ -111,5 +111,33 @@ describe('not tied to football', () => {
     expect(detail).not.toMatch(/^import /m);
     const look = readFileSync('src/game/figure_look.ts', 'utf8');
     expect(look.match(/^import .*$/gm)).toEqual(["import type { FaceSpec } from '../franchise';"]);
+  });
+});
+
+describe('pickDetails under a full budget (no flicker)', () => {
+  // Room for one man at near (the rest far): two of nearly the same size.
+  const one: FigureDetailConfig = { ...C, trisBudget: { phone: TRIS.far * 2 + (TRIS.near - TRIS.far), desktop: 0 } };
+  it('the man who has the level keeps it against one a little bigger', () => {
+    expect(pickDetails([ask(0.4, 'near'), ask(0.41, 'far')], 'phone', one)).toEqual(['near', 'far']);
+    expect(pickDetails([ask(0.41, 'far'), ask(0.4, 'near')], 'phone', one)).toEqual(['far', 'near']);
+    // Frame after frame with sizes swapping back and forth inside the hold: no trade.
+    let prev: [DetailAsk['prev'], DetailAsk['prev']] = ['near', 'far'];
+    for (let k = 0; k < 20; k++) {
+      const a = k % 2 ? 0.4 : 0.42, b = k % 2 ? 0.42 : 0.4;
+      const got = pickDetails([ask(a, prev[0]), ask(b, prev[1])], 'phone', one);
+      expect(got).toEqual(['near', 'far']);
+      prev = [got[0]!, got[1]!];
+    }
+  });
+
+  it('a newcomer drawn hold bigger takes it', () => {
+    expect(pickDetails([ask(0.4, 'near'), ask(0.4 * (1 + C.hold) + 0.01, 'far')], 'phone', one)).toEqual(['far', 'near']);
+  });
+
+  it('reuses its scratch arrays', () => {
+    const sc = detailScratch();
+    const a = pickDetails([ask(0.4), ask(0.01)], 'phone', C, sc);
+    expect(a).toBe(sc.out);
+    expect(pickDetails([ask(0.01)], 'phone', C, sc)).toEqual(['far']);
   });
 });

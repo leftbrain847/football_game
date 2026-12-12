@@ -87,6 +87,8 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const look = lookFor(loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
   const venue = new Stage(canvas, o.home, o.away, DEFAULT_STAGE, dimsOf(field0), look);
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
+  // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
+  field.warmDraw = () => venue.drawOffscreen();
   field.setLook(look);
   field.setSolid(lookPaint(look, null, [o.home.palette, o.away.palette]));
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(S.camera) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };

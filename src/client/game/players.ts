@@ -101,7 +101,12 @@ export interface PlayerFigure {
    * Detail levels (kits that draw more than one): what each costs in triangles and how to switch. The field picks them
    * from how big he is drawn (src/game/figure_detail.ts). Absent: one level, always.
    */
-  detail?: { tris: Partial<Record<FigureDetail, number>>; set(d: FigureDetail): void };
+  detail?: {
+    tris: Partial<Record<FigureDetail, number>>;
+    set(d: FigureDetail): void;
+    /** Every level's visibility roots (body meshes and rigid pieces), to show all at once when warming them up. */
+    parts: readonly any[];
+  };
   dispose(): void;
 }
 
