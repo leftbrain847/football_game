@@ -1,0 +1,144 @@
+/**
+ * A play and its mirror are one play; the side is its own tendency (src/league/adapt/side.ts, docs/decisions/side_tendency.md):
+ * the film counts a flipped call under the play's own id and keeps the side apart (`Tape.sides`, by offense and the
+ * flip situation); a defense reads its opponent's side record and leans its run blitz's box safety toward the side
+ * that offense favours (`sideLeanLayer`, bounded by `SideConfig`), logged as a layer so the row replays.
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG, resolveConfig, type GameConfig } from '../../engine/src';
+import { COL, coachingOf, mergeTape, newSeason, playJob, replayPlay, stateCheck, weekJobs, type GameContext, type Tape, type TapeLine } from '../../src/league';
+import { AI_FLIP, FLIP_OPTIONS, flipSituation, sideLeanLayer } from '../../src/league/adapt/flip';
+import { DEFAULT_SIDE_CONFIG, SIDE_OPTIONS, addSide, leanSide, mirrorShare, sideCounts, sideKey, type SideFilm } from '../../src/league/adapt/side';
+import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
+
+const line = (n: number): TapeLine => [n, 0, 0, 0, 0, 0];
+const resolved = resolveConfig(DEFAULT_GAME_CONFIG as GameConfig);
+const off = resolved.defense.runBlitz.boxOffsetYds;
+const ALL_SITS = (['run', 'pass'] as const).flatMap((k) => (['field', 'bound', 'mid'] as const).map((s) => flipSituation(k, s)));
+
+/** The adaptive fixture league's first week, with `sides` as the season's film so far. */
+function ctxOf(sides?: Tape['sides']): { ctx: GameContext; jobs: ReturnType<typeof weekJobs> } {
+  const w = adaptedWorld(), c = coachingOf(w)!;
+  const s = newSeason(w.franchise, TINY);
+  const film: Tape = sides ? { ...s.tape, sides } : s.tape;
+  return { ctx: { franchise: w.franchise, game: TINY.game, coaching: c, film, log: true }, jobs: weekJobs(w.franchise, s) };
+}
+
+/** Every team in the fixture league with the same side record. */
+const everyTeam = (film: SideFilm): Tape['sides'] => Object.fromEntries(adaptedWorld().franchise.league.teams.map((t) => [t.id, film]));
+
+describe('the side record', () => {
+  it('the side options are the flip decision\'s, keyed by situation', () => {
+    expect([...SIDE_OPTIONS]).toEqual([...FLIP_OPTIONS]);
+    expect(sideKey('run-field', true)).toBe('run-field|flip');
+    expect(sideKey('run-field', false)).toBe('run-field|keep');
+  });
+
+  it('counts each snap to the side it ran, situations apart, and merges across games', () => {
+    const f: SideFilm = {};
+    addSide(f, 'pass-bound', true, line(1));
+    addSide(f, 'pass-bound', true, line(1));
+    addSide(f, 'pass-bound', false, line(1));
+    addSide(f, 'run-mid', false, line(1));
+    expect(sideCounts(f, 'pass-bound')).toEqual({ snaps: 3, mirrored: 2 });
+    expect(sideCounts(f, 'run-mid')).toEqual({ snaps: 1, mirrored: 0 });
+    expect(sideCounts(f, 'run-field')).toEqual({ snaps: 0, mirrored: 0 });
+    const a = { ...emptyish(), sides: { t1: f } }, b = { ...emptyish(), sides: { t1: { 'pass-bound|flip': line(4) }, t2: { 'run-mid|keep': line(2) } } };
+    const m = mergeTape(a, b);
+    expect(sideCounts(m.sides!.t1, 'pass-bound')).toEqual({ snaps: 7, mirrored: 6 });
+    expect(sideCounts(m.sides!.t2, 'run-mid')).toEqual({ snaps: 2, mirrored: 0 });
+    // Neither input changed.
+    expect(sideCounts(f, 'pass-bound')).toEqual({ snaps: 3, mirrored: 2 });
+  });
+
+  it('the mirror share is shrunk toward the prior: the prior with no film, near the record with a long one', () => {
+    expect(mirrorShare({}, 'run-field')).toBeCloseTo(DEFAULT_SIDE_CONFIG.prior, 10);
+    const k = DEFAULT_SIDE_CONFIG.shrinkSnaps, p = DEFAULT_SIDE_CONFIG.prior;
+    expect(mirrorShare({ 'run-field|flip': line(3), 'run-field|keep': line(1) }, 'run-field')).toBeCloseTo((3 + p * k) / (4 + k), 10);
+    expect(mirrorShare({ 'run-field|flip': line(1000) }, 'run-field')).toBeGreaterThan(0.98);
+  });
+});
+
+describe('the lean', () => {
+  const N = 4000, u = (i: number): number => (i + 0.5) / N;
+  const share = (film: SideFilm, drawn: 1 | -1): number => {
+    let toMirror = 0;
+    for (let i = 0; i < N; i++) if (leanSide(film, 'pass-field', drawn, u(i)) === -drawn) toMirror++;
+    return toMirror / N;
+  };
+
+  it('no film, no lean (the engine\'s own rule stands)', () => {
+    for (let i = 0; i < 50; i++) expect(leanSide({}, 'pass-field', 1, u(i * 80))).toBeNull();
+  });
+
+  it('leans toward the side the offense favours, never past maxLean either way', () => {
+    const flips = { 'pass-field|flip': line(500) }, keeps = { 'pass-field|keep': line(500) };
+    expect(share(flips, 1)).toBeCloseTo(DEFAULT_SIDE_CONFIG.maxLean, 2);
+    expect(share(flips, -1)).toBeCloseTo(DEFAULT_SIDE_CONFIG.maxLean, 2);
+    expect(share(keeps, 1)).toBeCloseTo(1 - DEFAULT_SIDE_CONFIG.maxLean, 2);
+    const even = { 'pass-field|flip': line(50), 'pass-field|keep': line(50) };
+    expect(share(even, 1)).toBeCloseTo(0.5, 2);
+  });
+
+  it('on the field: only a run blitz leans, and only off the engine\'s side (the box safety rolls the other way)', () => {
+    const flips = { 'run-bound|flip': line(500) };
+    let rolled = 0;
+    for (let i = 0; i < N; i++) {
+      const l = sideLeanLayer(resolved, true, flips, 'run-bound', off > 0 ? 1 : -1, u(i));
+      if (l) { rolled++; expect(l).toEqual({ defense: { runBlitz: { boxOffsetYds: -off } } }); }
+      // The drawn strength already on the engine's side's mirror: leaning to the mirror is the engine's own roll, no layer.
+      expect(sideLeanLayer(resolved, true, flips, 'run-bound', off > 0 ? -1 : 1, u(i)) === null).toBe(leanSide(flips, 'run-bound', off > 0 ? -1 : 1, u(i)) === Math.sign(off));
+      expect(sideLeanLayer(resolved, false, flips, 'run-bound', 1, u(i))).toBeNull();
+    }
+    expect(rolled / N).toBeCloseTo(DEFAULT_SIDE_CONFIG.maxLean, 2);
+  });
+});
+
+describe('in a game', () => {
+  it('a flipped call is the same play on the film; its side goes to the offense\'s side record, one line per staff-called snap', () => {
+    const { ctx, jobs } = ctxOf(), j = jobs[0]!;
+    const a = playJob(ctx, j), wh = a.log!, mirror = JSON.stringify(AI_FLIP);
+    const snaps = wh.plays.map((_, i) => i).filter((i) => wh.plays[i]![COL.kind] === 0);
+    const flipped = snaps.filter((i) => wh.plays[i]![COL.layer]! >= 0 && wh.layers[wh.plays[i]![COL.layer]!]!.includes(mirror));
+    expect(flipped.length).toBeGreaterThan(0);
+    // One play: the film's play keys are the program ids, flipped or not (no second key for a mirror).
+    const ids = new Set(Object.keys(a.tape.plays));
+    for (const i of flipped) {
+      const d = wh.programs[wh.plays[i]![COL.program]!]!;
+      expect(ids.has(d.kind === 'program' ? d.program.id : d.id)).toBe(true);
+    }
+    // The side apart: every side line's snaps add up to the plays' lines, and the mirrored ones to the flipped rows.
+    const sides = Object.values(a.tape.sides ?? {}), total = (f: SideFilm, end: string): number => Object.entries(f).filter(([k]) => k.endsWith(end)).reduce((x, [, l]) => x + l[0]!, 0);
+    const sideSnaps = sides.reduce((x, f) => x + total(f, '|flip') + total(f, '|keep'), 0);
+    const playSnaps = Object.values(a.tape.teams).reduce((x, f) => x + Object.values(f).reduce((y, l) => y + l[0]!, 0), 0);
+    expect(sideSnaps).toBeGreaterThan(0);
+    expect(sideSnaps).toBe(playSnaps);
+    expect(sides.reduce((x, f) => x + total(f, '|flip'), 0)).toBe(flipped.length);
+  });
+
+  it('a defense that has seen an offense mirror its calls rolls its run blitz toward the mirror\'s side; the rows replay; same seed, same game', () => {
+    const flipAll: SideFilm = Object.fromEntries(ALL_SITS.map((s) => [sideKey(s, true), line(500)]));
+    const lean = `"boxOffsetYds":${-off}`;
+    let leaned = 0, seen = 0;
+    const { ctx } = ctxOf(everyTeam(flipAll)), { ctx: none, jobs } = ctxOf();
+    // A run blitz is a rare call in the fixture's short games: play seeds until a few have leaned.
+    for (let seed = 1; seed <= 40 && leaned < 3; seed++) {
+      const j = { ...jobs[0]!, seed };
+      const a = playJob(ctx, j);
+      expect(fingerprint(playJob(ctx, j))).toBe(fingerprint(a));
+      const wh = a.log!;
+      const rows = wh.plays.map((_, i) => i).filter((i) => wh.plays[i]![COL.kind] === 0 && wh.plays[i]![COL.layer]! >= 0 && wh.layers[wh.plays[i]![COL.layer]!]!.includes(lean));
+      for (const i of rows) expect(stateCheck(replayPlay(wh, i).state)).toBe(wh.plays[i]![COL.check]);
+      leaned += rows.length;
+      seen++;
+      // No side film, no lean: the same job without it carries no lean layer.
+      const plain = playJob(none, j).log!;
+      expect(plain.layers.some((t) => t.includes(lean))).toBe(false);
+    }
+    expect(leaned, `games played: ${seen}`).toBeGreaterThan(0);
+  });
+});
+
+function emptyish(): Tape {
+  return { plays: {}, defense: {}, carriers: {}, teams: {}, matchups: {}, sits: {}, defSits: {}, ep: {} };
+}

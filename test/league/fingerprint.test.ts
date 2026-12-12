@@ -19,6 +19,10 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // games (and PLAY_LOG.engineVersion's second half) (J approved the re-pin on #284, 2026-12-12,
+  // docs/decisions/side_tendency.md): an adaptive staff's tape keeps each offense's side record and a defense leans its
+  // run blitz's box safety toward the side it expects; plays and inputs unchanged (no league caller in them); long not
+  // re-checked here (LONG=1). Before that,
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-11, docs/decisions/ai_flip.md): every caller
   // picks the side of its call, a staff from its flip film, the engine's caller at the prior; flipped snaps carry the
   // mirror layer. plays and inputs unchanged (no league caller in them). Before that,
@@ -61,7 +65,7 @@ const EXPECTED = {
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
   // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2).
-  games: '5a9ff9c2456a9c5e82fb6ecaa5030a44',
+  games: '71040bee7cb273b0b68bcd525a9a65ed',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
