@@ -2937,7 +2937,7 @@ export function runGame(
   }
 
   /** Your QB's arm, as the engine reads it, and an elite arm's: the flick's top speed scales by it. */
-  const armNow = () => flickArmOf(qbOf()?.ratings, cfg().ratings, FT);
+  const armNow = () => flickArmOf(qbOf()?.ratings, cfg().ratings, FT, cfg());
 
   /** Your ball, a pass, before the throw: edge pointers for receivers off the screen; and the radar while it's on. */
   /** The slingshot's ring round the QB (src/game/sling_ring.ts) while you hold the ball on a pass: the reference for the pull. */
@@ -3456,6 +3456,9 @@ export function runGame(
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
   }
 
+  /** The flick's ball speed for the input: only a finite number above 0 is ever sent (Infinity or NaN would play as no speed, and not log). */
+  const speedOf = (v: number | undefined): { speedYdsPerS?: number } => (v !== undefined && Number.isFinite(v) && v > 0 ? { speedYdsPerS: v } : {});
+
   /** A flick lifts at `p`: the throw (`flickThrow`): onto a catch dot near where it comes down, else to that spot; behind the QB, thrown away. */
   /** A flick lifted at `p`: the release rules are pure (`flickRelease` in src/game/flick_throw.ts); this sends what they say. */
   function flickRelease(f: { start: Sample; samples: Sample[] }, p: Vec, now: number): void {
@@ -3471,11 +3474,11 @@ export function runGame(
       case 'away':
         return void pending.push({ type: 'throwAway' });
       case 'throw':
-        pending.push({ type: 'throw', receiverId: out.receiverId, style: out.style });
+        pending.push({ type: 'throw', receiverId: out.receiverId, style: out.style, ...speedOf(out.speedYdsPerS) });
         if (out.throw) flickMark = { aim: out.throw.aim, land: out.land, short: false, words: flickMarkWords(out.throw), at: now };
         return;
       case 'throwAt':
-        pending.push({ type: 'throwAt', x: out.spot.x, y: out.spot.y, style: out.style });
+        pending.push({ type: 'throwAt', x: out.spot.x, y: out.spot.y, style: out.style, ...speedOf(out.speedYdsPerS) });
         flickMark = { aim: out.throw.aim, land: out.spot, short: out.throw.short, words: flickMarkWords(out.throw), at: now };
         return;
     }

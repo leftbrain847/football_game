@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RATINGS, FLIGHT_STANDARD } from '../../engine/src';
-import { rangeYds as engineRange } from '../../engine/src/sim/flight';
+import { DEFAULT_GAME_CONFIG, DEFAULT_RATINGS, FLIGHT_STANDARD, resolveConfig } from '../../engine/src';
+import { rangeYds as engineRange, speedRangeYds } from '../../engine/src/sim/flight';
+import { armTopSpeed, inputBallSpeed } from '../../engine/src/sim/throwBall';
+import { inputOf, LogWriter, PLAY_COLUMNS, PLAY_LOG, type PlayColumn } from '../../src/league';
 import {
   controlsHelp,
   DEFAULT_FLICK_THROW,
@@ -306,5 +308,76 @@ describe('the Controls sheet with the flick', () => {
     expect(words('flick')).toMatch(/Throw control/);
     expect(words('sling')).toMatch(/Pull back anywhere/);
     expect(controlsHelp('touch').flatMap((s) => s.rows.map((r) => r.how)).join('\n')).toMatch(/[Ff]lick toward the spot/);
+  });
+});
+
+describe('flick to throw: its speed is the ball speed (12b)', () => {
+  const CFG = resolveConfig(DEFAULT_GAME_CONFIG);
+  const arm = (r: number | undefined) => flickArmOf(r === undefined ? undefined : { throwPower: r }, DEFAULT_RATINGS, C, CFG);
+  const qb = { x: 26, y: 0 };
+  const stone = (r: number) => ({ ratings: { throwPower: r } }) as never;
+
+  it("takes its top from the engine's armTopSpeed, in mph, and never below minMph", () => {
+    for (const r of [20, 50, 90]) {
+      const a = arm(r);
+      expect(a.engine!.topYdsPerS).toBe(armTopSpeed(stone(r), CFG));
+      expect(topMph(T, a)).toBeCloseTo(Math.max(T.minMph, (armTopSpeed(stone(r), CFG) * 3600) / 1760), 9);
+    }
+    // No config known: the older rule, no speed sent.
+    expect(flickThrow(qb, { x: 26, y: 20 }, flickAt(3), 200, ELITE, undefined)!.speedYdsPerS).toBeUndefined();
+  });
+
+  it('sends the flick mph x 1760/3600, finite; a hard flick is the arm top, which the engine would hold anyway', () => {
+    const a = arm(70);
+    const hard = flickThrow(qb, { x: 26, y: 20 }, flickAt(10), 200, a, undefined)!;
+    expect(hard.speedYdsPerS).toBeCloseTo((hard.mph * 1760) / 3600, 12);
+    expect(hard.speedYdsPerS).toBeLessThanOrEqual(a.engine!.topYdsPerS + 1e-9);
+    expect(inputBallSpeed(stone(70), hard.speedYdsPerS, CFG)).toBeCloseTo(Math.min(hard.speedYdsPerS!, a.engine!.topYdsPerS), 9);
+    const soft = flickThrow(qb, { x: 26, y: 20 }, flickAt(0.1), 200, a, undefined)!;
+    expect(soft.speedYdsPerS).toBeLessThan(hard.speedYdsPerS!);
+    expect(Number.isFinite(soft.speedYdsPerS)).toBe(true);
+  });
+
+  it("reach follows the engine's speedRangeYds: a soft flick falls short, a hard one reaches the arm's range", () => {
+    const a = arm(70);
+    const far = { x: 26, y: 40 };
+    const soft = flickThrow(qb, far, flickAt(0.1), 200, a, undefined)!;
+    expect(soft.short).toBe(true);
+    expect(soft.landYds).toBeCloseTo(speedRangeYds(a.factor, Math.max(a.engine!.minYdsPerS, soft.speedYdsPerS!), a.engine!.topYdsPerS, a.engine!.rangePower, undefined), 9);
+    const hard = flickThrow(qb, far, flickAt(10), 200, a, undefined)!;
+    expect(hard.landYds).toBeCloseTo(Math.min(40, FLIGHT_STANDARD.rangeYds * a.factor), 9);
+    expect(reachYds(topMph(T, a), undefined, T, a)).toBeCloseTo(FLIGHT_STANDARD.rangeYds * a.factor, 9);
+    // The reach the screen shows is what the engine will allow for the speed it is sent.
+    expect(soft.landYds).toBeLessThan(hard.landYds);
+  });
+
+  it('a release carries the speed on the input it sends; Infinity or NaN is never sent', () => {
+    const a = arm(70);
+    const rel = (samples: Sample[]): FlickRelease => ({ start: { x: 0, y: 0 }, end: { x: 0, y: -100 }, lift: { x: 26, y: 20 }, qb, samples, now: 200, arm: a, flight: undefined, dots: [], snap: { maxYds: 0, minYds: 0 } as never });
+    const out = flickRelease(rel(flickAt(1.5)));
+    expect(out.kind).toBe('throwAt');
+    const speed = (out as { speedYdsPerS?: number }).speedYdsPerS;
+    expect(Number.isFinite(speed)).toBe(true);
+    expect(speed).toBeGreaterThan(0);
+    // Garbage in the thumb's samples (NaN, Infinity) never becomes a speed.
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      const samples = flickAt(1.5).map((p, i, all) => (i === all.length - 1 ? { ...p, y: bad } : p));
+      const o = flickRelease(rel(samples)) as { speedYdsPerS?: number };
+      expect(o.speedYdsPerS === undefined || (Number.isFinite(o.speedYdsPerS) && o.speedYdsPerS > 0)).toBe(true);
+    }
+  });
+
+  it('the recorded input replays identically: the flick speed survives the play log bit for bit', () => {
+    const a = arm(70);
+    const ft = flickThrow(qb, { x: 26, y: 20 }, flickAt(1.337), 200, a, undefined)!;
+    const input = { type: 'throwAt' as const, x: ft.spot.x, y: ft.spot.y, style: ft.style, speedYdsPerS: ft.speedYdsPerS! };
+    const w = new LogWriter();
+    w.game({ seed: 0, home: 'h', away: 'a', engine: [{}], schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+    const row = Object.fromEntries(PLAY_COLUMNS.map((c) => [c.id, 0])) as Record<PlayColumn, number>;
+    const k = w.play(row);
+    w.input(k, 24, input);
+    const back = inputOf(w.wh, w.wh.inputs[w.wh.inputs.length - 1]!);
+    expect(back.tick).toBe(24);
+    expect(back.input).toEqual(input);
   });
 });
