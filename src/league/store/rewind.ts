@@ -213,6 +213,7 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
  * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it).
  * Followed players (`career.follow`) too: they only pick which snaps a season keeps and whose moments are written.
  * Anything not listed here counts as a change to the games.
+ * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
 const NOT_GAMES = ['explore', 'watch'] as const;
 

@@ -6,7 +6,7 @@
  * the same change gives the same future.
  */
 import { describe, expect, it } from 'vitest';
-import { emptyBox, setDepthSlot, type FranchiseState } from '../../src/franchise';
+import { emptyBox, setDepthSlot, toggleFollow, type FranchiseState } from '../../src/franchise';
 import { bracketAhead, checkOf, checkpointIn, resumeYear, withAhead, COL, isKickRow, leagueOf, pauseCheckpoint, replayPlay, rulesLog, startYear, stateCheck, stepYear, usableCheckpoint, withCheckpoint, yearWorld, type WeekPart } from '../../src/league';
 import { leagueFor, withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
@@ -104,12 +104,28 @@ describe('changes during a franchise year apply from the next game and never mov
     expect(checkpointIn(stamped)!.from).toBeUndefined();
     const leg1 = await leg(stamped, 4, { sink });
     expect(checkpointIn(leg1)!.from).toBeUndefined();
-    expect(checkpointIn(leg1)!.check).not.toBe(from);
+    expect(checkpointIn(leg1)!.check).not.toBe(checkpointIn(s2)!.check);
     const leg2 = await leg(carryYear(leg1), 5, { sink });
     expect(weeks(leg1, (w) => w <= 2)).toBe(weeks(s2, (w) => w <= 2));
     expect(weeks(leg2, (w) => w <= 3)).toBe(weeks(leg1, (w) => w <= 3));
     const same = await leg(s2, 4, { sink: memSink(1) }), plain = await leg(s2, 4);
     expect(weeks(same, (w) => w <= 3)).toBe(weeks(plain, (w) => w <= 3));
+  }, 900_000);
+
+  it('a follow mid-year changes no game: with a week\'s log missing, the year still replays from week 1 to the same logs', async () => {
+    const y2 = await leg(mine(), null), full = memSink();
+    const s2 = await leg(y2, 3, { sink: full }), from = checkpointIn(s2)!.from;
+    const followed = carryYear(toggleFollow(s2, Object.keys(s2.players)[0]!));
+    expect(checkpointIn(followed)!.check).not.toBe(checkpointIn(s2)!.check);
+    expect(checkpointIn(followed)!.from).toBe(from);
+    // The store as it stands, week 1's log gone.
+    const gap = memSink();
+    gap.kept.push(...full.kept.filter((p) => p.week !== 1));
+    const after = await leg(followed, 4, { sink: gap });
+    const week1 = gap.kept.filter((p) => p.week === 1);
+    expect(week1).toHaveLength(1);
+    expect(JSON.stringify(week1[0])).toBe(JSON.stringify(full.kept.find((p) => p.week === 1)));
+    expect(weeks(after, (w) => w <= 2)).toBe(weeks(s2, (w) => w <= 2));
   }, 900_000);
 
   it('an edit undone after a week played under it, with a week\'s log missing: the week stays as played', async () => {
