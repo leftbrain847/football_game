@@ -42,6 +42,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 4. J: Standard's 15-minute quarters on a phone (see the decision).
 
 ## Gotchas
+- A screen redrawn in place with its scroll kept (Move to…, a trade accepted) uses client_shell's `restoreScreen(captureView())`, not bare `restoreView`, so leaving the screen cancels the restore (nav/keep.ts).
 - The hub's `change` carries the year in progress on with every edit (`carryYear`, not while the sim runs): any change applies from the next game, never to games already played (J, 2026-12-11, docs/decisions/played_games_stay.md). The League rules tile says "from the next game".
 - `yearNow` builds a `startYear`/`resumeYear` (~35–60 ms in node for a 32-team league): call it once per game, not per frame.
 - Mirror the sim, not the screen: `yearNow` uses the sim's `usableCheckpoint`; any change to the world (a chart edit, a rule) makes the sim replay the year, so home games fall back to the own loop until the sim has run again.

@@ -1,4 +1,6 @@
 /** Tiny DOM helpers. No innerHTML anywhere: all text goes in as text, so nothing a player types can run as code. */
+import { endScreenRestore } from './nav/keep';
+
 export interface ElOptions {
   text?: string;
   className?: string;
@@ -14,7 +16,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, opts: ElOption
   return node;
 }
 
+/** Draw a screen on `#app`. The screen it replaces is left: a scroll restore still running for it ends (nav/keep.ts). */
 export function render(root: Node): void {
+  endScreenRestore();
   const app = document.getElementById('app');
   if (app) app.replaceChildren(root);
 }

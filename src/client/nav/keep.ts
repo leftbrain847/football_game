@@ -5,6 +5,11 @@
  * redrawn page has them (`restoreView`, a pass per frame). `returnTo(back)` wraps any Back: it captures now and
  * restores after `back` redraws. `stayPut(redraw)` wraps a change that redraws the page it's on (a rules menu's
  * option): the page stays where it is. One mechanism for every screen: nothing per page but the parts it marks.
+ *
+ * A restore ends with its screen (the page on `#app` when it started): once that page is replaced, or the page itself
+ * is gone (no window), it stops at its next pass and never sets anything again. The screen's own restore (`returnTo`,
+ * `stayPut`, `restoreScreen`) is kept here, one at a time, and `endScreenRestore` (called by `render`, src/client/ui.ts)
+ * cancels it the moment a screen is left, so no caller can drop its cancel.
  */
 import { captureParts, numberKeys, restorePass, sameState, scrollFits, VIEW_STATE, type Part, type ViewState } from './view_state';
 
@@ -65,19 +70,30 @@ export function captureView(root: ParentNode = document): ViewState {
 
 const nextFrame = (f: () => void): number => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(f) : setTimeout(f, 16) as unknown as number);
 const USER_MOVES = ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const;
+/** The page is gone (torn down, or never had a window): nothing may be read or set on it. */
+const pageGone = (): boolean => typeof window === 'undefined' || typeof document === 'undefined';
+/** The screen on `#app` now (its page element), or null where there is no `#app`. */
+const screenNow = (): Element | null => (!pageGone() && typeof document.getElementById === 'function' ? document.getElementById('app')?.firstElementChild ?? null : null);
 
 /**
  * Put `saved` back on the page under `root`: now, then once a frame for the parts that haven't arrived or can't take
- * yet, until all took or `VIEW_STATE.frames` ran out. Stops early if the user starts moving. Returns a cancel.
+ * yet, until all took or `VIEW_STATE.frames` ran out. Stops early if the user starts moving, the screen it started on
+ * is replaced, or the page is gone. Returns a cancel.
  */
 export function restoreView(saved: ViewState | null, root: ParentNode = document): () => void {
-  if (!saved || !Object.keys(saved.parts).length) return () => {};
+  if (!saved || !Object.keys(saved.parts).length || pageGone()) return () => {};
   const done = new Set<string>();
+  const screen = screenNow();
   let frame = 0, stopped = false;
-  const stop = (): void => { stopped = true; for (const t of USER_MOVES) window.removeEventListener(t, stop, true); };
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    if (!pageGone()) for (const t of USER_MOVES) window.removeEventListener(t, stop, true);
+  };
   for (const t of USER_MOVES) window.addEventListener(t, stop, { capture: true, passive: true });
   const pass = (): void => {
     if (stopped) return;
+    if (pageGone() || (screen && screenNow() !== screen)) { stop(); return; }
     const last = frame >= VIEW_STATE.frames;
     const left = restorePass(saved, () => partsOn(root), done, last);
     frame++;
@@ -88,18 +104,31 @@ export function restoreView(saved: ViewState | null, root: ParentNode = document
   return stop;
 }
 
+/** The screen's restore (one at a time): the last `returnTo`, `stayPut` or `restoreScreen`. */
+let screenRestore: () => void = () => {};
+
+/** Cancel the screen's restore: the screen is being left (`render` calls this) or redrawn. */
+export function endScreenRestore(): void {
+  const cancel = screenRestore;
+  screenRestore = () => {};
+  cancel();
+}
+
+/** `restoreView` for the screen just drawn, kept here so leaving the screen cancels it (any earlier one ends first). */
+export function restoreScreen(saved: ViewState | null, root: ParentNode = document): void {
+  endScreenRestore();
+  screenRestore = restoreView(saved, root);
+}
+
 /** A Back that lands where you were: captures the page now; after `back` redraws it, puts it back. */
 export function returnTo(back: () => void, root: ParentNode = document): () => void {
   const at = captureView(root);
-  return () => { back(); restoreView(at, root); };
+  return () => { endScreenRestore(); back(); restoreScreen(at, root); };
 }
 
 /** The controls of a page, in page order: how the control that changed is found again after a redraw. */
 const CONTROLS = 'button, input, select, textarea';
 const labelOf = (e: Element): string => `${e.tagName}|${e.getAttribute('aria-label') ?? ''}|${(e.textContent ?? '').trim()}`;
-
-/** A restore still running from the last `stayPut`: cancelled by the next one, so two never fight over the page. */
-let restoring: (() => void) | null = null;
 
 /**
  * A change that redraws the page it's on (an option picked, a rule added): the page stays where it is. Captures the
@@ -108,13 +137,13 @@ let restoring: (() => void) | null = null;
  * label) without scrolling. The redrawn page doesn't replay its entry animation (`.ui-still`). One for every menu.
  */
 export function stayPut(redraw: () => void, root: ParentNode = document): void {
-  restoring?.();
+  endScreenRestore();
   const at = captureView(root);
   const had = document.activeElement, before = had ? [...root.querySelectorAll(CONTROLS)] : [];
   const spot = had ? before.indexOf(had) : -1, label = spot >= 0 ? labelOf(had!) : '';
   redraw();
   document.querySelector?.('#app > main')?.classList.add('ui-still');
-  restoring = restoreView(at, root);
+  restoreScreen(at, root);
   if (spot < 0) return;
   const now = [...root.querySelectorAll<HTMLElement>(CONTROLS)];
   let best = -1;
