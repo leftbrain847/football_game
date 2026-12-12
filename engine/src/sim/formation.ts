@@ -256,7 +256,8 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
 /** The whole defense slid across the field (`defense.shade`): zero is the same spots, untouched. */
 function shaded(config: ResolvedConfig, spots: FormationSpot[]): FormationSpot[] {
   const { yds, maxYds } = config.defense.shade;
-  const dx = Math.max(-maxYds, Math.min(maxYds, yds));
+  const cap = Math.max(0, maxYds); // a negative cap is no cap on the shift's size: no shift
+  const dx = Math.max(-cap, Math.min(cap, yds));
   if (!Number.isFinite(dx) || dx === 0) return spots;
   const margin = config.formation.defenseSidelineMarginYds;
   const far = config.sport.field.widthYds - margin;

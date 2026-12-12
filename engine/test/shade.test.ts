@@ -19,6 +19,18 @@ describe('defense.shade', () => {
     expect(JSON.stringify(lined(fullConfig({ defense: { shade: { yds: -0 } } })))).toBe(JSON.stringify(lined(base)));
   });
 
+  it('zero shade lines up exactly where the engine did before the knob existed (pinned from main)', () => {
+    const f = (x: number) => defense(lined(fullConfig({ defense: { shade: { yds: 0 } } }), x)).map((d) => `${d.id}:${d.pos.x},${d.pos.y}`);
+    expect(f(26.65)).toEqual(['d0:22.549999999999997,81', 'd1:25.28333333333333,81', 'd2:28.016666666666666,81', 'd3:30.75,81', 'd4:21.65,85', 'd5:31.65,85', 'd6:4,86', 'd7:49.33,86', 'd8:18.65,85', 'd9:18.65,92', 'd10:34.65,92']);
+    expect(f(10)).toEqual(['d0:19.485,81', 'd1:22.218333333333334,81', 'd2:24.951666666666668,81', 'd3:27.685000000000002,81', 'd4:18.585,85', 'd5:28.585,85', 'd6:4,86', 'd7:49.33,86', 'd8:15.585,85', 'd9:15.585,92', 'd10:31.585,92']);
+  });
+
+  it('a negative maxYds is no shift at all', () => {
+    const base = JSON.stringify(lined(fullConfig()));
+    expect(JSON.stringify(lined(fullConfig({ defense: { shade: { yds: 0, maxYds: -1 } } })))).toBe(base);
+    expect(JSON.stringify(lined(fullConfig({ defense: { shade: { yds: 2, maxYds: -1 } } })))).toBe(base);
+  });
+
   it('moves every defender toward the side by the shade, and nobody on offense', () => {
     const base = lined(fullConfig());
     for (const yds of [2, -2]) {
