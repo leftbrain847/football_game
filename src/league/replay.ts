@@ -79,6 +79,7 @@ export function snapOf(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean
 /** The game's base config for row `i` (the engine version checked). */
 function gameBase(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean }): GameConfig {
   const g = wh.games[wh.plays[i]![COL.game]!]!;
+  if (g.schema > PLAY_LOG.schema) throw new Error(`play ${i} was logged in play log schema ${g.schema}, newer than this game reads (${PLAY_LOG.schema}): update the game to replay it`);
   if (g.engineVersion !== PLAY_LOG.engineVersion && !o.allowOtherEngine) throw new Error(`play ${i} was recorded under engine ${g.engineVersion}, this is ${PLAY_LOG.engineVersion}`);
   return deepMerge(DEFAULT_GAME_CONFIG, ...g.engine) as GameConfig;
 }

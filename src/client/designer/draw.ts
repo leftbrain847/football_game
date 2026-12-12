@@ -57,6 +57,29 @@ export interface DrawState {
   rules?: FormationRulesConfig;
 }
 
+/** Where each player's mark is drawn (field yards, keys `qb`, `ol<i>`, `m<i>`): a lineman's square sits just behind his spot. */
+export function markCentres(d: PlayDesign, v = FIELD_VIEW): { key: string; at: Pt }[] {
+  return [
+    { key: 'qb', at: { x: d.qb.x, y: d.qb.y } },
+    ...linemenOf(d).map((l, i) => ({ key: `ol${i}`, at: { x: l.at.x, y: l.at.y - 0.2 - v.lineman / 2 } })),
+    ...d.men.map((m, i) => ({ key: `m${i}`, at: { x: m.at.x, y: m.at.y } })),
+  ];
+}
+
+/**
+ * Who a finger at `at` (field yards) touches: the player whose mark's centre is nearest, within his tap circle
+ * (`manR` × 1.8, the drawn `.dz-hit`); null for open grass. Nearest, not top-most in draw order, so a back beside the
+ * QB in the gun never swallows the QB's tap (their tap circles overlap).
+ */
+export function seatAt(d: PlayDesign, at: Pt, v = FIELD_VIEW): string | null {
+  let best: string | null = null, bestD = v.manR * 1.8;
+  for (const c of markCentres(d, v)) {
+    const dist = Math.hypot(c.at.x - at.x, c.at.y - at.y);
+    if (dist <= bestD) { best = c.key; bestD = dist; }
+  }
+  return best;
+}
+
 const marker = (e: Eligibility | undefined, v: typeof FIELD_VIEW): SvgNode[] => (e ? [h('g', { class: `dz-elig ${e}`, transform: `translate(${v.eligAt},${-v.eligAt})` }, [h('circle', { r: v.eligR }), t('text', { y: 0.36 }, ELIGIBILITY_MARK[e])])] : []);
 
 /** The whole field for a design. Men carry `data-man` (index), linemen `data-line` and the QB `data-qb` so the screen can hit-test. */

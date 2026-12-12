@@ -11,20 +11,21 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
 /**
  * `[result without log, log]` fingerprints of each parity game, recorded on main at 28e22fd before the stepper; moved
  * once since, by every caller picking the side of its call (J, 2026-12-11, docs/decisions/ai_flip.md: flipped snaps and,
- * with staffs, flip film).
+ * with staffs, flip film); the log hashes once more for play log schema 7 (the throw speed input, #274; results
+ * unchanged; J approved re-pinning, 2026-12-13).
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['9dc7764c093ad506:8104', '117170d0eebc7174:31540'],
-  'standard 2': ['9a7843f2f57b5c89:8279', 'f7cafbcec0813e44:30416'],
-  'standard 3': ['ed6f6e4cbc918db5:6963', 'c4a7625f8486414a:27056'],
-  'standard full length': ['876efa8b03919d6e:16749', '289f5dfc6ade8caa:55787'],
-  'standard overtime': ['b065f849bb5e0cf0:10811', 'fb975349e8194d96:37929'],
-  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', '552d32248ed5cd8b:38901'],
-  'adaptive 0': ['84bda3d5a3278319:13695', 'f22a4abcb48c57aa:40668'],
-  'adaptive 1': ['d3d6fc15d969c00f:13532', '197bba9a5397d8fc:39331'],
-  'adaptive 2': ['5735a1e5e7d04d7a:11346', '7aaee15bc07c0c63:35775'],
-  'adaptive 3': ['5c06bd78947f327f:14489', '7fb2f8b56ed8b7f4:42101'],
-  'adaptive injuries + rotation': ['b75f59e3689978b7:19670', '859bedeaadf8d0b4:55384'],
+  'standard 1': ['9dc7764c093ad506:8104', '30500a01ddb650b0:31540'],
+  'standard 2': ['9a7843f2f57b5c89:8279', 'a24ad44b20ddc88b:30416'],
+  'standard 3': ['ed6f6e4cbc918db5:6963', '430de8d2d239c9ec:27056'],
+  'standard full length': ['876efa8b03919d6e:16749', 'cae2aac3c7ec9011:55787'],
+  'standard overtime': ['b065f849bb5e0cf0:10811', '4bfe411a6c610505:37929'],
+  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', '061dbfff41248793:38901'],
+  'adaptive 0': ['84bda3d5a3278319:13695', '28ae2d6b6a86121e:40668'],
+  'adaptive 1': ['d3d6fc15d969c00f:13532', '542c876de06ca565:39331'],
+  'adaptive 2': ['5735a1e5e7d04d7a:11346', '3488f47ef990196e:35775'],
+  'adaptive 3': ['5c06bd78947f327f:14489', '3f0faeaaa1034215:42101'],
+  'adaptive injuries + rotation': ['b75f59e3689978b7:19670', 'e186b801cc242117:55384'],
 };
 
 const games = parityGames();
