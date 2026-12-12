@@ -8,7 +8,13 @@
  * playing meanwhile, and swaps the real players in once every figure on the field is warm (between plays, never mid-snap).
  *
  * Pure: the clock and the jobs are handed in.
+ *
+ * Game day (J, 2026-12-12: the watch screen froze at a change of possession): the first warm-up only covers the first
+ * play's 22, so the first snap of each team's other unit rebuilt every new body's gear in one go (a 7.6 s stall on
+ * SwiftShader after the first touchdown). `rosterWarmList` lists every body either team can bring on, in the order
+ * they are likely needed, and the screen warms them in the same idle slices from game start (`RosterWarmConfig`).
  */
+import { CHART_SLOT_IDS, CHART_SLOTS, PACKAGE_IDS, type FigureBody, type LineupPlayer, type PlayerId, type TeamLineup } from '../franchise';
 
 export interface WarmConfig {
   /** Work this long per slice, ms (at least one job runs, however long it takes: a body's gear can't be split). */
@@ -46,4 +52,62 @@ export function runSlice(jobs: (() => void)[], now: () => number, cfg: WarmConfi
  */
 export function canSwapKit(phase: string): boolean {
   return phase === 'presnap';
+}
+
+/** A unit, as seen from the first play: `next` = the one each team fields once the ball changes hands, `now` = the one on the field, `special` = kickers, holders, returners. */
+export type WarmUnit = 'next' | 'now' | 'special';
+
+export interface RosterWarmConfig {
+  /** At each depth, the units in this order (the next unit first: a change of possession brings it all on at once). */
+  units: readonly WarmUnit[];
+  /** Depth chart rows walked (0 = the starters), unit by unit, before the rest of each team's pool. */
+  depths: number;
+  /** Then every other healthy player in each team's pool (fallbacks when a slot runs dry, injuries, in-game depth). */
+  pool: boolean;
+  /** The engine phases a slice waits through (a whole body's gear can't be split: none lands mid-snap). */
+  holdPhases: readonly string[];
+}
+
+export const DEFAULT_ROSTER_WARM: RosterWarmConfig = { units: ['next', 'now', 'special'], depths: 3, pool: true, holdPhases: ['live'] };
+
+/** One body to warm: his team (the field's index), who he is, his jersey, and the body his figure is built with (`figureBodiesOf`'s). */
+export interface WarmBody {
+  team: 0 | 1;
+  id: PlayerId;
+  number: number;
+  body: FigureBody;
+}
+
+/**
+ * Every body the two teams can bring on (`lineups`, the field's team order; null for a team without a roster), with
+ * `offense` on the ball at the first play: for each depth row (starters first), for each unit in `cfg.units`, each
+ * team's slots of that unit in the base lineup and then its packages'; then the rest of each pool. One entry per
+ * distinct body and team (two men of one build share their gear); players without a body are left out (their figure is
+ * their role's neutral build). Deterministic: the same lineups give the same list.
+ */
+export function rosterWarmList(lineups: readonly [TeamLineup | null, TeamLineup | null], offense: 0 | 1, cfg: RosterWarmConfig = DEFAULT_ROSTER_WARM): WarmBody[] {
+  const out: WarmBody[] = [];
+  const seen = new Set<string>();
+  const add = (team: 0 | 1, p: LineupPlayer | undefined): void => {
+    if (!p?.body) return;
+    const key = `${team}|${p.body.heightIn}|${p.body.weightLb}|${p.position}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ team, id: p.id, number: p.jersey, body: { heightIn: p.body.heightIn, weightLb: p.body.weightLb, position: p.position } });
+  };
+  const defense: 0 | 1 = offense === 0 ? 1 : 0;
+  // `next`: the team on defense gets the ball first (its offense), then the other's defense; `now` and `special` from the offense.
+  const order = (u: WarmUnit): (0 | 1)[] => (u === 'next' ? [defense, offense] : [offense, defense]);
+  const side = (u: WarmUnit, team: 0 | 1): 'offense' | 'defense' | 'special' => (u === 'special' ? 'special' : (u === 'now') === (team === offense) ? 'offense' : 'defense');
+  const sources = (l: TeamLineup): TeamLineup[] => [l, ...PACKAGE_IDS.flatMap((k) => (l.packages?.[k] ? [l.packages[k]!] : []))];
+  for (let d = 0; d < cfg.depths; d++)
+    for (const u of cfg.units)
+      for (const team of order(u)) {
+        const l = lineups[team];
+        if (!l) continue;
+        const slots = CHART_SLOT_IDS.filter((s) => CHART_SLOTS[s].side === side(u, team));
+        for (const src of sources(l)) for (const s of slots) add(team, src.slots[s]?.[d]);
+      }
+  if (cfg.pool) for (const team of [offense, defense]) for (const p of lineups[team]?.pool ?? []) add(team, p);
+  return out;
 }
