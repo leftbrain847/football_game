@@ -17,7 +17,7 @@
   - `withCameraStyle` and `cameraStyleFromQuery`;
   - the helpers both cameras share unchanged.
 - **The switch:** `CameraConfig.style` (`src/game/config.ts`), `'tv'` by default, `'classic'` the emergency fallback.
-  - **For every player** (J, 2026-12-11: "a light for when all other lights go out"; this replaces the same day's "break-glass only, no UI"):
+  - **For every player** (J, 2026-12-11: "a light for when all other lights go out"; this replaces the same day's "break-glass only, no UI"; J confirmed 2026-12-12: the Classic camera stays available to all players):
     - Settings has a row, "Camera style: TV / Classic" (`cameraStylePanel` in `src/client/camera_mode.ts`).
     - It is stored on the device under `football-game.camera-style.v1`, with the other settings. Unset means the config's default, TV.
     - The game screen and the 3D replay (pause menu, Film Room's Watch in 3D) read it as they open.
