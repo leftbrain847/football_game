@@ -8,8 +8,11 @@
  *    speed (`topMph`: `maxMph` for an elite arm, scaled down linearly by the engine's arm factor; `minMph` is not);
  *  - the ball carries as far as that speed reaches against the engine's own range (`reachYds`: a full flick from any arm
  *    reaches exactly the engine's `rangeYds` for that arm, linear in speed, over its gravity; thicker air shortens it);
- *    aimed past that, it falls short. The engine then flies it there itself, at its own ball speed: the mph is the
- *    flick's power, which decides reach and touch or bullet, not the flight time (a real speed input is 12b).
+ *    aimed past that, it falls short.
+ * With the engine's numbers known (`Arm.engine`, from `flickArmOf`'s `config`), the flick's speed IS the ball's: it is
+ * sent as `speedYdsPerS` (mph x `unit`), the top is the engine's `armTopSpeed`, and reach is the engine's
+ * `speedRangeYds` (a soft flick falls short in the engine too; item 12b, docs/decisions/throw_speed_input.md). Without
+ * them (no config) the older rule above stands and no speed is sent.
  * What a release does (`flickRelease`) is pure too: a tap throws nothing, a lift a little behind the QB pitches back to
  * a dot near it, clearly behind with no one there throws it away, off the field says so, forward throws (to a dot when
  * it lands near one and isn't short).
@@ -17,8 +20,9 @@
  *
  * Pure and clock-free: screen px are CSS px with y down; field yards are the offense's frame (y downfield).
  */
-import { FLIGHT_STANDARD, ratingFactor, type FlightConfig, type RatingsConfig, type ThrowStyle, type Vec } from '../../engine/src';
-import { flightTimeFactor } from '../../engine/src/sim/flight';
+import { FLIGHT_STANDARD, ratingFactor, type FlightConfig, type RatingsConfig, type ResolvedConfig, type Stone, type ThrowStyle, type Vec } from '../../engine/src';
+import { flightTimeFactor, speedRangeYds } from '../../engine/src/sim/flight';
+import { armTopSpeed } from '../../engine/src/sim/throwBall';
 import { snapToDot, type CatchDot, type Sample, type SnapRule } from './controls';
 
 /** Which pass control you play with (Settings and the in-game gear). */
@@ -76,6 +80,8 @@ export interface FlickThrowConfig {
   hike: { movesR: number; stickR: number; slingR: number; label: string };
   /** After a throw, its aim and landing marks stay this long, ms. */
   markMs: number;
+  /** mph to the engine's yd/s: `ydPerMile` / `secPerHour` (1760 / 3600). */
+  unit: { ydPerMile: number; secPerHour: number };
 }
 
 export const DEFAULT_FLICK_THROW: FlickThrowConfig = {
@@ -90,6 +96,7 @@ export const DEFAULT_FLICK_THROW: FlickThrowConfig = {
   bulletShare: 0.6,
   hike: { movesR: 54, stickR: 58, slingR: 44, label: 'HIKE' },
   markMs: 900,
+  unit: { ydPerMile: 1760, secPerHour: 3600 },
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -137,21 +144,31 @@ export function flickShare(pxPerMs: number, t: FlickTuning): number {
 export interface Arm {
   factor: number;
   elite: number;
+  /** The engine's own numbers for this QB when known: his top ball speed (`armTopSpeed`), the floor and the range power (`qb.inputSpeed`), yd/s. */
+  engine?: { topYdsPerS: number; minYdsPerS: number; rangePower: number };
 }
 
 /** The arm of a QB with `ratings`, as the engine reads it (`ratingFactor` on throwPower, the same as `armOf`). */
-export function flickArmOf(ratings: Partial<Record<'throwPower', number>> | undefined, rc: RatingsConfig, c: FlickThrowConfig = DEFAULT_FLICK_THROW): Arm {
-  return {
+export function flickArmOf(ratings: Partial<Record<'throwPower', number>> | undefined, rc: RatingsConfig, c: FlickThrowConfig = DEFAULT_FLICK_THROW, config?: ResolvedConfig): Arm {
+  const arm: Arm = {
     factor: ratingFactor({ ratings: ratings ?? {} }, 'throwPower', rc.effects.throwPower, rc),
     elite: ratingFactor({ ratings: { throwPower: c.eliteRating } }, 'throwPower', rc.effects.throwPower, rc),
   };
+  if (!config) return arm;
+  const top = armTopSpeed({ ratings: ratings ?? {} } as unknown as Stone, config);
+  return Number.isFinite(top) && top > 0 ? { ...arm, engine: { topYdsPerS: top, minYdsPerS: config.qb.inputSpeed.minYdsPerS, rangePower: config.qb.inputSpeed.rangePower } } : arm;
 }
 
 /** The neutral arm (factor 1) when nothing else is known. */
 export const NEUTRAL_ARM: Arm = { factor: 1, elite: 1 };
 
+/** mph to yd/s (the engine's unit) and back. */
+export const mphToYdsPerS = (mph: number, c: Pick<FlickThrowConfig, 'unit'> = DEFAULT_FLICK_THROW): number => (mph * c.unit.ydPerMile) / c.unit.secPerHour;
+export const ydsPerSToMph = (ydsPerS: number, c: Pick<FlickThrowConfig, 'unit'> = DEFAULT_FLICK_THROW): number => (ydsPerS * c.unit.secPerHour) / c.unit.ydPerMile;
+
 /** A full flick's speed for this arm: `maxMph` scaled linearly by the arm against an elite arm (at most 1), never below `minMph`. */
-export function topMph(t: FlickTuning, arm: Arm): number {
+export function topMph(t: FlickTuning, arm: Arm, c: Pick<FlickThrowConfig, 'unit'> = DEFAULT_FLICK_THROW): number {
+  if (arm.engine) return Math.max(t.minMph, ydsPerSToMph(arm.engine.topYdsPerS, c));
   const share = arm.elite > 0 ? clamp(arm.factor / arm.elite, 0, 1) : 1;
   return Math.max(t.minMph, t.maxMph * share);
 }
@@ -169,6 +186,11 @@ export function flickMph(pxPerMs: number, t: FlickTuning, arm: Arm = NEUTRAL_ARM
  */
 export function reachYds(mph: number, flight: Partial<FlightConfig> | undefined, t: FlickTuning, arm: Arm = NEUTRAL_ARM): number {
   if (mph <= 0 || t.maxMph <= 0 || arm.elite <= 0) return 0;
+  if (arm.engine) {
+    // The engine's own range for the speed it will be sent (held to its floor and the arm's top, as `inputBallSpeed` does).
+    const e = arm.engine, v = Math.min(e.topYdsPerS, Math.max(e.minYdsPerS, mphToYdsPerS(mph)));
+    return speedRangeYds(arm.factor, v, e.topYdsPerS, e.rangePower, flight);
+  }
   const g = flight?.gravityYdsPerS2 ?? FLIGHT_STANDARD.gravity;
   const still = FLIGHT_STANDARD.rangeYds * (mph / (t.maxMph / arm.elite)) * (FLIGHT_STANDARD.gravity / Math.max(FLIGHT_STANDARD.minGravity, g));
   return still / flightTimeFactor(still, flight ? { ...flight, gravityYdsPerS2: FLIGHT_STANDARD.gravity } : undefined);
@@ -184,6 +206,8 @@ export interface FlickThrow {
   landYds: number;
   short: boolean;
   mph: number;
+  /** The ball speed to send (yd/s, finite, above 0); absent when the arm's engine numbers are not known. */
+  speedYdsPerS?: number;
   style: ThrowStyle;
 }
 
@@ -206,6 +230,7 @@ export function flickThrow(qb: Vec, lift: Vec, samples: readonly Sample[], now: 
     landYds,
     short: wantYds > reach,
     mph,
+    ...(arm.engine && Number.isFinite(mph) && mph > 0 ? { speedYdsPerS: mphToYdsPerS(mph, c) } : {}),
     style: flickShare(px, t) >= c.bulletShare ? 'bullet' : 'touch',
   };
 }
@@ -215,8 +240,8 @@ export type FlickOutcome =
   | { kind: 'none' }
   | { kind: 'hint'; words: string }
   | { kind: 'away' }
-  | { kind: 'throw'; receiverId: string; style: ThrowStyle; land: Vec; throw: FlickThrow | null }
-  | { kind: 'throwAt'; spot: Vec; style: ThrowStyle; throw: FlickThrow };
+  | { kind: 'throw'; receiverId: string; style: ThrowStyle; land: Vec; throw: FlickThrow | null; speedYdsPerS?: number }
+  | { kind: 'throwAt'; spot: Vec; style: ThrowStyle; throw: FlickThrow; speedYdsPerS?: number };
 
 export interface FlickRelease {
   /** Where the thumb started and lifted, screen px. */
@@ -260,7 +285,8 @@ export function flickRelease(r: FlickRelease, c: FlickThrowConfig = DEFAULT_FLIC
   const ft = flickThrow(r.qb, lift, r.samples, r.now, r.arm, r.flight, c, t);
   if (!ft) return { kind: 'none' };
   const dot = ft.short ? null : snapToDot(ft.spot, r.qb, r.dots, r.snap);
-  return dot ? { kind: 'throw', receiverId: dot.receiverId, style: ft.style, land: dot.at, throw: ft } : { kind: 'throwAt', spot: ft.spot, style: ft.style, throw: ft };
+  const speed = ft.speedYdsPerS === undefined ? {} : { speedYdsPerS: ft.speedYdsPerS };
+  return dot ? { kind: 'throw', receiverId: dot.receiverId, style: ft.style, land: dot.at, throw: ft, ...speed } : { kind: 'throwAt', spot: ft.spot, style: ft.style, throw: ft, ...speed };
 }
 
 /** The flick's words: its power (what decides the reach) and how far that reaches; after the throw, how far it went. */
