@@ -129,7 +129,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       hint: { touch: 'Thumb on the QB. Pull back away from the glowing dot. Let go', keys: 'Press on the QB, pull back away from the glowing dot and let go (or press A)' },
       retry: 'Not quite. Start on the QB, pull back away from the dot, let go',
       flick: {
-        hint: { touch: 'Thumb on the throw stick, on the QB. Flick toward the glowing dot and lift on it. Faster flick, harder throw', keys: 'Press on the throw stick, flick toward the glowing dot and let go on it (or press A)' },
+        hint: { touch: 'Thumb on the throw stick, where HIKE was. Flick toward the glowing dot and lift on it. Faster flick, harder throw', keys: 'Press on the throw stick, flick toward the glowing dot and let go on it (or press A)' },
         retry: 'Not quite. Start on the throw stick, flick at the dot, lift on it. Too slow falls short',
       },
       carryHint: null,
@@ -225,7 +225,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
   noteMs: 2600,
   words: {
     hike: 'Tap HIKE to snap',
-    hikeFlick: 'Tap HIKE. Then flick from the throw stick on the QB: lift = aim, speed = power. Slingshot: Settings',
+    hikeFlick: 'Tap HIKE. Then flick from the throw stick, where HIKE was: lift = aim, speed = power. Slingshot: Settings',
     hikePlace: 'Tap HIKE. You can move the controls in Settings',
     qbRunDetailFlick: 'Flick from the throw stick and lift on the dot',
     heading: 'Your first snap',
