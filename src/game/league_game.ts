@@ -12,9 +12,12 @@
  *   engine with its controls, taking down every input at its tick (`TakenInputs`); at the whistle the step is taken
  *   through `run.live` with those inputs (and your try, if you scored), so its row, layers in `dim_layer`, is the
  *   snap you played and replays bit for bit (`replayPlay`).
+ * You may sit on either side (`seat`: 1 for an away game, the run's team 0 being its home team): the run, its play log and
+ * its result stay as the league keeps them, and everything this hands the screen is turned so that team 0 is you
+ * (`seated`: the snaps' and records' offense, the series, the clock, the drive counts), as the screen's own loop has it.
  * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
-import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SimEvent, type Team } from '../../engine/src';
+import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type GameClock, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type Team } from '../../engine/src';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
@@ -103,11 +106,34 @@ function playersOf(lineups: readonly TeamLineup[]): Map<PlayerId, LineupPlayer> 
   return out;
 }
 
-/** The words for a step's rows (scrimmage snaps, tries and kicks), as the screen's game log keeps them. */
-function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<number, string> = new Map()): PlayRecord[] {
+/** The other side of a team index: the run's team as the screen sees it, and back (`seat` 1 swaps them; 0 keeps them). */
+const turn = (t: Team, seat: Team): Team => (seat === 0 ? t : t === 0 ? 1 : 0);
+const pairOf = <T>(p: readonly [T, T], seat: Team): [T, T] => (seat === 0 ? [p[0], p[1]] : [p[1], p[0]]);
+
+/** A series as the screen sees it from `seat` (team 0 is you): the score, who has the ball, the last kick's teams. */
+export function seatedSeries(s: Readonly<SeriesState>, seat: Team): SeriesState {
+  if (seat === 0) return s as SeriesState;
+  const k = s.lastKick;
+  return {
+    ...s, score: pairOf(s.score, seat), drive: { ...s.drive, offense: turn(s.drive.offense, seat) },
+    ...(k ? { lastKick: { ...k, team: turn(k.team, seat), scoredBy: k.scoredBy === null ? null : turn(k.scoredBy, seat) } } : {}),
+  };
+}
+
+/** A game clock as the screen sees it from `seat`: timeouts, the opening receiver, overtime possessions, the winner. */
+export function seatedClock(c: Readonly<GameClock>, seat: Team): GameClock {
+  if (seat === 0) return c as GameClock;
+  return {
+    ...c, timeouts: pairOf(c.timeouts, seat), openingReceiver: turn(c.openingReceiver, seat),
+    overtime: c.overtime ? { possessions: pairOf(c.overtime.possessions, seat) } : null, winner: c.winner === null ? null : turn(c.winner, seat),
+  };
+}
+
+/** The words for a step's rows (scrimmage snaps, tries and kicks), as the screen's game log keeps them (offense as seen from `seat`). */
+function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<number, string> = new Map(), seat: Team = 0): PlayRecord[] {
   const out: PlayRecord[] = [];
   for (const i of rows) {
-    const r = wh.plays[i]!, kind = PLAY_KINDS[r[COL.kind]!]!, offense = r[COL.offense] as Team;
+    const r = wh.plays[i]!, kind = PLAY_KINDS[r[COL.kind]!]!, offense = turn(r[COL.offense] as Team, seat);
     if (r[COL.kind]! >= KICK_KIND) {
       const good = (r[COL.outcome]! & 1) === 1, yds = Math.round((r[COL.kickYds] ?? 0) / 100);
       const headline = kind === 'punt' ? 'Punt' : kind === 'fieldGoal' ? `Field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : 'Kickoff';
@@ -132,7 +158,7 @@ export interface Refused { refused: string }
 export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'object' && 'refused' in x;
 
 /**
- * What you call on a snap you play (team 0 is you): your play on your ball (a picker id), flipped or not (`flip`:
+ * What you call on a snap you play: your play on your ball (a picker id), flipped or not (`flip`:
  * src/game/flip.ts, your ball only), your call on theirs.
  */
 export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall }
@@ -146,6 +172,7 @@ export type LayersFor = (playType: PlayDef['type'] | undefined, side: 'offense' 
 /** A snap of yours lined up (`LeagueGame.lineUp`): the override the step will take, and the snap as it will run. */
 export interface YourLineup {
   ov: SnapOverride;
+  /** The snap as it will run, its `offense` as the screen sees it (0: your ball). */
   snap: PreparedSnap;
   /** The snap as the screen draws it (`NextPlay`), its layers the override's. */
   next: NextPlay;
@@ -166,7 +193,10 @@ export class TakenInputs {
   get all(): readonly TimedInput[] { return this.list; }
 }
 
-/** A league game run as the screen watches and plays it. Team 0 is the screen's home side (you). */
+/**
+ * A league game run as the screen watches and plays it. You are the run's team `seat` (0, its home team, or 1, its
+ * away team); what this hands the screen has team 0 as you (`seated`), the run and its log stay the league's own.
+ */
 export class LeagueGame {
   private records: PlayRecord[] = [];
   /** Your clock in this gap: a timeout pressed, the hurry-up asked for. Spent by the next step. */
@@ -182,14 +212,22 @@ export class LeagueGame {
   /** The run's own seed (its play log's game row). */
   readonly seed: number;
 
-  /** `abbr`: the teams' abbreviations (team 0, team 1), for banners. */
-  constructor(readonly run: GameRun, readonly abbr: readonly [string, string] = ['HOME', 'AWAY']) {
+  /**
+   * `abbr`: the teams' abbreviations as the screen has them (you, them), for banners. `seat`: your team in the run
+   * (0 its home team, 1 its away team).
+   */
+  constructor(readonly run: GameRun, readonly abbr: readonly [string, string] = ['HOME', 'AWAY'], readonly seat: Team = 0) {
     const v = run.view();
     if (!v.log) throw new Error('a league game on the screen needs its play log (PlayGameOptions.log)');
     this.who = playersOf(v.lineups);
     this.seed = v.log.games[0]?.seed ?? 0;
-    this.drives[v.series.drive.offense] = 1;
+    this.drives[this.side(v.series.drive.offense)] = 1;
   }
+
+  /** A team of the run as the screen sees it (0: you), or back: the same turn both ways. */
+  side(t: Team): Team { return turn(t, this.seat); }
+  /** A pair by team (home, away) as the screen has it (you, them), or back: the same swap both ways. */
+  seated<T>(p: readonly [T, T]): [T, T] { return pairOf(p, this.seat); }
 
   view(): GameView { return this.run.view(); }
   get done(): boolean { return this.run.view().done; }
@@ -202,7 +240,7 @@ export class LeagueGame {
       const key = units[k]!, p = key >= 0 ? this.who.get(wh.players[key]!.id) : undefined;
       if (p) onField[slot] = p;
     });
-    const prog = wh.programs[r[COL.program]!]!, offense = r[COL.offense] as Team;
+    const prog = wh.programs[r[COL.program]!]!, offense = this.side(r[COL.offense] as Team);
     return {
       row: i, kind: PLAY_KINDS[r[COL.kind]!] === 'twoPoint' ? 'twoPoint' : 'scrimmage', offense, playId: prog.kind === 'program' ? prog.program.id : prog.id,
       next: { offense, setup: s.setup, config: s.config, onField }, inputs: s.inputs, check: r[COL.check]!,
@@ -220,9 +258,9 @@ export class LeagueGame {
   private took(step: StepResult, before: Team): LeagueStep {
     const v = this.view(), wh = v.log;
     if (!wh) throw new Error('a league game on the screen needs its play log (PlayGameOptions.log)');
-    const records = recordsOf(wh, step.rows, this.yourIds);
+    const records = recordsOf(wh, step.rows, this.yourIds, this.seat);
     this.records = [...this.records, ...records];
-    if (v.series.drive.offense !== before) this.drives[v.series.drive.offense] += 1;
+    if (v.series.drive.offense !== before) this.drives[this.side(v.series.drive.offense)] += 1;
     // A new gap: your choices in the last one are spent; the hurry-up holds only while the clock runs.
     this.gap = {};
     if (!v.clock.running) this.hurryOn = false;
@@ -235,9 +273,9 @@ export class LeagueGame {
   /** Your clock choices for this gap as an override's fields (none: undefined). The hurry-up only on your ball, while the clock runs. */
   private clockOv(): SnapOverride | undefined {
     const v = this.view();
-    const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === 0;
+    const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === this.seat;
     if (!this.gap.timeout && !hurry) return undefined;
-    return { team: 0, ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
+    return { team: this.seat, ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
   }
 
   /** The next step as it will go with your clock choices (the gap run, the snap lined up by the sim), the run unchanged. */
@@ -256,7 +294,7 @@ export class LeagueGame {
   bookId(pickerId: string): string | Refused {
     const v = this.view();
     if (!v.staffs) return v.base.plays.entries.some((p) => p.id === pickerId) ? pickerId : { refused: 'Not a play in this league' };
-    const book = v.staffs[0].staff.book;
+    const book = v.staffs[this.seat].staff.book;
     const hit = book.find((e) => e.program.id === pickerId) ?? book.find((e) => e.program.id === `base.${pickerId}`);
     return hit ? hit.program.id : { refused: "Not in your staff's book this season" };
   }
@@ -273,10 +311,10 @@ export class LeagueGame {
    */
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
     const clock = this.clockOv();
-    const ov: SnapOverride = { team: 0, ...(clock ?? {}) };
+    const ov: SnapOverride = { team: this.seat, ...(clock ?? {}) };
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;
-    const offense = first.snap.offense === 0;
+    const offense = first.snap.offense === this.seat;
     if (offense) {
       ov.fourth = 'go';
       if (you.play !== undefined) {
@@ -292,8 +330,9 @@ export class LeagueGame {
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;
-    const next: NextPlay = { offense: p.snap.offense, setup: p.snap.setup, config: p.snap.config, onField: { ...p.snap.onField }, call: p.snap.defense, layers };
-    return { ov, snap: p.snap, next, peeked: p };
+    const mine = this.side(p.snap.offense);
+    const next: NextPlay = { offense: mine, setup: p.snap.setup, config: p.snap.config, onField: { ...p.snap.onField }, call: p.snap.defense, layers };
+    return { ov, snap: this.seat === 0 ? p.snap : { ...p.snap, offense: mine }, next, peeked: p };
   }
 
   private tryPeek(ov: SnapOverride): PeekedStep | Refused | null {
@@ -308,7 +347,7 @@ export class LeagueGame {
   yourTouchdown(l: YourLineup, local: PlayState, events?: readonly SimEvent[]): boolean {
     if (!local.result || l.peeked.kind !== 'snap') return false;
     const after = applyPlay(l.peeked.series, local, l.snap.config, events);
-    return after.last?.outcome === 'touchdown' && after.score[0] > l.peeked.series.score[0];
+    return after.last?.outcome === 'touchdown' && after.score[this.seat] > l.peeked.series.score[this.seat];
   }
 
   /** Your try, by its place in the screen's try picker (`tryChoices`), as the override's `try`. */
@@ -345,7 +384,7 @@ export class LeagueGame {
     let same = true;
     // The first snap it reaches is the one lined up (`peek` and the step plan alike); the try's runs on its own inputs.
     if (!r.done) {
-      same = r.value.kind === 'scrimmage' && r.value.n === l.snap.n && r.value.playId === l.snap.playId;
+      same = r.value.kind === 'scrimmage' && r.value.n === l.snap.n && r.value.playId === l.snap.playId && this.side(r.value.offense) === l.snap.offense;
       r = g.next(undefined);
     }
     while (!r.done) r = g.next(undefined);
@@ -409,7 +448,7 @@ export class LeagueGame {
 
   /** Sim ▸▸: the drive to its end (`simDrive`), as a banner from the side that had the ball. */
   sim(): { banner: Banner; records: PlayRecord[] } {
-    const team = this.drawing ? this.drawing.snap.offense : this.view().series.drive.offense;
+    const team = this.drawing ? this.drawing.snap.offense : this.side(this.view().series.drive.offense);
     const recs = this.simDrive().filter((x) => x.playId !== 'kickoff' && x.playId !== 'extraPoint');
     const last = recs[recs.length - 1], yards = recs.reduce((n, p) => n + p.yards, 0);
     return { records: recs, banner: { headline: `${this.abbr[team]} drive: ${last?.headline ?? 'over'}`, detail: `${recs.length} plays, ${Math.round(yards)} yards`, tone: last?.outcome === 'touchdown' ? (team === 0 ? 'good' : 'bad') : 'plain' } };
@@ -418,18 +457,19 @@ export class LeagueGame {
   /**
    * The game as the screen's HUD reads it, between steps; with `at` (a peek of the next step: a snap of yours lined
    * up), the series and clock as that snap finds them, after the gap (your timeout, the runoff, a quarter's end).
+   * Seated: team 0 is you.
    */
   state(at?: PeekedStep | null): GameState {
     const v = this.view();
-    const series = at ? at.series : v.series, clock = at ? at.clock : v.clock, halfQ = Math.ceil(v.config.clock.quarters / 2);
+    const series = seatedSeries(at ? at.series : v.series, this.seat), clock = seatedClock(at ? at.clock : v.clock, this.seat), halfQ = Math.ceil(v.config.clock.quarters / 2);
     const ended: ClockNote['ended'] = !at ? null : at.kind === 'over' ? 'game' : at.clock.quarter === v.clock.quarter ? null : v.clock.quarter === halfQ ? 'half' : 'quarter';
     return {
       seed: this.seed, series: series as GameState['series'], drives: [...this.drives] as [number, number], over: v.done,
       log: this.records, box: v.box as GameState['box'], try: null, kickTries: true, clock: clock as GameState['clock'],
-      clockNote: at ? { timeouts: [...at.timeouts], ended } : null, ...(this.hurryOn ? { hurry: true } : {}),
+      clockNote: at ? { timeouts: at.timeouts.map((t) => this.side(t)), ended } : null, ...(this.hurryOn ? { hurry: true } : {}),
     };
   }
 
-  /** The result, once over. */
+  /** The result, once over: the run's own (home first, whatever your seat). */
   finish(): GameResult { return this.run.finish(); }
 }
