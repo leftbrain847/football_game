@@ -14,7 +14,7 @@
  *   for me runs the offseason with the AI picking for you too (the league's own draft).
  */
 import {
-  gameSnaps, matchLineups, recordGame, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
+  carryRelists, gameSnaps, matchLineups, recordGame, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
 import { teamName, type TeamSpec } from '../../teams';
 import {
@@ -45,6 +45,26 @@ export const SEASON_UI = {
   /** After your game: sim the rest of the week at once (off: a button does it). */
   autoRestOfWeek: true,
 };
+
+/**
+ * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist, and a
+ * card's Move to… in the room (one of your players listed at another position) done again on the file
+ * (`carryRelists`), which the offseason runs on from. `last` (the room as last kept) moves on as soon as the file
+ * has the change (the hub's save changes it at once, before it is stored), so moving him back before that store
+ * resolves lists him back on the file too. A failed save puts `last` back (a listing done again is a no-op).
+ */
+export function draftRoomKeep(room: FranchiseState, year: number, o: Pick<SeasonScreenOptions, 'state' | 'save'>): (s: FranchiseState, done: boolean) => Promise<void> {
+  let last = room;
+  return (s, done) => {
+    const d = seasonDraftFrom(s, year);
+    // The watchlist lives in the file as ever (the room's ☆).
+    const now = carryRelists(last, s, o.state()), watch = s.extra?.['watch'];
+    const next = withSeasonDraft(watch === undefined ? now : { ...now, extra: { ...now.extra, watch } }, { ...d, done: done && d.done });
+    const prev = last;
+    last = s;
+    return o.save(next).catch((e: unknown) => { if (last === s) last = prev; throw e; });
+  };
+}
 
 export interface SeasonScreenOptions {
   state: () => FranchiseState;
@@ -200,13 +220,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     requestAnimationFrame(() => setTimeout(() => {
       let room: FranchiseState;
       try { room = draftRoomOf(o.state()); } catch (e) { toast((e as Error).message, 'bad', 4000); draw(); return; }
-      const keep = (s: FranchiseState, done: boolean): Promise<void> => {
-        const d = seasonDraftFrom(s, year);
-        // The watchlist lives in the file as ever (the room's ☆).
-        const now = o.state(), watch = s.extra?.['watch'];
-        const next = withSeasonDraft(watch === undefined ? now : { ...now, extra: { ...now.extra, watch } }, { ...d, done: done && d.done });
-        return o.save(next);
-      };
+      const keep = draftRoomKeep(room, year, o);
       openDraftRoom(room, {
         save: (s) => keep(s, false),
         onLeave: () => draw(),

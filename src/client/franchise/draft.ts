@@ -15,8 +15,8 @@
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, roomListed, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
-  simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId,
+  availablePlayers, changePosition, roomListed, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
+  simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId, type Position,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
 import { teamName } from '../../teams';
@@ -24,7 +24,7 @@ import { openCard } from '../explore/card';
 import { add, chip, input, openSheet } from '../explore/dom';
 import { pickedPositions, setSearch, togglePosition } from '../explore/edit';
 import { createGrid } from '../explore/grid';
-import { registerExploreHooks } from '../explore/hooks';
+import { exploreHooks, registerExploreHooks, type ExploreHooks } from '../explore/hooks';
 import { EXPLORE_UI, nextSort } from '../explore/layout';
 import { facePortrait, setFaceSource } from '../faces';
 import { el, render } from '../ui';
@@ -61,10 +61,30 @@ export interface DraftRoomOptions {
   complete?: (state: FranchiseState) => void;
 }
 
-export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): void {
+/**
+ * Register the draft room's explore hooks (its own franchise, faces and Move to…; no trades) and return how to put
+ * back the ones they replaced. The room is left through every way out (Back, done, the offseason's finish, the
+ * report): each puts the hub's hooks back first, or its cards' Move to… and Trade for him stayed dead (and the
+ * explorer read the room's franchise) until the hub was opened again.
+ */
+export function borrowExploreHooks(room: Partial<ExploreHooks>): () => void {
+  const before = { ...exploreHooks() };
+  const keys = Object.keys(room) as (keyof ExploreHooks)[];
+  registerExploreHooks(room);
+  // Once only: a late way out of a room already left (a save's `.finally(onDone)` after Back) must not put back the
+  // hooks under a room opened since.
+  let back = false;
+  return () => {
+    if (back) return;
+    back = true;
+    registerExploreHooks(Object.fromEntries(keys.map((k) => [k, before[k]])) as Partial<ExploreHooks>);
+  };
+}
+
+export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): void {
   let state = initial, selected: PlayerId | null = null, busy = false, note = '', showMine = DRAFT_UI.showMine, watchOnly = false;
   const d0 = draftOf(state);
-  if (!d0) { o.onDone(state); return; }
+  if (!d0) { opts.onDone(state); return; }
   const me = state.userTeamId;
   const abbr = new Map(state.league.teams.map((t) => [t.id, t.abbreviation] as const));
   const nameOf = new Map(state.league.teams.map((t) => [t.id, teamName(t)] as const));
@@ -74,7 +94,10 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   // never the truth: src/franchise/draft/known.ts.
   const r0 = me ? state.rosters[me] : undefined;
   const rosterIds = new Set(r0 ? [...r0.active, ...r0.practice, ...r0.reserve] : []);
-  const table = buildTable({ ...sourceFromFranchise(state, { knowledge: draftKnowledge(state) }), players: [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))].map((id) => state.players[id]!) });
+  const ids = [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))];
+  // Built again (same players, same rows) only when a card's Move to… lists one of them at another position.
+  const tableOf = (s: FranchiseState): ReturnType<typeof buildTable> => buildTable({ ...sourceFromFranchise(s, { knowledge: draftKnowledge(s) }), players: ids.map((id) => s.players[id]!) });
+  let table = tableOf(state);
   const rowOf = new Map(table.players.map((p, r) => [p.id, r] as const));
   // Every attribute as a column, best first.
   let view: View = { ...PRESETS[0]!.view, name: 'Available', columns: attributeColumns(table), filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
@@ -82,8 +105,50 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
   let shown = new Uint32Array(0);
   /** Draws the open card again (after a pick, a sim or a watch); null while no card is open. */
   let cardRedraw: (() => void) | null = null;
+  /** What the open card steps through (to open it again after Move to…). */
+  let cardList: () => ArrayLike<number> = () => shown;
   setFaceSource(state);
-  registerExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, moveTo: undefined });
+  const restore = borrowExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, moveTo });
+  // Every way out of the room puts the hub's hooks back first.
+  const o: DraftRoomOptions = {
+    ...opts,
+    onLeave: () => { restore(); opts.onLeave(); },
+    onDone: (s) => { restore(); opts.onDone(s); },
+    ...(opts.report ? { report: (s: FranchiseState) => { restore(); opts.report!(s); } } : {}),
+    ...(opts.complete ? { complete: (s: FranchiseState) => { restore(); opts.complete!(s); } } : {}),
+  };
+
+  /**
+   * His card's Move to… (one of your players): listed at `pos` as on the hub (src/franchise/chart/relist.ts: no depth
+   * chart screen; a starter drops to 3rd), saved at once; the table is built again and his card opens on the new
+   * listing once the old one has closed. While a pick or a sim is running the move waits for it (`queued`) and the
+   * status line says so; it is done, and saved, with the pick's result.
+   */
+  let queued: { id: PlayerId; pos: Position }[] = [];
+  /** List him at `pos` on the room's state (the table built again when anyone moved); false when nothing changed. */
+  function relist(moves: readonly { id: PlayerId; pos: Position }[]): boolean {
+    const next = moves.reduce((s, m) => changePosition(s, m.id, m.pos), state);
+    if (next === state) return false;
+    state = next;
+    table = tableOf(state);
+    return true;
+  }
+  function moveTo(p: { id: PlayerId }, pos: Position): void {
+    if (busy) {
+      queued.push({ id: p.id, pos });
+      note = `${state.players[p.id]?.lastName ?? 'He'} moves to ${pos} once this finishes.`;
+      drawStatus();
+      return;
+    }
+    if (!relist([{ id: p.id, pos }])) return;
+    note = '';
+    void o.save(state).catch((e: Error) => { note = e.message; drawStatus(); });
+    drawRows();
+    drawSelection();
+    drawStatus();
+    const list = cardList;
+    queueMicrotask(() => { const r = rowOf.get(p.id); if (r !== undefined) openPlayer(r, list); });
+  }
 
   const root = el('main', { className: 'xp dr' });
   const title = el('span', { className: 'dr-title' });
@@ -127,6 +192,10 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
         state = move(state);
         note = '';
       } catch (e) { note = (e as Error).message; }
+      // Moves tapped while it ran (Move to… on a card), saved with its result.
+      const waiting = queued;
+      queued = [];
+      if (waiting.length) try { relist(waiting); } catch (e) { note = (e as Error).message; }
       busy = false;
       if (isDraftDone(draft()) && o.complete) { status.textContent = 'Draft complete.'; o.complete(state); return; }
       if (isDraftDone(draft())) {
@@ -142,6 +211,7 @@ export function openDraftRoom(initial: FranchiseState, o: DraftRoomOptions): voi
 
   /** One tap: select him and open his card, which steps through `list` (the table as shown, or the My team sheet). */
   function openPlayer(row: number, list: () => ArrayLike<number>): void {
+    cardList = list;
     openCard({
       table, host: root, open: (r) => openPlayer(r, list), inCompare: () => false, toggleCompare: () => undefined, list,
       onShow: (r) => { selected = table.players[r]?.id ?? null; drawSelection(); },
