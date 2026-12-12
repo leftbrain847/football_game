@@ -6,14 +6,37 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, CLOCK_STANDARD, startJob, startYear, stepYear, withLeague, withResults, withRule, type GameJob, type GameResult, type YearJob } from '../../src/league';
-import { checkOf, pauseCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
+import { carryYear, checkOf, checkpointIn, pauseCheckpoint, usableCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
+import { COL, PLAY_KINDS, resumeYear } from '../../src/league';
+import { applyPresnapInputs, createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
+import { TakenInputs, type YourLineup } from '../../src/game/league_game';
+import { recordGame } from '../../src/franchise';
+import { addLiveFilm, liveFilmOf } from '../../src/league/livefilm';
+import { franchiseMilestones } from '../../src/client/franchise/milestones';
 import { playedOf, resultOf, seasonView, teamSchedule, withPlayed } from '../../src/league/myseason';
-import { readFileSync } from 'node:fs';
 import { exhibitionRun, jobBase, playedOfResult, seasonContext, seasonGame, seasonRun, simRest, yearNow } from '../../src/client/franchise/league_run';
 import { isRefused, LeagueGame } from '../../src/game/league_game';
 import type { FranchiseState } from '../../src/franchise';
 import { adaptedWorld, TINY } from '../league/stepper_fixtures';
 import { CLOCK_PRESETS } from '../../src/league/clock_presets';
+
+/** Run a lined-up snap as the screen's frame loop does (the call at tick 0, then one engine step per tick with `script`). */
+function playLocally(l: YourLineup, script: Record<number, PlayerInput[]>): { state: PlayState; events: SimEvent[]; taken: TakenInputs } {
+  const cfg = l.snap.config, taken = new TakenInputs();
+  taken.begin();
+  const call: PlayerInput = { type: 'callPlay', playId: l.snap.playId };
+  let curr = applyPresnapInputs(createPlay(cfg, l.snap.setup), [call], cfg).state;
+  let pending: PlayerInput[] = [call];
+  const events: SimEvent[] = [];
+  for (let guard = 0; curr.phase !== 'resolved' && guard < 5000; guard++) {
+    pending.push(...(script[curr.tick] ?? []));
+    taken.add(curr.tick, pending);
+    curr = step(curr, pending, cfg);
+    pending = [];
+    events.push(...curr.events);
+  }
+  return { state: curr, events, taken };
+}
 
 /** The config `startJob` gives a job on the year as the sim starts it (the long way). */
 const startJobBase = (st: FranchiseState, j: GameJob): ReturnType<typeof jobBase> => startJob(startYear(yearWorld(st), TINY).context, j).view().base;
@@ -154,12 +177,58 @@ describe('franchise games on the league stepper', () => {
     const got = lg.run.finish();
     expect(noLog(got)).toEqual(noLog(want));
     expect(got.log).toEqual(want.log);
-    const left = seasonGame(state, job, job.away, TINY);
-    if (left.kind !== 'run') throw new Error(left.why);
-    const lg2 = new LeagueGame(left.run, ['YOU', 'HOM'], left.seat);
-    for (let i = 0; i < 10 && !lg2.done; i++) lg2.step();
-    expect(lg2.done).toBe(false);
-    expect(noLog(simRest(lg2.run))).toEqual(noLog(want));
+  });
+
+  it('an away game left part-way, after snaps you played and mid-snap: the snap you were in is redone whole by the sim, the rest simmed, and the game recorded', () => {
+    const { state, year } = fixture();
+    const job = pendingJobs(year)[0]!, me = job.away;
+    const sg = seasonGame(state, job, me, TINY);
+    if (sg.kind !== 'run') throw new Error(sg.why);
+    const lg = new LeagueGame(sg.run, ['YOU', 'HOM'], sg.seat);
+    // Play snaps of yours (team 1) through the run's live step until one on your ball is in.
+    const mine: number[] = [];
+    let onBall = false;
+    for (let i = 0; i < 400 && !lg.done && !(onBall && mine.length >= 2); i++) {
+      const l = lg.lineUp({});
+      if (!l || isRefused(l) || !('ov' in l)) { lg.step(); continue; }
+      const ours = l.snap.offense === 0;
+      const local = playLocally(l, ours ? { 9: [{ type: 'snap' }], 20: [{ type: 'steer', x: 0.4, y: 1 }] } : { 7: [{ type: 'snap' }], 15: [{ type: 'defSteer', x: 0, y: -1 }] });
+      const r = lg.playYours(l, local.taken.all, local.state, lg.yourTouchdown(l, local.state, local.events) ? lg.tryOf(0) : undefined);
+      if (isRefused(r)) throw new Error(r.refused);
+      expect(r.matched).toBe(true);
+      mine.push(r.row!);
+      onBall ||= ours;
+    }
+    expect(onBall).toBe(true);
+    // Mid-snap: the next snap is lined up and part played on the screen, then you leave. Nothing of it was taken.
+    let mid: ReturnType<LeagueGame['lineUp']> = null;
+    for (let i = 0; i < 400 && !lg.done; i++) {
+      mid = lg.lineUp({});
+      if (mid && !isRefused(mid) && 'ov' in mid) break;
+      lg.step();
+    }
+    if (!mid || isRefused(mid) || !('ov' in mid)) throw new Error('no snap to leave in');
+    const rowsBefore = lg.view().log!.plays.length;
+    playLocally(mid, { 9: [{ type: 'snap' }] });
+    const res = simRest(lg.run), wh = res.log!;
+    // The snap you left is the sim's, from its start: its own call, no inputs of yours, no player layer.
+    const redo = wh.plays.findIndex((r, i) => i >= rowsBefore && PLAY_KINDS[r[COL.kind]!] === 'scrimmage');
+    const row = wh.plays[redo]!;
+    expect(row[COL.inputs]).toBe(0);
+    expect(wh.programs[row[COL.program]!]!.kind === 'program' ? (wh.programs[row[COL.program]!] as { program: { id: string } }).program.id : (wh.programs[row[COL.program]!] as { id: string }).id).toBe(mid.snap.playId);
+    expect(row[COL.layer]! >= 0 ? wh.layers[row[COL.layer]!]! : '').not.toContain('"policy":"player"');
+    // The snaps you played stand in the log, away team's ball as team 1.
+    for (const i of mine) expect(wh.plays[i]![COL.inputs]).toBeGreaterThan(0);
+    expect(mine.some((i) => wh.plays[i]![COL.offense] === 1)).toBe(true);
+    // Recorded as the schedule has it, from this run's own result.
+    const played = playedOfResult(state, job, res);
+    expect([played.home, played.away, played.score, played.box]).toEqual([job.home, job.away, [res.score[0], res.score[1]], res.box]);
+    const jobs = pendingJobs(year), simmed = jobs.map((j) => playJob(year.context, j));
+    const b = withResults(year, simmed.map((r) => (r.home === job.home && r.away === job.away ? resultOf(played) : r))).season;
+    const g = b.games.find((x) => x.home === job.home && x.away === job.away && x.week === job.week)!;
+    expect(g.score).toEqual(played.score);
+    const before = year.season.records[me]!, after = b.records[me]!;
+    expect([after.pf - before.pf, after.pa - before.pa]).toEqual([played.score[1], played.score[0]]);
   });
 
   it('a played away game is recorded the right way round: home and away, the score, the season\'s games and standings, the box', () => {
@@ -195,13 +264,19 @@ describe('franchise games on the league stepper', () => {
     expect(playedOf(withPlayed(state, played), played.year)[played.key]).toEqual(played);
   });
 
-  it('an exhibition is never a season game: the hub records careers only, nothing into the season', () => {
-    const hub = readFileSync('src/client/franchise/hub.ts', 'utf8');
-    expect(hub).toContain('exhibitionRun(');
-    expect(hub).not.toMatch(/withPlayed|playedOfResult/);
-    const { state } = fixture();
+  it('an exhibition is never a season game: what the hub saves for it (careers, film) leaves the season\'s games and checkpoint alone', () => {
+    const { state, year } = fixture();
     const me = state.userTeamId!, them = state.league.teams.find((t) => t.id !== me)!.id;
-    expect(simRest(exhibitionRun(state, me, them, 5, TINY)).log?.games[0]?.season).toBeUndefined();
+    const run = exhibitionRun(state, me, them, 5, TINY), res = simRest(run);
+    expect(res.log?.games[0]?.season).toBeUndefined();
+    // The hub's onFinal (src/client/franchise/hub.ts): recordGame, then your snaps as film.
+    const recorded = recordGame(state, { home: me, away: them, score: res.score, box: res.box, start: franchiseMilestones(state).start });
+    const saved = addLiveFilm(recorded, me, liveFilmOf(res.log!, 0, run.view().base));
+    expect(Object.keys(recorded.players).length).toBe(Object.keys(state.players).length);
+    expect(playedOf(saved, year.season.year)).toEqual(playedOf(state, year.season.year));
+    expect(checkpointIn(saved)).toEqual(checkpointIn(state));
+    expect(seasonView(saved, me, TINY).season.games).toEqual(seasonView(state, me, TINY).season.games);
+    expect(seasonView(saved, me, TINY).season.records).toEqual(seasonView(state, me, TINY).season.records);
   });
 
   it('the cheap config (`jobBase`) is the run\'s: regular season, a playoff game\'s overtime, every clock preset', () => {
@@ -218,16 +293,25 @@ describe('franchise games on the league stepper', () => {
     expect(jobBase(state, playoff, TINY)).toEqual(seasonRun(state, playoff, TINY).view().base);
   });
 
-  it('the sim\'s checkpoint rule: a season the sim would play again from week 1 (the world changed) is not run; the screen plays it itself', () => {
+  it('a world changed since the last saved week (a player edited) still runs, from its checkpoint, as the sim carries it on', () => {
     const { state, year } = fixture();
     const id = Object.keys(state.players)[0]!;
     const changed = { ...state, players: { ...state.players, [id]: { ...state.players[id]!, firstName: 'Changed' } } };
-    expect(yearNow(changed, TINY)).toBeNull();
+    // The file's checkpoint no longer fits the world as it stands; the sim carries the year on (`carryYear`) and goes on.
+    expect(usableCheckpoint(changed)).toBeNull();
+    const cp = usableCheckpoint(carryYear(changed))!;
+    expect(cp.week).toBe(1);
+    const y = yearNow(changed, TINY);
+    // From week 1 (the games already played stay), under the world as it is now: exactly the sim's resume.
+    expect(y.season.week).toBe(year.season.week);
+    expect(y.season.games).toEqual(year.season.games);
+    expect(seasonContext(changed, TINY)).toEqual({ ...resumeYear(yearWorld(changed), TINY, cp.season).context, log: true });
     const job = pendingJobs(year)[0]!;
-    const g = seasonGame(changed, job, job.home, TINY);
-    expect(g.kind === 'own' ? g.why : g.kind).toBe('stale');
-    expect(() => seasonRun(changed, job, TINY)).toThrow();
-    // An exhibition still starts (its checkpoint as it stands).
+    for (const me of [job.home, job.away]) {
+      const g = seasonGame(changed, job, me, TINY);
+      expect(g.kind === 'run' ? g.seat : g.why).toBe(me === job.home ? 0 : 1);
+    }
+    expect(noLog(simRest(seasonRun(changed, job, TINY)))).toEqual(noLog(playJob(seasonContext(changed, TINY), job)));
     expect(exhibitionRun(changed, job.home, job.away, 3, TINY).view().home).toBe(job.home);
   });
 });

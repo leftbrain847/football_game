@@ -106,8 +106,9 @@ export function openSeason(o: SeasonScreenOptions): void {
    * Your game this week, on the game screen; its result goes into the season, then the rest of the week is simmed.
    * Home or away, it is the league's own run of its job (./league_run.ts, docs/decisions/franchise_live_games.md):
    * watched and simmed snaps are the sim's, the snaps you play are rows, and the result is the run's (home first, as
-   * the schedule has it). Away, the screen seats you as the run's team 1 (`seat`). A season the sim would play again
-   * first is still the screen's own loop, on the league's rules and clock (`seasonGame`).
+   * the schedule has it). Away, the screen seats you as the run's team 1 (`seat`). A season changed since its last
+   * saved week is carried on first, as the sim does (`yearNow`). Only a run that fails to start falls back to the
+   * screen's own loop, on the league's rules and clock (`seasonGame`).
    */
   function play(v: SeasonView, job: GameJob): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
