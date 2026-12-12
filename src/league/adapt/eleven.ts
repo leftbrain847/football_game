@@ -2,7 +2,7 @@
  * All eleven on offense, one model (Q9 part 1, docs/decisions/designer_all_eleven_duties.md): every man in a
  * `PlayDesign` as a seat (the QB, the five linemen, the five others), each with his spot, his number, whether he
  * reported, his eligibility under the league's rules, and his duty: what he does on the play (throw, hand off, carry,
- * run a route, block). One call places any seat (`placeSeat`), one sets any duty (`withDuty`), and `dutyChoices` says
+ * run a route, stay in as a read, block). One call places any seat (`placeSeat`), one sets any duty (`withDuty`), and `dutyChoices` says
  * for each duty a man could take whether the league's rules and the engine allow it, and if not, why, in plain words.
  *
  * Nothing new is stored: a seat and its duty are read from, and written to, the design's own fields (`men[i].route`,
@@ -26,11 +26,16 @@ export type Duty =
   | { kind: 'carry' }
   /** He goes out for a pass: a library route or one drawn. */
   | { kind: 'route'; route: DesignRoute }
+  /**
+   * On a pass, no route of his own but in the QB's reads: the engine gives him no route (he stays in) while the QB may
+   * still look his way, and the rules read him as going out (so he has to be eligible), as `viewOfDesign` does.
+   */
+  | { kind: 'read' }
   /** He blocks: in the trenches, as a back staying in, or downfield when split out (the engine's rules for his spot). */
   | { kind: 'block' };
 
 export type DutyKind = Duty['kind'];
-export const DUTY_KINDS: readonly DutyKind[] = ['throw', 'handoff', 'carry', 'route', 'block'];
+export const DUTY_KINDS: readonly DutyKind[] = ['throw', 'handoff', 'carry', 'route', 'read', 'block'];
 
 /** One of the eleven. Keys as the legality rules use them: `qb`, `ol0`…`ol4` (left to right as drawn), `m0`…`m4`. */
 export interface Seat {
@@ -95,7 +100,7 @@ export function dutyOf(d: PlayDesign, key: string, base: GameConfig = DEFAULT_GA
   if (w.at === 'm') {
     if (d.kind === 'run') return d.run.carrier === w.i ? { kind: 'carry' } : { kind: 'block' };
     const r = d.men[w.i]!.route;
-    return r ? { kind: 'route', route: r } : { kind: 'block' };
+    return r ? { kind: 'route', route: r } : d.pass.reads.includes(w.i) ? { kind: 'read' } : { kind: 'block' };
   }
   const r = linemenOf(d, base)[w.i]!.route;
   return d.kind === 'pass' && r ? { kind: 'route', route: r } : { kind: 'block' };
@@ -136,6 +141,7 @@ export function withDuty(d: PlayDesign, key: string, duty: Duty, base: GameConfi
   if (!w || !fits(d, w, duty)) return d;
   if (w.at === 'qb') return duty.kind === 'throw' ? { ...d, pass: { ...d.pass, action: duty.action } } : d;
   if (w.at === 'ol') {
+    if (d.kind === 'run') return d; // block on a run: he already blocks (a route left from a pass stays, unused)
     const l = withLine(d, base);
     const route = duty.kind === 'route' ? duty.route : null;
     const before = l.line![w.i]!.route;
@@ -145,10 +151,12 @@ export function withDuty(d: PlayDesign, key: string, duty: Duty, base: GameConfi
   const i = w.i;
   if (duty.kind === 'carry') return d.run.carrier === i ? d : { ...d, run: { ...d.run, carrier: i, path: null } };
   if (d.kind === 'run') return d; // block on a run: he already blocks (he isn't the carrier: `fits`)
-  if (duty.kind === 'route') return { ...d, men: d.men.map((m, j) => (j === i ? { ...m, route: duty.route } : m)) };
-  // Block on a pass: no route, and out of the QB's reads (a man in the reads goes out, as the rules read it).
-  if (!d.men[i]!.route && !d.pass.reads.includes(i)) return d;
-  return { ...d, men: d.men.map((m, j) => (j === i ? { ...m, route: null } : m)), pass: { ...d.pass, reads: d.pass.reads.filter((j) => j !== i) } };
+  const route = duty.kind === 'route' ? duty.route : null;
+  // A read stays in (or joins) the QB's reads; a block leaves them (a man in the reads goes out, as the rules read it).
+  const inReads = d.pass.reads.includes(i);
+  const reads = duty.kind === 'read' && !inReads ? [...d.pass.reads, i] : duty.kind === 'block' && inReads ? d.pass.reads.filter((j) => j !== i) : d.pass.reads;
+  if (route === d.men[i]!.route && reads === d.pass.reads) return d;
+  return { ...d, men: d.men.map((m, j) => (j === i ? { ...m, route } : m)), pass: reads === d.pass.reads ? d.pass : { ...d.pass, reads } };
 }
 
 /** Can this kind of play hold the duty for him at all (the engine's and the design's shape, not the league's rules)? */
@@ -156,6 +164,7 @@ function fits(d: PlayDesign, w: Who, duty: Duty): boolean {
   if (w.at === 'qb') return duty.kind === (d.kind === 'pass' ? 'throw' : 'handoff');
   if (duty.kind === 'throw' || duty.kind === 'handoff') return false;
   if (duty.kind === 'carry') return w.at === 'm' && d.kind === 'run';
+  if (duty.kind === 'read') return w.at === 'm' && d.kind === 'pass';
   if (d.kind === 'run') return duty.kind === 'block' && !(w.at === 'm' && d.run.carrier === w.i);
   return true;
 }
@@ -165,11 +174,17 @@ function unfitWhy(d: PlayDesign, w: Who, kind: DutyKind, cfg: ElevenConfig): str
   if (w.at === 'qb') return [kind === 'throw' ? 'Only a pass has a throw: make the play a pass.' : kind === 'handoff' ? 'Only a run has a handoff: make the play a run.' : 'The QB throws on a pass and hands off on a run.'];
   if (kind === 'throw' || kind === 'handoff') return ['Only the QB throws or hands off.'];
   if (kind === 'carry') return [w.at === 'ol' ? 'A lineman can\'t carry: only a back takes the handoff.' : 'Only a run has a ball carrier: make the play a run.'];
+  if (kind === 'read') return [w.at === 'ol' ? 'A lineman goes into the QB\'s reads by running a route.' : cfg.noRouteOnRun];
   if (kind === 'route') return [cfg.noRouteOnRun];
   return [cfg.carrierBlocks];
 }
 
-const vKey = (v: Violation): string => `${v.rule}|${v.text}`;
+/**
+ * A broken rule as a choice compares it: which rule and whom it names, not its words (a count in the text, "only 6 on
+ * the line", may change while the same rule stays broken by the same men). Caveat: two breaks of one rule naming the
+ * same men (or nobody) count once.
+ */
+const vKey = (v: Violation): string => `${v.rule}|${[...v.players].sort().join(',')}`;
 
 /**
  * The duties man `key` could take in this kind of play, each allowed or not with why: a duty is allowed when the play
@@ -179,13 +194,13 @@ const vKey = (v: Violation): string => `${v.rule}|${v.text}`;
 export function dutyChoices(d: PlayDesign, key: string, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS, cfg: ElevenConfig = ELEVEN_CONFIG): DutyChoice[] {
   const w = whoOf(d, key);
   if (!w) return [];
-  const kinds: DutyKind[] = w.at === 'qb' ? [d.kind === 'pass' ? 'throw' : 'handoff'] : w.at === 'ol' ? ['block', 'route'] : d.kind === 'run' ? ['carry', 'block', 'route'] : ['route', 'block'];
+  const kinds: DutyKind[] = w.at === 'qb' ? [d.kind === 'pass' ? 'throw' : 'handoff'] : w.at === 'ol' ? ['block', 'route'] : d.kind === 'run' ? ['carry', 'block', 'route'] : ['route', 'read', 'block'];
   const now = new Set(violationsOf(d, base, lim).map(vKey));
   const cur = dutyOf(d, key, base)!;
   return kinds.map((kind): DutyChoice => {
     const duty = sample(d, kind, cur, cfg);
     if (!fits(d, w, duty)) return { kind, allowed: false, why: unfitWhy(d, w, kind, cfg) };
-    const why = violationsOf(withDuty(d, key, duty, base), base, lim).filter((v) => !now.has(vKey(v))).map((v) => v.text);
+    const why = [...new Set(violationsOf(withDuty(d, key, duty, base), base, lim).filter((v) => !now.has(vKey(v))).map((v) => v.text))];
     return { kind, allowed: why.length === 0, why };
   });
 }

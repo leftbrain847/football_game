@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, applyPresnapInputs, deepMerge, resolveConfig, runPlay, type DeepPartial, type GameConfig, type PlaySetup } from '../../engine/src';
-import { newDesign, programOf, violationsOf, type PlayDesign } from '../../src/league/adapt/design';
+import { isLegal, newDesign, programOf, snapQb, snapSpot, violationsOf, withLine, type PlayDesign } from '../../src/league/adapt/design';
+import { seeded } from '../../src/teams';
 import { dutyChoices, dutyOf, elevenOf, placeSeat, seatKeys, seatViolations, withDuty, ELEVEN_CONFIG, type Duty } from '../../src/league/adapt/eleven';
 import { DESIGN_PRESETS } from '../../src/league/adapt/presets';
 import { compileProgram } from '../../src/league/adapt/program';
@@ -18,11 +19,47 @@ const choice = (d: PlayDesign, key: string, kind: Duty['kind'], base?: GameConfi
 const go: Duty = { kind: 'route', route: { kind: 'library', id: 'go' } };
 const SETUP: PlaySetup = { seed: 5, down: 1, distance: 10, yardsToGoal: 60 };
 
-/** Every saved shape we know: new plays, the hand-drawn concept, every quick formation as a pass and as a run. */
+/**
+ * Every saved shape we know: new plays, the hand-drawn concept, every quick formation as a pass and as a run, a man in
+ * the reads with no route (the designer's Block, then Add to the reads), and runs left with routes from a pass (a man's
+ * and a lineman's).
+ */
 function oldDesigns(): PlayDesign[] {
   const out: PlayDesign[] = [newDesign('user.1', 'pass'), newDesign('user.2', 'run'), forestersDesign('user.3')];
   for (const kind of ['pass', 'run'] as const) for (const p of DESIGN_PRESETS) out.push(p.apply(newDesign(`user.${p.id}.${kind}`, kind)));
+  const readNoRoute = newDesign('user.10', 'pass');
+  readNoRoute.men[1]!.route = { kind: 'library', id: 'slant' };
+  readNoRoute.pass.reads = [1, 3];
+  out.push(readNoRoute);
+  const staleRun = withLine(newDesign('user.11', 'run'));
+  staleRun.men[0]!.route = { kind: 'library', id: 'go' };
+  staleRun.line![0]!.route = { kind: 'library', id: 'go' };
+  out.push(staleRun);
   return out;
+}
+
+/** Old designs and seeded variations of them: each man nudged to a snapped spot nearby (legal or not). */
+function manyDesigns(): PlayDesign[] {
+  const rand = seeded(41), out: PlayDesign[] = [];
+  for (const d of oldDesigns()) {
+    out.push(d);
+    for (let n = 0; n < 6; n++) {
+      const keys = seatKeys(d), key = keys[Math.floor(rand() * keys.length)]!;
+      const at = elevenOf(d).find((s) => s.key === key)!.at;
+      const to = { x: at.x + Math.round((rand() - 0.5) * 8), y: at.y + Math.round((rand() - 0.5) * 4) };
+      out.push(placeSeat(d, key, key === 'qb' ? snapQb(to) : snapSpot(to)));
+    }
+  }
+  return out;
+}
+
+/** The duty a choice tries (as `dutyChoices` does): his own if he has that kind, else a plain one. */
+function tried(d: PlayDesign, key: string, kind: Duty['kind']): Duty {
+  const own = dutyOf(d, key)!;
+  if (own.kind === kind) return own;
+  if (kind === 'throw') return { kind, action: d.pass.action };
+  if (kind === 'route') return { kind, route: { kind: 'library', id: ELEVEN_CONFIG.probeRouteId } };
+  return { kind } as Duty;
 }
 
 describe('all eleven: seats and duties', () => {
@@ -65,13 +102,58 @@ describe('all eleven: old designs are unchanged', () => {
   });
 
   it('every quick formation\'s seats are all legal where they stand: each man\'s own duty is allowed', () => {
+    let checked = 0;
     for (const d of oldDesigns()) {
       if (violationsOf(d).length) continue;
+      checked++;
       for (const key of seatKeys(d)) {
         const own = dutyOf(d, key)!.kind;
         expect(choice(d, key, own).allowed, `${d.id} ${key} ${own}`).toBe(true);
       }
     }
+    // Every quick formation is legal under the standard rules (presets.ts), so most shapes are checked.
+    expect(checked).toBeGreaterThanOrEqual(DESIGN_PRESETS.length * 2);
+  });
+
+  it('a man in the reads with no route reads as a read (as the rules read him), and writes back unchanged', () => {
+    const d = oldDesigns().find((x) => x.id === 'user.10')!;
+    expect(dutyOf(d, 'm3')).toEqual({ kind: 'read' });
+    expect(dutyOf(d, 'm1')!.kind).toBe('route');
+    expect(withDuty(d, 'm3', { kind: 'read' })).toBe(d);
+    expect(JSON.stringify(programOf(withDuty(d, 'm3', dutyOf(d, 'm3')!)).pass!.reads)).toBe(JSON.stringify(programOf(d).pass!.reads));
+    // Block takes him out of the reads; read puts a blocker in them.
+    expect(withDuty(d, 'm3', { kind: 'block' }).pass.reads).toEqual([1]);
+    expect(withDuty(d, 'm0', { kind: 'read' }).pass.reads).toEqual([1, 3, 0]);
+    expect(withDuty(d, 'm1', { kind: 'read' }).men[1]!.route).toBeNull();
+    expect(withDuty(d, 'm1', { kind: 'read' }).pass.reads).toEqual([1, 3]);
+  });
+
+  it('a run left with routes from a pass: every seat writes back as it was', () => {
+    const d = oldDesigns().find((x) => x.id === 'user.11')!;
+    expect(withDuty(d, 'ol0', { kind: 'block' })).toBe(d);
+    expect(withDuty(d, 'm0', { kind: 'block' })).toBe(d);
+  });
+});
+
+describe('all eleven: choices agree with the legality check', () => {
+  it('on a legal design, a choice is allowed exactly when the design with that duty is legal; one the play can\'t hold is never allowed', () => {
+    let legal = 0, allowed = 0, refused = 0;
+    for (const d of manyDesigns()) {
+      const ok = isLegal(d);
+      if (ok) legal++;
+      for (const key of seatKeys(d)) {
+        for (const c of dutyChoices(d, key)) {
+          const next = withDuty(d, key, tried(d, key, c.kind));
+          if (next === d && dutyOf(d, key)!.kind !== c.kind) { expect(c.allowed, `${d.id} ${key} ${c.kind}`).toBe(false); expect(c.why.length).toBeGreaterThan(0); continue; }
+          if (!ok) continue;
+          expect(c.allowed, `${d.id} ${key} ${c.kind}: ${c.why.join(' ')}`).toBe(isLegal(next));
+          if (c.allowed) allowed++; else refused++;
+        }
+      }
+    }
+    expect(legal).toBeGreaterThanOrEqual(20);
+    expect(allowed).toBeGreaterThan(100);
+    expect(refused).toBeGreaterThan(20);
   });
 });
 
@@ -148,6 +230,16 @@ describe('all eleven: duty choices follow the league\'s rules', () => {
     expect(choice(d, 'ol2', 'block').allowed).toBe(true);
     for (const k of ['m0', 'm1', 'm2', 'm3', 'm4']) expect(choice(d, k, 'route').allowed).toBe(true);
     expect(dutyChoices(d, 'qb')).toEqual([{ kind: 'throw', allowed: true, why: [] }]);
+    expect(dutyChoices(d, 'm0').map((c) => c.kind)).toEqual(['route', 'read', 'block']);
+  });
+
+  it('a read needs an eligible man, like a route: a covered man in the reads is refused with why', () => {
+    const d = newDesign('user.1', 'pass');
+    // The tight end at 5.1 on the line; a man on the line outside him covers him up.
+    const covered = placeSeat(d, 'm1', { x: 22.6, y: 0 });
+    expect(choice(covered, 'm2', 'read').allowed).toBe(false);
+    expect(choice(covered, 'm2', 'read').why.join(' ')).toMatch(/covered up/);
+    expect(choice(covered, 'm2', 'read', ruled({ house: { anyEligible: 'on' } })).allowed).toBe(true);
   });
 
   it('changed rules: anyone can catch (house rule) lets the center go out; numbers off alone still leaves him covered', () => {
