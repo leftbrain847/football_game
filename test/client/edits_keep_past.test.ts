@@ -10,7 +10,7 @@ import { emptyBox, setDepthSlot, type FranchiseState } from '../../src/franchise
 import { bracketAhead, checkOf, checkpointIn, resumeYear, withAhead, COL, isKickRow, leagueOf, pauseCheckpoint, replayPlay, rulesLog, startYear, stateCheck, stepYear, usableCheckpoint, withCheckpoint, yearWorld, type WeekPart } from '../../src/league';
 import { leagueFor, withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
-import { carryYear, CHECKPOINT_KEY } from '../../src/league/store/rewind';
+import { carryYear, CHECKPOINT_KEY, gameCheckOf } from '../../src/league/store/rewind';
 import { seasonView, withPlayed } from '../../src/league/myseason';
 import { simSeasons, type SimOptions, type SimSink } from '../../src/client/league/sim';
 import { playedGameOf } from '../../src/client/franchise/season';
@@ -93,7 +93,8 @@ describe('changes during a franchise year apply from the next game and never mov
   it('a week missing from the plays store: a changed file keeps its games, on every leg; an unchanged one replays to the same games', async () => {
     const y2 = await leg(mine(), null);
     const s2 = await leg(y2, 3, { sink: memSink(1) }), from = checkpointIn(s2)!.from;
-    expect(from).toBe(checkpointIn(s2)!.check);
+    // `from` is the game check of the year's start world (`gameCheckOf`: the world less what no game reads).
+    expect(from).toBe(gameCheckOf(yearWorld(s2)));
     const edited = await leg(depthEdit(s2), 4, { sink: memSink(1) });
     expect(weeks(edited, (w) => w <= 2)).toBe(weeks(s2, (w) => w <= 2));
     // As the hub does it: the edit stamped into the checkpoint (`carryYear`) before the sim runs, over two legs.
