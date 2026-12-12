@@ -85,3 +85,11 @@
 .dz-label { color: var(--c-ink-2); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: 0.06em; text-transform: uppercase; }
 .dz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .dz-teams { margin: var(--sp-3) 0; }
+
+/* The tapped man's job (seat.ts): a duty he may not take is a disabled chip, its reason written under the chips. */
+button.ui-chip.dz-no { border-style: dashed; cursor: not-allowed; } /* dimmed by the shared button:disabled */
+.dz-nots { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); color: var(--c-ink-2); font-size: var(--fs-sm); }
+.dz-nots.dz-his { color: var(--c-bad); }
+.dz-seat:empty { display: none; }
+.dz-seat { margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--c-surface-1); border: 1px solid var(--c-line); }
+.dz-seat .dz-who { margin: 0; }
