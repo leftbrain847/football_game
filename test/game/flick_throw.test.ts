@@ -221,19 +221,17 @@ describe('flick to throw: what a release does', () => {
 });
 
 describe('flick to throw: where it sits', () => {
-  it('HIKE: see-through in the middle of all three controls on every play (the slingshot ring stands in for the throw stick on its passes)', () => {
+  it('HIKE: on a pass in the middle of the throw control only (J, 2026-12-12; the slingshot ring stands in for it); on a run in the middle of all three', () => {
     const at = { moves: { x: 80, y: 740 }, run: { x: 308, y: 740 }, throw: { x: 195, y: 600 }, ring: { x: 190, y: 560 } };
-    for (const kind of ['run', 'pass'] as const) {
-      const f = hikeSpots(kind, 'flick', at);
-      expect(f).toEqual([
-        { id: 'moves', centre: at.moves, r: C.hike.movesR },
-        { id: 'run', centre: at.run, r: C.hike.stickR },
-        { id: 'throw', centre: at.throw, r: T.startPx },
-      ]);
-    }
-    expect(hikeSpots('pass', 'sling', at)[2]).toEqual({ id: 'throw', centre: at.ring, r: C.hike.slingR });
+    expect(hikeSpots('run', 'flick', at)).toEqual([
+      { id: 'moves', centre: at.moves, r: C.hike.movesR },
+      { id: 'run', centre: at.run, r: C.hike.stickR },
+      { id: 'throw', centre: at.throw, r: T.startPx },
+    ]);
+    expect(hikeSpots('pass', 'flick', at)).toEqual([{ id: 'throw', centre: at.throw, r: T.startPx }]);
+    expect(hikeSpots('pass', 'sling', at)).toEqual([{ id: 'throw', centre: at.ring, r: C.hike.slingR }]);
     expect(hikeSpots('run', 'sling', at)[2]).toEqual({ id: 'throw', centre: at.throw, r: T.startPx });
-    expect(hikeSpots('pass', 'flick', at, C, { ...T, startPx: 120 })[2]!.r).toBe(120);
+    expect(hikeSpots('pass', 'flick', at, C, { ...T, startPx: 120 })[0]!.r).toBe(120);
     expect(within({ x: 308, y: 809 }, at.run, 70)).toBe(true);
     expect(within({ x: 308, y: 811 }, at.run, 70)).toBe(false);
   });

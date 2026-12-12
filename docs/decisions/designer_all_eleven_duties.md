@@ -1,0 +1,32 @@
+# Designer: all eleven, offense and defense, any placement and duty
+
+J approved (Q9, 2026-12-12): "All-11 play designer, offense and defense: any placement and duty the league's rules allow."
+
+## Where it starts
+Offense already places all eleven (`play_designer.md`, `designer_all_eleven_live_legality.md`): the five others, the QB and the five linemen can be dragged anywhere, linemen report and run routes, numbers are set, and legality is the league's formation rules plus the engine's limits. What was missing is one model of *duties*: each man's job was spread over `men[i].route`, `line[i].route`, `run.carrier`, `pass.action` and `pass.reads`, and nothing said which jobs a man may take under the league's rules, or why not. Defense has no designer: the engine lines a defense up from a package (`formation.defensePackages`, `defenseAlignment`) and plays a call (shell, techniques, blitzers), not per-man spots and jobs.
+
+## The plan (3 PRs, each shippable alone)
+1. **Offense: one model for all eleven (this PR).** `src/league/adapt/eleven.ts` (pure): `elevenOf` (the QB, five linemen, five others as seats: body, spot, number, reported, eligibility under the league's rules, duty), `Duty` (`throw` with the QB's action, `handoff`, `carry`, `route`, `read`: in the QB's reads with no route of his own, `block`), `placeSeat` (anyone anywhere, by key), `withDuty`, `dutyChoices` (each duty a man could take, allowed or not, with why: a choice is allowed when the play can hold it and it adds no broken rule) and `seatViolations`. Nothing new is stored: seats and duties read and write the design's own fields, so every saved design loads, compiles and plays exactly as before (no engine change, no fingerprint moved). Tests: `test/league/eleven.test.ts`.
+2. **Offense designer UI on the model (done, Q9 part 2).** The designer's man, lineman and QB panels become one seat panel driven by `elevenOf`/`dutyChoices`: every duty chip shows allowed or not, a disabled one says why (tap to light up who it's about). Visual PR, screenshots at 390x844.
+3. **Defense designs and their use by staffs.** A `DefenseDesign` (eleven defenders: body DL/LB/CB/S, spot, duty: rush (gap or contain), man on a named receiver, a zone (deep third/half/quarter, hook, curl-flat, flat), spy, blitz) with its own legality (the league's defensive formation rules as data, standard: on his side of the ball, at most eleven; plus house rules) and a compile into the engine. This needs an engine knob (per-defender spots and assignments, off by default so the golden fingerprint holds); likely split into 3a (engine knob + pure model + legality) and 3b (UI, giving a defense to a staff, staffs calling and copying it like `giveDesign` for offense).
+
+## Choices made here
+- Duties are a view, not a new save format (no save version bump, old designs untouched).
+- On a run nobody but the carrier has a duty other than block (the engine blocks with everyone and runs no routes on a run); a route on a run is offered as "not allowed" with that reason rather than hidden.
+- Only a back (RB body) may carry: the engine hands off to the first back. A WR or TE carrying (jet sweep, end-around) needs an engine change: a later PR, if J wants it.
+- The QB's duty follows the play's kind (throw on a pass, hand off on a run); changing the kind is a play-level choice.
+- Making the carrier block is refused (someone else has to get the ball first), not silently reassigned.
+- A man in the QB's reads with no route is his own duty, `read` (the engine keeps him in, the QB may look at him, the rules count him as going out), so a seat never says block while the rules treat him as a receiver.
+- A duty choice compares broken rules by rule and the men named, not by wording.
+- Tunables (`ELEVEN_CONFIG`): the probe route used to ask "may he go out?" and the two plain-words reasons.
+
+## Part 2 (done): the designer's one panel per man
+- Tap any of the eleven, the QB included: one panel right under the field (`seatPanel`, data from `src/client/designer/seat.ts`): heading (who, number, spot, eligible or not), Job chips from `dutyChoices` (Throw / Hand off / Carry the ball / Run a route / Stay in as a read / Block), then his route chips, his place in the reads, position, number, report eligible, back to his usual spot, and the broken rules that name him. It replaces the old separate man and lineman panels; nothing they did is gone.
+- A duty he may not take is a disabled chip (dashed, dimmed) and its reason is written under the chips, "Run a route: <why>". No tap on it (the plan's "tap to light up who" is left: `dutyChoices` returns words, not the men).
+- Route chips show only while a route is allowed or his: an ineligible man can no longer be given a library route in one tap and fixed after; report him (or move him) and the chips appear. On a run a WR can't be handed the ball any more (Carry is disabled: only a back carries, as the engine does); change his Position to RB first.
+- "Block" now also takes him out of the QB's reads (as `withDuty` does); "Stay in as a read" is the old Block + Add to the reads.
+- The QB's drop and depth stay with the play's chips, not in his panel (they are play-level and were there before).
+- A tap picks the man whose mark's centre is nearest, within his tap circle (`seatAt`), not the one drawn on top: before, the back's tap circle in the gun swallowed taps on the QB, and the bunched linemen's circles overlapped.
+- Drawing a route ends when another man is picked, and never starts or continues for a man who may not have a route (`canDrawRoute`, the route chips' gate), so a stroke can't give an unreported guard a route.
+- An ineligible man can no longer be put in the reads as a blocker (Stay in as a read is disabled for him, with why); the reads chip shows only for a man who runs a route or is already a read.
+- Nothing stored changes: the panel writes through `withDuty` and the same fields as before, so old designs load and play the same.

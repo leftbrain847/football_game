@@ -12,6 +12,9 @@ import { THROW_CONTROL, loadThrowControl, saveThrowControl, throwControlPanel } 
 import { CONTROL_PLACES, controlPlacesPanel } from './game/control_places';
 import { CAMERA_CHOICE, CAMERA_STYLE_CHOICE, cameraPanel, cameraStylePanel, loadCameraMode, loadCameraStyle, saveCameraMode, saveCameraStyle } from './camera_mode';
 import { DEFAULT_SCREEN } from '../game/config';
+import { CUSTOM_VIEWS, describeCustomView, pickStandardView, pickedView } from '../game/custom_views';
+import { loadCustomViews, saveCustomViews } from './game/custom_views';
+import type { CameraMode } from '../game/camera';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from './field_look';
 import { FIELD_LOOK } from '../game/field_look';
 import { SUGGEST_CHOICE, loadSuggest, saveSuggest, suggestPanel } from './coach_suggest';
@@ -123,10 +126,32 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
   return el('div', { className: 'diff-panel' }, [el('p', { className: 'diff-note', text: DIFFICULTY_COPY.note }), ...DIFFICULTY_AXES.map(row)]);
 }
 
+/**
+ * Tight, Wide or Auto chosen in Settings: stored, and a picked Custom view (a game's ⚙ › Camera) is no longer picked,
+ * its saved slots kept, so the next game opens on this choice (docs/decisions/camera.md). Storage that throws changes
+ * nothing and breaks nothing (the save helpers swallow it).
+ */
+export function chooseSettingsCamera(store: KeyValue | null, m: CameraMode): void {
+  saveCameraMode(store, m);
+  const views = loadCustomViews(store);
+  if (views.pick !== null) saveCustomViews(store, pickStandardView(views));
+}
+
+/** Settings' read-only line while a Custom view is picked ("Games open on Custom 1 (Wide · +30°) …"); none picked: null. */
+export function settingsCustomViewWords(store: KeyValue | null): string | null {
+  const views = loadCustomViews(store);
+  const view = pickedView(views);
+  if (!view || views.pick === null) return null;
+  return `Games open on ${CUSTOM_VIEWS.labels[views.pick] ?? ''} (${describeCustomView(view)}), saved in a game’s ⚙ › Camera. Choose Tight, Wide or Auto here to open on that instead.`;
+}
+
 /** The Settings screen (from the title). */
 export function showSettings(onBack: () => void): void {
   const store = storage();
   const device = el('div', { className: 'sm-slot' });
+  const customWords = settingsCustomViewWords(store);
+  const customLine = el('p', { className: 'diff-blurb settings-custom-view', text: customWords ?? '' });
+  customLine.hidden = customWords === null;
   render(
     page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onBack } }), [
       pageHeader({ kicker: 'Game', title: DIFFICULTY_COPY.settings, sub: 'How games you play feel. Your league and its sims never change with these.' }),
@@ -139,7 +164,7 @@ export function showSettings(onBack: () => void): void {
       section({ title: CONTROLS_SIDE.heading }, [card([controlsSidePanel(loadControlsSide(store), (c) => saveControlsSide(store, c))], { className: 'settings-card' })]),
       section({ title: CONTROL_PLACES.heading }, [card([controlPlacesPanel(store)], { className: 'settings-card' })]),
       section({ title: PACE_CHOICE.heading }, [card([pacePanel(loadPace(store), (p) => savePace(store, p))], { className: 'settings-card' })]),
-      section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => saveCameraMode(store, m))], { className: 'settings-card' })]),
+      section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => { chooseSettingsCamera(store, m); customLine.hidden = true; }), customLine], { className: 'settings-card' })]),
       section({ title: CAMERA_STYLE_CHOICE.heading }, [card([cameraStylePanel(loadCameraStyle(store) ?? DEFAULT_SCREEN.camera.style, (c) => saveCameraStyle(store, c))], { className: 'settings-card' })]),
       section({ title: FIELD_LOOK.heading }, [card([fieldLookPanel(loadFieldLook(store), (l) => saveFieldLook(store, l))], { className: 'settings-card' })]),
       section({ title: SUGGEST_CHOICE.heading }, [card([suggestPanel(loadSuggest(store), (on) => saveSuggest(store, on))], { className: 'settings-card' })]),

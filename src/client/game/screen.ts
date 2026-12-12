@@ -187,7 +187,7 @@ import {
   DEFAULT_WARM,
   type WarmConfig,
 } from '../../game';
-import { DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, type GameBox, type GameMilestones, type Milestone, type Position, type TeamLineup } from '../../franchise';
+import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
@@ -200,18 +200,21 @@ import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
-import { CONTROL_PLACES, loadPlaces, resetPlaces, savePlaces } from './control_places';
+import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
-import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, withHudTop, type ControlId } from '../../game/control_places';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
-import { CAMERA_CHOICE, cameraPanel, loadCameraMode, loadCameraStyle, loadRadar, nextCameraMode, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
+import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
+import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView } from '../../game/custom_views';
+import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -222,6 +225,7 @@ import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
@@ -234,14 +238,14 @@ import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
-import { Hud } from './hud';
+import { Hud, type PickerCard } from './hud';
 import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
 import { looksOf } from './looks';
-import { facePortrait } from '../faces';
+import { facePortrait, faceSource } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
 import { lookFor, lookForRep, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
@@ -249,7 +253,9 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
+import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
+import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -410,6 +416,12 @@ export function runGame(
      */
     run?: GameRun;
     /**
+     * Your team in `run`: 0, its home team (the default), or 1, its away team (an away game). `home` is still you on the
+     * screen (team 0 of what it draws, `LeagueGame.seated`); `lineups`, if given, are yours first. `onFinal`'s score is
+     * yours first; its log is the run's (home first).
+     */
+    seat?: 0 | 1;
+    /**
      * Milestones (a franchise game: players have careers; `gameMilestones` in src/franchise/career/milestones.ts): a
      * caption after the whistle when a followed player, or anyone for a big one, reaches a counted milestone. None: no captions.
      */
@@ -419,6 +431,12 @@ export function runGame(
      * it), read when you leave; null or absent: you leave at once, as before.
      */
     leaveWarning?: () => string | null;
+    /**
+     * Save this game's depth chart as your team's (the pause menu's Save to team depth chart, after a second confirm):
+     * the slots it reordered, per package (src/game/game_depth.ts `savedOrders`). None: no Save button; changes made
+     * in the pause menu are this game's only either way.
+     */
+    saveDepth?: (orders: SlotOrder[]) => Promise<void>;
   } = {},
 ): () => void {
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
@@ -565,7 +583,7 @@ export function runGame(
         el('p', { className: 'diff-blurb', text: CONTROL_PLACES.note }),
         el('div', { className: 'hike-row' }, [
           el('button', { className: 'ghost small', text: CONTROL_PLACES.place, onClick: () => { closeSheet(); startPlacing(); } }),
-          el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } }),
+          el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { layouts = resetLayouts(diffStore); } }),
         ]),
       ]),
       // The throw control: from the next touch (and the next lesson's words).
@@ -583,8 +601,8 @@ export function runGame(
         realism = r;
         saveRunRealism(diffStore, r);
       })]),
-      // The camera choice applies at once (the rig eases to the new shot).
-      cameraPanel(camMode, setCamMode),
+      // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
+      viewPickerPanel({ mode: () => camMode, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom }),
       // The Coach's suggestion (franchise games): on or off from the next picker.
       ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
         suggestOn = on;
@@ -641,9 +659,31 @@ export function runGame(
     watch: 'Watch ▸', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
     depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
+    depth: {
+      note: 'This game only: your team\'s depth chart stays as it is. Changes go in when the next snap is set up (Change play sets this one up again with them).',
+      units: { offense: 'Offense', defense: 'Defense' } as Record<DepthUnit, string>, team: 'Whole team',
+      strings: { first: '1st', second: '2nd', third: '3rd', development: 'Dev' } as Record<DepthString, string>,
+      stringsNote: `2nd and 3rd: a different man heads each spot, from the healthy men behind the starters (and the 2nd string); the men ahead sit and play only if a spot runs dry. Dev: young players first (${DEFAULT_GAME_DEPTH.development.maxAge} or under, or ${DEFAULT_GAME_DEPTH.development.maxSeasons} seasons played or fewer), highest potential first.`,
+      noDev: 'Dev needs a franchise\'s players (ages and potential).',
+      swapNote: 'Tap a name to start him there.',
+      reset: 'Back to the chart the game began with',
+      save: 'Save to team depth chart (replaces your chart)',
+      theirs: 'Their depth chart (read only)',
+      confirmTitle: 'Replace your depth chart?',
+      confirmLead: 'Your team\'s depth chart changes for good, from your next game on (this game already plays it):',
+      confirmEnd: 'You can change it again in the franchise hub.',
+      confirmYes: 'Yes, replace my depth chart', confirmNo: 'Cancel',
+      saving: 'Saving…', saved: 'Saved: this is now your team\'s depth chart.', failed: 'Not saved',
+    },
   };
   const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
-  const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.view().lineups : lineups);
+  // Yours first, as the screen draws them (a league run's are home first).
+  const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.seated(lg.view().lineups) : lineups);
+  // The play log's teams (a league run's: home first; the screen's own log: you first).
+  const logSides = (): [TeamSpec, TeamSpec] => (lg ? lg.seated([home, away]) : [home, away]);
+  // A replay drawn as the field drew it live: you are team 0 (the direction your drives go, your uniform), so a seated
+  // run's reel (its log's teams) is turned round the same way as the snap was (`LeagueGame.side`).
+  const seatedReel = (reel: ReplayReel): ReplayReel => (lg && lg.seat !== 0 ? { ...reel, offense: lg.side(reel.offense) } : reel);
   function pausePerson(id: string): { position?: Position; jersey?: number } | undefined {
     const ls = pauseLineups();
     for (const l of ls ?? []) {
@@ -673,7 +713,8 @@ export function runGame(
   function pausePlays(): Node[] {
     const wh = pauseLog();
     if (!wh) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.none })];
-    const lines = playByPlay(wh, [home.abbreviation, away.abbreviation], (row) => !!frames.frames(row), C.pause);
+    const [h, a] = logSides();
+    const lines = playByPlay(wh, [h.abbreviation, a.abbreviation], (row) => !!frames.frames(row), C.pause);
     if (lines.length === 0) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.empty })];
     const list = el('ul', { className: 'pm-list' }, lines.map((l) => pauseLine(wh, l)));
     return [el('p', { className: 'pm-note', text: PAUSE_WORDS.note }), list];
@@ -700,7 +741,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      openReplay3d(r.reel, { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
@@ -723,10 +764,88 @@ export function runGame(
   function pauseDepth(): Node[] {
     const ls = pauseLineups();
     if (!ls) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.noDepth })];
-    return [el('p', { className: 'pm-note', text: PAUSE_WORDS.depthNote }), ...ls.flatMap((l, t) => [
-      el('h3', { className: 'pm-team', text: (t === 0 ? home : away).abbreviation }),
-      el('dl', { className: 'pm-rows' }, depthRows(l).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })])),
-    ])];
+    const theirs = [el('h3', { className: 'pm-team', text: `${away.abbreviation} · ${PAUSE_WORDS.depth.theirs}` }), el('dl', { className: 'pm-rows' }, depthRows(ls[1]).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })]))];
+    if (!gameDepth) {
+      return [el('p', { className: 'pm-note', text: PAUSE_WORDS.depthNote }), ...ls.flatMap((l, t) => [
+        el('h3', { className: 'pm-team', text: (t === 0 ? home : away).abbreviation }),
+        el('dl', { className: 'pm-rows' }, depthRows(l).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })])),
+      ])];
+    }
+    return [...yourDepth(), ...theirs];
+  }
+  /** A new chart for this game: shown at once, in the game from the next new snap. */
+  function setDepth(d: GameDepth): void {
+    gameDepth?.set(d);
+    depthNote = '';
+    showPause();
+  }
+  /** Your team's chart for this game: a string per unit (or the whole team), a tap to start a man, Save to team. */
+  function yourDepth(): Node[] {
+    const W = PAUSE_WORDS.depth, youth = youthOf(), gd = gameDepth!, hurt = depthHurt(), now = gd.lineup(hurt), cur = gd.depth;
+    // The hurt (a league run's) are out of the game: not listed.
+    const shown = withoutPlayers(now, hurt);
+    const stringRow = (label: string, units: readonly DepthUnit[]): HTMLElement => {
+      const btns = DEPTH_STRINGS.map((str) => {
+        const on = units.every((u) => cur[u] === str);
+        const b = el('button', { className: 'pm-str', text: W.strings[str], onClick: () => setDepth(withString(cur, units, str)) });
+        b.setAttribute('aria-pressed', String(on));
+        if (str === 'development' && !youth) b.disabled = true;
+        return b;
+      });
+      return el('div', { className: 'pm-strs' }, [el('span', { className: 'pm-str-label', text: label }), ...btns]);
+    };
+    const out: Node[] = [
+      el('h3', { className: 'pm-team', text: home.abbreviation }),
+      el('p', { className: 'pm-note', text: W.note }),
+      ...DEPTH_UNITS.map((u) => stringRow(W.units[u], [u])),
+      stringRow(W.team, DEPTH_UNITS),
+      el('p', { className: 'pm-note', text: youth ? W.stringsNote : `${W.stringsNote} ${W.noDev}` }),
+    ];
+    for (const u of DEPTH_UNITS) {
+      out.push(el('h4', { className: 'pm-unit', text: `${W.units[u]} · ${W.swapNote}` }));
+      out.push(el('ul', { className: 'pm-slots' }, depthSlotRows(shown, u).map((r) => el('li', { className: 'pm-slot' }, [
+        el('span', { className: 'pm-slot-name' }, [document.createTextNode(r.label), ...(r.pkg ? [el('small', { text: r.pkg })] : [])]),
+        el('span', { className: 'pm-men' }, r.men.slice(0, DEFAULT_GAME_DEPTH.shown).map((m, i) => {
+          const b = el('button', { className: i === 0 ? 'pm-man starts' : 'pm-man', text: m.name, onClick: () => { if (i > 0) setDepth(withStart(cur, r.slot, m.id)); } });
+          b.setAttribute('aria-pressed', String(i === 0));
+          return b;
+        })),
+      ]))));
+    }
+    const changes = depthChanges(gd.base, now);
+    if (!isGameChart(cur)) out.push(el('button', { className: 'ghost small pm-reset', text: W.reset, onClick: () => setDepth(GAME_CHART) }));
+    if (opts.saveDepth && changes.length) out.push(el('button', { className: 'pm-save', text: W.save, onClick: () => confirmSaveDepth() }));
+    if (depthNote) out.push(el('p', { className: 'pm-note pm-saved', text: depthNote }));
+    return out;
+  }
+  /** The second step of Save to team: what changes for good, and a plain yes or no. */
+  function confirmSaveDepth(): void {
+    const W = PAUSE_WORDS.depth, gd = gameDepth, save = opts.saveDepth;
+    if (!gd || !save) return;
+    const now = gd.lineup(depthHurt()), base = gd.base, changes = depthChanges(base, now);
+    const yes = el('button', { className: 'pm-save danger', text: W.confirmYes });
+    const no = el('button', { className: 'ghost small', text: W.confirmNo, onClick: () => showPause() });
+    yes.addEventListener('click', () => {
+      yes.disabled = true;
+      no.disabled = true;
+      yes.textContent = W.saving;
+      save(savedOrders(base, now)).then(() => {
+        // The saved chart is the team's now: this game's chart starts again from it (the same men, nothing pending).
+        gd.rebase(now);
+        depthNote = W.saved;
+      }, (e: unknown) => {
+        depthNote = `${W.failed}: ${e instanceof Error ? e.message : String(e)}`;
+      }).finally(() => { if (sheetAt !== null && !stopped) showPause(); });
+    });
+    hud.showSheet(W.confirmTitle, [
+      el('p', { className: 'pm-note', text: W.confirmLead }),
+      ...[...new Set(changes.map((c) => c.group))].flatMap((g) => [
+        el('h4', { className: 'pm-unit', text: g }),
+        el('ul', { className: 'pm-changes' }, changes.filter((c) => c.group === g).map((c) => el('li', {}, [el('strong', { text: `${c.label}: ` }), document.createTextNode(c.text)]))),
+      ]),
+      el('p', { className: 'pm-note', text: W.confirmEnd }),
+      el('div', { className: 'pm-confirm' }, [yes, no]),
+    ], () => showPause(), W.confirmNo);
   }
   hud.onPausePress(openPause);
 
@@ -776,7 +895,7 @@ export function runGame(
   let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
   // A league game on the stepper (`opts.run`): the screen draws the steps it takes. None: the screen's own loop.
   if (opts.run && (opts.tutorial || opts.rep)) throw new Error('a league run is a game: not the tutorial or play rep');
-  const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation]) : null;
+  const lg: LeagueGame | null = opts.run ? new LeagueGame(opts.run, [home.abbreviation, away.abbreviation], opts.seat ?? 0) : null;
   // The snap being drawn: the row played back on the field (its step already taken).
   let lgPlay: SnapPlayback | null = null;
   // A snap you play in a league game: the snap you called, lined up (`LeagueGame.lineUp`; its step not yet taken),
@@ -804,7 +923,28 @@ export function runGame(
   // Every event of the play under way (each step's), for the franchise box score.
   let tape: SimEvent[] = [];
   // Franchise rosters (league teams): their players' ratings, names and numbers. Null = quick play (neutral players).
-  const lineups: Lineups = opts.lineups ?? null;
+  let lineups: Lineups = opts.lineups ?? null;
+  // This game's depth chart (the pause menu; src/game/game_depth.ts, docs/decisions/in_game_depth_chart.md): your
+  // lineup as the game began (`depthBase`), the strings and starts picked, and whether the game has them yet. A change
+  // goes in at the next snap boundary (`applyDepth`, at `enter` of a new snap or Sim ▸▸), never mid-snap: a league run
+  // takes it as `relineup` between steps, so its rows log the men who played and replay bit for bit.
+  // Who is developing (Development): a franchise's players, from the franchise open (none in quick play).
+  const youthOf = (): ((id: PlayerId) => Youth | undefined) | null => {
+    const st = faceSource();
+    return st ? (id) => { const p = st.players[id]; return p ? { age: ageOf(p, st.clock.year), seasons: p.experience, potential: p.potential } : undefined; } : null;
+  };
+  const depthBase0: TeamLineup | null = lg ? lg.seated(lg.view().lineups)[0] : lineups?.[0] ?? null;
+  const gameDepth: InGameDepth | null = depthBase0 ? new InGameDepth(depthBase0, youthOf, DEFAULT_GAME_DEPTH) : null;
+  let depthNote = '';
+  /** Your men hurt in this game (a league run's; the screen's own loop has none): out of a string's count. */
+  const depthHurt = (): Set<PlayerId> => new Set(lg && gameDepth ? lg.view().injuries.filter((x) => x.team === gameDepth.base.teamId).map((x) => x.id) : []);
+  /** This game's chart into the game, at a snap boundary (nothing is lined up, no step open). */
+  function applyDepth(): void {
+    const now = gameDepth?.take(depthHurt());
+    if (!now) return;
+    if (lg) lg.relineup(now);
+    else if (lineups) lineups = [now, lineups[1]];
+  }
   let np: NextPlay = nextPlay(game, base, null, lineups);
   // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
@@ -821,7 +961,14 @@ export function runGame(
   // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up. It mirrors
   // the corner defaults; a control the player placed (./control_places.ts) sits where he put it.
   let controlsSide = loadControlsSide(diffStore);
-  let places = loadPlaces(diffStore);
+  // A run's layout and a pass's, each its own (src/game/control_places.ts `LayoutKind`).
+  let layouts = loadLayouts(diffStore);
+  // The camera dial (src/game/camera_dial.ts): how far round the camera is (kept from snap to snap), and the thumb on it.
+  const DIAL = DEFAULT_CAMERA_DIAL;
+  let camYaw = 0;
+  let camTouch: { id: number; last: Vec; at: number; moved: number } | null = null;
+  // The turn the camera shows now (none while watching): the sticks read their thumbs by it, so stick up is up on the screen.
+  const yawNow = () => (watching ? 0 : camYaw);
   // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
   // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
   let throwControl = loadThrowControl(diffStore);
@@ -883,12 +1030,49 @@ export function runGame(
   const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
+  // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each a camera choice and a dial
+  // turn. A picked one sets both; the stored standard choice is left as it was, for when he goes back to it. The
+  // tutorial and play reps always open square on the standard choice (the stored pick stays stored).
+  const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
+  let customViews = openingCam.views;
+  camMode = openingCam.mode;
+  camYaw = openingCam.yawDeg;
+  const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
+  /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
   function setCamMode(m: typeof camMode): void {
+    const left = leaveForStandard(customViews, camYaw);
+    if (left.left) {
+      customViews = left.views;
+      saveCustomViews(diffStore, customViews);
+      setCamYaw(left.yawDeg);
+    }
     camMode = m;
     saveCameraMode(diffStore, m);
-    hud.setCamera(CAMERA_CHOICE.labels[m]);
+    hud.setCamera(camLabel());
   }
-  hud.setCamera(CAMERA_CHOICE.labels[camMode], () => setCamMode(nextCameraMode(camMode)));
+  /** Custom slot `i` picked: its camera choice and turn (an empty slot: nothing). */
+  function setCustomView(i: number): void {
+    customViews = pickCustomView(customViews, i);
+    const v = pickedView(customViews);
+    if (!v || customViews.pick !== i) return;
+    camMode = v.mode;
+    setCamYaw(v.yawDeg);
+    saveCustomViews(diffStore, customViews);
+    hud.setCamera(camLabel());
+  }
+  /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
+  function saveCustom(i: number): void {
+    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw });
+    saveCustomViews(diffStore, customViews);
+    hud.setCamera(camLabel());
+  }
+  /** The HUD button and C: Tight → Wide → Auto → each used Custom slot → Tight. */
+  function stepView(): void {
+    const n = nextView(camMode, customViews);
+    if (n.kind === 'mode') setCamMode(n.mode);
+    else setCustomView(n.slot);
+  }
+  hud.setCamera(camLabel(), stepView);
   // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
   // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
   let radarOn = loadRadar(diffStore);
@@ -920,7 +1104,14 @@ export function runGame(
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
   let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
-  const designs = opts.designs ?? [];
+  // Your staff's book (src/game/staff_book.ts, Q4): in a franchise game your picker is the book your staff calls from
+  // in its simmed games (the run's own staff, else your coach's): its standard plays, its own and copied plays, your
+  // designs, in its order for the situation. None (quick play and the rest): the engine's plays and `opts.designs`.
+  const yourBook: TeamStaff | null = opts.tutorial || opts.rep ? null : ((lg ? lg.yourStaff() : opts.coach) ?? null);
+  const bookOn = !!yourBook?.book.length;
+  const engineIdSet = (): Set<string> => new Set(cfg0Of().plays.entries.map((p) => p.id));
+  // Every program card: with a book, its plays the engine doesn't have (designs, the staff's own and copied plays).
+  const designs = bookOn ? bookPrograms(yourBook!, base, engineIdSet()) : opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
   const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
     const d = designOf(id);
@@ -1000,6 +1191,17 @@ export function runGame(
       pressTimers.delete(k);
     }
   };
+  /** Before the snap, a press held still on control `id` for `longPressMs` picks it up to move it (the finger stays down: drag it). */
+  const armLongPress = (pointerId: number, id: ControlId) => {
+    clearPress(pointerId);
+    pressTimers.set(pointerId, setTimeout(() => {
+      pressTimers.delete(pointerId);
+      const t = touches.get(pointerId);
+      if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId, at: { x: t.x, y: t.y } });
+    }, PL.longPressMs));
+  };
+  /** The camera dial is up and takes a thumb: lined up and live (yours or theirs), not while watching or after the whistle. */
+  const dialOn = () => !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || (stage.kind === 'theirs' && (stage.step === 'presnap' || stage.step === 'live')));
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
@@ -1007,6 +1209,8 @@ export function runGame(
   let stick = newStick();
   // In the pocket the same thumb on the stick moves the QB (src/game/pocket_stick.ts); `null` when it isn't.
   let pocket: PocketStickState | null = null;
+  // The pocket stick's last thumb sample on the screen (before the camera dial's turn): a turn re-reads it.
+  let pocketRaw: { x: number; y: number; at: number } | null = null;
   const pocketIn = (r: { state: PocketStickState; inputs: PlayerInput[] }) => {
     pocket = r.state;
     pending.push(...r.inputs);
@@ -1085,10 +1289,11 @@ export function runGame(
   const dialCentre = () => placesNow().run;
   /** The moves pad: bottom left, or where the player put it. */
   const padCentre = () => placesNow().moves;
-  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the bottom row (the run stick and the pad on a run; on a pass the run stick and the throw stick, with the upper two at the sides). */
   const freeBand = (h: number): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
-    const bottom = Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
+    const low = layoutKind() === 'pass' ? throwCentre().y - PL.radiusPx.throw : padCentre().y - C.pad.outerR;
+    const bottom = Math.min(dialCentre().y - T.dial.radiusPx, low);
     return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
   // The pad's arm of the last move that fired, and when (`padLit`).
@@ -1108,13 +1313,16 @@ export function runGame(
   /** Your pass, played with the flick. */
   const flickPass = () => throwControl === 'flick' && curr.call.type === 'pass';
   /** HIKE before the snap (your ball, lined up, nothing picked): where it sits and its size (`hikeSpot`); null when there's none. */
-  /** The three controls now (src/game/control_places.ts): placed, or at their defaults (the throw stick over the QB). */
+  /** Which layout the controls take: a pass's on your pass (lined up or live), a run's otherwise (defense too). */
+  const layoutKind = (): LayoutKind => (yours() && curr.call.type === 'pass' ? 'pass' : 'run');
+  /** The four controls now (src/game/control_places.ts): placed, or at this kind of play's defaults. */
   const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
   /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
   const plNow = () => withHudTop(PL, hud.hudTop());
   const placesNow = (): Record<ControlId, Vec> => {
     const v = viewport();
-    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow());
+    const kind = layoutKind(), places = layouts[kind];
+    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow(), kind);
     // While one is dragged it follows the finger.
     return placing?.drag ? { ...at, [placing.drag.id]: placing.drag.at } : at;
   };
@@ -1123,9 +1331,10 @@ export function runGame(
     if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
     placing = { drag };
     hikeTouches.clear();
+    camTouch = null;
     // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
     sling = null;
-    const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } });
+    const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { layouts = resetLayouts(diffStore); } });
     const done = el('button', { className: 'small', text: CONTROL_PLACES.done, onClick: () => endPlacing() });
     hud.controls(el('div', { className: 'their-row place-row' }, [el('span', { className: 'their-label', text: CONTROL_PLACES.placing }), reset, done]));
     hud.setHint(CONTROL_PLACES.placing, true);
@@ -1144,7 +1353,9 @@ export function runGame(
     hint(lessonHikeWords(lessonIx, missed, tut.config.words));
   }
   const throwCentre = (): Vec => placesNow().throw;
-  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on all three controls (`hikeSpots`); none otherwise. */
+  /** The camera dial: over the moves pad on a run, over the run stick on a pass, or where the player put it. */
+  const cameraCentre = (): Vec => placesNow().camera;
+  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on the throw control on a pass, on all three on a run (`hikeSpots`); none otherwise. */
   const hikeNow = (): ReturnType<typeof hikeSpots> => {
     if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
@@ -1191,10 +1402,50 @@ export function runGame(
     return p ? ` · QB ${shortName(p)}` : '';
   }
 
-  function showPicker(easeMs = 0): void {
+  /**
+   * The plays in your picker now, in its order: your staff's book (a franchise game: src/game/staff_book.ts), else the
+   * engine's plays then your designs. The hurry-up, audible and Coach rows read it; the cards and number keys read
+   * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
+   */
+  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
+  let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
+  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
+  function pickerPlays(): PickerPlay[] {
+    const key = situationKey();
+    if (pickerMemo && pickerMemo.np === np && pickerMemo.key === key) return pickerMemo.list;
+    let list: PickerPlay[];
+    if (bookOn && yourBook) {
+      const labels = (id: string): string | undefined => cfg0Of().plays.entries.find((p) => p.id === id)?.label;
+      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
+    } else {
+      list = [
+        ...cfg().plays.entries.map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
+        ...(tut ? [] : designs.map((d) => ({ id: d.program.id, type: d.program.kind, label: `✎ ${d.program.name}`, note: '' }))),
+      ];
+    }
+    pickerMemo = { np, key, list };
+    return list;
+  }
+  /** Your picker's cards, in `pickerPlays()` order, each drawn as it will run (flipped or not): what the cards and the number keys both read. */
+  let cardsMemo: { np: NextPlay; key: string; flip: boolean; cards: PickerCard[] } | null = null;
+  function pickerCards(): PickerCard[] {
+    const key = situationKey();
+    if (cardsMemo && cardsMemo.np === np && cardsMemo.key === key && cardsMemo.flip === flip) return cardsMemo.cards;
     // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
     const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
-    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())];
+    const drawn = new Map([...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
+    const cards = pickerPlays().flatMap((p): PickerCard[] => {
+      const c = drawn.get(p.id);
+      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
+    });
+    cardsMemo = { np, key, flip, cards };
+    return cards;
+  }
+  /** A play's name in the hurry-up, audible and Coach rows: as its picker card says. */
+  const playName = (id: string): string => pickerPlays().find((p) => p.id === id)?.label ?? cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id;
+
+  function showPicker(easeMs = 0): void {
+    const cards = pickerCards();
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
@@ -1258,10 +1509,10 @@ export function runGame(
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
     if (!game.hurry || watching || tut || repRun) return [];
-    const ids = new Set([...cfg().plays.entries.map((p) => p.id), ...designs.map((d) => d.program.id)]);
+    const ids = new Set(pickerPlays().map((p) => p.id));
     const list = quickCalls(game.log, (id) => ids.has(id), YC.quickCalls);
     if (!list.length) return [];
-    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    const name = playName;
     return [el('div', { className: 'hurry-row' }, [
       el('span', { className: 'hurry-head', text: YC.words.quickHead }),
       ...list.map((id) => {
@@ -1275,14 +1526,14 @@ export function runGame(
   function audibleList(): string[] {
     if (stage.kind !== 'presnap' || watching || tut || repRun) return [];
     const engineIds = new Set(cfg0Of().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
-    const callable = (id: string): boolean => engineIds.has(id) || designIds.has(id);
-    const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds)).map((x) => x.playId) : [];
+    const inPicker = new Set(pickerPlays().map((p) => p.id)), callable = (id: string): boolean => inPicker.has(id);
+    const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && callable(id) ? id : null; }).map((x) => x.playId) : [];
     return audibleCalls(game.log, suggested, playId, callable, PS.audibles);
   }
   function audibleRow(): HTMLElement[] {
     const list = audibleList();
     if (!list.length) return [];
-    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id);
+    const name = playName;
     return [el('div', { className: 'hurry-row audible-row' }, [
       el('span', { className: 'hurry-head', text: PS.words.audibleHead }),
       ...list.map((id, i) => {
@@ -1595,6 +1846,7 @@ export function runGame(
     lgMine = null;
     theirSnapAt = null;
     pickerAt = null;
+    applyDepth();
     const r = lg!.sim();
     game = lg!.state();
     leagueMilestones(before);
@@ -1610,6 +1862,8 @@ export function runGame(
     recalled = false;
     if (quarterCardBefore(s)) return;
     stage = s;
+    // A new snap (yours, theirs, watched): this game's depth chart goes in before it is lined up.
+    if (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call')) applyDepth();
     if (lg && watching && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       leagueNext();
     } else if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
@@ -1672,7 +1926,7 @@ export function runGame(
       if (!credited) {
         const res = lg.finish();
         game = lg.state();
-        opts.onFinal?.([res.score[0], res.score[1]], res.box, res.log ?? null);
+        opts.onFinal?.(lg.seated(res.score), res.box, res.log ?? null);
       }
       credited = true;
       showFinal();
@@ -1709,9 +1963,10 @@ export function runGame(
   function suggestRow(): HTMLElement | null {
     if (!opts.coach || !suggestOn || watching || game.try) return null;
     const engineIds = new Set(cfg().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
-    const list = coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds));
+    const inPicker = new Set(pickerPlays().map((p) => p.id));
+    const list = coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && inPicker.has(id) ? id : null; });
     if (!list.length) return null;
-    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    const name = playName;
     return el('div', { className: 'coach-suggest' }, [
       el('span', { className: 'coach-suggest-head', text: SUGGEST_WORDS.head }),
       ...list.map((s) => {
@@ -2458,7 +2713,7 @@ export function runGame(
     if (!yours() || pending.some((i) => i.type === 'move')) return;
     // The press, for the coaching note (a truck asked for after he already had you never reaches the engine).
     if (curr.yac && curr.phase === 'live') coachIn.push({ kind: 'press', move: pick.move, timeMs: curr.timeMs, ready: canMove(curr, cfg(), pick.move) });
-    const input = moveInput(curr, cfg(), pick);
+    const input = moveInput(curr, cfg(), pick, yawNow());
     if (input) {
       pending.push(input);
       // Light the pad's arm for it, whichever way it came (a flick, the stick or a key).
@@ -2579,7 +2834,9 @@ export function runGame(
     const shot = rig.update(shotIn, dtS);
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
-    venue.camera.position.set(shot.look.x + (shot.pos.x - shot.look.x) * k, shot.look.y + (shot.pos.y - shot.look.y) * k, shot.look.z + (shot.pos.z - shot.look.z) * k);
+    // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
+    const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
+    venue.camera.position.set(shot.look.x + (placed.x - shot.look.x) * k, shot.look.y + (placed.y - shot.look.y) * k, shot.look.z + (placed.z - shot.look.z) * k);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
@@ -2602,6 +2859,7 @@ export function runGame(
     hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     drawFlickNow(performance.now());
+    if (dialOn() && !placing) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
     if (placing) drawPlacing(hud.overlay, placesNow(), PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending()) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
@@ -2849,7 +3107,7 @@ export function runGame(
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
   const steerVector = (): Vec => {
-    if (thumb) return thumb.heading;
+    if (thumb) return stickHeading(thumb, T.dial.deadZonePx, yawNow(), DIAL);
     const from = defending() ? youPos() : curr.yac ? (curr.disks.find((d) => d.id === curr.yac?.carrierId)?.pos ?? null) : null;
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
     return steerFromKeys(held, K);
@@ -2923,6 +3181,12 @@ export function runGame(
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
+    // The camera dial: a thumb on it turns the camera, before and after the snap, either side of the ball. A long press
+    // never picks it up (a slow turn would): it moves from ⚙ › Place controls.
+    if (!placing && camTouch === null && dialOn() && within(p, cameraCentre(), PL.radiusPx.camera)) {
+      camTouch = { id: e.pointerId, last: p, at: now, moved: 0 };
+      return;
+    }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
@@ -2952,12 +3216,8 @@ export function runGame(
     // Before the snap, a long press on a control picks it up to move it (the finger stays down: drag it).
     if (stage.kind === 'presnap' && !watching) {
       const id = controlAt(p, placesNow(), PL);
-      clearPress(e.pointerId);
-      if (id) pressTimers.set(e.pointerId, setTimeout(() => {
-        pressTimers.delete(e.pointerId);
-        const t = touches.get(e.pointerId);
-        if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId: e.pointerId, at: { x: t.x, y: t.y } });
-      }, PL.longPressMs));
+      if (id && picksUpOnLongPress(id, PL)) armLongPress(e.pointerId, id);
+      else clearPress(e.pointerId);
     }
     // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
     // so a slingshot pull from there still pulls; each finger its own), then a press elsewhere puts a picked one down.
@@ -2993,7 +3253,7 @@ export function runGame(
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
-        pocketIn(pocketStep(POCKET_IDLE, stickAt(p, now)));
+        pocketIn(pocketStep(POCKET_IDLE, screenSampleToField((pocketRaw = stickAt(p, now)), yawNow(), DIAL)));
         return;
       }
     }
@@ -3028,6 +3288,15 @@ export function runGame(
       attempted = true;
     }
   }
+  /**
+   * The camera's turn set (the dial, its tap, or a view picked from the sheet, the HUD button or C): a thumb on the run,
+   * defense or pocket stick steers by the new turn at once.
+   */
+  function setCamYaw(y: number, now = performance.now()): void {
+    camYaw = y;
+    if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
+    else if (thumb) sendSteer();
+  }
   function move(e: PointerEvent): void {
     const t = touches.get(e.pointerId);
     const p = local(e);
@@ -3035,6 +3304,13 @@ export function runGame(
     if (t) {
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
+    }
+    if (camTouch && e.pointerId === camTouch.id) {
+      const turned = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
+      camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
+      camTouch.last = p;
+      setCamYaw(turned, now);
+      return;
     }
     if (placing?.drag && e.pointerId === placing.drag.pointerId) {
       placing.drag.at = p;
@@ -3051,7 +3327,7 @@ export function runGame(
     }
     if (e.pointerId === steerTouch && pocket && !curr.yac) {
       thumb = dialSteer(p, dialCentre(), T);
-      pocketIn(pocketStep(pocket, stickAt(p, now)));
+      pocketIn(pocketStep(pocket, screenSampleToField((pocketRaw = stickAt(p, now)), yawNow(), DIAL)));
     } else if (e.pointerId === steerTouch) {
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();
@@ -3068,15 +3344,22 @@ export function runGame(
     const now = performance.now();
     const p = local(e);
     clearPress(e.pointerId);
+    if (camTouch && e.pointerId === camTouch.id) {
+      // A tap on the dial: the camera square behind the play again.
+      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) setCamYaw(0, now);
+      camTouch = null;
+      return;
+    }
     if (placing) {
       const d = placing.drag;
       if (!d || e.pointerId !== d.pointerId) return;
       placing.drag = null;
       const { w, h } = viewport();
-      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow());
+      const kind = layoutKind(), places = layouts[kind];
+      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow(), kind);
       if (next) {
-        places = next;
-        savePlaces(diffStore, places);
+        layouts = { ...layouts, [kind]: next };
+        saveLayout(diffStore, kind, next);
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
@@ -3226,8 +3509,8 @@ export function runGame(
     }
     sound.unlock();
     const key = e.key.toLowerCase();
-    // C: the next camera choice (Tight, Wide, Auto), at any moment of the game.
-    if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return setCamMode(nextCameraMode(camMode));
+    // C: the next camera choice (Tight, Wide, Auto, then each used Custom view), at any moment of the game.
+    if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return stepView();
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
       if (key === 't') takeOver();
@@ -3239,8 +3522,8 @@ export function runGame(
     if (YC.keys.timeout.includes(key) && (stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call'))) return pressTimeout();
     if (YC.keys.hurry.includes(key) && stage.kind === 'call') return toggleHurry();
     if (stage.kind === 'call') {
-      const list = [...cfg().plays.entries.filter((p) => p.type === tab), ...designs.filter((d) => d.program.kind === tab).map((d) => d.program)];
-      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.id);
+      const list = pickerCards().filter((c) => c.play.type === tab);
+      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.play.id);
       else if (key === 'tab') {
         e.preventDefault();
         tab = tab === 'run' ? 'pass' : 'run';
@@ -3356,6 +3639,7 @@ export function runGame(
     if (flick?.id === id) flick = null;
     if (sling?.id === id) sling = null;
     if (placing?.drag?.pointerId === id) placing.drag = null;
+    if (camTouch?.id === id) camTouch = null;
     // A steering thumb lets go as it would on a lift (it throws nothing and snaps nothing).
     if (id === steerTouch) return up(e);
     touches.delete(id);
@@ -3367,6 +3651,7 @@ export function runGame(
     flick = null;
     hikeTouches.clear();
     clearPress();
+    camTouch = null;
     steerTouch = null;
     thumb = null;
     pocket = null;
@@ -3388,6 +3673,9 @@ export function runGame(
     if (tut) return endTutorial('menu');
     const warn = credited ? null : opts.leaveWarning?.() ?? null;
     if (warn && !window.confirm(warn)) return;
+    // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with. Never throws: a broken
+    // run keeps its lineup (the caller's sim then reports the run's own error).
+    if (lg && !lg.done) depthOnLeave(gameDepth, depthHurt, (l) => lg.relineup(l));
     stop();
     onExit();
   }
@@ -3424,6 +3712,8 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
+    // The camera dial's turn (degrees), read or set.
+    hooks['camYaw'] = (y?: number) => (y === undefined ? camYaw : (camYaw = turnYaw(0, (y * Math.PI) / 180, { ...DIAL, gain: 1 })));
     // Figure detail now (how many at each level, their triangles), the lens, the device class and the last level prewarm (ms): the perf check.
     hooks['detail'] = () => ({ ...field.detailCounts(), fov: venue.camera.fov, device: venue.device, prewarmMs: field.lastPrewarmMs });
     // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.

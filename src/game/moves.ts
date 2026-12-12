@@ -15,6 +15,7 @@
 import { canMove, carrierOf, headingOf, threatOf, timingShare, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../engine/src';
 import type { Sample } from './controls';
 import { DEFAULT_STICK, type StickConfig } from './stick_moves';
+import { DEFAULT_CAMERA_DIAL, screenToField } from './camera_dial';
 
 export interface GestureConfig {
   /** A flick goes at least this far out from where the finger started moving… */
@@ -190,23 +191,35 @@ export function classifyGesture(samples: readonly Sample[], tapMaxMs: number, ta
 }
 
 /**
- * A side on screen (−1 left, +1 right: a juke's way, a stiff-arm's arm, a spin's way) as the carrier's own side: the camera sits behind the offense, so screen right is
- * the field's +x, which is his right while he runs upfield and his left if he's running back toward his own goal.
+ * A side on screen (−1 left, +1 right: a juke's way, a stiff-arm's arm, a spin's way) as the carrier's own side, from
+ * his heading as the screen shows it (`headingOnScreen`; square behind the offense that is his field heading): his
+ * right while he runs up the screen, his left while he runs down it.
  */
 export function jukeSide(screenDir: -1 | 1, heading: Vec): -1 | 1 {
   return heading.y < 0 ? ((-screenDir) as -1 | 1) : screenDir;
+}
+
+/**
+ * The carrier's heading as the screen shows it, with the camera turned `yawDeg` by the camera dial (the field shows
+ * turned that way, clockwise for positive): the field heading turned back by the yaw. Square (|yaw| under
+ * `squareDeg`), the heading itself, so `jukeSide` reads exactly as before.
+ */
+export function headingOnScreen(heading: Vec, yawDeg: number, squareDeg: number = DEFAULT_CAMERA_DIAL.squareDeg): Vec {
+  if (Math.abs(yawDeg) < squareDeg) return heading;
+  return screenToField(heading, -yawDeg, { ...DEFAULT_CAMERA_DIAL, squareDeg });
 }
 
 /** The moves besides the juke that take a side on screen when one was picked: the stiff-arm's arm, the spin's way. */
 const SIDED: readonly MoveKind[] = ['stiffArm', 'spin'];
 
 /** The input for a move picked on screen or by key (`null` when no move can start now). */
-export function moveInput(state: PlayState, config: ResolvedConfig, pick: { move: MoveKind; dir?: -1 | 1 }): PlayerInput | null {
+export function moveInput(state: PlayState, config: ResolvedConfig, pick: { move: MoveKind; dir?: -1 | 1 }, yawDeg = 0): PlayerInput | null {
   const move = pick.move;
   if (!canMove(state, config, move)) return null;
   const c = carrierOf(state);
-  if (move === 'juke' && c) return { type: 'move', move, dir: jukeSide(pick.dir ?? 1, headingOf(c)) };
-  if (SIDED.includes(move) && c && pick.dir) return { type: 'move', move, dir: jukeSide(pick.dir, headingOf(c)) };
+  // The side picked on screen is read against the runner as the screen shows him (the camera dial's turn, `yawDeg`).
+  if (move === 'juke' && c) return { type: 'move', move, dir: jukeSide(pick.dir ?? 1, headingOnScreen(headingOf(c), yawDeg)) };
+  if (SIDED.includes(move) && c && pick.dir) return { type: 'move', move, dir: jukeSide(pick.dir, headingOnScreen(headingOf(c), yawDeg)) };
   return { type: 'move', move };
 }
 
