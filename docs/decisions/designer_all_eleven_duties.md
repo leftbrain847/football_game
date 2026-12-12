@@ -13,7 +13,7 @@ Offense already places all eleven (`play_designer.md`, `designer_all_eleven_live
 ## Choices made here
 - Duties are a view, not a new save format (no save version bump, old designs untouched).
 - On a run nobody but the carrier has a duty other than block (the engine blocks with everyone and runs no routes on a run); a route on a run is offered as "not allowed" with that reason rather than hidden.
-- Only a back (RB body) may carry: the engine hands off to the first back. A WR or TE carrying (jet sweep, end-around) needs an engine change: a later PR, if J wants it.
+- Only a back (RB body) may carry today: the engine hands off to the first back. Superseded as a rule by J 2026-12-13 (below): anyone may carry; the engine change is part 3's work.
 - The QB's duty follows the play's kind (throw on a pass, hand off on a run); changing the kind is a play-level choice.
 - Making the carrier block is refused (someone else has to get the ball first), not silently reassigned.
 - A man in the QB's reads with no route is his own duty, `read` (the engine keeps him in, the QB may look at him, the rules count him as going out), so a seat never says block while the rules treat him as a receiver.
@@ -30,3 +30,9 @@ Offense already places all eleven (`play_designer.md`, `designer_all_eleven_live
 - Drawing a route ends when another man is picked, and never starts or continues for a man who may not have a route (`canDrawRoute`, the route chips' gate), so a stroke can't give an unreported guard a route.
 - An ineligible man can no longer be put in the reads as a blocker (Stay in as a read is disabled for him, with why); the reads chip shows only for a man who runs a route or is already a read.
 - Nothing stored changes: the panel writes through `withDuty` and the same fields as before, so old designs load and play the same.
+
+## Part 3 plan (J, 2026-12-13)
+- **Anyone may carry** unless the league's rules forbid it; never flagged illegal otherwise (WR/TE carries need the engine change).
+- **Receivers block on run plays**: no decoy routes on a run.
+- **Defenders get spots and jobs** that coaches can change. Keep them sport-neutral where a generic concept works, so other sports aren't locked into football's model (`multi_sport.md`).
+- **Pre-snap motion** is part of Q9.
