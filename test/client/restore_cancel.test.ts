@@ -1,13 +1,13 @@
 /**
  * A Back's scroll restore (src/client/nav/keep.ts `restoreView`, started by the insight section's nav in
- * src/client/insight/shell.ts) ends with its page: the next go, swap or back, or closing the section, cancels it. A
- * cancelled restore removes its window listeners and never sets anything on the page again. On a small stand-in DOM
- * with frames run by hand.
+ * src/client/insight/shell.ts) ends with its page: the next go, swap or back, closing the section, or a hand-off to the
+ * host's own pages cancels it. A cancelled restore removes its window listeners and never sets anything on the page
+ * again; one still pending when the page itself is gone never runs. On a small stand-in DOM with frames run by hand.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { memorySource } from '../../src/league/insight';
 import { keepScroll, restoreView } from '../../src/client/nav/keep';
-import { mountSection, type Nav, type Route } from '../../src/client/insight/shell';
+import { mountSection, type InsightCtx, type Nav, type Route } from '../../src/client/insight/shell';
 
 class FakeNode {
   children: FakeNode[] = [];
@@ -53,13 +53,24 @@ function boxPage(): { draw: (nav: Nav, r: Route) => HTMLElement; boxes: Map<stri
   return { draw, boxes };
 }
 
-function mount(): { nav: Nav; boxes: Map<string, FakeNode>; closed: () => number } {
+/** The host's hand-offs a page can take (each counts its calls in `handed`). */
+function hostCtx(handed: string[]): Omit<InsightCtx, 'source'> {
+  return {
+    openPlayer: (id) => () => { handed.push(`player ${id}`); },
+    openPlay: (id) => () => { handed.push(`play ${id}`); },
+    rewindTo: (season) => { handed.push(`rewind ${season}`); },
+    rebuild: (seasons) => { handed.push(`rebuild ${seasons.join(',')}`); },
+  };
+}
+
+function mount(): { nav: Nav; boxes: Map<string, FakeNode>; closed: () => number; handed: string[] } {
   const root = new FakeNode('div');
   doc.replaceChildren(root);
   let closes = 0;
+  const handed: string[] = [];
   const { draw, boxes } = boxPage();
-  const nav = mountSection(root as unknown as HTMLElement, { source: memorySource({ almanac: null, logs: [] }), onBack: () => { closes++; } }, { k: 'story' }, draw);
-  return { nav, boxes, closed: () => closes };
+  const nav = mountSection(root as unknown as HTMLElement, { source: memorySource({ almanac: null, logs: [] }), onBack: () => { closes++; }, ...hostCtx(handed) }, { k: 'story' }, draw);
+  return { nav, boxes, closed: () => closes, handed };
 }
 
 /** Scroll the story page's box down, open another page, come Back: the restore waits for the box's content. */
@@ -138,6 +149,36 @@ describe('a Back restore ends with its page', () => {
   });
 });
 
+describe('a hand-off to the host (a player\'s or a play\'s page, Rewind to here, Rebuild) cancels it', () => {
+  const handOffs: [string, (nav: Nav) => void, string][] = [
+    ['openPlayer', (nav) => nav.ctx.openPlayer!('p1')!(), 'player p1'],
+    ['openPlay', (nav) => nav.ctx.openPlay!('x9')!(), 'play x9'],
+    ['rewindTo', (nav) => nav.ctx.rewindTo!(2031), 'rewind 2031'],
+    ['rebuild', (nav) => nav.ctx.rebuild!([2030, 2031]), 'rebuild 2030,2031'],
+  ];
+  for (const [name, take, said] of handOffs) {
+    it(name, () => {
+      const m = backWithRestoreRunning();
+      take(m.nav);
+      expect(m.handed).toEqual([said]);
+      expect(listeners.size).toBe(0);
+      expect(removed).toBe(added);
+      // The host's page is on screen now; the section's old box filling up later is never scrolled.
+      const story = m.boxes.get('story')!;
+      story.scrollHeight = 2000;
+      runFrames();
+      expect(story.scrollTop).toBe(0);
+    });
+  }
+  it('a hand-off the host can\'t take (null) is still null', () => {
+    const root = new FakeNode('div');
+    doc.replaceChildren(root);
+    const nav = mountSection(root as unknown as HTMLElement, { source: memorySource({ almanac: null, logs: [] }), openPlayer: () => null, openPlay: () => null }, { k: 'story' }, boxPage().draw);
+    expect(nav.ctx.openPlayer!('p1')).toBeNull();
+    expect(nav.ctx.openPlay!('x9')).toBeNull();
+  });
+});
+
 describe('restoreView\'s cancel', () => {
   it('removes its listeners at once, and its queued frame then does nothing', () => {
     const box = keepScroll(new FakeNode('div') as unknown as HTMLElement, 'box') as unknown as FakeNode;
@@ -155,5 +196,17 @@ describe('restoreView\'s cancel', () => {
     // Cancelling again is harmless.
     cancel();
     expect(listeners.size).toBe(0);
+  });
+
+  it('a restore still pending when the page goes (teardown) never runs, and never throws', () => {
+    const box = keepScroll(new FakeNode('div') as unknown as HTMLElement, 'box') as unknown as FakeNode;
+    doc.replaceChildren(box);
+    restoreView({ parts: { box: { x: 0, y: 300 } } });
+    expect(frames.length).toBe(1);
+    box.scrollHeight = 2000;
+    g.window = undefined; g.document = undefined;
+    expect(() => runFrames()).not.toThrow();
+    expect(box.scrollTop).toBe(0);
+    expect(frames.length).toBe(0);
   });
 });
