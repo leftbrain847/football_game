@@ -121,6 +121,69 @@ describe('play log', () => {
     expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
   });
 
+  it('a person’s ball speed is in the input row (throw and throwAt): the play replays exactly, and differs from no speed', () => {
+    const f = generateFranchise(7), [home, away] = f.league.teams.map((t) => t.id) as [string, string];
+    const lineups = matchLineups(f, home, away)!;
+    const base = deepMerge(DEFAULT_GAME_CONFIG, {});
+    const raw = { seed: 4242, down: 2, distance: 7, yardsToGoal: 61, spotX: 26.65 };
+    const call = callDefense(raw, base, 99);
+    const extra = [{ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } }];
+    const config = resolveConfig(base, defenseLayer(call), ...(extra as never[]));
+    const pkg = config.formation.defensePackageId;
+    const { setup, onField } = withPersonnel(config, raw, lineupFor(lineups[0], 'offense', raw, pkg), lineupFor(lineups[1], 'defense', raw, pkg));
+    const throws: ((s: PlayState, speed?: number) => PlayerInput)[] = [
+      (s, speed) => ({ type: 'throw', receiverId: s.disks.find((d) => d.role === 'RB')!.id, style: 'touch', ...(speed === undefined ? {} : { speedYdsPerS: speed }) }),
+      (s, speed) => ({ type: 'throwAt', x: s.spotX + 4.5, y: s.losY + 9.25, ...(speed === undefined ? {} : { speedYdsPerS: speed }) }),
+    ];
+    for (const make of throws) {
+      const run = (speed?: number) => {
+        const bot = (s: PlayState): PlayerInput[] =>
+          s.tick === 0 ? [{ type: 'callPlay', playId: 'smash' }] : s.tick === 1 ? [{ type: 'snap' }]
+          : s.phase === 'live' && s.ball.status === 'held' && !s.yac && s.tick === 24 ? [make(s, speed)]
+          : s.yac ? [{ type: 'steer', x: 0.37, y: 1 }] : [];
+        let s = createPlay(config, setup);
+        const taken: { tick: number; input: PlayerInput }[] = [];
+        while (s.phase !== 'resolved' && s.tick < 2000) { const ins = bot(s); for (const input of ins) taken.push({ tick: s.tick, input }); s = step(s, ins, config); }
+        return { s, taken };
+      };
+      const { s, taken } = run(17.37);
+      expect(taken.some((t) => (t.input.type === 'throw' || t.input.type === 'throwAt') && t.input.speedYdsPerS === 17.37)).toBe(true);
+      expect(JSON.stringify(run().s)).not.toBe(JSON.stringify(s));
+      const w = new LogWriter();
+      w.game({ seed: 0, home, away, engine: [{}], schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+      const row = Object.fromEntries(PLAY_COLUMNS.map((c) => [c.id, 0])) as Record<PlayColumn, number>;
+      Object.assign(row, { down: raw.down, distance: raw.distance, yardsToGoal: raw.yardsToGoal, spotX: raw.spotX, seed: raw.seed, program: w.program({ kind: 'engine', id: 'smash' }), family: w.family('engine:smash'), ctx: w.context([-1, -1]), call: w.call(callKeyOf(call)), layer: w.layer(JSON.stringify(extra)), ticks: s.tick, inputs: taken.length, carrier: -1, check: stateCheck(s) });
+      const key = (slot: string): number => { const p = onField[slot]; return p ? w.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }) : -1; };
+      row.unitO = w.unit(SLOTS.slice(0, 11).map(key));
+      row.unitD = w.unit(SLOTS.slice(11).map(key));
+      const k = w.play(row);
+      for (const t of taken) w.input(k, t.tick, t.input);
+      const packed = packWarehouse(w.wh);
+      expect(packed.v).toBe(PLAY_LOG.schema);
+      const wh = unpackWarehouse(packed);
+      expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
+      // Newer than this reader: refused with a clear message, never replayed at the engine's speed.
+      expect(() => unpackWarehouse({ ...packed, v: (PLAY_LOG.schema + 1) as never })).toThrow(/newer than this game reads/);
+      const newer = { ...wh, games: wh.games.map((g) => ({ ...g, schema: PLAY_LOG.schema + 1 })) };
+      expect(() => replayPlay(newer, k)).toThrow(/newer than this game reads/);
+      // An older pack (schema 6, from before the speed: its throw rows carry e = 0) still reads and replays exactly.
+      const { s: plain, taken: plainTaken } = run();
+      const w6 = new LogWriter();
+      w6.game({ seed: 0, home, away, engine: [{}], schema: 6, engineVersion: PLAY_LOG.engineVersion });
+      const row6 = Object.fromEntries(PLAY_COLUMNS.map((c) => [c.id, 0])) as Record<PlayColumn, number>;
+      Object.assign(row6, { down: raw.down, distance: raw.distance, yardsToGoal: raw.yardsToGoal, spotX: raw.spotX, seed: raw.seed, program: w6.program({ kind: 'engine', id: 'smash' }), family: w6.family('engine:smash'), ctx: w6.context([-1, -1]), call: w6.call(callKeyOf(call)), layer: w6.layer(JSON.stringify(extra)), ticks: plain.tick, inputs: plainTaken.length, carrier: -1, check: stateCheck(plain) });
+      const key6 = (slot: string): number => { const p = onField[slot]; return p ? w6.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }) : -1; };
+      row6.unitO = w6.unit(SLOTS.slice(0, 11).map(key6));
+      row6.unitD = w6.unit(SLOTS.slice(11).map(key6));
+      const k6 = w6.play(row6);
+      for (const t of plainTaken) w6.input(k6, t.tick, t.input);
+      const old = { ...packWarehouse(w6.wh), v: 6 as const };
+      const wh6 = unpackWarehouse(old);
+      expect(wh6.inputs.filter((r) => r[2] === 1 || r[2] === 2).every((r) => r[7] === 0)).toBe(true);
+      expect(JSON.stringify(replayPlay(wh6, k6).state)).toBe(JSON.stringify(plain));
+    }
+  });
+
   it('kicks are rows too: every kickoff, punt, field goal and extra point recomputes from its row alone', () => {
     for (const lg of [plainLeague, adaptiveLeague]) {
       const wh = mergeWarehouses(lg.logs), seen = new Set<string>();

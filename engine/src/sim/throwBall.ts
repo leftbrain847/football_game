@@ -9,7 +9,7 @@ import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
 import * as det from '../math/det';
 import { battedBy } from './height';
-import { flightTimeFactor, rangeYds, spiralScatter, windShare } from './flight';
+import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
 
 export interface Aim {
   target: Vec;
@@ -40,20 +40,38 @@ export function movingSpeedShare(state: Pick<PlayState, 'qb'>, qb: Pick<Stone, '
   return Math.max(T.minShare, 1 - speed * (T.perYdPerS + T.acrossBodyPerYdPerS * back));
 }
 
-/** Ticks from now until the ball would reach `p` (release delay included); `state` with a person moving the QB slows it (`movingSpeedShare`). */
-function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle, state?: Pick<PlayState, 'qb'>): number {
+/**
+ * A person's own ball speed (the `speedYdsPerS` on a throw input), in yd/s: held to his arm's top (`qb.inputSpeed`:
+ * `ballSpeed` × arm × `topFactor`) and to at least `minYdsPerS` (the arm's top wins if lower). `undefined` when none
+ * was asked (absent, not a finite number, 0 or less): the throw keeps the engine's own speed for its style. Infinity
+ * counts as none too: a JSON log can't hold it (it reads back as null), so what's logged is what's played; send the
+ * arm's top (`armTopSpeed`) for a full-power throw.
+ */
+export function inputBallSpeed(qb: Stone, speedYdsPerS: number | undefined, config: ResolvedConfig): number | undefined {
+  if (speedYdsPerS === undefined || !Number.isFinite(speedYdsPerS) || !(speedYdsPerS > 0)) return undefined;
+  return Math.min(armTopSpeed(qb, config), Math.max(config.qb.inputSpeed.minYdsPerS, speedYdsPerS));
+}
+
+/** The fastest a person can throw (`qb.inputSpeed`): `ballSpeed` × his arm × `topFactor`, in yd/s. */
+export const armTopSpeed = (qb: Stone, config: ResolvedConfig): number => config.qb.ballSpeed * armOf(qb, config) * config.qb.inputSpeed.topFactor;
+
+/**
+ * Ticks from now until the ball would reach `p` (release delay included); `state` with a person moving the QB slows it (`movingSpeedShare`).
+ * `speed`: a person's ball speed (`inputBallSpeed`) in place of `ballSpeed` × arm × the style's factor.
+ */
+function ticksTo(qb: Stone, p: Vec, config: ResolvedConfig, style: ThrowStyle, state?: Pick<PlayState, 'qb'>, speed?: number): number {
   const d = distance(qb.pos, p);
   const moving = state ? movingSpeedShare(state, qb, p, config) : 1;
-  const flightS = (d / (config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor * moving)) * flightTimeFactor(d, config.qb.flight);
+  const flightS = (d / ((speed ?? config.qb.ballSpeed * armOf(qb, config) * config.qb.throwStyles[style].speedFactor) * moving)) * flightTimeFactor(d, config.qb.flight);
   return ticksOf(config.qb.releaseMs, config) + Math.max(1, Math.ceil((flightS * 1000) / config.sim.tickMs));
 }
 
 /** Fixed point of "where will it be when the ball gets there": aim at `at(ticks)`, re-time, repeat. */
-function solveAim(qb: Stone, from: Vec, at: (ticks: number) => Vec, config: ResolvedConfig, style: ThrowStyle, state?: Pick<PlayState, 'qb'>): Aim {
-  let ticks = ticksTo(qb, from, config, style, state);
+function solveAim(qb: Stone, from: Vec, at: (ticks: number) => Vec, config: ResolvedConfig, style: ThrowStyle, state?: Pick<PlayState, 'qb'>, speed?: number): Aim {
+  let ticks = ticksTo(qb, from, config, style, state, speed);
   let target = at(ticks);
   for (let i = 1; i < config.qb.projectionIterations; i++) {
-    ticks = ticksTo(qb, target, config, style, state);
+    ticks = ticksTo(qb, target, config, style, state, speed);
     target = at(ticks);
   }
   return { target, ticks };
@@ -66,11 +84,11 @@ const futureOf = (r: Stone, state: PlayState, config: ResolvedConfig, traj?: Tra
  * Where the receiver will be when a ball thrown now gets there. Exact: re-runs
  * the receiver's own route physics, breaks included. The one aim everyone
  * uses: the catch dots, a keyboard throw, a release snapped to a dot, and the
- * automatic QB.
+ * automatic QB. `speed`: a person's ball speed (`inputBallSpeed`); absent, the style's own.
  */
-export function aimAt(qb: Stone, r: Stone, state: PlayState, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, traj?: Trajectory): Aim {
+export function aimAt(qb: Stone, r: Stone, state: PlayState, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, traj?: Trajectory, speed?: number): Aim {
   const future = futureOf(r, state, config, traj);
-  return solveAim(qb, r.pos, (t) => future.at(t).pos, config, style, state);
+  return solveAim(qb, r.pos, (t) => future.at(t).pos, config, style, state, speed);
 }
 
 /**
@@ -102,9 +120,10 @@ export function movingErrorFactor(qb: Pick<Stone, 'pos' | 'vel'>, aim: Vec, conf
 /**
  * Where an aimed ball actually lands: uniform in a disc that grows with
  * distance and the style's error, shrinks with accuracy, and grows when a
- * free rusher is in the passer's face (`pressure`) or he throws on the move.
+ * free rusher is in the passer's face (`pressure`) or he throws on the move. `speed`: the ball's speed out of his hand
+ * when a person set it (yd/s), for the wind's time aloft; absent, `qb.ballSpeed`.
  */
-export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false): { to: Vec; rng: number } {
+export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number): { to: Vec; rng: number } {
   const radius =
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
@@ -117,13 +136,13 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
   const theta = angle.value * 2 * Math.PI;
   const to = { x: aim.x + r * det.cos(theta), y: aim.y + r * det.sin(theta) };
   const wind = config.qb.wind;
-  return wind && wind.speedYdsPerS > 0 ? windBlown(qb, to, reach.state, config, wind) : { to, rng: reach.state };
+  return wind && wind.speedYdsPerS > 0 ? windBlown(qb, to, reach.state, config, wind, speed) : { to, rng: reach.state };
 }
 
 /** Where the wind carries a ball meant for `to` (a gust roll only when gusts are on). Kept on the field's scale. */
-function windBlown(qb: Stone, to: Vec, rng: number, config: ResolvedConfig, wind: NonNullable<ResolvedConfig['qb']['wind']>): { to: Vec; rng: number } {
+function windBlown(qb: Stone, to: Vec, rng: number, config: ResolvedConfig, wind: NonNullable<ResolvedConfig['qb']['wind']>, speed?: number): { to: Vec; rng: number } {
   const d = distance(qb.pos, to);
-  const flightS = (d / Math.max(1e-3, config.qb.ballSpeed)) * flightTimeFactor(d, config.qb.flight);
+  const flightS = (d / Math.max(1e-3, speed ?? config.qb.ballSpeed)) * flightTimeFactor(d, config.qb.flight);
   let gust = 1, next = rng;
   if (wind.gustShare > 0) { const g = nextFloat(rng); gust = 1 + wind.gustShare * (2 * g.value - 1); next = g.state; }
   const push = Math.min(config.sport.field.lengthYds, wind.speedYdsPerS * wind.pushShare * flightS * gust * windShare(config.qb.flight));
@@ -142,17 +161,27 @@ export function launch(
   style: ThrowStyle = config.qb.defaultThrowStyle,
   /** Ms until it leaves his hand (default `qb.releaseMs`; 0 after an auto QB's windup). */
   releaseMs: number = ticksOf(config.qb.releaseMs, config) * config.sim.tickMs,
+  /**
+   * A person's ball speed (`inputBallSpeed`), slowed on the move as his flight was (`movingSpeedShare`): it sets the
+   * wind's time aloft and his range (`speedRangeYds`); a ball that comes down short arrives when it gets there.
+   */
+  speed?: number,
 ): PlayState {
   const qb = holder(state);
   if (!qb) return state;
-  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config));
+  const flySpeed = speed === undefined ? undefined : speed * movingSpeedShare(state, qb, aim, config);
+  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config), flySpeed);
   const { rng } = aimed;
-  // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line.
-  const range = rangeYds(armOf(qb, config), config.qb.flight), far = distance(qb.pos, aimed.to);
-  const reached = far > range ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
+  // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line. A person's own
+  // speed has its own range (as v²/g: a soft ball falls short even at the standard gravity).
+  const arm = armOf(qb, config);
+  const range = flySpeed === undefined ? rangeYds(arm, config.qb.flight) : speedRangeYds(arm, flySpeed, armTopSpeed(qb, config), config.qb.inputSpeed.rangePower, config.qb.flight);
+  const far = distance(qb.pos, aimed.to);
+  const short = far > range;
+  const reached = short ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
   // The scatter never carries the target past a sideline (the aim was held inside it).
   const to = { x: clamp(reached.x, 0, config.sport.field.widthYds), y: reached.y };
-  const arriveMs = state.timeMs + totalMs;
+  const arriveMs = state.timeMs + (short && speed !== undefined ? Math.min(totalMs, ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs) : totalMs);
   const thrown: PlayState = {
     ...state,
     rng,
@@ -164,33 +193,42 @@ export function launch(
   return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
 }
 
-/** A person's throw to `receiverId`, led to where his route takes him (`aimAt`). Ignored unless the QB holds the ball and it's a receiver. */
-export function throwTo(state: PlayState, receiverId: string, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
+/**
+ * A person's throw to `receiverId`, led to where his route takes him (`aimAt`). Ignored unless the QB holds the ball and it's a receiver.
+ * `speedYdsPerS`: his own ball speed (`inputBallSpeed`); absent, the engine's for the style.
+ */
+export function throwTo(state: PlayState, receiverId: string, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, speedYdsPerS?: number): PlayState {
   const qb = holder(state);
   const r = state.disks.find((d) => d.id === receiverId);
   if (!qb || !r || !isReceiver(r)) return state;
-  const aim = aimAt(qb, r, state, config, style);
+  const speed = inputBallSpeed(qb, speedYdsPerS, config);
+  const aim = aimAt(qb, r, state, config, style, undefined, speed);
   const totalMs = aim.ticks * config.sim.tickMs;
-  const thrown = launch(state, receiverId, aim.target, totalMs, config, style);
-  return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: receiverId, target: aim.target, flightMs: totalMs } } };
+  const thrown = launch(state, receiverId, aim.target, totalMs, config, style, undefined, speed);
+  return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: receiverId, target: aim.target, flightMs: flownMs(thrown, state, totalMs, speed) } } };
 }
 
 /**
  * A person's throw to a spot on the field (no receiver named): the ball flies
  * there and whoever gets to it plays it. The receiver nearest the spot is the
- * nominal target (for the record). Ignored unless the QB holds the ball.
+ * nominal target (for the record). Ignored unless the QB holds the ball. `speedYdsPerS` as on `throwTo`.
  */
-export function throwToSpot(state: PlayState, spot: Vec, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle): PlayState {
+export function throwToSpot(state: PlayState, spot: Vec, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, speedYdsPerS?: number): PlayState {
   const qb = holder(state);
   if (!qb) return state;
   const to = { x: clamp(spot.x, 0, config.sport.field.widthYds), y: spot.y };
   let target: Stone | null = null;
   for (const d of state.disks) if (isReceiver(d) && (!target || distance(d.pos, to) < distance(target.pos, to))) target = d;
   if (!target) return state;
-  const totalMs = ticksTo(qb, to, config, style, state) * config.sim.tickMs;
-  const thrown = launch(state, target.id, to, totalMs, config, style);
-  return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: target.id, target: to, flightMs: totalMs } } };
+  const speed = inputBallSpeed(qb, speedYdsPerS, config);
+  const totalMs = ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs;
+  const thrown = launch(state, target.id, to, totalMs, config, style, undefined, speed);
+  return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: target.id, target: to, flightMs: flownMs(thrown, state, totalMs, speed) } } };
 }
+
+/** The flight a person's throw records: with his own speed, the ball's (it may come down short); otherwise `totalMs`. */
+const flownMs = (thrown: PlayState, before: PlayState, totalMs: number, speed: number | undefined): number =>
+  speed !== undefined && thrown.ball.status === 'inFlight' ? thrown.ball.arriveMs - before.timeMs : totalMs;
 
 /** A person throws it away: the play ends, nothing gained, nothing lost. */
 export function throwAway(state: PlayState, config: ResolvedConfig): PlayState {
