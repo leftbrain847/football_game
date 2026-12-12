@@ -270,7 +270,7 @@ export const flickMarkWords = (ft: FlickThrow): string => `${Math.round(ft.mph)}
 /**
  * A press before the snap, given how far (px) it is from the receiver under it and from the centre of the HIKE it is
  * on (null: none): a receiver nearer the thumb than HIKE's centre wins (his routes open: a slot or the back can stand
- * inside the throw stick's HIKE, which sits on the QB), then HIKE, then a press anywhere else while one is picked puts
+ * inside the throw stick's HIKE, which sits on the QB on a run), then HIKE, then a press anywhere else while one is picked puts
  * him down.
  */
 export function presnapPress(receiverPx: number | null, hikePx: number | null, picked: boolean): 'receiver' | 'hike' | 'unpick' | 'other' {
@@ -287,16 +287,18 @@ export function hikeTapped(heldMs: number, movedPx: number, longPressMs: number,
 export const within = (p: Vec, centre: Vec, r: number): boolean => Math.hypot(p.x - centre.x, p.y - centre.y) <= r;
 
 /**
- * Where HIKE sits before the snap (J, 2026-12-11): see-through in the middle of all three controls, on every play; a
- * tap on any of them snaps. The moves pad and the run stick at their own size; the throw stick at `startPx` (with the
- * slingshot, on a pass, the slingshot's ring instead).
+ * Where HIKE sits before the snap, see-through; a tap on it snaps. A pass (J, 2026-12-12): in the middle of the throw
+ * control only (the throw stick at `startPx`; with the slingshot, its ring). A run (J, 2026-12-11, unchanged): in the
+ * middle of the moves pad and the run stick at their own size, and the throw stick on the QB.
  */
 export function hikeSpots(kind: 'run' | 'pass', control: ThrowControl, at: { moves: Vec; run: Vec; throw: Vec; ring: Vec | null }, c: FlickThrowConfig = DEFAULT_FLICK_THROW, t: FlickTuning = c.tuning): { id: 'moves' | 'run' | 'throw'; centre: Vec; r: number }[] {
   const sling = kind === 'pass' && control === 'sling' && at.ring;
+  const thr = sling ? { id: 'throw' as const, centre: at.ring!, r: c.hike.slingR } : { id: 'throw' as const, centre: at.throw, r: t.startPx };
+  if (kind === 'pass') return [thr];
   return [
     { id: 'moves', centre: at.moves, r: c.hike.movesR },
     { id: 'run', centre: at.run, r: c.hike.stickR },
-    sling ? { id: 'throw', centre: at.ring!, r: c.hike.slingR } : { id: 'throw', centre: at.throw, r: t.startPx },
+    thr,
   ];
 }
 
