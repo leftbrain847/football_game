@@ -191,10 +191,14 @@ export function withoutYear(state: FranchiseState): FranchiseState {
   return { ...state, extra };
 }
 
-/** The finished world with the year's rules stretches on its season's record, when the rules changed during it. */
-export function withEras(w: LeagueWorld, year: number, eras: readonly RulesEra[] | undefined): LeagueWorld {
-  if (!eras?.length || (eras.length === 1 && eras[0]!.week === 1)) return w;
-  return { ...w, history: w.history.map((h) => (h.year === year ? { ...h, eras: [...eras] } : h)) };
+/**
+ * The finished world with its season's record stamped: `changedWhilePlayed` (anything changed part-way through the
+ * year, or the person played any of its games on the field: `SeasonSummary.changedWhilePlayed`), and the year's rules
+ * stretches when the rules changed during it.
+ */
+export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly RulesEra[] | undefined; changed: boolean }): LeagueWorld {
+  const eras = o.eras?.length && !(o.eras.length === 1 && o.eras[0]!.week === 1) ? { eras: [...o.eras] } : {};
+  return { ...w, history: w.history.map((h) => (h.year === year ? { ...h, ...eras, changedWhilePlayed: o.changed } : h)) };
 }
 
 /** The world a year starts from, as the sim builds it: the franchise without its year in progress. */

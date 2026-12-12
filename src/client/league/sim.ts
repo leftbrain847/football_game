@@ -14,7 +14,7 @@
 import {
   aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
   bracketAhead, checkpointIn, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
-  withEras, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
+  withYearRecord, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { carryYear } from '../../league/store/rewind';
@@ -174,6 +174,9 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         // drops it at the first edit, for good). `exact`: never changed, so its weeks may be played again.
         const prior = n === 0 ? checkpointIn(cur) : null, inYear = prior && prior.year === year ? prior : null;
         const from = inYear ? inYear.from ?? null : now, exact = from !== null && from === now;
+        // Changed while played, for the season's record: the year was edited (no `from`, or not this world's), or the
+        // person played any of its games himself. Not `!exact`: a run with no sink and no `onWeek` has no check.
+        const changed = (inYear !== null && (inYear.from === undefined || inYear.from !== (now ?? checkOf(w)))) || Object.keys(playedOf(cur, year)).length > 0;
         // The rules' stretches on record (a save from before them: from its next week; a new year: none yet, all of it
         // under its starting rules).
         const eras = inYear ? inYear.eras ?? [{ week: inYear.week + 1, rules: w.rules }] : undefined;
@@ -245,8 +248,10 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
             await sink.season(d ?? digestOfParts({ ...m, state: st }));
           });
         }
-        // The season's record keeps the rules each stretch of it was played under, when they changed during it.
-        cur = franchiseOf(withEras(j.world!, year, eras), user);
+        // The season's record keeps the rules each stretch of it was played under, when they changed during it, and
+        // whether anything changed while it was played (a dropped `from`, or games the person played on the field:
+        // those aren't in the world `from` checks, `YEAR_KEYS`), exactly, for Make again.
+        cur = franchiseOf(withYearRecord(j.world!, year, { eras, changed }), user);
         finished++;
         await onSeason(cur);
       }

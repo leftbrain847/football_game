@@ -46,6 +46,13 @@ export interface SeasonSummary {
    * each stretch, from regular-season week `week` on (past the last week: the playoffs). `rules` is the last one.
    */
   eras?: { week: number; rules: DeepPartial<GameConfig> }[];
+  /**
+   * Stamped at the year's end (played_games_stay.md): true when the season changed part-way through (`carryYear`
+   * dropped `YearCheckpoint.from`: a depth chart, a trade, a rule, even one undone) or the person played any of its
+   * games on the field. Only a season stamped false is played again from its start (Make again). Absent: a season
+   * from before the stamp, counted as changed.
+   */
+  changedWhilePlayed?: boolean;
   /** Offseason after this season: retirements, rookies drafted, trades, free-agent signings. */
   moves: { retired: number; drafted: number; trades: number };
   /**

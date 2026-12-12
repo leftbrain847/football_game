@@ -87,13 +87,17 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
   return snapshotOf(worldOf(cur), snap.config, user);
 }
 
-/** A season's results as its record keeps them: what a season made again must match before its plays are stored. */
+/**
+ * A season's results as its record keeps them: what a season made again must match before its plays are stored (a
+ * backstop: the season's `changedWhilePlayed` stamp decides first).
+ */
 const resultsOf = (h: SeasonSummary): string => JSON.stringify([h.champion, h.runnerUp, h.records, h.playoffs, h.averages]);
 
 /** Why a season can't be made again (shown to the player as it is). */
 export const REMAKE_WORDS = {
   rules: (season: number, week: number): string => `Season ${season} can't be made again: its rules changed from week ${week}, and Make again plays a season from its start. Its results and stats stay; only its full play-by-play is gone from this device.`,
-  changed: (season: number): string => `Season ${season} can't be made again: something changed while it was played (a depth chart, a trade, a game you played yourself), so playing it again from its start gives different games than the ones on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
+  changed: (season: number): string => `Season ${season} can't be made again: it changed while it was being played (a depth chart or a trade mid-season, or games you played yourself on the field), so playing it again from its start would give different games from the ones on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
+  unstamped: (season: number): string => `Season ${season} can't be made again: it was played before this file kept track of changes made during a season, so there's no way to be sure playing it again gives the games on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
   unrecorded: (season: number): string => `Season ${season} can't be made again: this file has no record of its results to check the games against.`,
 } as const;
 
@@ -101,9 +105,12 @@ export const REMAKE_WORDS = {
  * Make a season's every play again (rows and player weeks), from its snapshot or the nearest earlier one (the
  * seasons between are simmed on; their missing rows are stored on the way). `state`: the file as it is now.
  * Played games stay as played (docs/decisions/played_games_stay.md): a season replays from its start under one world,
- * so one changed part-way through (a rule, a depth chart, a trade, a game the person played) would come out as other
- * games. Each season simmed must give the results its record holds, or nothing of it is stored and this throws with
- * the reason (a season whose rules changed is refused before any sim).
+ * so one changed part-way through (a rule, a depth chart, a trade, a game the person played on the field) would come
+ * out as other games. Every season from the snapshot to `season` is checked before any sim: refused (this throws with
+ * the reason, nothing stored) unless its record is stamped unchanged (`SeasonSummary.changedWhilePlayed` false; a
+ * season from before the stamp counts as changed) and its rules held all year. As a backstop each season simmed must
+ * also give the results its record holds, or nothing of it is stored and this throws; seasons earlier in the chain
+ * that passed have had their missing rows stored by then (they are that season's own games).
  */
 export async function remakeSeason(store: PlaysStore, state: FranchiseState, season: number, o: { onProgress?: (share: number) => void; sim?: SimOptions; signal?: AbortSignal } = {}): Promise<void> {
   const lineage = lineageOf(state);
@@ -119,6 +126,8 @@ export async function remakeSeason(store: PlaysStore, state: FranchiseState, sea
     const h = recorded.get(s);
     if (!h) throw new Error(REMAKE_WORDS.unrecorded(s));
     if (h.eras && h.eras.length > 1) throw new Error(REMAKE_WORDS.rules(s, h.eras[1]!.week));
+    if (h.changedWhilePlayed === undefined) throw new Error(REMAKE_WORDS.unstamped(s));
+    if (h.changedWhilePlayed) throw new Error(REMAKE_WORDS.changed(s));
   }
   const have = new Set((await store.list(worldForSeason(lineage, season))).filter((c) => c.kind === 'rows').map((c) => c.season));
   // Only rows and player weeks are written: everything kept forever is already in the store. A season's are held

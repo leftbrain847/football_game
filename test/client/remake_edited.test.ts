@@ -2,11 +2,12 @@
  * Make again on a season changed part-way through (J, 2026-12-11: any change "just impacts going forward - never
  * history"). Make again plays a season from its start snapshot under one world, so a season with a rule change, a depth
  * chart edit or a trade mid-season would come out as other games than the ones on record. It refuses those (nothing is
- * stored) and still makes an unchanged season again exactly.
+ * stored) and still makes an unchanged season again exactly. It decides by the season's stamp (`changedWhilePlayed`,
+ * set at the year's end), not by results: an edit whose results happen to match is still refused.
  */
 import { describe, expect, it } from 'vitest';
-import { setDepthSlot, type FranchiseState } from '../../src/franchise';
-import { leagueOf } from '../../src/league';
+import { emptyBox, setDepthSlot, type FranchiseState } from '../../src/franchise';
+import { leagueOf, type LeagueSave, type SeasonSummary } from '../../src/league';
 import { withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
 import { worldKey } from '../../src/league/store/chunks';
@@ -14,6 +15,8 @@ import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
 import { playsSink } from '../../src/client/plays/seasons';
 import { simSeasons, type SimOptions } from '../../src/client/league/sim';
 import { remakeSeason, REMAKE_WORDS } from '../../src/client/plays/rewind';
+import { seasonView, withPlayed } from '../../src/league/myseason';
+import { playedGameOf } from '../../src/client/franchise/season';
 import { mine, TINY } from './sim_fixtures';
 
 const kv = (): Pick<Storage, 'getItem' | 'setItem'> => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
@@ -29,6 +32,18 @@ function depthEdit(s: FranchiseState, team = s.userTeamId!): FranchiseState {
   const slot = Object.keys(slots).find((k) => (slots[k]?.length ?? 0) > 1)!;
   return setDepthSlot(s, team, slot as Parameters<typeof setDepthSlot>[2], [...slots[slot]!].reverse());
 }
+
+/** The smallest depth chart edit: the last two men of the deepest slot swapped (a backup nobody calls on, in TINY). */
+function tinyEdit(s: FranchiseState, team = s.userTeamId!): FranchiseState {
+  const slots = s.depthCharts[team]!.slots as Record<string, string[]>;
+  const slot = Object.keys(slots).reduce((a, k) => ((slots[k]?.length ?? 0) > (slots[a]?.length ?? 0) ? k : a));
+  const men = [...slots[slot]!];
+  [men[men.length - 1], men[men.length - 2]] = [men[men.length - 2]!, men[men.length - 1]!];
+  return setDepthSlot(s, team, slot as Parameters<typeof setDepthSlot>[2], men);
+}
+const historyOf = (s: FranchiseState): SeasonSummary[] => (s.extra?.['league'] as LeagueSave).history;
+const summaryOf = (s: FranchiseState, year: number): SeasonSummary => historyOf(s).find((h) => h.year === year)!;
+const results = (h: SeasonSummary): string => JSON.stringify([h.champion, h.runnerUp, h.records, h.playoffs, h.averages]);
 
 describe('Make again on a season changed part-way through', () => {
   /** A league whose second season was played to week 3, changed by `edit`, then played out; its rows dropped. */
@@ -64,5 +79,34 @@ describe('Make again on a season changed part-way through', () => {
     const x = await edited((s) => s);
     await remakeSeason(x.st, x.end, x.year, { sim: { workers: 0 } });
     expect(JSON.stringify(await x.st.get({ world: x.world, kind: 'rows', season: x.year }))).toBe(x.rows);
+    expect(summaryOf(x.end, x.year).changedWhilePlayed).toBe(false);
+  }, 900_000);
+
+  it('a tiny depth chart edit whose results match the unchanged season\'s is still refused (the stamp, not the results, decides)', async () => {
+    const x = await edited((s) => tinyEdit(s)), same = await edited((s) => s);
+    // The results check alone would let it through: the season's results are those of the season never edited.
+    expect(results(summaryOf(x.end, x.year))).toBe(results(summaryOf(same.end, same.year)));
+    expect(summaryOf(x.end, x.year).changedWhilePlayed).toBe(true);
+    await expect(remakeSeason(x.st, x.end, x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.changed(x.year));
+    await gone(x);
+  }, 900_000);
+
+  it('a season with a game the person played on the field is refused before any sim, and nothing stored', async () => {
+    const x = await edited((s) => {
+      const me = s.userTeamId!, job = seasonView(s, me, TINY).mine;
+      expect(job).toBeTruthy();
+      return withPlayed(s, playedGameOf(s, job!, me, [24, 17], emptyBox(), 0));
+    });
+    expect(summaryOf(x.end, x.year).changedWhilePlayed).toBe(true);
+    await expect(remakeSeason(x.st, x.end, x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.changed(x.year));
+    await gone(x);
+  }, 900_000);
+
+  it('a season from a save before the stamp counts as changed: refused, and nothing stored', async () => {
+    const x = await edited((s) => s);
+    const l = x.end.extra!['league'] as LeagueSave;
+    const old: FranchiseState = { ...x.end, extra: { ...x.end.extra, league: { ...l, history: l.history.map(({ changedWhilePlayed: _c, ...h }) => h) } } };
+    await expect(remakeSeason(x.st, old, x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.unstamped(x.year));
+    await gone(x);
   }, 900_000);
 });
