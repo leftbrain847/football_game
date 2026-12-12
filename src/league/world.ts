@@ -57,7 +57,7 @@ export interface LeagueWorld {
   hall: HallEntry[];
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
-  /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next season on. */
+  /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
   rules: DeepPartial<GameConfig>;
   /** The adaptive league (staffs that learn, invent and copy), or null: every team plays the engine's standard book. */
   adapt: AdaptState | null;
@@ -270,5 +270,5 @@ export function simYears(w: LeagueWorld, n: number, cfg: LeagueSimConfig = DEFAU
   return x;
 }
 
-/** Change the rulebook from the next season on (merged over the current rules). */
+/** Change the rulebook from the next game on (merged over the current rules). */
 export const setRules = (w: LeagueWorld, rules: DeepPartial<GameConfig>): LeagueWorld => ({ ...w, rules: deepMerge(w.rules as GameConfig, rules) as DeepPartial<GameConfig> });

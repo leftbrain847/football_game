@@ -41,6 +41,11 @@ export interface SeasonSummary {
   runBy?: Record<string, number>;
   /** The rulebook in force (overrides on the engine's defaults; {} = the standard game). */
   rules: DeepPartial<GameConfig>;
+  /**
+   * When the rules changed during the season (J, 2026-12-11: a change applies from the next game): the rulebook of
+   * each stretch, from regular-season week `week` on (past the last week: the playoffs). `rules` is the last one.
+   */
+  eras?: { week: number; rules: DeepPartial<GameConfig> }[];
   /** Offseason after this season: retirements, rookies drafted, trades, free-agent signings. */
   moves: { retired: number; drafted: number; trades: number };
   /**

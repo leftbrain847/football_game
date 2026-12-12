@@ -1,7 +1,7 @@
 /**
  * The Sandbox: everything a person can bend, on one screen (DOM only; the rules are `src/league/sandbox/`).
  * Presets · Players (body and rating distributions per position) · House rules (WHEN … THEN …, a case table of
- * dropdown chips, no code) · Physics · Coaches. In a league, changes apply from next season (draft classes from the
+ * dropdown chips, no code) · Physics · Coaches. In a league, changes apply from the next game (draft classes from the
  * next offseason); outside one, they're the exhibition settings for games on the game screen (localStorage).
  * `mountSandbox(root, ctx)` draws it into `root`.
  */
@@ -37,7 +37,7 @@ import './sandbox.css';
 export type { SandboxTab } from './tabs';
 
 export interface SandboxContext {
-  /** A league's franchise: changes apply to it from next season. Absent: the exhibition settings. */
+  /** A league's franchise: changes apply to it from the next game (J, 2026-12-11). Absent: the exhibition settings. */
   state?: () => FranchiseState;
   save?: (next: FranchiseState) => void | Promise<void>;
   onBack: () => void;
@@ -85,7 +85,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const bar = el('div', { className: 'sb-applybar' });
   function paintBar(): void {
     const n = changeCount();
-    const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from next season' : 'Save for exhibition games', () => void applyNow(), 'primary');
+    const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for exhibition games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
     bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), apply);
   }
@@ -108,7 +108,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       }
       w = applySandbox(w, draft, { reshapeNow });
       await ctx.save?.(franchiseOf(w, st.userTeamId));
-      toast(reshapeNow ? 'Applied. Every player reshaped now; the rest from next season.' : 'Applied from next season.');
+      toast(reshapeNow ? 'Applied from the next game. Every player reshaped now.' : 'Applied from the next game.');
     } else {
       saveExhibition(storage(), draft);
       saveExhibitionBook(storage(), book);
@@ -136,7 +136,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     paintBar();
     const title = rulebookHere ? 'League rules' : 'Sandbox';
     root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
-      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from next season` : 'Games you play on the game screen', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from the next game` : 'Games you play on the game screen', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
       ...(tab === 'rulebook' ? [] : [bar]),

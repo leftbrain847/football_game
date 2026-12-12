@@ -5,7 +5,7 @@
  * snapshots can thin with age (`STORE_CONFIG.retention`) without losing any season. Both report progress and stop
  * when asked. The decisions are pure (src/league/store/rewind.ts); this file moves bytes.
  */
-import { franchiseOf, newDigestState, pendingJobs, snapshotOf, stepYear, withResults, worldOf, type LeagueSave, type LeagueSimConfig, type SeasonSnapshot, type YearJob } from '../../league';
+import { franchiseOf, newDigestState, pendingJobs, snapshotOf, stepYear, withResults, worldOf, type LeagueSave, type LeagueSimConfig, type SeasonSnapshot, type SeasonSummary, type YearJob } from '../../league';
 import { openPool, poolSize, type SimPool } from '../league/pool';
 import type { FranchiseState } from '../../franchise';
 import { lineageOf, lineageWorlds, worldForSeason, type PlaysLineage } from '../../league/store/chunks';
@@ -87,9 +87,23 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
   return snapshotOf(worldOf(cur), snap.config, user);
 }
 
+/** A season's results as its record keeps them: what a season made again must match before its plays are stored. */
+const resultsOf = (h: SeasonSummary): string => JSON.stringify([h.champion, h.runnerUp, h.records, h.playoffs, h.averages]);
+
+/** Why a season can't be made again (shown to the player as it is). */
+export const REMAKE_WORDS = {
+  rules: (season: number, week: number): string => `Season ${season} can't be made again: its rules changed from week ${week}, and Make again plays a season from its start. Its results and stats stay; only its full play-by-play is gone from this device.`,
+  changed: (season: number): string => `Season ${season} can't be made again: something changed while it was played (a depth chart, a trade, a game you played yourself), so playing it again from its start gives different games than the ones on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
+  unrecorded: (season: number): string => `Season ${season} can't be made again: this file has no record of its results to check the games against.`,
+} as const;
+
 /**
  * Make a season's every play again (rows and player weeks), from its snapshot or the nearest earlier one (the
  * seasons between are simmed on; their missing rows are stored on the way). `state`: the file as it is now.
+ * Played games stay as played (docs/decisions/played_games_stay.md): a season replays from its start under one world,
+ * so one changed part-way through (a rule, a depth chart, a trade, a game the person played) would come out as other
+ * games. Each season simmed must give the results its record holds, or nothing of it is stored and this throws with
+ * the reason (a season whose rules changed is refused before any sim).
  */
 export async function remakeSeason(store: PlaysStore, state: FranchiseState, season: number, o: { onProgress?: (share: number) => void; sim?: SimOptions; signal?: AbortSignal } = {}): Promise<void> {
   const lineage = lineageOf(state);
@@ -99,23 +113,39 @@ export async function remakeSeason(store: PlaysStore, state: FranchiseState, sea
   if (!snap) throw new Error(`The ${at} snapshot can't be read.`);
   if (snap.v !== 2 && snap.season !== season) throw new Error(`The ${snap.season} snapshot is too old to play on from.`);
   const start = snap.v === 2 ? franchiseOf(worldAtSeason(snap, laterOf(state)), snap.userTeamId ?? null) : franchiseOf(snap.world, snap.userTeamId ?? null);
+  // The record each season simmed must match: the file's own history (a snapshot's may be slim).
+  const recorded = new Map((laterOf(state)?.history ?? []).map((h) => [h.year, h]));
+  for (let s = snap.season; s <= season; s++) {
+    const h = recorded.get(s);
+    if (!h) throw new Error(REMAKE_WORDS.unrecorded(s));
+    if (h.eras && h.eras.length > 1) throw new Error(REMAKE_WORDS.rules(s, h.eras[1]!.week));
+  }
   const have = new Set((await store.list(worldForSeason(lineage, season))).filter((c) => c.kind === 'rows').map((c) => c.season));
-  // Only rows and player weeks are written: everything kept forever is already in the store.
+  // Only rows and player weeks are written: everything kept forever is already in the store. A season's are held
+  // until its results are checked against its record (`onSeason`, right after).
+  let held: { season: number; rows: unknown; weeks: unknown } | null = null;
   const sink: SimSink = {
     state: async () => newDigestState(),
     lastSnapshot: async () => snap.season + 1e6,
     snapshot: async () => {},
     week: async () => {},
     parts: async () => [],
-    season: async (d) => {
-      const world = worldForSeason(lineage, d.season);
-      if (d.season !== season && have.has(d.season)) return;
-      await store.put({ world, kind: 'rows', season: d.season }, d.rows);
-      await store.put({ world, kind: 'weeks', season: d.season }, d.weeks);
-    },
+    season: async (d) => { held = d.season !== season && have.has(d.season) ? null : { season: d.season, rows: d.rows, weeks: d.weeks }; },
+  };
+  let year = snap.season - 1;
+  const checked = async (next: FranchiseState): Promise<void> => {
+    year++;
+    const h = laterOf(next)?.history.find((x) => x.year === year), was = recorded.get(year)!;
+    if (!h || resultsOf(h) !== resultsOf(was)) throw new Error(REMAKE_WORDS.changed(year));
+    const d = held as { season: number; rows: unknown; weeks: unknown } | null;
+    held = null;
+    if (!d || d.season !== year) return;
+    const world = worldForSeason(lineage, year);
+    await store.put({ world, kind: 'rows', season: year }, d.rows);
+    await store.put({ world, kind: 'weeks', season: year }, d.weeks);
   };
   const n = season - snap.season + 1;
-  const run = simSeasons(start, n, (p) => o.onProgress?.(p.share), async () => {}, { ...o.sim, config: snap.config as LeagueSimConfig, sink, policy: { snapshotEvery: Number.MAX_SAFE_INTEGER } });
+  const run = simSeasons(start, n, (p) => o.onProgress?.(p.share), checked, { ...o.sim, config: snap.config as LeagueSimConfig, sink, policy: { snapshotEvery: Number.MAX_SAFE_INTEGER } });
   const abort = (): void => run.stop();
   o.signal?.addEventListener('abort', abort);
   try {
