@@ -236,7 +236,7 @@ import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
-import { Hud } from './hud';
+import { Hud, type PickerCard } from './hud';
 import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
@@ -950,7 +950,7 @@ export function runGame(
   const bookOn = !!yourBook?.book.length;
   const engineIdSet = (): Set<string> => new Set(cfg0Of().plays.entries.map((p) => p.id));
   // Every program card: with a book, its plays the engine doesn't have (designs, the staff's own and copied plays).
-  const designs = bookOn ? bookPrograms(yourBook!, engineIdSet()) : opts.designs ?? [];
+  const designs = bookOn ? bookPrograms(yourBook!, base, engineIdSet()) : opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
   const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
     const d = designOf(id);
@@ -1243,29 +1243,48 @@ export function runGame(
 
   /**
    * The plays in your picker now, in its order: your staff's book (a franchise game: src/game/staff_book.ts), else the
-   * engine's plays then your designs. The number keys and the hurry-up, audible and Coach rows read the same list.
+   * engine's plays then your designs. The hurry-up, audible and Coach rows read it; the cards and number keys read
+   * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
-  function pickerPlays(): { id: string; type: 'run' | 'pass'; label: string; note: string }[] {
+  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
+  let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
+  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
+  function pickerPlays(): PickerPlay[] {
+    const key = situationKey();
+    if (pickerMemo && pickerMemo.np === np && pickerMemo.key === key) return pickerMemo.list;
+    let list: PickerPlay[];
     if (bookOn && yourBook) {
       const labels = (id: string): string | undefined => cfg0Of().plays.entries.find((p) => p.id === id)?.label;
-      return staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
+      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
+    } else {
+      list = [
+        ...cfg().plays.entries.map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
+        ...(tut ? [] : designs.map((d) => ({ id: d.program.id, type: d.program.kind, label: `✎ ${d.program.name}`, note: '' }))),
+      ];
     }
-    return [
-      ...cfg().plays.entries.map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
-      ...(tut ? [] : designs.map((d) => ({ id: d.program.id, type: d.program.kind, label: `✎ ${d.program.name}`, note: '' }))),
-    ];
+    pickerMemo = { np, key, list };
+    return list;
+  }
+  /** Your picker's cards, in `pickerPlays()` order, each drawn as it will run (flipped or not): what the cards and the number keys both read. */
+  let cardsMemo: { np: NextPlay; key: string; flip: boolean; cards: PickerCard[] } | null = null;
+  function pickerCards(): PickerCard[] {
+    const key = situationKey();
+    if (cardsMemo && cardsMemo.np === np && cardsMemo.key === key && cardsMemo.flip === flip) return cardsMemo.cards;
+    // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
+    const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
+    const drawn = new Map([...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
+    const cards = pickerPlays().flatMap((p): PickerCard[] => {
+      const c = drawn.get(p.id);
+      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
+    });
+    cardsMemo = { np, key, flip, cards };
+    return cards;
   }
   /** A play's name in the hurry-up, audible and Coach rows: as its picker card says. */
   const playName = (id: string): string => pickerPlays().find((p) => p.id === id)?.label ?? cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id;
 
   function showPicker(easeMs = 0): void {
-    // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
-    const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
-    const drawn = new Map([...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
-    const cards = pickerPlays().flatMap((p) => {
-      const c = drawn.get(p.id);
-      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
-    });
+    const cards = pickerCards();
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
@@ -3332,8 +3351,8 @@ export function runGame(
     if (YC.keys.timeout.includes(key) && (stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call'))) return pressTimeout();
     if (YC.keys.hurry.includes(key) && stage.kind === 'call') return toggleHurry();
     if (stage.kind === 'call') {
-      const list = pickerPlays().filter((p) => p.type === tab);
-      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.id);
+      const list = pickerCards().filter((c) => c.play.type === tab);
+      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.play.id);
       else if (key === 'tab') {
         e.preventDefault();
         tab = tab === 'run' ? 'pass' : 'run';

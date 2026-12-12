@@ -8,8 +8,10 @@
  */
 import type { GameConfig } from '../../engine/src';
 import type { PlayProgram } from '../league/adapt/program';
-import { playWeights, TRY_SITUATION, type BookEntry, type Situation, type TeamStaff } from '../league/adapt/staff';
+import { programLegal } from '../league/adapt/legality/view';
+import { playWeights, type BookEntry, type TeamStaff } from '../league/adapt/staff';
 import type { GameState } from './session';
+import { situationOfGame } from './staff_calls';
 
 export interface StaffBookConfig {
   /** The line under a card, by where the play came from in the book (none for the standard plays). */
@@ -46,11 +48,13 @@ export interface BookPlay {
   share: number;
 }
 
-/** The situation the staff reads for this snap: a try is its own (`TRY_SITUATION`), else the drive's down and distance. */
-export function bookSituation(g: Pick<GameState, 'series' | 'try'>): { sit: Situation; sk?: string } {
-  const d = g.series.drive;
-  if (g.try?.option) return { sit: { down: 1, distance: d.yardsToGoal, yardsToGoal: d.yardsToGoal }, sk: TRY_SITUATION };
-  return { sit: { down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal } };
+/**
+ * Which book entries the staff can call under the league's rules (`base`): a play the formation rules make illegal is
+ * benched (kept, never called), as the sim's caller does (`playPriors`); a book with no legal play calls them all.
+ */
+export function callableEntries(staff: TeamStaff, base: GameConfig): boolean[] {
+  const legal = staff.book.map((e) => programLegal(e.program, base));
+  return legal.some(Boolean) ? legal : legal.map(() => true);
 }
 
 /** The picker's id for a book entry: a standard play the engine has is its engine id (`base.<id>` → `<id>`), else the program's. */
@@ -60,8 +64,9 @@ export function bookPickerId(p: PlayProgram, enginePlays: ReadonlySet<string>): 
 }
 
 /** The book entries the picker draws from their program (not an engine play): your designs, the staff's own and copied plays. */
-export function bookPrograms(staff: TeamStaff, enginePlays: ReadonlySet<string>): { program: PlayProgram; mastery: number }[] {
-  return staff.book.filter((e) => bookPickerId(e.program, enginePlays) === e.program.id).map((e) => ({ program: e.program, mastery: e.mastery }));
+export function bookPrograms(staff: TeamStaff, base: GameConfig, enginePlays: ReadonlySet<string>): { program: PlayProgram; mastery: number }[] {
+  const ok = callableEntries(staff, base);
+  return staff.book.filter((e, i) => ok[i] && bookPickerId(e.program, enginePlays) === e.program.id).map((e) => ({ program: e.program, mastery: e.mastery }));
 }
 
 /** A team id in words (`harbor_otters` → "Harbor Otters"): the screen knows only its two teams' names. */
@@ -72,15 +77,16 @@ const nameOf = (p: PlayProgram, labels: (id: string) => string | undefined): str
   (p.id.startsWith('base.') ? labels(p.id.slice(5)) : undefined) ?? (p.name || p.id);
 
 /**
- * Your staff's book as the picker's plays, highest share first in this situation (ties in book order). `labels`: the
+ * Your staff's book as the picker's plays, highest share first in this situation (ties in book order); a benched play (illegal under the league's rules, `callableEntries`) is left out, as the sim never calls it. `labels`: the
  * engine play's label by id (standard plays keep the engine's names); `teamName`: a team's short name for a copy.
  */
 export function staffBookPlays(
   staff: TeamStaff, g: Pick<GameState, 'series' | 'try'>, base: GameConfig, enginePlays: ReadonlySet<string>,
   labels: (id: string) => string | undefined, teamName: (id: string) => string = teamWords, cfg: StaffBookConfig = DEFAULT_STAFF_BOOK,
 ): BookPlay[] {
-  const { sit, sk } = bookSituation(g);
+  const { sit, sk } = situationOfGame(g);
   const w = staff.book.length ? playWeights(staff, sit, base, undefined, sk) : [];
+  const ok = callableEntries(staff, base);
   const byId = new Map(staff.book.map((e) => [e.program.id, e.program] as const));
   const noteOf = (e: BookEntry): string => {
     if (e.origin === 'user') return cfg.words.design;
@@ -95,6 +101,7 @@ export function staffBookPlays(
   };
   return staff.book
     .map((e, i) => ({ e, i, share: w[i] ?? 0 }))
+    .filter(({ i }) => ok[i])
     .sort((a, b) => b.share - a.share || a.i - b.i)
     .map(({ e, share }) => ({
       pickerId: bookPickerId(e.program, enginePlays),

@@ -40,7 +40,7 @@ export interface StaffPlay {
 export const STAFF_SALT = { offense: 13, defense: 7, fourth: 1, try: 1 } as const;
 
 /** The snap's situation as the staff reads it: a try is its own situation (scored in points), else the drive. */
-function situationOfGame(g: GameState): { sit: Situation; sk?: string } {
+export function situationOfGame(g: Pick<GameState, 'series' | 'try'>): { sit: Situation; sk?: string } {
   const d = g.series.drive;
   if (g.try?.option) return { sit: { down: 1, distance: d.yardsToGoal, yardsToGoal: d.yardsToGoal }, sk: TRY_SITUATION };
   return { sit: { down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal } };

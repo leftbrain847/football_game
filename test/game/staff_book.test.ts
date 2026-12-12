@@ -4,11 +4,13 @@
  * its plays invented over the seasons included, and a play you call from it is a row that replays bit for bit.
  */
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
+import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
 import { COL, replayPlay, startJob, stateCheck } from '../../src/league';
 import { playWeights, TRY_SITUATION, type TeamStaff } from '../../src/league/adapt/staff';
 import { isRefused, LeagueGame, TakenInputs, type YourLineup } from '../../src/game/league_game';
-import { bookPickerId, bookPrograms, bookSituation, DEFAULT_STAFF_BOOK, staffBookPlays, teamWords } from '../../src/game/staff_book';
+import { bookPickerId, bookPrograms, callableEntries, DEFAULT_STAFF_BOOK, staffBookPlays, teamWords } from '../../src/game/staff_book';
+import { situationOfGame } from '../../src/game/staff_calls';
+import { programLegal } from '../../src/league/adapt/legality/view';
 import type { GameState } from '../../src/game/session';
 import { parityGames } from '../league/stepper_fixtures';
 
@@ -48,23 +50,18 @@ function playLocally(l: YourLineup): { state: PlayState; events: SimEvent[]; tak
 describe('your picker is your staff\'s book', () => {
   it('has every play in the book and nothing else, each one a call the run takes', () => {
     const { lg, staff, engine, labels } = setup();
-    // One season in, this staff has invented plays and dropped some of the engine's.
+    // One season in, this staff has invented plays (every one legal under the league's rules).
     expect(staff.book.some((e) => e.origin === 'invented')).toBe(true);
-    const dropped = [...engine].filter((id) => !staff.book.some((e) => e.program.id === `base.${id}`));
+    expect(staff.book.every((e) => programLegal(e.program, lg.view().base))).toBe(true);
     const list = staffBookPlays(staff, at(1, 10, 75), lg.view().base, engine, labels);
     expect(list.map((p) => p.entry.program.id).sort()).toEqual(staff.book.map((e) => e.program.id).sort());
     for (const p of list) expect(lg.bookId(p.pickerId), p.pickerId).toBe(p.entry.program.id);
-    // A play the staff dropped isn't offered (the run refuses it).
-    for (const id of dropped) {
-      expect(list.some((p) => p.pickerId === id)).toBe(false);
-      expect(isRefused(lg.bookId(id))).toBe(true);
-    }
     // Standard plays keep the engine's ids and names; the rest are their programs.
     for (const p of list) {
       if (p.entry.origin === 'base') expect([p.pickerId, p.label]).toEqual([p.entry.program.id.slice(5), labels(p.entry.program.id.slice(5))]);
       else expect(p.pickerId).toBe(p.entry.program.id);
     }
-    expect(bookPrograms(staff, engine).map((d) => d.program.id).sort()).toEqual(list.filter((p) => p.entry.origin !== 'base').map((p) => p.pickerId).sort());
+    expect(bookPrograms(staff, lg.view().base, engine).map((d) => d.program.id).sort()).toEqual(list.filter((p) => p.entry.origin !== 'base').map((p) => p.pickerId).sort());
   });
 
   it('is ordered by the staff\'s own odds in the situation (its tendencies and its film)', () => {
@@ -72,14 +69,14 @@ describe('your picker is your staff\'s book', () => {
     const base = lg.view().base;
     for (const g of [at(1, 10, 75), at(3, 2, 40), at(3, 12, 60), at(2, 5, 8), at(1, 3, 3, true)]) {
       const list = staffBookPlays(staff, g, base, engine, labels);
-      const { sit, sk } = bookSituation(g);
+      const { sit, sk } = situationOfGame(g);
       const w = playWeights(staff, sit, base, undefined, sk);
       for (const p of list) expect(p.share).toBe(w[staff.book.indexOf(p.entry)]);
       for (let i = 1; i < list.length; i++) expect(list[i - 1]!.share).toBeGreaterThanOrEqual(list[i]!.share);
       expect(list.reduce((a, p) => a + p.share, 0)).toBeCloseTo(1, 6);
     }
     // A try is its own situation, as the staff's caller reads it.
-    expect(bookSituation(at(1, 3, 3, true)).sk).toBe(TRY_SITUATION);
+    expect(situationOfGame(at(1, 3, 3, true)).sk).toBe(TRY_SITUATION);
     // Short yardage and long yardage aren't called the same way.
     const order = (g: Pick<GameState, 'series' | 'try'>) => staffBookPlays(staff, g, base, engine, labels).map((p) => p.pickerId).join();
     expect(order(at(3, 1, 40))).not.toBe(order(at(3, 15, 40)));
@@ -153,6 +150,42 @@ describe('your picker is your staff\'s book', () => {
     const without = new Set([...engine].filter((id) => `base.${id}` !== e.program.id));
     expect(bookPickerId(e.program, engine)).toBe(e.program.id.slice(5));
     expect(bookPickerId(e.program, without)).toBe(e.program.id);
-    expect(bookPrograms(staff, without).some((d) => d.program.id === e.program.id)).toBe(true);
+    expect(bookPrograms(staff, DEFAULT_GAME_CONFIG, without).some((d) => d.program.id === e.program.id)).toBe(true);
+  });
+
+  it('a play your staff dropped from its book isn\'t offered, and the run refuses it', () => {
+    const { lg, staff, engine, labels } = setup();
+    // The staff drops a standard play (its offseason drops its worst; here one is taken out, so the test always has one).
+    const gone = staff.book.find((e) => e.origin === 'base' && e.program.kind === 'pass')!;
+    const id = gone.program.id.slice(5);
+    staff.book = staff.book.filter((e) => e !== gone);
+    const dropped = [...engine].filter((x) => !staff.book.some((e) => e.program.id === `base.${x}`));
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(dropped).toContain(id);
+    const list = staffBookPlays(staff, at(1, 10, 75), lg.view().base, engine, labels);
+    for (const x of dropped) {
+      expect(list.some((p) => p.pickerId === x), x).toBe(false);
+      expect(isRefused(lg.bookId(x)), x).toBe(true);
+    }
+  });
+
+  it('a play the league\'s rules make illegal is benched: not offered (the sim never calls it)', () => {
+    const { lg, staff, engine, labels } = setup();
+    const base = lg.view().base;
+    const inv = staff.book.find((e) => e.origin === 'invented' && e.program.kind === 'pass')!;
+    // Every receiver 5 yd off the line: fewer than seven on the line, illegal under the standard rules.
+    const bad = { ...inv, program: { ...inv.program, id: 'kansas_city_ironworkers.2029.7', name: 'Off Line', formation: { ...inv.program.formation, spots: [0, 1, 2, 3, 4].map((i) => ({ x: -14 + i * 7, y: 5 })) } } };
+    expect(programLegal(bad.program, base)).toBe(false);
+    const mine: TeamStaff = { ...staff, book: [...staff.book, bad] };
+    const list = staffBookPlays(mine, at(1, 10, 75), base, engine, labels);
+    expect(list.some((p) => p.pickerId === bad.program.id)).toBe(false);
+    expect(list.length).toBe(staff.book.length);
+    expect(bookPrograms(mine, base, engine).some((d) => d.program.id === bad.program.id)).toBe(false);
+    // As the sim's caller has it: weight 0 for the benched play.
+    expect(playWeights(mine, { down: 1, distance: 10, yardsToGoal: 75 }, base)[mine.book.length - 1]).toBe(0);
+    // A book with no legal play left calls them all (a team always has an offense), so the picker offers them all.
+    const allBad: TeamStaff = { ...staff, book: [bad] };
+    expect(callableEntries(allBad, base)).toEqual([true]);
+    expect(staffBookPlays(allBad, at(1, 10, 75), base, engine, labels).map((p) => p.pickerId)).toEqual([bad.program.id]);
   });
 });
