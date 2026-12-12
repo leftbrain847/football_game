@@ -191,7 +191,9 @@ export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble',
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
- * t (keys into `strings`: ids, moves, routes, styles; -1 null, -2 absent), e (a direction: -1/+1, 0 absent).
+ * t (keys into `strings`: ids, moves, routes, styles; -1 null, -2 absent), e (a direction: -1/+1, 0 absent; on `throw` and
+ * `throwAt`, the person's ball speed in yd/s, `speedYdsPerS`, 0 absent: rows from before it read 0, and the engine treats
+ * a speed of 0 or less as none, so they replay as they played).
  */
 export const INPUT_COLUMNS = [
   { id: 'play', delta: true }, { id: 'tick', delta: true }, { id: 'type', delta: false },
@@ -338,8 +340,8 @@ export class LogWriter {
   input(play: number, tick: number, i: PlayerInput): void {
     const r = { x: 0, y: 0, s: -2, t: -2, e: 0 };
     switch (i.type) {
-      case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); break;
-      case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); break;
+      case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
+      case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
       case 'steer': case 'defSteer': case 'qbMove': r.x = i.x; r.y = i.y; break;
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
@@ -370,8 +372,8 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
   const dir = e === 0 ? undefined : (e as -1 | 1);
   let input: PlayerInput;
   switch (type) {
-    case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never) }; break;
-    case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never) }; break;
+    case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
+    case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
     case 'steer': case 'defSteer': case 'qbMove': input = { type, x, y }; break;
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;

@@ -121,6 +121,48 @@ describe('play log', () => {
     expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
   });
 
+  it('a person’s ball speed is in the input row (throw and throwAt): the play replays exactly, and differs from no speed', () => {
+    const f = generateFranchise(7), [home, away] = f.league.teams.map((t) => t.id) as [string, string];
+    const lineups = matchLineups(f, home, away)!;
+    const base = deepMerge(DEFAULT_GAME_CONFIG, {});
+    const raw = { seed: 4242, down: 2, distance: 7, yardsToGoal: 61, spotX: 26.65 };
+    const call = callDefense(raw, base, 99);
+    const extra = [{ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } }];
+    const config = resolveConfig(base, defenseLayer(call), ...(extra as never[]));
+    const pkg = config.formation.defensePackageId;
+    const { setup, onField } = withPersonnel(config, raw, lineupFor(lineups[0], 'offense', raw, pkg), lineupFor(lineups[1], 'defense', raw, pkg));
+    const throws: ((s: PlayState, speed?: number) => PlayerInput)[] = [
+      (s, speed) => ({ type: 'throw', receiverId: s.disks.find((d) => d.role === 'RB')!.id, style: 'touch', ...(speed === undefined ? {} : { speedYdsPerS: speed }) }),
+      (s, speed) => ({ type: 'throwAt', x: s.spotX + 4.5, y: s.losY + 9.25, ...(speed === undefined ? {} : { speedYdsPerS: speed }) }),
+    ];
+    for (const make of throws) {
+      const run = (speed?: number) => {
+        const bot = (s: PlayState): PlayerInput[] =>
+          s.tick === 0 ? [{ type: 'callPlay', playId: 'smash' }] : s.tick === 1 ? [{ type: 'snap' }]
+          : s.phase === 'live' && s.ball.status === 'held' && !s.yac && s.tick === 24 ? [make(s, speed)]
+          : s.yac ? [{ type: 'steer', x: 0.37, y: 1 }] : [];
+        let s = createPlay(config, setup);
+        const taken: { tick: number; input: PlayerInput }[] = [];
+        while (s.phase !== 'resolved' && s.tick < 2000) { const ins = bot(s); for (const input of ins) taken.push({ tick: s.tick, input }); s = step(s, ins, config); }
+        return { s, taken };
+      };
+      const { s, taken } = run(17.37);
+      expect(taken.some((t) => (t.input.type === 'throw' || t.input.type === 'throwAt') && t.input.speedYdsPerS === 17.37)).toBe(true);
+      expect(JSON.stringify(run().s)).not.toBe(JSON.stringify(s));
+      const w = new LogWriter();
+      w.game({ seed: 0, home, away, engine: [{}], schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+      const row = Object.fromEntries(PLAY_COLUMNS.map((c) => [c.id, 0])) as Record<PlayColumn, number>;
+      Object.assign(row, { down: raw.down, distance: raw.distance, yardsToGoal: raw.yardsToGoal, spotX: raw.spotX, seed: raw.seed, program: w.program({ kind: 'engine', id: 'smash' }), family: w.family('engine:smash'), ctx: w.context([-1, -1]), call: w.call(callKeyOf(call)), layer: w.layer(JSON.stringify(extra)), ticks: s.tick, inputs: taken.length, carrier: -1, check: stateCheck(s) });
+      const key = (slot: string): number => { const p = onField[slot]; return p ? w.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }) : -1; };
+      row.unitO = w.unit(SLOTS.slice(0, 11).map(key));
+      row.unitD = w.unit(SLOTS.slice(11).map(key));
+      const k = w.play(row);
+      for (const t of taken) w.input(k, t.tick, t.input);
+      const wh = unpackWarehouse(packWarehouse(w.wh));
+      expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
+    }
+  });
+
   it('kicks are rows too: every kickoff, punt, field goal and extra point recomputes from its row alone', () => {
     for (const lg of [plainLeague, adaptiveLeague]) {
       const wh = mergeWarehouses(lg.logs), seen = new Set<string>();

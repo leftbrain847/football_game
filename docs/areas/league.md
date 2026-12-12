@@ -47,6 +47,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 3. Shared-seed modes without a league franchise (Daily Drive) would start a run with `PlayGameOptions.lineups`; not tried here.
 
 ## Gotchas
+- `fact_input.e` on `throw`/`throwAt` is the person's ball speed (`speedYdsPerS`, yd/s, 0 = none; docs/decisions/throw_speed_input.md). No schema or pack bump: older rows read 0 and replay as before; a pack with speeds opened by code from before it would replay those throws at the engine's speed.
 - A year in progress never replays because of a change (docs/decisions/played_games_stay.md): the sim carries its checkpoint (`carryYear`). Replaying from week 1 needs `YearCheckpoint.from`, which `carryYear` drops at the year's first edit, for good (an undone edit still counts). Never decide it by comparing checks. A rule change adds a stretch to `YearCheckpoint.eras` (in `carryYear`), which goes onto the season's `SeasonSummary.eras`.
 - A reel entry is one packed row: a change to the pack (`packWarehouse`) or to `COL` must keep old entries readable, as for `rows` and `keep` chunks; `readReelsExport` refuses an entry whose keys don't point at rows (`wellKeyed`). A crafted entry can still hold odd numbers in its dimension rows; the screen catches a replay that throws.
 - Every caller flips (no rule). The flip draw uses salt 8 on the snap seed; a new staff decision takes a new salt. The flip layer sits after the lateral layer and before an override's layers in `dim_layer`; keep that order or rows stop replaying.

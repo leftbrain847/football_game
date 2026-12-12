@@ -195,6 +195,15 @@ export interface QbPolicyConfig {
    * his run the throw goes)), never under `minShare`. He becomes a runner (tuck, no more throws) once he crosses the line.
    */
   pocket: { enabled: boolean; speedShare: number; rolloutSpeedShare: number; boxYds: number; aheadYds: number; throwSpeed: { perYdPerS: number; acrossBodyPerYdPerS: number; minShare: number } };
+  /**
+   * A person's own ball speed (the optional `speedYdsPerS` on the `throw` / `throwAt` inputs, sim/throwBall.ts
+   * `inputBallSpeed`; the engine's own QB never sends one, so off it nothing changes). The asked speed, in yd/s, is held
+   * to his arm's top speed, `ballSpeed` × his arm (throw power) × `topFactor`, and to at least `minYdsPerS` (the arm's
+   * top wins if it's lower); it then replaces `ballSpeed` × arm × the style's `speedFactor` for that throw: its flight
+   * time, its arc (from the flight time), the aim that leads the receiver, and the wind's push. On the move it still
+   * comes out slower (`pocket.throwSpeed`). The style still sets the miss and the catch (`throwStyles`).
+   */
+  inputSpeed: { minYdsPerS: number; topFactor: number };
   /** A free (unblocked) rusher closing on the passer. */
   pressure: {
     /** A free rusher this close counts as pressure, in yards: the auto-QB gets rid of it once he feels it. */
@@ -273,6 +282,9 @@ export const DEFAULT_QB: QbPolicyConfig = {
   scramble: { enabled: true, afterMs: 4500, angles: [0, -35, 35, -70, 70], aheadYds: 4, clearYds: 3, clearBlockedYds: 1.8, marginS: 0.2, chance: 0.5, perSpeed: 0.6, perElusiveness: 0.4, learn: { enabled: true, priorTries: 12, perEpa: 4, maxShift: 2.5 } },
   // About a jog in the pocket, three quarters of a sprint on a rollout; a throw at 6 yd/s comes out ~12% slower, ~30% thrown back across him.
   pocket: { enabled: true, speedShare: 0.5, rolloutSpeedShare: 0.8, boxYds: 4, aheadYds: 10, throwSpeed: { perYdPerS: 0.02, acrossBodyPerYdPerS: 0.03, minShare: 0.6 } },
+  // The arm's top is his bullet (`throwStyles.bullet.speedFactor` 1.35): about 29.7 yd/s (61 mph) for an average arm.
+  // The floor, 12 yd/s (about 25 mph), is a soft lob; anything slower would hang for seconds on a short throw.
+  inputSpeed: { minYdsPerS: 12, topFactor: 1.35 },
   pressure: {
     radiusYds: 4.5, engagedRadiusYds: 2.5, feelPerTick: 0.7, errorFactor: 1.6, throwAwayBelow: -1, minCatch: 0.3, tackleBoxYds: 4, holdMs: 100,
     choice: { enabled: true, priorTries: 12, modelWeight: 3, forcePrior: 0.5, leanPerEpa: 4, maxShift: 2.5 },
