@@ -16,9 +16,10 @@
 import { generateFormation, losYFromYardsToGoal, resolveConfig, spotBetweenHashes, ballX, strongSideOf, type DeepPartial, type GameConfig, type LayeredConfig, type PlayState } from '../../../engine/src';
 import { chooseWeights, decide, decisionKey, decisionValues } from './choose';
 import { chooserOf, DEFAULT_CALLER_CONFIG, unit, type CallerConfig, type TeamStaff } from './staff';
+import { DEFAULT_SIDE_CONFIG, leanSide, SIDE_OPTIONS, type SideConfig, type SideFilm } from './side';
 
 export const FLIP_DECISION = 'flip';
-export const FLIP_OPTIONS = ['keep', 'flip'] as const;
+export const FLIP_OPTIONS = SIDE_OPTIONS;
 
 /** The layer a flipped snap carries: the same JSON as the game screen's Flip (`src/game/flip.ts`), so rows read alike. */
 export const AI_FLIP: DeepPartial<LayeredConfig> = { formation: { mirror: true } };
@@ -40,18 +41,23 @@ export type StrengthSide = 'field' | 'bound' | 'mid';
 /**
  * Where the play's strength points as drawn (unflipped), at a ball spotted at `spotX` with `yardsToGoal` to go: the
  * engine's own strong side (`strongSideOf`: the tight end's side, else the side with more receivers) of the
- * formation the call lines up in, against the wide side of the field.
+ * formation the call lines up in, against the wide side of the field. `strong` is that side on the field's x axis
+ * (+1 toward the offense's right); flipped, the strength is on the other side (−strong).
  */
-export function strengthSide(base: GameConfig, offenseLayer: DeepPartial<LayeredConfig>, spotX: number, yardsToGoal: number, cfg: FlipConfig = DEFAULT_FLIP_CONFIG): StrengthSide {
+export function drawnStrength(base: GameConfig, offenseLayer: DeepPartial<LayeredConfig>, spotX: number, yardsToGoal: number, cfg: FlipConfig = DEFAULT_FLIP_CONFIG): { side: StrengthSide; strong: 1 | -1 } {
   const c = resolveConfig(base, offenseLayer, { formation: { mirror: false } });
   const x = spotBetweenHashes(c.sport, spotX), mid = ballX(c.sport);
-  if (Math.abs(x - mid) <= cfg.middleYds) return 'mid';
   const spots = generateFormation(c, losYFromYardsToGoal(c.sport, yardsToGoal), x);
   // `strongSideOf` reads only the spots' side, role, id, position and eligibility, which a formation spot has.
   const strong = strongSideOf({ disks: spots as unknown as PlayState['disks'], spotX: x });
+  if (Math.abs(x - mid) <= cfg.middleYds) return { side: 'mid', strong };
   const wide = x < mid ? 1 : -1;
-  return strong === wide ? 'field' : 'bound';
+  return { side: strong === wide ? 'field' : 'bound', strong };
 }
+
+/** Where the play's strength points as drawn, against the wide side of the field (`drawnStrength`'s side). */
+export const strengthSide = (base: GameConfig, offenseLayer: DeepPartial<LayeredConfig>, spotX: number, yardsToGoal: number, cfg: FlipConfig = DEFAULT_FLIP_CONFIG): StrengthSide =>
+  drawnStrength(base, offenseLayer, spotX, yardsToGoal, cfg).side;
 
 /** The flip decision's situation: the kind of play and where its strength points as drawn. */
 export const flipSituation = (kind: 'run' | 'pass', side: StrengthSide): string => `${kind}-${side}`;
@@ -61,13 +67,13 @@ export const flipKey = (sit: string, option: string): string => decisionKey(FLIP
 
 /**
  * The staff's side for its call: keep it as drawn or flip it, through the chooser from its film in the situation.
- * `layer` is the flip's engine layer (null when kept: the snap carries nothing new).
+ * `layer` is the flip's engine layer (null when kept: the snap carries nothing new); `strong` the drawn strength's side.
  */
-export function callFlip(staff: TeamStaff, kind: 'run' | 'pass', base: GameConfig, offenseLayer: DeepPartial<LayeredConfig>, spotX: number, yardsToGoal: number, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, fcfg: FlipConfig = DEFAULT_FLIP_CONFIG): { option: string; sit: string; layer: DeepPartial<LayeredConfig> | null } {
-  const sit = flipSituation(kind, strengthSide(base, offenseLayer, spotX, yardsToGoal, fcfg));
+export function callFlip(staff: TeamStaff, kind: 'run' | 'pass', base: GameConfig, offenseLayer: DeepPartial<LayeredConfig>, spotX: number, yardsToGoal: number, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, fcfg: FlipConfig = DEFAULT_FLIP_CONFIG): { option: string; sit: string; strong: 1 | -1; layer: DeepPartial<LayeredConfig> | null } {
+  const d = drawnStrength(base, offenseLayer, spotX, yardsToGoal, fcfg), sit = flipSituation(kind, d.side);
   const p = Math.max(0, Math.min(1, fcfg.prior));
   const option = decide(staff.decisions, FLIP_DECISION, sit, FLIP_OPTIONS, [1 - p, p], chooserOf(staff.style), unit(seed, fcfg.salt), cfg.adaptive);
-  return { option, sit, layer: option === 'flip' ? AI_FLIP : null };
+  return { option, sit, strong: d.strong, layer: option === 'flip' ? AI_FLIP : null };
 }
 
 /** A caller with no staff and no film (a standard league's engine caller): flips at the prior. The flip layer, or null. */
@@ -78,4 +84,19 @@ export const callFlipPrior = (seed: number, fcfg: FlipConfig = DEFAULT_FLIP_CONF
 export function flipShare(staff: TeamStaff, sit: string, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, fcfg: FlipConfig = DEFAULT_FLIP_CONFIG): number {
   const p = Math.max(0, Math.min(1, fcfg.prior));
   return chooseWeights([1 - p, p], decisionValues(staff.decisions, FLIP_DECISION, sit, FLIP_OPTIONS, cfg.adaptive), chooserOf(staff.style), cfg.adaptive)[1]!;
+}
+
+/**
+ * The defense's lean on the offense's side (docs/decisions/side_tendency.md): the offense's side record this season
+ * (`SideFilm`, ./side.ts) says how often it mirrors its calls in the situation, so the defense guesses where the
+ * strength will be (the drawn side `strong`, or the mirror's) and rolls its run blitz's box safety there. The engine's
+ * only side rule is that safety (`defense.runBlitz.boxOffsetYds`: to the offense's right as configured), so only a call
+ * that plays the run blitz leans; any other call, a thin record, or a lean to the side the engine already rolls to
+ * gives `null` (no layer: the snap is exactly as before). `u` is the snap's unit draw (`SideConfig.salt`).
+ */
+export function sideLeanLayer(resolved: { defense: { runBlitz: { boxOffsetYds: number } } }, runBlitz: boolean, film: Readonly<SideFilm> | undefined, sit: string, strong: 1 | -1, u: number, scfg: SideConfig = DEFAULT_SIDE_CONFIG): DeepPartial<LayeredConfig> | null {
+  if (!runBlitz) return null;
+  const dir = leanSide(film, sit, strong, u, scfg), off = resolved.defense.runBlitz.boxOffsetYds;
+  if (dir === null || off === 0 || Math.sign(off) === dir) return null;
+  return { defense: { runBlitz: { boxOffsetYds: -off } } };
 }

@@ -45,10 +45,16 @@ export interface Coaching {
 export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape = emptyTape()): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
   return [
-    { staff: withSeasonFilm(c.staffs[home]!, film), opponentMix: mixInSeason(c.mix[away], film, away) },
-    { staff: withSeasonFilm(c.staffs[away]!, film), opponentMix: mixInSeason(c.mix[home], film, home) },
+    { staff: withSeasonFilm(c.staffs[home]!, film), opponentMix: mixInSeason(c.mix[away], film, away), ...sidesOf(film, away) },
+    { staff: withSeasonFilm(c.staffs[away]!, film), opponentMix: mixInSeason(c.mix[home], film, home), ...sidesOf(film, home) },
   ];
 }
+
+/** The opponent's side record this season (`Tape.sides`), for the defense's lean; nothing when it has none yet. */
+const sidesOf = (film: Tape, team: TeamId): Pick<GameStaff, 'opponentSides'> => {
+  const sd = film.sides?.[team];
+  return sd ? { opponentSides: sd } : {};
+};
 
 /**
  * One game to play, as plain data (a worker can be sent it): who, the seed, any extra engine overrides (a playoff

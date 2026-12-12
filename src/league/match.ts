@@ -24,6 +24,7 @@ import {
   xflTryCall,
   deepMerge,
   defenseLayer,
+  techniquesOf,
   extraPoint,
   fieldGoal,
   fourthDownCall,
@@ -63,8 +64,9 @@ import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
-import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, flipKey } from './adapt/flip';
-import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, flipSituation, sideLeanLayer } from './adapt/flip';
+import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
+import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
@@ -141,6 +143,13 @@ export interface Tape {
    * time left, expected points) and whether that side won. Games with staffs only (absent otherwise); the history drops it.
    */
   wp?: Record<string, WpBin>;
+  /**
+   * Which side each offense ran its calls to (./adapt/side.ts, docs/decisions/side_tendency.md): by offense team, tape
+   * lines by `<situation>|<keep|flip>` (the flip decision's situation; `flip` = the call ran as its mirror). The play's
+   * own lines (`plays`, `teams`, ...) count a call and its mirror as one play; this is the side, apart. Games with
+   * staffs only (absent otherwise); the slim history drops it.
+   */
+  sides?: Record<TeamId, SideFilm>;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -194,6 +203,15 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     out.moves = m;
   }
   if (a.wp || b.wp) out.wp = mergeWpSamples(a.wp, b.wp);
+  if (a.sides || b.sides) {
+    const sd: Record<TeamId, SideFilm> = { ...(a.sides ?? {}) };
+    for (const [t, lines] of Object.entries(b.sides ?? {})) {
+      const into = { ...(sd[t] ?? {}) };
+      for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
+      sd[t] = into;
+    }
+    out.sides = sd;
+  }
   const u = mergeUsage(a.usage, b.usage);
   if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
@@ -295,7 +313,11 @@ export interface PlayGameOptions {
 }
 
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
-export interface GameStaff { staff: TeamStaff; opponentMix: Readonly<Record<string, number>> }
+export interface GameStaff {
+  staff: TeamStaff; opponentMix: Readonly<Record<string, number>>;
+  /** The opponent's side record this season (`Tape.sides`): the defense leans on it (./adapt/flip.ts `sideLeanLayer`). */
+  opponentSides?: Readonly<SideFilm>;
+}
 
 /** One input of a live snap, at its engine tick (`runPlay`'s inputs; the play log's `fact_input` rows). */
 export interface TimedInput { tick: number; input: PlayerInput }
@@ -551,7 +573,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
   // Every caller picks the side of its call (./adapt/flip.ts): a staff from its film, the engine's caller by the prior.
-  const flipCfg = DEFAULT_FLIP_CONFIG;
+  const flipCfg = DEFAULT_FLIP_CONFIG, sideCfg = DEFAULT_SIDE_CONFIG;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
   const counters = [counterMemo(), counterMemo()] as const;
   // The play log: written only when asked (it adds nothing to the game itself).
@@ -785,6 +807,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const pkgNote: { packageSituation?: string } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
+    // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
+    let side: { sit: string } | null = null, leanLayer: DeepPartial<LayeredConfig> | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -795,13 +819,25 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       playId = pcall.entry.program.id;
       entry = pcall.entry;
       // The side of the call: a play the player picked keeps his side (his Flip is in his layers).
+      let strong: 1 | -1;
       if (mine?.play === undefined) {
         const f = callFlip(offS.staff, pcall.entry.program.kind, base, pcall.layer, sr.drive.spotX, sr.drive.yardsToGoal, s, DEFAULT_CALLER_CONFIG, flipCfg);
         flipK = flipKey(f.sit, f.option);
         flipLayer = f.layer;
+        side = { sit: f.sit };
+        strong = f.strong;
+      } else {
+        const d = drawnStrength(base, pcall.layer, sr.drive.spotX, sr.drive.yardsToGoal, flipCfg);
+        side = { sit: flipSituation(pcall.entry.program.kind, d.side) };
+        strong = d.strong;
       }
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
+      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it).
+      else if (def.opponentSides) {
+        const r = resolveConfig(base, defenseLayer(dcall));
+        leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
+      }
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
       const lat = callLateral(offS.staff, sr, cfg, ctx, s);
@@ -809,7 +845,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
         if (lat.rate !== cfg.yac.lateral.aiChancePerTick) latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
       }
-      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...own);
+      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
@@ -820,10 +856,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...own);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || flipLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...own]) : null;
+    const extra = latLayer || flipLayer || leanLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, extra, personnel: p, snap: snapNow };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, extra, personnel: p, snap: snapNow };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -875,7 +911,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
     }
     if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
-    const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, extra } = P;
+    const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, extra } = P;
     const team = offense === 0 ? home : away;
     const { setup, onField } = keep(P.personnel);
     const given = yield P.snap;
@@ -911,6 +947,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
         if (latKey) addTapeLine(dec, latKey, line);
         if (flipK) addTapeLine(dec, flipK, line);
+        // The side apart from the play (a call and its mirror are one play above): whichever way it actually ran.
+        if (side) addSide(((tape.sides ??= {})[team] ??= {}), side.sit, pc.formation.mirror, line);
       }
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
