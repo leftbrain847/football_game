@@ -39,7 +39,9 @@ const sides = (s: PlayState): Record<string, number> =>
   Object.fromEntries(s.disks.filter((d) => d.side === 'offense' && d.role !== 'QB' && d.role !== 'OL').map((d) => [d.id, Math.sign(d.pos.x - s.spotX)]));
 
 describe('flip play through the one game loop', () => {
-  for (const name of ['standard 2', 'adaptive 1']) {
+  // 'adaptive 3' (was 'adaptive 1'): once defenses learn the offense's side (docs/decisions/side_tendency.md), the
+  // fixture world's 'adaptive 1' game ends before you get more than 3 flipped snaps.
+  for (const name of ['standard 2', 'adaptive 3']) {
     it(`${name}: a flipped snap you play lines up mirrored, is logged with the flip, and replays bit for bit`, () => {
       const g = byName(name), lg = new LeagueGame(startJob(g.ctx, g.job));
       const ids = lg.view().base.plays.entries.map((p) => p.id);
