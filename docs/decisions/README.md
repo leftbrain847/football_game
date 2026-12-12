@@ -3,6 +3,7 @@
 One file per topic. Read the file for the area you're changing before you change it. Record a new decision in its topic file (or a new file) and add one line here. Never put decisions in CLAUDE.md.
 
 - [What it is](what_it_is.md): realistic 3D football, phone-first.
+- [A person's ball speed](throw_speed_input.md): `throw`/`throwAt` take `speedYdsPerS` (yd/s), held to the arm (`qb.inputSpeed`: top = ballSpeed × arm × 1.35, floor 12) and slowed on the move; sets flight time, arc, lead, wind and range (v²/g: a soft ball falls short); absent = the engine's own (fingerprints unchanged); logged in `fact_input.e`, play log schema 7 (newer packs refused).
 - [Gameplay comes from RedZone (fork, not import)](gameplay_comes_from_redzone_fork_not_import.md): its deterministic engine, reads and controls (slingshot throw onto catch dots, touch vs bullet, dial to steer the carrier, tap to lateral).
 - [Visuals come from leftbrain847/3d_engine](visuals_come_from_leftbrain847_3d_engine.md): Anything reusable (stadium, field, gear, broadcast cameras) goes into 3d_engine first, then is vendored here.
 - [Camera](camera.md): runs zoom in on the play; every shot from the TV's all-22 camera (2026-12-11: high and far, long lens; steeper upright), Wide that shot, Tight it from closer; the camera as the player's own view (run and pass defaults, frozen angle at the snap). Classic (the camera before) kept frozen beside it as the break-glass fallback (`camera.style`, `?camera=classic`), with the removal map.

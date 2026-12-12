@@ -34,8 +34,10 @@ export const PLAY_LOG = {
   /**
    * 4: ball-carrier moves (`fact_move`, and the `moves` count on `fact_play`). 5: `fact_move.after`. 6: a player's own
    * decision record on `dim_player` (`tendencies`: what the engine's AI decisions read, so a snap replays exactly).
+   * 7: `fact_input.e` on `throw`/`throwAt` is the person's ball speed (`speedYdsPerS`). A reader refuses a pack or a
+   * game newer than its own schema (it would replay those throws at the engine's speed); older ones read as before.
    */
-  schema: 6,
+  schema: 7,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
@@ -191,7 +193,9 @@ export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble',
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
- * t (keys into `strings`: ids, moves, routes, styles; -1 null, -2 absent), e (a direction: -1/+1, 0 absent).
+ * t (keys into `strings`: ids, moves, routes, styles; -1 null, -2 absent), e (a direction: -1/+1, 0 absent; on `throw` and
+ * `throwAt`, the person's ball speed in yd/s, `speedYdsPerS`, 0 absent: rows from before it read 0, and the engine treats
+ * a speed of 0 or less as none, so they replay as they played).
  */
 export const INPUT_COLUMNS = [
   { id: 'play', delta: true }, { id: 'tick', delta: true }, { id: 'type', delta: false },
@@ -338,8 +342,8 @@ export class LogWriter {
   input(play: number, tick: number, i: PlayerInput): void {
     const r = { x: 0, y: 0, s: -2, t: -2, e: 0 };
     switch (i.type) {
-      case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); break;
-      case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); break;
+      case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
+      case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
       case 'steer': case 'defSteer': case 'qbMove': r.x = i.x; r.y = i.y; break;
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
@@ -370,8 +374,8 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
   const dir = e === 0 ? undefined : (e as -1 | 1);
   let input: PlayerInput;
   switch (type) {
-    case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never) }; break;
-    case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never) }; break;
+    case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
+    case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
     case 'steer': case 'defSteer': case 'qbMove': input = { type, x, y }; break;
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
@@ -421,8 +425,11 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 
 /** A warehouse as one storable value: dimensions as JSON, the two fact tables column by column, base64. */
 export interface PackedWarehouse {
-  /** The pack format: 2 since kick rows (three more fact_play columns). 6: a packed player may carry his `tendencies`. */
-  v: 2 | 3 | 4 | 5 | 6;
+  /**
+   * The pack format (`PLAY_LOG.schema` when packed): 2 since kick rows (three more fact_play columns). 6: a packed player
+   * may carry his `tendencies`. 7: throw rows may carry a ball speed (`fact_input.e`); the bytes are laid out as in 6.
+   */
+  v: 2 | 3 | 4 | 5 | 6 | 7;
   /** v4: `fact_move` (v5: with `after`). */
   moves?: string;
   /**
@@ -547,11 +554,12 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, moves, players, ...rest } = wh;
-  return { v: 6, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
+  return { v: 7, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
-  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5 && p.v !== 6) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v6`);
+  if (typeof p.v === 'number' && p.v > PLAY_LOG.schema) throw new Error(`play log pack v${String(p.v)} is newer than this game reads (v2 to v${PLAY_LOG.schema}): update the game to open it`);
+  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5 && p.v !== 6 && p.v !== 7) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v${PLAY_LOG.schema}`);
   const { ratingKeys, players, ...d } = p.dims;
   // v2 has no target or tracking columns, v3 no move columns: those rows read 'none' (not recorded).
   const upTo = p.v === 2 ? COL.target : p.v === 3 ? COL.moves : PLAY_COLUMNS.length;

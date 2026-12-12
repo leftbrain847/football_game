@@ -44,7 +44,7 @@ describe('warehouse: carrier moves from the real play log', () => {
     expect(wh.moves.length).toBeGreaterThan(10);
     expect(wh.moves.every((m) => m.length === 8 && m[MCOL.after] !== MOVE_AFTER_NONE)).toBe(true);
     const p = packWarehouse(wh);
-    expect(p.v).toBe(6);
+    expect(p.v).toBe(7);
     expect(unpackWarehouse(p).moves).toEqual(wh.moves);
     // A won move gains more after it than a held one, on average (held: he's stopped there).
     const avg = (o: string): number => { const r = wh.moves.filter((m) => MOVE_OUTCOMES[m[MCOL.outcome]!] === o && m[MCOL.defender]! >= 0); return r.reduce((a, m) => a + m[MCOL.after]!, 0) / Math.max(1, r.length); };
