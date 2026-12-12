@@ -216,6 +216,8 @@
 .game .def-card { padding: 4px 4px 6px; }
 .def-card .play-name { font-size: 11.5px; }
 .play-blurb { font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); line-height: 1.2; padding: 0 2px; }
+/* Your staff's book: where a play came from (lineage, a copy, your design); kept in phone landscape, one line there. */
+.play-note { font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); line-height: 1.2; padding: 0 2px; }
 .game .sim { flex: 0 0 auto; min-height: 36px; }
 
 /* Playing a defender: the action button, bottom right (the dial is bottom centre, drawn on the overlay) */
@@ -422,6 +424,7 @@
   .picker-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .play-name { font-size: 11.5px; }
   .play-blurb { display: none; }
+  .play-note { display: block; max-width: 100%; font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Hike under the right thumb, Change play beside it; the dial (left) only shows while you carry. */
   .hike-row { justify-content: flex-end; gap: 12px; }
   .hike-row .small, .hike-row .line-calls { position: static; order: -1; }

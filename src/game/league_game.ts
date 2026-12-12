@@ -23,6 +23,7 @@ import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
 import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { replayPlay, snapOf } from '../league/replay';
+import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
 import type { Stage } from './flow';
 import { flipLayers } from './flip';
@@ -291,6 +292,9 @@ export class LeagueGame {
     if (on) this.gap = { ...this.gap, hurry: true };
   }
   get hurry(): boolean { return this.hurryOn; }
+
+  /** Your staff in the run (its book is what your picker offers, `staff_book.ts`): none in a league without staffs. */
+  yourStaff(): TeamStaff | null { return this.view().staffs?.[this.seat]?.staff ?? null; }
 
   /** The play the run takes for a picker id on your ball: an engine play id, or with staffs the program in your book. */
   bookId(pickerId: string): string | Refused {
