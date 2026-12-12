@@ -1,8 +1,8 @@
 /**
  * Adjustments made in a game never change snaps already played (J, 2026-12-11: "Mid game adjustments shouldn't impact
  * prior snaps either"). On a run, what the screen can change mid-game is its layers on your snaps (difficulty, auto
- * pace, run realism: each `SnapOverride.layers`); the rules and depth charts are fixed for the game (the pause menu's
- * depth chart is read-only). After a change: the rows already logged stay as they were, every one replays bit for bit
+ * pace, run realism: each `SnapOverride.layers`); the rules are fixed for the game (a depth chart changed for this game
+ * goes in between steps: test/league/relineup.test.ts). After a change: the rows already logged stay as they were, every one replays bit for bit
  * from the finished game's log (each row carries its own layers and lineup), and the finished log starts with them.
  */
 import { describe, expect, it } from 'vitest';

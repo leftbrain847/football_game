@@ -7,7 +7,7 @@
  */
 import {
   careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
-  toggleFollow, unitRatings, withCareer, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
+  toggleFollow, unitRatings, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName, type TeamSpec } from '../../teams';
@@ -312,6 +312,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         ...(epOf(state) ? { ep: epOf(state)! } : {}),
         milestones: miles,
         leaveWarning: () => (run.view().n === 0 ? null : 'Leave the exhibition? It won’t count.'),
+        // The pause menu's Save to team depth chart (after its confirm): your chart from the next game on.
+        saveDepth: async (orders) => {
+          if (simming()) throw new Error('The league is simming: stop it to change your team.');
+          const next = withSlotOrders(state, team.id, orders);
+          change(noteRoleChanges(state, next, [team.id]), false);
+          await persist();
+        },
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
         // your snaps as your staff's film (src/league/livefilm.ts).
         onFinal: () => {
