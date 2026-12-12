@@ -49,3 +49,6 @@
 .sm-ask { margin: 0 0 var(--sp-4); line-height: var(--lh-snug); color: var(--c-ink-2); }
 .sm-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
 .sm-ask-actions .ds-btn { min-height: 44px; }
+
+/* Settings' Camera card: the line saying games open on a picked Custom view (gone once a choice is made here). */
+.settings .settings-custom-view { margin-top: var(--sp-3); color: var(--c-ink-2); }

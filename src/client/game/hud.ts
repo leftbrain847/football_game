@@ -30,6 +30,8 @@ export interface Side {
 export interface PickerCard {
   play: PlayDef;
   diagram: SvgNode;
+  /** A line under the name (your staff's book: where the play came from). */
+  note?: string;
 }
 
 /** A drawing in the Controls sheet (or nothing). */
@@ -592,7 +594,7 @@ export class Hud {
       cards
         .filter((c) => c.play.type === tab)
         .map((c, i) => {
-          const b = el('button', { className: 'play-card', onClick: () => onPick(c.play.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.play.label }), el('span', { className: 'play-key', text: String(i + 1) })]);
+          const b = el('button', { className: 'play-card', onClick: () => onPick(c.play.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.play.label }), ...(c.note ? [el('span', { className: 'play-note', text: c.note })] : []), el('span', { className: 'play-key', text: String(i + 1) })]);
           b.dataset['play'] = c.play.id;
           return b;
         }),

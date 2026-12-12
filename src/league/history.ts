@@ -50,14 +50,14 @@ export interface SeasonSummary {
    * Stamped at the year's end (played_games_stay.md): true when something a game reads changed while games were still
    * to play (`carryYear` dropped `YearCheckpoint.from`: a depth chart, a trade, a rule, even one undone; not a follow
    * or a saved view) or the person played any of its games on the field. Only a season stamped false is played again
-   * from its start (Make again). Absent: a season from before the stamp, counted as changed.
+   * from its start (Make again). Absent: a season from before the stamp (Make again: results check only).
    */
   changedWhilePlayed?: boolean;
   /**
    * Stamped with `changedWhilePlayed`: true when anything a game reads was edited during the year, after its last
    * game included (the draft room's pause), so the next season can't be reached by simming on from this one. The
    * person's own draft picks aren't counted (picks left to the AI are the sim's own): Make again's results check
-   * catches a chain they change. Absent: from before the stamp, counted as changed.
+   * catches a chain they change. Absent: from before the stamp (Make again: results check only).
    */
   changedAfterGames?: boolean;
   /** Offseason after this season: retirements, rookies drafted, trades, free-agent signings. */

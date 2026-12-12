@@ -135,11 +135,21 @@ describe('Make again on a season changed part-way through', () => {
     await gone(x);
   }, 900_000);
 
-  it('a season from a save before the stamp counts as changed: refused, and nothing stored', async () => {
+  /** The file as a save from before the stamp has it: no season stamped. */
+  const unstamped = (s: FranchiseState): FranchiseState => {
+    const l = s.extra!['league'] as LeagueSave;
+    return { ...s, extra: { ...s.extra, league: { ...l, history: l.history.map(({ changedWhilePlayed: _c, changedAfterGames: _a, ...h }) => h) } } };
+  };
+
+  it('a season from a save before the stamp falls back to the results check: unchanged, it is made again exactly (J, 2026-12-13)', async () => {
     const x = await edited((s) => s);
-    const l = x.end.extra!['league'] as LeagueSave;
-    const old: FranchiseState = { ...x.end, extra: { ...x.end.extra, league: { ...l, history: l.history.map(({ changedWhilePlayed: _c, ...h }) => h) } } };
-    await expect(remakeSeason(x.st, old, x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.unstamped(x.year));
+    await remakeSeason(x.st, unstamped(x.end), x.year, { sim: { workers: 0 } });
+    expect(JSON.stringify(await x.st.get({ world: x.world, kind: 'rows', season: x.year }))).toBe(x.rows);
+  }, 900_000);
+
+  it('a season from a save before the stamp, changed from week 3: its results don\'t match, so it is refused and nothing stored', async () => {
+    const x = await edited((s) => depthEdit(s));
+    await expect(remakeSeason(x.st, unstamped(x.end), x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.mismatch(x.year, x.year));
     await gone(x);
   }, 900_000);
 });

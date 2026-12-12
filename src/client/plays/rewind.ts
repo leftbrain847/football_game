@@ -99,7 +99,6 @@ export const REMAKE_WORDS = {
   changed: (season: number): string => `Season ${season} can't be made again: it changed while it was being played (a depth chart or a trade mid-season, or games you played yourself on the field), so playing it again from its start would give different games from the ones on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
   offseason: (season: number, target: number): string => `Season ${target} can't be made again from here: the nearest stored start is season ${season}'s, and season ${season} was changed after its last game (a trade or a depth chart change in the draft room's pause), so playing on from it wouldn't reach season ${target} as it was. Its results and stats stay; only its full play-by-play is gone from this device.`,
   mismatch: (season: number, from: number): string => `Season ${season} can't be made again: ${from === season ? 'playing it again from its start' : `playing on to it from season ${from}'s start (the nearest stored)`} didn't give the results on record${from === season ? '' : ` (something done by hand in between isn't played again, such as your own draft picks)`}, so its games would come out different from the ones that were played. Its results and stats stay; only its full play-by-play is gone from this device.`,
-  unstamped: (season: number): string => `Season ${season} can't be made again: it was played before this file kept track of changes made during a season, so there's no way to be sure playing it again gives the games on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
   unrecorded: (season: number): string => `Season ${season} can't be made again: this file has no record of its results to check the games against.`,
 } as const;
 
@@ -110,9 +109,8 @@ export const REMAKE_WORDS = {
 function unchangedOrThrow(h: SeasonSummary, target: number): void {
   const s = h.year;
   if (h.eras && h.eras.length > 1) throw new Error(REMAKE_WORDS.rules(s, h.eras[1]!.week));
-  // A season from before the stamp (J to decide, 2026-12-12): refused for now. To let the results check decide for
-  // these instead, `return` here in place of the throw.
-  if (h.changedWhilePlayed === undefined) throw new Error(REMAKE_WORDS.unstamped(s));
+  // A season from before the stamp (its record can't say): the results check decides (J, 2026-12-13).
+  if (h.changedWhilePlayed === undefined) return;
   if (h.changedWhilePlayed !== false) throw new Error(REMAKE_WORDS.changed(s));
   if (s < target && h.changedAfterGames !== false) throw new Error(REMAKE_WORDS.offseason(s, target));
 }
@@ -124,7 +122,7 @@ function unchangedOrThrow(h: SeasonSummary, target: number): void {
  * so one changed part-way through (a rule, a depth chart, a trade, a game the person played on the field) would come
  * out as other games. Every season from the snapshot to `season` is checked before any sim (`unchangedOrThrow`):
  * refused (this throws with the reason, nothing stored) unless its rules held all year and its record is stamped
- * unchanged (`changedWhilePlayed` false; for a season before `season`, whose offseason leads into the next,
+ * unchanged (`changedWhilePlayed` false, or absent on a season from before the stamp, left to the results check; for a season before `season`, whose offseason leads into the next,
  * `changedAfterGames` false too). As a backstop each season simmed must also give the results its record holds, or
  * nothing of it is stored and this throws (`REMAKE_WORDS.mismatch`); seasons earlier in the chain that passed have had
  * their missing rows stored by then (they are that season's own games).
