@@ -9,9 +9,14 @@ import type { ThrowStyle } from '../config/qb';
  */
 export type PlayerInput =
   | { type: 'tick' }
-  | { type: 'throw'; receiverId: string; style?: ThrowStyle }
-  /** Throw to a spot on the field (yards); whoever gets there plays it. */
-  | { type: 'throwAt'; x: number; y: number; style?: ThrowStyle }
+  /**
+   * Throw to a receiver, led to where his route takes him. `speedYdsPerS`: the person's own ball speed in yards a second
+   * (1 mph = 1760/3600 yd/s), held to his arm (`qb.inputSpeed`); absent (or not above 0), the engine's own speed for
+   * the style.
+   */
+  | { type: 'throw'; receiverId: string; style?: ThrowStyle; speedYdsPerS?: number }
+  /** Throw to a spot on the field (yards); whoever gets there plays it. `speedYdsPerS` as on `throw`. */
+  | { type: 'throwAt'; x: number; y: number; style?: ThrowStyle; speedYdsPerS?: number }
   | { type: 'throwAway' }
   /** The QB tucks it and runs (while he holds the ball on a pass, before he's thrown): from then on he's the carrier. */
   | { type: 'scramble' }
