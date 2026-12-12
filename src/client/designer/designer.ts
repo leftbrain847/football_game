@@ -1,7 +1,9 @@
 /**
  * The play designer (phone first): your plays, and the editor. Drag any of the eleven to line him up, linemen too
- * (split them wide, a swinging gate, an empty backfield); tap him to give him a route from the library, draw his own,
- * put him in the QB's reads or (on a run) hand him the ball; set his number and whether he reported eligible. Quick
+ * (split them wide, a swinging gate, an empty backfield); tap any of them, the QB too, for one panel (seat.ts): his job
+ * as chips (throw, hand off, carry, run a route, stay in as a read, block), one the league's rules or the game won't
+ * allow shown disabled with why, then his route from the library or drawn, his place in the QB's reads, his position,
+ * number and whether he reported eligible. The QB's drop and depth stay with the play's chips (the back can cover him). Quick
  * formations are chips (`DESIGN_PRESETS`). Every man wears an eligibility marker, and the strip under the field says
  * "Legal ✓" or lists each broken rule of the league's set (`violationsOf`); tap one to light up the players it names. The QB's drop or
  * boot, a play-action fake, the run scheme and its direction are chips. Legality shows live: if it's legal it ships.
@@ -43,6 +45,7 @@ import {
   leagueOf,
   leagueRulesOf,
   benchedDesigns,
+  type DesignRoute,
   type PlayDesign,
   type Pt,
   type Tryout,
@@ -57,6 +60,8 @@ import { el, render } from '../ui';
 import { returnTo } from '../nav/keep';
 import { playName } from '../league/play_link';
 import { drawField } from './draw';
+import { dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from './seat';
+import { seatViolations } from '../../league/adapt/eleven';
 import './designer.css';
 
 export interface DesignerOptions {
@@ -123,6 +128,8 @@ export function openDesigner(o: DesignerOptions): void {
     const fieldBox = el('div', { className: 'dz-field-box' });
     const hint = el('p', { className: 'ui-note dz-hint' });
     const panel = el('div', { className: 'dz-panel' });
+    /** The tapped man's panel, right under the field so a tap shows his job without a scroll. */
+    const seatBox = el('div', { className: 'dz-panel dz-seat' });
     const legal = el('div', { className: 'dz-legal' });
     legal.setAttribute('aria-live', 'polite');
     const result = el('div', { className: 'dz-result' });
@@ -222,37 +229,81 @@ export function openDesigner(o: DesignerOptions): void {
     ]);
     const pick = (f: (x: PlayDesign) => PlayDesign) => (): void => { set(f(d)); keep(); };
 
-    function manPanel(i: number): HTMLElement[] {
-      const m = d.men[i]!;
-      const setMan = (f: (x: PlayDesign['men'][number]) => PlayDesign['men'][number]) => pick((x) => ({ ...x, men: x.men.map((y, j) => (j === i ? f(y) : y)) }));
-      const kids: HTMLElement[] = [
-        el('h3', { className: 'dz-who', text: `${manLabel(d, i)} · ${m.at.y === 0 ? 'on the line' : `${-m.at.y} yards off the line`}` }),
-        chips((['WR', 'TE', 'RB'] as const).map((r) => chip(r, m.role === r, setMan((y) => ({ ...y, role: r })))), 'Position'),
-        jersey(manNumber(d, i), m.number !== undefined, (n) => setMan((y) => withNumber(y, n))()),
-        chips([chip(m.reported ? 'Reported eligible ✓' : 'Report eligible', !!m.reported, setMan((y) => ({ ...y, reported: !y.reported })))], 'Eligibility'),
-      ];
-      if (d.kind === 'pass') {
-        const r = m.route;
-        kids.push(chips([
-          chip('Block', !r, setMan((y) => ({ ...y, route: null }))),
-          ...ROUTE_LIBRARY.map((lib) => chip(lib.label, r?.kind === 'library' && r.id === lib.id, setMan((y) => ({ ...y, route: { kind: 'library', id: lib.id } })))),
-          chip(drawing === 'route' ? 'Drawing… done' : 'Draw ✎', drawing === 'route', () => { drawing = drawing === 'route' ? null : 'route'; draw(); }),
-        ], 'Route'));
-        if (r?.kind === 'drawn') {
-          kids.push(chips([
-            chip('Keep running', r.end === 'continue', setMan((y) => ({ ...y, route: { ...r, end: 'continue' } }))),
-            chip('Settle', r.end === 'stop', setMan((y) => ({ ...y, route: { ...r, end: 'stop' } }))),
-            chip('Undo a point', false, setMan((y) => ({ ...y, route: { ...r, points: r.points.slice(0, -1) } }))),
-          ], 'At the end'));
+    /**
+     * One panel for whoever is tapped, any of the eleven (Q9 part 2): his job first, each duty a chip (one he may not
+     * take is disabled, and the reason is written under the chips), then what goes with it (his route, his place in the
+     * reads), then his position, number, eligibility and spot, and the broken rules that name him.
+     */
+    function seatPanel(key: string): HTMLElement[] {
+      const base = rulesNow(), s = seatOf(d, key, base);
+      if (!s) return [];
+      const duties = dutyChips(d, key, base), nots = duties.filter((c) => !c.allowed);
+      const job = el('div', { className: 'dz-group dz-duty' }, [
+        el('span', { className: 'dz-label', text: 'Job' }),
+        el('div', { className: 'dz-chips' }, duties.map((c) => {
+          const b = chip(c.label, c.on, pick((x) => tapDuty(x, key, c.kind, rulesNow())));
+          if (!c.allowed) { b.disabled = true; b.classList.add('dz-no'); }
+          return b;
+        })),
+        ...(nots.length ? [el('ul', { className: 'dz-nots' }, nots.map((c) => el('li', { text: `${c.label}: ${c.why.join(' ')}` })))] : []),
+      ]);
+      const kids: HTMLElement[] = [el('h3', { className: 'dz-who', text: seatHeading(s) }), job];
+      const routeOk = duties.some((c) => c.kind === 'route' && (c.allowed || c.on));
+      if (key === 'qb') {
+        kids.push(el('p', { className: 'ui-note', text: d.kind === 'pass' ? 'His drop and his depth are with the play\'s chips below. A run makes him hand off.' : 'His depth is with the play\'s chips below. A pass makes him throw.' }));
+      } else if (key.startsWith('m')) {
+        const i = Number(key.slice(1)), m = d.men[i]!;
+        const setMan = (f: (x: PlayDesign['men'][number]) => PlayDesign['men'][number]) => pick((x) => ({ ...x, men: x.men.map((y, j) => (j === i ? f(y) : y)) }));
+        if (d.kind === 'pass') {
+          const r = m.route;
+          if (routeOk) kids.push(routeChips(r, (route) => setMan((y) => ({ ...y, route }))));
+          if (r?.kind === 'drawn') {
+            kids.push(chips([
+              chip('Keep running', r.end === 'continue', setMan((y) => ({ ...y, route: { ...r, end: 'continue' } }))),
+              chip('Settle', r.end === 'stop', setMan((y) => ({ ...y, route: { ...r, end: 'stop' } }))),
+              chip('Undo a point', false, setMan((y) => ({ ...y, route: { ...r, points: r.points.slice(0, -1) } }))),
+            ], 'At the end'));
+          }
+          const at = d.pass.reads.indexOf(i);
+          if (r || at >= 0) {
+            kids.push(chips([
+              chip(at >= 0 ? `Read ${at + 1} · tap to drop` : 'Add to the reads', at >= 0, pick((x) => ({ ...x, pass: { ...x.pass, reads: at >= 0 ? x.pass.reads.filter((j) => j !== i) : [...x.pass.reads, i] } }))),
+            ], 'QB\'s progression'));
+          }
         }
-        const at = d.pass.reads.indexOf(i);
-        kids.push(chips([
-          chip(at >= 0 ? `Read ${at + 1} · tap to drop` : 'Add to the reads', at >= 0, pick((x) => ({ ...x, pass: { ...x.pass, reads: at >= 0 ? x.pass.reads.filter((j) => j !== i) : [...x.pass.reads, i] } }))),
-        ], 'QB\'s progression'));
+        kids.push(
+          chips((['WR', 'TE', 'RB'] as const).map((r) => chip(r, m.role === r, setMan((y) => ({ ...y, role: r })))), 'Position'),
+          jersey(manNumber(d, i), m.number !== undefined, (n) => setMan((y) => withNumber(y, n))()),
+          chips([chip(m.reported ? 'Reported eligible ✓' : 'Report eligible', !!m.reported, setMan((y) => ({ ...y, reported: !y.reported })))], 'Eligibility'),
+        );
       } else {
-        kids.push(chips([chip(d.run.carrier === i ? 'Carries the ball' : 'Give him the ball', d.run.carrier === i, pick((x) => ({ ...x, run: { ...x.run, carrier: i, path: null } })))], 'Ball carrier'));
+        const i = Number(key.slice(2)), ls = linemenOf(d), l = ls[i]!;
+        const setLine = (f: (x: (typeof ls)[number]) => (typeof ls)[number]) => pick((x) => {
+          const w = x.line ? x : { ...x, line: linemenOf(x) };
+          return { ...w, line: w.line!.map((y, j) => (j === i ? f(y) : y)) };
+        });
+        if (d.kind === 'pass' && routeOk) kids.push(routeChips(l.route, (route) => setLine((y) => ({ ...y, route }))));
+        if (d.kind === 'run') kids.push(el('p', { className: 'ui-note', text: 'On a run every lineman blocks: in the trenches near the ball, downfield when he\'s split out wide.' }));
+        kids.push(
+          jersey(linemanNumber(d, i), d.line?.[i]?.number !== undefined, (n) => setLine((y) => withNumber(y, n))()),
+          chips([chip(l.reported ? 'Reported eligible ✓' : 'Report eligible', !!l.reported, setLine((y) => ({ ...y, reported: !y.reported })))], 'Eligibility'),
+        );
+        if (d.line) {
+          const home = linemenOf({ ...d, line: undefined })[i]!.at;
+          if (home.x !== l.at.x || home.y !== l.at.y) kids.push(chips([chip('Back to his usual spot', false, pick((x) => moveLineman(x, i, home)))], 'Spot'));
+        }
       }
+      const broken = seatViolations(d, key, base);
+      if (broken.length) kids.push(el('ul', { className: 'dz-nots dz-his' }, broken.map((v) => el('li', { text: v.text }))));
       return kids;
+    }
+
+    /** The route chips: the library and Draw (a library chip gives him that route; Draw lets a finger draw one). */
+    function routeChips(r: DesignRoute | null | undefined, setRoute: (route: DesignRoute) => () => void): HTMLElement {
+      return chips([
+        ...ROUTE_LIBRARY.map((lib) => chip(lib.label, r?.kind === 'library' && r.id === lib.id, setRoute({ kind: 'library', id: lib.id }))),
+        chip(drawing === 'route' ? 'Drawing… done' : 'Draw ✎', drawing === 'route', () => { drawing = drawing === 'route' ? null : 'route'; draw(); }),
+      ], 'Route');
     }
 
     /** A jersey number field: typed, checked as typed (blank = the usual number). */
@@ -266,32 +317,6 @@ export function openDesigner(o: DesignerOptions): void {
       input.setAttribute('aria-label', 'Jersey number');
       input.addEventListener('change', () => onSet(parseNumber(input.value)));
       return el('label', { className: 'dz-group' }, [el('span', { className: 'dz-label', text: 'Number' }), input]);
-    }
-
-    function linePanel(i: number): HTMLElement[] {
-      const ls = linemenOf(d), l = ls[i]!;
-      const setLine = (f: (x: (typeof ls)[number]) => (typeof ls)[number]) => pick((x) => {
-        const w = x.line ? x : { ...x, line: linemenOf(x) };
-        return { ...w, line: w.line!.map((y, j) => (j === i ? f(y) : y)) };
-      });
-      const kids: HTMLElement[] = [
-        el('h3', { className: 'dz-who', text: `${lineLabel(i, ls.length)} · #${linemanNumber(d, i)} · ${l.at.y === 0 ? 'on the line' : `${-l.at.y} yards off the line`}` }),
-        jersey(linemanNumber(d, i), d.line?.[i]?.number !== undefined, (n) => setLine((y) => withNumber(y, n))()),
-        chips([chip(l.reported ? 'Reported eligible ✓' : 'Report eligible', !!l.reported, setLine((y) => ({ ...y, reported: !y.reported })))], 'Eligibility'),
-      ];
-      if (d.kind === 'pass') {
-        const r = l.route;
-        kids.push(chips([
-          chip('Block', !r, setLine((y) => ({ ...y, route: null }))),
-          ...ROUTE_LIBRARY.map((lib) => chip(lib.label, r?.kind === 'library' && r.id === lib.id, setLine((y) => ({ ...y, route: { kind: 'library', id: lib.id } })))),
-          chip(drawing === 'route' ? 'Drawing… done' : 'Draw ✎', drawing === 'route', () => { drawing = drawing === 'route' ? null : 'route'; draw(); }),
-        ], 'Job'));
-      } else kids.push(el('p', { className: 'ui-note', text: 'On a run every lineman blocks: in the trenches near the ball, downfield when he\'s split out wide.' }));
-      if (d.line) {
-        const home = linemenOf({ ...d, line: undefined })[i]!.at;
-        if (home.x !== l.at.x || home.y !== l.at.y) kids.push(chips([chip('Back to his usual spot', false, pick((x) => moveLineman(x, i, home)))], 'Spot'));
-      }
-      return kids;
     }
 
     function playPanel(): HTMLElement[] {
@@ -408,14 +433,17 @@ export function openDesigner(o: DesignerOptions): void {
       hint.textContent = drawing === 'route' && lineSel !== null ? `Draw ${lineLabel(lineSel, 5)}'s route with your finger, or tap to add points. Tap Drawing… done when you're done.`
         : drawing === 'route' && sel !== null ? `Draw ${manLabel(d, sel)}'s route with your finger, or tap to add points. Tap Drawing… done when you're done.`
         : drawing === 'path' ? 'Draw the ball carrier\'s path, or tap to add points. A handoff starts at the mesh with the QB.'
-          : sel !== null ? `${manLabel(d, sel)}: drag to move him, or pick below.` : lineSel !== null ? `${lineLabel(lineSel, 5)}: drag him anywhere (split him out, a swinging gate), or give him a job below.` : qbSel ? 'The QB: drag him, or pick a depth below.' : 'Drag any of the eleven to line him up, linemen too. Tap a player for his job. E eligible · R reported · ✕ ineligible.';
-      panel.replaceChildren(...(sel !== null ? manPanel(sel) : lineSel !== null ? linePanel(lineSel) : []), ...playPanel());
+          : sel !== null ? `${manLabel(d, sel)}: drag to move him, or give him a job below.` : lineSel !== null ? `${lineLabel(lineSel, 5)}: drag him anywhere (split him out, a swinging gate), or give him a job below.` : qbSel ? 'The QB: drag him, or pick a depth below.' : 'Drag any of the eleven to line him up, linemen too. Tap any player, the QB too, for his job. E eligible · R reported · ✕ ineligible.';
+      const key = seatKeyOf(sel, lineSel, qbSel);
+      seatBox.replaceChildren(...(key ? seatPanel(key) : []));
+      panel.replaceChildren(...playPanel());
       drawLegal();
       drawResult();
       render(page(appBar({ kicker: 'Play designer', title: d.name || 'New play', back: { label: 'Back to your plays', onClick: () => { keep(); home(); } } }), [
         el('div', { className: 'dz-top' }, [name, kind]),
         fieldBox,
         hint,
+        seatBox,
         legal,
         el('div', { className: 'dz-actions' }, [testBtn, giveBtn]),
         el('p', { className: 'ui-note', text: n ? `In ${n} playbook${n === 1 ? '' : 's'}.` : 'In no playbook yet.' }),

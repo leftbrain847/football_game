@@ -47,10 +47,13 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Make again (`remakeSeason`, `src/client/plays/rewind.ts`) plays a season again from its start snapshot under one world, so it refuses a season changed part-way through (played_games_stay.md): rules changed (`SeasonSummary.eras` > 1 stretch) before any sim; anything else (depth chart, trade, a game the person played, which isn't kept past its year) when a simmed season's results (champion, runner-up, records, playoffs, averages) don't match the file's record. Rows of a season are written only after its check; the reason shows as the toast (`REMAKE_WORDS`). Tested in `test/client/remake_edited.test.ts`.
 
+- Play designer, one panel per man (Q9 part 2, docs/decisions/designer_all_eleven_duties.md): tap any of the eleven (QB too) and `seatPanel` in `src/client/designer/designer.ts` opens right under the field: his Job chips from league's `dutyChips`/`dutyChoices` via the pure `src/client/designer/seat.ts` (a disallowed duty is a disabled chip, its reason written under the chips), then his route chips (shown only when a route is allowed or his), reads, position, number, eligibility, spot, and the broken rules naming him. The QB's drop and depth stay in the play's chips (the back covers the QB in shotgun, so his tap is hard). Tests: `test/client/designer_seat.test.ts`.
+
 - Player card (`src/client/explore/card.ts`): Move to… is a position picker (listed one marked) with `moveNote` saying the depth chart effect before the pick; the hook owner (franchise) does the move. docs/decisions/move_to_position.md.
 
 ## Next
 (What the next session should pick up, in order.)
+- Designer: tapping a disabled duty chip could light up the men its reason names (needs `dutyChoices` to return the violations, league area); a QB number field (`qbNumber` is stored, no input yet); the QB is hard to tap under a shotgun back.
 - Reels next: Save to reel from a Film Room row (rows are whole-row taps today; it needs a recall first), Watch in 3D on a reel's snap, a stored `ReplayFrames` track and the editor time track (6b/6c), a reel's export alone.
 - Film Room, rest of item 4: a `list` request in `scan_handler.ts` (run `listRows`) passed as `findSnaps`' `scan` from `data.ts`; an LRU on `data.ts`'s SeasonIndex cache (and drop evicted seasons from the worker); a player filter (needs rows; a picker of players); a season > week > game > drive browse; cancel/progress over long ranges. The hub tile is franchise's.
 - Follow-up (franchise area, gap that was already there): `validateFranchise` doesn't check `extra.league` / `career` / `explore` / `cap` / `designs` / `plays`, so a checksummed league file with a bad extra still imports.
