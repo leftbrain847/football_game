@@ -251,6 +251,7 @@ import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
+import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -654,6 +655,9 @@ export function runGame(
   const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.seated(lg.view().lineups) : lineups);
   // The play log's teams (a league run's: home first; the screen's own log: you first).
   const logSides = (): [TeamSpec, TeamSpec] => (lg ? lg.seated([home, away]) : [home, away]);
+  // A replay drawn as the field drew it live: you are team 0 (the direction your drives go, your uniform), so a seated
+  // run's reel (its log's teams) is turned round the same way as the snap was (`LeagueGame.side`).
+  const seatedReel = (reel: ReplayReel): ReplayReel => (lg && lg.seat !== 0 ? { ...reel, offense: lg.side(reel.offense) } : reel);
   function pausePerson(id: string): { position?: Position; jersey?: number } | undefined {
     const ls = pauseLineups();
     for (const l of ls ?? []) {
@@ -711,8 +715,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      const [rh, ra] = logSides();
-      openReplay3d(r.reel, { home: rh, away: ra, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });

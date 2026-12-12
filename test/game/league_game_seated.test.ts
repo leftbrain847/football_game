@@ -3,6 +3,7 @@
  * play log and its result stay the league's own (home first), while everything `LeagueGame` hands the screen has team 0
  * as you, as the screen's own loop always had it. Watched, lined up and played snaps all go through the same stepper.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
 import { COL, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck } from '../../src/league';
@@ -108,8 +109,12 @@ describe('seated as the away team (team 1 of the run)', () => {
           : { 0: [{ type: 'controlDefender', defenderId: 'd5' }], 7: [{ type: 'snap' }], 15: [{ type: 'defSteer', x: 0, y: -1 }] };
         const local = playLocally(l, script);
         const scored = lg.yourTouchdown(l, local.state, local.events);
-        const r = lg.playYours(l, local.taken.all, local.state, scored ? lg.tryOf(0) : undefined);
+        // Your picker's id is kept for the rows of your ball only (the screen's log names your play as you picked it).
+        const r = lg.playYours(l, local.taken.all, local.state, scored ? lg.tryOf(0) : undefined, `pick_${k}`);
         if (isRefused(r)) throw new Error(r.refused);
+        const rec = r.records.find((x) => x.offense === l.snap.offense && x.headline !== 'Kickoff');
+        if (offense) expect(rec?.playId).toBe(`pick_${k}`);
+        else expect(rec?.playId).not.toBe(`pick_${k}`);
         if (r.matched) matched++;
         if (offense) onBall++;
         yours.push(r.row!);
@@ -138,13 +143,23 @@ describe('seated as the away team (team 1 of the run)', () => {
     });
   }
 
-  it('your timeout as team 1 is the away team\'s', () => {
+  /** Step a team-1 seat to a gap on your ball with the clock running, a timeout left and nothing else in the gap. */
+  function yourBallRunning(): LeagueGame {
     const g = byName('standard full length'), lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'HOM'], 1);
+    let found = false;
     for (let i = 0; i < 400 && !lg.done; i++) {
       const s = lg.state(lg.upcoming());
-      if (s.series.drive.offense === 0 && lg.view().clock.running && s.clock!.timeouts[0] > 0 && !s.clockNote?.timeouts.length && !s.clockNote?.ended) break;
+      if (s.series.drive.offense === 0 && lg.view().clock.running && s.clock!.timeouts[0] > 0 && !s.clockNote?.timeouts.length && !s.clockNote?.ended) { found = true; break; }
       lg.step();
     }
+    expect(found).toBe(true);
+    // The run's ball is the away team's: you (team 1).
+    expect(lg.view().series.drive.offense).toBe(1);
+    return lg;
+  }
+
+  it('your timeout as team 1 is the away team\'s', () => {
+    const lg = yourBallRunning();
     const before = lg.view().clock.timeouts;
     lg.callTimeout();
     const after = lg.state(lg.upcoming());
@@ -153,4 +168,56 @@ describe('seated as the away team (team 1 of the run)', () => {
     expect(lg.view().clock.timeouts[1]).toBe(before[1] - 1);
     expect(lg.view().clock.timeouts[0]).toBe(before[0]);
   });
+
+  it('your hurry-up as team 1 goes on the away team\'s ball only', () => {
+    const lg = yourBallRunning();
+    const before = lg.state(lg.upcoming());
+    lg.setHurry(true);
+    const hurried = lg.state(lg.upcoming());
+    expect(hurried.clock!.secondsLeft).toBeGreaterThan(before.clock!.secondsLeft);
+    expect(hurried.hurry).toBe(true);
+    // On their ball (the home team's) the hurry-up is not asked for: the gap runs as without it.
+    let theirs = false;
+    for (let i = 0; i < 400 && !lg.done; i++) {
+      lg.step();
+      const v = lg.view();
+      if (v.series.drive.offense === 0 && v.clock.running) { theirs = true; break; }
+    }
+    expect(theirs).toBe(true);
+    lg.setHurry(true);
+    const on = JSON.stringify(lg.upcoming());
+    const off = new LeagueGame(lg.run, ['YOU', 'HOM'], 1);
+    expect(on).toBe(JSON.stringify(off.upcoming()));
+  });
+
+  it('your touchdown is the away team\'s: yourTouchdown reads score[seat]', () => {
+    let yours = 0, theirs = 0;
+    for (const g of games) {
+      const away = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'HOM'], 1), home = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'AWY'], 0);
+      for (let i = 0; i < 3000 && !away.done; i++) {
+        const p = away.upcoming();
+        if (p && p.kind === 'snap' && p.snap.kind === 'scrimmage') {
+          // The sim's own snap, run locally from its inputs: the state and events the screen would have.
+          const local = playLocally({ snap: p.snap } as YourLineup, Object.fromEntries(p.snap.inputs.filter((x) => x.tick > 0).map((x) => [x.tick, [x.input]])));
+          const l = { snap: p.snap, peeked: p } as YourLineup;
+          const a = away.yourTouchdown(l, local.state, local.events), h = home.yourTouchdown(l, local.state, local.events);
+          expect(a && h).toBe(false);
+          if (a) { yours++; expect(p.snap.offense).toBe(1); }
+          if (h) { theirs++; expect(p.snap.offense).toBe(0); }
+        }
+        away.step();
+        home.step();
+      }
+      if (yours && theirs) break;
+    }
+    expect(yours).toBeGreaterThan(0);
+    expect(theirs).toBeGreaterThan(0);
+  });
+
+  it('the pause menu\'s 3D replay is drawn as the field drew it live: a seated reel\'s offense turned round, you as team 0', () => {
+    const src = readFileSync('src/client/game/screen.ts', 'utf8');
+    expect(src).toMatch(/seatedReel = \(reel: ReplayReel\): ReplayReel => \(lg && lg\.seat !== 0 \? \{ \.\.\.reel, offense: lg\.side\(reel\.offense\) \} : reel\)/);
+    expect(src).toContain('openReplay3d(seatedReel(r.reel), { home, away,');
+  });
 });
+
