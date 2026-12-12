@@ -143,3 +143,23 @@ export function nextView(mode: CameraMode, v: CustomViews): ViewStep {
   const at = v.pick !== null && v.slots[v.pick] ? order.findIndex((s) => s.kind === 'custom' && s.slot === v.pick) : order.findIndex((s) => s.kind === 'mode' && s.mode === mode);
   return order[(at + 1) % order.length]!;
 }
+
+/**
+ * The camera a game opens with: the stored pick's choice and turn, or the stored standard choice square. A guided run
+ * (the tutorial, play reps: `square`) always opens square on the standard choice; the stored pick is ignored for that
+ * run (left in storage, not picked in memory).
+ */
+export function openingView(stored: CustomViews, mode: CameraMode, square: boolean): { mode: CameraMode; yawDeg: number; views: CustomViews } {
+  if (square) return { mode, yawDeg: 0, views: pickStandardView(stored) };
+  const v = pickedView(stored);
+  return v ? { mode: v.mode, yawDeg: v.yawDeg, views: stored } : { mode, yawDeg: 0, views: stored };
+}
+
+/**
+ * A standard view (Tight, Wide or Auto) picked with the camera turned `yawDeg`: from a Custom view the turn was the
+ * view's, so it goes square and no slot is picked (`left`: the stored views changed); between standard views the turn
+ * is kept, as before.
+ */
+export function leaveForStandard(v: CustomViews, yawDeg: number): { views: CustomViews; yawDeg: number; left: boolean } {
+  return v.pick === null ? { views: v, yawDeg, left: false } : { views: pickStandardView(v), yawDeg: 0, left: true };
+}

@@ -213,7 +213,7 @@ import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
-import { CUSTOM_VIEWS, nextView, pickCustomView, pickedView, pickStandardView, saveCustomView } from '../../game/custom_views';
+import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView } from '../../game/custom_views';
 import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
@@ -1031,17 +1031,20 @@ export function runGame(
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
   let camMode = loadCameraMode(diffStore);
   // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each a camera choice and a dial
-  // turn. A picked one sets both; the stored standard choice is left as it was, for when he goes back to it.
-  let customViews = loadCustomViews(diffStore);
-  const savedPick = pickedView(customViews);
-  if (savedPick) { camMode = savedPick.mode; camYaw = savedPick.yawDeg; }
+  // turn. A picked one sets both; the stored standard choice is left as it was, for when he goes back to it. The
+  // tutorial and play reps always open square on the standard choice (the stored pick stays stored).
+  const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
+  let customViews = openingCam.views;
+  camMode = openingCam.mode;
+  camYaw = openingCam.yawDeg;
   const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
   /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
   function setCamMode(m: typeof camMode): void {
-    if (customViews.pick !== null) {
-      customViews = pickStandardView(customViews);
+    const left = leaveForStandard(customViews, camYaw);
+    if (left.left) {
+      customViews = left.views;
       saveCustomViews(diffStore, customViews);
-      camYaw = 0;
+      setCamYaw(left.yawDeg);
     }
     camMode = m;
     saveCameraMode(diffStore, m);
@@ -1053,7 +1056,7 @@ export function runGame(
     const v = pickedView(customViews);
     if (!v || customViews.pick !== i) return;
     camMode = v.mode;
-    camYaw = v.yawDeg;
+    setCamYaw(v.yawDeg);
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
@@ -3285,6 +3288,15 @@ export function runGame(
       attempted = true;
     }
   }
+  /**
+   * The camera's turn set (the dial, its tap, or a view picked from the sheet, the HUD button or C): a thumb on the run,
+   * defense or pocket stick steers by the new turn at once.
+   */
+  function setCamYaw(y: number, now = performance.now()): void {
+    camYaw = y;
+    if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
+    else if (thumb) sendSteer();
+  }
   function move(e: PointerEvent): void {
     const t = touches.get(e.pointerId);
     const p = local(e);
@@ -3294,12 +3306,10 @@ export function runGame(
       t.samples.push({ ...p, at: now });
     }
     if (camTouch && e.pointerId === camTouch.id) {
-      camYaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
+      const turned = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
       camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
       camTouch.last = p;
-      // A thumb on the run, defense or pocket stick steers by the new turn at once.
-      if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
-      else if (thumb) sendSteer();
+      setCamYaw(turned, now);
       return;
     }
     if (placing?.drag && e.pointerId === placing.drag.pointerId) {
@@ -3336,7 +3346,7 @@ export function runGame(
     clearPress(e.pointerId);
     if (camTouch && e.pointerId === camTouch.id) {
       // A tap on the dial: the camera square behind the play again.
-      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) camYaw = 0;
+      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) setCamYaw(0, now);
       camTouch = null;
       return;
     }

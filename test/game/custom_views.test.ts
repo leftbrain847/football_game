@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMERA_MODES, clampYaw, CUSTOM_VIEWS, DEFAULT_CAMERA_DIAL, describeCustomView, emptyCustomViews, nextView, parseCustomViews,
-  pickCustomView, pickedView, pickStandardView, saveButtonLabel, saveCustomView, storedCustomViews,
+  leaveForStandard, openingView, pickCustomView, pickedView, pickStandardView, saveButtonLabel, saveCustomView, storedCustomViews,
 } from '../../src/game';
 
 const roundTrip = (v: ReturnType<typeof emptyCustomViews>) => parseCustomViews(JSON.parse(JSON.stringify(storedCustomViews(v))));
@@ -83,5 +83,29 @@ describe('custom camera views', () => {
     expect(nextView('auto', v)).toEqual({ kind: 'custom', slot: 0 });
     expect(nextView('wide', { ...v, pick: 0 })).toEqual({ kind: 'custom', slot: 2 });
     expect(nextView('tight', { ...v, pick: 2 })).toEqual({ kind: 'mode', mode: 'tight' });
+  });
+
+  it('a game opens on the stored pick; with none, the standard choice square', () => {
+    const v = saveCustomView(emptyCustomViews(), 1, { mode: 'tight', yawDeg: -25 });
+    expect(openingView(v, 'auto', false)).toEqual({ mode: 'tight', yawDeg: -25, views: v });
+    const none = pickStandardView(v);
+    expect(openingView(none, 'wide', false)).toEqual({ mode: 'wide', yawDeg: 0, views: none });
+  });
+
+  it('the tutorial and play reps open square on the standard choice, the pick ignored for that run only', () => {
+    const v = saveCustomView(emptyCustomViews(), 1, { mode: 'tight', yawDeg: -25 });
+    const o = openingView(v, 'auto', true);
+    expect(o.mode).toBe('auto');
+    expect(o.yawDeg).toBe(0);
+    expect(o.views.pick).toBeNull();
+    expect(o.views.slots).toEqual(v.slots); // the slots stay
+    expect(v.pick).toBe(1); // the stored value is not changed
+  });
+
+  it('leaving a Custom view for a standard one squares the turn; between standard views it is kept', () => {
+    const v = saveCustomView(emptyCustomViews(), 0, { mode: 'wide', yawDeg: 30 });
+    expect(leaveForStandard(v, 30)).toEqual({ views: { ...v, pick: null }, yawDeg: 0, left: true });
+    const none = pickStandardView(v);
+    expect(leaveForStandard(none, 12)).toEqual({ views: none, yawDeg: 12, left: false });
   });
 });
