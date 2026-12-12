@@ -104,8 +104,21 @@ export function mountSection(root: HTMLElement, ctx: InsightCtx, start: Route | 
   let restoring = (): void => {};
   const endRestore = (): void => { restoring(); restoring = () => {}; };
   const close = (): void => { endRestore(); ctx.onBack?.(); };
+  // The host's hand-offs (a player's or a play's page, Rewind to here, Rebuild) leave the section too: the restore ends first.
+  const leaving = <A extends unknown[]>(f: (...a: A) => void) => (...a: A): void => { endRestore(); f(...a); };
+  const handOff = <A extends unknown[]>(open: (...a: A) => (() => void) | null) => (...a: A): (() => void) | null => {
+    const go = open(...a);
+    return go && leaving(go);
+  };
+  const host: InsightCtx = {
+    ...ctx,
+    ...(ctx.openPlayer ? { openPlayer: handOff(ctx.openPlayer) } : {}),
+    ...(ctx.openPlay ? { openPlay: handOff(ctx.openPlay) } : {}),
+    ...(ctx.rewindTo ? { rewindTo: leaving(ctx.rewindTo) } : {}),
+    ...(ctx.rebuild ? { rebuild: leaving(ctx.rebuild) } : {}),
+  };
   const nav: Nav = {
-    ctx, src: ctx.source,
+    ctx: host, src: ctx.source,
     famSlots: colourSlots(rs, 'family'), callSlots: colourSlots(rs, 'call'),
     go: (r) => { endRestore(); at = stackGo(at, r, leave()); show(true); },
     back: () => { if (at.stack.length > 1) backTo(at.stack.length - 2); else close(); },

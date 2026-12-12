@@ -23,7 +23,7 @@ import { appBar, emptyState, hero, list, page, row, stat, teamBandEl, tile, toas
 import { drawLogo } from '../teams/draw';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
-import { captureView, restoreView, returnTo } from '../nav/keep';
+import { captureView, restoreScreen, returnTo } from '../nav/keep';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { facePortrait, setFaceSource } from '../faces';
 import { openSaves, saveFranchise } from './store';
@@ -172,9 +172,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       change(noteRoleChanges(state, next, changedTeams(state, next)), true);
       const at = captureView();
       cardScreen?.(p.id);
-      restoreView(at);
+      restoreScreen(at);
     },
-    tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreView(at); } })),
+    tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreScreen(at); } })),
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
