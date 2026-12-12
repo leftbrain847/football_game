@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '../../engine/src';
-import { DUTY_WORDS, dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from '../../src/client/designer/seat';
+import { DUTY_WORDS, canDrawRoute, dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from '../../src/client/designer/seat';
+import { FIELD_VIEW, markCentres, seatAt } from '../../src/client/designer/draw';
 import { newDesign, programOf, type PlayDesign } from '../../src/league/adapt/design';
 import { dutyOf, seatKeys, ELEVEN_CONFIG } from '../../src/league/adapt/eleven';
 import { DESIGN_PRESETS } from '../../src/league/adapt/presets';
@@ -82,6 +83,39 @@ describe('the designer: one panel per man', () => {
           expect(tapDuty(d, key, on[0]!.kind)).toBe(d);
         }
       }
+    }
+  });
+
+  it('a route is drawn only for a man who may have one: never the QB, never on a run, not an unreported guard', () => {
+    const d = newDesign('user.7', 'pass');
+    const wr = seatKeys(d).find((k) => k.startsWith('m') && chipOf(d, k, 'route').allowed)!;
+    expect(canDrawRoute(d, wr)).toBe(true);
+    expect(canDrawRoute(d, 'ol1')).toBe(false);
+    expect(canDrawRoute(d, 'qb')).toBe(false);
+    expect(canDrawRoute(d, null)).toBe(false);
+    expect(canDrawRoute(newDesign('user.8', 'run'), wr)).toBe(false);
+  });
+});
+
+describe('the designer: who a tap picks', () => {
+  /** A phone's field: 390 px wide over the view's width, so a finger is about this many yards across. */
+  const yardsPerPx = (FIELD_VIEW.halfWidth * 2) / 390;
+  const finger = 8 * yardsPerPx;
+  for (const kind of ['pass', 'run'] as const) {
+    it(`on a new ${kind} play, a tap on any man's mark (or a finger's width off it) picks him, the QB beside the back included`, () => {
+      const d = newDesign(`user.t.${kind}`, kind);
+      for (const c of markCentres(d)) {
+        expect(seatAt(d, c.at)).toBe(c.key);
+        // A finger's width off his centre, away from his neighbours along the line: still him.
+        expect(seatAt(d, { x: c.at.x, y: c.at.y - finger })).toBe(c.key);
+      }
+      expect(seatAt(d, { x: 0, y: 20 })).toBeNull();
+    });
+  }
+  it('every quick formation: each mark\'s centre picks its own man', () => {
+    for (const p of DESIGN_PRESETS) {
+      const d = p.apply(newDesign('user.p', 'pass'));
+      for (const c of markCentres(d)) expect(seatAt(d, c.at)).toBe(c.key);
     }
   });
 });

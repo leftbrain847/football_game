@@ -59,8 +59,8 @@ import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { returnTo } from '../nav/keep';
 import { playName } from '../league/play_link';
-import { drawField } from './draw';
-import { dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from './seat';
+import { drawField, seatAt } from './draw';
+import { canDrawRoute, dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from './seat';
 import { seatViolations } from '../../league/adapt/eleven';
 import './designer.css';
 
@@ -153,18 +153,19 @@ export function openDesigner(o: DesignerOptions): void {
     let g: Gesture | null = null;
     fieldBox.addEventListener('pointerdown', (e) => {
       if (!svg || g) return;
-      const target = e.target instanceof Element ? e.target : null;
-      const manEl = target?.closest('[data-man]'), qbEl = target?.closest('[data-qb]'), lineEl = target?.closest('[data-line]');
-      const at = toField(e);
-      const idx = manEl ? Number(manEl.getAttribute('data-man')) : null;
-      const li = lineEl ? Number(lineEl.getAttribute('data-line')) : null;
+      // Who the finger touches: the nearest mark within his tap circle (`seatAt`), not the top-most drawn one.
+      const at = toField(e), hit = seatAt(d, at);
+      const idx = hit?.startsWith('m') ? Number(hit.slice(1)) : null;
+      const li = hit?.startsWith('ol') ? Number(hit.slice(2)) : null;
       fieldBox.setPointerCapture(e.pointerId);
       e.preventDefault();
-      // Drawing: a stroke replaces the route (or path); a tap adds a point. Touching another man picks him instead.
-      const other = (idx !== null && idx !== sel) || (li !== null && li !== lineSel);
+      // Drawing: a stroke replaces the route (or path); a tap adds a point. Touching another man picks him instead
+      // (and ends the drawing). A route is drawn only for a man who may have one (`canDrawRoute`).
+      const now = seatKeyOf(sel, lineSel, qbSel), other = hit !== null && hit !== now;
+      if (drawing === 'route' && !canDrawRoute(d, now, rulesNow())) drawing = null;
       if (drawing && !(drawing === 'route' && other)) { g = { kind: 'stroke', trail: [at] }; return; }
-      if (idx === null && li === null && !qbEl) { g = null; sel = null; lineSel = null; qbSel = false; drawing = null; draw(); return; }
-      g = { kind: 'drag', idx, line: li, qb: idx === null && li === null, start: at, moved: false };
+      if (hit === null) { g = null; sel = null; lineSel = null; qbSel = false; drawing = null; draw(); return; }
+      g = { kind: 'drag', idx, line: li, qb: hit === 'qb', start: at, moved: false };
     });
     fieldBox.addEventListener('pointermove', (e) => {
       if (!g) return;
@@ -183,7 +184,9 @@ export function openDesigner(o: DesignerOptions): void {
       g = null;
       if (!done) return;
       if (done.kind === 'stroke') { finishStroke(done.trail); return; }
+      const was = seatKeyOf(sel, lineSel, qbSel);
       if (done.qb) { qbSel = true; sel = null; lineSel = null; } else if (done.line !== null) { lineSel = done.line; sel = null; qbSel = false; } else { sel = done.idx; lineSel = null; qbSel = false; }
+      if (drawing === 'route' && seatKeyOf(sel, lineSel, qbSel) !== was) drawing = null; // a route being drawn belongs to the man it was started for
       if (done.moved) keep();
       draw();
     };
@@ -201,6 +204,7 @@ export function openDesigner(o: DesignerOptions): void {
     function finishStroke(trail: Pt[]): void {
       const first = trail[0]!, last = trail[trail.length - 1]!;
       const tap = Math.hypot(last.x - first.x, last.y - first.y) < DESIGNER_UI.tapYds && trail.length < 6;
+      if (drawing === 'route' && !canDrawRoute(d, seatKeyOf(sel, lineSel, qbSel), rulesNow())) { drawing = null; draw(); return; }
       if (drawing === 'route' && lineSel !== null) {
         const w = d.line ? d : { ...d, line: linemenOf(d) }, l = w.line![lineSel]!;
         const had = l.route?.kind === 'drawn' ? l.route.points : [];
@@ -302,7 +306,7 @@ export function openDesigner(o: DesignerOptions): void {
     function routeChips(r: DesignRoute | null | undefined, setRoute: (route: DesignRoute) => () => void): HTMLElement {
       return chips([
         ...ROUTE_LIBRARY.map((lib) => chip(lib.label, r?.kind === 'library' && r.id === lib.id, setRoute({ kind: 'library', id: lib.id }))),
-        chip(drawing === 'route' ? 'Drawing… done' : 'Draw ✎', drawing === 'route', () => { drawing = drawing === 'route' ? null : 'route'; draw(); }),
+        chip(drawing === 'route' ? 'Drawing… done' : 'Draw ✎', drawing === 'route', () => { drawing = drawing === 'route' || !canDrawRoute(d, seatKeyOf(sel, lineSel, qbSel), rulesNow()) ? null : 'route'; draw(); }),
       ], 'Route');
     }
 
@@ -433,7 +437,7 @@ export function openDesigner(o: DesignerOptions): void {
       hint.textContent = drawing === 'route' && lineSel !== null ? `Draw ${lineLabel(lineSel, 5)}'s route with your finger, or tap to add points. Tap Drawing… done when you're done.`
         : drawing === 'route' && sel !== null ? `Draw ${manLabel(d, sel)}'s route with your finger, or tap to add points. Tap Drawing… done when you're done.`
         : drawing === 'path' ? 'Draw the ball carrier\'s path, or tap to add points. A handoff starts at the mesh with the QB.'
-          : sel !== null ? `${manLabel(d, sel)}: drag to move him, or give him a job below.` : lineSel !== null ? `${lineLabel(lineSel, 5)}: drag him anywhere (split him out, a swinging gate), or give him a job below.` : qbSel ? 'The QB: drag him, or pick a depth below.' : 'Drag any of the eleven to line him up, linemen too. Tap any player, the QB too, for his job. E eligible · R reported · ✕ ineligible.';
+          : sel !== null ? `${manLabel(d, sel)}: drag to move him, or give him a job below.` : lineSel !== null ? `${lineLabel(lineSel, 5)}: drag him anywhere (split him out, a swinging gate), or give him a job below.` : qbSel ? 'The QB: drag him anywhere.' : 'Drag any of the eleven to line him up, linemen too. Tap any player, the QB too, for his job. E eligible · R reported · ✕ ineligible.';
       const key = seatKeyOf(sel, lineSel, qbSel);
       seatBox.replaceChildren(...(key ? seatPanel(key) : []));
       panel.replaceChildren(...playPanel());

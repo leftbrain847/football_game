@@ -68,3 +68,12 @@ export function tapDuty(d: PlayDesign, key: string, kind: DutyKind, base: GameCo
   if (!c || !c.allowed || c.on) return d;
   return withDuty(d, key, dutyFor(d, key, kind, base), base);
 }
+
+/**
+ * May a finger draw a route for this seat now: a pass, not the QB, and a route is his already or allowed (the same
+ * gate as the route chips). The screen stops drawing when this turns false (another man picked, a rule changed).
+ */
+export function canDrawRoute(d: PlayDesign, key: string | null, base: GameConfig = DEFAULT_GAME_CONFIG): boolean {
+  if (!key || key === 'qb' || d.kind !== 'pass') return false;
+  return dutyChips(d, key, base).some((c) => c.kind === 'route' && (c.allowed || c.on));
+}

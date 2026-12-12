@@ -25,5 +25,8 @@ Offense already places all eleven (`play_designer.md`, `designer_all_eleven_live
 - A duty he may not take is a disabled chip (dashed, dimmed) and its reason is written under the chips, "Run a route: <why>". No tap on it (the plan's "tap to light up who" is left: `dutyChoices` returns words, not the men).
 - Route chips show only while a route is allowed or his: an ineligible man can no longer be given a library route in one tap and fixed after; report him (or move him) and the chips appear. On a run a WR can't be handed the ball any more (Carry is disabled: only a back carries, as the engine does); change his Position to RB first.
 - "Block" now also takes him out of the QB's reads (as `withDuty` does); "Stay in as a read" is the old Block + Add to the reads.
-- The QB's drop and depth stay with the play's chips, not in his panel: in shotgun the back's circle covers most of the QB, so his panel isn't always one tap away.
+- The QB's drop and depth stay with the play's chips, not in his panel (they are play-level and were there before).
+- A tap picks the man whose mark's centre is nearest, within his tap circle (`seatAt`), not the one drawn on top: before, the back's tap circle in the gun swallowed taps on the QB, and the bunched linemen's circles overlapped.
+- Drawing a route ends when another man is picked, and never starts or continues for a man who may not have a route (`canDrawRoute`, the route chips' gate), so a stroke can't give an unreported guard a route.
+- An ineligible man can no longer be put in the reads as a blocker (Stay in as a read is disabled for him, with why); the reads chip shows only for a man who runs a route or is already a read.
 - Nothing stored changes: the panel writes through `withDuty` and the same fields as before, so old designs load and play the same.
