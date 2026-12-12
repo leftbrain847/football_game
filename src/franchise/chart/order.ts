@@ -99,3 +99,33 @@ export function dropMove(state: FranchiseState, teamId: TeamId, pkg: PackageId, 
   const place = dropPlace(from, fromIndex, to, at);
   return to === from ? reorderSlot(state, teamId, pkg, from, id, place, cfg) : moveBetween(state, teamId, pkg, from, to, id, place, cfg);
 }
+
+/**
+ * A slot's saved list from a game's order (the pause menu's Save to team depth chart): the chart's men, those the
+ * game lists put in the game's order in the places they held, the rest (hurt, so not in the game's lineup) left where
+ * they were. Men the game lists that the chart doesn't are left out (the chart's list is the chart's).
+ */
+export function mergeOrder(chart: readonly PlayerId[], game: readonly PlayerId[]): PlayerId[] {
+  const inChart = new Set(chart), order = game.filter((id) => inChart.has(id)), inGame = new Set(order);
+  let k = 0;
+  return chart.map((id) => (inGame.has(id) ? order[k++]! : id));
+}
+
+/**
+ * A game's depth chart saved as the team's (J, 2026-12-12: the pause menu's "Save to team depth chart", confirmed
+ * twice; docs/decisions/in_game_depth_chart.md): each slot order the game changed is written into its package (`pkg`
+ * null: every package with the slot) by `mergeOrder`. Written as a hand move (`setSlot`): a pinned man the game moved
+ * keeps his new place. Role moments (`noteRoleChanges`) are the caller's, as after an edit session.
+ */
+export function withSlotOrders(state: FranchiseState, teamId: TeamId, orders: readonly { pkg: PackageId | null; slot: ChartSlot; ids: readonly PlayerId[] }[], cfg: ChartConfig = DEFAULT_CHART_CONFIG): FranchiseState {
+  let out = state;
+  for (const o of orders) {
+    const pkgs = o.pkg ? [o.pkg] : (Object.keys(PACKAGES) as PackageId[]).filter((p) => inPackage(p, o.slot));
+    for (const pkg of pkgs) {
+      if (!inPackage(pkg, o.slot)) continue;
+      const list = teamChart(out, teamId, cfg).packages[pkg][o.slot] ?? [], next = mergeOrder(list, o.ids);
+      if (!same(next, list)) out = setSlot(out, teamId, pkg, o.slot, next, cfg);
+    }
+  }
+  return out;
+}

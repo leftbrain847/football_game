@@ -230,6 +230,8 @@ export class LeagueGame {
   seated<T>(p: readonly [T, T]): [T, T] { return pairOf(p, this.seat); }
 
   view(): GameView { return this.run.view(); }
+  /** Your lineup from the next step on (this game's depth chart: src/game/game_depth.ts); never while a step is open. */
+  relineup(l: TeamLineup): void { this.run.relineup(this.seat, l); }
   get done(): boolean { return this.run.view().done; }
 
   /** A row's snap as the screen draws it (the replay's config, setup and inputs; the men in its two units). */

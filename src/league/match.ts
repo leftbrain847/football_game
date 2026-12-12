@@ -459,6 +459,13 @@ export interface GameRun {
   peek(override?: SnapOverride): PeekedStep | null;
   /** The result, once `done` (the same object on every call). */
   finish(): GameResult;
+  /**
+   * From the next step on, `team` lines up with `lineup` in place of the game's own (a depth chart changed for this
+   * game only, J 2026-12-12): the men hurt in the game stay out, and kicks keep the game's opening kicker and punter.
+   * Taken at a step boundary only (throws while a live step is open), so every row before it stays as it was and every
+   * row after it logs the men who played (`dim_unit`): each replays bit for bit. Peeks after it see the new lineup.
+   */
+  relineup(team: Team, lineup: TeamLineup): void;
 }
 
 /** Play `home` against `away` (home is the engine's team 0). */
@@ -516,7 +523,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const cfg = resolveConfig(base);
   const given = o.lineups ?? matchLineups(state, home, away);
   if (!given) throw new Error(`no rosters for ${home} or ${away}`);
-  const full: readonly [TeamLineup, TeamLineup] = o.tendencies ? [withTendencies(given[0], o.tendencies), withTendencies(given[1], o.tendencies)] : given;
+  const full: [TeamLineup, TeamLineup] = o.tendencies ? [withTendencies(given[0], o.tendencies), withTendencies(given[1], o.tendencies)] : [given[0], given[1]];
   // What each player's decisions earned this game (scrimmage snaps' EPA, hundredths).
   let learned: Record<PlayerId, Tendencies> | null = null;
   // Hurt in this game: out of the lineup for every later snap.
@@ -1029,6 +1036,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     live,
     peek,
     finish,
+    relineup: (team: Team, lineup: TeamLineup): void => {
+      if (broken) throw new Error(`this game run is broken (${broken.message}): start it again with startGame`);
+      if (open) throw new Error('a live step is still open: finish it, or start the game again with startGame');
+      if (team !== 0 && team !== 1) throw new Error(`relineup team ${String(team)}`);
+      full[team] = o.tendencies ? withTendencies(lineup, o.tendencies) : lineup;
+      lineups[team] = withoutPlayers(full[team], hurt[team]);
+    },
   };
 }
 

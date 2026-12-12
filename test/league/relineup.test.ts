@@ -1,0 +1,90 @@
+/**
+ * A depth chart changed for one game, mid-game (J, 2026-12-12: the pause menu's this-game-only depth chart;
+ * docs/decisions/in_game_depth_chart.md). `GameRun.relineup` takes it between steps: the rows before it stay as they
+ * were, every row (before and after) replays bit for bit from the finished log, the men after it are the new
+ * lineup's, and it can't land inside an open live step.
+ */
+import { describe, expect, it } from 'vitest';
+import { COL, isKickRow, kickCheck, recomputeKick, replayPlay, startJob, stateCheck, type GameRun, type Warehouse } from '../../src/league';
+import { depthLineup, GAME_CHART, withString } from '../../src/game/game_depth';
+import { LeagueGame } from '../../src/game/league_game';
+import { parityGames } from './stepper_fixtures';
+
+const games = parityGames();
+const std = games.find((x) => x.name === 'standard full length')!;
+const adaptive = games.find((x) => x.name === 'adaptive injuries + rotation')!;
+
+const resolved = (wh: Warehouse, n: number): string => JSON.stringify(wh.plays.slice(0, n).map((r) => ({ r, units: [wh.units[r[COL.unitO]!], wh.units[r[COL.unitD]!]] })));
+/** The player ids of row i's 22 (offense then defense), -1 for an empty spot. */
+const menOf = (wh: Warehouse, i: number): string[] => {
+  const r = wh.plays[i]!;
+  return [...wh.units[r[COL.unitO]!]!, ...wh.units[r[COL.unitD]!]!].map((k) => (k >= 0 ? wh.players[k]!.id : '-'));
+};
+function replaysAll(wh: Warehouse): void {
+  for (let i = 0; i < wh.plays.length; i++) {
+    const k = isKickRow(wh.plays[i]!) ? recomputeKick(wh, i) : null;
+    expect(k ? kickCheck(k.kick, k.after) : stateCheck(replayPlay(wh, i).state), `row ${i}`).toBe(wh.plays[i]![COL.check]);
+  }
+}
+const runTo = (run: GameRun, steps: number): void => { for (let i = 0; i < steps && !run.view().done; i++) run.step(); };
+
+describe('GameRun.relineup: a depth chart for this game only', () => {
+  for (const g of [std, adaptive]) {
+    it(`${g.name}: earlier rows stay, later rows play the new men, every row replays`, () => {
+      const plain = startJob(g.ctx, g.job);
+      while (!plain.view().done) plain.step();
+      const ref = plain.finish().log!;
+
+      const run = startJob(g.ctx, g.job);
+      runTo(run, 30);
+      const at = run.view().log!, n = at.plays.length, then = resolved(at, n);
+      expect(resolved(ref, n)).toBe(then);
+      // The home team's 2nd string on offense and defense, from the lineup the game began with.
+      const opening = startJob(g.ctx, g.job).view().lineups[0];
+      const second = depthLineup(opening, withString(GAME_CHART, ['offense', 'defense'], 'second'));
+      const starters = new Set([...['QB', 'RB', 'X', 'Z', 'LT', 'C'], ...['LE', 'MLB', 'CB1', 'FS']].map((s) => opening.slots[s as 'QB']?.[0]?.id).filter((x): x is string => !!x));
+      run.relineup(0, second);
+      while (!run.view().done) run.step();
+      const wh = run.finish().log!;
+      expect(resolved(wh, n)).toBe(then);
+      replaysAll(wh);
+      // After the change, the home side's starters (who have backups listed) are on the field far less than before.
+      const homeMen = (w: Warehouse, from: number, to: number): string[] => {
+        const out: string[] = [];
+        for (let i = from; i < to; i++) {
+          if (isKickRow(w.plays[i]!)) continue;
+          const men = menOf(w, i), off = w.plays[i]![COL.offense] === 0;
+          out.push(...(off ? men.slice(0, 11) : men.slice(11)));
+        }
+        return out;
+      };
+      const share = (men: string[]): number => men.filter((id) => starters.has(id)).length / Math.max(1, men.length);
+      expect(share(homeMen(ref, n, ref.plays.length))).toBeGreaterThan(share(homeMen(wh, n, wh.plays.length)) + 0.1);
+    });
+  }
+
+  it('a peek after it lines up the new men; it never lands inside an open live step', () => {
+    const run = startJob(std.ctx, std.job);
+    runTo(run, 10);
+    const opening = startJob(std.ctx, std.job).view().lineups[0];
+    run.relineup(0, depthLineup(opening, withString(GAME_CHART, ['offense', 'defense'], 'third')));
+    expect(run.view().lineups[0].slots.QB[0]!.id).not.toBe(opening.slots.QB[0]!.id);
+    const live = run.live();
+    const first = live.next();
+    if (!first.done) {
+      expect(() => run.relineup(0, opening)).toThrow(/live step is still open/);
+      let r = live.next(undefined);
+      while (!r.done) r = live.next(undefined);
+    }
+    run.relineup(0, opening);
+    expect(run.view().lineups[0].slots.QB[0]!.id).toBe(opening.slots.QB[0]!.id);
+  });
+
+  it('the screen\'s LeagueGame relines your side: the run\'s away team when you are seated there', () => {
+    const run = startJob(std.ctx, std.job), lg = new LeagueGame(run, ['YOU', 'THEM'], 1);
+    const yours = lg.seated(lg.view().lineups)[0];
+    lg.relineup(depthLineup(yours, withString(GAME_CHART, ['offense'], 'second')));
+    expect(run.view().lineups[1].slots.QB[0]!.id).not.toBe(yours.slots.QB[0]!.id);
+    expect(run.view().lineups[0].slots.QB[0]!.id).toBe(startJob(std.ctx, std.job).view().lineups[0].slots.QB[0]!.id);
+  });
+});
