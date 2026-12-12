@@ -25,6 +25,12 @@ export interface CameraDialConfig {
   tapMs: number;
   /** A yaw this small (degrees) is square: the camera is left as the rig put it. */
   squareDeg: number;
+  /**
+   * Where the rig's own place is already past the stands as measured from the look point (the rig measures from the
+   * ball), a turn lets the camera keep that much extra only near square, gone by this many degrees: from there on a
+   * turned camera never sits past its turned clearance, and just off square nothing jumps.
+   */
+  pastStandsFadeDeg: number;
 }
 
 export const DEFAULT_CAMERA_DIAL: CameraDialConfig = {
@@ -34,6 +40,7 @@ export const DEFAULT_CAMERA_DIAL: CameraDialConfig = {
   tapMovePx: 8,
   tapMs: 300,
   squareDeg: 0.01,
+  pastStandsFadeDeg: 15,
 };
 
 /** How far the thumb went round `centre` from `prev` to `now`, radians, clockwise on the screen positive (y down); 0 near the centre. */
@@ -97,8 +104,9 @@ export function screenSampleToField<S extends { x: number; y: number }>(s: S, ya
 
 /**
  * The camera's place with the dial's turn: the rig's shot (`pos` looking at `look`) taken `yawDeg` round, then brought
- * in along its line of sight by however much nearer the stands come that way than square behind (`standsClear` both
- * ways from the look point; Classic has no stands model). Square (under `squareDeg`): the rig's own place, untouched.
+ * in along its line of sight to the turned way's clearance (`standsClear` from the look point; Classic has no stands
+ * model), keeping near square only whatever the rig's own place already had past it (`pastStandsFadeDeg`). Square
+ * (under `squareDeg`): the rig's own place, untouched.
  */
 export function dialedPos(shot: { pos: P3; look: P3 }, yawDeg: number, cam: CameraConfig, field: { size: FieldSize; yardM: number }, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): P3 {
   if (Math.abs(yawDeg) < c.squareDeg) return shot.pos;
@@ -108,11 +116,14 @@ export function dialedPos(shot: { pos: P3; look: P3 }, yawDeg: number, cam: Came
   if (flat < 1e-6 || dist < 1e-6) return p;
   const elevDeg = (Math.atan2(dy, flat) * 180) / Math.PI;
   const at = { x: shot.look.x, z: shot.look.z, size: field.size, yardM: field.yardM };
-  // The rig cleared the stands from the ball, not from the point it looks at: the turned way is measured against the
-  // unturned way from the same point (the rig's own place counts as clear), so a turn just off square moves nothing.
+  // The rig cleared the stands from the ball, not from the point it looks at, so its own place may already read as
+  // past them from here (`square` under `dist`; square 0: the stands right at the look point). That extra is kept
+  // only near square, fading out by `pastStandsFadeDeg`: a turn just off square moves nothing, and past the fade the
+  // turned camera is never farther than the turned way's clearance (`turned`).
   const clear = (x: number, z: number) => standsClear(cam, at, { x: x / flat, z: z / flat }, elevDeg, dist);
-  const sx = shot.pos.x - shot.look.x, sz = shot.pos.z - shot.look.z;
-  const square = clear(sx, sz), turned = clear(dx, dz);
-  const k = square > 1e-6 ? Math.min(1, turned / square) : 1;
+  const square = clear(shot.pos.x - shot.look.x, shot.pos.z - shot.look.z), turned = clear(dx, dz);
+  const keep = Math.max(0, 1 - Math.abs(yawDeg) / Math.max(1e-6, c.pastStandsFadeDeg));
+  const d = Math.min(dist, turned + Math.max(0, dist - square) * keep);
+  const k = d / dist;
   return { x: shot.look.x + dx * k, y: shot.look.y + dy * k, z: shot.look.z + dz * k };
 }

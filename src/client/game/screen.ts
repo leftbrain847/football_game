@@ -1026,6 +1026,8 @@ export function runGame(
   let stick = newStick();
   // In the pocket the same thumb on the stick moves the QB (src/game/pocket_stick.ts); `null` when it isn't.
   let pocket: PocketStickState | null = null;
+  // The pocket stick's last thumb sample on the screen (before the camera dial's turn): a turn re-reads it.
+  let pocketRaw: { x: number; y: number; at: number } | null = null;
   const pocketIn = (r: { state: PocketStickState; inputs: PlayerInput[] }) => {
     pocket = r.state;
     pending.push(...r.inputs);
@@ -2484,7 +2486,7 @@ export function runGame(
     if (!yours() || pending.some((i) => i.type === 'move')) return;
     // The press, for the coaching note (a truck asked for after he already had you never reaches the engine).
     if (curr.yac && curr.phase === 'live') coachIn.push({ kind: 'press', move: pick.move, timeMs: curr.timeMs, ready: canMove(curr, cfg(), pick.move) });
-    const input = moveInput(curr, cfg(), pick);
+    const input = moveInput(curr, cfg(), pick, yawNow());
     if (input) {
       pending.push(input);
       // Light the pad's arm for it, whichever way it came (a flick, the stick or a key).
@@ -3024,7 +3026,7 @@ export function runGame(
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
         thumb = dialSteer(p, c, T);
-        pocketIn(pocketStep(POCKET_IDLE, screenSampleToField(stickAt(p, now), yawNow(), DIAL)));
+        pocketIn(pocketStep(POCKET_IDLE, screenSampleToField((pocketRaw = stickAt(p, now)), yawNow(), DIAL)));
         return;
       }
     }
@@ -3071,8 +3073,9 @@ export function runGame(
       camYaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
       camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
       camTouch.last = p;
-      // A thumb on the run or defense stick steers by the new turn at once.
-      if (thumb && !pocket) sendSteer();
+      // A thumb on the run, defense or pocket stick steers by the new turn at once.
+      if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
+      else if (thumb) sendSteer();
       return;
     }
     if (placing?.drag && e.pointerId === placing.drag.pointerId) {
@@ -3090,7 +3093,7 @@ export function runGame(
     }
     if (e.pointerId === steerTouch && pocket && !curr.yac) {
       thumb = dialSteer(p, dialCentre(), T);
-      pocketIn(pocketStep(pocket, screenSampleToField(stickAt(p, now), yawNow(), DIAL)));
+      pocketIn(pocketStep(pocket, screenSampleToField((pocketRaw = stickAt(p, now)), yawNow(), DIAL)));
     } else if (e.pointerId === steerTouch) {
       thumb = defending() ? defenseDial(p, dialCentre(), T) : dialSteer(p, dialCentre(), T);
       sendSteer();

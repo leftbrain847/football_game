@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pocketMoveOf } from '../../src/game/pocket_stick';
-import { DEFAULT_CAMERA_DIAL as D, DEFAULT_CONTROLS, DEFAULT_SCREEN, defenseDial, dialedPos, dialSteer, dialTapped, dialTurnRad, orbitAbout, screenSampleToField, screenToField, standsClear, stickHeading, turnYaw, withCameraStyle } from '../../src/game';
+import { DEFAULT_CAMERA_DIAL as D, DEFAULT_CONTROLS, DEFAULT_SCREEN, defenseDial, dialedPos, dialSteer, dialTapped, dialTurnRad, orbitAbout, headingOnScreen, jukeSide, screenSampleToField, screenToField, standsClear, stickHeading, turnYaw, withCameraStyle } from '../../src/game';
 
 // The camera dial (src/game/camera_dial.ts; J, 2026-12-12).
 const CAM = DEFAULT_SCREEN.camera;
@@ -128,15 +128,68 @@ describe('the camera dial: a turned camera, stick up is still up on the screen',
 });
 
 describe('the camera dial: a turn just off square never jumps', () => {
-  it('near your own goal line (the look point\'s check would pull the rig\'s own place in), 0.02° keeps the distance to the look point', () => {
-    // The camera far behind the offense at its own 3: from the look point the end stands are in the way square behind.
-    const look = { x: 0, y: 0, z: (-60 + 3) * yardM };
-    const pos = { x: 0, y: 42, z: look.z - 91 };
-    const d0 = Math.hypot(pos.x - look.x, pos.y - look.y, pos.z - look.z);
-    const elev = (Math.atan2(42, 91) * 180) / Math.PI;
-    // The case is real: measured from the look point alone, the rig's own place would be pulled in by metres.
-    expect(standsClear(CAM, { x: look.x, z: look.z, size, yardM }, { x: 0, z: -1 }, elev, d0)).toBeLessThan(d0 - 1);
-    const p = dialedPos({ pos, look }, 0.02, CAM, { size, yardM });
-    expect(Math.abs(Math.hypot(p.x - look.x, p.y - look.y, p.z - look.z) - d0)).toBeLessThan(0.01);
+  // The camera far behind the offense at its own 3: from the look point the end stands are in the way square behind.
+  const look = { x: 0, y: 0, z: (-60 + 3) * yardM };
+  const pos = { x: 0, y: 42, z: look.z - 91 };
+  const d0 = Math.hypot(pos.x - look.x, pos.y - look.y, pos.z - look.z);
+  const elev = (Math.atan2(42, 91) * 180) / Math.PI;
+  const dist = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - look.x, p.y - look.y, p.z - look.z);
+  const at = { x: look.x, z: look.z, size, yardM };
+
+  it('the case is real: measured from the look point alone, the rig\'s own place would be pulled in by metres', () => {
+    expect(standsClear(CAM, at, { x: 0, z: -1 }, elev, d0)).toBeLessThan(d0 - 1);
+  });
+
+  it('turning from square a quarter degree at a time, the camera comes in smoothly: no step bigger than the fade\'s share (plus the stands walk\'s step)', () => {
+    const square = standsClear(CAM, at, { x: 0, z: -1 }, elev, d0);
+    const perStep = ((d0 - square) * 0.25) / D.pastStandsFadeDeg + CAM.stands.stepM;
+    let last = d0;
+    for (let y = 0.25; y <= 20; y += 0.25) {
+      const d = dist(dialedPos({ pos, look }, y, CAM, { size, yardM }));
+      expect(Math.abs(d - last), `${y}°`).toBeLessThanOrEqual(perStep);
+      last = d;
+    }
+    // Just off square: only the fade's share of the extra, centimetres (it was metres at once before).
+    expect(Math.abs(dist(dialedPos({ pos, look }, 0.02, CAM, { size, yardM })) - d0)).toBeLessThan(((d0 - square) * 0.02) / D.pastStandsFadeDeg + 0.01);
+  });
+
+  it('past the fade the turned camera is never farther than the turned way\'s clearance', () => {
+    for (const y of [D.pastStandsFadeDeg, 30, 45, D.maxYawDeg, -D.maxYawDeg]) {
+      const p = dialedPos({ pos, look }, y, CAM, { size, yardM });
+      const fx = p.x - look.x, fz = p.z - look.z, flat = Math.hypot(fx, fz);
+      const turned = standsClear(CAM, at, { x: fx / flat, z: fz / flat }, elev, d0);
+      expect(dist(p), `${y}°`).toBeLessThanOrEqual(turned + 1e-6);
+    }
+  });
+
+  it('the look point in the stands (square clearance 0): nothing moves just off square, and no NaN', () => {
+    const inStands = { x: 0, y: 0, z: -75 * yardM - 20 };
+    const p0 = { x: 0, y: 42, z: inStands.z - 91 };
+    const sq = standsClear(CAM, { x: inStands.x, z: inStands.z, size, yardM }, { x: 0, z: -1 }, elev, d0);
+    expect(sq).toBe(0);
+    const p = dialedPos({ pos: p0, look: inStands }, 0.02, CAM, { size, yardM });
+    for (const v of [p.x, p.y, p.z]) expect(Number.isFinite(v)).toBe(true);
+    // The whole distance counts as extra here: 0.02° keeps all but 0.02/15 of it.
+    expect(Math.abs(Math.hypot(p.x - inStands.x, p.y - inStands.y, p.z - inStands.z) - d0)).toBeLessThan((d0 * 0.02) / D.pastStandsFadeDeg + 0.01);
+  });
+});
+
+describe('the camera dial: a juke\'s side read against the runner as the screen shows him', () => {
+  const deg = (a: number) => ({ x: Math.cos((a * Math.PI) / 180), y: Math.sin((a * Math.PI) / 180) });
+
+  it('square: the very heading, so jukeSide reads as before', () => {
+    const h = deg(20);
+    expect(headingOnScreen(h, 0)).toBe(h);
+    expect(jukeSide(1, headingOnScreen(h, 0))).toBe(1);
+    expect(jukeSide(1, headingOnScreen(deg(-20), 0))).toBe(-1);
+  });
+
+  it('camera at +40°, runner cutting at 20° across: he runs down the screen, so a screen-right juke is his left', () => {
+    const h = headingOnScreen(deg(20), 40);
+    expect(h.y).toBeLessThan(0);
+    expect(jukeSide(1, h)).toBe(-1);
+    expect(jukeSide(-1, h)).toBe(1);
+    // Straight upfield he still runs up the screen at any turn the dial allows.
+    for (const y of [-D.maxYawDeg, 40, D.maxYawDeg]) expect(jukeSide(1, headingOnScreen(deg(90), y))).toBe(1);
   });
 });
