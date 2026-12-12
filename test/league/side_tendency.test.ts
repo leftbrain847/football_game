@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig, type GameConfig } from '../../engine/src';
-import { COL, coachingOf, mergeTape, newSeason, playJob, replayPlay, stateCheck, weekJobs, type GameContext, type Tape, type TapeLine } from '../../src/league';
+import { COL, coachingOf, finishGame, mergeTape, newSeason, playJob, replayPlay, startJob, stateCheck, stepSnap, weekJobs, type GameContext, type Tape, type TapeLine } from '../../src/league';
 import { AI_FLIP, FLIP_OPTIONS, flipSituation, sideLeanLayer } from '../../src/league/adapt/flip';
 import { DEFAULT_SIDE_CONFIG, SIDE_OPTIONS, addSide, leanSide, mirrorShare, sideCounts, sideKey, type SideFilm } from '../../src/league/adapt/side';
 import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
@@ -136,6 +136,54 @@ describe('in a game', () => {
       expect(plain.layers.some((t) => t.includes(lean))).toBe(false);
     }
     expect(leaned, `games played: ${seen}`).toBeGreaterThan(0);
+  });
+
+  /** The rows of a game's log that carry the lean layer, with the team (0 home, 1 away) that had the ball on each. */
+  const leanOffenses = (wh: NonNullable<ReturnType<typeof playJob>['log']>): number[] => {
+    const lean = `"boxOffsetYds":${-off}`;
+    return wh.plays.filter((r) => r[COL.kind] === 0 && r[COL.layer]! >= 0 && wh.layers[r[COL.layer]!]!.includes(lean)).map((r) => r[COL.offense]!);
+  };
+
+  it('a defense reads the record of the offense it faces: the home team\'s record leans only the away defense, and the other way round', () => {
+    const flipAll: SideFilm = Object.fromEntries(ALL_SITS.map((s) => [sideKey(s, true), line(500)]));
+    const { jobs } = ctxOf(), home = jobs[0]!.home, away = jobs[0]!.away;
+    for (const [owner, offense] of [[home, 0], [away, 1]] as const) {
+      // Only `owner` has a record; the other team has none (so its offense is never leaned on).
+      const { ctx } = ctxOf({ [owner]: flipAll });
+      let leaned = 0;
+      for (let seed = 1; seed <= 40 && leaned < 3; seed++) {
+        const offenses = leanOffenses(playJob(ctx, { ...jobs[0]!, seed }).log!);
+        for (const o of offenses) expect(o).toBe(offense);
+        leaned += offenses.length;
+      }
+      expect(leaned).toBeGreaterThan(0);
+    }
+  });
+
+  it('a defensive call the player makes himself never leans (his call is played as he made it)', () => {
+    const flipAll: SideFilm = Object.fromEntries(ALL_SITS.map((s) => [sideKey(s, true), line(500)]));
+    const { ctx, jobs } = ctxOf(everyTeam(flipAll));
+    // The home team's defense is the player's: a run blitz every snap, the lean's own call. The away defense is the staff's.
+    const call = { team: 0 as const, defense: { packageId: 'nickel', coverage: 'runBlitz' as const, blitzers: 0 } };
+    let staff = 0;
+    for (let seed = 1; seed <= 40 && staff < 3; seed++) {
+      const run = startJob(ctx, { ...jobs[0]!, seed });
+      while (!stepSnap(run, call).done);
+      const offenses = leanOffenses(finishGame(run).log!);
+      expect(offenses.filter((o) => o === 1)).toEqual([]);
+      staff += offenses.length;
+    }
+    // The control: the staff's own defense (away, facing the home offense) did lean in these games.
+    expect(staff).toBeGreaterThan(0);
+  });
+
+  it('the history keeps a season\'s film without its side record (a defense reads it only within its own season)', () => {
+    const w = adaptedWorld();
+    expect(w.history.length).toBeGreaterThan(0);
+    for (const h of w.history) {
+      expect(h.tape.sides).toBeUndefined();
+      expect(Object.keys(h.tape.plays).length).toBeGreaterThan(0);
+    }
   });
 });
 
