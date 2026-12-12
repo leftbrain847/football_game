@@ -142,3 +142,60 @@ export function drawPlacing(c: HTMLCanvasElement, at: Record<string, Vec>, radiu
   }
   x.restore();
 }
+
+/** The camera dial's look (src/game/camera_dial.ts): a glass ring with ticks round it and a knob where the camera stands. */
+export const CAMERA_DIAL_LOOK = {
+  fill: 'rgba(255,255,255,0.10)',
+  rim: 'rgba(255,255,255,0.55)',
+  rimHeld: '#f5c644',
+  ticks: 12,
+  tickPx: 6,
+  knobR: 7,
+  knob: 'rgba(255,255,255,0.95)',
+  font: '700 11px Inter, system-ui, sans-serif',
+  /** The word in the middle, and the dial's alpha with no thumb on it. */
+  label: 'CAM',
+  idleAlpha: 0.8,
+};
+
+/**
+ * The camera dial at `centre`, radius `r`: the knob at the top when the camera is square behind the play, turned with
+ * it (`yawDeg`, clockwise on the screen positive). `held`: a thumb is on it.
+ */
+export function drawCameraDial(c: HTMLCanvasElement, centre: Vec, r: number, yawDeg: number, held: boolean, look = CAMERA_DIAL_LOOK): void {
+  const x = ctxOf(c);
+  if (!x) return;
+  x.save();
+  x.globalAlpha = held ? 1 : look.idleAlpha;
+  x.beginPath();
+  x.arc(centre.x, centre.y, r, 0, Math.PI * 2);
+  x.fillStyle = look.fill;
+  x.fill();
+  x.lineWidth = FLICK_LOOK.rimPx;
+  x.strokeStyle = held ? look.rimHeld : look.rim;
+  x.stroke();
+  // The ticks turn with the camera, so a turn reads as the dial going round.
+  const turn = (yawDeg * Math.PI) / 180;
+  x.lineWidth = 1.5;
+  x.strokeStyle = look.rim;
+  for (let k = 0; k < look.ticks; k++) {
+    const a = turn - Math.PI / 2 + (2 * Math.PI * k) / look.ticks;
+    x.beginPath();
+    x.moveTo(centre.x + Math.cos(a) * (r - look.tickPx), centre.y + Math.sin(a) * (r - look.tickPx));
+    x.lineTo(centre.x + Math.cos(a) * r, centre.y + Math.sin(a) * r);
+    x.stroke();
+  }
+  const a = turn - Math.PI / 2, kr = r - look.tickPx - look.knobR - 2;
+  x.beginPath();
+  x.arc(centre.x + Math.cos(a) * kr, centre.y + Math.sin(a) * kr, look.knobR, 0, Math.PI * 2);
+  x.fillStyle = look.knob;
+  x.fill();
+  x.font = look.font;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.shadowColor = FLICK_LOOK.hikeShadow;
+  x.shadowBlur = 4;
+  x.fillStyle = FLICK_LOOK.hikeText;
+  x.fillText(look.label, centre.x, centre.y);
+  x.restore();
+}

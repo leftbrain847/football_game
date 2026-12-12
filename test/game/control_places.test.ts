@@ -122,7 +122,8 @@ describe('the controls layout: placing', () => {
     const big = resolvePlaces(s, 430, 932, null);
     for (const id of CONTROL_IDS) expect(overlaps(id, big[id], big)).toBe(false);
     // Scaled down as fractions they would crowd: each pair is pushed apart, all inside the safe area.
-    const crowd = Object.fromEntries(CONTROL_IDS.map((id) => [id, fromFraction(s.portrait[id]!, 360, 780)])) as Record<(typeof CONTROL_IDS)[number], { x: number; y: number }>;
+    // (The three dropped; the camera dial stays at its default.)
+    const crowd = Object.fromEntries((['moves', 'run', 'throw'] as const).map((id) => [id, fromFraction(s.portrait[id]!, 360, 780)])) as Record<(typeof CONTROL_IDS)[number], { x: number; y: number }>;
     expect(overlaps('moves', crowd.moves, crowd)).toBe(true);
     const small = resolvePlaces(s, 360, 780, null);
     for (const id of CONTROL_IDS) {

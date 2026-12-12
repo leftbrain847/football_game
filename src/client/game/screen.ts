@@ -200,12 +200,13 @@ import { loadTries, triesLayer } from '../tries';
 import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
-import { CONTROL_PLACES, loadPlaces, resetPlaces, savePlaces } from './control_places';
+import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
-import { drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, withHudTop, type ControlId } from '../../game/control_places';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, resolvePlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -565,7 +566,7 @@ export function runGame(
         el('p', { className: 'diff-blurb', text: CONTROL_PLACES.note }),
         el('div', { className: 'hike-row' }, [
           el('button', { className: 'ghost small', text: CONTROL_PLACES.place, onClick: () => { closeSheet(); startPlacing(); } }),
-          el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } }),
+          el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { layouts = resetLayouts(diffStore); } }),
         ]),
       ]),
       // The throw control: from the next touch (and the next lesson's words).
@@ -821,7 +822,12 @@ export function runGame(
   // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up. It mirrors
   // the corner defaults; a control the player placed (./control_places.ts) sits where he put it.
   let controlsSide = loadControlsSide(diffStore);
-  let places = loadPlaces(diffStore);
+  // A run's layout and a pass's, each its own (src/game/control_places.ts `LayoutKind`).
+  let layouts = loadLayouts(diffStore);
+  // The camera dial (src/game/camera_dial.ts): how far round the camera is (kept from snap to snap), and the thumb on it.
+  const DIAL = DEFAULT_CAMERA_DIAL;
+  let camYaw = 0;
+  let camTouch: { id: number; last: Vec; at: number; moved: number } | null = null;
   // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
   // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
   let throwControl = loadThrowControl(diffStore);
@@ -1000,6 +1006,17 @@ export function runGame(
       pressTimers.delete(k);
     }
   };
+  /** Before the snap, a press held still on control `id` for `longPressMs` picks it up to move it (the finger stays down: drag it). */
+  const armLongPress = (pointerId: number, id: ControlId) => {
+    clearPress(pointerId);
+    pressTimers.set(pointerId, setTimeout(() => {
+      pressTimers.delete(pointerId);
+      const t = touches.get(pointerId);
+      if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId, at: { x: t.x, y: t.y } });
+    }, PL.longPressMs));
+  };
+  /** The camera dial is up and takes a thumb: lined up and live (yours or theirs), not while watching or after the whistle. */
+  const dialOn = () => !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || (stage.kind === 'theirs' && (stage.step === 'presnap' || stage.step === 'live')));
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
@@ -1085,10 +1102,11 @@ export function runGame(
   const dialCentre = () => placesNow().run;
   /** The moves pad: bottom left, or where the player put it. */
   const padCentre = () => placesNow().moves;
-  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the stick and the pad. */
+  /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the bottom row (the run stick and the pad on a run; on a pass the run stick and the throw stick, with the upper two at the sides). */
   const freeBand = (h: number): ScreenBand => {
     const top = hud.coveredTop() - hud.canvas.getBoundingClientRect().top;
-    const bottom = Math.min(dialCentre().y - T.dial.radiusPx, padCentre().y - C.pad.outerR);
+    const low = layoutKind() === 'pass' ? throwCentre().y - PL.radiusPx.throw : padCentre().y - C.pad.outerR;
+    const bottom = Math.min(dialCentre().y - T.dial.radiusPx, low);
     return { top: Math.min(0.5, Math.max(0, top / h)), bottom: Math.max(0.55, Math.min(1, bottom / h)) };
   };
   // The pad's arm of the last move that fired, and when (`padLit`).
@@ -1108,13 +1126,16 @@ export function runGame(
   /** Your pass, played with the flick. */
   const flickPass = () => throwControl === 'flick' && curr.call.type === 'pass';
   /** HIKE before the snap (your ball, lined up, nothing picked): where it sits and its size (`hikeSpot`); null when there's none. */
-  /** The three controls now (src/game/control_places.ts): placed, or at their defaults (the throw stick over the QB). */
+  /** Which layout the controls take: a pass's on your pass (lined up or live), a run's otherwise (defense too). */
+  const layoutKind = (): LayoutKind => (yours() && curr.call.type === 'pass' ? 'pass' : 'run');
+  /** The four controls now (src/game/control_places.ts): placed, or at this kind of play's defaults. */
   const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
   /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
   const plNow = () => withHudTop(PL, hud.hudTop());
   const placesNow = (): Record<ControlId, Vec> => {
     const v = viewport();
-    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow());
+    const kind = layoutKind(), places = layouts[kind];
+    const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow(), kind);
     // While one is dragged it follows the finger.
     return placing?.drag ? { ...at, [placing.drag.id]: placing.drag.at } : at;
   };
@@ -1123,9 +1144,10 @@ export function runGame(
     if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
     placing = { drag };
     hikeTouches.clear();
+    camTouch = null;
     // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
     sling = null;
-    const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { places = resetPlaces(diffStore); } });
+    const reset = el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { layouts = resetLayouts(diffStore); } });
     const done = el('button', { className: 'small', text: CONTROL_PLACES.done, onClick: () => endPlacing() });
     hud.controls(el('div', { className: 'their-row place-row' }, [el('span', { className: 'their-label', text: CONTROL_PLACES.placing }), reset, done]));
     hud.setHint(CONTROL_PLACES.placing, true);
@@ -1144,7 +1166,9 @@ export function runGame(
     hint(lessonHikeWords(lessonIx, missed, tut.config.words));
   }
   const throwCentre = (): Vec => placesNow().throw;
-  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on all three controls (`hikeSpots`); none otherwise. */
+  /** The camera dial: over the moves pad on a run, over the run stick on a pass, or where the player put it. */
+  const cameraCentre = (): Vec => placesNow().camera;
+  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on the throw control on a pass, on all three on a run (`hikeSpots`); none otherwise. */
   const hikeNow = (): ReturnType<typeof hikeSpots> => {
     if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
@@ -2579,7 +2603,9 @@ export function runGame(
     const shot = rig.update(shotIn, dtS);
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
-    venue.camera.position.set(shot.look.x + (shot.pos.x - shot.look.x) * k, shot.look.y + (shot.pos.y - shot.look.y) * k, shot.look.z + (shot.pos.z - shot.look.z) * k);
+    // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
+    const placed = dialedPos(shot, watching ? 0 : camYaw, CAM, { size, yardM }, DIAL);
+    venue.camera.position.set(shot.look.x + (placed.x - shot.look.x) * k, shot.look.y + (placed.y - shot.look.y) * k, shot.look.z + (placed.z - shot.look.z) * k);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
@@ -2602,6 +2628,7 @@ export function runGame(
     hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     drawFlickNow(performance.now());
+    if (dialOn() && !placing) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
     if (placing) drawPlacing(hud.overlay, placesNow(), PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending()) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
@@ -2923,6 +2950,13 @@ export function runGame(
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
+    // The camera dial: a thumb on it turns the camera, before and after the snap, either side of the ball (a long
+    // press on it before the snap still picks it up to move it).
+    if (!placing && camTouch === null && dialOn() && within(p, cameraCentre(), PL.radiusPx.camera)) {
+      camTouch = { id: e.pointerId, last: p, at: now, moved: 0 };
+      if (stage.kind === 'presnap' && yours()) armLongPress(e.pointerId, 'camera');
+      return;
+    }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
@@ -2952,12 +2986,8 @@ export function runGame(
     // Before the snap, a long press on a control picks it up to move it (the finger stays down: drag it).
     if (stage.kind === 'presnap' && !watching) {
       const id = controlAt(p, placesNow(), PL);
-      clearPress(e.pointerId);
-      if (id) pressTimers.set(e.pointerId, setTimeout(() => {
-        pressTimers.delete(e.pointerId);
-        const t = touches.get(e.pointerId);
-        if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId: e.pointerId, at: { x: t.x, y: t.y } });
-      }, PL.longPressMs));
+      if (id) armLongPress(e.pointerId, id);
+      else clearPress(e.pointerId);
     }
     // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
     // so a slingshot pull from there still pulls; each finger its own), then a press elsewhere puts a picked one down.
@@ -3036,6 +3066,12 @@ export function runGame(
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
     }
+    if (camTouch && e.pointerId === camTouch.id) {
+      camYaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
+      camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
+      camTouch.last = p;
+      return;
+    }
     if (placing?.drag && e.pointerId === placing.drag.pointerId) {
       placing.drag.at = p;
       return;
@@ -3068,15 +3104,22 @@ export function runGame(
     const now = performance.now();
     const p = local(e);
     clearPress(e.pointerId);
+    if (camTouch && e.pointerId === camTouch.id) {
+      // A tap on the dial: the camera square behind the play again.
+      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) camYaw = 0;
+      camTouch = null;
+      return;
+    }
     if (placing) {
       const d = placing.drag;
       if (!d || e.pointerId !== d.pointerId) return;
       placing.drag = null;
       const { w, h } = viewport();
-      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow());
+      const kind = layoutKind(), places = layouts[kind];
+      const next = dropControl(places, d.id, p, w, h, qbScreen(), controlsSide, plNow(), kind);
       if (next) {
-        places = next;
-        savePlaces(diffStore, places);
+        layouts = { ...layouts, [kind]: next };
+        saveLayout(diffStore, kind, next);
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
@@ -3356,6 +3399,7 @@ export function runGame(
     if (flick?.id === id) flick = null;
     if (sling?.id === id) sling = null;
     if (placing?.drag?.pointerId === id) placing.drag = null;
+    if (camTouch?.id === id) camTouch = null;
     // A steering thumb lets go as it would on a lift (it throws nothing and snaps nothing).
     if (id === steerTouch) return up(e);
     touches.delete(id);
@@ -3367,6 +3411,7 @@ export function runGame(
     flick = null;
     hikeTouches.clear();
     clearPress();
+    camTouch = null;
     steerTouch = null;
     thumb = null;
     pocket = null;
@@ -3424,6 +3469,8 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
+    // The camera dial's turn (degrees), read or set.
+    hooks['camYaw'] = (y?: number) => (y === undefined ? camYaw : (camYaw = turnYaw(0, (y * Math.PI) / 180, { ...DIAL, gain: 1 })));
     // Figure detail now (how many at each level, their triangles), the lens, the device class and the last level prewarm (ms): the perf check.
     hooks['detail'] = () => ({ ...field.detailCounts(), fov: venue.camera.fov, device: venue.device, prewarmMs: field.lastPrewarmMs });
     // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.
