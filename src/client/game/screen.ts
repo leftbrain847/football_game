@@ -250,7 +250,7 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
-import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
+import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
@@ -801,7 +801,7 @@ export function runGame(
     for (const u of DEPTH_UNITS) {
       out.push(el('h4', { className: 'pm-unit', text: `${W.units[u]} · ${W.swapNote}` }));
       out.push(el('ul', { className: 'pm-slots' }, depthSlotRows(shown, u).map((r) => el('li', { className: 'pm-slot' }, [
-        el('span', { className: 'pm-slot-name', text: r.label }),
+        el('span', { className: 'pm-slot-name' }, [document.createTextNode(r.label), ...(r.pkg ? [el('small', { text: r.pkg })] : [])]),
         el('span', { className: 'pm-men' }, r.men.slice(0, DEFAULT_GAME_DEPTH.shown).map((m, i) => {
           const b = el('button', { className: i === 0 ? 'pm-man starts' : 'pm-man', text: m.name, onClick: () => { if (i > 0) setDepth(withStart(cur, r.slot, m.id)); } });
           b.setAttribute('aria-pressed', String(i === 0));
@@ -3578,8 +3578,9 @@ export function runGame(
     if (tut) return endTutorial('menu');
     const warn = credited ? null : opts.leaveWarning?.() ?? null;
     if (warn && !window.confirm(warn)) return;
-    // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with (no step is open here).
-    if (lg && !lg.done) applyDepth();
+    // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with. Never throws: a broken
+    // run keeps its lineup (the caller's sim then reports the run's own error).
+    if (lg && !lg.done) depthOnLeave(gameDepth, depthHurt, (l) => lg.relineup(l));
     stop();
     onExit();
   }

@@ -61,16 +61,36 @@ export function withStart(d: GameDepth, slot: ChartSlot, id: PlayerId): GameDept
 const move = <T>(list: readonly T[], first: (x: T) => boolean): T[] => [...list.filter(first), ...list.filter((x) => !first(x))];
 
 /**
- * One head per slot, every head a different man where the lists allow it: the unit's slots are walked in the chart's
- * order (QB, the backs, receivers and tight ends, then the line; on defense the line, linebackers, corners, safeties)
- * and each takes the first man of `order(slot)` not already taken and not in `skip`; when everyone is, the first not
- * taken in that order, else its first man. Null for a slot with nobody listed.
+ * One head per slot, every head a different man whenever the lists allow it (a maximum matching of slots to men, so
+ * no slot is left without a man of its own while one could have had one): the unit's slots are taken in the chart's
+ * order (QB, the backs, receivers and tight ends, then the line; on defense the line, linebackers, corners, safeties),
+ * each trying the men of `order(slot)` in order, never one in `skip`; a slot whose men are all taken may move an
+ * earlier slot to another man of that slot's (an augmenting path, Kuhn's algorithm: deterministic, at most ~13 slots).
+ * A slot left with no man of its own takes the first not taken in its order, else its first man.
  */
 function heads(slots: readonly ChartSlot[], order: (s: ChartSlot) => readonly LineupPlayer[], skip: ReadonlySet<PlayerId>): Map<ChartSlot, LineupPlayer> {
-  const taken = new Set<PlayerId>(), out = new Map<ChartSlot, LineupPlayer>();
+  const owner = new Map<PlayerId, ChartSlot>(), got = new Map<ChartSlot, LineupPlayer>();
+  const lists = new Map(slots.map((s) => [s, order(s).filter((p) => !skip.has(p.id))] as const));
+  const tryFill = (s: ChartSlot, seen: Set<PlayerId>): boolean => {
+    for (const p of lists.get(s)!) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      const o = owner.get(p.id);
+      if (o === undefined || tryFill(o, seen)) {
+        owner.set(p.id, s);
+        got.set(s, p);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const s of slots) tryFill(s, new Set());
+  const out = new Map<ChartSlot, LineupPlayer>();
+  const taken = new Set([...got.values()].map((p) => p.id));
   for (const s of slots) {
-    const list = order(s);
-    const p = list.find((x) => !taken.has(x.id) && !skip.has(x.id)) ?? list.find((x) => !taken.has(x.id)) ?? list[0];
+    const mine = got.get(s);
+    if (mine) { out.set(s, mine); continue; }
+    const list = order(s), p = list.find((x) => !taken.has(x.id)) ?? list[0];
     if (!p) continue;
     taken.add(p.id);
     out.set(s, p);
@@ -121,8 +141,9 @@ function oneLineup(l: TeamLineup, pkg: PackageId | null, d: GameDepth, youth: ((
     if (!inPkg(st.slot) || !slots[st.slot].some((p) => p.id === st.id)) continue;
     const was = slots[st.slot][0];
     slots[st.slot] = move(slots[st.slot], (p) => p.id === st.id);
-    // He headed another slot of this package: the two swap (as the hub's placePlayer does), the man he put out taking
-    // that slot when it lists him, else the next man down there.
+    // He headed another slot of this package: that slot goes to the man he put out if it lists him, else to the next
+    // man down there (he stays second). Like the hub's placePlayer, nobody heads two slots; unlike it, the man put out
+    // only moves where his slot's list already has him (his ratings at a slot exist only where it lists him).
     const side = CHART_SLOTS[st.slot].side;
     for (const o of CHART_SLOT_IDS) {
       if (o === st.slot || !inPkg(o) || CHART_SLOTS[o].side !== side || slots[o][0]?.id !== st.id) continue;
@@ -188,11 +209,37 @@ export class InGameDepth {
 }
 
 /** A slot as the pause menu lists it: its label, every man listed there in order (the starter first). */
-export interface DepthSlotRow { slot: ChartSlot; label: string; men: { id: PlayerId; name: string }[] }
+export interface DepthSlotRow {
+  slot: ChartSlot;
+  label: string;
+  /** The package the list is read from when it isn't the unit's base one ("Goal" for RB2, "Nickel" for NB): its own list, so its men may head another slot too. */
+  pkg: string | null;
+  men: { id: PlayerId; name: string }[];
+}
 
 /** The offense's and the defense's slots of a lineup, in the chart's order, each with the men it lists (none: left out). */
 export function depthSlotRows(l: TeamLineup, u: DepthUnit): DepthSlotRow[] {
-  return unitSlots(u).filter((s) => l.slots[s].length > 0).map((s) => ({ slot: s, label: s, men: l.slots[s].map((p) => ({ id: p.id, name: shortName(p) })) }));
+  const base: PackageId = u === 'offense' ? 'off_base' : 'def_base';
+  return unitSlots(u).filter((s) => l.slots[s].length > 0).map((s) => {
+    const from = MIRROR_ORDER.find((p) => (PACKAGES[p].slots as readonly ChartSlot[]).includes(s));
+    return { slot: s, label: s, pkg: from && from !== base ? PACKAGES[from].short : null, men: l.slots[s].map((p) => ({ id: p.id, name: shortName(p) })) };
+  });
+}
+
+/**
+ * Leaving a game part-way (the screen's quit): this game's chart goes into the run first (`relineup`), so the rest is
+ * simmed with it. Never throws (leaving must always work): a run that is broken, or a step left open, keeps its
+ * lineup and the error comes back for the caller to show or drop.
+ */
+export function depthOnLeave(depth: InGameDepth | null, hurt: () => ReadonlySet<PlayerId>, relineup: ((l: TeamLineup) => void) | null): Error | null {
+  if (!depth || !relineup) return null;
+  try {
+    const now = depth.take(hurt());
+    if (now) relineup(now);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e : new Error(String(e));
+  }
 }
 
 /** One change saving would make, in words for the confirm: under `group` (a personnel package, or "Depth chart"). */

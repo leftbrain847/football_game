@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COL, isKickRow, kickCheck, recomputeKick, replayPlay, startJob, stateCheck, type GameRun, type Warehouse } from '../../src/league';
-import { depthLineup, GAME_CHART, InGameDepth, withString } from '../../src/game/game_depth';
+import { depthLineup, depthOnLeave, GAME_CHART, InGameDepth, withString } from '../../src/game/game_depth';
 import { simRest } from '../../src/client/franchise/league_run';
 import { LeagueGame } from '../../src/game/league_game';
 import { parityGames } from './stepper_fixtures';
@@ -72,11 +72,10 @@ describe('GameRun.relineup: a depth chart for this game only', () => {
     expect(run.view().lineups[0].slots.QB[0]!.id).not.toBe(opening.slots.QB[0]!.id);
     const live = run.live();
     const first = live.next();
-    if (!first.done) {
-      expect(() => run.relineup(0, opening)).toThrow(/live step is still open/);
-      let r = live.next(undefined);
-      while (!r.done) r = live.next(undefined);
-    }
+    expect(first.done).toBe(false);
+    expect(() => run.relineup(0, opening)).toThrow(/live step is still open/);
+    let r = live.next(undefined);
+    while (!r.done) r = live.next(undefined);
     run.relineup(0, opening);
     expect(run.view().lineups[0].slots.QB[0]!.id).toBe(opening.slots.QB[0]!.id);
   });
@@ -102,17 +101,19 @@ describe('GameRun.relineup: a depth chart for this game only', () => {
     expect(inLineup(run.view().lineups[0])).toBe(false);
     while (!run.view().done) run.step();
     const wh = run.finish().log!;
-    for (let i = n; i < wh.plays.length; i++) if (!isKickRow(wh.plays[i]!)) expect(menOf(wh, i), `row ${i}`).not.toContain(hurt!.id);
+    const later = Array.from({ length: wh.plays.length - n }, (_, k) => n + k).filter((i) => !isKickRow(wh.plays[i]!));
+    expect(later.length).toBeGreaterThan(10);
+    for (const i of later) expect(menOf(wh, i), `row ${i}`).not.toContain(hurt!.id);
   });
 
-  it('left part-way with a change not yet in: it goes in before the rest is simmed (the screen\'s quit)', () => {
+  it('left part-way with a change not yet in: depthOnLeave puts it in before the rest is simmed (the screen\'s quit)', () => {
     const run = startJob(std.ctx, std.job), lg = new LeagueGame(run);
     runTo(run, 12);
     const n = run.view().log!.plays.length, opening = lg.seated(lg.view().lineups)[0];
     const gd = new InGameDepth(opening, () => null);
     gd.set(withString(GAME_CHART, ['offense'], 'third'));
-    const now = gd.take();
-    lg.relineup(now!);
+    // What the screen's quit runs before it hands over to the caller's sim (`depthOnLeave`).
+    expect(depthOnLeave(gd, () => new Set(), (l) => lg.relineup(l))).toBeNull();
     const wh = simRest(run).log!;
     const qbs = new Set<string>();
     for (let i = n; i < wh.plays.length; i++) {
@@ -122,5 +123,20 @@ describe('GameRun.relineup: a depth chart for this game only', () => {
     expect(qbs.size).toBeGreaterThan(0);
     expect(qbs.has(opening.slots.QB[0]!.id)).toBe(false);
     expect(qbs.has(opening.slots.QB[2]!.id)).toBe(true);
+  });
+
+  it('leaving never throws: a broken run keeps its lineup and the error comes back', () => {
+    const run = startJob(std.ctx, std.job), lg = new LeagueGame(run);
+    runTo(run, 5);
+    const g = run.live();
+    expect(g.next().done).toBe(false);
+    g.return(undefined as never);
+    expect(() => run.step()).toThrow(/broken/);
+    const gd = new InGameDepth(lg.seated(lg.view().lineups)[0], () => null);
+    gd.set(withString(GAME_CHART, ['offense'], 'second'));
+    let out: Error | null = null;
+    expect(() => { out = depthOnLeave(gd, () => new Set(), (l) => lg.relineup(l)); }).not.toThrow();
+    expect(out).toBeInstanceOf(Error);
+    expect(depthOnLeave(null, () => new Set(), (l) => lg.relineup(l))).toBeNull();
   });
 });
