@@ -184,7 +184,10 @@ import {
   callBeat,
   endingSeen,
   mayGoOn,
+  DEFAULT_ROSTER_WARM,
   DEFAULT_WARM,
+  rosterWarmList,
+  type RosterWarmConfig,
   type WarmConfig,
 } from '../../game';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
@@ -288,6 +291,8 @@ export interface GameScreenConfig {
   coach: CoachConfig;
   /** Warming the real players in slices between frames once they load (src/game/warm.ts). */
   warm: WarmConfig;
+  /** Then every body both teams can bring on, in the same slices, in the order they're likely needed (src/game/warm.ts `rosterWarmList`). */
+  rosterWarm: RosterWarmConfig;
   /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
   pause: PauseMenuConfig;
 }
@@ -309,6 +314,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   realPlayers: true,
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
+  rosterWarm: DEFAULT_ROSTER_WARM,
   pause: DEFAULT_PAUSE_MENU,
 };
 
@@ -863,13 +869,27 @@ export function runGame(
   // the next snap's line-up (`kitReady`).
   let kitReady: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
   let framesDrawn = 0;
+  // Slices run when the page is idle (a tap or a frame goes first), at the latest `idleWaitMs` after the last.
+  const later = (f: () => void): void => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => f(), { timeout: C.warm.idleWaitMs });
+    else window.setTimeout(f, C.warm.gapMs);
+  };
+  // Then the rest of game day (J, 2026-12-12: the watch screen froze at a change of possession): every body either team
+  // can bring on, next unit first, in the same slices, none while a snap is live. A body not warm yet when its snap
+  // comes is built then, as before.
+  const warmRoster = (kit: PlayerKit, teams: [unknown, unknown]): void => {
+    const lu = pauseLineups();
+    if (!lu) return;
+    const jobs = field.rosterJobs(kit, teams, rosterWarmList(lu, field.offenseNow(), C.rosterWarm));
+    const slice = (): void => {
+      if (stopped || !jobs.length) return;
+      if (!C.rosterWarm.holdPhases.includes(curr.phase)) runSlice(jobs, () => performance.now(), C.warm);
+      if (jobs.length) later(slice);
+    };
+    later(slice);
+  };
   const warmKit = (kit: PlayerKit): void => {
     const { jobs, teams } = field.warmJobs(kit);
-    // Slices run when the page is idle (a tap or a frame goes first), at the latest `idleWaitMs` after the last.
-    const later = (f: () => void): void => {
-      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => f(), { timeout: C.warm.idleWaitMs });
-      else window.setTimeout(f, C.warm.gapMs);
-    };
     const slice = (): void => {
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
@@ -883,6 +903,7 @@ export function runGame(
           if (stopped) return;
           if (canSwapKit(curr.phase)) field.useKit(kit, true, teams);
           else kitReady = { kit, teams };
+          warmRoster(kit, teams);
         });
     };
     later(slice);

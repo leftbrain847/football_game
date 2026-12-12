@@ -21,6 +21,7 @@ import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
+import type { WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -322,6 +323,23 @@ export class FieldPlay {
     if (!kit.warm || !last) return { jobs: [], teams };
     const warm = kit.warm.bind(kit);
     return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks))), teams };
+  }
+
+  /**
+   * The game-day warm-up (src/game/warm.ts `rosterWarmList`): one job per body in `list`, each sewing that body's gear
+   * into `kit`'s cache for its team's uniform (`teams` from `warmJobs`), so a later `setPlay` reads it instead of
+   * building it. The list's bodies always carry a position, which `figureBody` reads before the role, and the gear
+   * doesn't depend on the jersey's number, skin or bulk: the options below give the very cache key `player` will use.
+   */
+  rosterJobs(kit: PlayerKit, teams: [unknown, unknown], list: readonly WarmBody[]): (() => void)[] {
+    if (!kit.warm) return [];
+    const warm = kit.warm.bind(kit);
+    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body }));
+  }
+
+  /** The team on the ball in the play on the field (0 before any). */
+  offenseNow(): Team {
+    return this.last?.offense ?? 0;
   }
 
   /**
