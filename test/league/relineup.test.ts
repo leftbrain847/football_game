@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COL, isKickRow, kickCheck, recomputeKick, replayPlay, startJob, stateCheck, type GameRun, type Warehouse } from '../../src/league';
-import { depthLineup, GAME_CHART, withString } from '../../src/game/game_depth';
+import { depthLineup, GAME_CHART, InGameDepth, withString } from '../../src/game/game_depth';
+import { simRest } from '../../src/client/franchise/league_run';
 import { LeagueGame } from '../../src/game/league_game';
 import { parityGames } from './stepper_fixtures';
 
@@ -86,5 +87,40 @@ describe('GameRun.relineup: a depth chart for this game only', () => {
     lg.relineup(depthLineup(yours, withString(GAME_CHART, ['offense'], 'second')));
     expect(run.view().lineups[1].slots.QB[0]!.id).not.toBe(yours.slots.QB[0]!.id);
     expect(run.view().lineups[0].slots.QB[0]!.id).toBe(startJob(std.ctx, std.job).view().lineups[0].slots.QB[0]!.id);
+  });
+
+  it('a man hurt before the change stays out after it', () => {
+    const run = startJob(adaptive.ctx, adaptive.job);
+    const home = run.view().home;
+    while (!run.view().done && !run.view().injuries.some((x) => x.team === home)) run.step();
+    const hurt = run.view().injuries.find((x) => x.team === home);
+    expect(hurt).toBeTruthy();
+    const n = run.view().log!.plays.length;
+    const opening = startJob(adaptive.ctx, adaptive.job).view().lineups[0];
+    run.relineup(0, opening);
+    const inLineup = (l: typeof opening): boolean => Object.values(l.slots).some((xs) => xs.some((p) => p.id === hurt!.id)) || l.pool.some((p) => p.id === hurt!.id);
+    expect(inLineup(run.view().lineups[0])).toBe(false);
+    while (!run.view().done) run.step();
+    const wh = run.finish().log!;
+    for (let i = n; i < wh.plays.length; i++) if (!isKickRow(wh.plays[i]!)) expect(menOf(wh, i), `row ${i}`).not.toContain(hurt!.id);
+  });
+
+  it('left part-way with a change not yet in: it goes in before the rest is simmed (the screen\'s quit)', () => {
+    const run = startJob(std.ctx, std.job), lg = new LeagueGame(run);
+    runTo(run, 12);
+    const n = run.view().log!.plays.length, opening = lg.seated(lg.view().lineups)[0];
+    const gd = new InGameDepth(opening, () => null);
+    gd.set(withString(GAME_CHART, ['offense'], 'third'));
+    const now = gd.take();
+    lg.relineup(now!);
+    const wh = simRest(run).log!;
+    const qbs = new Set<string>();
+    for (let i = n; i < wh.plays.length; i++) {
+      const r = wh.plays[i]!;
+      if (!isKickRow(r) && r[COL.offense] === 0) qbs.add(menOf(wh, i)[0]!);
+    }
+    expect(qbs.size).toBeGreaterThan(0);
+    expect(qbs.has(opening.slots.QB[0]!.id)).toBe(false);
+    expect(qbs.has(opening.slots.QB[2]!.id)).toBe(true);
   });
 });

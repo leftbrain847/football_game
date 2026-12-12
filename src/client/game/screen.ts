@@ -250,7 +250,7 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
-import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthLineup, depthSlotRows, GAME_CHART, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
+import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
@@ -657,10 +657,10 @@ export function runGame(
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
     depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
     depth: {
-      note: 'This game only: your team\'s depth chart stays as it is. Changes go in at the next new snap (one already lined up keeps its players).',
+      note: 'This game only: your team\'s depth chart stays as it is. Changes go in when the next snap is set up (Change play sets this one up again with them).',
       units: { offense: 'Offense', defense: 'Defense' } as Record<DepthUnit, string>, team: 'Whole team',
       strings: { first: '1st', second: '2nd', third: '3rd', development: 'Dev' } as Record<DepthString, string>,
-      stringsNote: '2nd and 3rd: the men ahead of them sit (they play only if a spot runs dry). Dev: young players first (24 or under, or in their first two seasons), highest potential first.',
+      stringsNote: `2nd and 3rd: a different man heads each spot, from the healthy men behind the starters (and the 2nd string); the men ahead sit and play only if a spot runs dry. Dev: young players first (${DEFAULT_GAME_DEPTH.development.maxAge} or under, or ${DEFAULT_GAME_DEPTH.development.maxSeasons} seasons played or fewer), highest potential first.`,
       noDev: 'Dev needs a franchise\'s players (ages and potential).',
       swapNote: 'Tap a name to start him there.',
       reset: 'Back to the chart the game began with',
@@ -762,7 +762,7 @@ export function runGame(
     const ls = pauseLineups();
     if (!ls) return [el('p', { className: 'pm-empty', text: PAUSE_WORDS.noDepth })];
     const theirs = [el('h3', { className: 'pm-team', text: `${away.abbreviation} · ${PAUSE_WORDS.depth.theirs}` }), el('dl', { className: 'pm-rows' }, depthRows(ls[1]).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })]))];
-    if (!depthBase) {
+    if (!gameDepth) {
       return [el('p', { className: 'pm-note', text: PAUSE_WORDS.depthNote }), ...ls.flatMap((l, t) => [
         el('h3', { className: 'pm-team', text: (t === 0 ? home : away).abbreviation }),
         el('dl', { className: 'pm-rows' }, depthRows(l).flatMap((r) => [el('dt', { text: r.slot }), el('dd', { text: r.names })])),
@@ -772,21 +772,19 @@ export function runGame(
   }
   /** A new chart for this game: shown at once, in the game from the next new snap. */
   function setDepth(d: GameDepth): void {
-    gameDepth = d;
-    depthPending = true;
+    gameDepth?.set(d);
     depthNote = '';
     showPause();
   }
   /** Your team's chart for this game: a string per unit (or the whole team), a tap to start a man, Save to team. */
   function yourDepth(): Node[] {
-    const W = PAUSE_WORDS.depth, youth = youthOf(), now = depthNow()!;
+    const W = PAUSE_WORDS.depth, youth = youthOf(), gd = gameDepth!, hurt = depthHurt(), now = gd.lineup(hurt), cur = gd.depth;
     // The hurt (a league run's) are out of the game: not listed.
-    const hurt = new Set<PlayerId>(lg ? lg.view().injuries.filter((x) => x.team === now.teamId).map((x) => x.id) : []);
     const shown = withoutPlayers(now, hurt);
     const stringRow = (label: string, units: readonly DepthUnit[]): HTMLElement => {
       const btns = DEPTH_STRINGS.map((str) => {
-        const on = units.every((u) => gameDepth[u] === str);
-        const b = el('button', { className: 'pm-str', text: W.strings[str], onClick: () => setDepth(withString(gameDepth, units, str)) });
+        const on = units.every((u) => cur[u] === str);
+        const b = el('button', { className: 'pm-str', text: W.strings[str], onClick: () => setDepth(withString(cur, units, str)) });
         b.setAttribute('aria-pressed', String(on));
         if (str === 'development' && !youth) b.disabled = true;
         return b;
@@ -805,23 +803,23 @@ export function runGame(
       out.push(el('ul', { className: 'pm-slots' }, depthSlotRows(shown, u).map((r) => el('li', { className: 'pm-slot' }, [
         el('span', { className: 'pm-slot-name', text: r.label }),
         el('span', { className: 'pm-men' }, r.men.slice(0, DEFAULT_GAME_DEPTH.shown).map((m, i) => {
-          const b = el('button', { className: i === 0 ? 'pm-man starts' : 'pm-man', text: m.name, onClick: () => { if (i > 0) setDepth(withStart(gameDepth, r.slot, m.id)); } });
+          const b = el('button', { className: i === 0 ? 'pm-man starts' : 'pm-man', text: m.name, onClick: () => { if (i > 0) setDepth(withStart(cur, r.slot, m.id)); } });
           b.setAttribute('aria-pressed', String(i === 0));
           return b;
         })),
       ]))));
     }
-    const changes = depthChanges(depthBase!, now);
-    if (!isGameChart(gameDepth)) out.push(el('button', { className: 'ghost small pm-reset', text: W.reset, onClick: () => setDepth(GAME_CHART) }));
+    const changes = depthChanges(gd.base, now);
+    if (!isGameChart(cur)) out.push(el('button', { className: 'ghost small pm-reset', text: W.reset, onClick: () => setDepth(GAME_CHART) }));
     if (opts.saveDepth && changes.length) out.push(el('button', { className: 'pm-save', text: W.save, onClick: () => confirmSaveDepth() }));
     if (depthNote) out.push(el('p', { className: 'pm-note pm-saved', text: depthNote }));
     return out;
   }
   /** The second step of Save to team: what changes for good, and a plain yes or no. */
   function confirmSaveDepth(): void {
-    const W = PAUSE_WORDS.depth, now = depthNow(), save = opts.saveDepth;
-    if (!now || !depthBase || !save) return;
-    const base = depthBase, changes = depthChanges(base, now);
+    const W = PAUSE_WORDS.depth, gd = gameDepth, save = opts.saveDepth;
+    if (!gd || !save) return;
+    const now = gd.lineup(depthHurt()), base = gd.base, changes = depthChanges(base, now);
     const yes = el('button', { className: 'pm-save danger', text: W.confirmYes });
     const no = el('button', { className: 'ghost small', text: W.confirmNo, onClick: () => showPause() });
     yes.addEventListener('click', () => {
@@ -830,8 +828,7 @@ export function runGame(
       yes.textContent = W.saving;
       save(savedOrders(base, now)).then(() => {
         // The saved chart is the team's now: this game's chart starts again from it (the same men, nothing pending).
-        depthBase = now;
-        gameDepth = GAME_CHART;
+        gd.rebase(now);
         depthNote = W.saved;
       }, (e: unknown) => {
         depthNote = `${W.failed}: ${e instanceof Error ? e.message : String(e)}`;
@@ -839,7 +836,10 @@ export function runGame(
     });
     hud.showSheet(W.confirmTitle, [
       el('p', { className: 'pm-note', text: W.confirmLead }),
-      el('ul', { className: 'pm-changes' }, changes.map((c) => el('li', {}, [el('strong', { text: `${c.label}: ` }), document.createTextNode(c.text)]))),
+      ...[...new Set(changes.map((c) => c.group))].flatMap((g) => [
+        el('h4', { className: 'pm-unit', text: g }),
+        el('ul', { className: 'pm-changes' }, changes.filter((c) => c.group === g).map((c) => el('li', {}, [el('strong', { text: `${c.label}: ` }), document.createTextNode(c.text)]))),
+      ]),
       el('p', { className: 'pm-note', text: W.confirmEnd }),
       el('div', { className: 'pm-confirm' }, [yes, no]),
     ], () => showPause(), W.confirmNo);
@@ -925,22 +925,22 @@ export function runGame(
   // lineup as the game began (`depthBase`), the strings and starts picked, and whether the game has them yet. A change
   // goes in at the next snap boundary (`applyDepth`, at `enter` of a new snap or Sim ▸▸), never mid-snap: a league run
   // takes it as `relineup` between steps, so its rows log the men who played and replay bit for bit.
-  let depthBase: TeamLineup | null = lg ? lg.seated(lg.view().lineups)[0] : lineups?.[0] ?? null;
-  let gameDepth: GameDepth = GAME_CHART, depthPending = false, depthNote = '';
   // Who is developing (Development): a franchise's players, from the franchise open (none in quick play).
   const youthOf = (): ((id: PlayerId) => Youth | undefined) | null => {
     const st = faceSource();
     return st ? (id) => { const p = st.players[id]; return p ? { age: ageOf(p, st.clock.year), seasons: p.experience, potential: p.potential } : undefined; } : null;
   };
-  /** Your lineup under this game's chart, as the next snap will have it (the whole roster, the hurt still in). */
-  const depthNow = (): TeamLineup | null => (depthBase ? depthLineup(depthBase, gameDepth, youthOf(), DEFAULT_GAME_DEPTH) : null);
+  const depthBase0: TeamLineup | null = lg ? lg.seated(lg.view().lineups)[0] : lineups?.[0] ?? null;
+  const gameDepth: InGameDepth | null = depthBase0 ? new InGameDepth(depthBase0, youthOf, DEFAULT_GAME_DEPTH) : null;
+  let depthNote = '';
+  /** Your men hurt in this game (a league run's; the screen's own loop has none): out of a string's count. */
+  const depthHurt = (): Set<PlayerId> => new Set(lg && gameDepth ? lg.view().injuries.filter((x) => x.team === gameDepth.base.teamId).map((x) => x.id) : []);
   /** This game's chart into the game, at a snap boundary (nothing is lined up, no step open). */
   function applyDepth(): void {
-    const now = depthPending ? depthNow() : null;
+    const now = gameDepth?.take(depthHurt());
     if (!now) return;
     if (lg) lg.relineup(now);
     else if (lineups) lineups = [now, lineups[1]];
-    depthPending = false;
   }
   let np: NextPlay = nextPlay(game, base, null, lineups);
   // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
@@ -3578,6 +3578,8 @@ export function runGame(
     if (tut) return endTutorial('menu');
     const warn = credited ? null : opts.leaveWarning?.() ?? null;
     if (warn && !window.confirm(warn)) return;
+    // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with (no step is open here).
+    if (lg && !lg.done) applyDepth();
     stop();
     onExit();
   }

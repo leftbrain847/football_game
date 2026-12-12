@@ -60,33 +60,77 @@ export function withStart(d: GameDepth, slot: ChartSlot, id: PlayerId): GameDept
 
 const move = <T>(list: readonly T[], first: (x: T) => boolean): T[] => [...list.filter(first), ...list.filter((x) => !first(x))];
 
-/** One lineup (the whole chart, or one package's: `pkg`) under `d`. */
-function oneLineup(l: TeamLineup, pkg: PackageId | null, d: GameDepth, youth: ((id: PlayerId) => Youth | undefined) | null, cfg: GameDepthConfig): TeamLineup {
+/**
+ * One head per slot, every head a different man where the lists allow it: the unit's slots are walked in the chart's
+ * order (QB, the backs, receivers and tight ends, then the line; on defense the line, linebackers, corners, safeties)
+ * and each takes the first man of `order(slot)` not already taken and not in `skip`; when everyone is, the first not
+ * taken in that order, else its first man. Null for a slot with nobody listed.
+ */
+function heads(slots: readonly ChartSlot[], order: (s: ChartSlot) => readonly LineupPlayer[], skip: ReadonlySet<PlayerId>): Map<ChartSlot, LineupPlayer> {
+  const taken = new Set<PlayerId>(), out = new Map<ChartSlot, LineupPlayer>();
+  for (const s of slots) {
+    const list = order(s);
+    const p = list.find((x) => !taken.has(x.id) && !skip.has(x.id)) ?? list.find((x) => !taken.has(x.id)) ?? list[0];
+    if (!p) continue;
+    taken.add(p.id);
+    out.set(s, p);
+  }
+  return out;
+}
+
+/** One lineup (the whole chart, or one package's: `pkg`) under `d`; `hurt`: out of this game (never counted as a string's man). */
+function oneLineup(l: TeamLineup, pkg: PackageId | null, d: GameDepth, youth: ((id: PlayerId) => Youth | undefined) | null, hurt: ReadonlySet<PlayerId>, cfg: GameDepthConfig): TeamLineup {
   const slots = { ...l.slots };
+  const inPkg = (s: ChartSlot): boolean => (pkg ? (PACKAGES[pkg].slots as readonly ChartSlot[]).includes(s) : true);
+  const healthy = (s: ChartSlot): LineupPlayer[] => slots[s].filter((p) => !hurt.has(p.id));
   const sitting = new Set<PlayerId>();
   for (const u of DEPTH_UNITS) {
-    const s = d[u], own = unitSlots(u).filter((x) => slots[x].length > 0);
+    const s = d[u], own = unitSlots(u).filter((x) => inPkg(x) && slots[x].length > 0);
     if (s === 'second' || s === 'third') {
-      // The heads of every slot of the unit sit (2nd string: the starters; 3rd: the first two of each list). They
-      // still play when a slot runs dry before the pool would (after everyone else listed there).
-      const k = s === 'second' ? 1 : 2, out = new Set<PlayerId>();
-      for (const x of own) for (const p of slots[x].slice(0, k)) out.add(p.id);
-      for (const x of own) slots[x] = move(slots[x], (p) => !out.has(p.id));
+      // Strings by turns: the 1st string is one head per slot (distinct men, healthy lists); the 2nd is the next one
+      // per slot from the men left, the 3rd from those left after that. The men of earlier strings sit: they go to
+      // the end of their lists and play only when a slot runs dry.
+      const out = new Set<PlayerId>();
+      let h = heads(own, healthy, out);
+      for (let k = s === 'second' ? 1 : 2; k > 0; k--) {
+        for (const p of h.values()) out.add(p.id);
+        h = heads(own, healthy, out);
+      }
+      for (const x of own) {
+        const head = h.get(x);
+        slots[x] = move(move(slots[x], (p) => !out.has(p.id)), (p) => p.id === head?.id);
+      }
       for (const id of out) sitting.add(id);
     } else if (s === 'development' && youth) {
       const dev = (p: LineupPlayer): number | null => {
         const y = youth(p.id);
         return y && (y.age <= cfg.development.maxAge || y.seasons <= cfg.development.maxSeasons) ? y.potential : null;
       };
+      // Each slot's developing men first, highest potential first (stable: equal potential keeps the chart's order).
       for (const x of own) {
         const list = slots[x], young = list.filter((p) => dev(p) !== null);
-        // Stable: equal potential keeps the chart's order.
-        const ranked = young.map((p, i) => ({ p, i, v: dev(p)! })).sort((a, b) => b.v - a.v || a.i - b.i).map((x) => x.p);
+        const ranked = young.map((p, i) => ({ p, i, v: dev(p)! })).sort((a, b) => b.v - a.v || a.i - b.i).map((y) => y.p);
         slots[x] = [...ranked, ...list.filter((p) => dev(p) === null)];
       }
+      // Then one head per slot, distinct men, in that order.
+      const h = heads(own, healthy, new Set());
+      for (const x of own) { const head = h.get(x); slots[x] = move(slots[x], (p) => p.id === head?.id); }
     }
   }
-  for (const st of d.starts) if (slots[st.slot].some((p) => p.id === st.id)) slots[st.slot] = move(slots[st.slot], (p) => p.id === st.id);
+  for (const st of d.starts) {
+    if (!inPkg(st.slot) || !slots[st.slot].some((p) => p.id === st.id)) continue;
+    const was = slots[st.slot][0];
+    slots[st.slot] = move(slots[st.slot], (p) => p.id === st.id);
+    // He headed another slot of this package: the two swap (as the hub's placePlayer does), the man he put out taking
+    // that slot when it lists him, else the next man down there.
+    const side = CHART_SLOTS[st.slot].side;
+    for (const o of CHART_SLOT_IDS) {
+      if (o === st.slot || !inPkg(o) || CHART_SLOTS[o].side !== side || slots[o][0]?.id !== st.id) continue;
+      const rest = slots[o].slice(1);
+      const swap = was && was.id !== st.id ? rest.find((p) => p.id === was.id) : undefined;
+      slots[o] = swap ? [swap, slots[o][0]!, ...rest.filter((p) => p !== swap)] : [...rest.slice(0, 1), slots[o][0]!, ...rest.slice(1)];
+    }
+  }
   const pool = sitting.size ? move(l.pool, (p) => !sitting.has(p.id)) : l.pool;
   const starters = !l.starters ? undefined : pkg ? PACKAGES[pkg].slots.map((s) => slots[s][0]).filter((x): x is LineupPlayer => !!x) : move(l.starters, (p) => !sitting.has(p.id));
   return { teamId: l.teamId, slots, pool, ...(starters ? { starters } : {}) };
@@ -94,14 +138,16 @@ function oneLineup(l: TeamLineup, pkg: PackageId | null, d: GameDepth, youth: ((
 
 /**
  * The game's lineup under `d`, worked out from the lineup the game began with (`base`): the whole chart and every
- * personnel package alike. `youth`: who is developing (none: Development leaves the unit as it is).
+ * personnel package alike. `youth`: who is developing (none: Development leaves the unit as it is). `hurt`: the men
+ * out of this game, so a string is counted from the healthy (2nd string with the starting QB hurt starts the third
+ * QB); they stay in the lists (the run keeps them out).
  */
-export function depthLineup(base: TeamLineup, d: GameDepth, youth: ((id: PlayerId) => Youth | undefined) | null = null, cfg: GameDepthConfig = DEFAULT_GAME_DEPTH): TeamLineup {
+export function depthLineup(base: TeamLineup, d: GameDepth, youth: ((id: PlayerId) => Youth | undefined) | null = null, cfg: GameDepthConfig = DEFAULT_GAME_DEPTH, hurt: ReadonlySet<PlayerId> = new Set()): TeamLineup {
   if (isGameChart(d)) return base;
-  const top = oneLineup(base, null, d, youth, cfg);
+  const top = oneLineup(base, null, d, youth, hurt, cfg);
   if (!base.packages) return top;
   const packages: TeamLineup['packages'] = {};
-  for (const [id, sub] of Object.entries(base.packages) as [PackageId, TeamLineup][]) packages[id] = oneLineup(sub, id, d, youth, cfg);
+  for (const [id, sub] of Object.entries(base.packages) as [PackageId, TeamLineup][]) packages[id] = oneLineup(sub, id, d, youth, hurt, cfg);
   // The whole chart's slots are its mirror packages' (as the bridge reads them: `lineupOf`), so the list the pause
   // menu shows is the one that package plays, and the chart saved reads back as this.
   const slots = { ...top.slots };
@@ -112,6 +158,35 @@ export function depthLineup(base: TeamLineup, d: GameDepth, youth: ((id: PlayerI
   return { ...top, slots, packages };
 }
 
+/**
+ * This game's chart as the screen keeps it: the lineup it began with, the chart picked, and when it goes into the
+ * game. `take` at a snap boundary (no step open) gives the lineup to put in now, or null: after a change, and again
+ * when someone has been hurt since (a string is counted from the healthy). Also before the rest of a game left
+ * part-way is simmed, so it plays the chart you left it with.
+ */
+export class InGameDepth {
+  depth: GameDepth = GAME_CHART;
+  private pending = false;
+  private hurtKey = '';
+
+  constructor(public base: TeamLineup, private readonly youth: () => ((id: PlayerId) => Youth | undefined) | null, private readonly cfg: GameDepthConfig = DEFAULT_GAME_DEPTH) {}
+
+  /** A new chart for this game (in at the next `take`). */
+  set(d: GameDepth): void { this.depth = d; this.pending = true; }
+  /** Saved as the team's: it is the chart the game began with now (nothing else changes). */
+  rebase(now: TeamLineup): void { this.base = now; this.depth = GAME_CHART; }
+  /** Your lineup under this game's chart, `hurt` out of the count. */
+  lineup(hurt: ReadonlySet<PlayerId> = new Set()): TeamLineup { return depthLineup(this.base, this.depth, this.youth(), this.cfg, hurt); }
+  /** The lineup to put into the game now, or null when the game already has it. */
+  take(hurt: ReadonlySet<PlayerId> = new Set()): TeamLineup | null {
+    const key = [...hurt].sort().join();
+    if (!this.pending && (isGameChart(this.depth) || key === this.hurtKey)) return null;
+    this.pending = false;
+    this.hurtKey = key;
+    return this.lineup(hurt);
+  }
+}
+
 /** A slot as the pause menu lists it: its label, every man listed there in order (the starter first). */
 export interface DepthSlotRow { slot: ChartSlot; label: string; men: { id: PlayerId; name: string }[] }
 
@@ -120,23 +195,21 @@ export function depthSlotRows(l: TeamLineup, u: DepthUnit): DepthSlotRow[] {
   return unitSlots(u).filter((s) => l.slots[s].length > 0).map((s) => ({ slot: s, label: s, men: l.slots[s].map((p) => ({ id: p.id, name: shortName(p) })) }));
 }
 
-/** One change saving would make, in words for the confirm. */
-export interface DepthChange { slot: ChartSlot; label: string; text: string }
+/** One change saving would make, in words for the confirm: under `group` (a personnel package, or "Depth chart"). */
+export interface DepthChange { group: string; slot: ChartSlot; label: string; text: string }
 
 /**
- * What saving this game's chart to the team's would change, slot by slot (the whole chart's slots; its packages
- * follow them): a new starter ("B. Smith starts (was J. Doe)") or the same starter with his backups reordered.
+ * What saving this game's chart to the team's would change: every slot of every personnel package whose order moves
+ * (what `savedOrders` writes), a new starter ("B. Smith starts (was J. Doe)") or the same starter with his backups
+ * reordered. Grouped by package, in the chart's package order.
  */
 export function depthChanges(base: TeamLineup, now: TeamLineup): DepthChange[] {
   const out: DepthChange[] = [];
-  for (const u of DEPTH_UNITS) {
-    for (const s of unitSlots(u)) {
-      const a = base.slots[s], b = now.slots[s];
-      if (!a.length || sameIds(a, b)) continue;
-      const label = CHART_SLOTS[s].label;
-      if (a[0]!.id !== b[0]!.id) out.push({ slot: s, label, text: `${shortName(b[0]!)} starts (was ${shortName(a[0]!)})` });
-      else out.push({ slot: s, label, text: `${shortName(b[0]!)} still starts; new order behind him: ${b.slice(1, 4).map((p) => shortName(p)).join(', ')}` });
-    }
+  for (const o of savedOrders(base, now)) {
+    const was = (o.pkg ? base.packages![o.pkg]! : base).slots[o.slot], is = (o.pkg ? now.packages![o.pkg]! : now).slots[o.slot];
+    const group = o.pkg ? PACKAGES[o.pkg].label : 'Depth chart', label = CHART_SLOTS[o.slot].label;
+    if (was[0]!.id !== is[0]!.id) out.push({ group, slot: o.slot, label, text: `${shortName(is[0]!)} starts (was ${shortName(was[0]!)})` });
+    else out.push({ group, slot: o.slot, label, text: `${shortName(is[0]!)} still starts; behind him: ${is.slice(1, 4).map((p) => shortName(p)).join(', ')}` });
   }
   return out;
 }
