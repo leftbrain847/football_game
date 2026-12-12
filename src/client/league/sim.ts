@@ -14,7 +14,7 @@
 import {
   aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
   bracketAhead, checkpointIn, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
-  withEras, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
+  gameCheckOf, withYearRecord, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { carryYear } from '../../league/store/rewind';
@@ -169,15 +169,22 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         // trade, a rule) carries its year on from the next game (`carryYear`).
         if (n === 0) cur = carryYear(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
-        const now = o.onWeek || sink ? checkOf(w) : null;
-        // The world as the year began (`YearCheckpoint.from`), kept only while the year was never changed (`carryYear`
-        // drops it at the first edit, for good). `exact`: never changed, so its weeks may be played again.
+        const now = o.onWeek || sink ? checkOf(w) : null, game = now !== null ? gameCheckOf(w) : null;
+        // The game check of the world as the year began (`YearCheckpoint.from`), kept only while nothing a game reads
+        // changed in the year (`carryYear` drops it at the first such edit, for good). `exact`: never changed, so its
+        // weeks may be played again.
         const prior = n === 0 ? checkpointIn(cur) : null, inYear = prior && prior.year === year ? prior : null;
-        const from = inYear ? inYear.from ?? null : now, exact = from !== null && from === now;
+        const from = inYear ? inYear.from ?? null : game, exact = from !== null && from === game;
+        // For the season's record (`carryYear` above has already dropped `from` for any edit): its games changed (an
+        // edit while games were still to play, or a game the person played himself; `PLAYED_KEY` is outside the
+        // world `from` checks), and its offseason changed (any edit at all). His own draft picks aren't counted: picks
+        // the room left to the AI are the sim's own, and a season must stamp the same however it was paused.
+        const edited = inYear !== null && inYear.from === undefined;
+        const changed = (edited && !inYear?.afterGames) || Object.keys(playedOf(cur, year)).length > 0;
         // The rules' stretches on record (a save from before them: from its next week; a new year: none yet, all of it
         // under its starting rules).
         const eras = inYear ? inYear.eras ?? [{ week: inYear.week + 1, rules: w.rules }] : undefined;
-        const keep: YearKeep = { ...(from !== null ? { from } : {}), ...(eras ? { eras } : {}) };
+        const keep: YearKeep = { ...(from !== null ? { from } : {}), ...(eras ? { eras } : {}), ...(inYear?.afterGames ? { afterGames: true as const } : {}) };
         const mark: Mark | null = o.onWeek && now !== null ? { check: now, keep } : null;
         // The person's own games this year (src/league/myseason): each replaces only its game's result.
         const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = n === 0 ? o.stop : undefined;
@@ -245,8 +252,9 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
             await sink.season(d ?? digestOfParts({ ...m, state: st }));
           });
         }
-        // The season's record keeps the rules each stretch of it was played under, when they changed during it.
-        cur = franchiseOf(withEras(j.world!, year, eras), user);
+        // The season's record keeps the rules each stretch of it was played under, when they changed during it, and
+        // whether anything changed while it was played or after (above), exactly, for Make again.
+        cur = franchiseOf(withYearRecord(j.world!, year, { eras, changed, afterGames: edited }), user);
         finished++;
         await onSeason(cur);
       }
