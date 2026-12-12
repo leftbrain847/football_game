@@ -19,6 +19,8 @@ import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
+import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
+import type { FigureLook } from '../../game/figure_look';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -101,6 +103,8 @@ export interface Overlay {
   carrierId: string | null;
   /** The camera's position (world metres): marks grow with distance to stay readable. */
   camera: { x: number; y: number; z: number };
+  /** The camera's vertical field of view (degrees) and the device class: each figure's detail comes from how big he is drawn. */
+  lens: { fovDeg: number; device: 'phone' | 'desktop' };
   /** The carrier's move under way (lean, spin, hurdle on his figure). */
   move?: MoveShown | null;
   /** The tackler a move would land on now: a warm ring at his feet, brighter the better the timing (`share` 0–1). */
@@ -166,10 +170,24 @@ interface Figure {
   speed: number;
   /** The toy look's material on him, if painted (disposed with him): its emissive is his highlight glow. */
   toy?: { dispose(): void; color?: any; emissive?: any } | null;
+  /** The detail he was drawn at last frame (null: not picked yet). */
+  detail: FigureDetail | null;
+  /** His entry for `pickDetails`, reused every frame (null: one level only). */
+  ask: DetailAsk | null;
 }
 
 export class FieldPlay {
   private readonly group = new THREE.Group();
+  /** How figure detail is picked (src/game/figure_detail.ts). */
+  detailCfg: FigureDetailConfig = DEFAULT_FIGURE_DETAIL;
+  /** Draws the scene once off screen (the host's renderer): `prewarmLevels` runs it after each new set of figures. None: no prewarm. */
+  warmDraw: (() => void) | null = null;
+  /** How long the last prewarm took, ms (0: none needed). */
+  lastPrewarmMs = 0;
+  private readonly warmed = new WeakSet<object>();
+  private readonly detailFigs: Figure[] = [];
+  private readonly detailAsks: DetailAsk[] = [];
+  private readonly detailBuf = detailScratch();
   private figures = new Map<string, Figure>();
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
@@ -273,7 +291,7 @@ export class FieldPlay {
     return [kit.team(look(0)), kit.team(look(1))];
   }
 
-  private last: { view: RenderView; offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody> } | null = null;
+  private last: { view: RenderView; offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> } | null = null;
 
   /**
    * Swap the players' kit (the real gear once it has loaded). `rebuild`: the current play's players are rebuilt in it
@@ -291,7 +309,7 @@ export class FieldPlay {
     this.kit = kit;
     this.contacts = this.newContacts(kit);
     this.teams = teams ?? this.makeTeams();
-    if (rebuild && this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+    if (rebuild && this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
   }
 
   /**
@@ -303,7 +321,7 @@ export class FieldPlay {
     const last = this.last;
     if (!kit.warm || !last) return { jobs: [], teams };
     const warm = kit.warm.bind(kit);
-    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], this.optionsOf(p, i, last.offense, last.numbers, last.bodies))), teams };
+    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks))), teams };
   }
 
   /**
@@ -320,9 +338,11 @@ export class FieldPlay {
       const i = last.view.players.findIndex((p) => this.teamOf(p, last.offense) === team);
       const p = last.view.players[i];
       if (!p) continue;
-      const fig = kit.player(teams[team], this.optionsOf(p, i, last.offense, last.numbers, last.bodies));
+      const fig = kit.player(teams[team], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks));
       figs.push(fig);
       g.add(fig.root);
+      // Every level shown, so the shaders of all of them link now (the near level's eyes too), not on first use.
+      for (const p of fig.detail?.parts ?? []) p.visible = true;
     }
     try {
       await compile(g);
@@ -335,22 +355,24 @@ export class FieldPlay {
     return p.side === 'offense' ? offense : offense === 0 ? 1 : 0;
   }
 
-  /** How player `p` (the `i`th in the view) is built: his role, jersey, skin tone, bulk and body. */
-  private optionsOf(p: RenderView['players'][number], i: number, offense: Team, numbers: Record<string, number>, bodies: Record<string, FigureBody>): PlayerOptions {
+  /** How player `p` (the `i`th in the view) is built: his role, jersey, skin tone (his own when known), bulk, body and look. */
+  private optionsOf(p: RenderView['players'][number], i: number, offense: Team, numbers: Record<string, number>, bodies: Record<string, FigureBody>, looks: Record<string, FigureLook>): PlayerOptions {
     const team = this.teamOf(p, offense);
+    const look = looks[p.id];
     return {
       role: p.role,
       number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
-      skin: SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
+      skin: look?.skin ?? SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
       bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
       ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
+      ...(look ? { look } : {}),
     };
   }
 
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
   setSolid(colours: FigurePaint): void {
     this.solid = colours && ('team' in colours || colours.offense || colours.defense) ? colours : null;
-    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
   }
 
   /** Who keeps his uniform under a painted look (by player id); the play on the field is redrawn when it changes. */
@@ -358,7 +380,7 @@ export class FieldPlay {
     const same = ids.size === this.unpainted.size && [...ids].every((i) => this.unpainted.has(i));
     if (same) return;
     this.unpainted = new Set(ids);
-    if (redraw && this.last && this.solid) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies);
+    if (redraw && this.last && this.solid) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
   }
 
   /** A blob under a player or the ball: a dark shadow, or a soft pool of light when the look gives it a color. */
@@ -395,11 +417,12 @@ export class FieldPlay {
   /**
    * A new play: the players for its two sides (offense = `offense`'s uniform). `numbers`: jersey per player id (franchise
    * rosters); others get a made-up one. `bodies`: each player's body (`figureBodiesOf`: what the engine plays this snap
-   * with); others keep their role's neutral build.
+   * with); others keep their role's neutral build. `looks`: who each is and his own skin (`figureLooksOf`); others keep
+   * a seeded stand-in tone.
    */
-  setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}): void {
+  setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
-    this.last = { view, offense, numbers, bodies };
+    this.last = { view, offense, numbers, bodies, looks };
     for (const f of this.figures.values()) {
       f.fig.dispose();
       f.toy?.dispose();
@@ -410,7 +433,7 @@ export class FieldPlay {
     if (!this.teams) return;
     view.players.forEach((p, i) => {
       const team: Team = this.teamOf(p, offense);
-      const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies));
+      const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies, looks));
       const s = this.solid;
       const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
       const toy = paint ? paintSolid(fig.root, paint) : null;
@@ -418,9 +441,10 @@ export class FieldPlay {
       const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
       shadow.scale.setScalar(this.m.shadow.radiusM * 2);
       this.group.add(shadow);
-      this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy });
+      this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy, detail: null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null });
     });
     this.routeKey = '';
+    this.prewarmLevels();
   }
 
   /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
@@ -521,6 +545,7 @@ export class FieldPlay {
       );
       f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
+    this.pickDetail(o);
     this.placeBall(prev, curr, alpha, o.snapMs);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
@@ -535,6 +560,73 @@ export class FieldPlay {
       r.visible = fade > 0;
     }
     this.drawDots(o, curr);
+  }
+
+  /** Each figure's detail from how big he is drawn now (src/game/figure_detail.ts), all under one triangle budget. Reuses its arrays: nothing allocated per frame. */
+  private pickDetail(o: Overlay): void {
+    const figs = this.detailFigs, asks = this.detailAsks;
+    figs.length = 0;
+    asks.length = 0;
+    const c = o.camera, cfg = this.detailCfg;
+    for (const f of this.figures.values()) {
+      if (!f.fig.detail || !f.ask) continue;
+      const k = f.fig.scale ?? 1, at = f.fig.root.position;
+      const dist = Math.hypot(at.x - c.x, (cfg.heightM * k) / 2 - c.y, at.z - c.z);
+      f.ask.share = screenShare(cfg.heightM * k, dist, o.lens.fovDeg);
+      f.ask.prev = f.detail;
+      figs.push(f);
+      asks.push(f.ask);
+    }
+    if (figs.length === 0) return;
+    const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
+    for (let i = 0; i < figs.length; i++) {
+      const f = figs[i]!, d = picked[i]!;
+      if (d !== f.detail) f.fig.detail!.set(d);
+      f.detail = d;
+    }
+  }
+
+  /**
+   * Upload every level of the figures on the field to the GPU now (`warmDraw` draws the scene off screen with every
+   * level shown), so a man switching level later (11 at once when a Tight carry shot zooms in) doesn't stall on first
+   * draw. Only figures with a level mesh never drawn here are shown; none: nothing is drawn. Returns the ms it took.
+   */
+  prewarmLevels(): number {
+    const draw = this.warmDraw;
+    if (!draw) return 0;
+    const fresh: { obj: any; was: boolean }[] = [];
+    for (const f of this.figures.values()) {
+      const parts = f.fig.detail?.parts;
+      if (!parts) continue;
+      let isNew = false;
+      for (const p of parts) p.traverse?.((m: any) => { if (m.geometry && !this.warmed.has(m.geometry)) isNew = true; });
+      if (isNew) for (const p of parts) fresh.push({ obj: p, was: p.visible });
+    }
+    if (fresh.length === 0) return 0;
+    const t0 = performance.now();
+    for (const x of fresh) x.obj.visible = true;
+    try {
+      draw();
+    } finally {
+      for (const x of fresh) {
+        x.obj.visible = x.was;
+        x.obj.traverse?.((m: any) => { if (m.geometry) this.warmed.add(m.geometry); });
+      }
+    }
+    this.lastPrewarmMs = performance.now() - t0;
+    return this.lastPrewarmMs;
+  }
+
+  /** How many figures are drawn at each detail now, and their triangles (play-testing and the perf check). */
+  detailCounts(): { counts: Record<FigureDetail, number>; tris: number } {
+    const counts: Record<FigureDetail, number> = { close: 0, near: 0, mid: 0, far: 0 };
+    let tris = 0;
+    for (const f of this.figures.values()) {
+      if (!f.detail) continue;
+      counts[f.detail]++;
+      tris += f.fig.detail?.tris[f.detail] ?? f.fig.detail?.tris.near ?? 0;
+    }
+    return { counts, tris };
   }
 
   /** How much a mark at `q` grows, seen from the camera. */

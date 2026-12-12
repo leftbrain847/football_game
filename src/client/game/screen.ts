@@ -240,6 +240,7 @@ import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
 import { DEFAULT_STAGE, Stage as Venue, type StageConfig } from './stage';
 import { FieldPlay } from './world';
+import { looksOf } from './looks';
 import { facePortrait } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
@@ -734,6 +735,8 @@ export function runGame(
   hud.phone.appendChild(faceCam);
   let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
+  // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
+  field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
   // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
   // Once loaded, each figure's gear is sewn a slice at a time between frames (src/game/warm.ts: built all at once, it
@@ -1486,7 +1489,7 @@ export function runGame(
       kitReady = null;
     }
     field.setUnpainted(uniformIds(highlight, followedSpots()), false);
-    field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField));
+    field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id]))));
   }
 
   // The lined-up snap a league step hands `newSnap`.
@@ -2526,6 +2529,7 @@ export function runGame(
       carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
       showTints: shown.tints,
       camera: venue.camera.position,
+      lens: { fovDeg: venue.camera.fov, device: venue.device },
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       marks: marksNow(),
@@ -3420,6 +3424,8 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
+    // Figure detail now (how many at each level, their triangles), the lens, the device class and the last level prewarm (ms): the perf check.
+    hooks['detail'] = () => ({ ...field.detailCounts(), fov: venue.camera.fov, device: venue.device, prewarmMs: field.lastPrewarmMs });
     // Treat these spots (o0, d3…) as followed, in any game (quick play has no follow list): to see the highlights.
     hooks['follow'] = (spots: string[] | null) => {
       devFollow = spots ? new Set(spots) : null;

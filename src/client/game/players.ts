@@ -10,6 +10,8 @@ import type { TeamSpec, Uniform } from '../../teams';
 import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
 import type { Contact } from '../../game/motion_pick';
 import type { FigureBody } from '../../franchise/bridge';
+import type { FigureDetail } from '../../game/figure_detail';
+import type { FigureLook } from '../../game/figure_look';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
@@ -73,6 +75,8 @@ export interface PlayerOptions {
   bulk: number;
   /** His own body (franchise rosters: the engine's body for this snap, and his position). None: his role's neutral build. */
   body?: FigureBody;
+  /** Who he is and his own skin (from his face, `figureLooksOf`), when the host knows him; `skin` above is then his. */
+  look?: FigureLook;
 }
 
 /** One player on the field: its root is placed by the game (feet at y = 0, facing +z); `animate` poses it. */
@@ -93,6 +97,16 @@ export interface PlayerFigure {
   caught?(): { at: { x: number; y: number; z: number }; tucked: number } | null;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
+  /**
+   * Detail levels (kits that draw more than one): what each costs in triangles and how to switch. The field picks them
+   * from how big he is drawn (src/game/figure_detail.ts). Absent: one level, always.
+   */
+  detail?: {
+    tris: Partial<Record<FigureDetail, number>>;
+    set(d: FigureDetail): void;
+    /** Every level's visibility roots (body meshes and rigid pieces), to show all at once when warming them up. */
+    parts: readonly any[];
+  };
   dispose(): void;
 }
 

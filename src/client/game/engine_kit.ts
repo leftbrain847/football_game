@@ -16,10 +16,16 @@ import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
+import type { FigureDetail } from '../../game/figure_detail';
 
 export const ENGINE_KIT_UI = {
-  /** Detail level for the phone (0 nearest); figures pick their own from the camera when it's known. */
+  /** Detail level a figure is built at (0 nearest), until the field picks one from how big he is drawn (`detailLevel`). */
   level: 1,
+  /**
+   * 3d_engine's level (its body LODs: 0 `body`, 1 `body_lod1`, 2 `body_lod2`) for each of the field's details. `close` is
+   * `near` until the close-zoom PR builds his face there (`makeFigure({ face, faceDetail })`, see the area notes).
+   */
+  detailLevel: { close: 0, near: 0, mid: 1, far: 2 } as Record<FigureDetail, number>,
   /** The get-up each way of lying plays (FOOTBALL_ACTIONS), and the clip whose length it takes. */
   getUp: GET_UP,
   /** The bone the ball sits in when a contact takes the carrier off his feet, by the arm that has it (the carry tucks it left). */
@@ -35,6 +41,20 @@ export const ENGINE_KIT_UI = {
 export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body'>): { spec: unknown; scale: number; type: string } {
   const b = opts.body, pos = b?.position ? (ENGINE_KIT_UI.positionAlias[b.position] ?? b.position) : opts.role;
   return bodyOf(b ? { heightIn: b.heightIn, weightLb: b.weightLb, position: pos } : { position: pos });
+}
+
+/** Triangles under each of a figure's levels (its body meshes and the rigid pieces hung on its bones there). */
+export function levelTris(fig: { levels?: readonly (readonly any[])[]; pieces?: readonly (readonly any[])[] }): number[] {
+  const count = (o: any): number => {
+    let n = 0;
+    o?.traverse?.((m: any) => {
+      if (!m.isMesh) return;
+      const g = m.geometry;
+      n += (g.index ? g.index.count : (g.attributes?.position?.count ?? 0)) / 3;
+    });
+    return n;
+  };
+  return (fig.levels ?? []).map((ms, k) => Math.round([...ms, ...(fig.pieces?.[k] ?? [])].reduce((s, o) => s + count(o), 0)));
 }
 
 /** A stand-in skin tone (#hex) as the kit's nearest tone. */
@@ -70,6 +90,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       device: 'phone',
       level: ENGINE_KIT_UI.level,
     });
+    const perLevel = levelTris(fig);
+    const parts = [...new Set([...(fig.levels ?? []).flat(), ...(fig.pieces ?? []).flat()])];
+    const tris: Partial<Record<FigureDetail, number>> = {};
+    for (const [d, k] of Object.entries(ENGINE_KIT_UI.detailLevel) as [FigureDetail, number][]) if (perLevel[k] !== undefined) tris[d] = perLevel[k];
     // His size: the whole figure (gear and helmet with it) scales about his feet; the game places `root` on the turf.
     const size = new THREE.Group();
     size.scale.setScalar(body.scale);
@@ -79,7 +103,6 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     root.add(size);
     const motion = createMotion(fig, lib, { facing: false });
     let st: PickState = newPickState();
-    const eye = new THREE.Vector3();
     const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
     const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
     const handAt = new THREE.Vector3();
@@ -105,8 +128,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         tucked = tuckStep(tucked, f ? f.action : r.pick.action, dtS, cfg.catchTuckS);
         motion.update(dtS);
-        if (input.eye) fig.update(eye.set(input.eye.x, input.eye.y, input.eye.z));
       },
+      // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
+      detail: { tris, set: (d: FigureDetail) => fig.setLevel(ENGINE_KIT_UI.detailLevel[d]), parts },
       hand() {
         const hand = ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;

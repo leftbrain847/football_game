@@ -215,6 +215,20 @@ export class Stage {
     }
   }
 
+  private warmTarget: any = null;
+
+  /** Draw the scene once into a 1x1 target: uploads what it holds to the GPU and links its shaders, showing nothing. */
+  drawOffscreen(): void {
+    this.warmTarget ??= new THREE.WebGLRenderTarget(1, 1);
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.warmTarget);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      this.renderer.setRenderTarget(prev);
+    }
+  }
+
   render(dtS: number): void {
     this.stadium.update(dtS);
     if (this.composer) this.composer.render(dtS);
@@ -226,6 +240,7 @@ export class Stage {
     this.field.dispose();
     this.stadium.dispose();
     this.composer?.dispose?.();
+    this.warmTarget?.dispose();
     this.renderer.dispose();
   }
 }
