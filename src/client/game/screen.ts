@@ -223,6 +223,7 @@ import { mount, type SvgNode } from '../teams/svg';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
@@ -235,7 +236,7 @@ import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
 import { defenseDiagram, playDiagram, routeLines } from './diagram';
-import { Hud } from './hud';
+import { Hud, type PickerCard } from './hud';
 import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
@@ -942,7 +943,14 @@ export function runGame(
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
   let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
-  const designs = opts.designs ?? [];
+  // Your staff's book (src/game/staff_book.ts, Q4): in a franchise game your picker is the book your staff calls from
+  // in its simmed games (the run's own staff, else your coach's): its standard plays, its own and copied plays, your
+  // designs, in its order for the situation. None (quick play and the rest): the engine's plays and `opts.designs`.
+  const yourBook: TeamStaff | null = opts.tutorial || opts.rep ? null : ((lg ? lg.yourStaff() : opts.coach) ?? null);
+  const bookOn = !!yourBook?.book.length;
+  const engineIdSet = (): Set<string> => new Set(cfg0Of().plays.entries.map((p) => p.id));
+  // Every program card: with a book, its plays the engine doesn't have (designs, the staff's own and copied plays).
+  const designs = bookOn ? bookPrograms(yourBook!, base, engineIdSet()) : opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
   const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
     const d = designOf(id);
@@ -1233,10 +1241,50 @@ export function runGame(
     return p ? ` · QB ${shortName(p)}` : '';
   }
 
-  function showPicker(easeMs = 0): void {
+  /**
+   * The plays in your picker now, in its order: your staff's book (a franchise game: src/game/staff_book.ts), else the
+   * engine's plays then your designs. The hurry-up, audible and Coach rows read it; the cards and number keys read
+   * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
+   */
+  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
+  let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
+  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
+  function pickerPlays(): PickerPlay[] {
+    const key = situationKey();
+    if (pickerMemo && pickerMemo.np === np && pickerMemo.key === key) return pickerMemo.list;
+    let list: PickerPlay[];
+    if (bookOn && yourBook) {
+      const labels = (id: string): string | undefined => cfg0Of().plays.entries.find((p) => p.id === id)?.label;
+      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
+    } else {
+      list = [
+        ...cfg().plays.entries.map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
+        ...(tut ? [] : designs.map((d) => ({ id: d.program.id, type: d.program.kind, label: `✎ ${d.program.name}`, note: '' }))),
+      ];
+    }
+    pickerMemo = { np, key, list };
+    return list;
+  }
+  /** Your picker's cards, in `pickerPlays()` order, each drawn as it will run (flipped or not): what the cards and the number keys both read. */
+  let cardsMemo: { np: NextPlay; key: string; flip: boolean; cards: PickerCard[] } | null = null;
+  function pickerCards(): PickerCard[] {
+    const key = situationKey();
+    if (cardsMemo && cardsMemo.np === np && cardsMemo.key === key && cardsMemo.flip === flip) return cardsMemo.cards;
     // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
     const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
-    const cards = [...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())];
+    const drawn = new Map([...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
+    const cards = pickerPlays().flatMap((p): PickerCard[] => {
+      const c = drawn.get(p.id);
+      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
+    });
+    cardsMemo = { np, key, flip, cards };
+    return cards;
+  }
+  /** A play's name in the hurry-up, audible and Coach rows: as its picker card says. */
+  const playName = (id: string): string => pickerPlays().find((p) => p.id === id)?.label ?? cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id;
+
+  function showPicker(easeMs = 0): void {
+    const cards = pickerCards();
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
@@ -1300,10 +1348,10 @@ export function runGame(
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
     if (!game.hurry || watching || tut || repRun) return [];
-    const ids = new Set([...cfg().plays.entries.map((p) => p.id), ...designs.map((d) => d.program.id)]);
+    const ids = new Set(pickerPlays().map((p) => p.id));
     const list = quickCalls(game.log, (id) => ids.has(id), YC.quickCalls);
     if (!list.length) return [];
-    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    const name = playName;
     return [el('div', { className: 'hurry-row' }, [
       el('span', { className: 'hurry-head', text: YC.words.quickHead }),
       ...list.map((id) => {
@@ -1317,14 +1365,14 @@ export function runGame(
   function audibleList(): string[] {
     if (stage.kind !== 'presnap' || watching || tut || repRun) return [];
     const engineIds = new Set(cfg0Of().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
-    const callable = (id: string): boolean => engineIds.has(id) || designIds.has(id);
-    const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds)).map((x) => x.playId) : [];
+    const inPicker = new Set(pickerPlays().map((p) => p.id)), callable = (id: string): boolean => inPicker.has(id);
+    const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && callable(id) ? id : null; }).map((x) => x.playId) : [];
     return audibleCalls(game.log, suggested, playId, callable, PS.audibles);
   }
   function audibleRow(): HTMLElement[] {
     const list = audibleList();
     if (!list.length) return [];
-    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id);
+    const name = playName;
     return [el('div', { className: 'hurry-row audible-row' }, [
       el('span', { className: 'hurry-head', text: PS.words.audibleHead }),
       ...list.map((id, i) => {
@@ -1751,9 +1799,10 @@ export function runGame(
   function suggestRow(): HTMLElement | null {
     if (!opts.coach || !suggestOn || watching || game.try) return null;
     const engineIds = new Set(cfg().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
-    const list = coachSuggestions(opts.coach, game.series.drive, base, (pid) => pickerIdOf(pid, engineIds, designIds));
+    const inPicker = new Set(pickerPlays().map((p) => p.id));
+    const list = coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && inPicker.has(id) ? id : null; });
     if (!list.length) return null;
-    const name = (id: string): string => designOf(id) ? `✎ ${designOf(id)!.program.name}` : (cfg().plays.entries.find((p) => p.id === id)?.label ?? id);
+    const name = playName;
     return el('div', { className: 'coach-suggest' }, [
       el('span', { className: 'coach-suggest-head', text: SUGGEST_WORDS.head }),
       ...list.map((s) => {
@@ -3302,8 +3351,8 @@ export function runGame(
     if (YC.keys.timeout.includes(key) && (stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call'))) return pressTimeout();
     if (YC.keys.hurry.includes(key) && stage.kind === 'call') return toggleHurry();
     if (stage.kind === 'call') {
-      const list = [...cfg().plays.entries.filter((p) => p.type === tab), ...designs.filter((d) => d.program.kind === tab).map((d) => d.program)];
-      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.id);
+      const list = pickerCards().filter((c) => c.play.type === tab);
+      if (digit !== null && list[digit - 1]) call(list[digit - 1]!.play.id);
       else if (key === 'tab') {
         e.preventDefault();
         tab = tab === 'run' ? 'pass' : 'run';
