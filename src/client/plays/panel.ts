@@ -161,7 +161,7 @@ export function dataTab(o: DataTabOptions): HTMLElement {
         el('h3', { text: 'Play log on this device' }),
         el('p', { className: 'lg-data-used', text: `${bytesWords(u.used)} of ${bytesWords(u.budget)}` }),
         meter,
-        el('p', { className: 'ui-note', text: `${full} season${full === 1 ? '' : 's'} with every play, ${regen} as snapshots. When the budget fills, the oldest seasons' plays are dropped and their snapshots stay: any season can be played again exactly.` }),
+        el('p', { className: 'ui-note', text: `${full} season${full === 1 ? '' : 's'} with every play, ${regen} as snapshots. When the budget fills, the oldest seasons' plays are dropped and their snapshots stay: any season played without a change part-way through can be played again exactly.` }),
         ...(u.backend === 'memory' ? [el('p', { className: 'ui-error', text: 'This browser won\'t keep the play log (private mode?): it lasts until the page closes. Export what you want to keep.' })] : []),
         ...(!u.gzip ? [el('p', { className: 'ui-note', text: 'This browser can\'t compress, so seasons take about 3× the room.' })] : []),
         ...(u.quota ? [el('p', { className: 'ui-note', text: `The browser allows this site about ${bytesWords(u.quota)}; the log uses at most half of it.` })] : []),
