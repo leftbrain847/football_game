@@ -2185,7 +2185,8 @@ export function runGame(
     if (lg && !tut) {
       // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
-      const l = lg.lineUp({ play: id, flip }, carrierLeagueLayers);
+      // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
+      const l = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? lg.lineUp({ play: id, flip }, carrierLeagueLayers) : lg.lineUp({ play: id, flip }, leagueLayers);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to call');
       lineUpYours(l);
       lgPick = id;
