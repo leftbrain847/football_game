@@ -71,7 +71,7 @@ import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
-import { callInputs, carrierIdOf, compileProgram } from './adapt/program';
+import { callInputs, carrierIdOf, compileProgram, withCarrier } from './adapt/program';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
@@ -509,7 +509,8 @@ const simInputs = (playId: string, carrierId?: string): TimedInput[] => callInpu
 function liveInputs(given: readonly TimedInput[] | undefined, playId: string, carrierId?: string): readonly TimedInput[] | null {
   if (!given || !given.length) return null;
   checkInputs(given, playId, 'inputs');
-  return isSimInputs(given, playId, carrierId) ? null : given;
+  const named = withCarrier(given, carrierId);
+  return isSimInputs(named, playId, carrierId) ? null : named;
 }
 
 /** Exactly the sim's own inputs: the call at tick 0, the snap at tick 1, nothing else. */

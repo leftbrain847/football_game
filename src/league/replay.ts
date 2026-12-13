@@ -6,7 +6,7 @@
  * tick 0 and the snap at tick 1). Same engine version (`DimGame.engineVersion`), same final state, bit for bit.
  */
 import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, extraPoint, fieldGoal, kickoff, punt, resolveConfig, runPlay, type Body, type Kicker, type KickResult, type SeriesState, type Team, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Tendencies } from '../../engine/src';
-import { callInputs, carrierIdOf, compileProgram } from './adapt/program';
+import { callInputs, carrierIdOf, compileProgram, withCarrier } from './adapt/program';
 import { DEFAULT_FAMILIARITY, familiarityLayerOf } from './adapt/staff';
 import { callOfKey, COL, inputOf, isKickRow, PLAY_KINDS, PLAY_LOG, SLOTS, type Warehouse } from './playlog';
 
@@ -71,7 +71,7 @@ export function snapOf(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean
   const setup: PlaySetup = { seed: at('seed'), down: at('down'), distance: at('distance'), yardsToGoal: at('yardsToGoal'), ...(spotX === -1 ? {} : { spotX }), ratings, bodies, ...(tendencies ? { tendencies } : {}) };
   const playId = prog.kind === 'program' ? prog.program.id : prog.id;
   const inputs: { tick: number; input: PlayerInput }[] = at('inputs') > 0
-    ? wh.inputs.filter((x) => x[0] === i).map((x) => inputOf(wh, x))
+    ? [...withCarrier(wh.inputs.filter((x) => x[0] === i).map((x) => inputOf(wh, x)), prog.kind === 'program' ? carrierIdOf(prog.program) : undefined)]
     : callInputs(playId, prog.kind === 'program' ? carrierIdOf(prog.program) : undefined);
   return { config, setup, inputs };
 }
