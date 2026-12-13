@@ -25,7 +25,7 @@ import {
   type PlayState,
   type ResolvedConfig,
 } from '../../engine/src';
-import { compileProgram, type PlayProgram } from './adapt/program';
+import { callInputs, carrierIdOf, compileProgram, type PlayProgram } from './adapt/program';
 import { routeType } from './adapt/family';
 import { familyLabel } from './insight/labels';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from './config';
@@ -115,9 +115,9 @@ export function filmSpan(film: PlayFilm, pad = 3, minBehind = 10, minPast = 20):
 }
 
 /** One snap, called and snapped with no other input, as frames (deterministic: same config and setup, same film). */
-export function snapFilm(config: ResolvedConfig, setup: PlaySetup, playId: string, defense = ''): { film: PlayFilm; state: PlayState } {
+export function snapFilm(config: ResolvedConfig, setup: PlaySetup, playId: string, defense = '', carrierId?: string): { film: PlayFilm; state: PlayState } {
   const frames: Frame[] = [];
-  const r = runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { frames.push(frameOf(s, config)); return []; }, log: false });
+  const r = runPlay({ config, setup, inputs: callInputs(playId, carrierId), inputsAt: (s) => { frames.push(frameOf(s, config)); return []; }, log: false });
   frames.push(frameOf(r.state, config));
   const v0 = renderView(r.state, config), res = r.state.result;
   return { state: r.state, film: { playId, type: v0.playType, losY: v0.losY, firstDownY: v0.firstDownY, spotX: v0.spotX, tickMs: config.sim.tickMs, widthYds: config.sport.field.widthYds, frames, outcome: res?.outcome ?? 'none', yards: r2(res?.yards ?? 0), defense } };
@@ -133,7 +133,7 @@ export function playFilm(play: PlayProgram | string, base: GameConfig = leagueBa
     const setup: PlaySetup = { ...PLAY_VIEW.situation, seed };
     const dcall: DefenseCall = call ? { ...call, coverage: call.coverage as CoverageType } : callDefense(setup, base, seed * 7);
     const { config, playId } = playConfig(play, base, [defenseLayer(dcall) as DeepPartial<GameConfig>]);
-    const shot = snapFilm(config, setup, playId, `${dcall.coverage}+${dcall.blitzers}`);
+    const shot = snapFilm(config, setup, playId, `${dcall.coverage}+${dcall.blitzers}`, typeof play === 'string' ? undefined : carrierIdOf(play));
     film = shot.film;
     const res = shot.state.result;
     const reason = (res as { reason?: string } | null)?.reason ?? '';
@@ -152,10 +152,11 @@ export interface PlayRead { id: string; role: string; route: string | null }
 export function playReads(play: PlayProgram | string, base: GameConfig = leagueBase()): { type: 'run' | 'pass'; reads: PlayRead[] } {
   const { config, playId } = playConfig(play, base);
   const fresh = createPlay(config, { ...PLAY_VIEW.situation, seed: PLAY_VIEW.seeds[0]! });
-  const s = applyPresnapInputs(fresh, [{ type: 'callPlay', playId }], config).state;
+  const carrierId = typeof play === 'string' ? undefined : carrierIdOf(play);
+  const s = applyPresnapInputs(fresh, [{ type: 'callPlay', playId, ...(carrierId !== undefined ? { carrierId } : {}) }], config).state;
   const slot = (id: string): number => Number(id.replace(/\D+/g, '')) || 0;
   if (s.call.type === 'run') {
-    const back = s.disks.find((d) => d.side === 'offense' && d.role === 'RB');
+    const back = (carrierId !== undefined ? s.disks.find((d) => d.id === carrierId) : undefined) ?? s.disks.find((d) => d.side === 'offense' && d.role === 'RB');
     return { type: 'run', reads: back ? [{ id: back.id, role: back.role, route: null }] : [] };
   }
   // A library route has its own label; a program's routes are named by id, so they're worded by their shape.

@@ -31,7 +31,7 @@ import { RATING_KEYS } from '../../../engine/src';
 import { hashNormal } from '../../franchise/trade';
 import { deriveSeed } from '../../franchise/seeds';
 import type { FranchiseState, TeamId } from '../../franchise/types';
-import { compileProgram } from '../adapt/program';
+import { callInputs, carrierIdOf, compileProgram } from '../adapt/program';
 import { snapEpa } from '../adapt/epa';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../config';
 import { succeeded } from '../match';
@@ -110,7 +110,7 @@ function playVariant(base: GameConfig, cfg: LabConfig, off: TeamLineup, def: Tea
     const pc = resolveConfig(base, ...prog, defenseLayer({ packageId: pkg, coverage: dc.coverage, blitzers: dc.blitzers }));
     const { setup } = withPersonnel(pc, raw, off, def);
     const events: SimEvent[] = [];
-    const r = runPlay({ config: pc, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
+    const r = runPlay({ config: pc, setup, inputs: callInputs(playId, typeof lp.play === 'string' ? undefined : carrierIdOf(lp.play)), inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
     if (!r.state.result) { out.push(0); continue; }
     const series = { ...startSeries(pc), drive: { offense: 0 as const, down, distance, yardsToGoal, spotX: pc.sport.field.widthYds / 2, plays: 0 } };
     const after = applyPlay(series, r.state, pc, [...events, ...r.state.events]);

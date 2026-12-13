@@ -225,7 +225,7 @@ import type { GameRun } from '../../league/match';
 import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
-import { compileProgram, type PlayProgram } from '../../league/adapt/program';
+import { carrierIdOf, compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import { bookPrograms, staffBookPlays } from '../../game/staff_book';
@@ -1142,7 +1142,7 @@ export function runGame(
   const designCards = (): { play: PlayDef; diagram: SvgNode }[] => designs.flatMap((d) => {
     const dc = resolveConfig(cfg(), compileProgram(d.program, 1, 0), ...flipLayers(flip));
     const play = dc.plays.entries.find((x) => x.id === d.program.id);
-    return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc) }] : [];
+    return play ? [{ play: { ...play, label: `✎ ${d.program.name}` }, diagram: playDiagram(createPlay(dc, np.setup), play.id, dc, undefined, undefined, carrierIdOf(d.program)) }] : [];
   });
   // Watching AI v AI (Watch ▸ in either picker): both sides are the AI's until you take over.
   let watching = false;

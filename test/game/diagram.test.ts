@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig } from '../../engine/src';
 import { calledState, defenseDiagram, playDiagram, routeLines, runLine } from '../../src/client/game/diagram';
+import { RUN_LIBRARY } from '../../src/league/adapt/program';
 import { coverageLines } from '../../src/game';
 import { walk } from '../../src/client/teams/svg';
 
@@ -50,5 +51,22 @@ describe('defense cards', () => {
     expect(nodes.filter((n) => n.tag === 'circle')).toHaveLength(11);
     expect(nodes.filter((n) => n.tag === 'path').length).toBe(11 + coverageLines(fresh, cfg).length);
     expect(nodes.every((n) => !('style' in n.attrs))).toBe(true);
+  });
+
+  it('a named carrier (a WR on a direct snap) is the one drawn, from where he stands', () => {
+    const dp = { id: 'dp', label: 'dp', type: 'run' as const, runId: 'directPower', side: 'strong' as const };
+    const wide = resolveConfig(DEFAULT_GAME_CONFIG, { run: { plays: RUN_LIBRARY, carrierRoles: ['RB', 'QB', 'WR', 'TE'] }, plays: { entries: [dp] } });
+    const narrow = resolveConfig(DEFAULT_GAME_CONFIG, { run: { plays: RUN_LIBRARY }, plays: { entries: [dp] } });
+    const fresh = createPlay(wide, { seed: 1, down: 1, distance: 10, yardsToGoal: 70 });
+    const wr = fresh.disks.find((d) => d.side === 'offense' && d.role === 'WR')!;
+    const s = calledState(fresh, 'dp', wide, wr.id);
+    const line = runLine(s, wide);
+    expect(line[0]).toEqual(wr.pos);
+    const back = runLine(calledState(fresh, 'dp', wide), wide);
+    expect(back[0]).not.toEqual(wr.pos);
+    const svg = playDiagram(fresh, 'dp', wide, undefined, (id) => `rd-${id}`, wr.id);
+    expect(walk(svg).filter((n) => n.attrs.class === `rd-${wr.id}`).length).toBe(2);
+    // Not allowed by the config: he is ignored and the back is drawn, as the engine plays it.
+    expect(runLine(calledState(fresh, 'dp', narrow, wr.id), narrow)[0]).toEqual(back[0]);
   });
 });

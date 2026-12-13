@@ -4,6 +4,7 @@
  */
 import {
   applyPresnapInputs,
+  designedCarrierOf,
   findPath,
   isReceiver,
   pathFor,
@@ -55,21 +56,25 @@ export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
   const call = state.call;
   const def = config.run.plays.find((p) => p.id === call.runId);
   const back = state.disks.find((d) => d.role === 'RB');
-  if (!def || !back) return [];
-  const at = (p: { x: number; y: number }) => ({ x: state.spotX + p.x * call.dir, y: state.losY + p.y });
+  // A named carrier (a WR, TE or QB) runs the back's path from where he stands (the engine's `shiftOf`).
+  const who = designedCarrierOf(state, config) ?? back;
+  if (!def || !who) return [];
+  const from = back?.pos ?? { x: state.spotX, y: state.losY - config.formation.backDepthYds };
+  const dx = who.id === back?.id ? 0 : who.pos.x - from.x, dy = who.id === back?.id ? 0 : who.pos.y - from.y;
+  const at = (p: { x: number; y: number }) => ({ x: state.spotX + p.x * call.dir + dx, y: state.losY + p.y + dy });
   const hole = at(def.hole);
-  return [back.pos, ...def.backPath.map(at), hole, { x: hole.x, y: hole.y + 5 }];
+  return [who.pos, ...def.backPath.map(at), hole, { x: hole.x, y: hole.y + 5 }];
 }
 
 /** The state a call lines up in (the engine's expansion of the play). */
-export const calledState = (fresh: PlayState, playId: string, config: ResolvedConfig): PlayState => applyPresnapInputs(fresh, [{ type: 'callPlay', playId }], config).state;
+export const calledState = (fresh: PlayState, playId: string, config: ResolvedConfig, carrierId?: string): PlayState => applyPresnapInputs(fresh, [{ type: 'callPlay', playId, ...(carrierId !== undefined ? { carrierId } : {}) }], config).state;
 
 /**
  * The diagram for one play, in a 0-100 × 0-70 box (screen y down: downfield is up). `classOf`: an extra class for a
  * player's route (or a run's path, by the carrier's id), so a page can colour each one from its stylesheet.
  */
-export function playDiagram(fresh: PlayState, playId: string, config: ResolvedConfig, c: DiagramConfig = DEFAULT_DIAGRAM, classOf?: (id: string) => string | undefined): SvgNode {
-  const s = calledState(fresh, playId, config);
+export function playDiagram(fresh: PlayState, playId: string, config: ResolvedConfig, c: DiagramConfig = DEFAULT_DIAGRAM, classOf?: (id: string) => string | undefined, carrierId?: string): SvgNode {
+  const s = calledState(fresh, playId, config, carrierId);
   const W = 100;
   const H = 70;
   const sx = W / (2 * c.halfWidthYds);
@@ -91,7 +96,7 @@ export function playDiagram(fresh: PlayState, playId: string, config: ResolvedCo
   };
   const lines: (SvgNode | null)[] = [];
   if (s.call.type === 'run') {
-    const run = runLine(s, config), k = cls(s.disks.find((d) => d.role === 'RB')?.id);
+    const run = runLine(s, config), k = cls((designedCarrierOf(s, config) ?? s.disks.find((d) => d.role === 'RB'))?.id);
     lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(run, c.colors.run, k));
   } else {
     for (const r of routeLines(s, config, c.tailYds)) { const k = cls(r.id); lines.push(h('path', { d: path(r.points), fill: 'none', stroke: c.colors.route, 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(r.points, c.colors.route, k)); }

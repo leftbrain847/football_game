@@ -44,7 +44,7 @@ const memo = new Map<string, FormationView>();
 
 /** The program lined up by the engine, as the rules read it. */
 export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CONFIG, cfg: ProgramViewConfig = PROGRAM_VIEW): FormationView {
-  const key = `${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${JSON.stringify(p.formation)}|${p.kind}|${JSON.stringify(p.pass?.perPlayer?.map((r) => !!r) ?? Object.keys(p.pass?.routes ?? {}).sort())}|${JSON.stringify(p.pass?.linePlayer?.map((r) => !!r) ?? null)}|${p.run?.runId ?? ''}`;
+  const key = `${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${JSON.stringify(p.formation)}|${p.kind}|${JSON.stringify(p.pass?.perPlayer?.map((r) => !!r) ?? Object.keys(p.pass?.routes ?? {}).sort())}|${JSON.stringify(p.pass?.linePlayer?.map((r) => !!r) ?? null)}|${p.run?.runId ?? ''}|${p.run?.carrierSpot ?? ''}`;
   const hit = memo.get(key);
   if (hit) return hit;
   const rc = resolveConfig(base, compileProgram(p, 1, 0));
@@ -52,7 +52,9 @@ export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CO
   const spots = generateFormation(rc, losY, cx).filter((s) => s.side === 'offense');
   const slots = slotsOf({ disks: spots.map((s) => ({ ...s, home: s.pos })) as unknown as PlayState['disks'], spotX: cx });
   const direct = p.kind === 'run' && !!RUN_LIBRARY.find((r) => r.id === p.run?.runId)?.directSnap;
-  const carrier = spots.filter((s) => s.role === 'RB').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))[0]?.id;
+  // The carrier: the man the program names (`carrierSpot`), else the first back.
+  const named = p.kind === 'run' && p.run?.carrierSpot !== undefined ? `o${p.run.carrierSpot + 1}` : undefined;
+  const carrier = named ?? spots.filter((s) => s.role === 'RB').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))[0]?.id;
   const counts: Record<string, number> = {};
   const ols = spots.filter((s) => s.role === 'OL').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
   const receivers = spots.length - 1 - ols.length;
@@ -77,6 +79,7 @@ export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CO
     return {
       key: `m${i}`, label: `${role} ${n + 1}`, role, number: j?.men[i] ?? defaultNumber(role, n), reported: !!j?.reported[i], at, catches,
       ...(direct && s.id === carrier ? { takesSnap: true } : {}),
+      ...(p.kind === 'run' && s.id === carrier ? { carries: true } : {}),
     };
   });
   // The flanker: an outside receiver steps off so the man inside him who runs a route is an end.

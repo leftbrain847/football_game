@@ -41,6 +41,8 @@ export const DEFAULT_FORMATION_RULES: FormationRulesConfig = {
     motion: 1,
     /** Most men reporting eligible on one play (the standard rules set none: all eleven). */
     maxReported: 11,
+    /** Who may carry a designed run: 0 backs only, 1 backs and the QB, 2 anyone. */
+    carriers: 2,
   },
   house: { anyEligible: 'off', tightLine: 'off', qbUnderCenter: 'off' },
 };

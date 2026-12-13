@@ -143,9 +143,9 @@ describe('the play designer: illegal plays say why', () => {
     expect(reasons((d) => { d.qb = { x: 0, y: -0.5 }; })).toMatch(/QB has to be at least 1 yard behind the ball/);
   });
 
-  it('a run needs a back to carry it; routes and paths need points', () => {
-    expect(reasons((d) => { d.run.carrier = 0; }, 'run')).toMatch(/ball carrier has to be a back \(RB\): make WR 1 a back/);
-    expect(reasons((d) => { d.men[4]!.role = 'WR'; }, 'run')).toMatch(/A run needs a back/);
+  it('a run needs a carrier the run can hand to; routes and paths need points', () => {
+    expect(reasons((d) => { d.run.carrier = 0; }, 'run')).toMatch(/can't hand to him \(WR 1\)/);
+    expect(reasons((d) => { d.men[4]!.role = 'WR'; }, 'run')).toMatch(/can't hand to him/);
     expect(reasons((d) => { d.men[0]!.route = { kind: 'drawn', end: 'stop', points: [] }; })).toMatch(/route has no points/);
     expect(reasons((d) => { d.run.path = []; }, 'run')).toMatch(/run path has no points/);
   });

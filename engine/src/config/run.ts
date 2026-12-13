@@ -54,7 +54,7 @@ export interface RunConfig {
    * `['RB']`: a named man of another role is ignored and the first back carries, exactly as with no `carrierId`.
    * Add `'WR'`, `'TE'`, `'QB'` to let the call hand it to them (docs/decisions/designer_all_eleven_duties.md).
    * Mesh limit: a mesh play (insideZone etc.) never hands to a WR/TE on the line, who is past `meshReachYds` (3), so
-   * the QB keeps it; only direct snaps (`directPower`, `iso`) and a QB carrier work for such a man.
+   * the QB keeps it; only a direct snap (`directPower`) and a QB carrier work for such a man (`iso` meshes with a back, so it can't hand to a WR/TE; see `canReceiveHandoff`).
    */
   carrierRoles: OffenseRole[];
   /** Fullbacks: backs other than the carrier lead through the hole and take a box defender left over (like a puller). */

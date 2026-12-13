@@ -14,6 +14,7 @@
 import {
   DEFAULT_GAME_CONFIG,
   DEFAULT_QB_SLIDES,
+  canReceiveHandoff,
   generateFormation,
   lineXsOf,
   resolveConfig,
@@ -209,7 +210,7 @@ export function viewOfDesign(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONF
     ...linemenOf(d, base).map((l, i): LinedUp => ({ key: `ol${i}`, label: lineLabel(i, line.length), role: 'OL', number: linemanNumber(d, i), reported: !!l.reported, at: l.at, catches: d.kind === 'pass' && !!l.route })),
     ...d.men.map((m, i): LinedUp => ({
       key: `m${i}`, label: manLabel(d, i), role: m.role, number: manNumber(d, i), reported: !!m.reported, at: m.at,
-      catches: d.kind === 'pass' && (!!m.route || d.pass.reads.includes(i)), ...(taker === `m${i}` ? { takesSnap: true } : {}),
+      catches: d.kind === 'pass' && (!!m.route || d.pass.reads.includes(i)), ...(taker === `m${i}` ? { takesSnap: true } : {}), ...(d.kind === 'run' && d.run.carrier === i ? { carries: true } : {}),
     })),
   ];
   return { kind: d.kind, men };
@@ -280,8 +281,8 @@ export function violationsOf(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONF
   } else {
     if (!RUN_LIBRARY.some((r) => r.id === d.run.scheme)) eng('engine.run', `The run "${d.run.scheme}" isn't one the game knows.`);
     const c = d.men[d.run.carrier];
-    if (!d.men.some((m) => m.role === 'RB')) eng('engine.carrier', 'A run needs a back (RB) to carry it: make one of the five a back.');
-    else if (!c || c.role !== 'RB') eng('engine.carrier', `The ball carrier has to be a back (RB): make ${c ? label(d.run.carrier) : 'him'} a back or pick another carrier.`, c ? [`m${d.run.carrier}`] : []);
+    if (!c) eng('engine.carrier', 'The run has no ball carrier: pick one of the five.');
+    else if (c.role !== 'RB' && !canReceiveHandoff(RUN_LIBRARY.find((r) => r.id === d.run.scheme) ?? { directSnap: false }, c.role)) eng('engine.carrier', `This run shape can't hand to him (${label(d.run.carrier)}): pick a direct-snap run (directPower) or the QB.`, [`m${d.run.carrier}`]);
     if (d.run.path && d.run.path.length === 0) eng('engine.path', 'The run path has no points: draw it or use the scheme\'s.');
     if (d.run.path && d.run.path.length > lim.maxPoints) eng('engine.path', `The run path has more than ${lim.maxPoints} points.`);
   }
@@ -331,6 +332,7 @@ function holeOf(path: readonly Pt[]): Pt {
 export function programOf(d: PlayDesign): PlayProgram {
   let men = d.men.map((m) => ({ ...m }));
   const reads = [...d.pass.reads];
+  let carrierSpot: number | undefined;
   if (d.kind === 'run') {
     const first = men.findIndex((m) => m.role === 'RB');
     if (first >= 0 && d.run.carrier !== first && men[d.run.carrier]?.role === 'RB') {
@@ -338,6 +340,8 @@ export function programOf(d: PlayDesign): PlayProgram {
       [men[first], men[c]] = [men[c]!, men[first]!];
       men = [...men];
     }
+    // A non-back carrier: no swap, the engine is told which man (`carrierSpot`).
+    else if (d.run.carrier !== first && men[d.run.carrier] && men[d.run.carrier]!.role !== 'RB') carrierSpot = d.run.carrier;
   }
   const formation: PlayProgram['formation'] = {
     receivers: men.map((m) => m.role),
@@ -359,7 +363,7 @@ export function programOf(d: PlayDesign): PlayProgram {
   const name = d.name.trim().slice(0, DESIGN_LIMITS.maxName) || 'My play';
   if (d.kind === 'run') {
     const strong = strongOf({ men }), dir = d.run.dir;
-    const run: NonNullable<PlayProgram['run']> = { runId: d.run.scheme, side: dir === strong ? 'strong' : 'weak' };
+    const run: NonNullable<PlayProgram['run']> = { runId: d.run.scheme, side: dir === strong ? 'strong' : 'weak', ...(carrierSpot !== undefined ? { carrierSpot } : {}) };
     if (d.run.path?.length) {
       const flip = (p: Pt): { x: number; y: number } => ({ x: r1(p.x * dir), y: r1(p.y) });
       run.design = { backPath: d.run.path.map(flip), hole: flip(holeOf(d.run.path)) };

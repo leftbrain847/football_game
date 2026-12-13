@@ -7,7 +7,7 @@
 import { createPlay, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { filmCall, filmSpan, frameAt, leagueBase, num, playConfig, playFilm, playReads, PLAY_RECORD, PLAY_VIEW, readShares, seasonSpan, type CallsFaced, type PlayFilm, type PlayRead, type Targets } from '../../league';
 import { callLabel } from '../../league/insight/labels';
-import type { PlayProgram } from '../../league/adapt/program';
+import { carrierIdOf, type PlayProgram } from '../../league/adapt/program';
 import { DEFAULT_DIAGRAM, playDiagram } from '../game/diagram';
 import { h, mount, type SvgNode } from '../teams/svg';
 import { chip } from '../kit';
@@ -52,7 +52,7 @@ export function filmCaption(f: PlayFilm): string {
 /** The still: the play's diagram from the formation it lines up in. */
 export function playStill(play: PlayProgram | string, base: GameConfig, classOf?: (id: string) => string | undefined): SVGElement {
   const { config, playId } = playConfig(play, base);
-  return mount(playDiagram(createPlay(config, { ...PLAY_VIEW.situation, seed: PLAY_VIEW.seeds[0]! }), playId, config, { ...DEFAULT_DIAGRAM, halfWidthYds: FILM_UI.stillHalfWidthYds }, classOf));
+  return mount(playDiagram(createPlay(config, { ...PLAY_VIEW.situation, seed: PLAY_VIEW.seeds[0]! }), playId, config, { ...DEFAULT_DIAGRAM, halfWidthYds: FILM_UI.stillHalfWidthYds }, classOf, typeof play === 'string' ? undefined : carrierIdOf(play)));
 }
 
 interface Layer { svg: SVGElement; disks: SVGElement[]; trails: Map<string, SVGElement>; ball: SVGElement; ballTrail: SVGElement; draw: (at: number) => void }
