@@ -53,7 +53,8 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
   const moveKeys = (m: MoveKind): string => keys(Object.entries(mv.keys).filter(([, v]) => v.move === m).map(([k]) => k));
-  const flick = (pace.throwControl ?? DEFAULT_THROW_CONTROL) === 'flick';
+  const control = pace.throwControl ?? DEFAULT_THROW_CONTROL;
+  const flick = control === 'flick';
   return [
     {
       title: 'Before the snap',
@@ -75,7 +76,14 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
     {
       title: 'Passing',
       rows: touch
-        ? flick ? [
+        ? control === 'tap' ? [
+            { action: 'Throw', how: 'Tap the field, or tap a receiver\'s glowing dot to throw to it; the ball goes where you tap' },
+            { action: 'Bullet', how: 'Hold your finger down: it throws a bullet after a moment, without waiting for you to let go' },
+            { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
+            { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
+            { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
+            { action: 'Flick or slingshot instead', how: 'Settings › Throw control' },
+          ] : flick ? [
             { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right, HIKE on it) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
             { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
             { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
@@ -83,7 +91,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Throw it away', how: 'Flick back behind the QB' },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
             { action: 'Tuck and run', how: POCKET_HELP.tuck },
-            { action: 'Slingshot instead', how: 'Settings › Throw control' },
+            { action: 'Tap or slingshot instead', how: 'Settings › Throw control' },
           ] : [
             { action: 'Throw', how: 'Pull back anywhere, let go on a dot' },
             { action: 'Move or throw', how: sideWords(POCKET_HELP.how, pace.side) },
