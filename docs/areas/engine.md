@@ -33,6 +33,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 (What the next session should pick up, in order.)
 - Q9 part 3a-ii: carrier choice by the AI/league (nothing names a carrier yet). On mesh plays a WR/TE on the line never meets the QB (the QB path is unchanged), so the QB keeps it; only a direct snap (`directPower`; `iso` meshes with a back, so a WR/TE can't carry it) puts the ball in a non-back's hands. A useful WR/TE carry needs a play shape (reverse, end-around, pitch) or a QB path to the carrier.
 - (game_screen, not engine) Wire the flick to `speedYdsPerS`: send its mph × 1760/3600 on the throw (finite: Infinity is played as no speed); its `topMph` should be the engine's top (`armTopSpeed` in mph), and its reach/label can follow `speedRangeYds`.
+- `presnapSpots(config, setup)` (createPlay.ts) gives the tick-0 spots and the ball's spot without building a play; `createPlay` is unchanged (Film Room alignment reads it).
 
 ## Gotchas
 - Throw speed: a person's `speedYdsPerS` replaces `ballSpeed` × arm × the style's `speedFactor` (the style still sets miss and catch); `ticksTo` keeps the old product untouched when absent, so keep that expression's order if you touch it (bit for bit). With a person's speed the range is `speedRangeYds` (finite even at Earth's gravity, where the engine's own throws have no cap). The engine's own wind timing uses bare `qb.ballSpeed`; a person's uses his speed (documented difference).

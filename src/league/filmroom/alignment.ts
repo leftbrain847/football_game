@@ -4,7 +4,7 @@
  * row's config and setup give `createPlay` all 22 start positions), so the log's schema, pack and fingerprints don't
  * move. "Lined up" is the formation at tick 0, before any motion. Pure.
  */
-import { createPlay } from '../../../engine/src';
+import { createPlay, presnapSpots } from '../../../engine/src';
 import { isKickRow, type Warehouse } from '../playlog';
 import { snapOf } from '../replay';
 
@@ -22,6 +22,8 @@ export interface AlignArea {
   /** Yards off the line, as `Aligned.off`. */
   off?: { min?: number; max?: number };
   min: number;
+  /** Test the area on either side of the ball: it holds if `min` men fit the `across` range as given or as mirrored (`across` negated), whichever side. */
+  eitherSide?: boolean;
 }
 
 export interface AlignmentConfig { areas: readonly AlignArea[] }
@@ -32,8 +34,8 @@ export const DEFAULT_ALIGNMENT_CONFIG: AlignmentConfig = {
     { id: 'wr_wide_right', label: 'A receiver wide right', side: 'off', roles: ['WR'], across: { min: 10 }, min: 1 },
     { id: 'back_deep', label: 'A back deeper than 5 yards', side: 'off', roles: ['RB'], off: { min: 5 }, min: 1 },
     { id: 'back_beside_qb', label: 'A back beside the passer', side: 'off', roles: ['RB'], across: { min: -2, max: 2 }, off: { min: 3 }, min: 1 },
-    { id: 'te_split_out', label: 'A tight end split out', side: 'off', roles: ['TE'], across: { min: -30, max: -6 }, min: 1 },
-    { id: 'trips', label: 'Three receivers to one side', side: 'off', roles: ['WR', 'TE', 'RB'], across: { min: 3 }, min: 3 },
+    { id: 'te_split_out', label: 'A tight end split out wide, either side', side: 'off', roles: ['TE'], across: { min: -30, max: -6 }, eitherSide: true, min: 1 },
+    { id: 'trips', label: 'Three receivers to one side, either side', side: 'off', roles: ['WR', 'TE', 'RB'], across: { min: 3 }, eitherSide: true, min: 3 },
     { id: 'box_loaded', label: 'Eight in the box', side: 'def', across: { min: -5, max: 5 }, off: { max: -0.5 }, min: 8 },
     { id: 'safety_deep', label: 'Two safeties deep', side: 'def', roles: ['S'], off: { max: -9 }, min: 2 },
   ],
@@ -41,6 +43,21 @@ export const DEFAULT_ALIGNMENT_CONFIG: AlignmentConfig = {
 
 /** Every player of snap `row` (one of the 22) as lined up, or null for a kick, or a snap that doesn't replay (other engine). */
 export function alignmentOf(wh: Warehouse, row: number): Aligned[] | null {
+  const r = wh.plays[row];
+  if (!r || isKickRow(r)) return null;
+  try { const { config, setup } = snapOf(wh, row); return lineupOf(presnapSpots(config, setup)); } catch { return null; }
+}
+
+/** The tick-0 lineup as `alignmentOf` reads it, from the formation alone (equal to `createPlay`'s disks, with no play built). */
+function lineupOf(f: ReturnType<typeof presnapSpots>): Aligned[] {
+  return f.spots.map((d) => ({
+    slot: d.id, role: d.role, side: d.side === 'offense' ? 'off' : 'def' as 'off' | 'def',
+    across: Math.round((d.pos.x - f.spotX) * 100) / 100, off: Math.round((f.losY - d.pos.y) * 100) / 100,
+  }));
+}
+
+/** The same lineup through the full `createPlay`, for the test that the two are one. */
+export function alignmentViaPlay(wh: Warehouse, row: number): Aligned[] | null {
   const r = wh.plays[row];
   if (!r || isKickRow(r)) return null;
   let s;
@@ -55,14 +72,35 @@ const within = (v: number, r?: { min?: number; max?: number }): boolean => !r ||
 
 /** Whether a lineup has `area.min` men in the area. */
 export function inArea(lineup: readonly Aligned[], area: AlignArea): boolean {
-  let n = 0;
-  for (const p of lineup) if (p.side === area.side && (!area.roles || area.roles.includes(p.role)) && within(p.across, area.across) && within(p.off, area.off) && ++n >= area.min) return true;
-  return area.min <= 0;
+  if (area.min <= 0) return true;
+  const count = (sign: 1 | -1): boolean => {
+    let n = 0;
+    for (const p of lineup) if (p.side === area.side && (!area.roles || area.roles.includes(p.role)) && within(p.across * sign, area.across) && within(p.off, area.off) && ++n >= area.min) return true;
+    return false;
+  };
+  return count(1) || (!!area.eitherSide && count(-1));
 }
 
-/** A listing's mask (1 = this snap's lineup has the area), as `playerMask`. Kicks and snaps that don't replay read 0. */
+const masks = new WeakMap<Warehouse, { plays: unknown; n: number; by: Map<string, Uint8Array>; lineups?: (Aligned[] | null)[] }>();
+
+/**
+ * A listing's mask (1 = this snap's lineup has the area), as `playerMask`. Kicks and snaps that don't replay read 0.
+ * Cached per warehouse (a season's rows) and area, and dropped when the rows change (a new plays array or length).
+ */
 export function areaMask(wh: Warehouse, area: AlignArea): Uint8Array {
-  const out = new Uint8Array(wh.plays.length);
-  wh.plays.forEach((_, i) => { const l = alignmentOf(wh, i); if (l && inArea(l, area)) out[i] = 1; });
+  let c = masks.get(wh);
+  if (!c || c.plays !== wh.plays || c.n !== wh.plays.length) masks.set(wh, (c = { plays: wh.plays, n: wh.plays.length, by: new Map() }));
+  const key = JSON.stringify(area);
+  let out = c.by.get(key);
+  if (!out) {
+    out = new Uint8Array(wh.plays.length);
+    // Every area reads the same lineups: work them out once per season's rows, one shared array per distinct formation.
+    if (!c.lineups) {
+      const seen = new Map<string, Aligned[]>();
+      c.lineups = wh.plays.map((_, i) => { const l = alignmentOf(wh, i); if (!l) return null; const k = JSON.stringify(l); return seen.get(k) ?? (seen.set(k, l), l); });
+    }
+    c.lineups.forEach((l, i) => { if (l && inArea(l, area)) out![i] = 1; });
+    c.by.set(key, out);
+  }
   return out;
 }
