@@ -36,6 +36,8 @@ export const PLAY_LOG = {
    * decision record on `dim_player` (`tendencies`: what the engine's AI decisions read, so a snap replays exactly).
    * 7: `fact_input.e` on `throw`/`throwAt` is the person's ball speed (`speedYdsPerS`). A reader refuses a pack or a
    * game newer than its own schema (it would replay those throws at the engine's speed); older ones read as before.
+   * Unversioned (stays 7, J's call, UAT stage): `fact_input.t` on `callPlay`/`setRun` carries the carrier id (`carrierId`; absent = the
+   * default carrier). A reader older than this change replays the default carrier; there is no version guard.
    */
   schema: 7,
   /**
@@ -351,8 +353,8 @@ export class LogWriter {
       case 'setRoute': r.s = this.string(i.diskId); r.t = this.string(i.routeId); break;
       case 'setMotion': r.s = this.string(i.diskId); r.t = this.string(i.motionId); break;
       case 'setQbSlide': r.s = this.string(i.slideId); break;
-      case 'callPlay': r.s = this.string(i.playId); break;
-      case 'setRun': r.s = this.string(i.runId); r.e = i.dir ?? 0; break;
+      case 'callPlay': r.s = this.string(i.playId); if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
+      case 'setRun': r.s = this.string(i.runId); r.e = i.dir ?? 0; if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
       case 'controlDefender': r.s = this.string(i.defenderId); break;
       default: break;
     }
@@ -383,8 +385,8 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
     case 'setRoute': input = { type, diskId: str(s)!, routeId: str(t) ?? null }; break;
     case 'setMotion': input = { type, diskId: str(s)!, motionId: str(t) ?? null }; break;
     case 'setQbSlide': input = { type, slideId: str(s) ?? null }; break;
-    case 'callPlay': input = { type, playId: str(s)! }; break;
-    case 'setRun': input = { type, runId: str(s) ?? null, ...opt('dir', dir) }; break;
+    case 'callPlay': input = { type, playId: str(s)!, ...opt('carrierId', str(t) as never) }; break;
+    case 'setRun': input = { type, runId: str(s) ?? null, ...opt('dir', dir), ...opt('carrierId', str(t) as never) }; break;
     case 'controlDefender': input = { type, defenderId: str(s) ?? null }; break;
     default: input = { type } as PlayerInput;
   }
