@@ -77,7 +77,7 @@ export interface FilmQuery {
   minGrade?: number;
   /** Programs by id: a play's lineage (`lineageOf`), or any set of plays. */
   programs?: string[];
-  /** Two-point tries too (default: scrimmage snaps). */
+  /** Two-point tries too (default true: they are snaps); `false` leaves them out, scrimmage snaps only. */
   tries?: boolean;
   sort: ListSort;
   limit?: number;
@@ -203,7 +203,7 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
   const cfg = o.cfg ?? DEFAULT_FILM_ROOM_CONFIG, scan: ListScan = o.scan ?? listRows;
   const limit = Math.min(cfg.maxLimit, limitOf(q.limit ?? cfg.limit)), icfg = o.index ?? DEFAULT_INDEX_CONFIG;
   const dict = src.dictionary(), { range, seasons } = seasonsFor(src, q, cfg);
-  const filters = filtersFor(q, dict), base: ListQuery = { filters, sort: q.sort, limit, ...(q.tries ? { includeTries: true } : {}) };
+  const filters = filtersFor(q, dict), base: ListQuery = { filters, sort: q.sort, limit, ...(q.tries === false ? {} : { includeTries: true }) };
   // Either side: two disjoint listings (a team is never on both sides of a snap), merged.
   const sides: Filter[][] = q.team?.side === 'either' ? (['off', 'def'] as const).map((c) => [{ col: c, in: [findId(dict, 'teams', q.team!.team)].filter((i) => i >= 0) }]) : [[]];
   let acc: ListResult = { sort: q.sort, hits: [], scanned: 0, matched: 0, ungraded: [] };
@@ -227,8 +227,8 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
         if (!wh || wh.plays.length !== x.rows) { rebuild.push({ season: x.season, why: 'rows' }); continue; }
         const ms: Uint8Array[] = [];
         if (q.player) ms.push(playerMask(wh, q.player.id, q.player.how ?? 'field'));
-        if (q.area !== undefined) ms.push(area ? areaMask(wh, area, !!q.tries) : new Uint8Array(wh.plays.length));
-        if (q.package !== undefined) ms.push(packageMask(wh, q.package, o.packages ?? DEFAULT_PACKAGE_CONFIG, !!q.tries));
+        if (q.area !== undefined) ms.push(area ? areaMask(wh, area, q.tries !== false) : new Uint8Array(wh.plays.length));
+        if (q.package !== undefined) ms.push(packageMask(wh, q.package, o.packages ?? DEFAULT_PACKAGE_CONFIG, q.tries !== false));
         masks[x.season] = ms.length === 1 ? ms[0]! : ms[0]!.map((_, k) => ms.every((m) => m[k]) ? 1 : 0);
         rows.set(x.season, wh);
       }

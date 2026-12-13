@@ -104,18 +104,18 @@ export function lineupsOf(wh: Warehouse): readonly (Aligned[] | null)[] {
 }
 
 const TWO_POINT = PLAY_KINDS.indexOf('twoPoint');
-/** A two-point try's row (not a kick): Film Room search lists scrimmage snaps unless a query asks for tries (`FilmQuery.tries`). */
+/** A two-point try's row (not a kick): Film Room search lists tries as snaps unless a query leaves them out (`FilmQuery.tries: false`). */
 export const isTryRow = (r: readonly number[]): boolean => r[COL.kind] === TWO_POINT;
 
 /**
  * A listing's mask (1 = this snap's lineup has the area), as `playerMask`. Kicks and snaps that don't replay read 0.
- * Two-point tries read 0 too unless `includeTries`, the rule `findSnaps` lists by (`FilmQuery.tries`), so the mask and
+ * Two-point tries count as snaps (`includeTries`, default true; false reads them 0), the rule `findSnaps` lists by (`FilmQuery.tries`, default true), so the mask and
  * a search over the same rows agree. Cached per warehouse (a season's rows), area and tries flag, and dropped when the
  * rows change (a new plays array or length).
  */
-export function areaMask(wh: Warehouse, area: AlignArea, includeTries = false): Uint8Array {
+export function areaMask(wh: Warehouse, area: AlignArea, includeTries = true): Uint8Array {
   const c = cacheOf(wh);
-  const key = JSON.stringify(area) + (includeTries ? '+tries' : '');
+  const key = JSON.stringify(area) + (includeTries ? '' : '-tries');
   let out = c.by.get(key);
   if (!out) {
     out = new Uint8Array(wh.plays.length);

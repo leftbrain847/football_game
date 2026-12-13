@@ -231,8 +231,8 @@ export function addSeason(book: PackageBook, season: number, wh: Warehouse, cfg:
   addSightings(book, season, sightingsOf(wh, cfg).map((s) => ({ ...s, at: { ...s.at, season } })), cfg);
 }
 
-/** A listing's mask (1 = this package was on the field for the snap, on either side), as `areaMask` (two-point tries read 0 unless `includeTries`). An id nobody ran matches nothing. */
-export function packageMask(wh: Warehouse, id: string, cfg: PackageConfig = DEFAULT_PACKAGE_CONFIG, includeTries = false): Uint8Array {
+/** A listing's mask (1 = this package was on the field for the snap, on either side), as `areaMask` (two-point tries count unless `includeTries` is false). An id nobody ran matches nothing. */
+export function packageMask(wh: Warehouse, id: string, cfg: PackageConfig = DEFAULT_PACKAGE_CONFIG, includeTries = true): Uint8Array {
   const { off, def } = rowLooks(wh, cfg), out = new Uint8Array(wh.plays.length);
   for (let i = 0; i < out.length; i++) if ((off[i]?.id === id || def[i]?.id === id) && (includeTries || !isTryRow(wh.plays[i]!))) out[i] = 1;
   return out;

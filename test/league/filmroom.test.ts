@@ -106,7 +106,7 @@ const rank = (sort: FilmQuery['sort']) => (a: Snap, b: Snap): number => valueOf(
 
 function brute(q: FilmQuery, keep: (x: Snap) => boolean = () => true): string[] {
   const from = q.seasons?.from ?? -Infinity, to = q.seasons?.to ?? Infinity;
-  return snaps.filter((x) => x.season >= from && x.season <= to && (q.tries || !x.tryRow) && keep(x))
+  return snaps.filter((x) => x.season >= from && x.season <= to && (q.tries !== false || !x.tryRow) && keep(x))
     .filter((x) => q.sort !== 'grade' && q.minGrade === undefined || x.grade !== NO_GRADE)
     .sort(rank(q.sort)).slice(0, q.limit ?? 50).map((x) => `${x.season}:${x.row}`);
 }
@@ -366,7 +366,7 @@ describe('film room: top-K bench', () => {
     });
     const src: FilmSource = { id: 'bench', seasons: () => syn.map((x) => x.season), rollups: () => [], dictionary: () => d, index: async (s) => syn[s - 2000] ?? null };
     const t0 = performance.now();
-    const res = await findSnaps(src, { seasons: { from: 2000, to: 2599 }, sort: 'grade', limit: 50, team: { team: 'T3', side: 'either' } });
+    const res = await findSnaps(src, { seasons: { from: 2000, to: 2599 }, sort: 'grade', limit: 50, tries: false, team: { team: 'T3', side: 'either' } });
     const ms = performance.now() - t0;
     console.log(`film room bench: ${res.scanned} rows over 600 seasons (team either side, top 50 by grade) in ${ms.toFixed(0)} ms`);
     // The same by brute force.
@@ -387,7 +387,7 @@ describe('film room: review fixes (#251)', () => {
       const r = listRows(idxs, { sort: 'grade', limit });
       expect(r.hits).toEqual([]);
       expect(r.matched).toBe(snaps.filter((x) => !x.tryRow).length);
-      const f = await findSnaps(source(), { seasons: ALL, sort: 'epa', limit });
+      const f = await findSnaps(source(), { seasons: ALL, sort: 'epa', limit, tries: false });
       expect(f.hits).toEqual([]);
       expect(f.matched).toBe(r.matched);
     });
