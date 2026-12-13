@@ -32,6 +32,8 @@ export interface ThrowDemoConfig {
    * throws slow).
    */
   flick: { phases: Record<DemoPhase, number>; words: { place: string; pull: string; release: string } };
+  /** With tap to throw (the default, src/game/tap_throw.ts): the flick's beats, its own words. */
+  tap: { words: { place: string; pull: string; release: string } };
 }
 
 export const DEFAULT_THROW_DEMO: ThrowDemoConfig = {
@@ -52,11 +54,16 @@ export const DEFAULT_THROW_DEMO: ThrowDemoConfig = {
     phases: { place: 650, pull: 260, hold: 0, fly: 650, rest: 700 },
     words: { place: 'Start on the throw stick', pull: 'Flick quickly toward your target', release: 'Lift = aim. Faster = harder' },
   },
+  /** Tap to throw: the ghost thumb goes straight to the dot (the flick's beats) and taps it. */
+  tap: {
+    words: { place: 'Find the glowing dot', pull: 'Tap the dot', release: 'Tap to throw. Hold for a bullet' },
+  },
 };
 
 /** The demo as the throw control plays it: the slingshot's as it is, the flick's beats and words. */
-export function demoFor(c: ThrowDemoConfig, flick: boolean): ThrowDemoConfig {
-  return flick ? { ...c, phases: c.flick.phases, words: { ...c.words, ...c.flick.words } } : c;
+export function demoFor(c: ThrowDemoConfig, control: 'tap' | 'flick' | 'sling'): ThrowDemoConfig {
+  if (control === 'tap') return { ...c, phases: c.flick.phases, words: { ...c.words, ...c.tap.words } };
+  return control === 'flick' ? { ...c, phases: c.flick.phases, words: { ...c.words, ...c.flick.words } } : c;
 }
 
 /** The flick's ghost: the thumb `k` (0..1) of the way from `start` to the dot on screen; it aims where it is. */

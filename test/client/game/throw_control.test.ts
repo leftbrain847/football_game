@@ -9,14 +9,15 @@ const memory = () => {
 };
 
 describe('the throw control and the throw tuning, stored', () => {
-  it('the control: flick by default, the slingshot once saved; a broken store is the default', () => {
+  it('the control: tap by default, the slingshot once saved; a broken store is the default; the old key is not read', () => {
     const s = memory();
-    expect(loadThrowControl(s)).toBe('flick');
+    s.m.set('football-game.throw-control.v1', 'flick');
+    expect(loadThrowControl(s)).toBe('tap');
     saveThrowControl(s, 'sling');
     expect(s.m.get(THROW_CONTROL.key)).toBe('sling');
     expect(loadThrowControl(s)).toBe('sling');
-    expect(loadThrowControl(null)).toBe('flick');
-    expect(loadThrowControl({ getItem: () => { throw new Error('blocked'); }, setItem: () => {} })).toBe('flick');
+    expect(loadThrowControl(null)).toBe('tap');
+    expect(loadThrowControl({ getItem: () => { throw new Error('blocked'); }, setItem: () => {} })).toBe('tap');
   });
 
   it('the tuning (TEMP-UAT): saved and read back; nothing stored is the defaults', () => {

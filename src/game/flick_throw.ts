@@ -25,10 +25,10 @@ import { flightTimeFactor, speedRangeYds } from '../../engine/src/sim/flight';
 import { armTopSpeed } from '../../engine/src/sim/throwBall';
 import { snapToDot, type CatchDot, type Sample, type SnapRule } from './controls';
 
-/** Which pass control you play with (Settings and the in-game gear). */
-export const THROW_CONTROLS = ['flick', 'sling'] as const;
+/** Which pass control you play with (Settings and the in-game gear). Tap (src/game/tap_throw.ts) is the default; the flick and the slingshot stay as choices. */
+export const THROW_CONTROLS = ['tap', 'flick', 'sling'] as const;
 export type ThrowControl = (typeof THROW_CONTROLS)[number];
-export const DEFAULT_THROW_CONTROL: ThrowControl = 'flick';
+export const DEFAULT_THROW_CONTROL: ThrowControl = 'tap';
 
 /** The dials J tunes in game (TEMP-UAT: the "Throw tuning" panel, src/client/game/throw_tuning.ts). */
 export interface FlickTuning {

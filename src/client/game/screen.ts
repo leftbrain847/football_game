@@ -204,6 +204,8 @@ import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
+import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
+import { groundAt } from './ground_at';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
@@ -1224,6 +1226,9 @@ export function runGame(
   /** The camera dial is up and takes a thumb: lined up and live (yours or theirs), not while watching or after the whistle. */
   const dialOn = () => !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || (stage.kind === 'theirs' && (stage.step === 'presnap' || stage.step === 'live')));
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
+  // Tap to throw: the finger down on the field (its landing point and time), and whether its hold already threw the bullet.
+  const TAP = DEFAULT_TAP_THROW;
+  let tapDown: { id: number; start: Sample; fired: boolean } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
   // The steering thumb's gestures: carrier moves from the stick itself (src/game/stick_moves.ts).
@@ -1265,7 +1270,7 @@ export function runGame(
   // (`ghostMs`, its own clock) repeats the gesture until your first attempt.
   const DEMO_BASE = opts.tutorial?.config.demo ?? null;
   /** The demo as the throw control in use plays it (the flick's beats and words, or the slingshot's). */
-  const demoC = () => (DEMO_BASE ? demoFor(DEMO_BASE, throwControl === 'flick') : null);
+  const demoC = () => (DEMO_BASE ? demoFor(DEMO_BASE, throwControl) : null);
   let demoShown = false;
   let demoMs: number | null = null;
   let demoCaption = '';
@@ -1371,7 +1376,7 @@ export function runGame(
   function lessonPresnap(): void {
     if (!tut) return;
     hud.controls();
-    hint(lessonHikeWords(lessonIx, missed, tut.config.words));
+    hint(lessonHikeWords(lessonIx, missed, tut.config.words, throwControl));
   }
   const throwCentre = (): Vec => placesNow().throw;
   /** The camera dial: over the moves pad on a run, over the run stick on a pass, or where the player put it. */
@@ -1700,7 +1705,7 @@ export function runGame(
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change]));
     } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
-    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
+    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -1747,6 +1752,7 @@ export function runGame(
     snapThrow = null;
     sling = null;
     flick = null;
+    tapDown = null;
     flickMark = null;
     hikeTouches.clear();
     clearPress();
@@ -2200,7 +2206,7 @@ export function runGame(
     ranIt = verdict === 'qbRun';
     attempted = true;
     const W = tut.config.words;
-    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? (throwControl === 'flick' ? W.qbRunDetailFlick : W.qbRunDetail) : lessonWords(l, throwControl).retry, passed ? 'good' : 'bad', tut.config.verdictMs);
+    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? (throwControl === 'tap' ? W.qbRunDetailTap : throwControl === 'flick' ? W.qbRunDetailFlick : W.qbRunDetail) : lessonWords(l, throwControl).retry, passed ? 'good' : 'bad', tut.config.verdictMs);
     if (passed) venue.stadium.cheer(1);
     if (passed && hud.helpHighlighted) hud.clearHelpHighlight();
     // The coaching note (a QB run has its own words in the banner).
@@ -3016,7 +3022,7 @@ export function runGame(
     if (!DEMO || demoMs === null) return null;
     const f = demoFrame(demoMs, DEMO);
     const g = ghostTarget();
-    if (throwControl === 'flick') {
+    if (throwControl !== 'sling') {
       if (!g || !f.down || f.pull <= 0) return null;
       const spot = flickGhost(g.qb, g.dot.at, f.pull);
       return { spot, dot: snapToDot(spot, g.qb, dots.curr, snapRule()) };
@@ -3030,7 +3036,7 @@ export function runGame(
   /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
   function drawGhost(w: number, h: number, dtS: number): void {
     const DEMO = demoC();
-    const flicking = throwControl === 'flick';
+    const flicking = throwControl !== 'sling';
     const l = lesson();
     const demo = demoMs !== null;
     const live = !demo && !!tut && !!l?.ghost && !attempted && !paused() && curr.phase === 'live' && canThrow();
@@ -3158,14 +3164,9 @@ export function runGame(
     return pickAt(p, field.screenOf(venue.camera, currV, ids, w, h), T.pickRadiusPx);
   }
   /** A point on the field under the pointer (the offense's frame, yards). */
-  const ray = new THREE.Raycaster();
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   function fieldAt(p: Vec): Vec | null {
     const { w, h } = viewport();
-    ray.setFromCamera(new THREE.Vector2((p.x / w) * 2 - 1, -(p.y / h) * 2 + 1), venue.camera);
-    const hit = new THREE.Vector3();
-    if (!ray.ray.intersectPlane(ground, hit)) return null;
-    return fromWorld(hit, np.offense, size, yardM);
+    return groundAt(venue.camera, p, w, h, np.offense, size, yardM);
   }
   function receiverAt(p: Vec): string | null {
     const { w, h } = viewport();
@@ -3266,6 +3267,22 @@ export function runGame(
       flick = { id: e.pointerId, start: { ...p, at: now }, samples: [{ ...p, at: now }] };
       flickMark = null;
       attempted = true;
+      return;
+    }
+    // Tap to throw: a finger on open field (not on a control or the dial) throws at once on a quick tap, or as a bullet once held.
+    if (throwControl === 'tap' && tapDown === null && canThrow() && !controlAt(p, placesNow(), PL) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
+      const id = e.pointerId;
+      tapDown = { id, start: { ...p, at: now }, fired: false };
+      attempted = true;
+      pressTimers.set(id, setTimeout(() => {
+        pressTimers.delete(id);
+        const d = tapDown, moved = touches.get(id)?.moved ?? 0;
+        if (!d || d.id !== id || d.fired) return;
+        const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
+        if (verdict === 'cancel') return;
+        d.fired = true;
+        tapThrow(d.start, 'bullet');
+      }, TAP.holdMs));
       return;
     }
     // Holding the ball on a pass: the run stick moves him in the pocket (past its rim and held, or across the line, he runs).
@@ -3396,6 +3413,13 @@ export function runGame(
       flick = null;
       return flickRelease(f, p, now);
     }
+    if (tapDown && e.pointerId === tapDown.id) {
+      const d = tapDown;
+      tapDown = null;
+      const style = tapRelease(now - d.start.at, t?.moved ?? 0, d.fired, TAP);
+      if (style) tapThrow(d.start, style);
+      return;
+    }
     if (e.pointerId === steerTouch && pocket) {
       pocketIn(pocketStep(pocket, null));
       pocket = null;
@@ -3454,6 +3478,16 @@ export function runGame(
     }
     const qb = qbOf();
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
+  }
+
+  /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
+  function tapThrow(at: Vec, style: ThrowStyle): void {
+    const qb = qbOf();
+    if (!qb || !canThrow()) return;
+    const { w, h } = viewport();
+    const shown: TapDot[] = dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) }));
+    const input = tapThrowInput(at, shown, fieldAt(at), qb.pos, style, TAP);
+    if (input) pending.push(input);
   }
 
   /** The flick's ball speed for the input: only a finite number above 0 is ever sent (Infinity or NaN would play as no speed, and not log). */
@@ -3661,6 +3695,7 @@ export function runGame(
     clearPress(id);
     hikeTouches.delete(id);
     if (flick?.id === id) flick = null;
+    if (tapDown?.id === id) tapDown = null;
     if (sling?.id === id) sling = null;
     if (placing?.drag?.pointerId === id) placing.drag = null;
     if (camTouch?.id === id) camTouch = null;
@@ -3673,6 +3708,7 @@ export function runGame(
     aiming = null;
     sling = null;
     flick = null;
+    tapDown = null;
     hikeTouches.clear();
     clearPress();
     camTouch = null;

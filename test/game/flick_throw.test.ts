@@ -61,10 +61,11 @@ describe('flick to throw: the dials', () => {
     expect(parseFlickTuning(JSON.stringify({ minMph: 40, maxMph: 999, slow: 'x', startPx: 10 }))).toEqual({ ...T, minMph: 40, maxMph: 75, startPx: 30 });
   });
 
-  it('the throw control is the flick unless the slingshot is stored', () => {
-    expect(DEFAULT_THROW_CONTROL).toBe('flick');
-    expect(parseThrowControl(null)).toBe('flick');
-    expect(parseThrowControl('junk')).toBe('flick');
+  it('the throw control is tap unless the flick or the slingshot is stored', () => {
+    expect(DEFAULT_THROW_CONTROL).toBe('tap');
+    expect(parseThrowControl(null)).toBe('tap');
+    expect(parseThrowControl('junk')).toBe('tap');
+    expect(parseThrowControl('flick')).toBe('flick');
     expect(parseThrowControl('sling')).toBe('sling');
   });
 });
@@ -286,12 +287,12 @@ describe('Learn to play with the flick', () => {
   });
 
   it("the flick's demo: a quick flick to the dot with no hold before the lift, and its own words", () => {
-    const d = demoFor(DEFAULT_THROW_DEMO, true);
+    const d = demoFor(DEFAULT_THROW_DEMO, 'flick');
     expect(d.phases.hold).toBe(0);
     expect(d.phases.pull).toBeLessThan(DEFAULT_THROW_DEMO.phases.pull);
     expect(d.words.pull).toMatch(/[Ff]lick/);
     expect(d.words.skip).toBe(DEFAULT_THROW_DEMO.words.skip);
-    expect(demoFor(DEFAULT_THROW_DEMO, false)).toBe(DEFAULT_THROW_DEMO);
+    expect(demoFor(DEFAULT_THROW_DEMO, 'sling')).toBe(DEFAULT_THROW_DEMO);
     // Through the flick the thumb goes straight from the start to the dot; it never holds.
     expect(demoFrame(d.phases.place + d.phases.pull - 1, d).phase).toBe('pull');
     expect(demoFrame(d.phases.place + d.phases.pull + 1, d).phase).toBe('fly');
@@ -300,14 +301,15 @@ describe('Learn to play with the flick', () => {
 });
 
 describe('the Controls sheet with the flick', () => {
-  const words = (c: 'flick' | 'sling') => controlsHelp('touch', undefined, undefined, undefined, { throwControl: c }).flatMap((s) => s.rows.map((r) => `${r.action}: ${r.how}`)).join('\n');
+  const words = (c: 'tap' | 'flick' | 'sling') => controlsHelp('touch', undefined, undefined, undefined, { throwControl: c }).flatMap((s) => s.rows.map((r) => `${r.action}: ${r.how}`)).join('\n');
   it('explains the flick by default and the slingshot when chosen', () => {
     expect(words('flick')).toMatch(/[Ff]lick toward the spot/);
     expect(words('flick')).toMatch(/flick from the throw stick/);
     expect(words('flick')).toMatch(/Controls layout/);
     expect(words('flick')).toMatch(/Throw control/);
     expect(words('sling')).toMatch(/Pull back anywhere/);
-    expect(controlsHelp('touch').flatMap((s) => s.rows.map((r) => r.how)).join('\n')).toMatch(/[Ff]lick toward the spot/);
+    expect(controlsHelp('touch').flatMap((s) => s.rows.map((r) => r.how)).join('\n')).toMatch(/Tap the field/);
+    expect(words('tap')).toMatch(/[Hh]old your finger down/);
   });
 });
 
