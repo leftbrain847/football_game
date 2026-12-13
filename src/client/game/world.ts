@@ -412,18 +412,26 @@ export class FieldPlay {
     const was = this.closeId;
     this.closeId = id;
     // Only the man whose build changes is rebuilt (the others' figures, gear and faces are untouched).
-    for (const who of [was, id]) if (who) this.rebuildFigure(who);
+    // A build that throws leaves the figures as they were and the choice as it was, and the error goes on up.
+    try {
+      for (const who of [was, id]) if (who) this.rebuildFigure(who);
+    } catch (e) {
+      this.closeId = was;
+      throw e;
+    }
   }
 
   /** `id`'s figure built again (his options changed), in place; his shadow and paint with it. Not on the field: nothing. */
   rebuildFigure(id: string): void {
     const old = this.figures.get(id), last = this.last;
     if (!old || !last || !this.teams) return;
+    const i = last.view.players.findIndex((p) => p.id === id);
+    // The new man first: if his build throws, the old one (root, shadow, map entry) is still there, untouched.
+    const built = this.buildFigure(last.view.players[i]!, i);
     old.fig.dispose();
     old.toy?.dispose();
     old.shadow.removeFromParent();
-    const i = last.view.players.findIndex((p) => p.id === id);
-    this.figures.set(id, this.buildFigure(last.view.players[i]!, i));
+    this.figures.set(id, built);
     this.prewarmLevels();
   }
 

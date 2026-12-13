@@ -11,7 +11,7 @@ import { chosenCameraStyle } from '../camera_mode';
 import { cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
 import { lookFor, lookPaint } from '../../game/field_look';
 import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
-import { blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
+import { applyClose, blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
 import { loadFieldLook } from '../field_look';
 import { el } from '../ui';
@@ -45,6 +45,7 @@ export const REPLAY_3D_WORDS = {
   restart: 'Restart',
   closeUp: 'Close-up',
   closing: 'Getting a closer look…',
+  closeFailed: 'Could not build the close-up.',
   speed: (s: number): string => (s === 0.25 ? '¼×' : s === 0.5 ? '½×' : s === 0.75 ? '¾×' : `${s}×`),
   loading: 'Bringing the players out…',
 };
@@ -134,10 +135,16 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     }
     window.setTimeout(() => {
       if (stopped) return;
-      field.setUnpainted(closeOn ? new Set([focusId]) : new Set(), false);
-      field.setCloseFace(closeOn ? focusId : null);
+      const ok = applyClose(field, closeOn, focusId);
+      if (!ok) {
+        // The face would not build: the replay plays on as it was, the button is let go and says so.
+        closeOn = false;
+        closeUpBtn.classList.remove('on');
+        closeUpBtn.setAttribute('aria-pressed', 'false');
+      }
       closing = false;
       showClock();
+      if (!ok) note.textContent = REPLAY_3D_WORDS.closeFailed;
     }, 50);
   });
 

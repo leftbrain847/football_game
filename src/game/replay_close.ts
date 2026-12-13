@@ -49,3 +49,24 @@ export const easeNum = (from: number, to: number, dtS: number, tauS: number): nu
 
 /** How far into the close look the camera is after `dtS` more of it on (1) or off (0): 0 = the TV shot, 1 = the close shot. */
 export const blendStep = (blend: number, on: boolean, dtS: number, tauS: number): number => easeNum(blend, on ? 1 : 0, dtS, tauS);
+
+/** What the close look asks of the field (FieldPlay has both). */
+export interface CloseField {
+  setUnpainted(ids: ReadonlySet<string>, redraw?: boolean): void;
+  setCloseFace(id: string | null): void;
+}
+
+/**
+ * Put the close look on `id` (on) or take it off (off) the field. False when the build threw: the field is left as it
+ * was (his unpainted choice undone), so the replay goes on and the caller only lets the button go.
+ */
+export function applyClose(field: CloseField, on: boolean, id: string): boolean {
+  try {
+    field.setUnpainted(on ? new Set([id]) : new Set(), false);
+    field.setCloseFace(on ? id : null);
+    return true;
+  } catch {
+    try { field.setUnpainted(new Set(), false); } catch { /* nothing more to undo */ }
+    return false;
+  }
+}
