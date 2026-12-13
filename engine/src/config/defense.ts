@@ -83,6 +83,18 @@ export interface RunBlitzRules {
 }
 
 /**
+ * The shade (a whole defense leaning toward a side): every defender's alignment slides `yds` across the field, to the
+ * offense's right (+x, the field's frame: a flipped offense doesn't flip it) when positive, to the left when negative.
+ * `yds` is held to ±`maxYds`, and nobody is pushed past `formation.defenseSidelineMarginYds` from a sideline (a man
+ * already outside it stays where he was rather than going further out). `yds` 0 (the default) moves nobody: the
+ * alignment is exactly the unshaded one. Only where they line up moves; the call's zones and landmarks are its own.
+ */
+export interface ShadeRules {
+  yds: number;
+  maxYds: number;
+}
+
+/**
  * Tampa (`calls.tampa`): on a two-deep shell, the linebacker nearest the ball drops to the deep middle, `depthYds` past
  * the line, and plays it as a deep zone (the seams between the halves are his), so the halves can widen to the
  * outermost verticals (`zone.deepCarry`). Four are left underneath. On a run he plays pass until the secondary's
@@ -367,6 +379,7 @@ export interface DefensePolicyConfig {
   calls: Record<CoverageType, CallTechniques>;
   trap: TrapRules;
   runBlitz: RunBlitzRules;
+  shade: ShadeRules;
   tampa: TampaRules;
   poach: PoachRules;
 }
@@ -450,6 +463,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   calls: DEFAULT_CALLS,
   trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },
   runBlitz: { boxDepthYds: 4, boxOffsetYds: 3, biteMs: 700, biteDepthYds: 2, extraRushers: 0 },
+  shade: { yds: 0, maxYds: 3 },
   tampa: { depthYds: 14 },
   poach: { depthYds: 12, minDepthYds: 5, maxDepthYds: 15, acrossRatio: 1, leadS: 0.4, cushionYds: 0.5, windowYds: 5, reactMs: 150 },
 };

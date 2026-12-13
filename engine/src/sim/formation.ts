@@ -250,7 +250,18 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
     if (t.runBlitz && sx.length >= 2 && i === sx.length - 1) add('S', cx + config.defense.runBlitz.boxOffsetYds, losY + k * config.defense.runBlitz.boxDepthYds);
     else add('S', x, losY + k * a.safetyDepthYds);
   });
-  return spots;
+  return shaded(config, spots);
+}
+
+/** The whole defense slid across the field (`defense.shade`): zero is the same spots, untouched. */
+function shaded(config: ResolvedConfig, spots: FormationSpot[]): FormationSpot[] {
+  const { yds, maxYds } = config.defense.shade;
+  const cap = Math.max(0, maxYds); // a negative cap is no cap on the shift's size: no shift
+  const dx = Math.max(-cap, Math.min(cap, yds));
+  if (!Number.isFinite(dx) || dx === 0) return spots;
+  const margin = config.formation.defenseSidelineMarginYds;
+  const far = config.sport.field.widthYds - margin;
+  return spots.map((s) => ({ ...s, pos: { x: Math.max(Math.min(s.pos.x, margin), Math.min(Math.max(s.pos.x, far), s.pos.x + dx)), y: s.pos.y } }));
 }
 
 /**
@@ -282,7 +293,7 @@ export function generateFormation(config: ResolvedConfig, losY: number, spotX: n
   const pkg = defensePackage(config);
   if (!pkg) {
     assertInRange('defenseCount', f.defenseCount, f.defenseCountRange);
-    return [...offense, ...bandSpots(config, losY, spotX)];
+    return [...offense, ...shaded(config, bandSpots(config, losY, spotX))];
   }
   assertInRange(`defense package "${pkg.id}" count`, pkg.counts.DL + pkg.counts.LB + pkg.counts.CB + pkg.counts.S, f.defenseCountRange);
   return [...offense, ...packageSpots(config, pkg, losY, spotX, offense)];
