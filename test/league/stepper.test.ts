@@ -14,20 +14,22 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * with staffs, flip film); the log hashes once more for play log schema 7 (the throw speed input, #274; results
  * unchanged; J approved re-pinning, 2026-12-13); the adaptive ones once more for the side tendency (#284, J approved:
  * the tape carries `sides`, and the fixture world is simmed with defenses leaning; docs/decisions/side_tendency.md),
- * and every log hash for the new PLAY_LOG.engineVersion stamp (standard results and logs otherwise unchanged).
+ * and every log hash for the new PLAY_LOG.engineVersion stamp (standard results and logs otherwise unchanged); and once more
+ * for AI audibles (A7 of #241, pre-approved re-pin of 2026-12-13, docs/decisions/ai_audibles.md): the results of adaptive 0
+ * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['9dc7764c093ad506:8104', 'd5146f2488fdb138:31540'],
-  'standard 2': ['9a7843f2f57b5c89:8279', '94a7f4de05b3f4b7:30416'],
-  'standard 3': ['ed6f6e4cbc918db5:6963', '3be18013caa1a8ee:27056'],
-  'standard full length': ['876efa8b03919d6e:16749', '3ed8f2784a99b53d:55787'],
-  'standard overtime': ['b065f849bb5e0cf0:10811', '33bad829ae8e13c5:37929'],
-  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', 'a82caf0cc6e26d41:38901'],
-  'adaptive 0': ['3dfc6f152150e493:14022', 'ba19658fe3e2d64f:38996'],
-  'adaptive 1': ['99aab14669d98550:13840', '970d7e0b7c925022:38651'],
-  'adaptive 2': ['ed2995ea8988f434:10777', 'b8815167d65f3920:31889'],
-  'adaptive 3': ['a9665be3fc3fbaf4:13850', '60d4f6c33a816083:39493'],
-  'adaptive injuries + rotation': ['9f3091915d50d088:19827', 'c12448d17df19784:50631'],
+  'standard 1': ['9dc7764c093ad506:8104', 'd095c54535b8eee9:31540'],
+  'standard 2': ['9a7843f2f57b5c89:8279', '332e1de36748a1c6:30416'],
+  'standard 3': ['ed6f6e4cbc918db5:6963', '11e1e37a17cd1e1d:27056'],
+  'standard full length': ['876efa8b03919d6e:16749', 'a548060bd08983fa:55787'],
+  'standard overtime': ['b065f849bb5e0cf0:10811', '85ab30fe07864d2e:37929'],
+  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', 'a345f18f561f82fd:38901'],
+  'adaptive 0': ['252f753ce85e79f9:14020', 'e426a33399c1bc14:39156'],
+  'adaptive 1': ['f4e455560ebc7e86:12818', 'c153712893c62e21:36743'],
+  'adaptive 2': ['ed2995ea8988f434:10777', 'e5fd42aef4c33309:31889'],
+  'adaptive 3': ['a9665be3fc3fbaf4:13850', 'ce3bd81cd129eee8:39493'],
+  'adaptive injuries + rotation': ['9f3091915d50d088:19827', '236632901f578508:50631'],
 };
 
 const games = parityGames();
