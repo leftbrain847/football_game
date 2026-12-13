@@ -234,6 +234,8 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .game .chip { min-height: 38px; padding: 0 12px; border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.06); color: var(--g-ink); font-size: 13px; font-weight: var(--fw-medium); }
 .game .chip.on { background: var(--g-gold); color: var(--c-accent-ink); border-color: var(--g-gold); font-weight: var(--fw-heavy); }
+.game .chip.off { opacity: 0.4; border-style: dashed; }
+.chips-sub { margin-top: 8px; font-weight: var(--fw-medium); opacity: 0.8; }
 .game .chip.done { min-height: 34px; background: var(--c-select); color: var(--c-select-ink); border: 0; font-weight: var(--fw-heavy); }
 
 /* ---------- Final: the closing scoreboard ---------- */

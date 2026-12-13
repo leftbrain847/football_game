@@ -510,7 +510,7 @@ export const finishGame = (run: GameRun): GameResult => run.finish();
 
 /** A standard league's engine play as a program (the base book's), for reading its formation; none for an id the book lacks. */
 const baseMemo = new Map<string, PlayProgram | undefined>();
-function baseProgram(playId: string): PlayProgram | undefined {
+export function baseProgram(playId: string): PlayProgram | undefined {
   if (!baseMemo.size) for (const p of baseBook()) baseMemo.set(p.id.replace(/^base\./, ''), p);
   return baseMemo.get(playId);
 }
