@@ -17,7 +17,7 @@ import {
   type PlaySetup,
   type RunPlayResult,
 } from '../../../engine/src';
-import { callInputs, carrierIdOf, compileProgram, type PlayProgram } from './program';
+import { callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } from './program';
 
 export interface TryoutDefense { label: string; coverage: CoverageType; blitzers: number }
 
@@ -78,7 +78,7 @@ export function tryProgram(program: PlayProgram, rules: DeepPartial<GameConfig> 
     const setup: PlaySetup = { seed, down: cfg.down, distance: cfg.distance, yardsToGoal: cfg.yardsToGoal, spotX: width / 2 + (cfg.spots[i % cfg.spots.length] ?? 0) };
     const pkg = callDefense(setup, base, seed).packageId;
     const config = resolveConfig(base, compileProgram(program, cfg.mastery, seed ^ 0x2545f491), defenseLayer({ packageId: pkg, coverage: def.coverage, blitzers: def.blitzers }));
-    const run = runPlay({ config, setup, inputs: callInputs(program.id, carrierIdOf(program)) });
+    const run = runPlay({ config, setup, inputs: callInputs(program.id, carrierIdOf(program), motionsOf(program)) });
     const r = run.state.result;
     return { defense: def.label, outcome: outcomeOf(r), yards: Math.round(r?.yards ?? 0), run };
   });

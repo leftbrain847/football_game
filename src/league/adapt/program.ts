@@ -54,6 +54,12 @@ export interface FormationGene {
   jerseys?: { qb: number; men: number[]; reported: boolean[]; line?: number[]; lineReported?: boolean[] };
   /** A drawn line: each lineman's spot, left to right (the engine's `formation.lineSpots`). Absent: the line as built. */
   line?: { spots: Spot[] };
+  /**
+   * A designed play's pre-snap motions, in `receivers` order: an engine motion id (`jet`, `shiftIn`, `shiftOut`, `orbit`)
+   * or null for a man who stays. Absent: nobody goes in motion (every program before motion existed). The snap turns
+   * these into `setMotion` inputs (`motionsOf`), so they are logged and replay.
+   */
+  motions?: (string | null)[];
 }
 
 export interface PassGene {
@@ -150,9 +156,18 @@ export const CARRIER_ROLES = ['RB', 'QB', 'WR', 'TE'] as const;
 /** The engine id of the man a program names to carry its run (`o<spot+1>`), or undefined: the first back carries. */
 export const carrierIdOf = (p: PlayProgram | null | undefined): string | undefined => (p?.kind === 'run' && p.run?.carrierSpot !== undefined ? `o${p.run.carrierSpot + 1}` : undefined);
 
-/** The sim's own inputs for a snap of this play: the call at tick 0 (naming the carrier when the program does), the snap at tick 1. */
-export const callInputs = (playId: string, carrierId?: string): { tick: number; input: PlayerInput }[] => [
-  { tick: 0, input: { type: 'callPlay', playId, ...(carrierId !== undefined ? { carrierId } : {}) } }, { tick: 1, input: { type: 'snap' } },
+/** The pre-snap motions a program's design drew, as the engine's `setMotion` inputs (receiver `i` is disk `o<i+1>`); none for a program without any. */
+export const motionsOf = (p: PlayProgram | null | undefined): { diskId: string; motionId: string }[] =>
+  (p?.formation.motions ?? []).flatMap((m, i) => (m ? [{ diskId: `o${i + 1}`, motionId: m }] : []));
+
+/**
+ * The sim's own inputs for a snap of this play: the call at tick 0 (naming the carrier when the program does), then each
+ * designed motion (`setMotion`, tick 0, after the call), the snap at tick 1. Without motions it is the call and the snap, as ever.
+ */
+export const callInputs = (playId: string, carrierId?: string, motions: readonly { diskId: string; motionId: string }[] = []): { tick: number; input: PlayerInput }[] => [
+  { tick: 0, input: { type: 'callPlay', playId, ...(carrierId !== undefined ? { carrierId } : {}) } },
+  ...motions.map((m) => ({ tick: 0, input: { type: 'setMotion', diskId: m.diskId, motionId: m.motionId } as PlayerInput })),
+  { tick: 1, input: { type: 'snap' } },
 ];
 
 /**

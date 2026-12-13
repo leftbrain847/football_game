@@ -230,6 +230,9 @@ import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type S
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { carrierIdOf, compileProgram, type PlayProgram } from '../../league/adapt/program';
+import { baseProgram } from '../../league/match';
+import type { LineChange } from '../../league/adapt/legality/line_change';
+import { motionChoices, routeChoices, whyRefused, type LineContext } from '../../game/line_choices';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import { bookPrograms, staffBookPlays } from '../../game/staff_book';
@@ -1181,6 +1184,8 @@ export function runGame(
   let camOn: { id: string; dist: number; yaw: number; height: number } | null = null;
   let snapMs: number | null = null;
   let selectedId: string | null = null;
+  /** The route and motion changes made on this snap, in order (reset by each call): the league checks the next against them. */
+  let lineMade: LineChange[] = [];
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
@@ -1724,10 +1729,10 @@ export function runGame(
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     if (sel) {
-      const choices = cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label }));
+      const choices = routeChoices(lineCtx(), sel.id, cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label })));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null)), el('div', { className: 'hike-row' }, [change]));
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout), el('div', { className: 'hike-row' }, [change]));
     } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
     hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
@@ -2175,6 +2180,10 @@ export function runGame(
 
   /** Apply a pre-snap input now (lines and menu update at once) and queue it for the next tick. */
   function applyNow(input: PlayerInput): void {
+    // The route and motion changes made on this snap, for the league's checks on the next one (`lineCtx`).
+    if (input.type === 'callPlay') lineMade = [];
+    else if (input.type === 'setRoute') lineMade.push(input);
+    else if (input.type === 'setMotion') lineMade.push(input);
     curr = applyPresnapInputs(curr, [input], cfg()).state;
     currV = renderView(curr, cfg());
     pending.push(input);
@@ -2187,9 +2196,24 @@ export function runGame(
     presnapControls();
   }
 
+  /** The snap as the league's line-change check reads it (`src/game/line_choices.ts`): a league game holds its rules, quick play only the engine's limits. */
+  function lineCtx(): LineContext {
+    return { program: designOf(playId)?.program ?? baseProgram(playId), base, state: curr, config: cfg(), made: lineMade, league: !!lg };
+  }
+
   function setRoute(id: string, routeId: string): void {
     if (stage.kind !== 'presnap') return;
+    const why = whyRefused(lineCtx(), { type: 'setRoute', diskId: id, routeId });
+    if (why) return callout(why);
     applyNow({ type: 'setRoute', diskId: id, routeId });
+    presnapControls();
+  }
+
+  function setMotion(id: string, motionId: string | null): void {
+    if (stage.kind !== 'presnap') return;
+    const why = whyRefused(lineCtx(), { type: 'setMotion', diskId: id, motionId });
+    if (why) return callout(why);
+    applyNow({ type: 'setMotion', diskId: id, motionId });
     presnapControls();
   }
 
@@ -3685,7 +3709,7 @@ export function runGame(
       case 'route': {
         const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
         const choice = sel ? cfg().routes.entries.filter((r) => canRun(sel, r.id))[a.index] : undefined;
-        if (sel && choice) setRoute(sel.id, choice.id);
+        if (sel && choice) setRoute(sel.id, choice.id); // a forbidden one says why (setRoute asks the league)
         return;
       }
       case 'hike':
