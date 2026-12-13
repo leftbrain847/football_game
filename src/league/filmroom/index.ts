@@ -2,3 +2,4 @@
 export * from './address';
 export * from './lineage';
 export * from './find';
+export * from './alignment';
