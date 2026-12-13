@@ -8,7 +8,7 @@ import { DEFAULT_GAME_CONFIG, deepMerge, runPlay, type DeepPartial, type GameCon
 import { newDesign, programOf, violationsOf, type PlayDesign } from '../../src/league/adapt/design';
 import { dutyChoices } from '../../src/league/adapt/eleven';
 import { STANDARD_FORMATION_RULES, settingOf } from '../../src/league/adapt/legality/rules';
-import { callInputs, carrierIdOf, compileProgram } from '../../src/league/adapt/program';
+import { callInputs, carrierIdOf, compileProgram, withCarrier } from '../../src/league/adapt/program';
 import { viewOfProgram } from '../../src/league/adapt/legality/view';
 import { replayPlay, startJob, stateCheck, stepSnap, COL } from '../../src/league';
 import { playReads } from '../../src/league/playview';
@@ -144,5 +144,16 @@ describe('in a league snap', () => {
       checked++;
     }
     expect(checked).toBe(3);
+  });
+});
+
+describe('withCarrier', () => {
+  it('names the program\'s carrier on an unnamed call, leaves a named call and a no-carrier play alone', () => {
+    const bare = [{ tick: 0, input: { type: 'callPlay' as const, playId: 'p' } }, { tick: 1, input: { type: 'snap' as const } }];
+    expect(withCarrier(bare, 'o3')[0]!.input).toEqual({ type: 'callPlay', playId: 'p', carrierId: 'o3' });
+    expect(withCarrier(bare, 'o3')[1]).toBe(bare[1]);
+    expect(withCarrier(bare, undefined)).toBe(bare);
+    const named = callInputs('p', 'o2');
+    expect(withCarrier(named, 'o3')[0]!.input).toMatchObject({ carrierId: 'o2' });
   });
 });

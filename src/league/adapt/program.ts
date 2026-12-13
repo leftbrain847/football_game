@@ -156,6 +156,15 @@ export const callInputs = (playId: string, carrierId?: string): { tick: number; 
 ];
 
 /**
+ * Inputs with the program's carrier named on their call (a screen that plays the snap live calls the play by id
+ * alone; the snap still has the carrier the design names). Inputs that name one, or a play with none, are returned as given.
+ */
+export function withCarrier<T extends { tick: number; input: PlayerInput }>(inputs: readonly T[], carrierId: string | undefined): readonly T[] {
+  if (carrierId === undefined) return inputs;
+  return inputs.map((x) => (x.input.type === 'callPlay' && x.input.carrierId === undefined ? { ...x, input: { ...x.input, carrierId } } : x));
+}
+
+/**
  * The config layer for one snap of `p`: the play as the only entry of the book (called by the id `p.id`), its routes,
  * the run primitives it may use, and its formation. `mastery` (0–1) and `seed` set how cleanly it's run.
  */
