@@ -14,7 +14,7 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * with staffs, flip film); the log hashes once more for play log schema 7 (the throw speed input, #274; results
  * unchanged; J approved re-pinning, 2026-12-13); the adaptive ones once more for the side tendency (#284, J approved:
  * the tape carries `sides`, and the fixture world is simmed with defenses leaning; docs/decisions/side_tendency.md),
- * and every log hash for the new PLAY_LOG.engineVersion stamp (standard results and logs otherwise unchanged).
+ * and every log hash for the new PLAY_LOG.engineVersion stamp (standard results and logs otherwise unchanged); the adaptive ones once more for the whole-defense shade (Q7a, J approved 2026-12-12; standard unchanged).
  */
 const EXPECTED: Record<string, [string, string]> = {
   'standard 1': ['9dc7764c093ad506:8104', 'd5146f2488fdb138:31540'],
@@ -23,11 +23,11 @@ const EXPECTED: Record<string, [string, string]> = {
   'standard full length': ['876efa8b03919d6e:16749', '3ed8f2784a99b53d:55787'],
   'standard overtime': ['b065f849bb5e0cf0:10811', '33bad829ae8e13c5:37929'],
   'standard xfl + house rule': ['5f1e026258a5d1c1:11048', 'a82caf0cc6e26d41:38901'],
-  'adaptive 0': ['3dfc6f152150e493:14022', 'ba19658fe3e2d64f:38996'],
-  'adaptive 1': ['99aab14669d98550:13840', '970d7e0b7c925022:38651'],
-  'adaptive 2': ['ed2995ea8988f434:10777', 'b8815167d65f3920:31889'],
-  'adaptive 3': ['a9665be3fc3fbaf4:13850', '60d4f6c33a816083:39493'],
-  'adaptive injuries + rotation': ['9f3091915d50d088:19827', 'c12448d17df19784:50631'],
+  'adaptive 0': ['78eac563379e911e:15643', 'df5ce493fcbdd5cd:42443'],
+  'adaptive 1': ['1c5c4032748d11b1:13782', '5a3efaea0d6970d0:39244'],
+  'adaptive 2': ['813017cdf6a20f92:13119', 'b5f10097dac1081a:39056'],
+  'adaptive 3': ['144d93455d312552:14104', '4f2ccab249e36987:40349'],
+  'adaptive injuries + rotation': ['a0c4526df754d286:19789', '05968ddc985cdc9c:52889'],
 };
 
 const games = parityGames();
