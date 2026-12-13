@@ -51,14 +51,14 @@ describe('flick to throw: the dials', () => {
     expect(T).toEqual({ minMph: 30, maxMph: 62, slow: 0.25, fast: 2.2, carry: 0, startPx: 70 });
     expect(C.tuning).toBe(T);
     const ranges = Object.fromEntries(FLICK_TUNING_SLIDERS.map((s) => [s.key, [s.min, s.max]]));
-    expect(ranges).toEqual({ minMph: [15, 45], maxMph: [45, 75], slow: [0.05, 1], fast: [0.8, 4], carry: [0, 0.6], startPx: [30, 200] });
+    expect(ranges).toEqual({ minMph: [15, 45], slow: [0.05, 1], fast: [0.8, 4], carry: [0, 0.6], startPx: [30, 200] });
     for (const s of FLICK_TUNING_SLIDERS) expect(T[s.key]).toBeGreaterThanOrEqual(s.min), expect(T[s.key]).toBeLessThanOrEqual(s.max);
   });
 
   it('a stored tuning is read back held to the ranges; anything unreadable is the default', () => {
     expect(parseFlickTuning(null)).toEqual(T);
     expect(parseFlickTuning('not json')).toEqual(T);
-    expect(parseFlickTuning(JSON.stringify({ minMph: 40, maxMph: 999, slow: 'x', startPx: 10 }))).toEqual({ ...T, minMph: 40, maxMph: 75, startPx: 30 });
+    expect(parseFlickTuning(JSON.stringify({ minMph: 40, maxMph: 999, slow: 'x', startPx: 10 }))).toEqual({ ...T, minMph: 40, startPx: 30 });
   });
 
   it('the throw control is tap unless the flick or the slingshot is stored', () => {

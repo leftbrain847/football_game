@@ -23,9 +23,11 @@ describe('the throw control and the throw tuning, stored', () => {
   it('the tuning (TEMP-UAT): saved and read back; nothing stored is the defaults', () => {
     const s = memory();
     expect(loadThrowTuning(s)).toEqual(DEFAULT_FLICK_TUNING);
-    saveThrowTuning(s, { ...DEFAULT_FLICK_TUNING, maxMph: 70 });
-    expect(JSON.parse(s.m.get(THROW_TUNING_STORE.key)!)).toMatchObject({ maxMph: 70 });
-    expect(loadThrowTuning(s).maxMph).toBe(70);
+    saveThrowTuning(s, { ...DEFAULT_FLICK_TUNING, carry: 0.2 });
+    expect(JSON.parse(s.m.get(THROW_TUNING_STORE.key)!)).toMatchObject({ carry: 0.2 });
+    expect(loadThrowTuning(s).carry).toBe(0.2);
+    s.setItem(THROW_TUNING_STORE.key, JSON.stringify({ ...DEFAULT_FLICK_TUNING, maxMph: 70 }));
+    expect(loadThrowTuning(s).maxMph).toBe(DEFAULT_FLICK_TUNING.maxMph);
   });
 });
 
