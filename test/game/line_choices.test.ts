@@ -49,7 +49,8 @@ describe('line choices on the game screen', () => {
   });
 
   it('what is greyed is exactly what the league step refuses', () => {
-    for (const rules of [{}, { motion: 0 }]) {
+    const ruleSets: Record<string, number>[] = [{}, { motion: 0 }];
+    for (const rules of ruleSets) {
       const c = ctxOf(ruled(rules));
       const id = rbOf(c);
       const routes = c.config.routes.entries.map((r) => ({ id: r.id, label: r.label }));
