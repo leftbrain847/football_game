@@ -36,3 +36,4 @@ export * from './body';
 export * from './qbTick';
 export * from './collide';
 export * from './pocket';
+export * from './duties';

@@ -72,6 +72,7 @@ import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
+import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
 import { presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
 import { viewOfProgram } from './adapt/legality/view';
@@ -320,6 +321,12 @@ export interface GameStaff {
   staff: TeamStaff; opponentMix: Readonly<Record<string, number>>;
   /** The opponent's side record this season (`Tape.sides`): the defense leans on it (./adapt/flip.ts `sideLeanLayer`). */
   opponentSides?: Readonly<SideFilm>;
+  /**
+   * The defense design this team plays on defense (./adapt/defense_design.ts), when it has one: its spots and jobs go on
+   * every snap it defends as a logged layer, after the call's own layers. None (the default): no layer, nothing changes.
+   * A design the league's rules make illegal is not used (as a staff never calls an illegal play).
+   */
+  defenseDesign?: DefenseDesign;
 }
 
 /** One input of a live snap, at its engine tick (`runPlay`'s inputs; the play log's `fact_input` rows). */
@@ -800,6 +807,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
    * (each team's timeout, defense first, then the offense's play clock and `beforeSnap`), then a fourth-down kick, or
    * the scrimmage snap's calls and personnel. The step commits it; a peek only reads it, so they always agree.
    */
+  // A defense design is checked against the league's rules once per run (only teams that have one pay for it).
+  const designChecked = new WeakMap<DefenseDesign, boolean>();
+  const designAllowed = (d: DefenseDesign): boolean => { let ok = designChecked.get(d); if (ok === undefined) designChecked.set(d, ok = isDefenseLegal(d, base)); return ok; };
   const plan = (ov: SnapOverride | undefined) => {
     const used: OverrideField[] = [];
     const n1 = n + 1, s = snapSeed(seed, n1);
@@ -848,6 +858,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
     let side: { sit: string } | null = null, leanLayer: DeepPartial<LayeredConfig> | null = null;
+    // The defense's own design (spots and jobs), when its team has one and the league's rules allow it.
+    let designLayer: DeepPartial<LayeredConfig> | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -877,6 +889,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const r = resolveConfig(base, defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
+      if (def.defenseDesign && designAllowed(def.defenseDesign)) designLayer = defenseDesignLayer(defenseProgramOf(def.defenseDesign));
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
       const lat = callLateral(offS.staff, sr, cfg, ctx, s);
@@ -884,7 +897,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
         if (lat.rate !== cfg.yac.lateral.aiChancePerTick) latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
       }
-      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own);
+      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
@@ -895,7 +908,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...own);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || flipLayer || leanLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own]) : null;
+    const extra = latLayer || flipLayer || leanLayer || designLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
     return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, extra, personnel: p, snap: snapNow };
