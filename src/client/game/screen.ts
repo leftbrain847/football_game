@@ -232,7 +232,7 @@ import { mount, type SvgNode } from '../teams/svg';
 import { carrierIdOf, compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { baseProgram } from '../../league/match';
 import type { LineChange } from '../../league/adapt/legality/line_change';
-import { motionChoices, routeChoices, whyRefused, type LineContext } from '../../game/line_choices';
+import { carrierChoices, carrierLayers, carrierRowShown, defaultCarrierId, motionChoices, routeChoices, whyRefused, CARRIER_CHOICES, type LineChoice, type LineContext } from '../../game/line_choices';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
 import { bookPrograms, staffBookPlays } from '../../game/staff_book';
@@ -933,6 +933,8 @@ export function runGame(
   let lgMine: YourLineup | null = null;
   const taken = new TakenInputs();
   let lgPick: string | undefined;
+  // The man you named to carry a run before the snap (Carrier chips): null = the design's own, else the first back.
+  let carrier: { id: string; role: string; play: string } | null = null;
   // Your call flipped (src/game/flip.ts): set in the picker or at the line, for this snap only.
   let flip = false;
   // Change play pressed: the next `enter` is this snap's picker again, so the flip holds.
@@ -1124,6 +1126,10 @@ export function runGame(
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
   const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
+  /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
+  /** The picker's id of the play being lined up (set by `call`). */
+  let calling = '';
+  const carrierLeagueLayers: LayersFor = (type, side) => [...leagueLayers(type, side), ...(side === 'offense' ? carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(calling)?.program)) : [])];
   let playId = '';
   // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
@@ -1535,7 +1541,7 @@ export function runGame(
     if (!id) return;
     flip = !flip;
     stage = advance(stage, { type: 'recall' });
-    call(id);
+    call(id, true);
     callout(flip ? PS.words.flipped : PS.words.unflipped);
   }
 
@@ -1725,15 +1731,37 @@ export function runGame(
     pickerAt = { at: performance.now() + b.beatMs, easeMs: b.easeMs };
   }
 
+  /** The carrier chips for the called run (`src/game/line_choices.ts` `carrierChoices`), or none: a pass, or no man but the back may carry here. */
+  function carrierRow(): { label: string; choices: LineChoice[]; chosen: string | null; onPick: (id: string) => void } | undefined {
+    if (curr.call.type !== 'run' || stage.kind !== 'presnap') return undefined;
+    const list = carrierChoices(lineCtx(), (id, role) => `${role} ${Object.keys(keys).find((k) => keys[k] === id)?.toUpperCase() ?? ''}`.trim());
+    const first = defaultCarrierId(curr);
+    if (!carrierRowShown(list, first)) return undefined;
+    const chosen = carrierFor(playId) ?? first ?? null;
+    return { label: CARRIER_CHOICES.head, choices: list.map((c) => ({ id: c.id, label: c.label, reason: c.reason })), chosen, onPick: pickCarrier };
+  }
+
+  /** Name who carries this run: the snap is lined up again with him (and, for a non-back in a league game, the layer that lets him), as Flip does. */
+  function pickCarrier(id: string): void {
+    if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    const d = curr.disks.find((x) => x.id === id && x.side === 'offense');
+    const pid = lg ? lgPick : playId;
+    if (!d || !pid) return;
+    carrier = id === defaultCarrierId(curr) && carrierIdOf(designOf(pid)?.program) === undefined ? null : { id, role: d.role, play: playId };
+    stage = advance(stage, { type: 'recall' });
+    call(pid, true);
+  }
+
   function presnapControls(): void {
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
+    const car = carrierRow();
     if (sel) {
       const choices = routeChoices(lineCtx(), sel.id, cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label })));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout), el('div', { className: 'hike-row' }, [change]));
-    } else hud.controls(...audibleRow(), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car), el('div', { className: 'hike-row' }, [change]));
+    } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
     hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
@@ -1841,7 +1869,7 @@ export function runGame(
     frames.begin(curr);
     currV = prevV = renderView(curr, cfg());
     playId = d.snap.playId;
-    applyNow({ type: 'callPlay', playId });
+    callNow(playId);
     stage = advance(stage, { type: 'called' });
     watchSoon();
   }
@@ -1887,7 +1915,7 @@ export function runGame(
     lgNext = null;
     lgMine = l;
     playId = l.snap.playId;
-    applyNow({ type: 'callPlay', playId });
+    callNow(playId);
   }
 
   /** Sim ▸▸ in a league game (`LeagueGame.sim`): the drive to its end, a banner, and on from the next step. */
@@ -1953,7 +1981,7 @@ export function runGame(
       aiPlay = aiPlayOf(game, base, yourCaller);
       newSnap();
       playId = aiPlay.playId;
-      applyNow({ type: 'callPlay', playId });
+      callNow(playId);
       stage = advance(stage, { type: 'called' });
       watchSoon();
     } else if (s.kind === 'call') {
@@ -1967,7 +1995,7 @@ export function runGame(
       aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
       newSnap();
       playId = aiPlay.playId;
-      applyNow({ type: 'callPlay', playId });
+      callNow(playId);
       stage = advance(stage, { type: 'called' });
       watchSoon();
     } else if (s.kind === 'theirs' && s.step === 'call') {
@@ -2077,7 +2105,7 @@ export function runGame(
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai))).playId;
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
-    applyNow({ type: 'callPlay', playId });
+    callNow(playId);
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
@@ -2149,12 +2177,16 @@ export function runGame(
     if (actionBtn.className !== cls) actionBtn.className = cls;
   }
 
-  function call(id: string): void {
+  function call(id: string, keepCarrier = false): void {
     if (stage.kind !== 'call') return;
+    // A new call (the picker, an audible) starts with no named carrier; Flip and the Carrier chips line the same play up again.
+    if (!keepCarrier) carrier = null;
+    calling = id;
     if (lg && !tut) {
       // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
-      const l = lg.lineUp({ play: id, flip }, leagueLayers);
+      // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
+      const l = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? lg.lineUp({ play: id, flip }, carrierLeagueLayers) : lg.lineUp({ play: id, flip }, leagueLayers);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to call');
       lineUpYours(l);
       lgPick = id;
@@ -2164,7 +2196,7 @@ export function runGame(
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
     if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense'), ...flipLayers(flip)], designLayer(id)[0] ?? {});
     playId = id;
-    applyNow({ type: 'callPlay', playId: id });
+    callNow(id);
     stage = advance(stage, { type: 'called' });
     presnapControls();
   }
@@ -2173,9 +2205,18 @@ export function runGame(
     if (stage.kind !== 'presnap' && !(stage.kind === 'theirs' && stage.step === 'presnap')) return;
     // A rep on defense: Change goes back to the picker (the next rep keeps whatever you pick there).
     if (repRun) repDefId = null;
+    carrier = null;
     stage = advance(stage, { type: 'recall' });
     recalled = true;
     enter(stage);
+  }
+
+  /** The man who carries this call: the one you named, else the design's own (`carrierIdOf`), else none (the first back). */
+  const carrierFor = (id: string): string | undefined => (carrier && carrier.play === id ? carrier.id : undefined) ?? carrierIdOf(designOf(id)?.program);
+  /** Call a play at the line, naming its carrier so a designed or chosen non-back carry is honoured live. */
+  function callNow(id: string): void {
+    const carrierId = carrierFor(id);
+    applyNow({ type: 'callPlay', playId: id, ...(carrierId !== undefined ? { carrierId } : {}) });
   }
 
   /** Apply a pre-snap input now (lines and menu update at once) and queue it for the next tick. */
@@ -2289,6 +2330,7 @@ export function runGame(
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
+    carrier = null;
     stage = advance(stage, { type: 'whistle' });
     const big = r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception';
     if (big) {
@@ -2342,7 +2384,7 @@ export function runGame(
     if (repSide === 'offense') {
       stage = { kind: 'call' };
       newSnap(null, difficultyFor(playId, 'offense'));
-      applyNow({ type: 'callPlay', playId });
+      callNow(playId);
       stage = advance(stage, { type: 'called' });
       presnapControls();
     } else {
