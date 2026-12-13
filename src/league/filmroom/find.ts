@@ -227,8 +227,8 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
         if (!wh || wh.plays.length !== x.rows) { rebuild.push({ season: x.season, why: 'rows' }); continue; }
         const ms: Uint8Array[] = [];
         if (q.player) ms.push(playerMask(wh, q.player.id, q.player.how ?? 'field'));
-        if (q.area !== undefined) ms.push(area ? areaMask(wh, area) : new Uint8Array(wh.plays.length));
-        if (q.package !== undefined) ms.push(packageMask(wh, q.package, o.packages ?? DEFAULT_PACKAGE_CONFIG));
+        if (q.area !== undefined) ms.push(area ? areaMask(wh, area, !!q.tries) : new Uint8Array(wh.plays.length));
+        if (q.package !== undefined) ms.push(packageMask(wh, q.package, o.packages ?? DEFAULT_PACKAGE_CONFIG, !!q.tries));
         masks[x.season] = ms.length === 1 ? ms[0]! : ms[0]!.map((_, k) => ms.every((m) => m[k]) ? 1 : 0);
         rows.set(x.season, wh);
       }
