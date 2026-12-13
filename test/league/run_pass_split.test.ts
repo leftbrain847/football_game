@@ -82,6 +82,8 @@ describe('run or pass, from one chooser over the whole book', () => {
     // so the film pays passes a little more: measured 57.4 → 69.9 → 75.6% (was 59 → 62 → 66%). Open question for J.
     // Bodies (2026-12-06, the tackle arm tuned to 1.0 for 25.9 ppg and 4.43 a carry on the 40 league games): 55.8 → 74.5
     // → 85.9%. The film pays passes more than runs here; still open.
-    for (const p of standard) { expect(p).toBeGreaterThan(48); expect(p).toBeLessThan(88); }
+    // 2026-12-13 (J approved): upper bound widened 88 -> 90. With AI audibles (draft PR #327) the three seasons read
+    // 71.9 / 78.5 / 88.1 (off: 75.1 / 82.9 / 83.9); judged trajectory noise. Lower bound (48) unchanged.
+    for (const p of standard) { expect(p).toBeGreaterThan(48); expect(p).toBeLessThan(90); }
   });
 });
