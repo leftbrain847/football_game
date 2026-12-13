@@ -5,6 +5,7 @@ import { ballBreakFor, depthScale, isDeep, reactionDelayOf } from '../sim/defens
 import { boxSafetyOf, rushersOf } from '../sim/trenches';
 import { pursuitPoint } from '../sim/pursuit';
 import { isReceiverRole } from '../config/disk';
+import { dutiesOf, watchTargetOf } from '../sim/duties';
 import { diskParams } from '../sim/diskParams';
 import { observedAt } from '../sim/observe';
 import { techniquesOf, type CoverageType } from '../config/defense';
@@ -83,13 +84,27 @@ export function assignCoverage(
   cov: CoverageType = config.defense.coverage,
 ): Record<string, Assignment> {
   const roles = new Map(state.disks.map((d) => [d.id, d.role]));
-  const receivers = eligibleOf(state, seen).offense;
-  const defenders = coverageDefenders(state, config);
+  const everyone = coverageDefenders(state, config);
+  // The coach's jobs (`defense.duties`): a man with one is out of the shell, a guarded receiver is his alone, the rest fill around them.
+  const duties = dutiesOf(state.disks, everyone, config);
+  const guarded = new Set<string>();
+  for (const d of duties.values()) if (d.kind === 'guard') guarded.add(d.targetId);
+  const receivers = duties.size === 0 ? eligibleOf(state, seen).offense : eligibleOf(state, seen).offense.filter((r) => !guarded.has(r.id));
+  const defenders = duties.size === 0 ? everyone : everyone.filter((d) => !duties.has(d.id));
   const penalty = (d: Stone, receiverId: string): number => {
     const role = roles.get(receiverId);
     return role && isReceiverRole(role) ? config.defense.man.rolePenalty[d.role as keyof typeof config.defense.man.rolePenalty]?.[role] ?? 0 : 0;
   };
   const out: Record<string, Assignment> = {};
+  const kk = depthScale(state.losY, config);
+  for (const [id, duty] of duties) {
+    if (duty.kind === 'guard') out[id] = { type: 'man', targetId: duty.targetId };
+    else if (duty.kind === 'watch') out[id] = { type: 'man', targetId: watchTargetOf(duty, state.disks) ?? '' };
+    else {
+      const a = config.defense.areas[duty.area];
+      if (a) out[id] = { type: 'zone', landmark: { x: clamp(state.spotX + a.x, 0, config.sport.field.widthYds), y: state.losY + kk * a.y }, deep: a.deep };
+    }
+  }
 
   const t = techniquesOf(config, cov);
   const shell = t.shell;

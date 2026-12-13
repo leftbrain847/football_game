@@ -113,6 +113,14 @@ export interface FormationConfig {
    */
   eligibleLine: number[] | null;
   /**
+   * Each defender's spot by his id order (`d0`, `d1`, …: linemen, linebackers, corners, safeties in a package), x from
+   * the ball toward the offense's right in the field's frame (a flipped offense doesn't flip it), y yards past the
+   * line (0 or less = on the line, where the engine sets him just off the ball). Kept on his side of the ball and on
+   * the field. Each entry that is not `null` replaces the package's own spot (and the shade's); the others keep
+   * theirs. `null` = the package as built (the default).
+   */
+  defenseSpots: ({ x: number; y: number } | null)[] | null;
+  /**
    * The offense flipped left for right (a coach's "flip it"): every spot the settings above give is reflected across
    * the ball, as if lined up from the other side of the field (wide receivers keep the near sideline's margin). The
    * slots follow the men (`X` is then the widest on the right, `Z` on the left: `slotsOf`), so each man runs his own
@@ -158,6 +166,7 @@ export const DEFAULT_FORMATION: FormationConfig = {
   qbSpot: null,
   backSpots: null,
   receiverSpots: null,
+  defenseSpots: null,
   lineSpots: null,
   eligibleLine: null,
   mirror: false,

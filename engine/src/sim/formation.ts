@@ -4,6 +4,7 @@ import { techniquesOf } from '../config/defense';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
 import { depthScale } from './defenseRoles';
+import { fieldLength } from './field';
 import { compareIds, type Side } from './state';
 
 export interface FormationSpot {
@@ -253,6 +254,25 @@ function packageSpots(config: ResolvedConfig, pkg: DefensePackage, losY: number,
   return shaded(config, spots);
 }
 
+/**
+ * A designed defense (`formation.defenseSpots`): each defender given a spot stands there, on the field and on his side
+ * of the ball (never nearer the line than his own alignment on it). Null or absent entries (and non-finite ones) keep
+ * the package's spot; no designed spots is the same array back.
+ */
+function designedDefense(config: ResolvedConfig, spots: FormationSpot[], losY: number, cx: number): FormationSpot[] {
+  const d = config.formation.defenseSpots;
+  if (!d) return spots;
+  const width = config.sport.field.widthYds;
+  const length = fieldLength(config.sport);
+  return spots.map((s) => {
+    const at = d[Number(s.id.slice(1))];
+    if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return s;
+    const r = config.disks.roles[s.role].radiusYds;
+    const y = Math.min(length - r, Math.max(onLine(config, losY, s.role, 'defense'), losY + at.y));
+    return { ...s, pos: { x: Math.min(width - r, Math.max(r, cx + at.x)), y } };
+  });
+}
+
 /** The whole defense slid across the field (`defense.shade`): zero is the same spots, untouched. */
 function shaded(config: ResolvedConfig, spots: FormationSpot[]): FormationSpot[] {
   const { yds, maxYds } = config.defense.shade;
@@ -293,8 +313,8 @@ export function generateFormation(config: ResolvedConfig, losY: number, spotX: n
   const pkg = defensePackage(config);
   if (!pkg) {
     assertInRange('defenseCount', f.defenseCount, f.defenseCountRange);
-    return [...offense, ...shaded(config, bandSpots(config, losY, spotX))];
+    return [...offense, ...designedDefense(config, shaded(config, bandSpots(config, losY, spotX)), losY, spotX)];
   }
   assertInRange(`defense package "${pkg.id}" count`, pkg.counts.DL + pkg.counts.LB + pkg.counts.CB + pkg.counts.S, f.defenseCountRange);
-  return [...offense, ...packageSpots(config, pkg, losY, spotX, offense)];
+  return [...offense, ...designedDefense(config, packageSpots(config, pkg, losY, spotX, offense), losY, spotX)];
 }

@@ -55,9 +55,12 @@ export function lineActive(state: PlayState): boolean {
  */
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
-  const front = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d)).map((d) => d.id);
+  // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a linebacker told to guard, cover or watch is never the blitzer; a lineman keeps rushing (his coverage duty is dropped).
+  const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
+  const coverage = (id: string) => { const k = job(id); return k === 'guard' || k === 'cover' || k === 'watch'; };
+  const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure')).map((d) => d.id);
   const lbs = state.disks
-    .filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id))
+    .filter((d) => d.side === 'defense' && d.role === 'LB' && !coverage(d.id) && !front.includes(d.id))
     .sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))
     .slice(0, Math.max(0, r.blitzers + (techniquesOf(config, config.defense.coverage).runBlitz ? config.defense.runBlitz.extraRushers : 0)))
     .map((d) => d.id);

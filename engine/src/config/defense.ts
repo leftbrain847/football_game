@@ -95,6 +95,26 @@ export interface ShadeRules {
 }
 
 /**
+ * A defender's job, set by the coach (`defense.duties`, defender id -> duty). Sport-neutral kinds: `guard` (stay with
+ * one named opposing player: man coverage), `cover` (hold an area of the field: zone / space, named in `defense.areas`),
+ * `watch` (spy: shadow the named man, or the passer when none is named), `pressure` (rush the passer). A man with a duty is out of the call's shell and the others fill around him; a lineman's coverage duty is dropped (he rushes), a linebacker's keeps him from being the blitzer,
+ * `pressure` puts any man in the rush. A bad duty (unknown man, unknown area, a man not on defense or rushing) is
+ * ignored and he plays the call's own job. No duties (the default) = the call exactly as it was.
+ */
+export type Duty =
+  | { kind: 'guard'; targetId: string }
+  | { kind: 'cover'; area: string }
+  | { kind: 'watch'; targetId?: string }
+  | { kind: 'pressure' };
+
+/** A named area for `cover` duties (football's landmarks): `x` yards from the ball (+ = the offense's right), `y` yards past the line (scaled near the goal like any zone), `deep` = played over the top. */
+export interface DefenseArea {
+  x: number;
+  y: number;
+  deep: boolean;
+}
+
+/**
  * Tampa (`calls.tampa`): on a two-deep shell, the linebacker nearest the ball drops to the deep middle, `depthYds` past
  * the line, and plays it as a deep zone (the seams between the halves are his), so the halves can widen to the
  * outermost verticals (`zone.deepCarry`). Four are left underneath. On a run he plays pass until the secondary's
@@ -380,6 +400,10 @@ export interface DefensePolicyConfig {
   trap: TrapRules;
   runBlitz: RunBlitzRules;
   shade: ShadeRules;
+  /** The coach's jobs for named defenders (`Duty`). `{}` = none (the default). */
+  duties: Record<string, Duty>;
+  /** The areas a `cover` duty can name (football's: the deep thirds and the hooks and flats). */
+  areas: Record<string, DefenseArea>;
   tampa: TampaRules;
   poach: PoachRules;
 }
@@ -464,6 +488,17 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },
   runBlitz: { boxDepthYds: 4, boxOffsetYds: 3, biteMs: 700, biteDepthYds: 2, extraRushers: 0 },
   shade: { yds: 0, maxYds: 3 },
+  duties: {},
+  areas: {
+    deepLeft: { x: -17, y: 15, deep: true },
+    deepMiddle: { x: 0, y: 15, deep: true },
+    deepRight: { x: 17, y: 15, deep: true },
+    hookLeft: { x: -8, y: 6, deep: false },
+    hookMiddle: { x: 0, y: 6, deep: false },
+    hookRight: { x: 8, y: 6, deep: false },
+    flatLeft: { x: -20, y: 3, deep: false },
+    flatRight: { x: 20, y: 3, deep: false },
+  },
   tampa: { depthYds: 14 },
   poach: { depthYds: 12, minDepthYds: 5, maxDepthYds: 15, acrossRatio: 1, leadS: 0.4, cushionYds: 0.5, windowYds: 5, reactMs: 150 },
 };
