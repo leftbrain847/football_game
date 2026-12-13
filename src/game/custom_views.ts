@@ -10,7 +10,7 @@
  */
 import { CAMERA_MODES, type CameraMode } from './camera';
 import { DEFAULT_CAMERA_DIAL, type CameraDialConfig } from './camera_dial';
-import { CAM_ADJUST, CAM_ADJUST_DEFAULT, clampTo, heightText, zoomText, type CamAdjust } from './camera_adjust';
+import { CAM_ADJUST, CAM_ADJUST_DEFAULT, clampTo, heightText, losText, zoomText, type CamAdjust } from './camera_adjust';
 
 export interface CustomViewsConfig {
   /** The slots' names, in order; their count is the number of slots (J: three). */
@@ -45,25 +45,26 @@ export const CUSTOM_VIEWS: CustomViewsConfig = {
 
 /**
  * One saved view: the camera choice and the dial's turn (degrees, `camera_dial.ts`'s sign), and the Adjust camera's
- * zoom and height. `zoom` and `heightM` are kept only when they differ from the defaults (1 and 0); read them with
- * `viewAdjust`.
+ * zoom, height and line-of-scrimmage position. `zoom`, `heightM` and `losPct` are kept only when they differ from the
+ * defaults (1, 0 and 33); read them with `viewAdjust`. An old save has no `losPct`: it loads with the default.
  */
-export interface CustomView { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number }
+export interface CustomView { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }
 
 /** A view's zoom and height, the defaults (the shot unchanged) where it has none or there is no view. */
 export function viewAdjust(view: CustomView | null): CamAdjust {
-  return { zoom: view?.zoom ?? CAM_ADJUST_DEFAULT.zoom, heightM: view?.heightM ?? CAM_ADJUST_DEFAULT.heightM };
+  return { zoom: view?.zoom ?? CAM_ADJUST_DEFAULT.zoom, heightM: view?.heightM ?? CAM_ADJUST_DEFAULT.heightM, losPct: view?.losPct ?? CAM_ADJUST_DEFAULT.losPct };
 }
 
 /** A stored zoom or height held in its range; missing or not a number: the default (the field stays out of the view). */
-function adjustField(v: unknown, key: 'zoom' | 'heightM'): number | undefined {
+function adjustField(v: unknown, key: 'zoom' | 'heightM' | 'losPct'): number | undefined {
   if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
-  const r = key === 'zoom' ? CAM_ADJUST.zoom : CAM_ADJUST.height;
+  // The bound is the full range, not the sliders' first third: an old save above the slider's top still loads as saved.
+  const r = key === 'zoom' ? CAM_ADJUST.zoom : key === 'heightM' ? CAM_ADJUST.height : CAM_ADJUST.los;
   const held = clampTo(v, r.min, r.max);
   const k = 1 / r.step;
   const rounded = Math.round(held * k) / k;
   const out = rounded === 0 ? 0 : rounded;
-  return out === (key === 'zoom' ? CAM_ADJUST_DEFAULT.zoom : CAM_ADJUST_DEFAULT.heightM) ? undefined : out;
+  return out === CAM_ADJUST_DEFAULT[key] ? undefined : out;
 }
 
 /** The slots (null: empty) and which one is picked now (null: one of the standard views). */
@@ -92,7 +93,8 @@ export function parseCustomView(raw: unknown, dial: CameraDialConfig = DEFAULT_C
   if (yawDeg === null) return null;
   const zoom = adjustField(r['zoom'], 'zoom');
   const heightM = adjustField(r['heightM'], 'heightM');
-  return { mode: r['mode'] as CameraMode, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }) };
+  const losPct = adjustField(r['losPct'], 'losPct');
+  return { mode: r['mode'] as CameraMode, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }), ...(losPct === undefined ? {} : { losPct }) };
 }
 
 /**
@@ -120,7 +122,7 @@ export function storedCustomViews(v: CustomViews, c: CustomViewsConfig = CUSTOM_
  * The camera as dialed now saved into slot `i` (replacing whatever it held) and picked. A slot out of range or a
  * broken turn changes nothing.
  */
-export function saveCustomView(v: CustomViews, i: number, now: { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+export function saveCustomView(v: CustomViews, i: number, now: { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
   if (!Number.isInteger(i) || i < 0 || i >= v.slots.length) return v;
   const view = parseCustomView(now, dial, c);
   if (!view) return v;
@@ -149,7 +151,7 @@ export function describeCustomView(view: CustomView | null, c: CustomViewsConfig
   if (!view) return c.emptyLabel;
   const turn = Math.abs(view.yawDeg) < c.squareDeg ? 'square' : `${view.yawDeg > 0 ? '+' : '−'}${Math.round(Math.abs(view.yawDeg))}°`;
   const a = viewAdjust(view);
-  const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)])];
+  const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)]), ...(a.losPct === CAM_ADJUST_DEFAULT.losPct ? [] : [`LOS ${losText(a.losPct)}`])];
   return [c.modeLabels[view.mode], turn, ...extra].join(' · ');
 }
 
