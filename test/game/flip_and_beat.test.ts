@@ -39,7 +39,7 @@ describe('the stick and the flick pad flip sides', () => {
     expect(sideWords(DEFAULT_MOVE_CONTROLS.hint.touch, 'stickLeft')).toBe('Left thumb steers · right thumb flicks moves: the pad shows how');
     expect(sideWords(DEFAULT_TWO_THUMBS.more, 'stickLeft')).toContain('the pad bottom right');
     expect(sideWords(DEFAULT_TWO_THUMBS.more)).toBe(DEFAULT_TWO_THUMBS.more);
-    const how = (side?: 'stickLeft') => controlsHelp('touch', undefined, undefined, undefined, side ? { side } : {}).flatMap((s) => s.rows).find((r) => r.action === 'Move or throw')!.how;
+    const how = (side?: 'stickLeft') => controlsHelp('touch', undefined, undefined, undefined, side ? { side, throwControl: 'flick' } : { throwControl: 'flick' }).flatMap((s) => s.rows).find((r) => r.action === 'Move or throw')!.how;
     expect(how()).toMatch(/^Right thumb/);
     expect(how('stickLeft')).toMatch(/^Left thumb/);
   });

@@ -121,6 +121,50 @@ describe('play log', () => {
     expect(JSON.stringify(replayPlay(wh, k).state)).toBe(JSON.stringify(s));
   });
 
+  it('a named ball carrier (callPlay and setRun carrierId) is in the input row: pack, unpack and replay bit for bit', () => {
+    const f = generateFranchise(7), [home, away] = f.league.teams.map((t) => t.id) as [string, string];
+    const lineups = matchLineups(f, home, away)!;
+    const base = deepMerge(DEFAULT_GAME_CONFIG, {});
+    const raw = { seed: 4242, down: 2, distance: 7, yardsToGoal: 61, spotX: 26.65 };
+    const call = callDefense(raw, base, 99);
+    const extra = [{ run: { carrierRoles: ['RB', 'TE'] } }];
+    const config = resolveConfig(base, defenseLayer(call), ...(extra as never[]));
+    const pkg = config.formation.defensePackageId;
+    const { setup, onField } = withPersonnel(config, raw, lineupFor(lineups[0], 'offense', raw, pkg), lineupFor(lineups[1], 'defense', raw, pkg));
+    const probe = createPlay(config, setup);
+    const teId = probe.disks.find((d) => d.side === 'offense' && d.role === 'TE')!.id;
+    const calls: [string, (carrierId?: string) => PlayerInput[]][] = [
+      ['callPlay', (carrierId) => [{ type: 'callPlay', playId: 'power', ...(carrierId ? { carrierId } : {}) }]],
+      ['setRun', (carrierId) => [{ type: 'setRun', runId: 'power', dir: -1, ...(carrierId ? { carrierId } : {}) }]],
+    ];
+    for (const [name, make] of calls) {
+      const play = (carrierId?: string) => {
+        let s = createPlay(config, setup);
+        const taken: { tick: number; input: PlayerInput }[] = [];
+        while (s.phase !== 'resolved' && s.tick < 2000) {
+          const ins: PlayerInput[] = s.tick === 0 ? make(carrierId) : s.tick === 1 ? [{ type: 'snap' }] : [];
+          for (const input of ins) taken.push({ tick: s.tick, input });
+          s = step(s, ins, config);
+        }
+        return { s, taken };
+      };
+      const { s, taken } = play(teId);
+      expect(JSON.stringify(play().s)).not.toBe(JSON.stringify(s));
+      const w = new LogWriter();
+      w.game({ seed: 0, home, away, engine: [{}], schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+      const row = Object.fromEntries(PLAY_COLUMNS.map((c) => [c.id, 0])) as Record<PlayColumn, number>;
+      Object.assign(row, { down: raw.down, distance: raw.distance, yardsToGoal: raw.yardsToGoal, spotX: raw.spotX, seed: raw.seed, program: w.program({ kind: 'engine', id: 'power' }), family: w.family('engine:power'), ctx: w.context([-1, -1]), call: w.call(callKeyOf(call)), layer: w.layer(JSON.stringify(extra)), ticks: s.tick, inputs: taken.length, carrier: -1, check: stateCheck(s) });
+      const key = (slot: string): number => { const p = onField[slot]; return p ? w.player({ id: p.id, ratings: p.ratings, ...(p.body ? { body: p.body } : {}) }) : -1; };
+      row.unitO = w.unit(SLOTS.slice(0, 11).map(key));
+      row.unitD = w.unit(SLOTS.slice(11).map(key));
+      const k = w.play(row);
+      for (const t of taken) w.input(k, t.tick, t.input);
+      const wh = unpackWarehouse(packWarehouse(w.wh));
+      expect(wh.inputs.some((r) => wh.strings[r[6]!] === teId), name).toBe(true);
+      expect(JSON.stringify(replayPlay(wh, k).state), name).toBe(JSON.stringify(s));
+    }
+  });
+
   it('a person’s ball speed is in the input row (throw and throwAt): the play replays exactly, and differs from no speed', () => {
     const f = generateFranchise(7), [home, away] = f.league.teams.map((t) => t.id) as [string, string];
     const lineups = matchLineups(f, home, away)!;
