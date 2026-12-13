@@ -25,6 +25,8 @@ export interface LinedUp {
   motion?: Pt;
   /** Takes the snap (the QB, or the back on a direct snap). */
   takesSnap?: boolean;
+  /** Carries the ball on a run (a designed carrier, or the first back). */
+  carries?: boolean;
 }
 
 export interface FormationView {

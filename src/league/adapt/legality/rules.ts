@@ -74,6 +74,9 @@ const name = (m: LinedUp): string => m.label;
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const listOf = (ms: readonly LinedUp[]): string => ms.map(name).join(', ');
 
+/** The `carriers` rule's settings: 0 backs only, 1 backs and the QB, 2 anyone (the standard). */
+export const CARRIERS_RB_QB = 1, CARRIERS_ANY = 2;
+
 // --- The standard rules -----------------------------------------------------------------------------------------
 
 export const STANDARD_FORMATION_RULES: readonly FormationRule[] = [
@@ -168,6 +171,17 @@ export const STANDARD_FORMATION_RULES: readonly FormationRule[] = [
         else if (m.motion!.y > 0) out.push({ text: `${cap(name(m))} is moving toward the line at the snap: motion has to be parallel or away.`, players: [m.key] });
       }
       return out;
+    },
+  },
+  {
+    id: 'carriers', title: 'Who may carry',
+    says: 'Which players may carry a designed run: backs only, backs and the quarterback, or anyone. The standard is anyone.',
+    choices: [{ value: 0, label: 'RB only' }, { value: 1, label: 'RB+QB' }, { value: 2, label: 'Any' }],
+    check: (f, c) => {
+      if (c.value >= CARRIERS_ANY || f.kind !== 'run') return [];
+      return f.men.filter((m) => m.carries && !(m.role === 'RB' || (c.value >= CARRIERS_RB_QB && m.role === 'QB'))).map((m) => ({
+        text: `${cap(name(m))} carries the ball: this league lets ${c.value >= CARRIERS_RB_QB ? 'only backs and the quarterback' : 'only backs'} carry.`, players: [m.key],
+      }));
     },
   },
   {

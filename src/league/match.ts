@@ -71,7 +71,7 @@ import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
-import { compileProgram } from './adapt/program';
+import { callInputs, carrierIdOf, compileProgram, withCarrier } from './adapt/program';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
@@ -238,11 +238,11 @@ const unit = (seed: number, ...labels: (string | number)[]): number => deriveSee
  * Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). `inputs`: a
  * live snap's, in full; absent, the sim's (its call at tick 0, the snap at tick 1).
  */
-function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
+function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null, carrierId?: string): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
   const events: SimEvent[] = [], contacts: Contact[] = [];
   let prev: PlayState | null = null;
   const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; tracker?.see(s); };
-  const r = runPlay({ config, setup, inputs: inputs ? [...inputs] : simInputs(playId), inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
+  const r = runPlay({ config, setup, inputs: inputs ? [...inputs] : simInputs(playId, carrierId), inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
   look(r.state);
   return { state: r.state, events: [...events, ...r.state.events], contacts };
 }
@@ -503,19 +503,20 @@ export const stepSnap = (run: GameRun, override?: SnapOverride): StepResult => r
 export const finishGame = (run: GameRun): GameResult => run.finish();
 
 /** The sim's own inputs for a snap: the call at tick 0, the snap at tick 1. */
-const simInputs = (playId: string): TimedInput[] => [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }];
+const simInputs = (playId: string, carrierId?: string): TimedInput[] => callInputs(playId, carrierId);
 
 /** A live snap's inputs, or null when there are none or they are just the sim's own (the snap is then logged as simmed). */
-function liveInputs(given: readonly TimedInput[] | undefined, playId: string): readonly TimedInput[] | null {
+function liveInputs(given: readonly TimedInput[] | undefined, playId: string, carrierId?: string): readonly TimedInput[] | null {
   if (!given || !given.length) return null;
   checkInputs(given, playId, 'inputs');
-  return isSimInputs(given, playId) ? null : given;
+  const named = withCarrier(given, carrierId);
+  return isSimInputs(named, playId, carrierId) ? null : named;
 }
 
 /** Exactly the sim's own inputs: the call at tick 0, the snap at tick 1, nothing else. */
-function isSimInputs(g: readonly TimedInput[], playId: string): boolean {
+function isSimInputs(g: readonly TimedInput[], playId: string, carrierId?: string): boolean {
   const [a, b] = g;
-  return g.length === 2 && !!a && !!b && a.tick === 0 && a.input.type === 'callPlay' && a.input.playId === playId && Object.keys(a.input).length === 2
+  return g.length === 2 && !!a && !!b && a.tick === 0 && a.input.type === 'callPlay' && a.input.playId === playId && a.input.carrierId === carrierId && Object.keys(a.input).length === (carrierId === undefined ? 2 : 3)
     && b.tick === 1 && b.input.type === 'snap' && Object.keys(b.input).length === 1;
 }
 
@@ -865,7 +866,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
     const extra = latLayer || flipLayer || leanLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
-    const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId) };
+    const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId, carrierIdOf(entry?.program)) };
     return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, extra, personnel: p, snap: snapNow };
   };
 
@@ -923,9 +924,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const { setup, onField } = keep(P.personnel);
     const given = yield P.snap;
     if (!given?.length && ov?.inputs?.length) used.add('inputs');
-    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId);
+    const carrierId = carrierIdOf(entry?.program);
+    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId, carrierId);
     const tracker = logW ? new Tracker() : undefined;
-    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs);
+    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId);
     countSnaps(onField);
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
@@ -1009,10 +1011,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           if (mineT?.tryPlay !== undefined) { id2 = mineT.tryPlay; used.add('tryPlay'); }
         }
         const p2 = personnel(cfg2, raw2, scorer, s * 37);
-        const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2) };
+        const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2, carrierIdOf(e2?.program)) };
         if (!given2?.length && ov?.tryInputs?.length) used.add('tryInputs');
-        const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2);
-        const t = snap(cfg2, p2.setup, id2, undefined, inputs2);
+        const carrier2 = carrierIdOf(e2?.program);
+        const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2, carrier2);
+        const t = snap(cfg2, p2.setup, id2, undefined, inputs2, carrier2);
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         // House rules rule on the try's snap too, at its own spot.

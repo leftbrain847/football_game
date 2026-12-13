@@ -36,7 +36,7 @@ import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } fr
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { programLegal } from './legality/view';
-import { baseBook, compileProgram, type PlayProgram } from './program';
+import { baseBook, callInputs, carrierIdOf, compileProgram, type PlayProgram } from './program';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
@@ -299,7 +299,7 @@ export function practiceTotal(state: FranchiseState, teamId: TeamId, program: Pl
     const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
     // House rules read the whole play's events (kept only when there are any).
     const seen: SimEvent[] | undefined = pc.customRules.list.length ? [] : undefined;
-    const r = runPlay({ config: pc, setup: p.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: program.id } }, { tick: 1, input: { type: 'snap' } }], ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
+    const r = runPlay({ config: pc, setup: p.setup, inputs: callInputs(program.id, carrierIdOf(program)), ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
     const after = applyPlay(series, r.state, pc, seen ? [...seen, ...r.state.events] : undefined), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     const nd = after.drive;
     total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);

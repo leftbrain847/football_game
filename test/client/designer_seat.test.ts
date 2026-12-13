@@ -51,13 +51,13 @@ describe('the designer: one panel per man', () => {
     expect(programOf(back)).toEqual(programOf(d));
   });
 
-  it('on a run the carrier carries, a route is disabled with why, and only a back may take the ball: one tap gives it to another back', () => {
+  it('on a run the carrier carries, a route is disabled with why, and a WR/TE only where the run can hand to him: one tap gives it to another back', () => {
     const d = newDesign('user.4', 'run');
     const carrier = `m${d.run.carrier}`;
     expect(chipOf(d, carrier, 'carry')).toMatchObject({ on: true, allowed: true });
     expect(chipOf(d, carrier, 'route')).toMatchObject({ allowed: false, why: [ELEVEN_CONFIG.noRouteOnRun] });
     expect(chipOf(d, carrier, 'block').allowed).toBe(false);
-    expect(chipOf(d, 'm3', 'carry')).toMatchObject({ allowed: false, why: [expect.stringContaining('has to be a back')] });
+    expect(chipOf(d, 'm3', 'carry')).toMatchObject({ allowed: false, why: [expect.stringContaining('can\'t hand to him')] });
     const two: PlayDesign = { ...d, men: d.men.map((m, i) => (i === 3 ? { ...m, role: 'RB' } : m)) };
     const other = 'm3';
     expect(chipOf(two, other, 'carry').allowed).toBe(true);

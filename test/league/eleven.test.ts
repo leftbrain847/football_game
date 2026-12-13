@@ -251,12 +251,12 @@ describe('all eleven: duty choices follow the league\'s rules', () => {
     expect(numbersOff.why.join(' ')).toMatch(/covered up/);
   });
 
-  it('a run: only a back may carry (the engine), nobody runs a route, the carrier can\'t just block', () => {
+  it('a run: a back may carry (a WR/TE only where the run can hand to him), nobody runs a route, the carrier can\'t just block', () => {
     const d = newDesign('user.1', 'run'), k = `m${d.run.carrier}`;
     expect(dutyChoices(d, 'qb')).toEqual([{ kind: 'handoff', allowed: true, why: [] }]);
     expect(choice(d, k, 'carry').allowed).toBe(true);
     expect(choice(d, k, 'block')).toEqual({ kind: 'block', allowed: false, why: [ELEVEN_CONFIG.carrierBlocks] });
-    expect(choice(d, 'm0', 'carry').why.join(' ')).toMatch(/has to be a back/);
+    expect(choice(d, 'm0', 'carry').why.join(' ')).toMatch(/can't hand to him/);
     expect(choice(d, 'm0', 'route')).toEqual({ kind: 'route', allowed: false, why: [ELEVEN_CONFIG.noRouteOnRun] });
     expect(choice(d, 'ol0', 'route').allowed).toBe(false);
     expect(dutyChoices(d, 'nobody')).toEqual([]);

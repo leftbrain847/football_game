@@ -18,6 +18,7 @@ import {
   type PassPlayDef,
   type PathDef,
   type PathEnd,
+  type PlayerInput,
   type ReceiverRole,
   type ReceiverSlot,
   type Waypoint,
@@ -81,6 +82,11 @@ export interface RunGene {
   side: 'strong' | 'weak';
   /** The carrier's own path (absent: the scheme's); blocking and timing stay the scheme's. */
   design?: RunDesign;
+  /**
+   * A non-back carries it: his index among the formation's receivers (`o<i+1>`; the engine's `carrierId`). Absent: the
+   * first back (today's path, bit for bit). Only set when the design names a WR/TE; `compileProgram` then lets that role carry.
+   */
+  carrierSpot?: number;
 }
 
 export interface PlayProgram {
@@ -138,6 +144,26 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
  */
 export const LINE_RECEIVER = { catchRadiusYds: 3, contestAttribute: 0.35 } as const;
 
+/** The roles a program may name as its carrier (the engine's `run.carrierRoles` when it names one). */
+export const CARRIER_ROLES = ['RB', 'QB', 'WR', 'TE'] as const;
+
+/** The engine id of the man a program names to carry its run (`o<spot+1>`), or undefined: the first back carries. */
+export const carrierIdOf = (p: PlayProgram | null | undefined): string | undefined => (p?.kind === 'run' && p.run?.carrierSpot !== undefined ? `o${p.run.carrierSpot + 1}` : undefined);
+
+/** The sim's own inputs for a snap of this play: the call at tick 0 (naming the carrier when the program does), the snap at tick 1. */
+export const callInputs = (playId: string, carrierId?: string): { tick: number; input: PlayerInput }[] => [
+  { tick: 0, input: { type: 'callPlay', playId, ...(carrierId !== undefined ? { carrierId } : {}) } }, { tick: 1, input: { type: 'snap' } },
+];
+
+/**
+ * Inputs with the program's carrier named on their call (a screen that plays the snap live calls the play by id
+ * alone; the snap still has the carrier the design names). Inputs that name one, or a play with none, are returned as given.
+ */
+export function withCarrier<T extends { tick: number; input: PlayerInput }>(inputs: readonly T[], carrierId: string | undefined): readonly T[] {
+  if (carrierId === undefined) return inputs;
+  return inputs.map((x) => (x.input.type === 'callPlay' && x.input.carrierId === undefined ? { ...x, input: { ...x.input, carrierId } } : x));
+}
+
 /**
  * The config layer for one snap of `p`: the play as the only entry of the book (called by the id `p.id`), its routes,
  * the run primitives it may use, and its formation. `mastery` (0–1) and `seed` set how cleanly it's run.
@@ -149,7 +175,9 @@ export function compileProgram(p: PlayProgram, mastery: number, seed: number, cf
   if (p.formation.qbSpot) formation['qbSpot'] = { x: p.formation.qbSpot.x, y: p.formation.qbSpot.y };
   if (p.formation.unbalanced) formation['unbalanced'] = p.formation.unbalanced;
   if (p.formation.line) formation['lineSpots'] = p.formation.line.spots.map((s) => ({ x: s.x, y: s.y }));
-  const runs = { plays: RUN_LIBRARY };
+  // A named non-back carrier: let his role carry (`run.carrierRoles`); the engine's default is the back alone.
+  const who = p.kind === 'run' && p.run?.carrierSpot !== undefined ? { carrierRoles: [...CARRIER_ROLES] } : {};
+  const runs = { plays: RUN_LIBRARY, ...who };
   if (p.kind === 'run' && p.run) {
     const d = p.run.design, scheme = RUN_LIBRARY.find((r) => r.id === p.run!.runId);
     if (d && scheme) {
@@ -157,7 +185,7 @@ export function compileProgram(p: PlayProgram, mastery: number, seed: number, cf
       // mesh (where the QB meets him); a direct snap starts where he stands.
       const id = `${p.id}~run`, mesh = scheme.directSnap ? [] : scheme.backPath.slice(0, 1);
       const def = { ...scheme, id, label: p.name, hole: { ...d.hole }, backPath: [...mesh, ...d.backPath].map((q) => ({ ...q })) };
-      return { formation, run: { plays: [...RUN_LIBRARY, def] }, plays: { entries: [{ id: p.id, label: p.name, type: 'run', runId: id, side: p.run.side }] } } as DeepPartial<LayeredConfig>;
+      return { formation, run: { plays: [...RUN_LIBRARY, def], ...who }, plays: { entries: [{ id: p.id, label: p.name, type: 'run', runId: id, side: p.run.side }] } } as DeepPartial<LayeredConfig>;
     }
     return { formation, run: runs, plays: { entries: [{ id: p.id, label: p.name, type: 'run', runId: p.run.runId, side: p.run.side }] } } as DeepPartial<LayeredConfig>;
   }

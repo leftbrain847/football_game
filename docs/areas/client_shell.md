@@ -52,6 +52,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Player card (`src/client/explore/card.ts`): Move to… is a position picker (listed one marked) with `moveNote` saying the depth chart effect before the pick; the hook owner (franchise) does the move. docs/decisions/move_to_position.md.
 
 ## Next
+- A run's carrier can be a WR/TE (league `carriers` rule, docs/areas/league.md): the league's play still (`src/client/league/playview.ts`) draws the named carrier (`carrierIdOf`); the designer panel reads the new `engine.carrier` reason ("this run shape can't hand to him") from `dutyChoices` unchanged.
 (What the next session should pick up, in order.)
 - Designer: tapping a disabled duty chip could light up the men its reason names (needs `dutyChoices` to return the violations, league area); a QB number field (`qbNumber` is stored, no input yet).
 - Reels next: Save to reel from a Film Room row (rows are whole-row taps today; it needs a recall first), Watch in 3D on a reel's snap, a stored `ReplayFrames` track and the editor time track (6b/6c), a reel's export alone.
