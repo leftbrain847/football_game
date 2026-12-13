@@ -56,10 +56,12 @@ export function lineActive(state: PlayState): boolean {
  */
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
-  // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a linebacker with a valid guard, cover or watch is never the blitzer; a lineman keeps rushing (his coverage duty is dropped).
+  // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a man in a rushing role (a lineman) or a linebacker with a valid guard, cover or watch drops out of the rush and plays it (J, 2026-12-13).
   const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
-  const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure')).map((d) => d.id);
-  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id));
+  const linemen = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d) && job(d.id) !== 'pressure');
+  const dropped = dutiesOf(state.disks, linemen, config);
+  const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure') && !dropped.has(d.id)).map((d) => d.id);
+  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id) && !dropped.has(d.id));
   const dutied = dutiesOf(state.disks, lbPool, config);
   const lbs = lbPool
     .filter((d) => !dutied.has(d.id))

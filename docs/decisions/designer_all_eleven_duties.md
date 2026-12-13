@@ -45,7 +45,8 @@ Offense already places all eleven (`play_designer.md`, `designer_all_eleven_live
 ### Part 3a-ii: defender spots and jobs (J, 2026-12-13)
 - **Defenders' spots and jobs are coach-editable, sport-neutral, off by default.** `formation.defenseSpots` (`({x,y}|null)[]` by defender id order, x from the ball in the field frame, y past the line; `null`/absent = the package's own spot; kept on his side of the ball and on the field) and `defense.duties` (defender id to a duty).
 - **Duty kinds are generic:** `guard {targetId}` (one man), `cover {area}` (a space; football's area ids live in `defense.areas`, a football layer), `watch {targetId?}` (a spy; the passer when unnamed), `pressure` (rush: any man joins `rushersOf`). A dutied man leaves the call's shell and the others fill around him; a guarded receiver is his alone. Unknown ids or areas degrade to the call's own assignment.
-- **Limit:** a man rushing the passer (front role or `pressure`) takes no coverage duty; a coverage-duty linebacker is not picked as the blitzer.
+- **Limit:** a `pressure` man rushes and takes no coverage duty; a coverage-duty linebacker is not picked as the blitzer.
+- **Linemen can drop (J, 2026-12-13, issue #241; reverses the first limit, which kept a lineman rushing):** a lineman with a valid `guard` / `cover` / `watch` leaves the rush and plays it, like a linebacker; `pressure` or no duty, he rushes as before. Duties are off by default, so no snap without duties changes.
 
 ### Part 3a-iii PR 2: the league's carriers (J, 2026-12-13)
 - **One league rule, `carriers`** (formation rules, data): RB only / RB+QB / any, default any. A design's carrier may be any of the five; a WR/TE the engine can't hand to (`canReceiveHandoff` false: a mesh run, `iso` included) is shown disabled "this run shape can't hand to him" (`engine.carrier`), never quietly a QB keep.

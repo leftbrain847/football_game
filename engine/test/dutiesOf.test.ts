@@ -89,10 +89,24 @@ describe('rushersOf with duties', () => {
     expect(out).toHaveLength(base.length);
   });
 
-  it('a lineman keeps rushing with a coverage duty', () => {
+  it('a lineman with a valid coverage duty drops out of the rush (J, 2026-12-13; was: he kept rushing)', () => {
     const base = rush({});
     expect(base).toContain('d0');
-    expect(rush({ d0: { kind: 'cover', area: 'hookMiddle' } })).toEqual(base);
-    expect(rush({ d0: { kind: 'guard', targetId: 'o1' } })).toEqual(base);
+    for (const duty of [{ kind: 'cover', area: 'hookMiddle' }, { kind: 'guard', targetId: 'o1' }, { kind: 'watch' }]) {
+      const out = rush({ d0: duty });
+      expect(out).not.toContain('d0');
+      expect(out).toEqual(base.filter((id) => id !== 'd0')); // the others rush as before; no linebacker is pulled in to replace him
+    }
+  });
+
+  it('a lineman with a bad coverage duty, a pressure duty or none rushes exactly as before', () => {
+    const base = rush({});
+    for (const duty of [{ kind: 'cover', area: 'nowhere' }, { kind: 'guard', targetId: 'nope' }, { kind: 'guard', targetId: 'o0' }, { kind: 'watch', targetId: 'zz' }, { kind: 'pressure' }]) expect(rush({ d0: duty })).toEqual(base);
+  });
+
+  it('all four linemen dropping leaves only the blitzer (and one dropping leaves three)', () => {
+    const area = { kind: 'cover', area: 'hookMiddle' };
+    expect(rush({ d0: area, d1: area, d2: area, d3: area })).toEqual(['d4']); // the rush helper blitzes one linebacker
+    expect(rush({ d1: area })).toEqual(rush({}).filter((id) => id !== 'd1'));
   });
 });

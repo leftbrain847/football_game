@@ -62,7 +62,7 @@ describe('defense.duties', () => {
     for (const coverage of ['zone', 'man', 'cover1'] as const) {
       const base = assign(fullConfig({ defense: { coverage } }));
       expect(assign(fullConfig({ defense: { coverage, duties: {} } }))).toEqual(base);
-      const bad = { d4: { kind: 'guard', targetId: 'nope' }, d5: { kind: 'cover', area: 'nowhere' }, zz: { kind: 'watch' }, d6: { kind: 'dance' }, d0: { kind: 'guard', targetId: 'o1' } };
+      const bad = { d4: { kind: 'guard', targetId: 'nope' }, d5: { kind: 'cover', area: 'nowhere' }, zz: { kind: 'watch' }, d6: { kind: 'dance' }, d0: { kind: 'guard', targetId: 'o0' } }; // (d0 was a valid guard of o1 while linemen kept rushing; now a lineman's valid duty is played, so his is the QB, not a receiver)
       expect(assign(fullConfig({ defense: { coverage, duties: bad as never } }))).toEqual(base);
     }
   });
@@ -100,7 +100,7 @@ describe('defense.duties', () => {
     expect(base).toContain('d0');
     expect(base).not.toContain('d4');
     expect(rush({ d4: { kind: 'pressure' } })).toContain('d4');
-    expect(rush({ d0: { kind: 'cover', area: 'hookMiddle' } })).toContain('d0'); // a lineman keeps rushing
+    expect(rush({ d0: { kind: 'cover', area: 'hookMiddle' } })).not.toContain('d0'); // a lineman with a coverage duty drops out (J, 2026-12-13)
     const blitz = (duties: Record<string, unknown>) => { const c = fullConfig({ defense: { rush: { blitzers: 1 }, duties: duties as never } }); return rushersOf(play(c), c); };
     const lb = blitz({}).find((id) => !base.includes(id))!;
     expect(lb).toBeDefined();
@@ -115,7 +115,7 @@ describe('defense.duties', () => {
     expect(assign(cfg)['d4']).toBeUndefined();
   });
 
-  it('a full snap: a guard shadows his receiver, a pressure man rushes, a lineman keeps rushing', () => {
+  it('a full snap: a guard shadows his receiver, a pressure man rushes, a lineman with a cover duty drops out', () => {
     const dist = (s: ReturnType<typeof play>, a: string, b: string) => { const p = s.disks.find((d) => d.id === a)!.pos, q = s.disks.find((d) => d.id === b)!.pos; return Math.hypot(p.x - q.x, p.y - q.y); };
     const run = (duties: Record<string, unknown>) => {
       const c = fullConfig({ defense: { coverage: 'zone', duties: duties as never } });
@@ -127,7 +127,7 @@ describe('defense.duties', () => {
         expect(dist(g.s, 'd4', 'o1')).toBeLessThan(dist(base.s, 'd4', 'o1'));
     const rushed = (r: { c: ResolvedConfig; s: ReturnType<typeof play> }, id: string) => rushersOf(r.s, r.c).includes(id);
     expect(rushed(run({ d4: { kind: 'pressure' } }), 'd4')).toBe(true);
-    expect(rushed(run({ d0: { kind: 'cover', area: 'hookMiddle' } }), 'd0')).toBe(true);
+    expect(rushed(run({ d0: { kind: 'cover', area: 'hookMiddle' } }), 'd0')).toBe(false);
   });
 
   it('plays a whole snap without crashing, and the spy moves toward the passer side', () => {
@@ -135,5 +135,50 @@ describe('defense.duties', () => {
     const inputs: { tick: number; input: PlayerInput }[] = [{ tick: 0, input: { type: 'snap' } as PlayerInput }];
     const r = runPlay({ config: cfg, setup: { ...SETUP, yardsToGoal: 70 }, inputs });
     expect(r.state.timeMs).toBeGreaterThan(0);
+  });
+});
+
+// A lineman who drops into coverage (J, 2026-12-13): the pass line must still hold together without him.
+describe('linemen dropping into coverage on a pass snap', () => {
+  const snap = (duties: Record<string, unknown>, ticks = 40) => {
+    const c = fullConfig({ qb: { policy: 'player' }, defense: { coverage: 'zone', duties: duties as never } });
+    const s = idle(feed(play(c, { ...SETUP, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'curlFlat' }, { type: 'snap' }], c), ticks, c);
+    return { c, s };
+  };
+  const hook = { kind: 'cover', area: 'hookMiddle' };
+  const blocked = (s: ReturnType<typeof play>) => Object.values(s.line?.assignments ?? {}).filter((x) => x !== null);
+
+  it('off by default: all four linemen rush, each blocker has a man', () => {
+    const { s } = snap({});
+    expect(s.line?.rushers).toEqual(['d0', 'd1', 'd2', 'd3']);
+    expect(blocked(s)).toHaveLength(4);
+  });
+
+  it('one lineman dropping: three rush, nobody is assigned to block the dropper, the spare blockers still help', () => {
+    const { s, c } = snap({ d1: hook });
+    expect(s.line?.rushers).toEqual(['d0', 'd2', 'd3']);
+    expect(blocked(s).sort()).toEqual(['d0', 'd2', 'd3']);
+    expect(Object.values(s.line!.engagements).every((e) => e.rusherId !== 'd1')).toBe(true);
+    expect(s.defense.assignments?.['d1']).toMatchObject({ type: 'zone' });
+    expect(rushersOf(s, c)).toEqual(['d0', 'd2', 'd3']);
+  });
+
+  it('all four dropping: no rush and no pocket, the snap plays out with nobody sacked', () => {
+    const { s } = snap({ d0: hook, d1: hook, d2: hook, d3: hook }, 120);
+    expect(s.line).toBeNull();
+    expect(s.events.some((e) => e.type === 'sack')).toBe(false);
+    for (const id of ['d0', 'd1', 'd2', 'd3']) expect(s.defense.assignments?.[id]).toBeDefined();
+  });
+
+  it('three dropping: the lone rusher takes a blocker and the rest of the line has no one to block', () => {
+    const { s } = snap({ d0: hook, d1: hook, d2: hook }, 120);
+    expect(s.line?.rushers ?? ['d3']).toEqual(['d3']);
+    expect(blocked(s)).toEqual(['d3']);
+  });
+
+  it('a lineman guarding a back leaves the rush and shadows him', () => {
+    const { s } = snap({ d2: { kind: 'guard', targetId: 'o5' } });
+    expect(s.line?.rushers).toEqual(['d0', 'd1', 'd3']);
+    expect(s.defense.assignments?.['d2']).toEqual({ type: 'man', targetId: 'o5' });
   });
 });

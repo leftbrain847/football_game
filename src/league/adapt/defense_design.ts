@@ -86,7 +86,6 @@ export const DEFENSE_TEXT = {
   depth: '{x} is more than {n} yards past the line.',
   field: '{x} is off the field: keep him within {n} yards of the ball.',
   spacing: '{x} and {n} are standing on each other.',
-  rusher: '{x} rushes the passer in this package: a coverage job isn\'t his.',
   dropped: '{x}\'s job is one the game can\'t play: the area or the player it names isn\'t there.',
   kind: '{x}\'s job isn\'t one the game knows.',
   name: 'The name is longer than {n} characters.',
@@ -280,7 +279,6 @@ export function defenseViolationsOf(d: DefenseDesign, base: GameConfig = DEFAULT
       for (const { m, i } of jobs) {
         const kind = m.duty!.kind;
         if (!DEFENSE_DUTY_KINDS.includes(kind)) eng('engine.duty', say(DEFENSE_TEXT.kind, '', seatLabel(i)), [seatId(i)]);
-        else if (!coverage.some((c) => c.id === seatId(i))) eng('engine.duty', say(DEFENSE_TEXT.rusher, '', seatLabel(i)), [seatId(i)]);
         else if (!kept.has(seatId(i))) eng('engine.duty', say(DEFENSE_TEXT.dropped, '', seatLabel(i)), [seatId(i)]);
       }
     }

@@ -97,8 +97,7 @@ export interface ShadeRules {
 /**
  * A defender's job, set by the coach (`defense.duties`, defender id -> duty). Sport-neutral kinds: `guard` (stay with
  * one named opposing player: man coverage), `cover` (hold an area of the field: zone / space, named in `defense.areas`),
- * `watch` (spy: shadow the named man, or the passer when none is named), `pressure` (rush the passer). A man with a duty is out of the call's shell and the others fill around him; a lineman's coverage duty is dropped (he rushes), a linebacker's keeps him from being the blitzer,
- * `pressure` puts any man in the rush. A bad duty (unknown man, unknown area, a man not on defense or rushing) is
+ * `watch` (spy: shadow the named man, or the passer when none is named), `pressure` (rush the passer). A man with a duty is out of the call's shell and the others fill around him. A lineman (a rushing role) or a linebacker with a valid `guard` / `cover` / `watch` drops out of the rush and plays it (J, 2026-12-13; a linebacker with one is also not the blitzer, the next one goes); a lineman with `pressure` or no duty rushes as before, and `pressure` puts any man in the rush. A bad duty (unknown man, unknown target or area, or a man not in coverage: one rushing) is
  * ignored and he plays the call's own job. No duties (the default) = the call exactly as it was.
  */
 export type Duty =

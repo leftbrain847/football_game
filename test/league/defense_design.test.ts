@@ -113,17 +113,20 @@ describe('legality', () => {
     expect(texts({ ...sample(), packageId: 'nickel' })).toEqual([]);
   });
 
-  it('jobs the engine would drop are named: an area that is not there, a guard on a lineman or a stranger, a lineman in coverage', () => {
+  it('jobs the engine would drop are named: an area that is not there, a guard on a stranger', () => {
     const area = sample(); area.men[5] = { at: null, duty: { kind: 'cover', area: 'nowhere' } };
     expect(texts(area)).toEqual(['engine.duty']);
     const stranger = sample(); stranger.men[4] = { at: null, duty: { kind: 'guard', targetId: 'o0' } };
     expect(texts(stranger)).toEqual(['engine.duty']);
     const ghost = sample(); ghost.men[4] = { at: null, duty: { kind: 'guard', targetId: 'nobody' } };
     expect(texts(ghost)).toEqual(['engine.duty']);
+    // A lineman with a valid coverage job is legal now (J, 2026-12-13): he drops out of the rush and plays it; a bad job on him is still named.
     const lineman = sample(); lineman.men[0] = { at: null, duty: { kind: 'cover', area: 'hookMiddle' } };
-    const r = defenseViolationsOf(lineman);
-    expect(r.map((x) => x.rule)).toEqual(['engine.duty']);
-    expect(r[0]!.text).toContain('rushes');
+    expect(defenseViolationsOf(lineman)).toEqual([]);
+    const guardsBack = sample(); guardsBack.men[0] = { at: null, duty: { kind: 'guard', targetId: 'o5' } };
+    expect(defenseViolationsOf(guardsBack)).toEqual([]);
+    const badLineman = sample(); badLineman.men[0] = { at: null, duty: { kind: 'cover', area: 'nowhere' } };
+    expect(texts(badLineman)).toEqual(['engine.duty']);
     // A pressure job is any man's, a lineman's included.
     const rush = sample(); rush.men[0] = { at: null, duty: { kind: 'pressure' } };
     expect(defenseViolationsOf(rush)).toEqual([]);
