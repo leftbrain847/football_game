@@ -14,6 +14,7 @@ import { involvedOf } from '../warehouse/grade';
 import { addressOf, type SnapAddress } from './address';
 import { areaMask, DEFAULT_ALIGNMENT_CONFIG, type AlignmentConfig } from './alignment';
 import { programIndexName, ruleEraSeasons } from './lineage';
+import { DEFAULT_PACKAGE_CONFIG, packageMask, type PackageConfig } from './packages';
 
 export interface FilmRoomConfig {
   /** Snaps a listing returns unless asked (`limitOf`: Infinity means up to `maxLimit`, NaN lists none). */
@@ -59,6 +60,8 @@ export interface FilmQuery {
   player?: { id: string; how?: 'field' | 'action' };
   /** Snaps whose lineup (formation at tick 0, measured from the ball) has this area (`AlignmentConfig.areas` id). Needs the seasons' rows. An id the config doesn't have matches nothing. */
   area?: string;
+  /** Snaps where either side lined up in this package (`PackageRecord.id`, `packageIdOf`): a look, mirrors and a yard of give included. Needs the seasons' rows. An id nobody ran matches nothing. */
+  package?: string;
   downs?: number[];
   /** Distance buckets (`IndexConfig.distanceEdges`) and field zones (`IndexConfig.zoneEdges`). */
   distances?: number[];
@@ -125,6 +128,8 @@ export interface FindOptions {
   index?: IndexConfig;
   /** The areas an `area` filter names. */
   alignment?: AlignmentConfig;
+  /** The grid and words a `package` filter reads. */
+  packages?: PackageConfig;
 }
 
 /** A player's snaps in a season's rows (1 = his), as a listing's mask. */
@@ -215,13 +220,16 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
     let masks: Record<number, Uint8Array> | undefined;
     const rows = new Map<number, Warehouse>();
     const area = q.area === undefined ? undefined : (o.alignment ?? DEFAULT_ALIGNMENT_CONFIG).areas.find((a) => a.id === q.area);
-    if (q.player || q.area !== undefined) {
+    if (q.player || q.area !== undefined || q.package !== undefined) {
       masks = {};
       for (const x of idxs) {
         const wh = src.rows ? await src.rows(x.season) : null;
         if (!wh || wh.plays.length !== x.rows) { rebuild.push({ season: x.season, why: 'rows' }); continue; }
-        const pm = q.player ? playerMask(wh, q.player.id, q.player.how ?? 'field') : null, am = q.area !== undefined ? (area ? areaMask(wh, area) : new Uint8Array(wh.plays.length)) : null;
-        masks[x.season] = pm && am ? pm.map((v, k) => v & am[k]!) : (pm ?? am)!;
+        const ms: Uint8Array[] = [];
+        if (q.player) ms.push(playerMask(wh, q.player.id, q.player.how ?? 'field'));
+        if (q.area !== undefined) ms.push(area ? areaMask(wh, area) : new Uint8Array(wh.plays.length));
+        if (q.package !== undefined) ms.push(packageMask(wh, q.package, o.packages ?? DEFAULT_PACKAGE_CONFIG));
+        masks[x.season] = ms.length === 1 ? ms[0]! : ms[0]!.map((_, k) => ms.every((m) => m[k]) ? 1 : 0);
         rows.set(x.season, wh);
       }
     }
