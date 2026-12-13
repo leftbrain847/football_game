@@ -36,9 +36,9 @@ export type PlayerInput =
   | { type: 'setRoute'; diskId: string; routeId: string | null }
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'setQbSlide'; slideId: string | null }
-  /** Call a play from the playbook (`plays.entries`): sets the routes, the QB's drop, or the run, all at once. */
+  /** Call a play from the playbook (`plays.entries`): sets the routes, the QB's drop, or the run, all at once. `carrierId`: see `setRun`. */
   | { type: 'callPlay'; playId: string; carrierId?: string }
-  /** Call a designed run from `run.plays` (`null` = back to a pass); `dir` +1 runs to the right, −1 to the left (default +1). */
+  /** Call a designed run from `run.plays` (`null` = back to a pass); `dir` +1 runs to the right, −1 to the left (default +1). `carrierId`: the man to carry it (his role must be in `run.carrierRoles`). Mesh limit: mesh plays (insideZone etc.) never hand to a WR/TE on the line (past `meshReachYds`, 3), so the QB keeps it; only direct snaps (`directPower`, `iso`) and a QB carrier work. */
   | { type: 'setRun'; runId: string | null; dir?: 1 | -1; carrierId?: string }
   | { type: 'snap' }
   /** Defense: the person takes this defender (`null` = none); any time, e.g. switching to the man nearest the ball. */

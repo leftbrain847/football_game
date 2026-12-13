@@ -148,18 +148,18 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   if (state.phase !== 'live' || state.call.type !== 'run' || state.yac) return state;
   const play = runPlayOf(state, config);
   const qb = holder(state);
-  const back = designedCarrierOf(state, config);
-  if (!play || !qb || !back) return state;
-  if (play.directSnap) return directSnap(state, play, back, config);
+  const designed = designedCarrierOf(state, config);
+  if (!play || !qb || !designed) return state;
+  if (play.directSnap) return directSnap(state, play, designed, config);
   const late = state.timeMs - (state.snapTimeMs ?? state.timeMs) - play.handoffAfterMs;
   if (late < 0) return state;
   const R = config.run;
-  const gap = distance(qb.pos, back.pos);
-  const self = back.id === qb.id; // a QB named to carry keeps it: no mesh, no handoff
+  const gap = distance(qb.pos, designed.pos);
+  const self = designed.id === qb.id; // a QB named to carry keeps it: no mesh, no handoff
   const give = self || gap <= R.meshRadiusYds || (late >= R.meshLateMs && gap <= R.meshReachYds);
   if (!give && late < R.keepAfterMs) return state;
   // No mesh at all: the QB keeps it.
-  const carrier = give ? back : qb;
+  const carrier = give ? designed : qb;
   const lane = readLane(state, play, state.call.dir, config, carrier.id);
   const carry: CarryState = {
     kind: 'run',
@@ -172,27 +172,27 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
     bestY: carrier.pos.y,
     bestMs: state.timeMs,
   };
-  const events = give && !self ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: back.id, timeMs: state.timeMs }] : state.events;
+  const events = give && !self ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: designed.id, timeMs: state.timeMs }] : state.events;
   const next: PlayState = noteLane({ ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events }, play, state.call.dir, carrier.id, lane.x, config);
   return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
 }
 
 /** A direct snap: the carrier has it from the first live tick. */
-function directSnap(state: PlayState, play: RunPlayDef, back: Stone, config: ResolvedConfig): PlayState {
+function directSnap(state: PlayState, play: RunPlayDef, designed: Stone, config: ResolvedConfig): PlayState {
   const dir = state.call.type === 'run' ? state.call.dir : 1;
-  const lane = readLane(state, play, dir, config, back.id);
+  const lane = readLane(state, play, dir, config, designed.id);
   const carry: CarryState = {
     kind: 'run',
     lane,
-    carrierId: back.id,
+    carrierId: designed.id,
     catchMs: state.timeMs,
-    catchYards: back.pos.y - state.losY,
-    targetId: back.id,
+    catchYards: designed.pos.y - state.losY,
+    targetId: designed.id,
     odds: null,
-    bestY: back.pos.y,
+    bestY: designed.pos.y,
     bestMs: state.timeMs,
   };
-  return noteLane({ ...state, ball: { status: 'held', carrierId: back.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: back.id, timeMs: state.timeMs }] }, play, dir, back.id, lane.x, config);
+  return noteLane({ ...state, ball: { status: 'held', carrierId: designed.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: designed.id, timeMs: state.timeMs }] }, play, dir, designed.id, lane.x, config);
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */

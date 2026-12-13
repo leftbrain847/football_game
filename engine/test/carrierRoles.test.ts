@@ -61,6 +61,35 @@ describe('who carries a designed run', () => {
     let s = feed(play(cfg), [{ type: 'setRun', runId: 'insideZone', dir: 1, carrierId: 'o1' }, { type: 'snap' }], cfg);
     for (let i = 0; i < 120 && !s.yac && s.phase === 'live'; i++) s = step(s, [], cfg);
     expect(s.yac?.carrierId).toBe('o0');
+    // A mesh play never hands to a man on the line: he is past meshReachYds, so the QB keeps it (not the back, not him).
+    for (const id of ['o1', 'o3']) {
+      let t = feed(play(cfg), [{ type: 'setRun', runId: 'insideZone', dir: 1, carrierId: id }, { type: 'snap' }], cfg);
+      for (let i = 0; i < 120 && !t.yac && t.phase === 'live'; i++) t = step(t, [], cfg);
+      expect(t.yac?.carrierId, id).toBe('o0');
+    }
+  });
+
+  it('a named TE carrier is not a blocker: he is absent from line.assignments', () => {
+    const cfg = ANY();
+    for (const id of ['o3']) {
+      const s = feed(play(cfg), [{ type: 'setRun', runId: 'directPower', dir: 1, carrierId: id }, { type: 'snap' }], fullConfig({ run: { carrierRoles: ['RB', 'WR', 'TE', 'QB'], plays: [...cfg.run.plays, ...EXTRA_RUN_PLAYS] } }));
+      expect(s.disks.find((d) => d.id === id)?.role).toBe('TE');
+      expect(s.line?.mode).toBe('run');
+      expect(Object.keys(s.line?.assignments ?? {})).not.toContain(id);
+    }
+    const base = feed(play(cfg), [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], cfg);
+    expect(Object.keys(base.line?.assignments ?? {})).toContain('o3'); // unnamed, the TE blocks
+  });
+
+  it('a lead back leads when a WR carries: the other RB takes a man at the point of attack', () => {
+    const cfg = fullConfig({
+      formation: { qbDepthYds: 1, backSpots: [{ x: 0, y: 7 }, { x: 0, y: 4.5 }], receiverRoles: ['WR', 'WR', 'TE', 'RB', 'RB'] },
+      run: { carrierRoles: ['RB', 'WR'] },
+    });
+    const s = feed(play(cfg), [{ type: 'setRun', runId: 'power', dir: 1, carrierId: 'o1' }, { type: 'snap' }], cfg);
+    const backs = s.disks.filter((d) => d.side === 'offense' && d.role === 'RB').map((d) => d.id);
+    expect(backs.length).toBeGreaterThan(1);
+    for (const b of backs) expect(Object.keys(s.line?.assignments ?? {}), b).toContain(b);
   });
 
   it('a named QB keeps it: no handoff event, he carries', () => {

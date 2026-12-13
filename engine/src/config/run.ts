@@ -53,6 +53,8 @@ export interface RunConfig {
    * Offense roles that may carry a designed run when the call names a `carrierId` (`setRun` / `callPlay`). Default
    * `['RB']`: a named man of another role is ignored and the first back carries, exactly as with no `carrierId`.
    * Add `'WR'`, `'TE'`, `'QB'` to let the call hand it to them (docs/decisions/designer_all_eleven_duties.md).
+   * Mesh limit: a mesh play (insideZone etc.) never hands to a WR/TE on the line, who is past `meshReachYds` (3), so
+   * the QB keeps it; only direct snaps (`directPower`, `iso`) and a QB carrier work for such a man.
    */
   carrierRoles: OffenseRole[];
   /** Fullbacks: backs other than the carrier lead through the hole and take a box defender left over (like a puller). */
