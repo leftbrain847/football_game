@@ -18,6 +18,7 @@ import { chip, openSheet, type Sheet } from './dom';
 import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
+import type { Standing } from './standing';
 
 export interface CardContext {
   table: Table;
@@ -179,6 +180,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
       el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
     ])]),
+    ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),
     el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
     allRatings(t, row),
@@ -199,6 +201,9 @@ const inField = (e: Event): boolean => e.target instanceof Element && !!e.target
 export function openCard(c: CardContext, row: number): void {
   const t = c.table, nameOf = (r: number): string => `${t.players[r]!.firstName} ${t.players[r]!.lastName}`;
   let cur = row;
+  // The standing figure of the man shown: built on a tap, one at a time, given back when he changes or the card closes.
+  let stand: Standing | null = null, standToken = 0;
+  const dropStand = (): void => { standToken++; stand?.dispose(); stand = null; };
   // Keys go to the card now, not to whatever under it had focus (a depth chart's drag handle moves its row on arrows).
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   const onKey = (e: KeyboardEvent): void => {
@@ -206,7 +211,7 @@ export function openCard(c: CardContext, row: number): void {
     const d = keyStep(e.key);
     if (d) { e.preventDefault(); step(d); }
   };
-  const s = openSheet(c.host, nameOf(row), () => { document.removeEventListener('keydown', onKey); c.onClose?.(); });
+  const s = openSheet(c.host, nameOf(row), () => { document.removeEventListener('keydown', onKey); dropStand(); c.onClose?.(); });
   s.root.classList.add('xc-sheet');
   const prev = el('button', { className: 'xc-step', text: '‹', onClick: () => step(-1) });
   const next = el('button', { className: 'xc-step', text: '›', onClick: () => step(1) });
@@ -229,6 +234,31 @@ export function openCard(c: CardContext, row: number): void {
       next.disabled = stepIn(l, r, 1) === null;
     }
     c.onShow?.(r);
+    showStanding(r);
+  }
+  /**
+   * His standing figure is built on a tap, not when the card opens (measured: ~1.3 s of main-thread work per figure in
+   * headless Chromium, so never automatic): the slot holds a "See him standing" chip; a step or close gives the figure back.
+   */
+  function showStanding(r: number): void {
+    dropStand();
+    const slot = s.body.querySelector('.xc-stand');
+    if (!slot) return;
+    const token = standToken;
+    const go = chip('See him standing', false, () => {
+      go.disabled = true;
+      go.textContent = 'Building…';
+      void import('./standing').then((m) => m.buildStanding(knownPlayer(t, r), () => token !== standToken)).then((st) => {
+        if (token !== standToken || !slot.isConnected) { st?.dispose(); return; }
+        if (!st) { slot.remove(); return; }
+        st.canvas.className = 'xc-stand-cv';
+        st.canvas.setAttribute('role', 'img');
+        st.canvas.setAttribute('aria-label', `${nameOf(r)} standing`);
+        slot.replaceChildren(st.canvas);
+        stand = st;
+      }).catch((e: unknown) => { console.warn('standing figure failed', e); if (token === standToken) slot.remove(); });
+    });
+    slot.replaceChildren(go);
   }
   function step(dir: -1 | 1): void {
     const l = c.list?.();
