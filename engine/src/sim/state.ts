@@ -291,7 +291,7 @@ export interface Engagement {
 }
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
-export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1 };
+export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {

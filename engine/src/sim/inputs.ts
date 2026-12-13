@@ -37,9 +37,9 @@ export type PlayerInput =
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'setQbSlide'; slideId: string | null }
   /** Call a play from the playbook (`plays.entries`): sets the routes, the QB's drop, or the run, all at once. */
-  | { type: 'callPlay'; playId: string }
+  | { type: 'callPlay'; playId: string; carrierId?: string }
   /** Call a designed run from `run.plays` (`null` = back to a pass); `dir` +1 runs to the right, −1 to the left (default +1). */
-  | { type: 'setRun'; runId: string | null; dir?: 1 | -1 }
+  | { type: 'setRun'; runId: string | null; dir?: 1 | -1; carrierId?: string }
   | { type: 'snap' }
   /** Defense: the person takes this defender (`null` = none); any time, e.g. switching to the man nearest the ball. */
   | { type: 'controlDefender'; defenderId: string | null }
