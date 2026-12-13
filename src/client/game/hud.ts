@@ -621,17 +621,23 @@ export class Hud {
   }
 
   /** Route chips for the receiver picked pre-snap. */
-  routeChips(label: string, routes: ChipChoice[], chosen: string | null, onPick: (id: string) => void, onDone: () => void, motion?: { label: string; choices: ChipChoice[]; chosen: string | null; onPick: (id: string | null) => void }, onBlocked: (reason: string) => void = () => {}): HTMLElement {
+  routeChips(label: string, routes: ChipChoice[], chosen: string | null, onPick: (id: string) => void, onDone: () => void, motion?: { label: string; choices: ChipChoice[]; chosen: string | null; onPick: (id: string | null) => void }, onBlocked: (reason: string) => void = () => {}, carrier?: { label: string; choices: ChipChoice[]; chosen: string | null; onPick: (id: string) => void }): HTMLElement {
     // A choice the league forbids stays on the screen, greyed, and says why (its title, and a tap shows it).
     const chip = (r: ChipChoice, on: boolean, key: string, pick: () => void): HTMLElement => {
       const b = el('button', { className: `chip${on ? ' on' : ''}${r.reason ? ' off' : ''}`, text: `${key}${r.label}`, onClick: () => (r.reason ? onBlocked(r.reason) : pick()) });
       if (r.reason) { b.setAttribute('aria-disabled', 'true'); b.title = r.reason; }
       return b;
     };
+    const carrierRow = (): HTMLElement[] => carrier ? [group(carrier.label, 'carrier-chips', carrier.choices.map((c) => chip(c, c.id === carrier.chosen, '', () => carrier.onPick(c.id as string))))] : [];
+    // A labelled row of chips under the routes: the label beside it in a landscape panel (it has no height to spare).
+    const group = (text: string, cls: string, chips: HTMLElement[]): HTMLElement => el('div', { className: 'chips-group' }, [el('div', { className: 'chips-head chips-sub' }, [el('span', { text })]), el('div', { className: `chips ${cls}` }, chips)]);
+    // Nothing to route (a run with a man's carry to pick): the card is the carrier row alone.
+    if (!routes.length && carrier) return el('div', { className: 'route-chips carrier-only' }, [el('div', { className: 'chips-head' }, [el('span', { text: carrier.label })]), el('div', { className: 'chips carrier-chips' }, carrier.choices.map((c) => chip(c, c.id === carrier.chosen, '', () => carrier.onPick(c.id as string))))]);
     return el('div', { className: 'route-chips' }, [
       el('div', { className: 'chips-head' }, [el('span', { text: label }), el('button', { className: 'chip done', text: 'Done', onClick: onDone })]),
       el('div', { className: 'chips' }, routes.map((r, i) => chip(r, r.id === chosen, i < 9 ? `${i + 1} ` : '', () => onPick(r.id as string)))),
-      ...(motion ? [el('div', { className: 'chips-head chips-sub' }, [el('span', { text: motion.label })]), el('div', { className: 'chips motion-chips' }, motion.choices.map((m) => chip(m, m.id === motion.chosen, '', () => motion.onPick(m.id))))] : []),
+      ...carrierRow(),
+      ...(motion ? [group(motion.label, 'motion-chips', motion.choices.map((m) => chip(m, m.id === motion.chosen, '', () => motion.onPick(m.id))))] : []),
     ]);
   }
 
