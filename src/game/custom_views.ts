@@ -1,6 +1,7 @@
 /**
  * The player's saved camera views (J, 2026-12-11; docs/decisions/camera.md): three slots, Custom 1, 2 and 3. A slot
- * keeps the camera as it was dialed when saved: the camera choice (Tight, Wide or Auto) and the camera dial's turn.
+ * keeps the camera as it was dialed when saved: the camera choice (Tight, Wide or Auto), the camera dial's turn and, from
+ * the Adjust camera mode, its zoom and height (optional: a save from before has none, which reads as zoom 1, height 0).
  * Picked like any other view. Auto, Wide, Tight and the Classic style stay as they are.
  *
  * Presentation only: nothing here reaches the simulation, the replays or any record. Pure; stored by
@@ -9,6 +10,7 @@
  */
 import { CAMERA_MODES, type CameraMode } from './camera';
 import { DEFAULT_CAMERA_DIAL, type CameraDialConfig } from './camera_dial';
+import { CAM_ADJUST, CAM_ADJUST_DEFAULT, clampTo, heightText, zoomText, type CamAdjust } from './camera_adjust';
 
 export interface CustomViewsConfig {
   /** The slots' names, in order; their count is the number of slots (J: three). */
@@ -41,8 +43,28 @@ export const CUSTOM_VIEWS: CustomViewsConfig = {
   version: 1,
 };
 
-/** One saved view: the camera choice and the dial's turn (degrees, `camera_dial.ts`'s sign). */
-export interface CustomView { mode: CameraMode; yawDeg: number }
+/**
+ * One saved view: the camera choice and the dial's turn (degrees, `camera_dial.ts`'s sign), and the Adjust camera's
+ * zoom and height. `zoom` and `heightM` are kept only when they differ from the defaults (1 and 0); read them with
+ * `viewAdjust`.
+ */
+export interface CustomView { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number }
+
+/** A view's zoom and height, the defaults (the shot unchanged) where it has none or there is no view. */
+export function viewAdjust(view: CustomView | null): CamAdjust {
+  return { zoom: view?.zoom ?? CAM_ADJUST_DEFAULT.zoom, heightM: view?.heightM ?? CAM_ADJUST_DEFAULT.heightM };
+}
+
+/** A stored zoom or height held in its range; missing or not a number: the default (the field stays out of the view). */
+function adjustField(v: unknown, key: 'zoom' | 'heightM'): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+  const r = key === 'zoom' ? CAM_ADJUST.zoom : CAM_ADJUST.height;
+  const held = clampTo(v, r.min, r.max);
+  const k = 1 / r.step;
+  const rounded = Math.round(held * k) / k;
+  const out = rounded === 0 ? 0 : rounded;
+  return out === (key === 'zoom' ? CAM_ADJUST_DEFAULT.zoom : CAM_ADJUST_DEFAULT.heightM) ? undefined : out;
+}
 
 /** The slots (null: empty) and which one is picked now (null: one of the standard views). */
 export interface CustomViews { slots: (CustomView | null)[]; pick: number | null }
@@ -67,7 +89,10 @@ export function parseCustomView(raw: unknown, dial: CameraDialConfig = DEFAULT_C
   const r = raw as Record<string, unknown>;
   if (!(CAMERA_MODES as readonly unknown[]).includes(r['mode'])) return null;
   const yawDeg = clampYaw(r['yawDeg'], dial, c);
-  return yawDeg === null ? null : { mode: r['mode'] as CameraMode, yawDeg };
+  if (yawDeg === null) return null;
+  const zoom = adjustField(r['zoom'], 'zoom');
+  const heightM = adjustField(r['heightM'], 'heightM');
+  return { mode: r['mode'] as CameraMode, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }) };
 }
 
 /**
@@ -95,7 +120,7 @@ export function storedCustomViews(v: CustomViews, c: CustomViewsConfig = CUSTOM_
  * The camera as dialed now saved into slot `i` (replacing whatever it held) and picked. A slot out of range or a
  * broken turn changes nothing.
  */
-export function saveCustomView(v: CustomViews, i: number, now: { mode: CameraMode; yawDeg: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+export function saveCustomView(v: CustomViews, i: number, now: { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
   if (!Number.isInteger(i) || i < 0 || i >= v.slots.length) return v;
   const view = parseCustomView(now, dial, c);
   if (!view) return v;
@@ -119,11 +144,13 @@ export function pickedView(v: CustomViews): CustomView | null {
   return v.pick === null ? null : v.slots[v.pick] ?? null;
 }
 
-/** A slot as the player reads it: its name and what it holds ("Wide · +30°", "Auto · square") or `emptyLabel`. */
+/** A slot as the player reads it: what it holds ("Wide · +30°", "Auto · square · x0.80 · 12.5 m") or `emptyLabel`. */
 export function describeCustomView(view: CustomView | null, c: CustomViewsConfig = CUSTOM_VIEWS): string {
   if (!view) return c.emptyLabel;
   const turn = Math.abs(view.yawDeg) < c.squareDeg ? 'square' : `${view.yawDeg > 0 ? '+' : '−'}${Math.round(Math.abs(view.yawDeg))}°`;
-  return `${c.modeLabels[view.mode]} · ${turn}`;
+  const a = viewAdjust(view);
+  const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)])];
+  return [c.modeLabels[view.mode], turn, ...extra].join(' · ');
 }
 
 /** The save button's words for slot `i`: "Save to Custom 1" while empty, "Overwrite Custom 1" once used. */

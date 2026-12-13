@@ -1,0 +1,15 @@
+/* The full-screen Adjust camera mode (camera_adjust.ts): while open the game root has `cam-adjust` and every other
+   HUD piece and the overlay canvas are hidden; only this layer takes taps. No inline styles (the host's CSP). */
+.game .cam-adjust { display: none; position: absolute; inset: 0; z-index: 9; pointer-events: auto; touch-action: none; color: #fff; }
+.game .cam-adjust.open { display: block; }
+.game.cam-adjust-on .hud > :not(.cam-adjust), .game.cam-adjust-on .game-overlay { visibility: hidden; pointer-events: none; }
+.game .cam-adjust .ca-side { position: absolute; top: calc(var(--g-top, 8px) + 8px); bottom: 76px; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 0; border-radius: 12px; background: var(--g-glass, rgba(0, 0, 0, 0.55)); }
+.game .cam-adjust .ca-left { left: 8px; }
+.game .cam-adjust .ca-right { right: 8px; }
+.game .cam-adjust .ca-title { font-size: 11px; font-weight: 700; opacity: 0.85; }
+.game .cam-adjust .ca-out { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.game .cam-adjust .ca-range { flex: 1 1 auto; min-height: 0; width: 44px; margin: 0; accent-color: #f5c644; writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical; appearance: slider-vertical; touch-action: none; }
+.game .cam-adjust .ca-bar { position: absolute; left: 80px; right: 80px; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.game .cam-adjust .ca-bar button { min-height: 44px; min-width: 44px; padding: 0 10px; background: var(--g-glass, rgba(0, 0, 0, 0.55)); color: #fff; }
+.game .cam-adjust .ca-status { flex: 0 0 100%; text-align: center; font-size: 11px; opacity: 0.85; min-height: 14px; }
