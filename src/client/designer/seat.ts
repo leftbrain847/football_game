@@ -77,3 +77,6 @@ export function canDrawRoute(d: PlayDesign, key: string | null, base: GameConfig
   if (!key || key === 'qb' || d.kind !== 'pass') return false;
   return dutyChips(d, key, base).some((c) => c.kind === 'route' && (c.allowed || c.on));
 }
+
+/** The line over the list of rules a drop newly broke. */
+export const placedWords = (n: number): string => (n === 1 ? 'That spot breaks a rule:' : `That spot breaks ${n} rules:`);

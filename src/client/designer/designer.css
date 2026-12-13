@@ -93,3 +93,11 @@ button.ui-chip.dz-no { border-style: dashed; cursor: not-allowed; } /* dimmed by
 .dz-seat:empty { display: none; }
 .dz-seat { margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--c-surface-1); border: 1px solid var(--c-line); }
 .dz-seat .dz-who { margin: 0; }
+
+/* The last drop's new broken rules and the one-tap undo (Q9 3b). */
+.dz-placed:not(.shown) { display: none; }
+.dz-placed { margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--c-bad-soft); border: 1px solid var(--c-bad); color: var(--c-ink); }
+.dz-placed p, .dz-placed ul { margin: 0; }
+.dz-placed-head { font-weight: var(--fw-bold); margin-bottom: var(--sp-2); }
+.dz-placed ul { padding-left: 1.1em; margin-bottom: var(--sp-2); }
+.dz-undo { min-height: 44px; }

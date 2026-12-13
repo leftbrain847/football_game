@@ -217,3 +217,16 @@ function sample(d: PlayDesign, kind: DutyKind, cur: Duty, cfg: ElevenConfig): Du
 
 /** The broken rules that name this man (the league's and the engine's), in plain words. */
 export const seatViolations = (d: PlayDesign, key: string, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS): Violation[] => violationsOf(d, base, lim).filter((v) => v.players.includes(key));
+
+/** The same broken rule before and after an edit: the rule and the men it names (not its wording, which can carry numbers). */
+const sameBreak = (a: Violation, b: Violation): boolean => a.rule === b.rule && a.players.join() === b.players.join();
+
+/**
+ * What an edit newly breaks (Q9 3b): the broken rules of `after` that `before` did not already have, by rule and the men
+ * named, in the league's own words (the designer's strip lists the same). A placement that fixes things, or leaves a
+ * formation as broken as it was, returns nothing, so an already-illegal drawing is never nagged about what it was.
+ */
+export const newBreaks = (before: PlayDesign, after: PlayDesign, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DesignLimits = DESIGN_LIMITS): Violation[] => {
+  const was = violationsOf(before, base, lim);
+  return violationsOf(after, base, lim).filter((v) => !was.some((w) => sameBreak(w, v)));
+};
