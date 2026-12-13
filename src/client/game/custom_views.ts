@@ -13,7 +13,9 @@ import type { KeyValue } from '../teams/store';
 
 export const CUSTOM_VIEWS_COPY = {
   saveHeading: 'Save this camera',
-  saveNote: 'A Custom view keeps Tight, Wide or Auto and the camera dial’s turn as they are now. Saving to a used slot replaces it.',
+  saveNote: 'A Custom view keeps Tight, Wide or Auto, the camera dial’s turn and the zoom and height from Adjust camera, as they are now. Saving to a used slot replaces it.',
+  adjust: 'Adjust camera',
+  adjustNote: 'Opens the field full screen with a zoom and a height slider.',
 };
 
 export function loadCustomViews(store: KeyValue | null): CustomViews {
@@ -36,6 +38,8 @@ export interface ViewPicker {
   pickMode(m: CameraMode): void;
   pickSlot(i: number): void;
   save(i: number): void;
+  /** Opens the full-screen Adjust camera mode (the screen closes the sheet first). */
+  adjust(): void;
 }
 
 /** The camera choice with the Custom slots and their save buttons (the difficulty rows' look). */
@@ -89,9 +93,12 @@ export function viewPickerPanel(p: ViewPicker): HTMLElement {
   label.id = 'camera-label';
   const saveLabel = el('h3', { className: 'diff-label cv-save-label', text: CUSTOM_VIEWS_COPY.saveHeading });
   const saves = el('div', { className: 'diff-seg cv-saves' }, saveButtons);
+  const adjust = el('button', { className: 'diff-opt cv-adjust', text: CUSTOM_VIEWS_COPY.adjust, onClick: () => p.adjust() });
+  adjust.type = 'button';
   paint();
   return el('div', { className: 'diff-row diff-camera cv-row' }, [
     label, group, el('p', { className: 'diff-blurb', text: CAMERA_CHOICE.note }),
+    el('div', { className: 'diff-seg cv-adjust-row' }, [adjust]), el('p', { className: 'diff-blurb', text: CUSTOM_VIEWS_COPY.adjustNote }),
     saveLabel, saves, el('p', { className: 'diff-blurb', text: CUSTOM_VIEWS_COPY.saveNote }),
   ]);
 }

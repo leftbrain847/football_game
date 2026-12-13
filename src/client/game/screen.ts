@@ -208,8 +208,8 @@ import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } fr
 import { groundAt } from './ground_at';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
-import { mountCameraUat } from './camera_uat'; // TEMP-UAT camera
-import { orientationOf, overrideCamera } from '../../game/camera_uat'; // TEMP-UAT camera
+import { mountCameraAdjust } from './camera_adjust';
+import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
@@ -220,7 +220,7 @@ import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
-import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView } from '../../game/custom_views';
+import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust } from '../../game/custom_views';
 import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
@@ -507,7 +507,9 @@ export function runGame(
   let helpAt: number | null = null;
   // The difficulty sheet holds the game the same way.
   let sheetAt: number | null = null;
-  const paused = (): boolean => helpAt !== null || sheetAt !== null;
+  // The Adjust camera mode (./camera_adjust.ts) holds it too.
+  let adjustAt: number | null = null;
+  const paused = (): boolean => helpAt !== null || sheetAt !== null || adjustAt !== null;
   // Once nothing holds the game, timers that run on the clock (the result's hold, their snap count) pick up where
   // they stopped: shifted by how long it was held, counted once when both were open.
   function resumeTimers(): void {
@@ -612,7 +614,7 @@ export function runGame(
         saveRunRealism(diffStore, r);
       })]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
-      viewPickerPanel({ mode: () => camMode, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom }),
+      viewPickerPanel({ mode: () => camMode, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom, adjust: () => { closeSheet(); openAdjust(); } }),
       // The Coach's suggestion (franchise games): on or off from the next picker.
       ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
         suggestOn = on;
@@ -1086,8 +1088,8 @@ export function runGame(
     hud.setCamera(camLabel());
   }
   /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
-  function saveCustom(i: number): void {
-    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw });
+  function saveCustom(i: number, adjust: CamAdjust = viewAdjust(pickedView(customViews))): void {
+    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM });
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
@@ -1298,8 +1300,26 @@ export function runGame(
   // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
   // its import and ./throw_tuning.ts (+ .css) after user testing.
   flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
-  // TEMP-UAT camera (J, 2026-12-13): the Camera UAT panel (zoom, height, live xyz). Delete with its import and the override below.
-  const camUat = mountCameraUat(hud.pad);
+  // The Adjust camera mode (J, 2026-12-13): full-screen zoom and height sliders, saved into a Custom view.
+  const camAdjust = mountCameraAdjust(hud.pad, {
+    views: () => customViews,
+    save: (i, v) => saveCustom(i, v),
+    done: () => closeAdjust(),
+  });
+  function openAdjust(): void {
+    if (adjustAt !== null) return;
+    blur();
+    adjustAt = hold();
+    hud.root.classList.add('cam-adjust-on');
+    camAdjust.open(viewAdjust(pickedView(customViews)));
+  }
+  function closeAdjust(): void {
+    if (adjustAt === null) return;
+    adjustAt = null;
+    camAdjust.close();
+    hud.root.classList.remove('cam-adjust-on');
+    resumeTimers();
+  }
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -2868,14 +2888,12 @@ export function runGame(
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
-    // TEMP-UAT camera: J's zoom and height over the active preset (defaults: the same point), and the live readout.
-    const uat = camUat.value();
-    const at = overrideCamera(scaled, shot.look, uat);
+    // The Adjust camera sliders' zoom and height, or the picked Custom view's, over the active preset (defaults: the same point).
+    const at = overrideCamera(scaled, shot.look, camAdjust.value() ?? viewAdjust(pickedView(customViews)));
     venue.camera.position.set(at.x, at.y, at.z);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
-    camUat.update({ preset: camLabel(), orientation: orientationOf(w, h), width: w, height: h, pos: at, look: shot.look, fov: shot.fov, zoom: uat.zoom, heightM: uat.heightM });
     ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
@@ -3537,6 +3555,11 @@ export function runGame(
     if (replay.busy) return;
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
+      return;
+    }
+    // The Adjust camera mode takes the keys while it's open; Escape or Enter is Done.
+    if (adjustAt !== null) {
+      if (e.key === 'Escape' || e.key === 'Enter') closeAdjust();
       return;
     }
     // The pause menu (M): open it, or with it open, close it (Resume).

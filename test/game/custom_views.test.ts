@@ -5,6 +5,8 @@ import {
   CAMERA_MODES, clampYaw, CUSTOM_VIEWS, DEFAULT_CAMERA_DIAL, describeCustomView, emptyCustomViews, nextView, parseCustomViews,
   leaveForStandard, openingView, pickCustomView, pickedView, pickStandardView, saveButtonLabel, saveCustomView, storedCustomViews,
 } from '../../src/game';
+import { CAM_ADJUST } from '../../src/game/camera_adjust';
+import { viewAdjust } from '../../src/game/custom_views';
 
 const roundTrip = (v: ReturnType<typeof emptyCustomViews>) => parseCustomViews(JSON.parse(JSON.stringify(storedCustomViews(v))));
 
@@ -107,5 +109,25 @@ describe('custom camera views', () => {
     expect(leaveForStandard(v, 30)).toEqual({ views: { ...v, pick: null }, yawDeg: 0, left: true });
     const none = pickStandardView(v);
     expect(leaveForStandard(none, 12)).toEqual({ views: none, yawDeg: 12, left: false });
+  });
+
+  it('zoom and height are optional: an old save loads with the defaults, a saved pair round-trips', () => {
+    const old = parseCustomViews({ v: 1, slots: [{ mode: 'wide', yawDeg: 30 }], pick: 0 });
+    expect(old.slots[0]).toEqual({ mode: 'wide', yawDeg: 30 });
+    expect(viewAdjust(old.slots[0] ?? null)).toEqual({ zoom: 1, heightM: 0 });
+    const v = saveCustomView(emptyCustomViews(), 0, { mode: 'tight', yawDeg: 0, zoom: 0.8, heightM: 12.5 });
+    expect(v.slots[0]).toEqual({ mode: 'tight', yawDeg: 0, zoom: 0.8, heightM: 12.5 });
+    expect(roundTrip(v).slots[0]).toEqual({ mode: 'tight', yawDeg: 0, zoom: 0.8, heightM: 12.5 });
+    expect(viewAdjust(roundTrip(v).slots[0] ?? null)).toEqual({ zoom: 0.8, heightM: 12.5 });
+    // Defaults are not stored; out-of-range is held; junk reads as the default.
+    expect(saveCustomView(emptyCustomViews(), 0, { mode: 'auto', yawDeg: 0, zoom: 1, heightM: 0 }).slots[0]).toEqual({ mode: 'auto', yawDeg: 0 });
+    const odd = parseCustomViews({ v: 1, slots: [{ mode: 'wide', yawDeg: 0, zoom: 99, heightM: -999 }, { mode: 'wide', yawDeg: 0, zoom: 'x', heightM: null }] });
+    expect(odd.slots[0]).toEqual({ mode: 'wide', yawDeg: 0, zoom: CAM_ADJUST.zoom.max, heightM: CAM_ADJUST.height.min });
+    expect(odd.slots[1]).toEqual({ mode: 'wide', yawDeg: 0 });
+  });
+  it('the slot label shows a zoom or height only when set', () => {
+    expect(describeCustomView({ mode: 'wide', yawDeg: 30 })).toBe('Wide · +30°');
+    expect(describeCustomView({ mode: 'wide', yawDeg: 30, zoom: 0.8, heightM: 12.5 })).toBe('Wide · +30° · x0.80 · 12.5 m');
+    expect(describeCustomView({ mode: 'auto', yawDeg: 0, heightM: -3 })).toBe('Auto · square · -3.0 m');
   });
 });
