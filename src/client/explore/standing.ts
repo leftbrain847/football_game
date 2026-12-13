@@ -26,6 +26,13 @@ export const STANDING_UI = {
   fov: 24,
   fill: 0.9,
   turnDeg: -28,
+  /** Smallest height (m) the framing divides by, camera near and far planes (m), and where the key light sits (x, y, z m). */
+  minHeightM: 0.5,
+  near: 0.1,
+  far: 50,
+  keyAt: [-2, 4, 3] as const,
+  /** The player body's file in the bundled assets. */
+  bodyFile: 'players/body.gltf',
   /** Lights: ambient, key (from the front-left above). */
   ambient: 0.9,
   key: 2.2,
@@ -70,7 +77,10 @@ export async function buildStanding(p: Player, cancelled: () => boolean): Promis
   const [w, h] = STANDING_UI.size;
   canvas.width = w * scale; canvas.height = h * scale;
   let renderer: any = null, fig: any = null, scene: any = null, assets: any = null, team: any = null, before = new Set<string>();
+  let freed = false;
   const free = (): void => {
+    if (freed) return;
+    freed = true;
     if (assets) {
       const sources = new Set(Object.values(assets.meshes as Record<string, any>).map((m) => m.geometry));
       const geos = new Set<any>();
@@ -78,6 +88,7 @@ export async function buildStanding(p: Player, cancelled: () => boolean): Promis
       for (const k of [...assets.cache.keys() as Iterable<string>]) {
         if (before.has(k) || !PER_FIGURE.test(k)) continue;
         const v = assets.cache.get(k);
+        // These read the engine's cache entry shapes (figures.js bodyFor: { geos }, gearFor: { [mesh]: { gear, bodyIndex } }); if they change, update here.
         for (const g of Object.values(v?.geos ?? {}) as any[]) if (!sources.has(g)) geos.add(g);
         for (const e of Object.values(v ?? {}) as any[]) { e?.gear?.dispose && geos.add(e.gear); if (e?.bodyIndex?.dispose) geos.add(e.bodyIndex); }
         assets.cache.delete(k);
@@ -94,7 +105,7 @@ export async function buildStanding(p: Player, cancelled: () => boolean): Promis
   };
   live += 1;
   try {
-    assetsP ??= readFigureAssets({ body: 'players/body.gltf', read, skins: SKINS, normal: NORMAL });
+    assetsP ??= readFigureAssets({ body: STANDING_UI.bodyFile, read, skins: SKINS, normal: NORMAL });
     assets = await assetsP;
     before = new Set(assets.cache.keys());
     if (cancelled()) { free(); return null; }
@@ -117,11 +128,11 @@ export async function buildStanding(p: Player, cancelled: () => boolean): Promis
     scene.add(size);
     scene.add(new AmbientLight(0xffffff, STANDING_UI.ambient));
     const key = new DirectionalLight(0xffffff, STANDING_UI.key);
-    key.position.set(-2, 4, 3);
+    key.position.set(...STANDING_UI.keyAt);
     scene.add(key);
     // Frame the figure's real height (his scale included): the camera looks at his middle from far enough that he fills `fill` of the frame.
-    const box = new Box3().setFromObject(size), height = Math.max(0.5, box.max.y - box.min.y), mid = (box.max.y + box.min.y) / 2;
-    const cam = new PerspectiveCamera(STANDING_UI.fov, w / h, 0.1, 50);
+    const box = new Box3().setFromObject(size), height = Math.max(STANDING_UI.minHeightM, box.max.y - box.min.y), mid = (box.max.y + box.min.y) / 2;
+    const cam = new PerspectiveCamera(STANDING_UI.fov, w / h, STANDING_UI.near, STANDING_UI.far);
     const dist = height / STANDING_UI.fill / (2 * Math.tan((STANDING_UI.fov * Math.PI) / 360));
     cam.position.set(0, mid, dist);
     cam.lookAt(0, mid, 0);

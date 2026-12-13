@@ -256,7 +256,7 @@ export function openCard(c: CardContext, row: number): void {
         st.canvas.setAttribute('aria-label', `${nameOf(r)} standing`);
         slot.replaceChildren(st.canvas);
         stand = st;
-      });
+      }).catch((e: unknown) => { console.warn('standing figure failed', e); if (token === standToken) slot.remove(); });
     });
     slot.replaceChildren(go);
   }

@@ -14,7 +14,7 @@ describe('card standing figure plan', () => {
     expect(toneFor(undefined)).toBe('medium');
     expect(toneFor('brown')).toBe('medium');
   });
-  it('holds no figure before one is built and sizes its slot from config', () => {
+  it("starts with no live figure and a sized slot (the WebGL build and the card's stale-build token are checked by hand in a browser, see the PR)", () => {
     expect(standingLive()).toBe(0);
     expect(STANDING_UI.size[0]).toBeGreaterThan(0);
   });
