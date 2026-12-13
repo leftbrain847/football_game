@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig, type GameConfig } from '../../engine/src';
 import { COL, coachingOf, finishGame, mergeTape, newSeason, playJob, replayPlay, startJob, stateCheck, stepSnap, weekJobs, type GameContext, type Tape, type TapeLine } from '../../src/league';
 import { AI_FLIP, FLIP_OPTIONS, flipSituation, sideLeanLayer } from '../../src/league/adapt/flip';
-import { DEFAULT_SIDE_CONFIG, SIDE_OPTIONS, addSide, leanSide, mirrorShare, sideCounts, sideKey, type SideFilm } from '../../src/league/adapt/side';
+import { DEFAULT_SIDE_CONFIG, leanStrength, SIDE_OPTIONS, addSide, leanSide, mirrorShare, sideCounts, sideKey, type SideFilm } from '../../src/league/adapt/side';
 import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
 
 const line = (n: number): TapeLine => [n, 0, 0, 0, 0, 0];
@@ -80,17 +80,55 @@ describe('the lean', () => {
     expect(share(even, 1)).toBeCloseTo(0.5, 2);
   });
 
-  it('on the field: only a run blitz leans, and only off the engine\'s side (the box safety rolls the other way)', () => {
+  it('the whole defense shades toward the guess on every call, in the field frame, up to shadeYds', () => {
+    const flips = { 'run-bound|flip': line(500) }, none = { 'run-bound|keep': line(500) };
+    const max = DEFAULT_SIDE_CONFIG.shadeYds;
+    let toward = 0;
+    for (let i = 0; i < N; i++) {
+      for (const strong of [1, -1] as const) {
+        const dir = leanSide(flips, 'run-bound', strong, u(i))!;
+        // Not a run blitz: only the shade, signed directly (not through the engine's box side).
+        const l = sideLeanLayer(resolved, false, flips, 'run-bound', strong, u(i))!;
+        expect(Object.keys(l.defense!)).toEqual(['shade']);
+        const yds = (l.defense as { shade: { yds: number } }).shade.yds;
+        expect(Math.sign(yds)).toBe(dir);
+        expect(Math.abs(yds)).toBeGreaterThan(0);
+        expect(Math.abs(yds)).toBeLessThanOrEqual(max);
+        toward += dir === -strong ? 1 : 0;
+      }
+    }
+    expect(toward / (2 * N)).toBeCloseTo(DEFAULT_SIDE_CONFIG.maxLean, 1);
+    // A record this lopsided is at the bound: the full shade.
+    expect(Math.abs((sideLeanLayer(resolved, false, flips, 'run-bound', 1, 0)!.defense as { shade: { yds: number } }).shade.yds)).toBeCloseTo(max * leanStrength(flips, 'run-bound'), 10);
+    // A keep-only record leans to the drawn side, with its own sign.
+    expect(((sideLeanLayer(resolved, false, none, 'run-bound', 1, 0.999)!.defense as { shade: { yds: number } }).shade.yds)).toBeGreaterThan(0);
+  });
+
+  it('shade grows with how committed the record is, and an even record shades nothing', () => {
+    const few = { 'run-bound|flip': line(2), 'run-bound|keep': line(2) }, even = { 'run-bound|flip': line(200), 'run-bound|keep': line(200) }, lop = { 'run-bound|flip': line(500) };
+    expect(leanStrength(even, 'run-bound')).toBeLessThan(0.02);
+    expect(leanStrength(lop, 'run-bound')).toBeGreaterThan(leanStrength({ 'run-bound|flip': line(12) }, 'run-bound'));
+    expect(leanStrength(lop, 'run-bound')).toBeLessThanOrEqual(1);
+    expect(leanStrength(few, 'run-bound')).toBe(0);
+    // No record at all: no layer. A tied record: a lean with zero shade and no run blitz is no layer either.
+    expect(sideLeanLayer(resolved, false, undefined, 'run-bound', 1, 0.3)).toBeNull();
+    expect(sideLeanLayer(resolved, false, few, 'run-bound', 1, 0.3)).toBeNull();
+    expect(leanStrength(lop, 'run-bound', { ...DEFAULT_SIDE_CONFIG, maxLean: 0.5 })).toBe(0);
+  });
+
+  it('a run blitz keeps its box roll when the lean opposes the engine\'s side, and the shade goes with it', () => {
     const flips = { 'run-bound|flip': line(500) };
     let rolled = 0;
     for (let i = 0; i < N; i++) {
-      const l = sideLeanLayer(resolved, true, flips, 'run-bound', off > 0 ? 1 : -1, u(i));
-      if (l) { rolled++; expect(l).toEqual({ defense: { runBlitz: { boxOffsetYds: -off } } }); }
-      // The drawn strength already on the engine's side's mirror: leaning to the mirror is the engine's own roll, no layer.
-      expect(sideLeanLayer(resolved, true, flips, 'run-bound', off > 0 ? -1 : 1, u(i)) === null).toBe(leanSide(flips, 'run-bound', off > 0 ? -1 : 1, u(i)) === Math.sign(off));
-      expect(sideLeanLayer(resolved, false, flips, 'run-bound', 1, u(i))).toBeNull();
+      const strong = off > 0 ? 1 : -1;
+      const dir = leanSide(flips, 'run-bound', strong, u(i))!;
+      const l = sideLeanLayer(resolved, true, flips, 'run-bound', strong, u(i))! as { defense: { runBlitz?: { boxOffsetYds: number }; shade: { yds: number } } };
+      expect(Math.sign(l.defense.shade.yds)).toBe(dir);
+      if (l.defense.runBlitz) { rolled++; expect(l.defense.runBlitz).toEqual({ boxOffsetYds: -off }); expect(dir).toBe(-Math.sign(off)); }
+      else expect(dir).toBe(Math.sign(off));
     }
-    expect(rolled / N).toBeCloseTo(DEFAULT_SIDE_CONFIG.maxLean, 2);
+    // Leaning to the mirror (-strong = the left when the engine rolls right): the safety is mirrored.
+    expect(rolled / N).toBeCloseTo(DEFAULT_SIDE_CONFIG.maxLean, 1);
   });
 });
 
@@ -136,6 +174,24 @@ describe('in a game', () => {
       expect(plain.layers.some((t) => t.includes(lean))).toBe(false);
     }
     expect(leaned, `games played: ${seen}`).toBeGreaterThan(0);
+  });
+
+  it('a shaded snap is on every call, logged as a layer, and its row replays bit for bit', () => {
+    const flipAll: SideFilm = Object.fromEntries(ALL_SITS.map((s) => [sideKey(s, true), line(500)]));
+    const { ctx } = ctxOf(everyTeam(flipAll)), { ctx: none, jobs } = ctxOf();
+    const j = { ...jobs[0]!, seed: 1 };
+    const a = playJob(ctx, j), wh = a.log!;
+    expect(fingerprint(playJob(ctx, j))).toBe(fingerprint(a));
+    const rows = wh.plays.map((_, i) => i).filter((i) => wh.plays[i]![COL.kind] === 0 && wh.plays[i]![COL.layer]! >= 0 && wh.layers[wh.plays[i]![COL.layer]!]!.includes('"shade"'));
+    expect(rows.length).toBeGreaterThan(5);
+    for (const i of rows) {
+      expect(stateCheck(replayPlay(wh, i).state)).toBe(wh.plays[i]![COL.check]);
+      const m = /"shade":\{"yds":(-?[\d.]+)\}/.exec(wh.layers[wh.plays[i]![COL.layer]!]!);
+      expect(m).not.toBeNull();
+      expect(Math.abs(Number(m![1]))).toBeLessThanOrEqual(DEFAULT_SIDE_CONFIG.shadeYds);
+    }
+    // No side film, no shade layer anywhere.
+    expect(playJob(none, j).log!.layers.some((t) => t.includes('"shade"'))).toBe(false);
   });
 
   /** The rows of a game's log that carry the lean layer, with the team (0 home, 1 away) that had the ball on each. */

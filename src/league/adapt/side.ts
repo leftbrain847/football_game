@@ -24,12 +24,14 @@ export interface SideConfig {
   minSnaps: number;
   /** The most a lean ever commits to one side, as a share of snaps (so the other side is never left bare). */
   maxLean: number;
+  /** The most the whole defense shades toward its expected side, in yards, at the strongest lean (the sport's own scale; football's: the engine's `defense.shade.maxYds`, 3). */
+  shadeYds: number;
   /** The lean draw's salt on the snap seed (one per decision, so no other draw moves). */
   salt: number;
 }
 
-/** Defaults: a coin flip before film; 12 pseudo-snaps; any film at all leans; never more than 85% one way; salt 9. */
-export const DEFAULT_SIDE_CONFIG: SideConfig = { prior: 0.5, shrinkSnaps: 12, minSnaps: 1, maxLean: 0.85, salt: 9 };
+/** Defaults: a coin flip before film; 12 pseudo-snaps; any film at all leans; never more than 85% one way; shade up to 3 yd; salt 9. */
+export const DEFAULT_SIDE_CONFIG: SideConfig = { prior: 0.5, shrinkSnaps: 12, minSnaps: 1, maxLean: 0.85, shadeYds: 3, salt: 9 };
 
 /** The two sides of a call: as drawn, or its mirror (the flip decision's options, ./flip.ts). */
 export const SIDE_OPTIONS = ['keep', 'flip'] as const;
@@ -66,6 +68,18 @@ export function leanSide(film: Readonly<SideFilm> | undefined, sit: string, draw
   const hi = Math.max(0.5, Math.min(1, cfg.maxLean));
   const p = Math.max(1 - hi, Math.min(hi, mirrorShare(film, sit, cfg)));
   return u < p ? (drawn === 1 ? -1 : 1) : drawn;
+}
+
+/**
+ * How committed the lean is, 0 to 1: how far the bounded mirror share sits from a coin flip, as a share of the most
+ * the bound allows (`maxLean`). A record that mirrors half its calls gives 0 (no side to shade to); one at or past
+ * the bound gives 1. 0 when `maxLean` allows no commitment.
+ */
+export function leanStrength(film: Readonly<SideFilm> | undefined, sit: string, cfg: SideConfig = DEFAULT_SIDE_CONFIG): number {
+  const hi = Math.max(0.5, Math.min(1, cfg.maxLean));
+  if (hi === 0.5) return 0;
+  const p = Math.max(1 - hi, Math.min(hi, mirrorShare(film, sit, cfg)));
+  return Math.abs(p - 0.5) / (hi - 0.5);
 }
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));

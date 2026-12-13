@@ -16,7 +16,7 @@
 import { generateFormation, losYFromYardsToGoal, resolveConfig, spotBetweenHashes, ballX, strongSideOf, type DeepPartial, type GameConfig, type LayeredConfig, type PlayState } from '../../../engine/src';
 import { chooseWeights, decide, decisionKey, decisionValues } from './choose';
 import { chooserOf, DEFAULT_CALLER_CONFIG, unit, type CallerConfig, type TeamStaff } from './staff';
-import { DEFAULT_SIDE_CONFIG, leanSide, SIDE_OPTIONS, type SideConfig, type SideFilm } from './side';
+import { DEFAULT_SIDE_CONFIG, leanSide, leanStrength, SIDE_OPTIONS, type SideConfig, type SideFilm } from './side';
 
 export const FLIP_DECISION = 'flip';
 export const FLIP_OPTIONS = SIDE_OPTIONS;
@@ -89,14 +89,21 @@ export function flipShare(staff: TeamStaff, sit: string, cfg: CallerConfig = DEF
 /**
  * The defense's lean on the offense's side (docs/decisions/side_tendency.md): the offense's side record this season
  * (`SideFilm`, ./side.ts) says how often it mirrors its calls in the situation, so the defense guesses where the
- * strength will be (the drawn side `strong`, or the mirror's) and rolls its run blitz's box safety there. The engine's
- * only side rule is that safety (`defense.runBlitz.boxOffsetYds`: to the offense's right as configured), so only a call
- * that plays the run blitz leans; any other call, a thin record, or a lean to the side the engine already rolls to
- * gives `null` (no layer: the snap is exactly as before). `u` is the snap's unit draw (`SideConfig.salt`).
+ * strength will be (the drawn side `strong`, or the mirror's) and leans there, in the field's frame (+1 = the offense's
+ * right, as `strong` and the engine's run blitz). Two things lean, both logged as one layer:
+ * - The whole defense, on every call: `defense.shade.yds`, signed toward the guess, up to `SideConfig.shadeYds` at the
+ *   strongest lean (`leanStrength`: how committed the record is). Separate from the run blitz's sign logic: shade is
+ *   signed directly.
+ * - A run blitz's box safety, which the engine rolls to the offense's right (`defense.runBlitz.boxOffsetYds`): a lean to
+ *   the left mirrors it (`-boxOffsetYds`), on top of the shade (so he stays about the offset off the defense's centre).
+ * A thin record gives `null` (no layer: the snap is exactly as before); so does a lean that adds nothing (no run blitz
+ * to roll and a zero shade). `u` is the snap's unit draw (`SideConfig.salt`).
  */
 export function sideLeanLayer(resolved: { defense: { runBlitz: { boxOffsetYds: number } } }, runBlitz: boolean, film: Readonly<SideFilm> | undefined, sit: string, strong: 1 | -1, u: number, scfg: SideConfig = DEFAULT_SIDE_CONFIG): DeepPartial<LayeredConfig> | null {
-  if (!runBlitz) return null;
-  const dir = leanSide(film, sit, strong, u, scfg), off = resolved.defense.runBlitz.boxOffsetYds;
-  if (dir === null || off === 0 || Math.sign(off) === dir) return null;
-  return { defense: { runBlitz: { boxOffsetYds: -off } } };
+  const dir = leanSide(film, sit, strong, u, scfg);
+  if (dir === null) return null;
+  const off = resolved.defense.runBlitz.boxOffsetYds, yds = dir * Math.max(0, scfg.shadeYds) * leanStrength(film, sit, scfg);
+  const roll = runBlitz && off !== 0 && Math.sign(off) !== dir;
+  if (!roll && yds === 0) return null;
+  return { defense: { ...(roll ? { runBlitz: { boxOffsetYds: -off } } : {}), ...(yds !== 0 ? { shade: { yds } } : {}) } };
 }
