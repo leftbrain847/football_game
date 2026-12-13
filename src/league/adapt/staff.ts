@@ -23,6 +23,7 @@ import {
   type LayeredConfig,
 } from '../../../engine/src';
 import type { TeamId } from '../../franchise/types';
+import type { DefenseBookEntry } from './defense_book';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
 import { programLegal } from './legality/view';
@@ -92,6 +93,11 @@ export interface TeamStaff {
    * `<decision>@<situation>|<option>`, each `[times, EPA summed]` (points for a try). Absent: none yet.
    */
   decisions?: Record<string, Belief>;
+  /**
+   * The defense designs this staff holds (./defense_book.ts), in book order: which one it plays on a snap comes from the
+   * call's package (`defenseDesignFor`). Absent: none, and no snap changes.
+   */
+  defenseBook?: DefenseBookEntry[];
 }
 
 export interface CallerConfig {
