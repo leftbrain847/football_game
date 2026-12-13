@@ -12,6 +12,7 @@ import {
 } from '../warehouse';
 import { involvedOf } from '../warehouse/grade';
 import { addressOf, type SnapAddress } from './address';
+import { areaMask, DEFAULT_ALIGNMENT_CONFIG, type AlignmentConfig } from './alignment';
 import { programIndexName, ruleEraSeasons } from './lineage';
 
 export interface FilmRoomConfig {
@@ -56,6 +57,8 @@ export interface FilmQuery {
    * Needs the seasons' rows.
    */
   player?: { id: string; how?: 'field' | 'action' };
+  /** Snaps whose lineup (formation at tick 0, measured from the ball) has this area (`AlignmentConfig.areas` id). Needs the seasons' rows. An id the config doesn't have matches nothing. */
+  area?: string;
   downs?: number[];
   /** Distance buckets (`IndexConfig.distanceEdges`) and field zones (`IndexConfig.zoneEdges`). */
   distances?: number[];
@@ -120,6 +123,8 @@ export interface FindOptions {
   cfg?: FilmRoomConfig;
   /** The index settings the `result` filter reads (explosive yards). */
   index?: IndexConfig;
+  /** The areas an `area` filter names. */
+  alignment?: AlignmentConfig;
 }
 
 /** A player's snaps in a season's rows (1 = his), as a listing's mask. */
@@ -209,12 +214,14 @@ export async function findSnaps(src: FilmSource, q: FilmQuery, o: FindOptions = 
     const idxs = got0.filter((x): x is SeasonIndex => !!x);
     let masks: Record<number, Uint8Array> | undefined;
     const rows = new Map<number, Warehouse>();
-    if (q.player) {
+    const area = q.area === undefined ? undefined : (o.alignment ?? DEFAULT_ALIGNMENT_CONFIG).areas.find((a) => a.id === q.area);
+    if (q.player || q.area !== undefined) {
       masks = {};
       for (const x of idxs) {
         const wh = src.rows ? await src.rows(x.season) : null;
         if (!wh || wh.plays.length !== x.rows) { rebuild.push({ season: x.season, why: 'rows' }); continue; }
-        masks[x.season] = playerMask(wh, q.player.id, q.player.how ?? 'field');
+        const pm = q.player ? playerMask(wh, q.player.id, q.player.how ?? 'field') : null, am = q.area !== undefined ? (area ? areaMask(wh, area) : new Uint8Array(wh.plays.length)) : null;
+        masks[x.season] = pm && am ? pm.map((v, k) => v & am[k]!) : (pm ?? am)!;
         rows.set(x.season, wh);
       }
     }

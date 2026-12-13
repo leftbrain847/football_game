@@ -60,6 +60,16 @@ function formationOf(config: ResolvedConfig, losY: number, spotX: number): reado
 }
 const formations = new WeakMap<ResolvedConfig, Map<string, readonly FormationSpot[]>>();
 
+/**
+ * Where the 22 stand at tick 0 for this config and setup, and the ball's spot, without building a play (the same spots
+ * `createPlay` copies onto its disks; a reader of formations, such as the Film Room's alignment search, needs no more). Pure.
+ */
+export function presnapSpots(config: ResolvedConfig, setup: PlaySetup): { losY: number; spotX: number; spots: readonly FormationSpot[] } {
+  const losY = losYFromYardsToGoal(config.sport, setup.yardsToGoal);
+  const spotX = spotBetweenHashes(config.sport, setup.spotX ?? ballX(config.sport));
+  return { losY, spotX, spots: formationOf(config, losY, spotX) };
+}
+
 /** A fresh pre-snap state with players at their formation spots, at rest. */
 export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState {
   const losY = losYFromYardsToGoal(config.sport, setup.yardsToGoal);
