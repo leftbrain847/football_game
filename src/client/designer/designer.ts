@@ -64,6 +64,7 @@ import { playName } from '../league/play_link';
 import { drawField, seatAt } from './draw';
 import { canDrawRoute, dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from './seat';
 import { seatViolations } from '../../league/adapt/eleven';
+import { defenseSection } from './defense_designer';
 import './designer.css';
 
 export interface DesignerOptions {
@@ -111,6 +112,7 @@ export function openDesigner(o: DesignerOptions): void {
         el('button', { className: 'ghost', text: 'New run play', onClick: () => create('run') }),
       ]),
       rows.length ? list(rows) : emptyState('✎', 'No plays yet', 'Start one: the engine\'s own formation, everyone blocking, ready for your routes.'),
+      ...defenseSection(o, home),
     ], 'dz'));
     window.scrollTo(0, 0);
   }
