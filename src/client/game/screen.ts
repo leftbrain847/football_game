@@ -209,6 +209,7 @@ import { groundAt } from './ground_at';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
+import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
@@ -1094,7 +1095,7 @@ export function runGame(
   }
   /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
   function saveCustom(i: number, adjust: CamAdjust = viewAdjust(pickedView(customViews))): void {
-    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM });
+    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct });
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
@@ -2955,10 +2956,14 @@ export function runGame(
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     // The Adjust camera sliders' zoom and height, or the picked Custom view's, over the active preset (defaults: the same point).
-    const at = overrideCamera(scaled, shot.look, camAdjust.value() ?? viewAdjust(pickedView(customViews)));
+    const adj = camAdjust.value() ?? viewAdjust(pickedView(customViews));
+    const at = overrideCamera(scaled, shot.look, adj);
     venue.camera.position.set(at.x, at.y, at.z);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
+    // The line of scrimmage slider (J, 2026-12-13): draw the look point `losPct` % up the screen, not at the middle
+    // (a vertical shift of the projection; the inverse follows, so taps and screen points agree).
+    applyLosShift(venue.camera, adj.losPct);
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
     ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.

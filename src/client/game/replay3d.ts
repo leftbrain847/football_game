@@ -5,6 +5,8 @@
  * inputs, no difficulty layer, nothing saved. Play/pause, restart, ¼×/½×/1×, and ✕ (or Esc) back to where it opened:
  * it lies over the page as its own layer, so the screen underneath is left as it was.
  */
+import { applyLosShift } from './los_shift';
+import { CAM_ADJUST_DEFAULT } from '../../game/camera_adjust';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
 import { chosenCameraStyle } from '../camera_mode';
@@ -251,11 +253,13 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       venue.camera.position.set(shot.pos.x + (c.pos.x - shot.pos.x) * k, shot.pos.y + (c.pos.y - shot.pos.y) * k, shot.pos.z + (c.pos.z - shot.pos.z) * k);
       venue.camera.fov = shot.fov + (c.fov - shot.fov) * k;
       venue.camera.updateProjectionMatrix();
+      applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, 1 - k); // Close-up keeps the face centred
       venue.camera.lookAt(shot.look.x + (c.look.x - shot.look.x) * k, shot.look.y + (c.look.y - shot.look.y) * k, shot.look.z + (c.look.z - shot.look.z) * k);
     } else {
       venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
       venue.camera.fov = shot.fov;
       venue.camera.updateProjectionMatrix();
+      applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct);
       venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
     }
     venue.render(simDt);
