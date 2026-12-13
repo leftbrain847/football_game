@@ -12,7 +12,7 @@ import { addressWords, backwards, filmQueryOf, filmRoom, rebuildWords, seasonsOf
 import type { Nav } from '../../src/client/insight/shell';
 import { SMALL, smallFranchise } from '../league/fixtures';
 
-const base: FilmState = { from: null, to: null, team: null, side: 'either', down: null, dist: null, family: null, result: null, sort: 'grade' };
+const base: FilmState = { from: null, to: null, team: null, side: 'either', down: null, dist: null, family: null, result: null, area: null, pkg: null, sort: 'grade' };
 
 /** One week of a small league's games, logged as `season` (the same games: enough for ordering and filters). */
 const week = ((): { year: number; log: (season: number) => Warehouse } => {
@@ -198,5 +198,25 @@ describe('Film Room screen: the page', () => {
     const status = page!.all().find((n) => n.className === 'ins-ex-status')!;
     expect(status.textContent).toBe(`The range is backwards: From (${Y + 1}) is after To (${Y}). Swap them.`);
     expect(page!.all().some((n) => n.tagName === 'table')).toBe(false);
+  });
+
+  it('the lineup chips are on the page and a tap asks for that area; Show packages reads the rows and lists them', async () => {
+    const { src } = await league();
+    let page: FakeNode;
+    const nav = { ctx: { source: src }, src, famSlots: new Map(), callSlots: new Map(), go: () => {}, back: () => {}, memo: () => ({ stack: [], views: [] }),
+      swap: () => { page = filmRoom(nav) as unknown as FakeNode; } } as unknown as Nav;
+    page = filmRoom(nav) as unknown as FakeNode;
+    const chipOf = (label: string): FakeNode | undefined => page.all().find((n) => n.tagName === 'button' && n.textContent === label);
+    expect(chipOf('Eight in the box')).toBeDefined();
+    expect(page.all().some((n) => n.textContent === 'Where they lined up')).toBe(true);
+    chipOf('Eight in the box')!.click();
+    expect(chipOf('Eight in the box')!.attrs['aria-pressed']).toBe('true');
+    const show = (): FakeNode | undefined => page.all().find((n) => n.tagName === 'button' && n.textContent.startsWith('Show packages'));
+    expect(show()).toBeDefined();
+    show()!.click();
+    for (let k = 0; k < 400 && show(); k++) await new Promise((ok) => setTimeout(ok, 5));
+    expect(show()).toBeUndefined();
+    // Either the established packages are listed (tappable lines) or the empty state says why.
+    expect(page.all().some((n) => n.className.startsWith('ins-snapline') || (n.className === 'ins-note' && /often enough|cleared/.test(n.textContent)))).toBe(true);
   });
 });

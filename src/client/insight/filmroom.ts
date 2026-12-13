@@ -10,6 +10,8 @@ import { PLAYOFF_WEEK } from '../../league/season';
 import { findSnaps, type FilmHit, type FilmQuery, type FilmResult, type Rebuild } from '../../league/filmroom';
 import { LIST_SORTS, listRows, type ListSort, type ResultKind } from '../../league/warehouse';
 import { chip } from '../kit';
+import { areaChoices, buildBook, lookSeasons, packageRows, packagesEmpty, toggled, type PackageRow } from './film_looks';
+import type { PackageBook } from '../../league/filmroom';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
 import type { FilmFilter } from './film_links';
@@ -21,6 +23,8 @@ export const FILM_UI = {
   limit: 50,
   /** Seasons read when only one end of the range is picked: this many from that end (none picked: the query layer's latest decade). */
   span: 10,
+  /** Packages listed in the picker. */
+  packages: 12,
 };
 
 export interface FilmState {
@@ -34,10 +38,14 @@ export interface FilmState {
   /** A play family's key. */
   family: string | null;
   result: ResultKind | null;
+  /** Where players lined up (an `AlignmentConfig` area id). */
+  area: string | null;
+  /** A package (`PackageRecord.id`) either side ran. */
+  pkg: string | null;
   sort: ListSort;
 }
 
-const fresh = (): FilmState => ({ from: null, to: null, team: null, side: 'either', down: null, dist: null, family: null, result: null, sort: 'grade' });
+const fresh = (): FilmState => ({ from: null, to: null, team: null, side: 'either', down: null, dist: null, family: null, result: null, area: null, pkg: null, sort: 'grade' });
 
 export const RESULT_WORDS: Record<ResultKind, string> = { td: 'Touchdown', turnover: 'Turnover', sack: 'Sack', explosive: 'Explosive' };
 export const SORT_WORDS: Record<ListSort, string> = { grade: 'Grade', epa: 'Points added', yards: 'Yards', newest: 'Newest' };
@@ -63,6 +71,8 @@ export function filmQueryOf(s: FilmState, limit = FILM_UI.limit): FilmQuery {
     ...(s.dist !== null ? { distances: [s.dist] } : {}),
     ...(s.family !== null ? { families: [s.family] } : {}),
     ...(s.result !== null ? { results: [s.result] } : {}),
+    ...(s.area !== null ? { area: s.area } : {}),
+    ...(s.pkg !== null ? { package: s.pkg } : {}),
     sort: s.sort, limit,
   };
 }
@@ -118,6 +128,8 @@ export function applyFilter(filter: FilmFilter, o: FilmOptions): { state: FilmSt
   keep('dist', typeof filter.dist === 'number' && filter.dist >= 0 && filter.dist < DIST_WORDS.length && Number.isInteger(filter.dist), `distance ${String(filter.dist)}`);
   keep('family', o.families.includes(filter.family as string), `concept ${String(filter.family)}`);
   keep('result', typeof filter.result === 'string' && filter.result in RESULT_WORDS, `result ${String(filter.result)}`);
+  keep('area', typeof filter.area === 'string' && areaChoices().some((a) => a.v === filter.area), `lineup ${String(filter.area)}`);
+  keep('pkg', typeof filter.pkg === 'string' && filter.pkg !== '', `package ${String(filter.pkg)}`);
   keep('sort', (LIST_SORTS as readonly string[]).includes(filter.sort as string), `sort ${String(filter.sort)}`);
   return { state: st, dropped };
 }
@@ -168,6 +180,8 @@ export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
     ...(st.team !== null ? [chips('Team on', st.side, [{ v: 'either' as const, label: 'Either side' }, { v: 'off' as const, label: 'Offense' }, { v: 'def' as const, label: 'Defense' }], (x) => { st.side = x ?? 'either'; }, false)] : []),
     chips('Down', st.down, DOWN_WORDS.map((w, i) => ({ v: i, label: w })).slice(1), (x) => { st.down = x; }),
     chips('Distance', st.dist, DIST_WORDS.map((w, i) => ({ v: i, label: w })), (x) => { st.dist = x; }),
+    chips('Where they lined up', st.area, areaChoices(), (x) => { st.area = x === null ? null : toggled(st.area, x); }),
+    packagePicker(nav, st, redraw),
     chips('Result', st.result, (Object.keys(RESULT_WORDS) as ResultKind[]).map((k) => ({ v: k, label: RESULT_WORDS[k] })), (x) => { st.result = x; }),
   ]);
   const shape = el('div', { className: 'ins-ex-shape ins-film-shape' }, [
@@ -193,6 +207,47 @@ export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
       return true;
     },
   });
+}
+
+/** Package books per section and the seasons they cover (a book is folded from rows, never stored). */
+const books = new WeakMap<object, { key: string; book: PackageBook; missing: number[] }>();
+
+/**
+ * The package picker: established packages in the range, most snaps first. Reading them folds the seasons' rows,
+ * so it waits for a tap ("Show packages") instead of running on every visit. Pure helpers in film_looks.ts.
+ */
+function packagePicker(nav: Nav, st: FilmState, redraw: () => void): HTMLElement {
+  const src = nav.src, seasons = lookSeasons(seasonsOf(st), src.seasons(), FILM_UI.span), key = seasons.join(',');
+  const box = el('div', { className: 'ins-field ins-film-packages' }, [el('span', { text: 'Package' })]);
+  const kept = books.get(nav);
+  const pick = (r: PackageRow | null, id: string | null): HTMLElement => el('div', { className: 'ins-chips' }, [
+    chip(r ? `${r.name} · selected` : `Package ${id} · selected`, true, () => { st.pkg = null; redraw(); }),
+  ]);
+  if (st.pkg !== null) box.appendChild(pick(kept?.key === key ? packageRows(kept.book, seasons, (k) => nav.src.vocabulary.team(k).name).find((x) => x.id === st.pkg) ?? null : null, st.pkg));
+  if (!src.rows) { box.appendChild(el('p', { className: 'ins-note', text: 'Packages need the plays on this device, which this source doesn\'t keep.' })); return box; }
+  const list = el('div', { className: 'ins-film-pkglist' });
+  const show = (b: { book: PackageBook; missing: number[] }): void => {
+    const rows = packageRows(b.book, seasons, (k) => src.vocabulary.team(k).name), why = packagesEmpty(rows, seasons, b.missing);
+    list.replaceChildren(...(why ? [el('p', { className: 'ins-note', text: why })] : rows.slice(0, FILM_UI.packages).map((r) => el('button', {
+      className: `ins-snapline${st.pkg === r.id ? ' on' : ''}`, onClick: () => { st.pkg = st.pkg === r.id ? null : r.id; redraw(); },
+    }, [el('b', { text: r.name }), el('span', { text: `${r.side === 'off' ? 'Offense' : 'Defense'} · first ${r.born} · ${r.inventor} · ${int(r.snaps)} snaps` })]))));
+    if (!why && b.missing.length) list.appendChild(el('p', { className: 'ins-note', text: `Not counted (plays cleared): ${b.missing.join(', ')}.` }));
+  };
+  if (kept?.key === key) show(kept);
+  else {
+    const status = el('p', { className: 'ins-note', text: '' });
+    status.setAttribute('aria-live', 'polite');
+    const go = el('button', { className: 'ghost ins-film-showpk', text: `Show packages (${seasons.length ? `${seasons[0]}–${seasons[seasons.length - 1]}` : 'no seasons'})`, onClick: () => {
+      if (!seasons.length) { status.textContent = 'No seasons to read.'; return; }
+      go.disabled = true;
+      void buildBook(seasons, (y) => src.rows!(y), { pause: yieldToPage, onProgress: (x) => { status.textContent = `Reading seasons… ${Math.round(x * 100)}%`; } })
+        .then((b) => { books.set(nav, { key, ...b }); redraw(); })
+        .catch((e) => { go.disabled = false; status.textContent = `Couldn't read the packages: ${e instanceof Error ? e.message : String(e)}`; });
+    } });
+    box.appendChild(go); box.appendChild(status);
+  }
+  box.appendChild(list);
+  return box;
 }
 
 async function run(nav: Nav, st: FilmState, out: HTMLElement): Promise<void> {
