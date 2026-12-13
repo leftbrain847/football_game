@@ -9,7 +9,7 @@
  */
 import './camera_uat.css';
 import { el } from '../ui';
-import { CAM_UAT, CAM_UAT_DEFAULT, copyLine, readoutLines, stepValue, type CamReadout, type CamUat } from '../../game/camera_uat';
+import { CAM_UAT, CAM_UAT_DEFAULT, clampTo, copyLine, readoutLines, stepValue, type CamReadout, type CamUat } from '../../game/camera_uat';
 
 export interface CameraUatPanel {
   /** The override to apply this frame (both default: no change). */
@@ -43,7 +43,7 @@ export function mountCameraUat(parent: HTMLElement): CameraUatPanel {
     input.max = String(r.max);
     input.step = String(r.fine);
     input.setAttribute('aria-label', title);
-    input.addEventListener('input', () => { cur = { ...cur, [key]: stepValue(Number(input.value), 0, r.min, r.max) }; show(); });
+    input.addEventListener('input', () => { cur = { ...cur, [key]: clampTo(Number(input.value), r.min, r.max) }; show(); });
     sliders[key] = input;
     return el('div', { className: 'cu-ctl' }, [
       el('span', { className: 'cu-title', text: title }), outs[key],
