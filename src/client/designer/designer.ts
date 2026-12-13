@@ -53,6 +53,8 @@ import {
 import { ROUTE_LIBRARY, RUN_LIBRARY } from '../../league/adapt/program';
 import { DESIGN_PRESETS } from '../../league/adapt/presets';
 import { lineLabel } from '../../league/adapt/legality';
+import { newBreaks } from '../../league/adapt/eleven';
+import { placedWords } from './seat';
 import { teamName } from '../../teams';
 import { appBar, chip, emptyState, hero, list, page, row, sheet, tabs, toast } from '../kit';
 import { mount } from '../teams/svg';
@@ -118,10 +120,13 @@ export function openDesigner(o: DesignerOptions): void {
     let sel: number | null = null, qbSel = false, lineSel: number | null = null;
     /** The players the tapped broken rule names (lit on the field), and which rule. */
     let hl: { rule: string; players: string[] } | null = null;
+    /** The last drop's new broken rules (in the league's words) and the design before it, to put him back. */
+    let placed: { from: PlayDesign; breaks: ReturnType<typeof newBreaks> } | null = null;
+    let dragFrom: PlayDesign = d;
     let drawing: 'route' | 'path' | null = null;
     let tried: Tryout | null = null;
     const keep = (): void => persist(saveDesign(o.state(), d));
-    const set = (next: PlayDesign, redraw = true): void => { d = next; tried = null; hl = null; if (redraw) draw(); };
+    const set = (next: PlayDesign, redraw = true): void => { d = next; tried = null; hl = null; placed = null; if (redraw) draw(); };
     const rulesNow = () => leagueRulesOf(o.state());
 
     // The field, kept across redraws of the panels so a drag never loses its element.
@@ -130,6 +135,9 @@ export function openDesigner(o: DesignerOptions): void {
     const panel = el('div', { className: 'dz-panel' });
     /** The tapped man's panel, right under the field so a tap shows his job without a scroll. */
     const seatBox = el('div', { className: 'dz-panel dz-seat' });
+    /** Why the last drop is not legal, with one tap to undo it; it stays until the next edit. */
+    const placeBox = el('div', { className: 'dz-placed' });
+    placeBox.setAttribute('role', 'status');
     const legal = el('div', { className: 'dz-legal' });
     legal.setAttribute('aria-live', 'polite');
     const result = el('div', { className: 'dz-result' });
@@ -166,6 +174,7 @@ export function openDesigner(o: DesignerOptions): void {
       if (drawing && !(drawing === 'route' && other)) { g = { kind: 'stroke', trail: [at] }; return; }
       if (hit === null) { g = null; sel = null; lineSel = null; qbSel = false; drawing = null; draw(); return; }
       g = { kind: 'drag', idx, line: li, qb: hit === 'qb', start: at, moved: false };
+      dragFrom = d;
     });
     fieldBox.addEventListener('pointermove', (e) => {
       if (!g) return;
@@ -173,6 +182,7 @@ export function openDesigner(o: DesignerOptions): void {
       if (g.kind === 'stroke') { g.trail.push(p); preview(g.trail); return; }
       if (!g.moved && Math.hypot(p.x - g.start.x, p.y - g.start.y) < DESIGNER_UI.tapYds) return;
       g.moved = true;
+      placed = null;
       d = g.qb ? { ...d, qb: snapQb(p) } : g.line !== null ? moveLineman(d, g.line, snapSpot(p)) : moveMan(d, g.idx!, snapSpot(p));
       tried = null;
       hl = null;
@@ -187,7 +197,11 @@ export function openDesigner(o: DesignerOptions): void {
       const was = seatKeyOf(sel, lineSel, qbSel);
       if (done.qb) { qbSel = true; sel = null; lineSel = null; } else if (done.line !== null) { lineSel = done.line; sel = null; qbSel = false; } else { sel = done.idx; lineSel = null; qbSel = false; }
       if (drawing === 'route' && seatKeyOf(sel, lineSel, qbSel) !== was) drawing = null; // a route being drawn belongs to the man it was started for
-      if (done.moved) keep();
+      if (done.moved) {
+        keep();
+        const breaks = newBreaks(dragFrom, d, rulesNow());
+        placed = breaks.length ? { from: dragFrom, breaks } : null;
+      }
       draw();
     };
     fieldBox.addEventListener('pointerup', end);
@@ -349,6 +363,17 @@ export function openDesigner(o: DesignerOptions): void {
       return kids;
     }
 
+    function drawPlaced(): void {
+      const p = placed;
+      if (!p) { placeBox.replaceChildren(); placeBox.className = 'dz-placed'; return; }
+      placeBox.className = 'dz-placed shown';
+      placeBox.replaceChildren(
+        el('p', { className: 'dz-placed-head', text: placedWords(p.breaks.length) }),
+        el('ul', {}, p.breaks.map((v) => el('li', { text: v.text }))),
+        el('button', { className: 'ghost dz-undo', text: 'Put him back', onClick: () => { set(p.from); keep(); } }),
+      );
+    }
+
     function drawLegal(): void {
       const broken = violationsOf(d, rulesNow());
       if (hl && !broken.some((v) => v.rule === hl!.rule && v.players.join() === hl!.players.join())) hl = null;
@@ -442,11 +467,13 @@ export function openDesigner(o: DesignerOptions): void {
       seatBox.replaceChildren(...(key ? seatPanel(key) : []));
       panel.replaceChildren(...playPanel());
       drawLegal();
+      drawPlaced();
       drawResult();
       render(page(appBar({ kicker: 'Play designer', title: d.name || 'New play', back: { label: 'Back to your plays', onClick: () => { keep(); home(); } } }), [
         el('div', { className: 'dz-top' }, [name, kind]),
         fieldBox,
         hint,
+        placeBox,
         seatBox,
         legal,
         el('div', { className: 'dz-actions' }, [testBtn, giveBtn]),
