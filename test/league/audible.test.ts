@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, resolveConfig, type DeepPartial, type GameConfig, type PlayerInput } from '../../engine/src';
-import { COL, playJob, replayPlay, startJob, stateCheck, stepSnap, type GameContext, type GameSimConfig } from '../../src/league';
+import { COL, playJob, replayPlay, startJob, stateCheck, stepSnap, type GameContext, type GameSimConfig, type SnapOverride } from '../../src/league';
 import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, routeDepth, type AudibleConfig, type AudibleSight } from '../../src/league/adapt/audible';
 import { refuseLineChanges, presnapView, type LineChange } from '../../src/league/adapt/legality/line_change';
 import { viewOfProgram } from '../../src/league/adapt/legality/view';
@@ -138,18 +138,20 @@ describe('audibles in a league game (adaptive staffs)', () => {
     for (const p of std.peeked) expect(extras(p.inputs).length).toBeLessThanOrEqual(2);
   });
 
-  it('a side the person calls never audibles: his play, inputs or layers make the snap his; the AI side still does', () => {
+  it('a snap a person plays has none (his call or inputs on either side); a clock-only override leaves the AI\'s audibles', () => {
     const run = startJob(withAudible(ALWAYS), adaptive.job);
     let found = false;
     for (let i = 0; i < 80 && !found; i++) {
       const p = run.peek();
       if (!p) break;
       if (p.kind === 'snap' && extras(p.snap.inputs).length) {
-        const team = p.snap.offense as 0 | 1;
-        const mine = run.peek({ team, layers: [{}] });
-        const theirs = run.peek({ team: team === 0 ? 1 : 0, timeout: false });
-        expect(mine && mine.kind === 'snap' ? extras(mine.snap.inputs) : null).toEqual([]);
-        expect(theirs && theirs.kind === 'snap' ? extras(theirs.snap.inputs) : null).toEqual(extras(p.snap.inputs));
+        const team = p.snap.offense as 0 | 1, other = team === 0 ? 1 : 0;
+        const snapOf = (ov: SnapOverride) => { const q = run.peek(ov); return q && q.kind === 'snap' ? q.snap : null; };
+        expect(extras(snapOf({ team, layers: [{}] })!.inputs)).toEqual([]);
+        expect(extras(snapOf({ team: other, defense: { packageId: 'nickel', coverage: 'cover3', blitzers: 0 }, layers: [{}] })!.inputs)).toEqual([]);
+        expect(extras(snapOf({ team, play: p.snap.playId })!.inputs)).toEqual([]);
+        expect(extras(snapOf({ team: other, timeout: false })!.inputs)).toEqual(extras(p.snap.inputs));
+        expect(extras(snapOf({ team, timeout: false })!.inputs)).toEqual(extras(p.snap.inputs));
         found = true;
       }
       if (stepSnap(run).done) break;

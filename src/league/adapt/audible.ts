@@ -4,7 +4,7 @@
  * designed run. Pure and seeded: each change is a side draw on the snap's seed (its own salt, so no play roll moves),
  * every number is in `AudibleConfig`, and the league's rules have the last word: the caller passes `legal`, which
  * `plan()` (match.ts) answers with `lineChangeViolations`, so an audible never lines up an illegal formation.
- * Only the AI's offense audibles: a side a person calls never does (match.ts). `enabled: false` is today's football bit for bit.
+ * Only the AI's offense audibles, on snaps nobody plays (match.ts). `enabled: false` is today's football bit for bit.
  */
 import { isReceiver, type DefenseCall, type PlayState, type PlayerInput, type ResolvedConfig } from '../../../engine/src';
 import { unit } from './staff';

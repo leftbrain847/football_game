@@ -947,8 +947,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is the defense's call.
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
-    const mineLive = !!mine && (mine.play !== undefined || !!mine.inputs?.length || !!mine.layers?.length);
-    if (entry && acfg.enabled && !mineLive) {
+    // A snap a person plays (his play, defense, inputs or layers, on either side) has no audibles: the screen draws that snap itself, from his calls.
+    const personPlays = !!ov && (ov.play !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+    if (entry && acfg.enabled && !personPlays) {
       const prog = entry.program, sim = simInputs(playId, carrierIdOf(prog), motionsOf(prog));
       let eng: ReturnType<typeof presnapView> | undefined;
       const engine = () => (eng ??= presnapView(pc, createPlay(pc, p.setup), sim));
