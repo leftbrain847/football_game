@@ -8,6 +8,7 @@
 import { DEFAULT_FORMATION_RULES, DEFAULT_GAME_CONFIG, generateFormation, resolveConfig, slotsOf, type GameConfig, type PlayState, type ReceiverSlot } from '../../../../engine/src';
 import { compileProgram, type PlayProgram } from '../program';
 import { RUN_LIBRARY } from '../program';
+import { motionVector } from './line_change';
 import { checkFormation, coveredOf, LEGALITY_GEOMETRY, onLine, ruleSetKey } from './rules';
 import type { FormationView, LegalRole, LinedUp, Violation } from './types';
 
@@ -78,6 +79,7 @@ export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CO
     const catches = p.kind === 'pass' && (p.pass?.perPlayer ? !!p.pass.perPlayer[i] : !!(slot && p.pass?.routes[slot]));
     return {
       key: `m${i}`, label: `${role} ${n + 1}`, role, number: j?.men[i] ?? defaultNumber(role, n), reported: !!j?.reported[i], at, catches,
+      ...(p.formation.motions?.[i] && motionVector(p.formation.motions[i]!) ? { motion: motionVector(p.formation.motions[i]!)! } : {}),
       ...(direct && s.id === carrier ? { takesSnap: true } : {}),
       ...(p.kind === 'run' && s.id === carrier ? { carries: true } : {}),
     };

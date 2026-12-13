@@ -38,7 +38,7 @@ export const manOfDisk = (view: FormationView, diskId: string): LinedUp | undefi
 };
 
 /** Where a motion ends up (yards from its start: x across, y downfield), or undefined for none. */
-function motionVector(motionId: string | null, lib: readonly { id: string; waypoints: readonly { dx: number; dy: number }[] }[]): Pt | undefined {
+export function motionVector(motionId: string | null, lib: readonly { id: string; waypoints: readonly { dx: number; dy: number }[] }[] = DEFAULT_MOTIONS.entries): Pt | undefined {
   const def = motionId === null ? undefined : lib.find((m) => m.id === motionId);
   if (!def) return undefined;
   return { x: def.waypoints.reduce((a, w) => a + w.dx, 0), y: def.waypoints.reduce((a, w) => a + w.dy, 0) };
