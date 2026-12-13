@@ -35,7 +35,7 @@ async function league(ungraded: number | null = null): Promise<{ src: InsightSou
 }
 
 /** Scrimmage snaps the Film Room lists (no kicks, no tries), as a brute force over the index. */
-const listed = (x: SeasonIndex, i: number): boolean => x.cols.type[i] !== 3 && x.cols.down[i]! > 0;
+const listed = (x: SeasonIndex, i: number): boolean => x.cols.type[i] !== 3; // tries are snaps too (the default, 2026-12-13)
 const rowOf = (idx: Map<number, SeasonIndex>, h: FilmHit) => { const x = idx.get(h.address.season)!; return { x, i: h.address.row }; };
 /** Best first with ties to the newer snap (later season, then later row). */
 const ranked = (hits: FilmHit[], value: (h: FilmHit) => number): boolean => hits.every((h, k) => {

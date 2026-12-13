@@ -5,7 +5,7 @@
  * move. "Lined up" is the formation at tick 0, before any motion. Pure.
  */
 import { createPlay, presnapSpots } from '../../../engine/src';
-import { isKickRow, type Warehouse } from '../playlog';
+import { COL, isKickRow, PLAY_KINDS, type Warehouse } from '../playlog';
 import { snapOf } from '../replay';
 
 /** One player's spot: `across` yards right of the ball (negative = left), `off` yards off the line (offense: positive = behind it; defense: negative = beyond it, on the offense's side). */
@@ -103,17 +103,23 @@ export function lineupsOf(wh: Warehouse): readonly (Aligned[] | null)[] {
   return c.lineups;
 }
 
+const TWO_POINT = PLAY_KINDS.indexOf('twoPoint');
+/** A two-point try's row (not a kick): Film Room search lists tries as snaps unless a query leaves them out (`FilmQuery.tries: false`). */
+export const isTryRow = (r: readonly number[]): boolean => r[COL.kind] === TWO_POINT;
+
 /**
  * A listing's mask (1 = this snap's lineup has the area), as `playerMask`. Kicks and snaps that don't replay read 0.
- * Cached per warehouse (a season's rows) and area, and dropped when the rows change (a new plays array or length).
+ * Two-point tries count as snaps (`includeTries`, default true; false reads them 0), the rule `findSnaps` lists by (`FilmQuery.tries`, default true), so the mask and
+ * a search over the same rows agree. Cached per warehouse (a season's rows), area and tries flag, and dropped when the
+ * rows change (a new plays array or length).
  */
-export function areaMask(wh: Warehouse, area: AlignArea): Uint8Array {
+export function areaMask(wh: Warehouse, area: AlignArea, includeTries = true): Uint8Array {
   const c = cacheOf(wh);
-  const key = JSON.stringify(area);
+  const key = JSON.stringify(area) + (includeTries ? '' : '-tries');
   let out = c.by.get(key);
   if (!out) {
     out = new Uint8Array(wh.plays.length);
-    lineupsOf(wh).forEach((l, i) => { if (l && inArea(l, area)) out![i] = 1; });
+    lineupsOf(wh).forEach((l, i) => { if (l && inArea(l, area) && (includeTries || !isTryRow(wh.plays[i]!))) out![i] = 1; });
     c.by.set(key, out);
   }
   return out;

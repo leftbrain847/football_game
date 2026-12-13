@@ -93,3 +93,24 @@ button.ui-chip.dz-no { border-style: dashed; cursor: not-allowed; } /* dimmed by
 .dz-seat:empty { display: none; }
 .dz-seat { margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: var(--c-surface-1); border: 1px solid var(--c-line); }
 .dz-seat .dz-who { margin: 0; }
+
+/* The last drop's new broken rules and the one-tap undo (Q9 3b). */
+.dz-placed:not(.shown) { display: none; }
+.dz-placed { margin: 0 0 var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--c-bad-soft); border: 1px solid var(--c-bad); color: var(--c-ink); }
+.dz-placed p, .dz-placed ul { margin: 0; }
+.dz-placed-head { font-weight: var(--fw-bold); margin-bottom: var(--sp-2); }
+.dz-placed ul { padding-left: 1.1em; margin-bottom: var(--sp-2); }
+.dz-undo { min-height: 44px; }
+
+/* The defense designer (defense_designer.ts, defense_draw.ts): the same field, defenders as marks by position. */
+.dz-sub { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.dzd-dl { fill: #8fb4ff; }
+.dzd-lb { fill: #b99cff; }
+.dzd-cb { fill: #ff8fb1; }
+.dzd-s { fill: #7fe0d4; }
+.dzd.moved .dz-body { stroke: var(--c-accent, #ffffff); stroke-width: 0.35; }
+.dzd-job circle { fill: #0b0f14; stroke: #ffffff; stroke-width: 0.15; }
+.dzd-job text { font-size: 1.1px; font-weight: var(--fw-heavy); text-anchor: middle; fill: #ffffff; pointer-events: none; }
+.dzd-tie { stroke: rgba(255, 255, 255, 0.5); stroke-width: 0.2; stroke-dasharray: 0.6 0.6; pointer-events: none; }
+.dzd-area { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 0.2; pointer-events: none; }
+.dzd-ball { fill: #c98a4b; stroke: #0b0f14; stroke-width: 0.15; pointer-events: none; }

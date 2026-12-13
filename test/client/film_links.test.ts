@@ -221,7 +221,10 @@ describe('Film Room links: the route and the page', () => {
     expect(nav.memo().stack[1]).toEqual({ k: 'film', filter: { from: Y + 1, to: Y + 11 } });
     await until(() => /snaps matched in/.test(status()));
     // 11 seasons (more than the Film Room's 10 for one open end), every snap Explore counted.
-    expect(status()).toMatch(new RegExp(`^${counted.toLocaleString('en-US')} of [\\d,]+ snaps matched in 11 seasons \\(${Y + 1}–${Y + 11}\\)\\.$`));
+    // Explore counts scrimmage snaps; the Film Room also lists the seasons' two-point and XFL-style tries (default, 2026-12-13).
+    let triesIn = 0;
+    for (let y = Y + 1; y <= Y + 11; y++) { const x = (await src.index(y))!; for (let i = 0; i < x.rows; i++) if (x.cols.type[i] !== 3 && x.cols.down[i] === 0) triesIn++; }
+    expect(status()).toMatch(new RegExp(`^${(counted + triesIn).toLocaleString('en-US')} of [\\d,]+ snaps matched in 11 seasons \\(${Y + 1}–${Y + 11}\\)\\.$`));
     nav.back();
     await until(() => /matched/.test(status()));
     pick('Group by', 'off');
