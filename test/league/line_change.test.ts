@@ -69,6 +69,10 @@ describe('lineChangeViolations: the league\'s rules on one change', () => {
     }
     expect(lineChangeViolations(run, wr, ruled({ carriers: 2 }).formationRules)).toEqual([]);
     expect(lineChangeViolations(run, { type: 'carrier', carrierId: 'o99' })[0]!.text).toBe(LINE_CHANGE_TEXT.unknown_disk);
+    // The QB (`o0`) is judged too: refused where only backs carry, allowed with backs and the QB.
+    expect(manOfDisk(run, 'o0')?.key).toBe('qb');
+    expect(lineChangeViolations(run, { type: 'carrier', carrierId: 'o0' }, ruled({ carriers: 0 }).formationRules).map((x) => x.rule)).toEqual(['carriers']);
+    expect(lineChangeViolations(run, { type: 'carrier', carrierId: 'o0' }, ruled({ carriers: 1 }).formationRules)).toEqual([]);
   });
 
   it('the engine\'s own limits come with the engine view: unknown route, not a receiver, unknown motion', () => {
@@ -109,7 +113,9 @@ describe('refuseLineChanges', () => {
   it('counts the legal ones: the second motion is refused when the first stands', () => {
     const other = pass.men.filter((m) => m.role === 'RB' || (m.role === 'WR' && m.at.y < -0.25)).map((m) => `o${Number(m.key.slice(1)) + 1}`);
     const r = refuseLineChanges(mk({ type: 'setMotion', diskId: rb, motionId: 'jet' }, { type: 'setMotion', diskId: other.find((x) => x !== rb) ?? rb, motionId: 'shiftIn' }), pass, DEFAULT_FORMATION_RULES, undefined, () => undefined);
-    expect(r.kept.filter((x) => x.input.type === 'setMotion').length).toBeLessThanOrEqual(1);
+    expect(other.length).toBeGreaterThan(1);
+    expect(r.kept.filter((x) => x.input.type === 'setMotion')).toHaveLength(1);
+    expect(r.refused).toHaveLength(1);
   });
 
   it('a refused carrier is stripped from its call, which stands', () => {

@@ -30,10 +30,11 @@ export const LINE_CHANGE_TEXT: Readonly<Record<PresnapRefusal | 'not_a_carrier',
 /** What the checker needs of the engine: the snap's state once its play is called (pre-snap), and the resolved config. */
 export interface EngineView { state: PlayState; config: ResolvedConfig }
 
-/** The man a disk id names in a program's view (`o<n>` is `m<n-1>`; linemen and the QB are not in that numbering). */
+/** The man a disk id names in a program's view (`o0` is the QB, `o<n>` is `m<n-1>`; the linemen are not in that numbering). */
 export const manOfDisk = (view: FormationView, diskId: string): LinedUp | undefined => {
   const n = /^o(\d+)$/.exec(diskId);
-  return n ? view.men.find((m) => m.key === `m${Number(n[1]) - 1}`) : undefined;
+  if (!n) return undefined;
+  return view.men.find((m) => m.key === (Number(n[1]) === 0 ? 'qb' : `m${Number(n[1]) - 1}`));
 };
 
 /** Where a motion ends up (yards from its start: x across, y downfield), or undefined for none. */
