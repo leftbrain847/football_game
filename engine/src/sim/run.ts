@@ -1,3 +1,4 @@
+import type { OffenseRole } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
 import type { PlayPoint, RunPlayDef } from '../config/run';
 import { clamp, distance } from '../math/vec';
@@ -176,6 +177,13 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   const next: PlayState = noteLane({ ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events }, play, state.call.dir, carrier.id, lane.x, config);
   return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
 }
+
+/**
+ * Whether a named carrier of this role can be given a designed run: the same rule `handoffTick` plays. A direct snap
+ * (`directSnap`) goes to him at once; a QB keeps it (`self`); a back meets the QB at the mesh. Any other man on a mesh
+ * play stands on the line, past `meshReachYds`, so the QB keeps it. Pure; nothing calls it yet.
+ */
+export const canReceiveHandoff = (play: Pick<RunPlayDef, 'directSnap'>, carrierRole: OffenseRole): boolean => !!play.directSnap || carrierRole === 'QB' || carrierRole === 'RB';
 
 /** A direct snap: the carrier has it from the first live tick. */
 function directSnap(state: PlayState, play: RunPlayDef, designed: Stone, config: ResolvedConfig): PlayState {

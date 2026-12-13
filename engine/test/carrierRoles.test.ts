@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRA_RUN_PLAYS, runPlay, step, type PlayerInput, type ResolvedConfig } from '../src';
+import { EXTRA_RUN_PLAYS, canReceiveHandoff, runPlay, step, type PlayerInput, type ResolvedConfig } from '../src';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
 // Q9 part 3a-i: any offensive man may carry a designed run (`run.carrierRoles`, default only the back).
@@ -155,5 +155,41 @@ describe('a named carrier runs the back path from where he stands at the snap', 
     const wa = firstPoint(a, 'o5')!, wb = firstPoint(b, 'o4')!;
     expect(wb.x - wa.x).toBeCloseTo(at(pre, 'o4').x - at(pre, 'o5').x, 5);
     expect(wb.y - wa.y).toBeCloseTo(at(pre, 'o4').y - at(pre, 'o5').y, 5);
+  });
+});
+
+describe('canReceiveHandoff', () => {
+  const cfg = fullConfig({ run: { carrierRoles: ['RB', 'WR', 'TE', 'QB'], plays: [...fullConfig().run.plays, ...EXTRA_RUN_PLAYS] } });
+  const playOf = (id: string) => {
+    const p = cfg.run.plays.find((x) => x.id === id);
+    if (!p) throw new Error(id);
+    return p;
+  };
+  const roleOf = (s: { disks: { id: string; role: string }[] }, id: string) => s.disks.find((d) => d.id === id)?.role as 'QB' | 'WR' | 'TE' | 'RB';
+  /** Who has the ball once the run is live (the carrier, or the QB when he keeps it). */
+  const holderAfter = (runId: string, id: string) => {
+    let s = feed(play(cfg), [{ type: 'setRun', runId, dir: 1, carrierId: id }, { type: 'snap' }], cfg);
+    const role = roleOf(s, id);
+    for (let i = 0; i < 120 && !s.yac && s.phase === 'live'; i++) s = step(s, [], cfg);
+    return { role, carrier: s.yac?.carrierId };
+  };
+
+  it('by role and shape', () => {
+    expect(canReceiveHandoff(playOf('insideZone'), 'RB')).toBe(true);
+    expect(canReceiveHandoff(playOf('insideZone'), 'QB')).toBe(true);
+    expect(canReceiveHandoff(playOf('insideZone'), 'WR')).toBe(false);
+    expect(canReceiveHandoff(playOf('insideZone'), 'TE')).toBe(false);
+    for (const r of ['QB', 'RB', 'WR', 'TE'] as const) expect(canReceiveHandoff(playOf('directPower'), r)).toBe(true);
+    expect(canReceiveHandoff(playOf('iso'), 'WR')).toBe(false); // iso is a mesh play (no directSnap), despite older notes
+  });
+
+  it('agrees with an actual snap: a named man carries exactly when the helper says so', () => {
+    for (const runId of ['insideZone', 'directPower']) {
+      for (const id of ['o0', 'o1', 'o3', 'o5']) {
+        const { role, carrier } = holderAfter(runId, id);
+        expect(carrier === id, `${runId} ${id} (${role})`).toBe(canReceiveHandoff(playOf(runId), role));
+        if (carrier !== id) expect(carrier).toBe('o0'); // refused: the QB keeps it
+      }
+    }
   });
 });
