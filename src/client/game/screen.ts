@@ -3270,7 +3270,7 @@ export function runGame(
       return;
     }
     // Tap to throw: a finger on open field (not on a control or the dial) throws at once on a quick tap, or as a bullet once held.
-    if (throwControl === 'tap' && tapDown === null && canThrow() && !controlAt(p, placesNow(), PL) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
+    if (throwControl === 'tap' && tapDown === null && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && !controlAt(p, placesNow(), PL) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
       const id = e.pointerId;
       tapDown = { id, start: { ...p, at: now }, fired: false };
       attempted = true;
@@ -3279,7 +3279,7 @@ export function runGame(
         const d = tapDown, moved = touches.get(id)?.moved ?? 0;
         if (!d || d.id !== id || d.fired) return;
         const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
-        if (verdict === 'cancel') return;
+        if (verdict !== 'bullet') return;
         d.fired = true;
         tapThrow(d.start, 'bullet');
       }, TAP.holdMs));
