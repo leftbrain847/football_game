@@ -83,23 +83,37 @@ export function inArea(lineup: readonly Aligned[], area: AlignArea): boolean {
 
 const masks = new WeakMap<Warehouse, { plays: unknown; n: number; by: Map<string, Uint8Array>; lineups?: (Aligned[] | null)[] }>();
 
+function cacheOf(wh: Warehouse) {
+  let c = masks.get(wh);
+  if (!c || c.plays !== wh.plays || c.n !== wh.plays.length) masks.set(wh, (c = { plays: wh.plays, n: wh.plays.length, by: new Map() }));
+  return c;
+}
+
+/**
+ * Every row's lineup (null: a kick, or a snap that doesn't replay), worked out once per season's rows and shared by
+ * everything that reads lineups (areas, packages): one array per distinct formation, so equal lineups are the same
+ * object. Dropped when the rows change (a new plays array or length).
+ */
+export function lineupsOf(wh: Warehouse): readonly (Aligned[] | null)[] {
+  const c = cacheOf(wh);
+  if (!c.lineups) {
+    const seen = new Map<string, Aligned[]>();
+    c.lineups = wh.plays.map((_, i) => { const l = alignmentOf(wh, i); if (!l) return null; const k = JSON.stringify(l); return seen.get(k) ?? (seen.set(k, l), l); });
+  }
+  return c.lineups;
+}
+
 /**
  * A listing's mask (1 = this snap's lineup has the area), as `playerMask`. Kicks and snaps that don't replay read 0.
  * Cached per warehouse (a season's rows) and area, and dropped when the rows change (a new plays array or length).
  */
 export function areaMask(wh: Warehouse, area: AlignArea): Uint8Array {
-  let c = masks.get(wh);
-  if (!c || c.plays !== wh.plays || c.n !== wh.plays.length) masks.set(wh, (c = { plays: wh.plays, n: wh.plays.length, by: new Map() }));
+  const c = cacheOf(wh);
   const key = JSON.stringify(area);
   let out = c.by.get(key);
   if (!out) {
     out = new Uint8Array(wh.plays.length);
-    // Every area reads the same lineups: work them out once per season's rows, one shared array per distinct formation.
-    if (!c.lineups) {
-      const seen = new Map<string, Aligned[]>();
-      c.lineups = wh.plays.map((_, i) => { const l = alignmentOf(wh, i); if (!l) return null; const k = JSON.stringify(l); return seen.get(k) ?? (seen.set(k, l), l); });
-    }
-    c.lineups.forEach((l, i) => { if (l && inArea(l, area)) out![i] = 1; });
+    lineupsOf(wh).forEach((l, i) => { if (l && inArea(l, area)) out![i] = 1; });
     c.by.set(key, out);
   }
   return out;
