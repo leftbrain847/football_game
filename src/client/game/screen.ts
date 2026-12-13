@@ -3547,7 +3547,7 @@ export function runGame(
 
   function keydown(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.key === '?') {
+    if (e.key === '?' && adjustAt === null) {
       e.preventDefault();
       return helpAt === null ? openHelp() : closeHelp();
     }
