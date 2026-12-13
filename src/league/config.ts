@@ -12,6 +12,7 @@ import type { ChartSlot } from '../franchise/chart';
 import type { TraitId } from '../franchise/config';
 import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../franchise/contracts/config';
 import type { UsageConfig } from './usage/config';
+import type { AudibleConfig } from './adapt/audible';
 
 export interface GameSimConfig {
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
@@ -29,6 +30,11 @@ export interface GameSimConfig {
    * its run chance (held to 0.05–0.95) and its go chart × `risk`. Absent (every league): the callers as ever.
    */
   plans?: Readonly<Record<string, GamePlan>>;
+  /**
+   * AI audibles at the line (A7, #241): an adaptive staff's offense changes a route, a man in motion or the carrier by what
+   * the defense shows. Absent: `DEFAULT_AUDIBLE_CONFIG` (on); `{ ...DEFAULT_AUDIBLE_CONFIG, enabled: false }` is the football before.
+   */
+  audible?: AudibleConfig;
 }
 
 /** A team's game plan on the engine's own levers (see `GameSimConfig.plans`). */

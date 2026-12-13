@@ -75,7 +75,8 @@ import { familyOf } from './adapt/family';
 import { defenseDesignFor } from './adapt/defense_book';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
-import { presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
+import { applyLineChange, lineChangeViolations, presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
+import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audible';
 import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
@@ -540,6 +541,21 @@ export function baseProgram(playId: string): PlayProgram | undefined {
 
 /** The sim's own inputs for a snap: the call at tick 0, the snap at tick 1. */
 const simInputs = (playId: string, carrierId?: string, motions?: Motions): TimedInput[] => callInputs(playId, carrierId, motions);
+/** The sim's inputs with a staff's audibles: the extras go in before the snap (the carrier is already on the call). */
+const audibledInputs = (sim: readonly TimedInput[], a: Audible): TimedInput[] => {
+  const at = sim.findIndex((x) => x.input.type === 'snap');
+  return [...sim.slice(0, at), ...a.inputs.map((input) => ({ tick: 0, input })), ...sim.slice(at)];
+};
+/** A live driver's inputs (or none) with the staff's audibles in: none given, the sim's own with them; else added after the call, unless the same change is already there. */
+function withAudible(given: readonly TimedInput[] | undefined, sim: readonly TimedInput[], a: Audible): readonly TimedInput[] {
+  if (!given?.length) return sim;
+  const has = (i: PlayerInput): boolean => given.some((x) => x.input.type === i.type && 'diskId' in x.input && 'diskId' in i && x.input.diskId === i.diskId);
+  const extras = a.inputs.filter((i) => !has(i)).map((input) => ({ tick: 0, input }));
+  const named = a.carrierId === undefined ? given : given.map((x) => (x.input.type === 'callPlay' && x.input.carrierId === undefined ? { ...x, input: { ...x.input, carrierId: a.carrierId! } } : x));
+  let at = named.findIndex((x) => x.input.type === 'snap' || x.tick > 0);
+  if (at < 0) at = named.length;
+  return [...named.slice(0, at), ...extras, ...named.slice(at)];
+}
 /** A design's pre-snap motions as `setMotion` inputs (`motionsOf`). */
 type Motions = ReturnType<typeof motionsOf>;
 
@@ -928,8 +944,28 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
     const extra = latLayer || flipLayer || leanLayer || designLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
-    const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow };
+    // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is the defense's call.
+    let audible: Audible | null = null;
+    const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
+    const mineLive = !!mine && (mine.play !== undefined || !!mine.inputs?.length || !!mine.layers?.length);
+    if (entry && acfg.enabled && !mineLive) {
+      const prog = entry.program, sim = simInputs(playId, carrierIdOf(prog), motionsOf(prog));
+      let eng: ReturnType<typeof presnapView> | undefined;
+      const engine = () => (eng ??= presnapView(pc, createPlay(pc, p.setup), sim));
+      let cur = viewOfProgram(prog, base);
+      audible = audiblesOf(
+        acfg,
+        { kind: prog.kind, call: dcall, hasMotion: motionsOf(prog).length > 0, carrierNamed: carrierIdOf(prog) !== undefined, seed: s },
+        () => ({ state: engine().state, config: engine().config, overall: (id) => p.onField[id]?.overall }),
+        (c) => {
+          if (lineChangeViolations(cur, c, base.formationRules, engine()).length) return false;
+          cur = applyLineChange(cur, c, engine().config.motions.entries);
+          return true;
+        },
+      );
+    }
+    const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: audible ? audibledInputs(simInputs(playId, audible.carrierId ?? carrierIdOf(entry?.program), motionsOf(entry?.program)), audible) : simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow, audible };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -987,7 +1023,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const given = yield P.snap;
     if (!given?.length && ov?.inputs?.length) used.add('inputs');
     const carrierId = carrierIdOf(entry?.program);
-    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId, carrierId, lineCheck(entry?.program, playId, pc, setup, carrierId), motionsOf(entry?.program));
+    const inputs = liveInputs(P.audible ? withAudible(given?.length ? given : ov?.inputs, P.snap.inputs, P.audible) : given?.length ? given : ov?.inputs, playId, carrierId, lineCheck(entry?.program, playId, pc, setup, carrierId), motionsOf(entry?.program));
     const tracker = logW ? new Tracker() : undefined;
     const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId, motionsOf(entry?.program));
     countSnaps(onField);
