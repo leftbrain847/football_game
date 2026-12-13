@@ -36,7 +36,8 @@ import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } fr
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { programLegal } from './legality/view';
-import { baseBook, callInputs, carrierIdOf, compileProgram, type PlayProgram } from './program';
+import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } from './program';
+import { defenseOffseason, type DefenseBook } from './defense_book';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
@@ -170,6 +171,8 @@ export interface AdaptState {
    * conversions from `Tape.decisions`). Absent until the first offseason; fourth down is valued on EPA until it's ready.
    */
   wp?: WpModel;
+  /** The defense designs in the league and their lives (./defense_book.ts). Absent until one is given. */
+  defenses?: DefenseBook;
   /** Rules the staffs last studied (a change resets what they know). */
   rulesKey: string;
 }
@@ -299,7 +302,7 @@ export function practiceTotal(state: FranchiseState, teamId: TeamId, program: Pl
     const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
     // House rules read the whole play's events (kept only when there are any).
     const seen: SimEvent[] | undefined = pc.customRules.list.length ? [] : undefined;
-    const r = runPlay({ config: pc, setup: p.setup, inputs: callInputs(program.id, carrierIdOf(program)), ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
+    const r = runPlay({ config: pc, setup: p.setup, inputs: callInputs(program.id, carrierIdOf(program), motionsOf(program)), ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
     const after = applyPlay(series, r.state, pc, seen ? [...seen, ...r.state.events] : undefined), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     const nd = after.drive;
     total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);
@@ -495,5 +498,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   pruneDeadFilm(staffs, live);
   const mix: AdaptState['mix'] = {};
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
-  return { adapt: { staffs, lore, mix, ep, ...(wp ? { wp } : {}), rulesKey }, report };
+  // The defense book: designs on film are picked up (nothing happens for a league with no defense designs).
+  const dd = a.defenses ? defenseOffseason(a, staffs, tape, year, seed, teamIds, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), proof, cfg) : null;
+  return { adapt: { staffs: dd ? dd.staffs : staffs, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey }, report };
 }

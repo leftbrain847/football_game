@@ -11,6 +11,7 @@ import { chosenCameraStyle } from '../camera_mode';
 import { cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
 import { lookFor, lookPaint } from '../../game/field_look';
 import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
+import { applyClose, blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
 import { loadFieldLook } from '../field_look';
 import { el } from '../ui';
@@ -42,6 +43,9 @@ export const REPLAY_3D_WORDS = {
   play: 'Play',
   pause: 'Pause',
   restart: 'Restart',
+  closeUp: 'Close-up',
+  closing: 'Getting a closer look…',
+  closeFailed: 'Could not build the close-up.',
   speed: (s: number): string => (s === 0.25 ? '¼×' : s === 0.5 ? '½×' : s === 0.75 ? '¾×' : `${s}×`),
   loading: 'Bringing the players out…',
 };
@@ -75,7 +79,10 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     b.dataset['speed'] = String(s);
     return b;
   });
-  const bar = el('div', { className: 'r3d-bar' }, [restartBtn, playBtn, el('div', { className: 'r3d-speeds' }, speedBtns)]);
+  // Close-up (J, 2026-12-13, Q0 part 2): the camera comes in on the man who ends with the ball, and his face is built. Replay only.
+  const closeUpBtn = el('button', { className: 'r3d-btn r3d-closeup', text: REPLAY_3D_WORDS.closeUp });
+  closeUpBtn.setAttribute('aria-pressed', 'false');
+  const bar = el('div', { className: 'r3d-bar' }, [restartBtn, playBtn, el('div', { className: 'r3d-speeds' }, speedBtns), closeUpBtn]);
   const top = el('div', { className: 'r3d-top' }, [el('p', { className: 'r3d-title', text: o.title ?? '' }), closeBtn]);
   const root = el('div', { className: 'r3d' }, [canvas, top, note, bar]);
   root.setAttribute('role', 'dialog');
@@ -112,11 +119,40 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   };
   lineUp();
 
+  const focusId = closeFocusOf(reel.views);
+  let closeOn = false, closeBlend = 0, closing = false;
+  closeUpBtn.addEventListener('click', () => {
+    if (closing || !focusId) return;
+    closeOn = !closeOn;
+    closeUpBtn.classList.toggle('on', closeOn);
+    closeUpBtn.setAttribute('aria-pressed', String(closeOn));
+    if (o.realPlayers === false) return;
+    // His face is built (a few seconds): say so, let it paint, then build. He keeps his own uniform and skin under the toy look
+    // (it paints every mesh, the face too); off, he is drawn as the rest again and the face is let go.
+    if (closeOn) {
+      closing = true;
+      note.textContent = REPLAY_3D_WORDS.closing;
+    }
+    window.setTimeout(() => {
+      if (stopped) return;
+      const ok = applyClose(field, closeOn, focusId);
+      if (!ok) {
+        // The face would not build: the replay plays on as it was, the button is let go and says so.
+        closeOn = false;
+        closeUpBtn.classList.remove('on');
+        closeUpBtn.setAttribute('aria-pressed', 'false');
+      }
+      closing = false;
+      showClock();
+      if (!ok) note.textContent = REPLAY_3D_WORDS.closeFailed;
+    }, 50);
+  });
+
   const showClock = (): void => {
     playBtn.textContent = clock.playing ? '❚❚' : '▶';
     playBtn.setAttribute('aria-label', clock.playing ? REPLAY_3D_WORDS.pause : REPLAY_3D_WORDS.play);
     for (const b of speedBtns) b.classList.toggle('on', Number(b.dataset['speed']) === clock.speed);
-    note.textContent = waiting ? REPLAY_3D_WORDS.loading : '';
+    note.textContent = waiting ? REPLAY_3D_WORDS.loading : closing ? REPLAY_3D_WORDS.closing : '';
   };
   const restart = (): void => {
     clock = reelRestart(clock, cfg);
@@ -207,10 +243,21 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       rigCfg.behind['height'] = shot0.behind.height;
     }
     const shot = rig.update(shot0, simDt);
-    venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
-    venue.camera.fov = shot.fov;
-    venue.camera.updateProjectionMatrix();
-    venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    // The close-up eases in from the TV shot and back out; off (the default) the shot is the rig's, untouched.
+    closeBlend = blendStep(closeBlend, closeOn && !closing, dtS, DEFAULT_CLOSE.easeS);
+    const stand = closeBlend > 0.001 && focusId ? field.standOf(focusId) : null;
+    if (stand) {
+      const c = closeShot(stand), k = closeBlend;
+      venue.camera.position.set(shot.pos.x + (c.pos.x - shot.pos.x) * k, shot.pos.y + (c.pos.y - shot.pos.y) * k, shot.pos.z + (c.pos.z - shot.pos.z) * k);
+      venue.camera.fov = shot.fov + (c.fov - shot.fov) * k;
+      venue.camera.updateProjectionMatrix();
+      venue.camera.lookAt(shot.look.x + (c.look.x - shot.look.x) * k, shot.look.y + (c.look.y - shot.look.y) * k, shot.look.z + (c.look.z - shot.look.z) * k);
+    } else {
+      venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
+      venue.camera.fov = shot.fov;
+      venue.camera.updateProjectionMatrix();
+      venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    }
     venue.render(simDt);
     raf = requestAnimationFrame(frame);
   }

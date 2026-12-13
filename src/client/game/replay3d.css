@@ -11,4 +11,6 @@
 .r3d-btn:focus-visible { outline: 2px solid var(--c-focus); }
 .r3d-close { background: var(--c-surface-2); }
 .r3d-speed { min-width: 40px; font-size: 14px; color: var(--c-ink-2); }
+.r3d-closeup { font-size: 14px; color: var(--c-ink-2); }
+.r3d-closeup.on { background: var(--c-accent-soft); color: var(--c-accent); }
 .r3d-speed.on { background: var(--c-accent-soft); color: var(--c-accent); }

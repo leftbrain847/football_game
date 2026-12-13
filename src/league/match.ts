@@ -72,7 +72,9 @@ import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
-import { baseBook, callInputs, carrierIdOf, compileProgram, withCarrier, type PlayProgram } from './adapt/program';
+import { defenseDesignFor } from './adapt/defense_book';
+import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
+import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
 import { presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
 import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
@@ -153,6 +155,12 @@ export interface Tape {
    * staffs only (absent otherwise); the slim history drops it.
    */
   sides?: Record<TeamId, SideFilm>;
+  /**
+   * Which defense designs were played (./adapt/defense_book.ts): by the defending team, tape lines by design id (`def.<n>`),
+   * one per snap it defended with a design's layer. A design is "on film" once its snaps reach the copy rule's proof. Games
+   * where no staff played a design leave it absent; the slim history drops it (staffs read it once, after the season).
+   */
+  defDesigns?: Record<TeamId, Record<string, TapeLine>>;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -215,6 +223,15 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     }
     out.sides = sd;
   }
+  if (a.defDesigns || b.defDesigns) {
+    const dd: Record<TeamId, Record<string, TapeLine>> = { ...(a.defDesigns ?? {}) };
+    for (const [t, lines] of Object.entries(b.defDesigns ?? {})) {
+      const into = { ...(dd[t] ?? {}) };
+      for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
+      dd[t] = into;
+    }
+    out.defDesigns = dd;
+  }
   const u = mergeUsage(a.usage, b.usage);
   if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
@@ -241,11 +258,11 @@ const unit = (seed: number, ...labels: (string | number)[]): number => deriveSee
  * Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). `inputs`: a
  * live snap's, in full; absent, the sim's (its call at tick 0, the snap at tick 1).
  */
-function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null, carrierId?: string): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
+function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null, carrierId?: string, motions?: Motions): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
   const events: SimEvent[] = [], contacts: Contact[] = [];
   let prev: PlayState | null = null;
   const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; tracker?.see(s); };
-  const r = runPlay({ config, setup, inputs: inputs ? [...inputs] : simInputs(playId, carrierId), inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
+  const r = runPlay({ config, setup, inputs: inputs ? [...inputs] : simInputs(playId, carrierId, motions), inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
   look(r.state);
   return { state: r.state, events: [...events, ...r.state.events], contacts };
 }
@@ -320,6 +337,12 @@ export interface GameStaff {
   staff: TeamStaff; opponentMix: Readonly<Record<string, number>>;
   /** The opponent's side record this season (`Tape.sides`): the defense leans on it (./adapt/flip.ts `sideLeanLayer`). */
   opponentSides?: Readonly<SideFilm>;
+  /**
+   * The defense design this team plays on defense (./adapt/defense_design.ts), when it has one: its spots and jobs go on
+   * every snap it defends as a logged layer, after the call's own layers. None (the default): no layer, nothing changes.
+   * A design the league's rules make illegal is not used (as a staff never calls an illegal play).
+   */
+  defenseDesign?: DefenseDesign;
 }
 
 /** One input of a live snap, at its engine tick (`runPlay`'s inputs; the play log's `fact_input` rows). */
@@ -516,19 +539,25 @@ export function baseProgram(playId: string): PlayProgram | undefined {
 }
 
 /** The sim's own inputs for a snap: the call at tick 0, the snap at tick 1. */
-const simInputs = (playId: string, carrierId?: string): TimedInput[] => callInputs(playId, carrierId);
+const simInputs = (playId: string, carrierId?: string, motions?: Motions): TimedInput[] => callInputs(playId, carrierId, motions);
+/** A design's pre-snap motions as `setMotion` inputs (`motionsOf`). */
+type Motions = ReturnType<typeof motionsOf>;
 
 /** A live snap's inputs, or null when there are none or they are just the sim's own (the snap is then logged as simmed). */
-function liveInputs(given: readonly TimedInput[] | undefined, playId: string, carrierId?: string, lineCheck?: (g: readonly TimedInput[]) => readonly TimedInput[]): readonly TimedInput[] | null {
+function liveInputs(given: readonly TimedInput[] | undefined, playId: string, carrierId?: string, lineCheck?: (g: readonly TimedInput[]) => readonly TimedInput[], motions: Motions = []): readonly TimedInput[] | null {
   if (!given || !given.length) return null;
   checkInputs(given, playId, 'inputs');
   // An illegal setRoute/setMotion/carrier is dropped here, before the engine and the log (`refuseLineChanges`).
   const named = withCarrier(lineCheck ? lineCheck(given) : given, carrierId);
-  return isSimInputs(named, playId, carrierId) ? null : named;
+  return isSimInputs(named, playId, carrierId, motions) ? null : named;
 }
 
 /** Exactly the sim's own inputs: the call at tick 0, the snap at tick 1, nothing else. */
-function isSimInputs(g: readonly TimedInput[], playId: string, carrierId?: string): boolean {
+function isSimInputs(all: readonly TimedInput[], playId: string, carrierId?: string, motions: Motions = []): boolean {
+  // The design's own motions (setMotion at tick 0, as `callInputs` puts them) are the sim's too; any other setMotion makes it a live snap.
+  const mine = new Set(motions.map((m) => `${m.diskId}|${m.motionId}`));
+  const g = all.filter((x) => !(x.tick === 0 && x.input.type === 'setMotion' && mine.delete(`${x.input.diskId}|${x.input.motionId}`)));
+  if (mine.size) return false;
   const [a, b] = g;
   return g.length === 2 && !!a && !!b && a.tick === 0 && a.input.type === 'callPlay' && a.input.playId === playId && a.input.carrierId === carrierId && Object.keys(a.input).length === (carrierId === undefined ? 2 : 3)
     && b.tick === 1 && b.input.type === 'snap' && Object.keys(b.input).length === 1;
@@ -794,6 +823,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
    * (each team's timeout, defense first, then the offense's play clock and `beforeSnap`), then a fourth-down kick, or
    * the scrimmage snap's calls and personnel. The step commits it; a peek only reads it, so they always agree.
    */
+  // A defense design is checked against the league's rules once per run (only teams that have one pay for it).
+  const designChecked = new WeakMap<DefenseDesign, boolean>();
+  const designAllowed = (d: DefenseDesign): boolean => { let ok = designChecked.get(d); if (ok === undefined) designChecked.set(d, ok = isDefenseLegal(d, base)); return ok; };
   const plan = (ov: SnapOverride | undefined) => {
     const used: OverrideField[] = [];
     const n1 = n + 1, s = snapSeed(seed, n1);
@@ -842,6 +874,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
     let side: { sit: string } | null = null, leanLayer: DeepPartial<LayeredConfig> | null = null;
+    // The defense's own design (spots and jobs), when its team has one and the league's rules allow it.
+    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -871,6 +905,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const r = resolveConfig(base, defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
+      // A design handed to the game wins; else the staff's own book entry for the call's package (none: no layer).
+      const dd = def.defenseDesign ?? defenseDesignFor(def.staff, dcall);
+      if (dd && designAllowed(dd)) { designLayer = defenseDesignLayer(defenseProgramOf(dd)); if (designLayer) designId = dd.id; }
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
       const lat = callLateral(offS.staff, sr, cfg, ctx, s);
@@ -878,7 +915,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
         if (lat.rate !== cfg.yac.lateral.aiChancePerTick) latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
       }
-      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own);
+      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
@@ -889,10 +926,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...own);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || flipLayer || leanLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...own]) : null;
+    const extra = latLayer || flipLayer || leanLayer || designLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
-    const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId, carrierIdOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, extra, personnel: p, snap: snapNow };
+    const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -944,15 +981,15 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
     }
     if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
-    const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, extra } = P;
+    const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra } = P;
     const team = offense === 0 ? home : away;
     const { setup, onField } = keep(P.personnel);
     const given = yield P.snap;
     if (!given?.length && ov?.inputs?.length) used.add('inputs');
     const carrierId = carrierIdOf(entry?.program);
-    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId, carrierId, lineCheck(entry?.program, playId, pc, setup, carrierId));
+    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId, carrierId, lineCheck(entry?.program, playId, pc, setup, carrierId), motionsOf(entry?.program));
     const tracker = logW ? new Tracker() : undefined;
-    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId);
+    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId, motionsOf(entry?.program));
     countSnaps(onField);
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
@@ -983,6 +1020,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (flipK) addTapeLine(dec, flipK, line);
         // The side apart from the play (a call and its mirror are one play above): whichever way it actually ran.
         if (side) addSide(((tape.sides ??= {})[team] ??= {}), side.sit, pc.formation.mirror, line);
+        // The defense design played on this snap, by the team that defended (on film once enough snaps are on it).
+        if (designId) addTapeLine(((tape.defDesigns ??= {})[offense === 0 ? away : home] ??= {}), designId, line);
       }
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
@@ -1036,11 +1075,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           if (mineT?.tryPlay !== undefined) { id2 = mineT.tryPlay; used.add('tryPlay'); }
         }
         const p2 = personnel(cfg2, raw2, scorer, s * 37);
-        const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2, carrierIdOf(e2?.program)) };
+        const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2, carrierIdOf(e2?.program), motionsOf(e2?.program)) };
         if (!given2?.length && ov?.tryInputs?.length) used.add('tryInputs');
         const carrier2 = carrierIdOf(e2?.program);
-        const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2, carrier2, lineCheck(e2?.program, id2, cfg2, p2.setup, carrier2));
-        const t = snap(cfg2, p2.setup, id2, undefined, inputs2, carrier2);
+        const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2, carrier2, lineCheck(e2?.program, id2, cfg2, p2.setup, carrier2), motionsOf(e2?.program));
+        const t = snap(cfg2, p2.setup, id2, undefined, inputs2, carrier2, motionsOf(e2?.program));
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         // House rules rule on the try's snap too, at its own spot.

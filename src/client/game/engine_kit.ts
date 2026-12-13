@@ -15,6 +15,7 @@ import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
 import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
+import { personFace } from './looks';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
 import type { FigureDetail } from '../../game/figure_detail';
 
@@ -26,6 +27,8 @@ export const ENGINE_KIT_UI = {
    * `near` until the close-zoom PR builds his face there (`makeFigure({ face, faceDetail })`, see the area notes).
    */
   detailLevel: { close: 0, near: 0, mid: 1, far: 2 } as Record<FigureDetail, number>,
+  /** The close-up face bake (finer mesh for folds: ~3 s and ~60 MB more a face on SwiftShader); off, the face is the standard bake. */
+  closeFaceDetail: false,
   /** The get-up each way of lying plays (FOOTBALL_ACTIONS), and the clip whose length it takes. */
   getUp: GET_UP,
   /** The bone the ball sits in when a contact takes the carrier off his feet, by the arm that has it (the carry tucks it left). */
@@ -82,8 +85,11 @@ export async function loadEngineKit(): Promise<PlayerKit> {
   function player(t: unknown, opts: PlayerOptions): PlayerFigure {
     const team = t as EngineTeam;
     const body = figureBody(opts);
+    // His face, for the one man a replay's close look follows: baked on his body, hair strands off (headless Chromium threw on them).
+    const face = opts.closeFace && opts.look?.personId ? personFace(opts.look.personId) : null;
     const fig = makeFigure(assets, {
       spec: body.spec,
+      ...(face ? { face, faceDetail: ENGINE_KIT_UI.closeFaceDetail, hairStrands: false } : {}),
       skin: toneOf(opts.skin),
       outfit: footballOutfit(team.uniform, { number: opts.number }),
       team: team.cache,
