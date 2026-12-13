@@ -105,6 +105,8 @@
 .xc-head { display: flex; gap: 12px; align-items: center; }
 .xc-face { flex: 0 0 72px; width: 72px; height: 72px; }
 .xc-face > * { width: 100%; height: 100%; display: block; }
+.xc-stand { display: flex; justify-content: center; margin: 8px 0; }
+.xc-stand-cv { width: 150px; height: 240px; border-radius: 8px; display: block; }
 .xc-face-bg { fill: color-mix(in srgb, var(--accent) 30%, var(--bg)); }
 .xc-face-txt { fill: var(--fg); font: 600 22px var(--font); }
 .xc-id { min-width: 0; flex: 1 1 auto; }
