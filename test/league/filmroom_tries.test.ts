@@ -24,6 +24,8 @@ const XFL_SPOTS = [2, 5, 10];
 const sample = scrimmage.filter((_, k) => k % 7 === 0);
 const log: Warehouse = { ...real, plays: real.plays.map((r, i) => (sample.includes(i) ? Object.assign([...r], { [COL.kind]: TRY, [COL.yardsToGoal]: XFL_SPOTS[sample.indexOf(i) % XFL_SPOTS.length]! }) : r)) };
 const tries = log.plays.map((r, i) => i).filter((i) => isTryRow(log.plays[i]!));
+// Rows that were already tries in the season before the rewrite (the sim can play real ones), counted from `real`.
+const naturalTries = real.plays.filter((r) => isTryRow(r)).length;
 const d = digestSeason(log, newDigestState(), { season, rules: w0.rules, weeks: yearWeeks(j), info: yearInfo(j) });
 const dict = emptyDictionary();
 unpackSeasonIndex(d.index, dict);
@@ -32,7 +34,9 @@ const total = (m: Uint8Array): number => m.reduce((n, v) => n + v, 0);
 
 describe('masks and findSnaps agree on two-point tries', () => {
   it('the fixture has tries, and the masks hold some on the lineups it asks about', () => {
-    expect(tries.length).toBe(sample.length);
+    expect(sample.every((i) => isTryRow(log.plays[i]!))).toBe(true);
+    expect(sample.every((i) => tries.includes(i))).toBe(true);
+    expect(tries.length).toBe(sample.length + naturalTries);
     expect(tries.length).toBeGreaterThan(5);
     expect(DEFAULT_ALIGNMENT_CONFIG.areas.some((a) => tries.some((i) => areaMask(log, a)[i]))).toBe(true);
   });
