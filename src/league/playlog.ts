@@ -36,8 +36,9 @@ export const PLAY_LOG = {
    * decision record on `dim_player` (`tendencies`: what the engine's AI decisions read, so a snap replays exactly).
    * 7: `fact_input.e` on `throw`/`throwAt` is the person's ball speed (`speedYdsPerS`). A reader refuses a pack or a
    * game newer than its own schema (it would replay those throws at the engine's speed); older ones read as before.
+   * 8: `fact_input.t` on `callPlay`/`setRun` is the named ball carrier (`carrierId`; absent = the default carrier).
    */
-  schema: 7,
+  schema: 8,
   /**
    * The engine's football, as the golden fingerprint pins it (`test/league/fingerprint.test.ts` EXPECTED.plays and
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
@@ -351,8 +352,8 @@ export class LogWriter {
       case 'setRoute': r.s = this.string(i.diskId); r.t = this.string(i.routeId); break;
       case 'setMotion': r.s = this.string(i.diskId); r.t = this.string(i.motionId); break;
       case 'setQbSlide': r.s = this.string(i.slideId); break;
-      case 'callPlay': r.s = this.string(i.playId); break;
-      case 'setRun': r.s = this.string(i.runId); r.e = i.dir ?? 0; break;
+      case 'callPlay': r.s = this.string(i.playId); if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
+      case 'setRun': r.s = this.string(i.runId); r.e = i.dir ?? 0; if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
       case 'controlDefender': r.s = this.string(i.defenderId); break;
       default: break;
     }
@@ -383,8 +384,8 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
     case 'setRoute': input = { type, diskId: str(s)!, routeId: str(t) ?? null }; break;
     case 'setMotion': input = { type, diskId: str(s)!, motionId: str(t) ?? null }; break;
     case 'setQbSlide': input = { type, slideId: str(s) ?? null }; break;
-    case 'callPlay': input = { type, playId: str(s)! }; break;
-    case 'setRun': input = { type, runId: str(s) ?? null, ...opt('dir', dir) }; break;
+    case 'callPlay': input = { type, playId: str(s)!, ...opt('carrierId', str(t) as never) }; break;
+    case 'setRun': input = { type, runId: str(s) ?? null, ...opt('dir', dir), ...opt('carrierId', str(t) as never) }; break;
     case 'controlDefender': input = { type, defenderId: str(s) ?? null }; break;
     default: input = { type } as PlayerInput;
   }
@@ -427,9 +428,10 @@ export function mergeWarehouses(parts: readonly Warehouse[]): Warehouse {
 export interface PackedWarehouse {
   /**
    * The pack format (`PLAY_LOG.schema` when packed): 2 since kick rows (three more fact_play columns). 6: a packed player
-   * may carry his `tendencies`. 7: throw rows may carry a ball speed (`fact_input.e`); the bytes are laid out as in 6.
+   * may carry his `tendencies`. 7: throw rows may carry a ball speed (`fact_input.e`); the bytes are laid out as in 6. 8: `callPlay`/`setRun` rows may carry
+   * `carrierId` in `fact_input.t`; the bytes are laid out as in 6.
    */
-  v: 2 | 3 | 4 | 5 | 6 | 7;
+  v: 2 | 3 | 4 | 5 | 6 | 7 | 8;
   /** v4: `fact_move` (v5: with `after`). */
   moves?: string;
   /**
@@ -554,12 +556,12 @@ function unpackTable(s: string, n: number, cols: readonly { delta: boolean }[]):
 
 export function packWarehouse(wh: Warehouse): PackedWarehouse {
   const { plays, inputs, moves, players, ...rest } = wh;
-  return { v: 7, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
+  return { v: 8, dims: { ...rest, ...packPlayers(players) }, rows: { plays: plays.length, inputs: inputs.length, moves: moves.length }, plays: packTable(plays, PLAY_COLUMNS), inputs: packTable(inputs, INPUT_COLUMNS), moves: packTable(moves, MOVE_COLUMNS) };
 }
 
 export function unpackWarehouse(p: PackedWarehouse): Warehouse {
   if (typeof p.v === 'number' && p.v > PLAY_LOG.schema) throw new Error(`play log pack v${String(p.v)} is newer than this game reads (v2 to v${PLAY_LOG.schema}): update the game to open it`);
-  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5 && p.v !== 6 && p.v !== 7) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v${PLAY_LOG.schema}`);
+  if (p.v !== 2 && p.v !== 3 && p.v !== 4 && p.v !== 5 && p.v !== 6 && p.v !== 7 && p.v !== 8) throw new Error(`play log pack v${String(p.v)}: this reads v2 to v${PLAY_LOG.schema}`);
   const { ratingKeys, players, ...d } = p.dims;
   // v2 has no target or tracking columns, v3 no move columns: those rows read 'none' (not recorded).
   const upTo = p.v === 2 ? COL.target : p.v === 3 ? COL.moves : PLAY_COLUMNS.length;
