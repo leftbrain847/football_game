@@ -1,0 +1,22 @@
+/* TEMP-UAT: the "Camera UAT" panel (camera_uat.ts). Delete this file with it after user testing. */
+.game .cam-uat { position: absolute; right: 8px; top: calc(var(--g-top) + 186px); z-index: 7; pointer-events: auto; max-width: min(300px, calc(100% - 16px));
+  border-radius: 10px; background: var(--g-glass, rgba(0, 0, 0, 0.55)); color: #fff; font-size: 12px; }
+.game .cam-uat > summary { cursor: pointer; padding: 6px 10px; font-weight: 700; list-style: none; user-select: none; }
+.game .cam-uat > summary::-webkit-details-marker { display: none; }
+.game .cam-uat[open] > summary { border-bottom: 1px solid rgba(255, 255, 255, 0.2); }
+.game .cam-uat .cu-body { padding: 6px 10px 10px; max-height: calc(100vh - var(--g-top) - 250px); min-height: 120px; overflow-y: auto; display: grid; gap: 6px; }
+.game .cam-uat .cu-readout { margin: 0; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; user-select: text; }
+.game .cam-uat .cu-ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; align-items: center; }
+.game .cam-uat .cu-ctl output { font-variant-numeric: tabular-nums; font-weight: 700; }
+.game .cam-uat .cu-steps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.game .cam-uat .cu-steps button, .game .cam-uat .cu-actions button { min-height: 40px; min-width: 40px; }
+.game .cam-uat input[type=range] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: #f5c644; }
+.game .cam-uat .cu-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.game .cam-uat .cu-status { font-size: 11px; opacity: 0.85; }
+/* Held sideways (short screens): the two controls side by side, steppers lower, so Copy and Reset stay on screen. */
+@media (max-height: 520px) {
+  .game .cam-uat { max-width: min(460px, calc(100% - 16px)); top: calc(var(--g-top) + 36px); right: 100px; }
+  .game .cam-uat .cu-body { grid-template-columns: 1fr 1fr; max-height: calc(100vh - var(--g-top) - 90px); }
+  .game .cam-uat .cu-readout, .game .cam-uat .cu-actions { grid-column: 1 / -1; }
+  .game .cam-uat .cu-steps button, .game .cam-uat .cu-actions button { min-height: 36px; padding: 0 4px; }
+}
