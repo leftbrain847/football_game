@@ -104,6 +104,7 @@ describe('defense.duties', () => {
     const blitz = (duties: Record<string, unknown>) => { const c = fullConfig({ defense: { rush: { blitzers: 1 }, duties: duties as never } }); return rushersOf(play(c), c); };
     const lb = blitz({}).find((id) => !base.includes(id))!;
     expect(lb).toBeDefined();
+    for (const bad of [{ kind: 'guard', targetId: 'nope' }, { kind: 'guard', targetId: 'o0' }, { kind: 'cover', area: 'nowhere' }, { kind: 'watch', targetId: 'zz' }]) expect(blitz({ [lb]: bad })).toEqual(blitz({})); // a bad duty is ignored
     expect(blitz({ [lb]: { kind: 'watch' } })).not.toContain(lb); // a coverage-duty linebacker is not the blitzer
     expect(blitz({ [lb]: { kind: 'watch' } })).toHaveLength(base.length + 1); // the next linebacker blitzes instead
     expect(rush({ d0: { kind: 'pressure' } })).toEqual(base);
