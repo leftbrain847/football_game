@@ -77,6 +77,8 @@ export interface PlayerOptions {
   body?: FigureBody;
   /** Who he is and his own skin (from his face, `figureLooksOf`), when the host knows him; `skin` above is then his. */
   look?: FigureLook;
+  /** Build his face too (close-up bake, a few seconds and ~60 MB: one man at a time, a replay's close look only). Needs `look.personId` and a face from the host. */
+  closeFace?: boolean;
 }
 
 /** One player on the field: its root is placed by the game (feet at y = 0, facing +z); `animate` poses it. */
