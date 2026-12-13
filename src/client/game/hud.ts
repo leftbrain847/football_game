@@ -14,6 +14,7 @@ import type { SvgNode } from '../teams/svg';
 import { isHex } from '../../teams/spec';
 import { h, mount } from '../teams/svg';
 import { el } from '../ui';
+import type { LineChoice as ChipChoice } from '../../game/line_choices';
 
 export interface Side {
   abbr: string;
@@ -620,14 +621,17 @@ export class Hud {
   }
 
   /** Route chips for the receiver picked pre-snap. */
-  routeChips(label: string, routes: { id: string; label: string }[], chosen: string | null, onPick: (id: string) => void, onDone: () => void): HTMLElement {
+  routeChips(label: string, routes: ChipChoice[], chosen: string | null, onPick: (id: string) => void, onDone: () => void, motion?: { label: string; choices: ChipChoice[]; chosen: string | null; onPick: (id: string | null) => void }, onBlocked: (reason: string) => void = () => {}): HTMLElement {
+    // A choice the league forbids stays on the screen, greyed, and says why (its title, and a tap shows it).
+    const chip = (r: ChipChoice, on: boolean, key: string, pick: () => void): HTMLElement => {
+      const b = el('button', { className: `chip${on ? ' on' : ''}${r.reason ? ' off' : ''}`, text: `${key}${r.label}`, onClick: () => (r.reason ? onBlocked(r.reason) : pick()) });
+      if (r.reason) { b.setAttribute('aria-disabled', 'true'); b.title = r.reason; }
+      return b;
+    };
     return el('div', { className: 'route-chips' }, [
       el('div', { className: 'chips-head' }, [el('span', { text: label }), el('button', { className: 'chip done', text: 'Done', onClick: onDone })]),
-      el(
-        'div',
-        { className: 'chips' },
-        routes.map((r, i) => el('button', { className: `chip${r.id === chosen ? ' on' : ''}`, text: `${i < 9 ? `${i + 1} ` : ''}${r.label}`, onClick: () => onPick(r.id) })),
-      ),
+      el('div', { className: 'chips' }, routes.map((r, i) => chip(r, r.id === chosen, i < 9 ? `${i + 1} ` : '', () => onPick(r.id as string)))),
+      ...(motion ? [el('div', { className: 'chips-head chips-sub' }, [el('span', { text: motion.label })]), el('div', { className: 'chips motion-chips' }, motion.choices.map((m) => chip(m, m.id === motion.chosen, '', () => motion.onPick(m.id))))] : []),
     ]);
   }
 

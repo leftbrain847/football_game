@@ -162,6 +162,9 @@
 .game .hike:active { transform: scale(0.94); }
 .hike-row { position: relative; justify-content: center; }
 .hike-row .small { position: absolute; left: 0; bottom: 30px; }
+/* With a receiver picked the row holds only Change play (no Hike to sit beside), so it stays in the flow under the chips
+   card instead of floating over the card's last row (B4 review: Orbit hidden under it at 390x844). */
+.route-chips + .hike-row .small { position: static; }
 .game .ghost { background: var(--g-glass); color: var(--g-ink); border: 1px solid var(--g-line); padding: 0 16px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .game .small { min-height: 40px; font-size: 13px; }
 .game .next { align-self: flex-end; min-height: 48px; padding: 0 24px; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
@@ -234,6 +237,8 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .game .chip { min-height: 38px; padding: 0 12px; border: 1px solid var(--g-line); background: rgba(255, 255, 255, 0.06); color: var(--g-ink); font-size: 13px; font-weight: var(--fw-medium); }
 .game .chip.on { background: var(--g-gold); color: var(--c-accent-ink); border-color: var(--g-gold); font-weight: var(--fw-heavy); }
+.game .chip.off { opacity: 0.4; border-style: dashed; }
+.chips-sub { margin-top: 8px; font-weight: var(--fw-medium); opacity: 0.8; }
 .game .chip.done { min-height: 34px; background: var(--c-select); color: var(--c-select-ink); border: 0; font-weight: var(--fw-heavy); }
 
 /* ---------- Final: the closing scoreboard ---------- */
@@ -419,6 +424,14 @@
   .banner-head { font-size: 26px; }
   .hud-bottom { padding: 0 max(12px, var(--safe-r)) max(10px, var(--safe-b)) max(12px, var(--safe-l)); }
   .hud-bottom:has(> :is(.picker, .route-chips)) { top: var(--g-row); left: auto; width: var(--g-panel); justify-content: flex-end; padding-left: 0; }
+  .hud-bottom > .route-chips { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  /* Compact chips: the route rows and the motion row fit the panel's height (390 px tall), Done included. */
+  .route-chips { padding: 8px; }
+  .route-chips .chips { gap: 4px; }
+  .game .route-chips .chip { min-height: 32px; padding: 0 9px; font-size: 12px; }
+  .game .route-chips .chip.done { min-height: 30px; }
+  .route-chips .chips-head { margin-bottom: 4px; }
+  .route-chips .chips-sub { margin-top: 4px; }
   .hud-bottom > .picker { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: var(--r-lg); }
   .picker-head { margin-bottom: 8px; }
   .picker-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
