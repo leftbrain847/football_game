@@ -13,7 +13,10 @@
  */
 import {
   DEFAULT_GAME_CONFIG,
+  DEFAULT_MOTIONS,
   DEFAULT_QB_SLIDES,
+  canSetMotion,
+  createPlay,
   canReceiveHandoff,
   generateFormation,
   lineXsOf,
@@ -28,6 +31,7 @@ import { depthOf } from './mutate';
 import { ROUTE_LIBRARY, RUN_LIBRARY, designSlots, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
 import { checkFormation } from './legality/rules';
 import { defaultNumber, lineLabel } from './legality/view';
+import { LINE_CHANGE_TEXT, motionVector } from './legality/line_change';
 import type { FormationView, LinedUp, Pt, Violation } from './legality/types';
 
 export type { Pt, Violation };
@@ -43,7 +47,12 @@ export interface DesignMan {
   number?: number;
   /** Reported a change of eligibility (a man wearing 50–79 or 90–99 who goes out for a pass). */
   reported?: boolean;
+  /** His pre-snap motion: an engine motion id (`MOTION_IDS`). Absent: he stays put (every design from before motion). */
+  motion?: string;
 }
+
+/** The pre-snap motions a designer offers: the engine's motion library (jet, shiftOut, shiftIn, orbit). */
+export const MOTION_IDS: readonly string[] = DEFAULT_MOTIONS.entries.map((m) => m.id);
 
 /** A lineman as drawn: anywhere on the field; blocks (the scheme's assignment from where he stands) or reports eligible and runs a route. */
 export interface DesignLineman {
@@ -210,7 +219,7 @@ export function viewOfDesign(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONF
     ...linemenOf(d, base).map((l, i): LinedUp => ({ key: `ol${i}`, label: lineLabel(i, line.length), role: 'OL', number: linemanNumber(d, i), reported: !!l.reported, at: l.at, catches: d.kind === 'pass' && !!l.route })),
     ...d.men.map((m, i): LinedUp => ({
       key: `m${i}`, label: manLabel(d, i), role: m.role, number: manNumber(d, i), reported: !!m.reported, at: m.at,
-      catches: d.kind === 'pass' && (!!m.route || d.pass.reads.includes(i)), ...(taker === `m${i}` ? { takesSnap: true } : {}), ...(d.kind === 'run' && d.run.carrier === i ? { carries: true } : {}),
+      catches: d.kind === 'pass' && (!!m.route || d.pass.reads.includes(i)), ...(motionVector(m.motion ?? null) ? { motion: motionVector(m.motion!)! } : {}), ...(taker === `m${i}` ? { takesSnap: true } : {}), ...(d.kind === 'run' && d.run.carrier === i ? { carries: true } : {}),
     })),
   ];
   return { kind: d.kind, men };
@@ -262,6 +271,15 @@ export function violationsOf(d: PlayDesign, base: GameConfig = DEFAULT_GAME_CONF
       if (r && r.kind === 'drawn' && (r.points.length === 0 || r.points.length > lim.maxPoints)) eng('engine.route', `${n}'s route needs 1 to ${lim.maxPoints} points.`, [k]);
     });
     if (d.qb.y > -lim.minGapYds && d.line.some((l) => Math.abs(l.at.x - d.qb.x) < lim.minGapYds && Math.abs(l.at.y - d.qb.y) < lim.minGapYds)) eng('engine.spacing', 'The QB is standing on a lineman.', ['qb']);
+  }
+  // Motion: the engine's own limits (a known motion, an eligible man), by `canSetMotion` on the play as created; the league's rule (`motion`) is read off the view below.
+  if (d.men.some((m) => m.motion !== undefined)) {
+    const cfg = resolveConfig(base), fresh = createPlay(cfg, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 });
+    d.men.forEach((m, i) => {
+      if (m.motion === undefined) return;
+      const c = canSetMotion(fresh, `o${i + 1}`, m.motion, cfg);
+      if (!c.ok) eng('engine.motion', `${label(i)}'s motion: ${LINE_CHANGE_TEXT[c.reason]}`, [`m${i}`]);
+    });
   }
   // The snap.
   const direct = d.kind === 'run' && isDirect(d.run.scheme);
@@ -352,6 +370,9 @@ export function programOf(d: PlayDesign): PlayProgram {
   };
   // A drawn line: each lineman's spot (the engine's `formation.lineSpots`).
   if (d.line) formation.line = { spots: d.line.map((l) => ({ x: r1(l.at.x) + 0, y: r1(-l.at.y) + 0 })) };
+  // Pre-snap motion goes with the program only when drawn (the snap sends it as `setMotion`).
+  const motions = men.map((m) => m.motion ?? null);
+  if (motions.some((m) => m !== null)) formation.motions = motions;
   // Numbers and reports go with the program only when the user set any (the rules read them; the engine doesn't).
   if (d.qbNumber !== undefined || men.some((m) => m.number !== undefined || m.reported) || d.line?.some((l) => l.number !== undefined || l.reported)) {
     const md: PlayDesign = { ...d, men };
