@@ -44,6 +44,7 @@ import {
   type GameClock,
   type GameConfig,
   type LayeredConfig,
+  createPlay,
   type PlaySetup,
   type PlayState,
   type ResolvedConfig,
@@ -71,7 +72,9 @@ import { decisionKey } from './adapt/choose';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
-import { callInputs, carrierIdOf, compileProgram, withCarrier } from './adapt/program';
+import { baseBook, callInputs, carrierIdOf, compileProgram, withCarrier, type PlayProgram } from './adapt/program';
+import { presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
+import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
@@ -421,9 +424,12 @@ export interface StepResult {
   rows: readonly number[];
   /**
    * With an override: the fields it gave that this step used, and those it ignored (a play on a kick, a try with no
-   * touchdown, a defense call while the team had the ball…).
+   * touchdown, a defense call while the team had the ball…). `refused` (present only when something was): the line
+   * changes in the snap's (or the try's) inputs the league's rules or the engine forbade (`lineChangeViolations`): a
+   * setRoute, setMotion or carrier, each with the reason in plain words. They were dropped before the engine and the
+   * log, so the row holds, and replays, the rest. Also present, with empty `applied`/`ignored`, when the step had no override.
    */
-  override?: { applied: OverrideField[]; ignored: OverrideField[] };
+  override?: { applied: OverrideField[]; ignored: OverrideField[]; refused?: RefusedChange[] };
 }
 
 /**
@@ -502,14 +508,22 @@ export const stepSnap = (run: GameRun, override?: SnapOverride): StepResult => r
 /** The finished game's result (see `GameRun.finish`). */
 export const finishGame = (run: GameRun): GameResult => run.finish();
 
+/** A standard league's engine play as a program (the base book's), for reading its formation; none for an id the book lacks. */
+const baseMemo = new Map<string, PlayProgram | undefined>();
+function baseProgram(playId: string): PlayProgram | undefined {
+  if (!baseMemo.size) for (const p of baseBook()) baseMemo.set(p.id.replace(/^base\./, ''), p);
+  return baseMemo.get(playId);
+}
+
 /** The sim's own inputs for a snap: the call at tick 0, the snap at tick 1. */
 const simInputs = (playId: string, carrierId?: string): TimedInput[] => callInputs(playId, carrierId);
 
 /** A live snap's inputs, or null when there are none or they are just the sim's own (the snap is then logged as simmed). */
-function liveInputs(given: readonly TimedInput[] | undefined, playId: string, carrierId?: string): readonly TimedInput[] | null {
+function liveInputs(given: readonly TimedInput[] | undefined, playId: string, carrierId?: string, lineCheck?: (g: readonly TimedInput[]) => readonly TimedInput[]): readonly TimedInput[] | null {
   if (!given || !given.length) return null;
   checkInputs(given, playId, 'inputs');
-  const named = withCarrier(given, carrierId);
+  // An illegal setRoute/setMotion/carrier is dropped here, before the engine and the log (`refuseLineChanges`).
+  const named = withCarrier(lineCheck ? lineCheck(given) : given, carrierId);
   return isSimInputs(named, playId, carrierId) ? null : named;
 }
 
@@ -742,6 +756,15 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
    * every later call throws, and the game is started again with `startGame`. (Rolling a half-played step back would
    * mean copying the whole game state each step; the sim never needs it.)
    */
+  // The illegal line changes dropped from this step's inputs (`StepResult.override.refused`).
+  let refusedNow: RefusedChange[] = [];
+  /** The check a snap's inputs go through: the league's rules on the offense's formation, and the engine's limits. */
+  const lineCheck = (prog: PlayProgram | undefined, playId: string, pc: ResolvedConfig, setup: PlaySetup, carrierId: string | undefined) => (g: readonly TimedInput[]): readonly TimedInput[] => {
+    const p = prog ?? baseProgram(playId);
+    const r = refuseLineChanges(g, p ? viewOfProgram(p, base) : null, base.formationRules, carrierId, () => presnapView(pc, createPlay(pc, setup), g));
+    refusedNow.push(...r.refused);
+    return r.kept;
+  };
   function* live(ov?: SnapOverride): Generator<PreparedSnap, StepResult, readonly TimedInput[] | undefined> {
     if (broken) throw new Error(`this game run is broken (${broken.message}): start it again with startGame`);
     if (open) throw new Error('a live step is still open: finish it, or start the game again with startGame');
@@ -750,11 +773,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const used = new Set<OverrideField>();
     let finished = false;
     try {
+      refusedNow = [];
       const r = yield* body(ov, used);
       finished = true;
-      if (!ov) return r;
+      const refused = refusedNow.length ? { refused: refusedNow } : {};
+      if (!ov) return refusedNow.length ? { ...r, override: { applied: [], ignored: [], ...refused } } : r;
       const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && ov[k] !== undefined);
-      return { ...r, override: { applied: given.filter((k) => used.has(k)), ignored: given.filter((k) => !used.has(k)) } };
+      return { ...r, override: { applied: given.filter((k) => used.has(k)), ignored: given.filter((k) => !used.has(k)), ...refused } };
     } catch (e) {
       broken ??= e instanceof Error ? e : new Error(String(e));
       throw e;
@@ -925,7 +950,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const given = yield P.snap;
     if (!given?.length && ov?.inputs?.length) used.add('inputs');
     const carrierId = carrierIdOf(entry?.program);
-    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId, carrierId);
+    const inputs = liveInputs(given?.length ? given : ov?.inputs, playId, carrierId, lineCheck(entry?.program, playId, pc, setup, carrierId));
     const tracker = logW ? new Tracker() : undefined;
     const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId);
     countSnaps(onField);
@@ -1014,7 +1039,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2, carrierIdOf(e2?.program)) };
         if (!given2?.length && ov?.tryInputs?.length) used.add('tryInputs');
         const carrier2 = carrierIdOf(e2?.program);
-        const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2, carrier2);
+        const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2, carrier2, lineCheck(e2?.program, id2, cfg2, p2.setup, carrier2));
         const t = snap(cfg2, p2.setup, id2, undefined, inputs2, carrier2);
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');

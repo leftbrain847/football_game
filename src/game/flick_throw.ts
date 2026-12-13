@@ -32,8 +32,9 @@ export const DEFAULT_THROW_CONTROL: ThrowControl = 'tap';
 
 /** The dials J tunes in game (TEMP-UAT: the "Throw tuning" panel, src/client/game/throw_tuning.ts). */
 export interface FlickTuning {
-  /** The slowest flick throws at this (mph), the fastest at `maxMph` (before the arm). */
+  /** The slowest flick throws at this (mph). The fastest is the arm's top (the engine's `armTopSpeed`). */
   minMph: number;
+  /** An elite arm's top (mph): no slider; only the stand-in for an arm without an engine top, and the scale of `reachYds`. A stored value is ignored. */
   maxMph: number;
   /** Flick speed (px/ms) counted as slowest and as fastest. */
   slow: number;
@@ -49,10 +50,9 @@ export type FlickTuningKey = keyof FlickTuning;
 /** J's defaults (2026-12-11). */
 export const DEFAULT_FLICK_TUNING: FlickTuning = { minMph: 30, maxMph: 62, slow: 0.25, fast: 2.2, carry: 0, startPx: 70 };
 
-/** Each slider: its range, step and words, in panel order. */
+/** Each slider (`maxMph` has none since 12b): its range, step and words, in panel order. */
 export const FLICK_TUNING_SLIDERS: readonly { key: FlickTuningKey; label: string; min: number; max: number; step: number }[] = [
   { key: 'minMph', label: 'Slowest flick throws at (mph)', min: 15, max: 45, step: 1 },
-  { key: 'maxMph', label: 'Fastest flick throws at (mph)', min: 45, max: 75, step: 1 },
   { key: 'slow', label: 'Flick speed counted as slowest (px/ms)', min: 0.05, max: 1, step: 0.05 },
   { key: 'fast', label: 'Flick speed counted as fastest (px/ms)', min: 0.8, max: 4, step: 0.1 },
   { key: 'carry', label: 'Extra carry past the lift point (yd per mph over the min)', min: 0, max: 0.6, step: 0.05 },

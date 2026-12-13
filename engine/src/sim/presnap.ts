@@ -12,6 +12,38 @@ export interface PresnapInputResult {
   hike: boolean;
 }
 
+/** Why a pre-snap route or motion change is refused. */
+export type PresnapRefusal = 'unknown_disk' | 'not_a_receiver' | 'unknown_route' | 'route_not_in_tree' | 'unknown_motion';
+
+export type PresnapCheck = { ok: true } | { ok: false; reason: PresnapRefusal };
+
+const OK: PresnapCheck = { ok: true };
+const refuse = (reason: PresnapRefusal): PresnapCheck => ({ ok: false, reason });
+
+/**
+ * Whether `setRoute` would take effect: the disk exists and may run routes
+ * (an eligible receiver), and the route (null clears it) is a known one in
+ * the disk's route tree. The one source of truth for `applyPresnapInputs`.
+ */
+export function canSetRoute(state: PlayState, diskId: string, routeId: string | null, config: ResolvedConfig): PresnapCheck {
+  const disk = state.disks.find((d) => d.id === diskId);
+  if (!disk) return refuse('unknown_disk');
+  if (!isRunner(disk)) return refuse('not_a_receiver');
+  if (routeId === null) return OK;
+  if (!findPath(config.routes.entries, routeId)) return refuse('unknown_route');
+  if (!canRun(disk, routeId)) return refuse('route_not_in_tree');
+  return OK;
+}
+
+/** Whether `setMotion` would take effect: an eligible receiver and a known motion (null clears it). */
+export function canSetMotion(state: PlayState, diskId: string, motionId: string | null, config: ResolvedConfig): PresnapCheck {
+  const disk = state.disks.find((d) => d.id === diskId);
+  if (!disk) return refuse('unknown_disk');
+  if (!isRunner(disk)) return refuse('not_a_receiver');
+  if (motionId !== null && !findPath(config.motions.entries, motionId)) return refuse('unknown_motion');
+  return OK;
+}
+
 function updateDisk(state: PlayState, id: string, f: (d: Stone) => Stone): PlayState {
   return { ...state, disks: state.disks.map((d) => (d.id === id ? f(d) : d)) };
 }
@@ -27,17 +59,14 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
   for (const input of inputs) {
     switch (input.type) {
       case 'setRoute': {
-        const disk = s.disks.find((d) => d.id === input.diskId);
-        if (!isRunner(disk)) break;
-        if (input.routeId !== null && (!findPath(config.routes.entries, input.routeId) || !canRun(disk, input.routeId))) break;
-        s = updateDisk(s, disk.id, (d) => ({ ...d, routeId: input.routeId }));
+        if (!canSetRoute(s, input.diskId, input.routeId, config).ok) break;
+        s = updateDisk(s, input.diskId, (d) => ({ ...d, routeId: input.routeId }));
         break;
       }
       case 'setMotion': {
-        const disk = s.disks.find((d) => d.id === input.diskId);
-        if (!isRunner(disk)) break;
+        if (!canSetMotion(s, input.diskId, input.motionId, config).ok) break;
+        const disk = s.disks.find((d) => d.id === input.diskId)!;
         const def = findPath(config.motions.entries, input.motionId);
-        if (input.motionId !== null && !def) break;
         const path = def ? pathFor(disk, def, 'motion', s.phase, s, config) : null;
         s = updateDisk(s, disk.id, (d) => ({ ...d, motionId: input.motionId, path }));
         break;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diskParams, step } from '../src';
+import { canSetMotion, canSetRoute, diskParams, isReceiver, step } from '../src';
 import { config, disk, feed, idle, play, speedOf } from './helpers';
 
 const cfg = config();
@@ -91,5 +91,33 @@ describe('pre-snap', () => {
 
   it('waits indefinitely for the hike', () => {
     expect(idle(play(cfg), 2000, cfg).phase).toBe('presnap');
+  });
+});
+
+describe('canSetRoute / canSetMotion', () => {
+  const s0 = play(cfg);
+  const wr = s0.disks.find((d) => d.side === 'offense' && d.role !== 'QB' && isReceiver(d))!;
+  const lineman = s0.disks.find((d) => d.side === 'offense' && !isReceiver(d))!;
+  const routeId = cfg.routes.entries[0]!.id;
+
+  it('setRoute: ok for a receiver with a known route, and for clearing', () => {
+    expect(canSetRoute(s0, wr.id, routeId, cfg)).toEqual({ ok: true });
+    expect(canSetRoute(s0, wr.id, null, cfg)).toEqual({ ok: true });
+  });
+  it('setRoute: refuses an unknown disk, a non-receiver, an unknown route and a route outside the tree', () => {
+    expect(canSetRoute(s0, 'nobody', routeId, cfg)).toEqual({ ok: false, reason: 'unknown_disk' });
+    expect(canSetRoute(s0, lineman.id, routeId, cfg)).toEqual({ ok: false, reason: 'not_a_receiver' });
+    expect(canSetRoute(s0, wr.id, 'no_such_route', cfg)).toEqual({ ok: false, reason: 'unknown_route' });
+    const narrow = { ...s0, disks: s0.disks.map((d) => (d.id === wr.id ? { ...d, routeTree: ['__none__'] } : d)) };
+    expect(canSetRoute(narrow, wr.id, routeId, cfg)).toEqual({ ok: false, reason: 'route_not_in_tree' });
+  });
+  it('setMotion: ok for a receiver with a known motion, and for clearing', () => {
+    expect(canSetMotion(s0, wr.id, 'jet', cfg)).toEqual({ ok: true });
+    expect(canSetMotion(s0, wr.id, null, cfg)).toEqual({ ok: true });
+  });
+  it('setMotion: refuses an unknown disk, a non-receiver and an unknown motion', () => {
+    expect(canSetMotion(s0, 'nobody', 'jet', cfg)).toEqual({ ok: false, reason: 'unknown_disk' });
+    expect(canSetMotion(s0, lineman.id, 'jet', cfg)).toEqual({ ok: false, reason: 'not_a_receiver' });
+    expect(canSetMotion(s0, wr.id, 'no_such_motion', cfg)).toEqual({ ok: false, reason: 'unknown_motion' });
   });
 });
