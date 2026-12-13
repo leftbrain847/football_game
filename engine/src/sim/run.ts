@@ -4,22 +4,25 @@ import { clamp, distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { fieldLength } from './field';
 import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone, diskOf } from './state';
-import { drawToRun, engagementOf, runPlayOf } from './trenches';
+import { drawToRun, engagementOf, namedCarrierOf, runPlayOf } from './trenches';
 import { setDecision, shrunkEpaEdges } from './learning';
 
 /** The back who carries a designed run: the first running back. */
 export const runCarrierOf = (state: Pick<PlayState, 'disks'>): Stone | null =>
   state.disks.filter((d) => d.side === 'offense' && d.role === 'RB').sort((a, b) => compareIds(a.id, b.id))[0] ?? null;
 
+/** Who carries this designed run: the named man (`namedCarrierOf`), else the first back. */
+export const designedCarrierOf = (state: Pick<PlayState, 'disks' | 'call'>, config: ResolvedConfig): Stone | null => namedCarrierOf(state, config) ?? runCarrierOf(state);
+
 /** A run play's points turned into a path on the field (mirrored by `dir`, clamped inside the field). */
-function playPath(points: PlayPoint[], d: Stone, kind: ActivePath['kind'], defId: string, state: PlayState, dir: 1 | -1, end: ActivePath['end'], config: ResolvedConfig): ActivePath {
+function playPath(points: PlayPoint[], d: Stone, kind: ActivePath['kind'], defId: string, state: PlayState, dir: 1 | -1, end: ActivePath['end'], config: ResolvedConfig, shift?: { x: number; y: number }): ActivePath {
   const r = diskParams(config, d).radiusYds;
   return {
     kind,
     defId,
     waypoints: points.map((p) => ({
-      x: clamp(state.spotX + p.x * dir, r, config.sport.field.widthYds - r),
-      y: clamp(state.losY + p.y, r, fieldLength(config.sport) - r),
+      x: clamp(state.spotX + p.x * dir + (shift?.x ?? 0), r, config.sport.field.widthYds - r),
+      y: clamp(state.losY + p.y + (shift?.y ?? 0), r, fieldLength(config.sport) - r),
       speed: p.speed ?? 1,
       breakAtMs: null,
     })),
@@ -31,16 +34,29 @@ function playPath(points: PlayPoint[], d: Stone, kind: ActivePath['kind'], defId
 }
 
 /**
+ * A named carrier who isn't the back runs the back's path translated to start where he stands at the snap (his
+ * designed spot, or where pre-snap motion left him): the shift from the back's spot (or the default back spot with
+ * no back) to his. The back himself has none.
+ */
+function shiftOf(d: Stone, back: Stone | null, state: PlayState, config: ResolvedConfig): { x: number; y: number } | undefined {
+  if (d.id === back?.id) return undefined;
+  const from = back?.pos ?? { x: state.spotX, y: state.losY - config.formation.backDepthYds };
+  return { x: d.pos.x - from.x, y: d.pos.y - from.y };
+}
+
+/**
  * At the snap of a designed run: the QB heads for the mesh, the back runs his
  * path to the mesh and on to the hole, everyone else on offense has no route
  * (the line blocks; receivers block once the back has it).
  */
 export function snapRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): PlayState {
-  const carrier = runCarrierOf(state);
+  const carrier = designedCarrierOf(state, config);
+  const back = runCarrierOf(state);
+  const shift = carrier ? shiftOf(carrier, back, state, config) : undefined;
   const disks = state.disks.map((d): Stone => {
     if (d.side !== 'offense') return d;
-    if (d.role === 'QB') return { ...d, path: play.directSnap || play.qbPath.length === 0 ? null : playPath(play.qbPath, d, 'slide', play.id, state, dir, 'stop', config) };
-    if (d.id === carrier?.id) return { ...d, path: playPath(play.backPath, d, 'route', play.id, state, dir, 'continue', config) };
+    if (d.role === 'QB' && d.id !== carrier?.id) return { ...d, path: play.directSnap || play.qbPath.length === 0 ? null : playPath(play.qbPath, d, 'slide', play.id, state, dir, 'stop', config) };
+    if (d.id === carrier?.id) return { ...d, path: playPath(play.backPath, d, 'route', play.id, state, dir, 'continue', config, shift) };
     return { ...d, path: null };
   });
   return { ...state, disks };
@@ -132,17 +148,18 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   if (state.phase !== 'live' || state.call.type !== 'run' || state.yac) return state;
   const play = runPlayOf(state, config);
   const qb = holder(state);
-  const back = runCarrierOf(state);
-  if (!play || !qb || !back) return state;
-  if (play.directSnap) return directSnap(state, play, back, config);
+  const designed = designedCarrierOf(state, config);
+  if (!play || !qb || !designed) return state;
+  if (play.directSnap) return directSnap(state, play, designed, config);
   const late = state.timeMs - (state.snapTimeMs ?? state.timeMs) - play.handoffAfterMs;
   if (late < 0) return state;
   const R = config.run;
-  const gap = distance(qb.pos, back.pos);
-  const give = gap <= R.meshRadiusYds || (late >= R.meshLateMs && gap <= R.meshReachYds);
+  const gap = distance(qb.pos, designed.pos);
+  const self = designed.id === qb.id; // a QB named to carry keeps it: no mesh, no handoff
+  const give = self || gap <= R.meshRadiusYds || (late >= R.meshLateMs && gap <= R.meshReachYds);
   if (!give && late < R.keepAfterMs) return state;
   // No mesh at all: the QB keeps it.
-  const carrier = give ? back : qb;
+  const carrier = give ? designed : qb;
   const lane = readLane(state, play, state.call.dir, config, carrier.id);
   const carry: CarryState = {
     kind: 'run',
@@ -155,27 +172,27 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
     bestY: carrier.pos.y,
     bestMs: state.timeMs,
   };
-  const events = give ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: back.id, timeMs: state.timeMs }] : state.events;
+  const events = give && !self ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: designed.id, timeMs: state.timeMs }] : state.events;
   const next: PlayState = noteLane({ ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events }, play, state.call.dir, carrier.id, lane.x, config);
   return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
 }
 
 /** A direct snap: the carrier has it from the first live tick. */
-function directSnap(state: PlayState, play: RunPlayDef, back: Stone, config: ResolvedConfig): PlayState {
+function directSnap(state: PlayState, play: RunPlayDef, designed: Stone, config: ResolvedConfig): PlayState {
   const dir = state.call.type === 'run' ? state.call.dir : 1;
-  const lane = readLane(state, play, dir, config, back.id);
+  const lane = readLane(state, play, dir, config, designed.id);
   const carry: CarryState = {
     kind: 'run',
     lane,
-    carrierId: back.id,
+    carrierId: designed.id,
     catchMs: state.timeMs,
-    catchYards: back.pos.y - state.losY,
-    targetId: back.id,
+    catchYards: designed.pos.y - state.losY,
+    targetId: designed.id,
     odds: null,
-    bestY: back.pos.y,
+    bestY: designed.pos.y,
     bestMs: state.timeMs,
   };
-  return noteLane({ ...state, ball: { status: 'held', carrierId: back.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: back.id, timeMs: state.timeMs }] }, play, dir, back.id, lane.x, config);
+  return noteLane({ ...state, ball: { status: 'held', carrierId: designed.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: designed.id, timeMs: state.timeMs }] }, play, dir, designed.id, lane.x, config);
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */

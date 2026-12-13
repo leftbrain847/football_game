@@ -49,14 +49,14 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
       }
       case 'setRun': {
         if (input.runId === null) s = { ...s, call: s.call.type === 'pass' ? s.call : { type: 'pass' } };
-        else if (config.run.plays.some((p) => p.id === input.runId)) s = { ...s, call: { type: 'run', runId: input.runId, dir: input.dir === -1 ? -1 : 1 } };
+        else if (config.run.plays.some((p) => p.id === input.runId)) s = { ...s, call: { type: 'run', runId: input.runId, dir: input.dir === -1 ? -1 : 1, ...(input.carrierId !== undefined ? { carrierId: input.carrierId } : {}) } };
         break;
       }
       case 'callPlay': {
         const play = expandPlay(s, input.playId, config);
         if (!play) break;
         s = applyPresnapInputs(s, play.inputs, config).state;
-        s = { ...s, call: play.call, playId: input.playId };
+        s = { ...s, call: play.call.type === 'run' && input.carrierId !== undefined ? { ...play.call, carrierId: input.carrierId } : play.call, playId: input.playId };
         break;
       }
       case 'snap':

@@ -36,3 +36,9 @@ Offense already places all eleven (`play_designer.md`, `designer_all_eleven_live
 - **Receivers block on run plays**: no decoy routes on a run.
 - **Defenders get spots and jobs** that coaches can change. Keep them sport-neutral where a generic concept works, so other sports aren't locked into football's model (`multi_sport.md`).
 - **Pre-snap motion** is part of Q9.
+
+### Part 3a-i: who carries (J, 2026-12-13; PR for Q9 part 3a-i)
+- **Anyone may carry** unless the league's rules forbid it. The engine knob is `run.carrierRoles` (default `['RB']`, so off): a run call (`setRun` / `callPlay`) may name a `carrierId`; a named man whose role is in `carrierRoles` carries, anything else (no id, unknown id, a defender, a role not allowed) falls back to the first RB, bit for bit as before.
+- **Path (J, 2026-12-13):** a non-back carrier runs the run play's back path translated to start where he is at the snap: his designer-placed spot, or where pre-snap motion (`setMotion`) left him (the shift from the back's spot to his, taken from his disk at the snap, not his formation slot). Same shape as the back's, so the same hole and lanes. The QB's mesh path is unchanged: a WR/TE standing on the line never meets the QB, so on a mesh play the QB keeps it as on any missed mesh; a direct snap (`directPower`, `iso`) gives the named man the ball outright. A named QB keeps it with no handoff event. A play shape that actually hands to a wide man (reverse, end-around, pitch) is later (orchestrator's note, not J's).
+- Lead backs stay RB-only (the first RB is no longer excluded when someone else carries, so he leads). Receivers already block on designed runs; a test pins it.
+

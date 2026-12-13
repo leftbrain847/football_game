@@ -49,6 +49,14 @@ export interface RunConfig {
   plays: RunPlayDef[];
   /** Offense roles that block on a run (the rest of the receivers block once the back has it). */
   blockers: OffenseRole[];
+  /**
+   * Offense roles that may carry a designed run when the call names a `carrierId` (`setRun` / `callPlay`). Default
+   * `['RB']`: a named man of another role is ignored and the first back carries, exactly as with no `carrierId`.
+   * Add `'WR'`, `'TE'`, `'QB'` to let the call hand it to them (docs/decisions/designer_all_eleven_duties.md).
+   * Mesh limit: a mesh play (insideZone etc.) never hands to a WR/TE on the line, who is past `meshReachYds` (3), so
+   * the QB keeps it; only direct snaps (`directPower`, `iso`) and a QB carrier work for such a man.
+   */
+  carrierRoles: OffenseRole[];
   /** Fullbacks: backs other than the carrier lead through the hole and take a box defender left over (like a puller). */
   leadBacks: boolean;
   /** Defense roles in the box: blocked by the line, and they attack the ball from the snap. */
@@ -241,6 +249,7 @@ export const EXTRA_RUN_PLAYS: RunPlayDef[] = [
 export const DEFAULT_RUN: RunConfig = {
   plays: DEFAULT_RUN_PLAYS,
   blockers: ['OL', 'TE'],
+  carrierRoles: ['RB'],
   leadBacks: true,
   front: ['DL', 'LB'],
   lbReadMs: 350,
