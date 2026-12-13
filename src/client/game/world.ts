@@ -384,7 +384,53 @@ export class FieldPlay {
       bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
       ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
       ...(look ? { look } : {}),
+      ...(p.id === this.closeId ? { closeFace: true } : {}),
     };
+  }
+
+  /** One man on the field: his figure, shadow and (toy look) paint, built for the play in `last` and added to the scene. */
+  private buildFigure(p: RenderView['players'][number], i: number): Figure {
+    const { offense, numbers, bodies, looks } = this.last!;
+    const team: Team = this.teamOf(p, offense);
+    const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies, looks));
+    const s = this.solid;
+    const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
+    const toy = paint ? paintSolid(fig.root, paint) : null;
+    this.group.add(fig.root);
+    const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
+    shadow.scale.setScalar(this.m.shadow.radiusM * 2);
+    this.group.add(shadow);
+    return { fig, shadow, last: null, speed: 0, toy, detail: null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
+  }
+
+  /** The man built with his face (a replay's close look), by player id; null: nobody. */
+  private closeId: string | null = null;
+
+  /** Build `id`'s face (null: nobody's); the play on the field is redrawn when it changes. */
+  setCloseFace(id: string | null): void {
+    if (id === this.closeId) return;
+    const was = this.closeId;
+    this.closeId = id;
+    // Only the man whose build changes is rebuilt (the others' figures, gear and faces are untouched).
+    for (const who of [was, id]) if (who) this.rebuildFigure(who);
+  }
+
+  /** `id`'s figure built again (his options changed), in place; his shadow and paint with it. Not on the field: nothing. */
+  rebuildFigure(id: string): void {
+    const old = this.figures.get(id), last = this.last;
+    if (!old || !last || !this.teams) return;
+    old.fig.dispose();
+    old.toy?.dispose();
+    old.shadow.removeFromParent();
+    const i = last.view.players.findIndex((p) => p.id === id);
+    this.figures.set(id, this.buildFigure(last.view.players[i]!, i));
+    this.prewarmLevels();
+  }
+
+  /** Where `id` stands now (scene metres) and the way he faces (his root's yaw); null when he isn't on the field. */
+  standOf(id: string): { x: number; z: number; heading: number } | null {
+    const f = this.figures.get(id);
+    return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : null;
   }
 
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
@@ -449,18 +495,7 @@ export class FieldPlay {
     this.figures.clear();
     this.contacts.reset();
     if (!this.teams) return;
-    view.players.forEach((p, i) => {
-      const team: Team = this.teamOf(p, offense);
-      const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies, looks));
-      const s = this.solid;
-      const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
-      const toy = paint ? paintSolid(fig.root, paint) : null;
-      this.group.add(fig.root);
-      const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
-      shadow.scale.setScalar(this.m.shadow.radiusM * 2);
-      this.group.add(shadow);
-      this.figures.set(p.id, { fig, shadow, last: null, speed: 0, toy, detail: null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null });
-    });
+    view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
     this.routeKey = '';
     this.prewarmLevels();
   }
