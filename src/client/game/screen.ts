@@ -206,6 +206,8 @@ import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../contro
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
+import { mountCameraUat } from './camera_uat'; // TEMP-UAT camera
+import { orientationOf, overrideCamera } from '../../game/camera_uat'; // TEMP-UAT camera
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
@@ -1291,6 +1293,8 @@ export function runGame(
   // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
   // its import and ./throw_tuning.ts (+ .css) after user testing.
   flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
+  // TEMP-UAT camera (J, 2026-12-13): the Camera UAT panel (zoom, height, live xyz). Delete with its import and the override below.
+  const camUat = mountCameraUat(hud.pad);
 
   const cfg = () => np.config;
   const yours = () => stage.kind !== 'theirs';
@@ -2857,10 +2861,15 @@ export function runGame(
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
-    venue.camera.position.set(shot.look.x + (placed.x - shot.look.x) * k, shot.look.y + (placed.y - shot.look.y) * k, shot.look.z + (placed.z - shot.look.z) * k);
+    const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
+    // TEMP-UAT camera: J's zoom and height over the active preset (defaults: the same point), and the live readout.
+    const uat = camUat.value();
+    const at = overrideCamera(scaled, shot.look, uat);
+    venue.camera.position.set(at.x, at.y, at.z);
     venue.camera.fov = shot.fov;
     venue.camera.updateProjectionMatrix();
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    camUat.update({ preset: camLabel(), orientation: orientationOf(w, h), width: w, height: h, pos: at, look: shot.look, fov: shot.fov, zoom: uat.zoom, heightM: uat.heightM });
     ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
