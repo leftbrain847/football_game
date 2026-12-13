@@ -19,6 +19,7 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // games (and PLAY_LOG.engineVersion's second half) (re-pinned for AI audibles, A7 of #241, J's pre-approved re-pins of 2026-12-13, docs/decisions/ai_audibles.md): an adaptive staff's AI offense changes a route, a man in motion or the carrier at the line by the defense's look; plays and inputs unchanged (no staff in them); long not re-checked here (LONG=1). Before that,
   // games (and PLAY_LOG.engineVersion's second half) (J approved the re-pin on #284, 2026-12-12,
   // docs/decisions/side_tendency.md): an adaptive staff's tape keeps each offense's side record and a defense leans its
   // run blitz's box safety toward the side it expects; plays and inputs unchanged (no league caller in them); long not
@@ -65,7 +66,7 @@ const EXPECTED = {
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
   // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2).
-  games: '71040bee7cb273b0b68bcd525a9a65ed',
+  games: 'be8a0ffe63ff5e5212094f691211d0ef',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
