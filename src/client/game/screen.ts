@@ -934,7 +934,7 @@ export function runGame(
   const taken = new TakenInputs();
   let lgPick: string | undefined;
   // The man you named to carry a run before the snap (Carrier chips): null = the design's own, else the first back.
-  let carrier: { id: string; role: string } | null = null;
+  let carrier: { id: string; role: string; play: string } | null = null;
   // Your call flipped (src/game/flip.ts): set in the picker or at the line, for this snap only.
   let flip = false;
   // Change play pressed: the next `enter` is this snap's picker again, so the flip holds.
@@ -1747,7 +1747,7 @@ export function runGame(
     const d = curr.disks.find((x) => x.id === id && x.side === 'offense');
     const pid = lg ? lgPick : playId;
     if (!d || !pid) return;
-    carrier = id === defaultCarrierId(curr) && carrierIdOf(designOf(pid)?.program) === undefined ? null : { id, role: d.role };
+    carrier = id === defaultCarrierId(curr) && carrierIdOf(designOf(pid)?.program) === undefined ? null : { id, role: d.role, play: playId };
     stage = advance(stage, { type: 'recall' });
     call(pid, true);
   }
@@ -1943,7 +1943,6 @@ export function runGame(
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
-    if (!recalled) carrier = null;
     recalled = false;
     if (quarterCardBefore(s)) return;
     stage = s;
@@ -2205,14 +2204,14 @@ export function runGame(
     if (stage.kind !== 'presnap' && !(stage.kind === 'theirs' && stage.step === 'presnap')) return;
     // A rep on defense: Change goes back to the picker (the next rep keeps whatever you pick there).
     if (repRun) repDefId = null;
+    carrier = null;
     stage = advance(stage, { type: 'recall' });
     recalled = true;
-    carrier = null;
     enter(stage);
   }
 
   /** The man who carries this call: the one you named, else the design's own (`carrierIdOf`), else none (the first back). */
-  const carrierFor = (id: string): string | undefined => carrier?.id ?? carrierIdOf(designOf(id)?.program);
+  const carrierFor = (id: string): string | undefined => (carrier && carrier.play === id ? carrier.id : undefined) ?? carrierIdOf(designOf(id)?.program);
   /** Call a play at the line, naming its carrier so a designed or chosen non-back carry is honoured live. */
   function callNow(id: string): void {
     const carrierId = carrierFor(id);
@@ -2330,6 +2329,7 @@ export function runGame(
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
+    carrier = null;
     stage = advance(stage, { type: 'whistle' });
     const big = r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception';
     if (big) {
