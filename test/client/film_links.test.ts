@@ -16,7 +16,7 @@ import { queryOf, type ExploreState } from '../../src/client/insight/explore';
 import { factRow, mountSection, type Nav, type Route } from '../../src/client/insight/shell';
 import { SMALL, smallFranchise } from '../league/fixtures';
 
-const fresh: FilmState = { from: null, to: null, team: null, side: 'either', down: null, dist: null, family: null, result: null, sort: 'grade' };
+const fresh: FilmState = { from: null, to: null, team: null, side: 'either', down: null, dist: null, family: null, result: null, area: null, pkg: null, sort: 'grade' };
 const ex0: ExploreState = { from: null, to: null, type: null, down: null, dist: null, zone: null, off: null, def: null, family: null, call: null, body: null, group: 'family', bySeason: false, measure: 'epaPerPlay' };
 const v = simVocabulary(null);
 
