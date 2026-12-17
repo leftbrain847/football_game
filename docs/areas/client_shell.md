@@ -69,6 +69,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Film links that still need a filter the Film Room lacks: defensive call, run/pass, field zone (call facts and those Explore filters carry seasons only). No insight row names a result kind yet (the route carries one).
 
+- Explorer card's "Trade for him" (A5): `src/client/explore/trade_button.ts` (pure `tradeButtonState`, `paintTradeButton`). While the league sims the button is disabled and labelled "Simming: stop it to trade"; the hub's `tradeBusy` / `onTradeBusy` hooks (sim `start`/`done`) repaint it, so it re-enables when the sim stops. Tested in `test/client/trade_button.test.ts`.
+
 ## Gotchas
 - The hub's `change` carries the year in progress on with every edit (`carryYear`, not while the sim runs), so its screens and the next game read the year as the sim will; the sim never replays played weeks (docs/decisions/played_games_stay.md).
 - A Back's scroll restore (`restoreView`, nav/keep.ts) runs for up to 90 frames and ends with its screen: it stops at its next pass once the page on `#app` it started for is replaced, or the page is gone (no window: teardown). A screen-level restore goes through `returnTo`, `stayPut` or `restoreScreen`, which keep it (one at a time) so `render` (ui.ts) cancels it the moment a screen is left; never call bare `restoreView` for a whole screen. The insight section keeps its own (`mountSection`: go, swap, back, leaving, and every host hand-off: openPlayer, openPlay, rewindTo, rebuild). Tested in `test/client/restore_cancel.test.ts` and `test/client/restore_screens.test.ts` (the real hub and League screen).

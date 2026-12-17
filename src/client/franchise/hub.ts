@@ -174,6 +174,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       cardScreen?.(p.id);
       restoreScreen(at);
     },
+    // The card greys the button while the sim runs (src/client/explore/trade_button.ts); this guard stays for a stale card.
+    tradeBusy: simming,
+    onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
     tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); explorer(p.id); restoreScreen(at); } })),
   });
 

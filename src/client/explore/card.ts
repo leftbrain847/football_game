@@ -19,6 +19,7 @@ import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
 import type { Standing } from './standing';
+import { paintTradeButton } from './trade_button';
 
 export interface CardContext {
   table: Table;
@@ -166,8 +167,10 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   const trade = hooks.tradeFor;
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
   const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
-  tradeBtn.disabled = !trade || mine;
-  tradeBtn.title = mine ? 'He is already yours.' : trade ? '' : 'Trades arrive with the trade screen.';
+  // Greyed with the reason while the sim runs; repainted when it stops (the listener drops itself once the card is gone).
+  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() });
+  paintTrade();
+  const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if (tradeBtn.isConnected) paintTrade(); else stopWatching?.(); });
   const movePanel = el('div', { className: 'xc-movebox' });
   movePanel.hidden = true;
   const moveBtn = el('button', { className: 'x-chip', text: 'Move to…', onClick: () => { movePanel.hidden = !movePanel.hidden; } });
