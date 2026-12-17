@@ -17,15 +17,28 @@ export type LineChange =
   | { type: 'setMotion'; diskId: string; motionId: string | null }
   | { type: 'carrier'; carrierId: string };
 
-/** Plain-words reasons for the engine's own limits (the league's rules say their own). */
-export const LINE_CHANGE_TEXT: Readonly<Record<PresnapRefusal | 'not_a_carrier', string>> = {
+/**
+ * Config for the line-change checks (B4, c9): the plain-words reasons given for the engine's own limits (the league's
+ * rules say their own). `DEFAULT_LINE_CHANGE_CONFIG` is the documented default; a caller may hand its own to
+ * `lineChangeViolations` / `refuseLineChanges`, and only the text changes (the checks themselves do not).
+ */
+export interface LineChangeConfig {
+  /** Reason per engine refusal (`PresnapRefusal`, and `not_a_carrier` for a man the run cannot give the ball to). */
+  text: Readonly<Record<PresnapRefusal | 'not_a_carrier', string>>;
+}
+
+/** The default config: the wording the league's screen and checks use today. */
+export const DEFAULT_LINE_CHANGE_CONFIG: LineChangeConfig = { text: {
   unknown_disk: 'There is nobody on the offense by that id.',
   not_a_receiver: 'That player is not an eligible receiver: only a receiver or back can take a route or go in motion.',
   unknown_route: 'The game has no such route.',
   route_not_in_tree: 'That player cannot run that route.',
   unknown_motion: 'The game has no such motion.',
   not_a_carrier: 'That player cannot carry the ball on a designed run.',
-};
+} };
+
+/** The default wording (`DEFAULT_LINE_CHANGE_CONFIG.text`), kept as the name the tests and the designer read. */
+export const LINE_CHANGE_TEXT = DEFAULT_LINE_CHANGE_CONFIG.text;
 
 /** What the checker needs of the engine: the snap's state once its play is called (pre-snap), and the resolved config. */
 export interface EngineView { state: PlayState; config: ResolvedConfig }
@@ -67,9 +80,9 @@ const vkey = (v: Violation): string => `${v.rule}|${v.text}|${v.players.join(','
  * with the change made, less what the formation already broke without it, then the engine's own limits (`engine`,
  * when given). Empty: the change is legal. Pure.
  */
-export function lineChangeViolations(view: FormationView, change: LineChange, cfg: FormationRulesConfig = DEFAULT_FORMATION_RULES, engine?: EngineView, geo: LegalityGeometry = LEGALITY_GEOMETRY): Violation[] {
+export function lineChangeViolations(view: FormationView, change: LineChange, cfg: FormationRulesConfig = DEFAULT_FORMATION_RULES, engine?: EngineView, geo: LegalityGeometry = LEGALITY_GEOMETRY, lc: LineChangeConfig = DEFAULT_LINE_CHANGE_CONFIG): Violation[] {
   const out: Violation[] = [];
-  const refuse = (reason: PresnapRefusal | 'not_a_carrier', players: string[]): void => { out.push({ rule: 'engine', text: LINE_CHANGE_TEXT[reason], players, engine: true }); };
+  const refuse = (reason: PresnapRefusal | 'not_a_carrier', players: string[]): void => { out.push({ rule: 'engine', text: lc.text[reason], players, engine: true }); };
   const diskId = change.type === 'carrier' ? change.carrierId : change.diskId;
   const man = manOfDisk(view, diskId);
   if (engine) {
@@ -108,7 +121,7 @@ function changeOf(input: PlayerInput, programCarrier: string | undefined): LineC
  * changes pass through untouched, so a snap with none is returned as it came.
  */
 export function refuseLineChanges<T extends { tick: number; input: PlayerInput }>(
-  given: readonly T[], view: FormationView | null, cfg: FormationRulesConfig, programCarrier: string | undefined, engine: () => EngineView | undefined,
+  given: readonly T[], view: FormationView | null, cfg: FormationRulesConfig, programCarrier: string | undefined, engine: () => EngineView | undefined, lc: LineChangeConfig = DEFAULT_LINE_CHANGE_CONFIG,
 ): { kept: readonly T[]; refused: RefusedChange[] } {
   if (!given.some((x) => changeOf(x.input, programCarrier))) return { kept: given, refused: [] };
   const eng = engine();
@@ -118,7 +131,7 @@ export function refuseLineChanges<T extends { tick: number; input: PlayerInput }
   for (const x of given) {
     const change = changeOf(x.input, programCarrier);
     if (!change) { kept.push(x); continue; }
-    const vs = cur ? lineChangeViolations(cur, change, cfg, eng) : (eng ? lineChangeViolations({ kind: 'pass', men: [] }, change, cfg, eng) : []);
+    const vs = cur ? lineChangeViolations(cur, change, cfg, eng, undefined, lc) : (eng ? lineChangeViolations({ kind: 'pass', men: [] }, change, cfg, eng, undefined, lc) : []);
     if (vs.length) {
       refused.push({ change, reason: vs.map((v) => v.text).join(' '), rules: [...new Set(vs.map((v) => v.rule))] });
       if (change.type === 'carrier') {
