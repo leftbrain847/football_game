@@ -16,8 +16,8 @@ writes here and moves on. J answers on the line (`Answer: ...`) and the next wak
   event JSON, so a new field alone moves it (not yet checked whether any result changes). · Options: (a) accept the new
   hashes; (b) keep the field out of the fingerprint. · Run would pick (a) if game results are unchanged.
   Answer (J, 2026-12-17 11:36 in chat): accept the new hashes caused by the incomplete event's new defenderId.
-- A3-stamp · PR #343: the A3 hashes are re-pinned (plays, inputs, long; games unchanged), but `test/league/fingerprint.test.ts` "the play log engine version follows the fingerprint" fails: `PLAY_LOG.engineVersion` in `src/league/playlog.ts` is still `4bd72db0-be8a0ffe` (its test says it must move with the hashes). · Options: (a) re-pin the stamp to `992ce2fe-be8a0ffe` in #343 (same pin as the hashes); (b) leave #343 as a draft until you say. · Run would pick (a) only with your OK, since it is a test expectation the run was told not to update on its own. Answer: (pending)
-- A3-review · PR #351 (head b178c54c) is green: app.yml test job passed on b178c54c, and the ablation in the PR body shows the play-log re-pin is caused by the engine stamp (the field alone leaves logs unchanged). MERGED as 6bf2df80. Options: (a) a fresh reviewer run checks the ablation and merges on PASS; (b) you merge after reading the PR body. Run would pick (a). Answer: (pending)
+- A3-stamp · PR #343: the A3 hashes are re-pinned (plays, inputs, long; games unchanged), but `test/league/fingerprint.test.ts` "the play log engine version follows the fingerprint" fails: `PLAY_LOG.engineVersion` in `src/league/playlog.ts` is still `4bd72db0-be8a0ffe` (its test says it must move with the hashes). · Options: (a) re-pin the stamp to `992ce2fe-be8a0ffe` in #343 (same pin as the hashes); (b) leave #343 as a draft until you say. · Resolved: J's 15:29 auto re-pin rule (merged in #351).
+- A3-review · PR #351 (head b178c54c) is green: app.yml test job passed on b178c54c, and the ablation in the PR body shows the play-log re-pin is caused by the engine stamp (the field alone leaves logs unchanged). MERGED as 6bf2df80.
 
 ## Decisions for J (wind-down 17:07)
 
