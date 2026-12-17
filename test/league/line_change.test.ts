@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FORMATION_RULES, DEFAULT_GAME_CONFIG, createPlay, deepMerge, resolveConfig, type DeepPartial, type GameConfig, type PlayerInput } from '../../engine/src';
 import { newDesign, programOf, type PlayDesign } from '../../src/league/adapt/design';
-import { lineChangeViolations, manOfDisk, refuseLineChanges, presnapView, LINE_CHANGE_TEXT } from '../../src/league/adapt/legality/line_change';
+import { DEFAULT_LINE_CHANGE_CONFIG, lineChangeViolations, manOfDisk, refuseLineChanges, presnapView, LINE_CHANGE_TEXT } from '../../src/league/adapt/legality/line_change';
+import { PLAY_KINDS } from '../../src/league/playlog';
 import { viewOfProgram } from '../../src/league/adapt/legality/view';
 import type { FormationView } from '../../src/league/adapt/legality/types';
 import { baseBook, callInputs, carrierIdOf } from '../../src/league/adapt/program';
@@ -221,5 +222,61 @@ describe('in a league snap', () => {
     expect(snapOf(wh, row).inputs[0]!.input).toEqual({ type: 'callPlay', playId: prog.id });
     expect(stateCheck(replayPlay(wh, row).state)).toBe(wh.plays[row]![COL.check]);
     expect(carrierIdOf(prog)).toBeUndefined();
+  });
+});
+
+describe('a line change in a two-point try (#315 gap)', () => {
+  /** The first game with the league's rules set so that motion is forbidden (the rules change the game's calls, so the try is found under them). */
+  function game() {
+    const g = parityGames().find((x) => x.name === 'standard full length')!;
+    return { ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, engine: deepMerge((g.ctx.game.engine ?? {}) as DeepPartial<GameConfig>, { formationRules: { rules: { motion: 0 } } } as DeepPartial<GameConfig>) } } };
+  }
+
+  /** The game's first extra point under the same rules: the step number, the scorer and the try's own play (the first base play). */
+  function firstExtraPoint(g: ReturnType<typeof game>): { n: number; scorer: 0 | 1; tryPlay: string } {
+    const run = startJob(g.ctx, g.job);
+    const tryPlay = run.view().base.plays.entries[0]!.id;
+    for (let i = 0; i < 400; i++) {
+      const r = stepSnap(run);
+      const wh = run.view().log!;
+      const j = r.rows.find((row) => PLAY_KINDS[wh.plays[row]![COL.kind]!] === 'extraPoint');
+      if (j !== undefined) return { n: r.n, scorer: wh.plays[r.rows[0]!]![COL.offense] as 0 | 1, tryPlay };
+      if (r.done) break;
+    }
+    throw new Error('no extra point in the game');
+  }
+
+  it('an illegal line change in the try\'s inputs is dropped before the try snap and the log, and reported in the step', () => {
+    const g = game();
+    const { n, scorer, tryPlay } = firstExtraPoint(g);
+    const tryInputs: PlayerInput[] = [{ type: 'callPlay', playId: tryPlay }, { type: 'setMotion', diskId: 'o1', motionId: 'jet' }, { type: 'snap' }];
+    const run = startJob(g.ctx, g.job);
+    let r = stepSnap(run);
+    while (run.view().n + 1 !== n) r = stepSnap(run);
+    r = stepSnap(run, { team: scorer, try: 'two', tryPlay, tryInputs: tryInputs.map((input, i) => ({ tick: i === 2 ? 1 : 0, input })) });
+    expect(r.override?.applied).toContain('tryInputs');
+    expect(r.override?.refused?.map((x) => x.change)).toEqual([{ type: 'setMotion', diskId: 'o1', motionId: 'jet' }]);
+    const wh = run.view().log!;
+    const j = r.rows.find((row) => PLAY_KINDS[wh.plays[row]![COL.kind]!] === 'twoPoint')!;
+    expect(j).toBeDefined();
+    expect(snapOf(wh, j).inputs.some((x) => x.input.type === 'setMotion')).toBe(false);
+    expect(stateCheck(replayPlay(wh, j).state)).toBe(wh.plays[j]![COL.check]);
+  }, 180000);
+});
+
+describe('the refusal texts are config (B4, c9)', () => {
+  it('the default text is the documented one, and a league\'s own text reaches the checks and the refusals', () => {
+    const config = resolveConfig(DEFAULT_GAME_CONFIG);
+    const state = createPlay(config, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 });
+    const pass = viewOfProgram(programOf(newDesign('user.1', 'pass', 'P')));
+    const rb = idOf(pass, 'RB');
+    const bad = { type: 'setRoute' as const, diskId: rb, routeId: 'nope' };
+    expect(DEFAULT_LINE_CHANGE_CONFIG.text.unknown_route).toBe(LINE_CHANGE_TEXT.unknown_route);
+    const own = { ...DEFAULT_LINE_CHANGE_CONFIG, text: { ...DEFAULT_LINE_CHANGE_CONFIG.text, unknown_route: 'That route is not on this league\'s card.' } };
+    expect(lineChangeViolations(pass, bad, DEFAULT_FORMATION_RULES, { config, state }, undefined, own)[0]!.text).toBe('That route is not on this league\'s card.');
+    const r = refuseLineChanges([{ tick: 0, input: bad as PlayerInput }], pass, DEFAULT_FORMATION_RULES, undefined, () => ({ config, state }), own);
+    expect(r.refused[0]!.reason).toBe('That route is not on this league\'s card.');
+    // Without a config, the default text.
+    expect(lineChangeViolations(pass, bad, DEFAULT_FORMATION_RULES, { config, state })[0]!.text).toBe(LINE_CHANGE_TEXT.unknown_route);
   });
 });

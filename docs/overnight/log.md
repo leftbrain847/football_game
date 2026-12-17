@@ -8,3 +8,4 @@ ANIM-1 · DONE · PR #341 · A juked or hurdled defender (move outcome beat) kee
 A8 · DONE · PR #342 · Pass target discs (dot disc, ring, glow) fade with the passing game level via guideOpacity in the difficulty config: full at Rookie, gone at Hall of Fame, on your pass only. Using skill: ship-pr
 A5 · DONE · PR #344 · Trade for him greys out with "Simming: stop it to trade" while the sim runs and re-enables when it stops; the hang was the hub's tradeFor guard toasting on a button that stayed enabled. Using skill: ship-pr
 ANIM-2 · DONE · PR #349 · A same-tick move beat (juke and hurdle included, even with no contact kind) drops that tick's brokenTackle contact for the beaten defender; a lone brokenTackle still gives broken. Using skill: ship-pr
+B4 · DONE · PR #350 · Two-point try illegal line changes are dropped and tested, line-change refusal text moved into LineChangeConfig, and league notes line 45 corrected for the try mask.
