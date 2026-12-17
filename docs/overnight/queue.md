@@ -25,6 +25,28 @@ after every task and after every compaction, before doing anything else.
 - **End of run:** a last PR that adds a `## Summary` to the log: merged, blocked (with the why), what J should look at
   on his phone first.
 
+## Keep moving (added 2026-12-17 after the run sat idle 04:40–09:02)
+
+- **Never end a turn on a question for J.** Any decision for J goes into `docs/overnight/questions_for_j.md` (one
+  line: id, the question, the options, what you'd pick) in that task's PR, and the run moves on to the next task.
+- **Parallel by area.** Up to one running agent per area, each in its own worktree
+  (`/home/claude/football_game-<id>`), each branched from `origin/main`. Never two agents in one area. Never stack PRs.
+- **At most 3 overnight PRs on CI at once.** Check open `overnight/*` PRs' CI before opening a new one.
+- **Time cap: 90 minutes per task** (not counting the wait on the full local test run). Past it: mark BLOCKED with
+  what failed, what was tried and what's next, add a questions line if J must decide, move on.
+- **Never wait on one agent.** When an agent reports, start the next task in that area in the same turn. When any
+  area is free and has a next task, start it.
+- **Wake-ups every 30 minutes.** The session chains a wake-up message every 30 minutes (each wake-up schedules the
+  next). On each wake-up, before anything else: re-read this file, `log.md` and `questions_for_j.md` on
+  `origin/main`; list open `overnight/*` PRs and their CI; check each running agent; restart any agent that stopped
+  without a report (fresh or existing clean worktree; never discard another agent's uncommitted edits); start the
+  next task in every free area; post J one line saying what's running. Stop scheduling only when every Lane A and B
+  task is DONE or BLOCKED and the Summary PR is open.
+- **Next task per area** (in order): engine: A3, then A1's engine PR (J answered: re-baseline plays and games fingerprints and stepper logs; high risk,
+  independent review before merge).
+  client_shell: A5. franchise: A6, A7, B3. game_screen: A8, A9, A10, A4 (only after A3 merges: it needs A3's
+  event), B1, B2. B4: whichever area is free first (docs and tests only).
+
 ## Lane A: build (clear pass/fail)
 
 **A1. A move that beats its tackler also emits `brokenTackle`** (area: engine)
