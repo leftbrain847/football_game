@@ -17,6 +17,7 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * and every log hash for the new PLAY_LOG.engineVersion stamp (standard results and logs otherwise unchanged); and once more
  * for AI audibles (A7 of #241, pre-approved re-pin of 2026-12-13, docs/decisions/ai_audibles.md): the results of adaptive 0
  * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
+ * And once more for the beaten move's brokenTackle (A1 of the overnight run, J approved 2026-12-17): every result and every log hash moved (the injury roll reads the new contact); the old pairs are in git history at 91b6d4f.
  */
 const EXPECTED: Record<string, [string, string]> = {
   'standard 1': ['9dc7764c093ad506:8104', 'd5f958d114f3b94a:31540'],

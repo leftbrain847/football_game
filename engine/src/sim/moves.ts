@@ -6,7 +6,7 @@ import type { Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { ratingDelta } from './ratings';
 import { speedShare, weightEdgeUnits } from './body';
-import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, Stone } from './state';
+import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, SimEvent, Stone } from './state';
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
@@ -219,12 +219,17 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
   const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...hop };
   const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
+  const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now };
+  // A beaten tackler is a broken tackle too (once per defender per tick; no RNG).
+  const beaten = outcome === 'beat' ? defenderId : null;
+  const broke = beaten !== null && !state.events.some((e) => e.type === 'brokenTackle' && e.defenderId === beaten && e.timeMs === now);
+  const brokeEvent: SimEvent[] = beaten !== null && broke ? [{ type: 'brokenTackle', defenderId: beaten, timeMs: now }] : [];
   return {
     ...state,
     rng,
     disks,
     moves,
-    events: [...state.events, { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now }],
+    events: [...state.events, moveEvent, ...brokeEvent],
   };
 }
 

@@ -52,8 +52,10 @@ const sha = (x: string): string => {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return `${x.length}:${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16)}`;
 };
-/** The no-staff Sim drive below as the code before this change played it (main 4536bca). */
-const SIM_DRIVE_BEFORE = '2762:5f989ef89daf5';
+/** The no-staff Sim drive below as the code before this change played it (main 4536bca).
+ * Re-pinned 2026-12-17 (J approved): the value moved from 2762:5f989ef89daf5 only because the brokenTackle
+ * push in engine/src/sim/moves.ts adds an event to this drive (with the push disabled this test passes at the old value). */
+const SIM_DRIVE_BEFORE = '2762:441b737e85a36';
 const kindOf = (s: LiveStaff, id: string) => s.staff.book.find((e) => e.program.id === id)?.program.kind;
 
 /** One watched snap as screen.ts builds it: the try and fourth down by the offense's caller, then its play and the defense's call. */

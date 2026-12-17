@@ -19,6 +19,7 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // plays, inputs, games (and PLAY_LOG.engineVersion's halves): a beaten move (juke, hurdle, stiff-arm, spin) now emits a brokenTackle for the beaten defender in the same tick (sim/moves.ts, no RNG), which is a 'missed' contact in the injury roll (src/league/injury.ts), and the event stream carries it (J approved 2026-12-17, A1 of the overnight run). Old -> new: plays 4bd72db0 -> ab10248d, inputs 7c46ab8e -> fe557b6c, games be8a0ffe -> da7d4010 (game results change too, through the injury roll). Long (LONG=1, re-run 2026-12-17): b433563e -> d389fa63 (untouched main HEAD computes b433563e, not the pin 0caf340d; that gap predates this change and is not fixed here). Before that,
   // games (and PLAY_LOG.engineVersion's second half) (re-pinned for AI audibles, A7 of #241, J's pre-approved re-pins of 2026-12-13, docs/decisions/ai_audibles.md): an adaptive staff's AI offense changes a route, a man in motion or the carrier at the line by the defense's look; plays and inputs unchanged (no staff in them); long not re-checked here (LONG=1). Before that,
   // games (and PLAY_LOG.engineVersion's second half) (J approved the re-pin on #284, 2026-12-12,
   // docs/decisions/side_tendency.md): an adaptive staff's tape keeps each offense's side record and a defense leans its
@@ -68,7 +69,7 @@ const EXPECTED = {
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
   // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2).
-  games: 'be8a0ffe63ff5e5212094f691211d0ef',
+  games: 'da7d4010ced073ac0a29ef6e8b532983',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
