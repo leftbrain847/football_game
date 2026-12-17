@@ -15,7 +15,7 @@ after every task and after every compaction, before doing anything else.
   Before every commit: `npm run typecheck`, `npm run build`, and `npx vitest related --run <changed files>`; CI runs the full suite.
 - **Never game a check.** If a check, test or guard fails and the real fix isn't clear in two tries: stop that task,
   log what failed, what you tried and what you'd do next, mark it BLOCKED, move on. If an existing golden, tuning or
-  realism test changes its numbers because of your change, that's a BLOCKED item for J unless it meets every condition in `docs/decisions/goldens.md` (J's auto re-pin rule, 2026-12-17); only then may you re-pin it, as its own PR. Otherwise it stays a BLOCKED item, not something to update.
+  realism test changes its numbers because of your change, that's a BLOCKED item for J unless it meets every condition in `docs/decisions/goldens.md` (J's auto re-pin rule, 2026-12-17); only then may you re-pin it, as its own PR. Otherwise log it as a BLOCKED item in `docs/overnight/questions_for_j.md`, not something to update.
 - **Stay in the lane.** Lane C is not for tonight: don't start it, even when you run out of A and B. When A and B are
   done or blocked, stop and write the summary.
 - **Caps:** no more than 12 merged PRs tonight. No changes to `.github/`, `platform/`, `wrangler.toml`, secrets,
