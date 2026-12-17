@@ -2,7 +2,7 @@
 
 One line per task: `id · DONE/BLOCKED/SKIPPED · PR · one sentence`. Queue: `docs/overnight/queue.md`.
 
-A1 · BLOCKED · no new PR (#338 still draft) · Rebased on d73fc62; fingerprint, stepper and play-log stamp re-baselined (uncommitted). your_staff_watch 'Sim drive' golden (2762:5f989ef89daf5) moves to 2762:441b737e85a36 from the brokenTackle event (ablation confirms); not re-pinned per the stop rule, question in questions_for_j.md. Using skill: ship-pr not invoked.
+A1 · DONE · PR #353 · A beaten move emits a brokenTackle for the beaten defender (J approved 2026-12-17); goldens re-pinned (fingerprint plays, inputs, games, long, stepper, play-log stamp, staff watch drive), long pin was already stale on main. Using skill: ship-pr
 A2 · DONE · PR #340 · The catch clip now follows where the ball meets the receiver (high, low, from behind or on the run, else at the ball), with interceptions the same and the tuck kept after each; the engine still reports a held height, so in-game picks stay speed-based until the catch point is recorded. Using skill: ship-pr
 ANIM-1 · DONE · PR #341 · A juked or hurdled defender (move outcome beat) keeps his reaction when a brokenTackle names him in the same tick; the picker no longer sets fall for him, and a broken tackle with no same-tick beat still gives fall. Full local npm test: 3163 passed, 15 skipped (pre-existing).
 A8 · DONE · PR #342 · Pass target discs (dot disc, ring, glow) fade with the passing game level via guideOpacity in the difficulty config: full at Rookie, gone at Hall of Fame, on your pass only. Using skill: ship-pr
