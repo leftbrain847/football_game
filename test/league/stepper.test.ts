@@ -19,17 +19,17 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['9dc7764c093ad506:8104', 'd095c54535b8eee9:31540'],
-  'standard 2': ['9a7843f2f57b5c89:8279', '332e1de36748a1c6:30416'],
-  'standard 3': ['ed6f6e4cbc918db5:6963', '11e1e37a17cd1e1d:27056'],
-  'standard full length': ['876efa8b03919d6e:16749', 'a548060bd08983fa:55787'],
-  'standard overtime': ['b065f849bb5e0cf0:10811', '85ab30fe07864d2e:37929'],
-  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', 'a345f18f561f82fd:38901'],
-  'adaptive 0': ['252f753ce85e79f9:14020', 'e426a33399c1bc14:39156'],
-  'adaptive 1': ['f4e455560ebc7e86:12818', 'c153712893c62e21:36743'],
-  'adaptive 2': ['ed2995ea8988f434:10777', 'e5fd42aef4c33309:31889'],
-  'adaptive 3': ['a9665be3fc3fbaf4:13850', 'ce3bd81cd129eee8:39493'],
-  'adaptive injuries + rotation': ['9f3091915d50d088:19827', '236632901f578508:50631'],
+  'standard 1': ['9dc7764c093ad506:8104', 'd5f958d114f3b94a:31540'],
+  'standard 2': ['9a7843f2f57b5c89:8279', 'a453a2577988bebb:30416'],
+  'standard 3': ['ed6f6e4cbc918db5:6963', 'b696a76ec71d01dc:27056'],
+  'standard full length': ['876efa8b03919d6e:16749', 'e4d187b7d5b9e31b:55787'],
+  'standard overtime': ['b065f849bb5e0cf0:10811', '3d77b1dae78af6ed:37929'],
+  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', '5b7d49034520d7a0:38901'],
+  'adaptive 0': ['252f753ce85e79f9:14020', '93dbadd7bb606b87:39156'],
+  'adaptive 1': ['f4e455560ebc7e86:12818', 'b02f3c947c931389:36743'],
+  'adaptive 2': ['ed2995ea8988f434:10777', 'c9210682523572e2:31889'],
+  'adaptive 3': ['a9665be3fc3fbaf4:13850', '24564c90fb869872:39493'],
+  'adaptive injuries + rotation': ['9f3091915d50d088:19827', 'cc666e7436db5206:50631'],
 };
 
 const games = parityGames();

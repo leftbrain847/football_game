@@ -2,7 +2,7 @@
  * Golden fingerprint: speed work on the engine must not change a single result. Fixed seeded plays through the real
  * paths are hashed tick by tick (every player's position, velocity and facing, the ball, the RNG, the events) and at
  * the end (the whole final state), and full league games are hashed whole (score, box, tape, injuries, snaps). The
- * hashes below were last updated by the poach call and growing schemes (plays, games, long; checked equal with and without the speed work), then the salary cap (long only: contracts, cap-bound free agency, re-signing, cap cuts and the transactions ledger change who is on which roster from the first offseason on; no snap plays differently), then AI move sides (plays, inputs, long: an engine-run carrier's juke, spin and stiff-arm take a side from where the tackler stands; games unchanged); any change to them means the simulation plays differently.
+ * hashes below were last updated by the poach call and growing schemes (plays, games, long; checked equal with and without the speed work), then the salary cap (long only: contracts, cap-bound free agency, re-signing, cap cuts and the transactions ledger change who is on which roster from the first offseason on; no snap plays differently), then AI move sides (plays, inputs, long: an engine-run carrier's juke, spin and stiff-arm take a side from where the tackler stands; games unchanged), then the incomplete pass's nearest defender (A3, J approved 2026-12-17 11:36: plays, inputs, long; games unchanged); any change to them means the simulation plays differently.
  *
  * A change that is meant to change the football (a new rule, a retune) updates the hashes in the same PR, and says
  * so. `PRINT=1` prints the current hashes; `LONG=1` adds a heavier set (more snaps, more games, two seasons of a small adaptive league).
@@ -60,8 +60,10 @@ const EXPECTED = {
   // bodies + an arm; an engine-run carrier steers round bodies; a back on a designed run keeps all his speed (0.98 → 1);
   // a scattered throw stays inside the sideline. Review fixes: no push carries the carrier over the goal line or out of
   // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
-  plays: '4bd72db0fb4bf4b69371e2bf4f3f2704',
-  inputs: '7c46ab8ec0191aefcebdecafe2eef564',
+  // plays, inputs and long (A3, J approved 2026-12-17 11:36): an incomplete pass that arrives names the defender nearest
+  // the ball within 2 yd (`incomplete.defenderId`, sim/endPlay.ts); the new field moves the event stream. Games unchanged.
+  plays: '992ce2feb1f6215e89146c324b1de061',
+  inputs: '262ad1cb658496d3287f9b17e48a23d7',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
@@ -74,7 +76,8 @@ const EXPECTED = {
   // sides (above). Before: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  long: '0caf340dfc29199924341d74264b943c',
+  // long (A3, see plays above): re-pinned with the same change.
+  long: 'ef9563c3b25c85db3d5f2050200e559b',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

@@ -151,7 +151,8 @@ export type SimEvent =
   | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
-  | { type: 'incomplete'; targetId: string | null; timeMs: number }
+  /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
+  | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }

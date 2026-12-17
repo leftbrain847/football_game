@@ -11,3 +11,4 @@ ANIM-2 · DONE · PR #349 · A same-tick move beat (juke and hurdle included, ev
 B4 · DONE · PR #350 · Two-point try illegal line changes are dropped and tested, line-change refusal text moved into LineChangeConfig, and league notes line 45 corrected for the try mask.
 A6 · DONE · PR #346 · Roster headers take a filter (hold a header: text contains, or min/max for numbers, blank clears), with the rule as pure shared code in src/franchise/explore/header_filter.ts for A7; 10 unit tests written first and failing; needs J's thumb for the phone look.
 A7 · DONE · PR #352 · The draft table's header filter stub now opens the roster's shared filter sheet (text contains, min/max, clear), with a draft-shaped test; needs J's thumb for the phone look. Using skill: ship-pr
+A3 · DONE · PR #351
