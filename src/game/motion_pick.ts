@@ -45,7 +45,25 @@ export interface MotionPickConfig {
   catchFrom: Partial<Record<string, number>>;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
   catchTuckS: number;
+  /**
+   * Where the ball meets him (A2): at or above this height, yds off the turf, the catch is high (`catch_high`). Default
+   * 1.6 yd (4.8 ft): about the top of the shoulders on a 6-foot player.
+   */
+  catchHighYds: number;
+  /** Below this height, yds, the catch is low (`catch_low`): under the waist. Default 1.0 yd (3 ft). */
+  catchLowYds: number;
+  /**
+   * The ball this far, yds, behind him along his facing counts as from behind: caught over the shoulder (`catch_over`).
+   * Default 0.5 yd.
+   */
+  catchBehindYds: number;
 }
+
+/**
+ * Where the ball is at a catch or an interception, against the man who takes it: `height` yds off the turf, `behind`
+ * yds back of him along his facing (negative: in front). Absent (the event has no position): the speed rule alone.
+ */
+export interface CatchAt { height: number; behind: number }
 
 export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   clipSec: {},
@@ -57,13 +75,17 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   backpedalMps: 1.2,
   standMps: 0.6,
   ballSwapS: 0.08,
-  catchHoldS: { catch: 0.3, catch_over: 0.35 },
+  // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
+  catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
   catchTuckS: 0.15,
+  catchHighYds: 1.6,
+  catchLowYds: 1.0,
+  catchBehindYds: 0.5,
 };
 
 /** The actions that hold the ball out in his hands (a catch, an interception), before he tucks it. */
-export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over'];
+export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over', 'catch_high', 'catch_low'];
 
 /**
  * How tucked the drawn ball is, one frame on: 0 in his hands (the catch's clip is playing: it goes there at once, the
@@ -132,6 +154,8 @@ export interface MotionInput {
   carrying: boolean;
   /** This tick's events. */
   events: readonly SimEvent[];
+  /** Where the ball meets him, for a catch or an interception (`CatchAt`); absent: the speed rule alone. */
+  catchAt?: CatchAt;
   /** The whistle has gone (the play is over; the caller winds his speed down). */
   dead?: boolean;
 }
@@ -158,16 +182,26 @@ export const newPickState = (): PickState => ({ cue: null, tick: -1 });
 const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, x));
 
 /** The one-shot this player's events start, if any (the last that applies wins). */
-export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number } | null {
-  let cue: { action: string; rate: number; from?: number } | null = null;
-  const set = (action: string, rate = 1, from?: number) => { cue = from ? { action, rate, from } : { action, rate }; };
-  const setCatch = () => { const a = i.speedMps > c.catchOnRunMps ? 'catch_over' : 'catch'; set(a, 1, c.catchFrom[a]); };
+export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean } | null {
+  let cue: { action: string; rate: number; from?: number; holds?: boolean } | null = null;
+  const set = (action: string, rate = 1, from?: number, holds?: boolean) => {
+    cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}) };
+  };
+  // A catch by where the ball meets him (`catchAt`): high, low, then on the run or from behind over the shoulder, else at the ball.
+  const setCatch = () => {
+    const at = i.catchAt;
+    const a = at && at.height >= c.catchHighYds ? 'catch_high'
+      : at && at.height < c.catchLowYds ? 'catch_low'
+      : i.speedMps > c.catchOnRunMps || (at && at.behind >= c.catchBehindYds) ? 'catch_over'
+      : 'catch';
+    set(a, 1, c.catchFrom[a], true);
+  };
   for (const e of i.events) {
     switch (e.type) {
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
-      case 'jump': if (e.defenderId === i.id) set('catch_high'); break;
+      case 'jump': if (e.defenderId === i.id) set('catch_high'); break; // a jump isn't a catch: no hold
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
       case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
@@ -229,7 +263,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.tick !== st.tick) {
     const n = cueOf(i, c);
     if (n) {
-      const from = n.from ?? 0, hold = CATCH_ACTIONS.includes(n.action) ? c.catchHoldS[n.action] : undefined;
+      const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
       cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
       fresh = true;

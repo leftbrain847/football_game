@@ -21,6 +21,7 @@ import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
+import type { CatchAt } from '../../game/motion_pick';
 import type { WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -115,6 +116,11 @@ export interface Overlay {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Where the ball is against a player this frame, for the catch clip (`CatchAt`): its height, and how far back of him along his facing (yds). */
+const catchPlace = (curr: RenderView, p: RenderView['players'][number]): CatchAt => {
+  const dx = curr.ball.pos.x - p.pos.x, dy = curr.ball.pos.y - p.pos.y;
+  return { height: curr.ball.height, behind: -(Math.cos(p.facing) * dx + Math.sin(p.facing) * dy) };
+};
 const lerpAngle = (a: number, b: number, t: number) => {
   let d = (b - a) % (2 * Math.PI);
   if (d > Math.PI) d -= 2 * Math.PI;
@@ -600,6 +606,7 @@ export class FieldPlay {
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
+          catchAt: catchPlace(curr, p),
         },
         moved,
         dtS,

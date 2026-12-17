@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { DiskRole, SimEvent } from '../../../engine/src';
 import type { TeamSpec, Uniform } from '../../teams';
 import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pose, type PoseInput } from '../../game/pose';
-import type { Contact } from '../../game/motion_pick';
+import type { CatchAt, Contact } from '../../game/motion_pick';
 import type { FigureBody } from '../../franchise/bridge';
 import type { FigureDetail } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
@@ -31,6 +31,8 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   /** The whistle has gone. */
   dead?: boolean;
   events?: readonly SimEvent[];
+  /** Where the ball meets him, for a catch or an interception (`CatchAt`, src/game/motion_pick.ts). */
+  catchAt?: CatchAt;
   eye?: { x: number; y: number; z: number };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
   force?: { action: string; rate?: number } | null;
