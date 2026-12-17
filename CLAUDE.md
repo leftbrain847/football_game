@@ -45,7 +45,7 @@ An app built on app_builder. The platform rules live in `platform/SPEC.md`: read
 
 ## Rules
 
-- Run `npm run typecheck && npm test && npm run build` before every commit. If the Play target is on, also `npm run build:play` (it fails on any network code).
+- Before every commit run `npm run typecheck && npm run build` and the tests related to what you changed (`npx vitest related --run <changed files>`, plus any new test files). CI runs the full suite on every PR, and nothing merges unless it is green. (J, 2026-12-17: the full local run took 40–90 min on a shared 2-core machine.) If the Play target is on, also `npm run build:play` (it fails on any network code).
 - Never edit `platform/`. A platform change goes into app_builder, then `sync` brings it here in its own commit.
 - No new dependencies without asking.
 - The client loads nothing from other origins and uses no inline scripts or styles: the host's CSP is `'self'` only.

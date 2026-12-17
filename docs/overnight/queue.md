@@ -12,7 +12,7 @@ after every task and after every compaction, before doing anything else.
   Merge on green CI. High-risk PRs (CLAUDE.md list) get an independent review first; if that can't happen, leave the
   PR open and log it.
 - **Done means the "Done when" line is true and proved by a test** that fails before the change and passes after.
-  `npm run typecheck && npm test && npm run build` before every commit.
+  Before every commit: the CLAUDE.md checks (typecheck, build, related tests); CI runs the full suite.
 - **Never game a check.** If a check, test or guard fails and the real fix isn't clear in two tries: stop that task,
   log what failed, what you tried and what you'd do next, mark it BLOCKED, move on. If an existing golden, tuning or
   realism test changes its numbers because of your change, that's a BLOCKED item for J, not something to update.
