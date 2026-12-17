@@ -16,6 +16,16 @@ function defendersAt(near: string | null): PlayState {
   return { ...s, disks };
 }
 
+/** As `defendersAt`, but `id` stands at `pos` instead of on the spot. */
+function defenderAt(id: string, pos: { x: number; y: number }): PlayState {
+  const s = play(cfg);
+  const disks = s.disks.map((d, i) => {
+    if (d.side !== 'defense') return d;
+    return { ...d, pos: d.id === id ? { ...pos } : { x: FAR.x, y: FAR.y + i } };
+  });
+  return { ...s, disks };
+}
+
 const incompleteOf = (events: SimEvent[]) => events.find((e) => e.type === 'incomplete');
 
 describe('incomplete.defenderId: who broke the pass up', () => {
@@ -35,6 +45,23 @@ describe('incomplete.defenderId: who broke the pass up', () => {
   it('a throwaway never arrives, so no defenderId even with a defender on the spot', () => {
     const defender = play(cfg).disks.find((d) => d.side === 'defense')!;
     const out = endPlay(defendersAt(defender.id), 'noContest', 'throwaway', cfg, { targetId: 'o1', ballPos: SPOT });
+    const ev = incompleteOf(out.events);
+    expect(ev && 'defenderId' in ev ? ev.defenderId : undefined).toBeUndefined();
+  });
+});
+
+describe('breakupReachYds: the reach boundary', () => {
+  const R = cfg.resolution.breakupReachYds;
+
+  it('a defender exactly at breakupReachYds is picked', () => {
+    const defender = play(cfg).disks.find((d) => d.side === 'defense')!;
+    const out = endPlay(defenderAt(defender.id, { x: SPOT.x + R, y: SPOT.y }), 'noContest', 'arrival', cfg, { targetId: 'o1', ballPos: SPOT });
+    expect(incompleteOf(out.events)).toMatchObject({ type: 'incomplete', defenderId: defender.id });
+  });
+
+  it('a defender just beyond breakupReachYds is not picked', () => {
+    const defender = play(cfg).disks.find((d) => d.side === 'defense')!;
+    const out = endPlay(defenderAt(defender.id, { x: SPOT.x + R + 0.01, y: SPOT.y }), 'noContest', 'arrival', cfg, { targetId: 'o1', ballPos: SPOT });
     const ev = incompleteOf(out.events);
     expect(ev && 'defenderId' in ev ? ev.defenderId : undefined).toBeUndefined();
   });

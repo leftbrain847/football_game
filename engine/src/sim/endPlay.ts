@@ -61,7 +61,7 @@ export function endPlay(
 
 /** The defender nearest `at` within `reach` yards (ties: the first in disk order), or null. */
 function nearestDefenderWithin(state: PlayState, at: Vec, reach: number): string | null {
-  // Squared distances: the same order and the same cut as the root, with plain multiplication (no engine-dependent Math call).
+  // Squared distances, plain multiplication (no Math call): a defender is in reach when his squared distance to `at` is at most `reach` squared (boundary inclusive). Ties keep the earlier disk.
   const reach2 = reach * reach;
   let best: { id: string; d2: number } | null = null;
   for (const d of state.disks) {
