@@ -86,6 +86,11 @@ export interface DifficultyConfig {
   reach: Record<DifficultyAxis, Record<DifficultyId, number>>;
   /** The shortest arm the reach cut leaves a tackler, yd. */
   minArmYds: number;
+  /**
+   * How visible the pass target discs are per setting and level, 0-1 (1 = the full dot, 0 = none). The guide fades as the
+   * passing game gets harder, so a player learns to read the defense without the dots at the top.
+   */
+  guide: Record<DifficultyAxis, Record<DifficultyId, number>>;
   /** What one step does, per setting. */
   knobs: Record<DifficultyAxis, EdgeKnobs>;
   /** On their ball the edge flips to their offense, scaled by this (1 = the same size as on your ball). */
@@ -112,6 +117,10 @@ export const DEFAULT_DIFFICULTY: DifficultyConfig = {
     pass: { rookie: 0, pro: 0, allPro: 0, legend: 0, hallOfFame: 0 },
   },
   minArmYds: 0.3,
+  guide: {
+    run: { rookie: 1, pro: 0.75, allPro: 0.5, legend: 0.25, hallOfFame: 0 },
+    pass: { rookie: 1, pro: 0.75, allPro: 0.5, legend: 0.25, hallOfFame: 0 },
+  },
   knobs: {
     run: { reaction: 0.15, ballBreak: 0, tracking: 0.1, passRush: 0, throwScatter: 0, runShed: 0.35, penetration: 0.5, runPush: 0.2, runRead: 0.2, tackling: 0.05 },
     pass: { reaction: 0.2, ballBreak: 0.25, tracking: 0.2, passRush: 0.3, throwScatter: 0.2, runShed: 0, penetration: 0, runPush: 0, runRead: 0, tackling: 0.05 },
@@ -119,6 +128,14 @@ export const DEFAULT_DIFFICULTY: DifficultyConfig = {
   defendScale: 0.5,
   minFactor: 0.2,
 };
+
+/**
+ * How visible a guide is at a level (`DEFAULT_DIFFICULTY.guide`): 1 at Rookie down to 0 at Hall of Fame. An unknown
+ * level reads as 0 (no guide).
+ */
+export function guideOpacity(axis: DifficultyAxis, level: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY): number {
+  return d.guide[axis][level] ?? 0;
+}
 
 /** Whose ball it is on the snap: yours (`offense`) or theirs (you `defend`). */
 export type DifficultySide = 'offense' | 'defense';
