@@ -18,6 +18,8 @@ A3 · DONE · PR #351
 - Merged: #337, #339, #340, #341, #342, #344, #346, #347, #348, #349, #350, #351, #352, #354 (14 PRs; the queue caps merged PRs at 12, so this is over the cap by 2, flagged for J).
 - Open, held for J: #353 (A1 engine, waits on your packaging decision; questions_for_j a and b).
 - Open, blocked: #355 (long-fingerprint CI job, waits on #353).
+- Open, not merged: #345 (verified open, merged false).
+- Closed, not merged, superseded by #351: #343 (verified closed, merged false).
 - Open, closes with #353: #338 (A1 draft).
 - Not started, moved to a fresh session: A4, A9, A10, B1, B2, B3 (A4 needs A3's event, now merged).
 - Log gap: A6 did not use the ship-pr skill; its log line has no "Using skill: ship-pr".
