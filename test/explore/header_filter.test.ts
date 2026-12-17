@@ -83,3 +83,24 @@ describe('setHeaderFilter: one filter per column, cleared by blank', () => {
     expect(off.filters).toEqual([]);
   });
 });
+
+describe('the draft table uses the same header filters (A7)', () => {
+  // The draft builds its table over a player subset (the pool plus the user's roster), not the whole league.
+  const subset = Object.values(state.players).slice(0, 80);
+  const draftTable = buildTable({ ...sourceFromFranchise(state), players: subset });
+
+  it('text contains and number range both narrow the subset and clear back to all of it', () => {
+    const pos = setHeaderFilter(blank, draftTable, 'pos', { text: 'WR' });
+    const wrs = runView(draftTable, pos).rows;
+    expect(wrs.length).toBeLessThan(draftTable.n);
+    for (const r of wrs) expect(draftTable.text.get('pos')![r]!.toLowerCase()).toContain('wr');
+
+    const speed = setHeaderFilter(pos, draftTable, 'speed', { min: 70, max: 85 });
+    expect(speed.filters).toHaveLength(2);
+    expect(runView(draftTable, speed).rows.length).toBeLessThanOrEqual(wrs.length);
+
+    const cleared = setHeaderFilter(setHeaderFilter(speed, draftTable, 'speed', {}), draftTable, 'pos', {});
+    expect(cleared.filters).toEqual([]);
+    expect(runView(draftTable, cleared).rows.length).toBe(draftTable.n);
+  });
+});
