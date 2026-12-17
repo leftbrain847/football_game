@@ -33,6 +33,12 @@ export interface ResolutionConfig {
    * this often; otherwise he knocks it away (incomplete). 1 = every win is a pick.
    */
   interceptChance: number;
+  /**
+   * An incomplete pass that arrives names the defender nearest the ball when it
+   * lands, if he is within this many yards of it (`incomplete.defenderId`);
+   * none in reach = no defenderId. Pure geometry, no RNG.
+   */
+  breakupReachYds: number;
 }
 
 export const DEFAULT_RESOLUTION: ResolutionConfig = {
@@ -43,4 +49,5 @@ export const DEFAULT_RESOLUTION: ResolutionConfig = {
   incompleteRadiusYds: 5,
   groundScore: 0.8,
   interceptChance: 0.22,
+  breakupReachYds: 2,
 };
