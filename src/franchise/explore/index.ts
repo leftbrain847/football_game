@@ -12,3 +12,4 @@ export * from './saved';
 export * from './moves';
 export * from './columns';
 export * from './listnav';
+export * from './header_filter';
