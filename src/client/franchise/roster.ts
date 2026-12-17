@@ -9,6 +9,7 @@ import { attributeColumns, buildTable, PRESETS, runView, sourceFromFranchise, ty
 import { openCard } from '../explore/card';
 import { add, chip, input } from '../explore/dom';
 import { pickedPositions, setSearch, togglePosition } from '../explore/edit';
+import { headerFilterSheet } from './header_filter';
 import { createGrid } from '../explore/grid';
 import { EXPLORE_UI, nextSort } from '../explore/layout';
 import { facePortrait } from '../faces';
@@ -45,7 +46,7 @@ export function openRoster(o: RosterOptions): void {
   const grid = createGrid({
     open: (row) => openPlayer(row),
     sort: (c) => apply({ ...view, sort: { by: 'col', ...nextSort(view.sort?.by === 'col' ? view.sort : null, c) } }),
-    filter: () => undefined,
+    filter: (col) => headerFilterSheet({ host: root, table: () => table, view: () => view, apply }, col),
     face: (row) => { const p = table.players[row]; return p ? facePortrait(p.id, 'row') : null; },
     mine: () => false,
   });
