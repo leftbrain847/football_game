@@ -436,6 +436,14 @@ export function contactsOf(
   const mem: ContactMemory = {};
   for (const [id, t] of Object.entries(memory)) if (view.timeMs - t <= c.diveWindowMs) mem[id] = t;
   const out: Contact[] = [];
+  const beatKind = (e: Extract<SimEvent, { type: 'move' }>): ContactKind | null =>
+    e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null;
+  // A man a move beat this tick (any beat, contact or not: J 2026-12-17) keeps his move reaction: a same-tick
+  // brokenTackle on him adds no 'broken' contact, whichever order the tick lists them in.
+  const beatenByMove = new Set<string>();
+  for (const e of view.events) {
+    if (e.type === 'move' && e.outcome === 'beat' && e.defenderId) beatenByMove.add(e.defenderId);
+  }
   const add = (kind: ContactKind, aId: string, bId: string | null, o: { sack?: boolean; dive?: boolean; holds: Contact['holds']; meet?: Contact['meet']; downMs?: number; arm?: -1 | 1 }) => {
     const a = by.get(aId), b = bId ? by.get(bId) : undefined;
     if (!a || !b || a.id === b.id) return;
@@ -467,14 +475,13 @@ export function contactsOf(
         add('block', e.blockerId, e.defenderId, { holds: 'none' });
         break;
       case 'brokenTackle':
-        add('broken', e.defenderId, view.ball.carrierId, { holds: 'a' });
+        if (!beatenByMove.has(e.defenderId)) add('broken', e.defenderId, view.ball.carrierId, { holds: 'a' });
         break;
       case 'move': {
         // The move goes in as the man closes; its contact waits for the two to meet (`meet`).
         if (!e.defenderId) break;
         const kind: ContactKind | null =
-          e.outcome === 'beat' ? (e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null)
-          : e.outcome === 'held' && e.move === 'stiffArm' ? 'ripped' : null;
+          e.outcome === 'beat' ? beatKind(e) : e.outcome === 'held' && e.move === 'stiffArm' ? 'ripped' : null;
         const arm = e.move === 'stiffArm' ? { arm: (e.dir < 0 ? -1 : 1) as -1 | 1 } : {};
         if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}), ...arm });
         break;
