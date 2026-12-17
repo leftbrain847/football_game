@@ -46,3 +46,17 @@ describe('marks on the turf', () => {
     expect(markScale(Number.NaN)).toBe(1);
   });
 });
+
+describe('the pass target disc takes the guide opacity', () => {
+  it('a guide of 0 hides the disc, its ring and its glow; 1 (or none) leaves the look as it was', () => {
+    const open = dotLook(1);
+    const none = dotLook(1, DEFAULT_DOT_LOOK, 1);
+    expect(none).toEqual(open);
+    const hidden = dotLook(1, DEFAULT_DOT_LOOK, 0);
+    expect(hidden.disc).toBe(0);
+    expect(hidden.ring).toBe(0);
+    expect(hidden.glow).toBe(0);
+    const half = dotLook(1, DEFAULT_DOT_LOOK, 0.5);
+    expect(half.disc).toBeCloseTo(open.disc * 0.5);
+  });
+});

@@ -66,11 +66,15 @@ export interface DotLook {
 
 export const DEFAULT_DOT_LOOK: DotLook = { disc: [0.22, 1], ring: [0.3, 0.95], glow: 0.75, glowScale: [2.2, 3.4], glowFrom: 0.15 };
 
-/** The dot's opacities and glow for an openness 0-1. */
-export function dotLook(open: number, look: DotLook = DEFAULT_DOT_LOOK): { disc: number; ring: number; glow: number; glowScale: number } {
+/**
+ * The dot's opacities and glow for an openness 0-1. `guide` (0-1, the difficulty's guide opacity) scales the disc, ring
+ * and glow, so a guide of 0 hides the target entirely; 1 leaves the look as it was.
+ */
+export function dotLook(open: number, look: DotLook = DEFAULT_DOT_LOOK, guide = 1): { disc: number; ring: number; glow: number; glowScale: number } {
   const o = Math.min(1, Math.max(0, Number.isFinite(open) ? open : 0));
+  const k = Math.min(1, Math.max(0, Number.isFinite(guide) ? guide : 0));
   const g = o <= look.glowFrom ? 0 : (o - look.glowFrom) / (1 - look.glowFrom);
   const eased = g * g * (3 - 2 * g);
   const mix = (r: [number, number]) => r[0] + (r[1] - r[0]) * o;
-  return { disc: mix(look.disc), ring: mix(look.ring), glow: look.glow * eased, glowScale: look.glowScale[0] + (look.glowScale[1] - look.glowScale[0]) * eased };
+  return { disc: mix(look.disc) * k, ring: mix(look.ring) * k, glow: look.glow * eased * k, glowScale: look.glowScale[0] + (look.glowScale[1] - look.glowScale[0]) * eased };
 }

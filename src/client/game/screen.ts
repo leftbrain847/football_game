@@ -191,7 +191,7 @@ import {
   type WarmConfig,
 } from '../../game';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
-import { axisOfPlay, difficultyLayer, type DifficultySide } from '../../game/difficulty';
+import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -2894,6 +2894,8 @@ export function runGame(
       routes: shown.routes ? routeView : defMarks,
       snapMs,
       dots: blendDots(dots.prev, dots.curr, alpha),
+      // The pass target discs fade with your passing game level (on your pass only; the AI's are never guided).
+      guide: yours() ? guideOpacity('pass', difficulty.pass) : 1,
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,

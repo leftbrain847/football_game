@@ -113,6 +113,8 @@ export interface Overlay {
   cue?: { defenderId: string; share: number; color: string; opacity: number } | null;
   /** Highlights on the toy look (src/game/highlight.ts): a ring at his feet and a glow in his paint, by player id. */
   marks?: ReadonlyMap<string, FigureMark>;
+  /** The guide's opacity for the pass target discs, 0-1 (`guideOpacity`); omitted = 1 (full). */
+  guide?: number;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -766,7 +768,7 @@ export class FieldPlay {
     for (const d of o.dots) {
       seen.add(d.receiverId);
       let g = this.dots.get(d.receiverId);
-      const look = dotLook(d.open, this.m.dotLook);
+      const look = dotLook(d.open, this.m.dotLook, o.guide ?? 1);
       // A look with a lit color turns the dot toward it as it opens (its glow's share of full).
       const share = this.m.dotLook.glow > 0 ? look.glow / this.m.dotLook.glow : 0;
       this.litShare.set(d.receiverId, share);
