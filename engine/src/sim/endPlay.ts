@@ -61,11 +61,15 @@ export function endPlay(
 
 /** The defender nearest `at` within `reach` yards (ties: the first in disk order), or null. */
 function nearestDefenderWithin(state: PlayState, at: Vec, reach: number): string | null {
-  let best: { id: string; d: number } | null = null;
+  // Squared distances: the same order and the same cut as the root, with plain multiplication (no engine-dependent Math call).
+  const reach2 = reach * reach;
+  let best: { id: string; d2: number } | null = null;
   for (const d of state.disks) {
     if (d.side !== 'defense') continue;
-    const dist = Math.hypot(d.pos.x - at.x, d.pos.y - at.y);
-    if (dist <= reach && (!best || dist < best.d)) best = { id: d.id, d: dist };
+    const dx = d.pos.x - at.x;
+    const dy = d.pos.y - at.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= reach2 && (!best || d2 < best.d2)) best = { id: d.id, d2 };
   }
   return best?.id ?? null;
 }
