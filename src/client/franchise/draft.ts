@@ -28,6 +28,7 @@ import { exploreHooks, registerExploreHooks, type ExploreHooks } from '../explor
 import { EXPLORE_UI, nextSort } from '../explore/layout';
 import { facePortrait, setFaceSource } from '../faces';
 import { el, render } from '../ui';
+import { headerFilterSheet } from './header_filter';
 import '../explore/explore.css';
 import './franchise.css';
 
@@ -166,7 +167,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   const grid = createGrid({
     open: (r) => openPlayer(r, () => shown),
     sort: (c) => apply({ ...view, sort: { by: 'col', ...nextSort(view.sort?.by === 'col' ? view.sort : null, c) } }),
-    filter: () => undefined,
+    filter: (col) => headerFilterSheet({ host: root, table: () => table, view: () => view, apply }, col),
     face: (r) => { const p = table.players[r]; return p ? facePortrait(p.id, 'row') : null; },
     mine: (r) => { const id = table.players[r]?.id; return id !== undefined && isMine(id); },
     watched: (r) => watching.has(table.players[r]?.id ?? ''),
