@@ -196,6 +196,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       : 'catch';
     set(a, 1, c.catchFrom[a], true);
   };
+  // A man this tick's move beat (a juke or a hurdle) keeps his reaction: a broken tackle on him in the same tick doesn't drop him.
+  const beaten = i.events.some((x) => x.type === 'move' && x.defenderId === i.id && x.outcome === 'beat');
   for (const e of i.events) {
     switch (e.type) {
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
@@ -208,7 +210,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'tackle': if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
-      case 'brokenTackle': if (e.defenderId === i.id) set('fall'); break;
+      case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
       case 'touchdown': if (e.scorerId === i.id) set('celebrate'); break;
       case 'move': {
         if (e.carrierId !== i.id) break;
