@@ -22,6 +22,10 @@ export interface ExploreHooks {
   moveTo?: (p: Player, pos: Position) => void;
   /** Open the trade sheet over `host` (the explorer). */
   tradeFor?: (p: Player, host: HTMLElement) => void;
+  /** True while the league sim owns the franchise: Trade for him is greyed with the reason. */
+  tradeBusy?: () => boolean;
+  /** Calls `f` when the sim starts or stops; returns the unsubscribe. */
+  onTradeBusy?: (f: () => void) => () => void;
   follow?: FollowHook;
   /** The player's production as the Roster Grader reads it (by the role he played); null: none to show. */
   production?: (p: Player) => Node | null;
