@@ -19,7 +19,7 @@ const BANDS: Partial<Record<keyof RealismRates, [number, number]>> = {
   netPerDropback: [4.8, 7.6],
   sacks: [1, 4.5],
   interceptions: [0, 1.8],
-  brokenTackles: [3, 11],
+  brokenTackles: [3, 20],
   thirdDownPct: [30, 55],
 };
 
