@@ -15,3 +15,4 @@ writes here and moves on. J answers on the line (`Answer: ...`) and the next wak
 - A3 · see PR #343: the new `incomplete.defenderId` changes the league fingerprint hashes. The fingerprint hashes the
   event JSON, so a new field alone moves it (not yet checked whether any result changes). · Options: (a) accept the new
   hashes; (b) keep the field out of the fingerprint. · Run would pick (a) if game results are unchanged.
+  Answer (J, 2026-12-17 11:36 in chat): accept the new hashes caused by the incomplete event's new defenderId.
