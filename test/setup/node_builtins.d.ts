@@ -7,6 +7,7 @@ declare module 'node:net' {
   export class Socket {
     connect(...args: unknown[]): this;
     destroy(): this;
+    on(event: string, listener: (...args: unknown[]) => void): this;
   }
   export function connect(...args: unknown[]): Socket;
   export function isIPv4(input: string): boolean;
@@ -34,7 +35,15 @@ declare module 'node:http' {
 }
 
 declare module 'node:dns' {
-  export function lookup(hostname: string, ...rest: unknown[]): unknown;
-  const dns: { lookup: typeof lookup };
+  // The parts the guard patches are reached through this object; their shapes are not declared here.
+  const dns: Record<string, unknown>;
   export default dns;
+}
+
+declare module 'node:child_process' {
+  export function spawnSync(
+    command: string,
+    args: string[],
+    options: { encoding: 'utf8'; timeout?: number; cwd?: string },
+  ): { status: number | null; stdout: string; stderr: string };
 }

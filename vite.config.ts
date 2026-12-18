@@ -35,7 +35,7 @@ export default defineConfig({
   // Whole-game sims and league scans take seconds; 5 s timed out on busy runners. Fail on real hangs, not load.
   // reddit/ is its own Node app with node:test tests (`npm test` there).
   // setupFiles: tests reach loopback only; any other host throws (test/setup/no_outside_network.ts).
-  test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'reddit/**'], setupFiles: ['test/setup/no_outside_network.ts'] },
+  test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'reddit/**', 'test/setup/fixtures/**'], setupFiles: ['test/setup/no_outside_network.ts'] },
   // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
   // imports them with ?inline so the Play build needs no file request.
   assetsInclude: ['**/*.bin'],
