@@ -5,6 +5,7 @@
  * and controls are the pure modules in src/game; this file wires them to the DOM, the clock and three.js.
  */
 import * as THREE from 'three';
+import { perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
@@ -869,6 +870,7 @@ export function runGame(
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
   hud.phone.appendChild(faceCam);
+  startPerfOverlay(hud.root);
   let faceCamId: string | null = null;
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
@@ -894,7 +896,7 @@ export function runGame(
     const jobs = field.rosterJobs(kit, teams, rosterWarmList(lu, field.offenseNow(), C.rosterWarm));
     const slice = (): void => {
       if (stopped || !jobs.length) return;
-      if (!C.rosterWarm.holdPhases.includes(curr.phase)) runSlice(jobs, () => performance.now(), C.warm);
+      if (!C.rosterWarm.holdPhases.includes(curr.phase)) perfRun('warmRoster', () => runSlice(jobs, () => performance.now(), C.warm));
       if (jobs.length) later(slice);
     };
     later(slice);
@@ -905,14 +907,14 @@ export function runGame(
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
       if (framesDrawn < C.warm.afterFrames) return later(slice);
-      runSlice(jobs, () => performance.now(), C.warm);
+      perfRun('warmKit', () => runSlice(jobs, () => performance.now(), C.warm));
       if (jobs.length) return later(slice);
       // Then its shaders, linked off the field, before the players come in.
-      void field.precompile(kit, teams, (g) => venue.renderer.compileAsync(g, venue.camera, venue.scene))
+      void perfRun('precompile', () => field.precompile(kit, teams, (g) => venue.renderer.compileAsync(g, venue.camera, venue.scene)))
         .catch(() => undefined)
         .then(() => {
           if (stopped) return;
-          if (canSwapKit(curr.phase)) field.useKit(kit, true, teams);
+          if (canSwapKit(curr.phase)) perfRun('kit swap', () => field.useKit(kit, true, teams));
           else kitReady = { kit, teams };
           warmRoster(kit, teams);
         });
@@ -1822,7 +1824,7 @@ export function runGame(
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
     if (kitReady) {
-      field.useKit(kitReady.kit, false, kitReady.teams);
+      perfRun('kit swap', () => field.useKit(kitReady!.kit, false, kitReady!.teams));
       kitReady = null;
     }
     field.setUnpainted(uniformIds(highlight, followedSpots()), false);
@@ -3185,6 +3187,7 @@ export function runGame(
   let raf = 0;
   function frame(now: number): void {
     if (stopped) return;
+    perfPlay(curr.phase === 'live');
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     if (!paused()) update(now);

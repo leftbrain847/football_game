@@ -4,6 +4,7 @@
  * each receiver's tint). Reads the engine's `RenderView`s, blended between ticks; places everything through the
  * view flip (src/game/frame.ts).
  */
+import { perfRecord } from './debug_perf';
 import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { toWorld, yawOf, type FieldSize } from '../../game/frame';
@@ -692,6 +693,7 @@ export class FieldPlay {
       }
     }
     this.lastPrewarmMs = performance.now() - t0;
+    perfRecord('prewarmLevels', this.lastPrewarmMs);
     return this.lastPrewarmMs;
   }
 

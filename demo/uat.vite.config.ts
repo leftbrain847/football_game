@@ -1,0 +1,37 @@
+import { defineConfig } from 'vite';
+import config from '../app.config.json';
+import { ENGINE_3D, THREE_URL_FREE } from '../vite.config';
+import { buildStamp } from '../tools/build_stamp.mjs';
+import { thirdPartyNotices } from '../licences/notices.mjs';
+import { gzInline } from '../tools/gz_inline.mjs';
+
+// The sprint demo: the whole app in one page that runs with no server (a Claude artifact, or the public sprint
+// site). One JS chunk and one stylesheet, which demo/inline.mjs folds into a single file. Solo apps build their
+// offline Play client; invite apps run the platform's real room in the page (src/client/demo.ts).
+export default defineConfig({
+  root: 'demo',
+  base: './',
+  mode: 'demo',
+  plugins: [gzInline(), THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
+  // One page, no files beside it: no League sim, Explore scan, rules lab or Roster Grader worker files (all run on the page).
+  resolve: {
+    alias: [
+      ENGINE_3D,
+      { find: /^\.\/sim_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/league/sim_worker_url.none.ts', import.meta.url).pathname) },
+      { find: /^\.\/scan_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/insight/scan_worker_url.none.ts', import.meta.url).pathname) },
+      { find: /^\.\/lab_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/lab/lab_worker_url.none.ts', import.meta.url).pathname) },
+      { find: /^\.\/nfldata_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/nfldata/nfldata_worker_url.none.ts', import.meta.url).pathname) },
+    ],
+  },
+  // The player body and motion binaries are assets (as in vite.config.ts), inlined into the page like everything else.
+  assetsInclude: ['**/*.bin'],
+  // Which commit this page was built from (src/client/build_stamp.ts shows it).
+  define: { __BUILD_STAMP__: JSON.stringify(buildStamp()), ...(config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {}) },
+  build: {
+    outDir: '../dist/uat',
+    emptyOutDir: true,
+    assetsInlineLimit: 0,   // images and fonts go inside the page: it must stand alone
+    modulePreload: { polyfill: false },
+    
+  },
+});
