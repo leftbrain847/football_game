@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { toWorld, yawOf, type FieldSize } from '../../game/frame';
+import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
@@ -582,7 +583,7 @@ export class FieldPlay {
       if (!f) continue;
       const a = byId.get(p.id) ?? p;
       const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
-      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(a.facing, p.facing, alpha), this.offense) });
+      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
     // A dead ball's spot: a whistle-ending pile goes down with the ball in the carrier's hand on it.
@@ -605,7 +606,8 @@ export class FieldPlay {
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
       f.speed = speed;
       const move = o.move && o.move.carrierId === p.id ? o.move : null;
-      const along = Math.cos(p.facing) * p.vel.x + Math.sin(p.facing) * p.vel.y;
+      const facing = shownFacing(p, curr);
+      const along = Math.cos(facing) * p.vel.x + Math.sin(facing) * p.vel.y;
       f.fig.animate(
         {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
