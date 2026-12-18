@@ -307,7 +307,9 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
   const fall = fallForward(tackler, carrier, config);
-  const spotY = carrier.pos.y + (style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall);
+  const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
+  // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
+  const spotY = carrier.pos.y + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
   const f = config.yac.fumbles;
   let s = state;
   if (f.enabled && spotY < goal) {
