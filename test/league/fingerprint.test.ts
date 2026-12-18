@@ -19,6 +19,7 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // plays, inputs, games (and PLAY_LOG.engineVersion's halves): a beaten move (juke, hurdle, stiff-arm, spin) now emits a brokenTackle for the beaten defender in the same tick (sim/moves.ts, no RNG), which is a 'missed' contact in the injury roll (src/league/injury.ts), and the event stream carries it (J approved 2026-12-17, A1 of the overnight run). Old -> new (on main 6bf2df80, after A3): plays 992ce2fe -> 70ecc8eb, inputs 262ad1cb -> 1dc3e4ca, games be8a0ffe -> da7d4010 (game results change too, through the injury roll), long ef9563c3 -> 0ccf3a28 (LONG=1, 2026-12-17). The long pin before A3 was 0caf340d, which main had stopped computing (it computed b433563e); that drift predates this change and is not fixed here, see docs/overnight/findings/long_drift.md. Before that,
   // games (and PLAY_LOG.engineVersion's second half) (re-pinned for AI audibles, A7 of #241, J's pre-approved re-pins of 2026-12-13, docs/decisions/ai_audibles.md): an adaptive staff's AI offense changes a route, a man in motion or the carrier at the line by the defense's look; plays and inputs unchanged (no staff in them); long not re-checked here (LONG=1). Before that,
   // games (and PLAY_LOG.engineVersion's second half) (J approved the re-pin on #284, 2026-12-12,
   // docs/decisions/side_tendency.md): an adaptive staff's tape keeps each offense's side record and a defense leans its
@@ -62,13 +63,13 @@ const EXPECTED = {
   // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
   // plays, inputs and long (A3, J approved 2026-12-17 11:36): an incomplete pass that arrives names the defender nearest
   // the ball within 2 yd (`incomplete.defenderId`, sim/endPlay.ts); the new field moves the event stream. Games unchanged.
-  plays: '992ce2feb1f6215e89146c324b1de061',
-  inputs: '262ad1cb658496d3287f9b17e48a23d7',
+  plays: '70ecc8eb841617a8c72a14cb92d946de',
+  inputs: '1dc3e4caa31723e4ea1100013d8aabc2',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
   // fitted model (`adapt.wp`), in coarse bins (`marginStep` 3, 12 time bins on √ of the time left, EP step 2).
-  games: 'be8a0ffe63ff5e5212094f691211d0ef',
+  games: 'da7d4010ced073ac0a29ef6e8b532983',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -76,8 +77,8 @@ const EXPECTED = {
   // sides (above). Before: team makeup and usage learned from the film (src/league/usage: depth charts by production and bodies with moves
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
-  // long (A3, see plays above): re-pinned with the same change.
-  long: 'ef9563c3b25c85db3d5f2050200e559b',
+  // long (A3, see plays above): re-pinned with the same change; A1 re-pins it again to 0ccf3a28 (see plays above).
+  long: '0ccf3a28f99c683061f1289c0824c532',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

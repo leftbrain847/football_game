@@ -17,19 +17,20 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * and every log hash for the new PLAY_LOG.engineVersion stamp (standard results and logs otherwise unchanged); and once more
  * for AI audibles (A7 of #241, pre-approved re-pin of 2026-12-13, docs/decisions/ai_audibles.md): the results of adaptive 0
  * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
+ * And once more for the beaten move's brokenTackle (A1 of the overnight run, J approved 2026-12-17): every result and every log hash moved (the injury roll reads the new contact); the old pairs are in git history at 91b6d4f.
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['9dc7764c093ad506:8104', 'd5f958d114f3b94a:31540'],
-  'standard 2': ['9a7843f2f57b5c89:8279', 'a453a2577988bebb:30416'],
-  'standard 3': ['ed6f6e4cbc918db5:6963', 'b696a76ec71d01dc:27056'],
-  'standard full length': ['876efa8b03919d6e:16749', 'e4d187b7d5b9e31b:55787'],
-  'standard overtime': ['b065f849bb5e0cf0:10811', '3d77b1dae78af6ed:37929'],
-  'standard xfl + house rule': ['5f1e026258a5d1c1:11048', '5b7d49034520d7a0:38901'],
-  'adaptive 0': ['252f753ce85e79f9:14020', '93dbadd7bb606b87:39156'],
-  'adaptive 1': ['f4e455560ebc7e86:12818', 'b02f3c947c931389:36743'],
-  'adaptive 2': ['ed2995ea8988f434:10777', 'c9210682523572e2:31889'],
-  'adaptive 3': ['a9665be3fc3fbaf4:13850', '24564c90fb869872:39493'],
-  'adaptive injuries + rotation': ['9f3091915d50d088:19827', 'cc666e7436db5206:50631'],
+  'standard 1': ['c50359002b8abae1:8104', '7db479db2f8b2cf8:31540'],
+  'standard 2': ['bef016393e810027:8286', '5452770be3d0381f:30416'],
+  'standard 3': ['2bf5ab1ad948edb7:6970', 'ed2b60f59a98efc1:27056'],
+  'standard full length': ['1d42c0df1a84ba10:16750', '04271dd0707b1e58:55787'],
+  'standard overtime': ['cb068358f4b1be91:10811', '4f4b615183da5978:37929'],
+  'standard xfl + house rule': ['f1c7f7f6754e853a:11055', '99e6bb137db97827:38901'],
+  'adaptive 0': ['fb43b99c72e15806:14027', 'e7fb8dba2930beaf:39156'],
+  'adaptive 1': ['901916f54733930c:12825', '98caae894ebbde31:36743'],
+  'adaptive 2': ['660269050a91e000:10784', '6341d591e552664c:31889'],
+  'adaptive 3': ['33b0c92566790a0d:13864', '1ef2bf225fb73c9c:39493'],
+  'adaptive injuries + rotation': ['8d47c8c89224f6d0:19916', 'ea53952e38696d01:51248'],
 };
 
 const games = parityGames();
