@@ -33,3 +33,4 @@ B3 · DONE · PR #360 · Every shown draft rating is the middle of the estimate'
 - A9 DONE (Using skill: ship-pr): run hole dots at the designed hole, faded by the run level, none at Hall of Fame; PR #361.
 - A10 DONE (Using skill: ship-pr): the QB holding the ball on a pass is drawn facing downfield (the engine turned him to his backpedal); the drop plays qb_drop; PR #362.
 - B1 BLOCKED (Using skill: ship-pr): probe found a 0.77 m one-frame sideways jump at a man's get-up (contact.ts down/getup roots differ); the partial fix leaves 13 unexplained jumps, so no code change; findings in findings/b1.md, question B1-a.
+- B2 BLOCKED (Using skill: ship-pr): headless SwiftShader measurement; the kit swap prewarm (~250 ms once) and a per-line-up level prewarm (~100–150 ms every play) are presnap, and the frame data cannot tie the lag to plays 1–3; no code change, question B2-a, findings in findings/b2.md.
