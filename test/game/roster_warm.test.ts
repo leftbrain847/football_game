@@ -35,6 +35,11 @@ describe('rosterWarmList: every body either team can bring on', () => {
     ]);
   });
 
+  it('marks the next unit\'s starters as must-have (never cut by the card\'s roster budget), and nobody else', () => {
+    const list = rosterWarmList([a, b], 0);
+    expect(list.filter((w) => w.must).map((w) => `${w.team}:${w.id}`)).toEqual(['1:bQB', '0:aLE']);
+  });
+
   it('turns with the ball: team 1 on offense puts team 0 offense first', () => {
     expect(ids(rosterWarmList([a, b], 1)).slice(0, 4)).toEqual(['0:aQB', '1:bLE', '1:bQB', '0:aLE']);
   });

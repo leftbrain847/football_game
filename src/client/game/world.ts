@@ -345,10 +345,29 @@ export class FieldPlay {
    * building it. The list's bodies always carry a position, which `figureBody` reads before the role, and the gear
    * doesn't depend on the jersey's number, skin or bulk: the options below give the very cache key `player` will use.
    */
-  rosterJobs(kit: PlayerKit, teams: [unknown, unknown], list: readonly WarmBody[]): (() => void)[] {
+  rosterJobs(kit: PlayerKit, teams: [unknown, unknown], list: readonly WarmBody[], levelBatch = 0): (() => void)[] {
     if (!kit.warm) return [];
     const warm = kit.warm.bind(kit);
-    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body }));
+    const optionsOf = (w: WarmBody): PlayerOptions => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body });
+    const jobs = list.map((w) => () => warm(teams[w.team], optionsOf(w)));
+    if (levelBatch < 1 || !this.warmDraw) return jobs;
+    // After each `levelBatch` bodies' gear, those bodies' levels go up to the GPU in one off-screen pass (built on the
+    // field, drawn, disposed), so the first snap with one of them never pays `prewarmLevels`. Their keys stay in `warmed`.
+    const out: (() => void)[] = [];
+    for (let i = 0; i < jobs.length; i += levelBatch) {
+      out.push(...jobs.slice(i, i + levelBatch));
+      const batch = list.slice(i, i + levelBatch);
+      out.push(() => {
+        const figs = batch.map((w) => kit.player(teams[w.team], optionsOf(w)));
+        try {
+          for (const f of figs) this.group.add(f.root);
+          this.warmParts(figs);
+        } finally {
+          for (const f of figs) f.dispose();
+        }
+      });
+    }
+    return out;
   }
 
   /** The team on the ball in the play on the field (0 before any). */
@@ -670,11 +689,18 @@ export class FieldPlay {
    * draw. Only figures with a level mesh never drawn here are shown; none: nothing is drawn. Returns the ms it took.
    */
   prewarmLevels(): number {
+    const ms = this.warmParts([...this.figures.values()].map((f) => f.fig));
+    if (ms > 0) this.lastPrewarmMs = ms;
+    return ms;
+  }
+
+  /** `prewarmLevels` for any figures: draws the ones with a level mesh not warmed yet (`warmKeyOf`), once. Returns the ms it took. */
+  private warmParts(figs: readonly PlayerFigure[]): number {
     const draw = this.warmDraw;
     if (!draw) return 0;
     const fresh: { obj: any; was: boolean }[] = [];
-    for (const f of this.figures.values()) {
-      const parts = f.fig.detail?.parts;
+    for (const fig of figs) {
+      const parts = fig.detail?.parts;
       if (!parts) continue;
       let isNew = false;
       for (const p of parts) p.traverse?.((m: any) => { if (m.geometry && !this.warmed.has(warmKeyOf(m.geometry))) isNew = true; });
@@ -691,8 +717,7 @@ export class FieldPlay {
         x.obj.traverse?.((m: any) => { if (m.geometry) this.warmed.add(warmKeyOf(m.geometry)); });
       }
     }
-    this.lastPrewarmMs = performance.now() - t0;
-    return this.lastPrewarmMs;
+    return performance.now() - t0;
   }
 
   /** How many figures are drawn at each detail now, and their triangles (play-testing and the perf check). */

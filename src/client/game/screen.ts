@@ -179,16 +179,18 @@ import {
   type CoachInput,
   type OpenTrack,
   type TutorialConfig,
-  runSlice,
   canSwapKit,
   callBeat,
   endingSeen,
   mayGoOn,
   DEFAULT_ROSTER_WARM,
   DEFAULT_WARM,
+  DEFAULT_WARM_GATE,
   rosterWarmList,
+  warmBeforeSnap,
   type RosterWarmConfig,
   type WarmConfig,
+  type WarmGateConfig,
 } from '../../game';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
@@ -298,10 +300,12 @@ export interface GameScreenConfig {
   realPlayers: boolean;
   /** The coaching note after your snaps (src/game/coach.ts): always in the tutorial, in games when `inGames`. */
   coach: CoachConfig;
-  /** Warming the real players in slices between frames once they load (src/game/warm.ts). */
+  /** The warm-up's frame wait and slice limits (src/game/warm.ts); it runs behind the loading card (`gate`). */
   warm: WarmConfig;
-  /** Then every body both teams can bring on, in the same slices, in the order they're likely needed (src/game/warm.ts `rosterWarmList`). */
+  /** Then every body both teams can bring on, in the order they're likely needed (src/game/warm.ts `rosterWarmList`). */
   rosterWarm: RosterWarmConfig;
+  /** The loading card at game open that all the warm-up runs behind (src/game/warm.ts `warmBeforeSnap`). */
+  gate: WarmGateConfig;
   /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
   pause: PauseMenuConfig;
 }
@@ -324,6 +328,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
   rosterWarm: DEFAULT_ROSTER_WARM,
+  gate: DEFAULT_WARM_GATE,
   pause: DEFAULT_PAUSE_MENU,
 };
 
@@ -514,7 +519,9 @@ export function runGame(
   let sheetAt: number | null = null;
   // The Adjust camera mode (./camera_adjust.ts) holds it too.
   let adjustAt: number | null = null;
-  const paused = (): boolean => helpAt !== null || sheetAt !== null || adjustAt !== null;
+  // The loading card at game open (the real players' warm-up, below) holds it too.
+  let warmAt: number | null = null;
+  const paused = (): boolean => helpAt !== null || sheetAt !== null || adjustAt !== null || warmAt !== null;
   // Once nothing holds the game, timers that run on the clock (the result's hold, their snap count) pick up where
   // they stopped: shifted by how long it was held, counted once when both were open.
   function resumeTimers(): void {
@@ -873,56 +880,63 @@ export function runGame(
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
-  // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
-  // the Play build yet: three's glTF loader carries fetch code the offline check refuses (as for the portraits).
-  // Once loaded, each figure's gear is sewn a slice at a time between frames (src/game/warm.ts: built all at once, it
-  // froze the play picker for seconds on first load), then the real players come in while the play is lined up, or at
-  // the next snap's line-up (`kitReady`).
+  // The real players load in the background (their own chunk). Not in the Play build yet: three's glTF loader carries
+  // fetch code the offline check refuses (as for the portraits). Every one-time cost of them (the load, each figure's
+  // gear, the shader link, the swap with its level prewarm, then the roster's other bodies: src/game/warm.ts) runs
+  // here, behind a loading card at game open with the game held (J, 2026-12-18: the first plays lagged before the snap
+  // and after the whistle because this ran in idle slices between them). Nothing is scheduled after the card is gone.
+  // The real players that arrive later than `gate.loadWaitMs`, or fail, are not used: the game plays with the stand-ins.
   let kitReady: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
   let framesDrawn = 0;
-  // Slices run when the page is idle (a tap or a frame goes first), at the latest `idleWaitMs` after the last.
-  const later = (f: () => void): void => {
-    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => f(), { timeout: C.warm.idleWaitMs });
-    else window.setTimeout(f, C.warm.gapMs);
-  };
-  // Then the rest of game day (J, 2026-12-12: the watch screen froze at a change of possession): every body either team
-  // can bring on, next unit first, in the same slices, none while a snap is live. A body not warm yet when its snap
-  // comes is built then, as before.
-  const warmRoster = (kit: PlayerKit, teams: [unknown, unknown]): void => {
-    const lu = pauseLineups();
-    if (!lu) return;
-    const jobs = field.rosterJobs(kit, teams, rosterWarmList(lu, field.offenseNow(), C.rosterWarm));
-    const slice = (): void => {
-      if (stopped || !jobs.length) return;
-      if (!C.rosterWarm.holdPhases.includes(curr.phase)) runSlice(jobs, () => performance.now(), C.warm);
-      if (jobs.length) later(slice);
+  if (!opts.kit && C.realPlayers) {
+    const leave = el('button', { className: 'ghost small warm-gate-leave', text: C.gate.words.leave, onClick: () => quit() });
+    const gateEl = el('div', { className: 'warm-gate' }, [el('div', { className: 'warm-gate-title', text: C.gate.words.title }), el('div', { className: 'warm-gate-progress', text: C.gate.words.loading }), leave]);
+    const progressEl = gateEl.children[1] as HTMLElement;
+    hud.phone.appendChild(gateEl);
+    warmAt = hold();
+    // The gate's clock counts visible time only: a backgrounded app (iOS suspends timers and the load) keeps its real players.
+    let hiddenMs = 0, hiddenAt: number | null = document.hidden ? performance.now() : null;
+    const onVisible = (): void => {
+      if (document.hidden) hiddenAt ??= performance.now();
+      else if (hiddenAt !== null) {
+        hiddenMs += performance.now() - hiddenAt;
+        hiddenAt = null;
+      }
     };
-    later(slice);
-  };
-  const warmKit = (kit: PlayerKit): void => {
-    const { jobs, teams } = field.warmJobs(kit);
-    const slice = (): void => {
-      if (stopped) return;
-      // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
-      if (framesDrawn < C.warm.afterFrames) return later(slice);
-      runSlice(jobs, () => performance.now(), C.warm);
-      if (jobs.length) return later(slice);
-      // Then its shaders, linked off the field, before the players come in.
-      void field.precompile(kit, teams, (g) => venue.renderer.compileAsync(g, venue.camera, venue.scene))
-        .catch(() => undefined)
-        .then(() => {
-          if (stopped) return;
-          if (canSwapKit(curr.phase)) field.useKit(kit, true, teams);
-          else kitReady = { kit, teams };
-          warmRoster(kit, teams);
-        });
+    document.addEventListener('visibilitychange', onVisible);
+    const open = (): void => {
+      document.removeEventListener('visibilitychange', onVisible);
+      gateEl.remove();
+      if (warmAt === null) return;
+      warmAt = null;
+      resumeTimers();
     };
-    later(slice);
-  };
-  if (!opts.kit && C.realPlayers)
-    void loadRealPlayers()
-      .then((kit) => { if (!stopped) warmKit(kit); })
-      .catch((e) => console.warn('real players unavailable, keeping the stand-ins', e));
+    void warmBeforeSnap<PlayerKit, [unknown, unknown]>({
+      now: () => (hiddenAt ?? performance.now()) - hiddenMs,
+      wait: (ms) => new Promise((res) => window.setTimeout(res, ms)),
+      load: loadRealPlayers,
+      fieldReady: () => framesDrawn >= C.warm.afterFrames,
+      jobsFor: (kit) => field.warmJobs(kit),
+      compile: (kit, teams) => field.precompile(kit, teams, (g) => venue.renderer.compileAsync(g, venue.camera, venue.scene)),
+      swap: (kit, teams) => {
+        if (canSwapKit(curr.phase)) field.useKit(kit, true, teams);
+        else kitReady = { kit, teams };
+      },
+      roster: (kit, teams) => {
+        const lu = pauseLineups();
+        // Modes where the other team never gets the ball (Daily Drive, Gauntlet snaps: `flow.theirDrives` 0) never change
+        // possession, so the `next` unit (their offense, your defense) is never brought on: it isn't warmed.
+        const rw = F.theirDrives === 0 ? { ...C.rosterWarm, units: C.rosterWarm.units.filter((u) => u !== 'next'), mustUnits: [] } : C.rosterWarm;
+        const list = lu ? rosterWarmList(lu, field.offenseNow(), rw) : [];
+        return { must: field.rosterJobs(kit, teams, list.filter((w) => w.must), C.gate.levelBatch), rest: field.rosterJobs(kit, teams, list.filter((w) => !w.must), C.gate.levelBatch) };
+      },
+      progress: (done, total) => { progressEl.textContent = C.gate.words.progress.replace('{done}', String(done)).replace('{total}', String(total)); },
+      stopped: () => stopped,
+    }, C.gate, C.warm).then(open, (e: unknown) => {
+      console.warn('real players unavailable, keeping the stand-ins', e);
+      open();
+    });
+  }
 
   let cfg0Memo: ReturnType<typeof resolveConfig> | null = null;
   // A league game on the stepper (`opts.run`): the screen draws the steps it takes. None: the screen's own loop.
@@ -3631,6 +3645,11 @@ export function runGame(
 
   function keydown(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    // The loading card holds the game: no keys until it's gone, except Escape, which leaves.
+    if (warmAt !== null) {
+      if (e.key === 'Escape') quit();
+      return;
+    }
     if (e.key === '?' && adjustAt === null) {
       e.preventDefault();
       return helpAt === null ? openHelp() : closeHelp();

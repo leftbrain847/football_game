@@ -74,4 +74,25 @@ describe('level prewarm on a new line-up', () => {
     expect(warmKeyOf(d)).not.toBe(warmKeyOf(e));
     expect(warmKeyOf(d)).not.toBe(warmKeyOf(a));
   });
+
+  it('draws a roster body\'s levels behind the card, so a later line-up with him draws nothing', () => {
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => null }) });
+    const t = newTeam();
+    const kit: any = engineLikeKit();
+    kit.warm = () => {};
+    const field: any = new FieldPlay({ add() {} }, kit, [t, t], ['home', 'away'], { widthYds: 53, totalYds: 120 }, 1, 10);
+    const draw = vi.fn();
+    field.warmDraw = draw;
+    const list = [0, 1, 2, 3].map((i) => ({ team: 0 as const, id: 'p' + i, number: i, body: { heightIn: 70 + i, weightLb: 200, position: 'OL' }, must: false }));
+    const before = field.group.children.length;
+    const jobs = field.rosterJobs(kit, field.teams, list, 2);
+    expect(jobs).toHaveLength(6);
+    jobs.forEach((j: () => void) => j());
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(field.group.children.length).toBe(before);
+    const view: any = { players: [player('QB1', 0)], ball: { carrierId: 'QB1' }, timeMs: 0 };
+    field.setPlay(view, 0, {}, { QB1: { heightIn: 72, weightLb: 200, position: 'OL' } }, {});
+    expect(draw).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
 });
