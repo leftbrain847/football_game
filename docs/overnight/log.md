@@ -44,3 +44,22 @@ B3 · DONE · PR #360 · Every shown draft rating is the middle of the estimate'
 - Caps: the queue's 12-merged-PR cap was already exceeded before this run (14 merged); this run merged 9 more. Flagged, not reversed.
 - Look first on your phone: (1) questions_for_j a, b, c, d (from the first run); (2) B3-b card truth leak; (3) A9 3D hole dots (not headless-tested; before-snap only); (4) B1-a and B2-a traces; (5) the Dependabot check on main, failing, not touched.
 - Review: #358 had a fresh-agent review (PASS). This Summary PR is docs only, Risk: low, no independent review needed.
+
+## Run 2026-12-18 (coordinator Opus; tasks from J's 01:00 message)
+
+Log lines were collected here in the Summary PR instead of one per task PR, so parallel PRs didn't conflict on this file.
+
+T1 · DONE · PR #366 · J's 01:00 answers written on B3-a, B3-b, c, B1-a, B2-a; B3-a and c closed. Using skill: ship-pr
+T2 (B3-b) · DONE · PR #367 · Unscouted pool prospects show a blank development curve and traits; test fails on main, passes after (6 cases, incl. the real draftKnowledge path); Opus review PASS WITH NITS, nits fixed before merge. Using skill: ship-pr
+T3 (Dependabot) · BLOCKED · no PR · The failing check is the dynamic Dependabot security update for protobufjs in /reddit: devvit 0.15.7 and @devvit/web 0.15.7 pin it at 7.6.5 (via @devvit/protos), first fixed 7.6.6, so `security_update_not_possible`. The fix is a dependency change (devvit bump or an overrides pin), which needs J's OK; question T3. Check not touched.
+T4 (B1-a) · BLOCKED · PR #368 (docs only) · Attempt 1 (cap every post-whistle ease, anchor beaten men) failed Opus review: the tackle pile never reaches that code, so carrier and tackler still slid ~a yard. Attempt 2 (pile hips on each man's sim position) cut pile drift from 0.80 to 0.04 m median but breaks J's 2026-12-06 ball-on-the-spot tests (run_precision x2) and a tackle_gap test, not weakened; code kept on branch overnight/b1a_attempt2_wip for reference. Question B1-b. Using skill: ship-pr
+T5 (B2-a) · HELD for J · PR #369 · Cause: prewarm keyed on per-figure geometry (3d_engine builds a new one per figure), so every line-up redrew all 22 figures; plus one-time warm-up ran in idle slices during plays 1-4. Fix: cache key on shared buffers, all warm-up behind a game-open card with Leave/Esc, timeouts, next-unit starters always warmed. SwiftShader: line-up max gap 467-1617 -> 133-150 ms, post-whistle up to 933 -> 100-200 ms, live 83-133 ms. Second Opus review PASS WITH NITS on code; held because the card is ~39 s on SwiftShader (guess 15-25 s on a phone), not "short"; question B2-b. Using skill: ship-pr
+T6 (live page) · the live page rebuilds on this Summary PR's push to main (app.yml deploy-friends).
+
+### Summary (2026-12-18)
+- Merged: #366, #367, #368 (docs only), and this Summary PR.
+- Held for J: #369 (lag fix vs a long opening card; B2-b).
+- Blocked for J: T3 Dependabot (B: dependency change), B1-a (B1-b: carrier at sim position or on the ball spot).
+- Look first on your phone: (1) a prospect card in the draft room: development and traits blank until scouted; (2) after a tackle, the yard slide is still there (unchanged; B1-b decides the fix); (3) #369 is not on the live page; to feel it, answer B2-b.
+- Oddity, a guess: during task 2 a local `vitest related` run including src/franchise/draft/known.ts hung 30+ min trying to reach accounts.google.com through the proxy and was killed; the target test files passed run directly. A test reaching an outside site would break the no-other-origins rule. Not investigated.
+- Caps: 4 PRs merged this run.
