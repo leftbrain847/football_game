@@ -30,3 +30,4 @@ B3 · DONE · PR #360 · Every shown draft rating is the middle of the estimate'
 - Disclosure: the #351 re-pin is covered by J's 15:29 rule; no undo needed (J, 17:07 ack).
 - Caveat: app.yml / app_builder template loses the long-fingerprint CI job at the next sync (questions_for_j d).
 - Review: the Summary PR's independent (Haiku) review could not be launched; no agent-launch tool in this session.
+- A9 DONE (Using skill: ship-pr): run hole dots at the designed hole, faded by the run level, none at Hall of Fame; PR #361.

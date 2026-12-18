@@ -115,6 +115,8 @@ export interface Overlay {
   marks?: ReadonlyMap<string, FigureMark>;
   /** The guide's opacity for the pass target discs, 0-1 (`guideOpacity`); omitted = 1 (full). */
   guide?: number;
+  /** The run guide's hole dots (`runHoleDots`, src/game/run_guide.ts); omitted or empty = none. */
+  holes?: readonly { at: Vec; opacity: number }[];
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -219,6 +221,8 @@ export class FieldPlay {
   private readonly litShare = new Map<string, number>();
   private routeKey = '';
   private readonly dots = new Map<string, { disc: any; ring: any; glow: any }>();
+  /** Run guide hole dots, one mesh each, grown as needed (`drawHoles`). */
+  private readonly holeMeshes: any[] = [];
   private readonly tintRings = new Map<string, any>();
   private readonly aim: any;
   private readonly aimEdge: any;
@@ -630,6 +634,7 @@ export class FieldPlay {
       r.visible = fade > 0;
     }
     this.drawDots(o, curr);
+    this.drawHoles(o);
   }
 
   /** Each figure's detail from how big he is drawn now (src/game/figure_detail.ts), all under one triangle budget. Reuses its arrays: nothing allocated per frame. */
@@ -760,6 +765,26 @@ export class FieldPlay {
       this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
       this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
     } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
+  }
+
+  /** The run guide: a dot per hole point, faded by its opacity (the run level's guide), none when there are none. */
+  private drawHoles(o: Overlay): void {
+    const holes = o.holes ?? [];
+    while (this.holeMeshes.length < holes.length) {
+      const m = new THREE.Mesh(this.dotGeo, overlayMat('#ffffff', 0.5));
+      m.renderOrder = 3;
+      this.group.add(m);
+      this.holeMeshes.push(m);
+    }
+    holes.forEach((h, i) => {
+      const m = this.holeMeshes[i];
+      const q = this.w(h.at, (this.m.lift * 3) / this.yardM);
+      m.position.set(q.x, q.y, q.z);
+      m.scale.setScalar(this.grow(q, o));
+      m.material.opacity = this.m.dotLook.disc[1] * h.opacity;
+      m.visible = true;
+    });
+    for (let i = holes.length; i < this.holeMeshes.length; i++) this.holeMeshes[i].visible = false;
   }
 
   private drawDots(o: Overlay, curr: RenderView): void {
