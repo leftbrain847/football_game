@@ -1,7 +1,8 @@
 // UAT-only frame overlay behind ?debug=1 (J, 2026-12-18 14:20): worst frame in the last second, the play number, and
 // which warm-up task ran in the last slow frame. Without ?debug=1 every call here is a no-op.
 
-const ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1';
+// ?debug=1, or #debug where a query string can't reach the page (a claude.ai artifact passes only a plain #name).
+const ON = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('debug') === '1' || location.hash === '#debug');
 
 /** Frame gap (ms) above which a frame counts as slow. */
 const SLOW_MS = 50;
