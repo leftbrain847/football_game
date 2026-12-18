@@ -13,6 +13,7 @@ A6 · DONE · PR #346 · Roster headers take a filter (hold a header: text conta
 A7 · DONE · PR #352 · The draft table's header filter stub now opens the roster's shared filter sheet (text contains, min/max, clear), with a draft-shaped test; needs J's thumb for the phone look. Using skill: ship-pr
 A3 · DONE · PR #351
 A4 · DONE · PR #359 · The defender an incomplete event names (A3) now plays the high catch reaction, nobody else; `catch_high` until a real swat clip (Lane C). Using skill: ship-pr
+B3 · DONE · PR #PENDING · Every shown draft rating is the middle of the estimate's 80% band, never the truth; one HIGH truth leak (prospect cards show true development curve and traits, `card.ts:194`) is logged for J in questions_for_j B3-b, no code change. Using skill: ship-pr
 
 ## Summary
 
