@@ -111,3 +111,25 @@ export function rosterWarmList(lineups: readonly [TeamLineup | null, TeamLineup 
   if (cfg.pool) for (const team of [offense, defense]) for (const p of lineups[team]?.pool ?? []) add(team, p);
   return out;
 }
+
+const KEYS = new WeakMap<object, WeakMap<object, object>>();
+const NO_INDEX = {};
+
+/**
+ * What a mesh's first draw uploads, as a key that a rebuilt figure shares (J, 2026-12-18: the first plays lag before the
+ * snap). 3d_engine builds every figure's body level over a new `BufferGeometry` view that reuses the body's position
+ * attribute and the gear's index attribute (the GPU buffers a first draw uploads), so the geometry object itself is new
+ * for every figure and play. The level prewarm keyed on it and drew all 22 figures again at every line-up (121-342 ms on
+ * SwiftShader). The key is the (position, index) pair, which every figure of one body, outfit shape and level shares;
+ * a geometry without a position attribute is its own key.
+ */
+export function warmKeyOf(geometry: { attributes?: Record<string, object | undefined>; index?: object | null }): object {
+  const pos = geometry.attributes?.position;
+  if (!pos) return geometry;
+  const idx = geometry.index ?? NO_INDEX;
+  let byIndex = KEYS.get(pos);
+  if (!byIndex) KEYS.set(pos, (byIndex = new WeakMap()));
+  let key = byIndex.get(idx);
+  if (!key) byIndex.set(idx, (key = {}));
+  return key;
+}

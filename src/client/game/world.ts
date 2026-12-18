@@ -23,7 +23,7 @@ import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
-import type { WarmBody } from '../../game/warm';
+import { warmKeyOf, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -196,6 +196,7 @@ export class FieldPlay {
   warmDraw: (() => void) | null = null;
   /** How long the last prewarm took, ms (0: none needed). */
   lastPrewarmMs = 0;
+  /** What has been drawn once (`warmKeyOf` of each mesh's geometry), so a rebuilt figure over the same body costs no draw. */
   private readonly warmed = new WeakSet<object>();
   private readonly detailFigs: Figure[] = [];
   private readonly detailAsks: DetailAsk[] = [];
@@ -676,7 +677,7 @@ export class FieldPlay {
       const parts = f.fig.detail?.parts;
       if (!parts) continue;
       let isNew = false;
-      for (const p of parts) p.traverse?.((m: any) => { if (m.geometry && !this.warmed.has(m.geometry)) isNew = true; });
+      for (const p of parts) p.traverse?.((m: any) => { if (m.geometry && !this.warmed.has(warmKeyOf(m.geometry))) isNew = true; });
       if (isNew) for (const p of parts) fresh.push({ obj: p, was: p.visible });
     }
     if (fresh.length === 0) return 0;
@@ -687,7 +688,7 @@ export class FieldPlay {
     } finally {
       for (const x of fresh) {
         x.obj.visible = x.was;
-        x.obj.traverse?.((m: any) => { if (m.geometry) this.warmed.add(m.geometry); });
+        x.obj.traverse?.((m: any) => { if (m.geometry) this.warmed.add(warmKeyOf(m.geometry)); });
       }
     }
     this.lastPrewarmMs = performance.now() - t0;
