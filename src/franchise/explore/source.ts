@@ -3,7 +3,7 @@
  *
  * - `knowledge` (scouting): what the user knows of a player's ratings, potential and personality, as ranges. With no
  *   provider every rating and the potential are known exactly and personality is hidden (franchise-design.md:
- *   personality is hidden until scouted). Every column, formula, fit and lookalike uses the known value (the middle
+ *   personality is hidden until scouted). A development curve and traits are hidden the same way (docs/scouting-design.md). Every column, formula, fit and lookalike uses the known value (the middle
  *   of the range), never the truth, so hidden ratings can't leak through a sort.
  * - `fit` (depth-fit): how well a player suits a position, on the fit model's scale (75 = a league-average starter
  *   there), from the ratings the user knows. The default is the fit model's overall (`modelFit`); a caller with
@@ -11,7 +11,7 @@
  * - `stats` (season sim): season and career numbers per player, with the columns they fill.
  */
 import type { Ratings, RatingKey } from '../../../engine/src';
-import type { PersonalityKey } from '../config';
+import type { DevCurveId, PersonalityKey, TraitId } from '../config';
 import { POSITIONS, type Position } from '../positions';
 import { DEFAULT_FIT_CONFIG, effectiveRatings, weightedAt, type PositionReps } from '../fit';
 import { baselineRatings } from '../ratings';
@@ -27,6 +27,9 @@ export interface Known {
   /** His overall as known, when the knowledge has its own estimate (absent: from the known ratings). */
   overall?: Estimate;
   personality?: Partial<Record<PersonalityKey, Estimate>>;
+  /** His development curve and traits, once scouted. Absent with a provider = not known: the table leaves them blank (as personality). */
+  devCurve?: DevCurveId;
+  traits?: TraitId[];
 }
 
 export type KnowledgeProvider = (p: Player) => Known | null;
