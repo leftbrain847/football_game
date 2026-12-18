@@ -34,3 +34,13 @@ B3 · DONE · PR #360 · Every shown draft rating is the middle of the estimate'
 - A10 DONE (Using skill: ship-pr): the QB holding the ball on a pass is drawn facing downfield (the engine turned him to his backpedal); the drop plays qb_drop; PR #362.
 - B1 BLOCKED (Using skill: ship-pr): probe found a 0.77 m one-frame sideways jump at a man's get-up (contact.ts down/getup roots differ); the partial fix leaves 13 unexplained jumps, so no code change; findings in findings/b1.md, question B1-a.
 - B2 BLOCKED (Using skill: ship-pr): headless SwiftShader measurement; the kit swap prewarm (~250 ms once) and a per-line-up level prewarm (~100–150 ms every play) are presnap, and the frame data cannot tie the lag to plays 1–3; no code change, question B2-a, findings in findings/b2.md.
+
+## Summary (final, 2026-12-18)
+
+- Merged, tonight's queue: #353 (A1 brokenTackle, goldens re-baselined), #355 (LONG fingerprint CI job), #358 (docs cleanup, fresh-agent review PASS), #359 (A4 breakup reaction), #360 (B3 findings, docs only), #361 (A9 RB hole guide), #362 (A10 QB faces downfield), #363 (B1 findings, docs only), #364 (B2 findings, docs only). Earlier in the run: #340, #341, #342, #344, #346, #349, #350, #351, #352, #354, #357.
+- Corrects the earlier "#353 held" line: #353 merged (18 Dec 00:15 UTC).
+- BLOCKED, needs you: B1 (side-to-side jumps after the whistle; the get-up start in contact.ts is a 0.77 m sideways jump, 13 jumps still untraced; question B1-a). B2 (first plays slow; per-play prewarm of 101–148 ms after the first; question B2-a). B3-b is a HIGH truth leak: prospect cards show true development and traits before the draft (card.ts:194; question B3-b), not fixed.
+- Not done: Lane C (untouched), question c (long pin, yours), and A10's gap: a scrambling QB who holds the ball is still drawn downfield (no sim effect).
+- Caps: the queue's 12-merged-PR cap was already exceeded before this run (14 merged); this run merged 9 more. Flagged, not reversed.
+- Look first on your phone: (1) questions_for_j a, b, c, d (from the first run); (2) B3-b card truth leak; (3) A9 3D hole dots (not headless-tested; before-snap only); (4) B1-a and B2-a traces; (5) the Dependabot check on main, failing, not touched.
+- Review: #358 had a fresh-agent review (PASS). This Summary PR is docs only, Risk: low, no independent review needed.
