@@ -39,7 +39,7 @@ jobs:
 
   long-fingerprint:
     # Runs the LONG golden fingerprint (more snaps, more games, two adaptive seasons). Separate job so the
-    # regular test job stays fast; LONG=1 is set on this step only. Expected red until the long pin is re-pinned.
+    # regular test job stays fast; LONG=1 is set on this step only. A failing LONG pin fails this job.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
