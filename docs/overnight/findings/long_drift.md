@@ -1,6 +1,6 @@
 # LONG golden fingerprint drift
 
-Status: investigation only. No PR, no push, no golden changed.
+Status: CLOSED. J accepted the drift on 2026-12-18 (it came from approved changes #284 and #241); the pin on main stands.
 
 Base: origin/main 6bf2df80 pins `long: 'ef9563c3b25c85db3d5f2050200e559b'` (`test/league/fingerprint.test.ts` line 80). The measurements below were taken at 7eabc896, where origin/main computed `b433563e5dc9fd7204f5576405eb3663`. The 6bf2df80 value was not re-measured for this note (no test run in the summary PR).
 
