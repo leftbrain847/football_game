@@ -51,8 +51,10 @@ interface Member {
   at: Root2 | null;
   /** Where the sim had him when he went down (world m): he lies there and gets up from there, eased in (`settleMps`). */
   anchor: { x: number; z: number } | null;
-  /** The lying figure's root less his hips' root, fixed when he goes down (world m). */
+  /** The lying figure's root less his hips' root, fixed when he goes down (world m); a pile man's, from the clip's end. */
   hipsOff: { x: number; z: number } | null;
+  /** A pile man: how far his root is drawn from the sim (world m), eased at `settleMps`. */
+  rel: { x: number; z: number } | null;
   /** Releasing: how far his drawn body is from the sim (world m), eased to nothing at `settleMps`. */
   off: { x: number; z: number } | null;
 }
@@ -71,9 +73,13 @@ interface Run {
   knock: { x: number; z: number; s: number } | null;
   /** How long a lies before he gets up (s; null: the timing's own). */
   lieS: number | null;
-  /** A whistle-ending pair: the sim's spot (world m) the ball in b's hand comes to rest on, and the slide applied now. */
-  spot: { x: number; z: number } | null;
-  applied: { x: number; z: number };
+  /**
+   * A whistle-ending pile (J's spec, B1-a attempt 2: "the downed man lies where the sim has him"): true when each man's
+   * hips come to rest on his OWN sim position, by the slide in `applied` (world m, per man, eased at `settleMps`). The
+   * dead-ball spot is not the target: the ball stays where the sim put it, a median 0.6 m from the carrier's hands.
+   */
+  pile: boolean;
+  applied: { a: { x: number; z: number }; b: { x: number; z: number } };
   /** a kept at his place on the carrier until the hands land (`ContactTimingConfig.track`): b's root at t 0, and until when (s). */
   track: { b0: Root2; untilS: number; last: { x: number; z: number }; done: boolean } | null;
 }
@@ -115,6 +121,7 @@ export class Contacts {
   /** How far each man was drawn off the sim last frame (world m): a man let go, or pushed clear of a pile, eases from there at `settleMps`. */
   private offPrev = new Map<string, { x: number; z: number }>();
   private tick = -1;
+  private resolved = false;
   private stageNow = new Map<string, string>();
   /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
   scaleOf: (id: string) => number = () => 1;
@@ -174,6 +181,7 @@ export class Contacts {
    */
   update(view: RenderView, dtS: number, shown: Map<string, Root2>, sim: Map<string, Root2>, spot: { x: number; z: number } | null = null): Map<string, Held> {
     if (!this.kit.contact) return new Map();
+    this.resolved = view.phase === 'resolved';
     if (view.tick !== this.tick && view.phase !== 'presnap') {
       this.tick = view.tick;
       const r = contactsOf(view, this.memory, this.pick);
@@ -218,11 +226,10 @@ export class Contacts {
         const k = knockShare(run.t - (run.pair.contactS ?? 0), run.knock.s);
         placed.a = { ...placed.a, x: placed.a.x + run.knock.x * k, z: placed.a.z + run.knock.z * k };
       }
-      if (run.spot) {
-        const fix = this.spotFix(run);
-        run.applied = fix;
-        placed.a = { ...placed.a, x: placed.a.x + fix.x, z: placed.a.z + fix.z };
-        placed.b = { ...placed.b, x: placed.b.x + fix.x, z: placed.b.z + fix.z };
+      if (run.pile) {
+        run.applied = this.pileFix(run, sim, dtS);
+        placed.a = { ...placed.a, x: placed.a.x + run.applied.a.x, z: placed.a.z + run.applied.a.z };
+        placed.b = { ...placed.b, x: placed.b.x + run.applied.b.x, z: placed.b.z + run.applied.b.z };
       }
       run.members = run.members.filter((m) => {
         const s = sim.get(m.id);
@@ -249,8 +256,17 @@ export class Contacts {
           case 'pair': {
             // Before his half starts he runs (b on to the hit; a his lunge to his place): his own gait at the drawn speed.
             const late = run.t < (m.who === 'b' ? run.pair.delayB : (run.pair.delayA ?? 0));
-            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who] } });
-            m.last = placed[m.who];
+            let root = placed[m.who];
+            if (this.resolved) {
+              // After the whistle any clip's travel (the pile's fall and slide, a broken tackle's dive, a lunge) reaches the drawn man at no more
+              // than `settleMps` relative to the sim: his offset from it eases to where the clip puts him.
+              m.rel = approach(m.rel ?? this.offPrev.get(m.id) ?? { x: 0, z: 0 }, { x: root.x - s.x, z: root.z - s.z }, step);
+              root = { x: s.x + m.rel.x, z: s.z + m.rel.z, heading: root.heading };
+            }
+            // A pile man's body place: his root less the clip's root-to-hips offset at its end (so the end lands on the sim).
+            const at = run.pile && m.hipsOff ? { x: root.x - m.hipsOff.x, z: root.z - m.hipsOff.z, heading: root.heading } : undefined;
+            out.set(m.id, { root, ...(at ? { at } : {}), force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who] } });
+            m.last = root;
             return true;
           }
           case 'down':
@@ -331,7 +347,7 @@ export class Contacts {
         const h = out.get(m.id);
         if (h) circles.push(h.root);
         if (h?.at) circles.push(h.at);
-        else if (m.rest?.action) circles.push({ x: m.rest.x + run.applied.x, z: m.rest.z + run.applied.z });
+        else if (m.rest?.action) circles.push({ x: m.rest.x + run.applied[m.who].x, z: m.rest.z + run.applied[m.who].z });
       }
     }
     const pushStep = this.timing.settleMps * dtS;
@@ -363,18 +379,19 @@ export class Contacts {
   }
 
   /**
-   * The slide that puts a pile's ball on the spot now: toward (spot − where the ball will lie) over `spotShare` of the
-   * clip, judged by b's hips at the clip's end; after the clip, by his drawn hand (less the slide already in it).
+   * The slide that puts each pile man's hips (the clip's end, `rest`) on his own sim position: toward (sim − rest) over
+   * `spotShare` of the clip (the fall carries him there), and after it, with the sim. Moved at most `settleMps`, so
+   * a sim that still moves never drags a man. The ball's spot is not the target (see `Run.pile`).
    */
-  private spotFix(run: Run): { x: number; z: number } {
-    const spot = run.spot!, T = this.timing, end = run.pair.rest('b');
-    const w = ease(run.t / Math.max(1e-6, T.spotShare * run.pair.duration));
-    const byEnd = { x: (spot.x - end.x) * w, z: (spot.z - end.z) * w };
-    const hand = run.t >= run.pair.duration ? this.handOf(run.c.bId) : null;
-    if (!hand) return byEnd;
-    const k = ease((run.t - run.pair.duration) / Contacts.SETTLE_S);
-    const byHand = { x: spot.x - (hand.x - run.applied.x), z: spot.z - (hand.z - run.applied.z) };
-    return { x: byEnd.x + (byHand.x - byEnd.x) * k, z: byEnd.z + (byHand.z - byEnd.z) * k };
+  private pileFix(run: Run, sim: Map<string, Root2>, dtS: number): Run['applied'] {
+    const T = this.timing, w = ease(run.t / Math.max(1e-6, T.spotShare * run.pair.duration)), step = T.settleMps * dtS;
+    const next = { a: run.applied.a, b: run.applied.b };
+    for (const m of run.members) {
+      const s = sim.get(m.id);
+      if (!s || !m.rest) continue;
+      next[m.who] = approach(run.applied[m.who], { x: (s.x - m.rest.x) * w, z: (s.z - m.rest.z) * w }, step);
+    }
+    return next;
   }
 
   private begin(c: Contact, shown: Map<string, Root2>, nowMs: number, spot: { x: number; z: number } | null): void {
@@ -401,11 +418,14 @@ export class Contacts {
     const members: Member[] = held.map((who) => {
       let rest = pair.loop ? null : pair.rest(who);
       if (rest && knock && who === 'a') rest = { ...rest, x: rest.x + knock.x, z: rest.z + knock.z };
-      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null, at: null, anchor: null, hipsOff: null, off: null };
+      // A pile man: his root less his hips at the clip's end, to say where his body is mid-clip (`Held.at`).
+      const endRoot = rest && !!spot && !pair.loop ? pair.place(pair.duration, { a, b })[who] : null;
+      const hipsOff = rest && endRoot ? { x: endRoot.x - rest.x, z: endRoot.z - rest.z } : null;
+      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null, at: null, anchor: null, hipsOff, off: null, rel: null };
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
-    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, endW: 1, knock, lieS, spot: spot && !pair.loop ? spot : null, applied: { x: 0, z: 0 }, track });
+    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, endW: 1, knock, lieS, pile: !!spot && !pair.loop, applied: { a: { x: 0, z: 0 }, b: { x: 0, z: 0 } }, track });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */

@@ -33,14 +33,14 @@ export interface ProbeFrame {
   drawn: Map<string, Root2>;
   /** His body's place where it differs from the root (lying, getting up): the root under his hips. */
   at: Map<string, Root2>;
-  /** Who a contact holds this frame, and the stage he is in (`Contacts.stages`). */
+  /** Who a contact holds this frame, and the stage he is in (`Contacts.stages`; empty where the Contacts has none). */
   held: Map<string, string>;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Play row `i` of `wh` through the screen's per-frame draw; frames from the snap on. */
-export function probePlay(wh: Warehouse, i: number, kit: PlayerKit = KIT): ProbeFrame[] {
+export function probePlay(wh: Warehouse, i: number, kit: PlayerKit = KIT): ProbePlay {
   const reel = replayReel(wh, i);
   const views = reel.views, cfg = reel.config, offense = reel.offense;
   const contacts = new Contacts(kit);
@@ -71,7 +71,7 @@ export function probePlay(wh: Warehouse, i: number, kit: PlayerKit = KIT): Probe
       last.set(p.id, r);
     }
     if (curr.phase === 'resolved' && whistleS === null) whistleS = tS;
-    frames.push({ sinceWhistleS: whistleS === null ? -1 : tS - whistleS, phase: curr.phase, sim, drawn, at, held: contacts.stages() });
+    frames.push({ sinceWhistleS: whistleS === null ? -1 : tS - whistleS, phase: curr.phase, sim, drawn, at, held: contacts.stages?.() ?? new Map() });
   };
   let t = 0;
   for (let k = reel.snap; k < views.length; k++) {
@@ -80,7 +80,15 @@ export function probePlay(wh: Warehouse, i: number, kit: PlayerKit = KIT): Probe
   }
   const end = views[views.length - 1]!;
   for (let f = 0; f < HOLD_S * FPS; f++, t += 1 / FPS) draw(end, end, 1, t);
-  return frames;
+  const tackles = views.flatMap((v) => v.events).filter((e) => e.type === 'tackle') as { type: 'tackle'; carrierId: string; tacklerId: string }[];
+  const first = tackles[0];
+  return { frames, pile: first ? { carrierId: first.carrierId, tacklerIds: [...new Set(tackles.map((e) => e.tacklerId))] } : null };
+}
+
+export interface ProbePlay {
+  frames: ProbeFrame[];
+  /** The tackle that ended the play, from the engine's events: the carrier and his tacklers (null: no tackle). */
+  pile: { carrierId: string; tacklerIds: string[] } | null;
 }
 
 /** Every non-kick row of `wh`. */
