@@ -264,15 +264,21 @@ function measuresFor(body, boneIndex) {
 /** Gear for a body spec and an outfit shape, per detail level: { [mesh]: { gear, bodyIndex } }. Cached on the assets. */
 export function gearFor(assets, spec, outfit) {
   const key = `gear|${specKey(spec)}|${outfit.key}`; let g = assets.cache.get(key); if (g) return g;
-  const body = bodyFor(assets, spec), boneIndex = Object.fromEntries(assets.skeleton.bones.map((b, i) => [b.name, i]));
+  // UAT timing (branch uat_debug_overlay only): per phase, read by the investigation through globalThis.__gearPhases.
+  const T = globalThis.__gearPhases ? { spec: specKey(spec), outfit: outfit.key, ph: {} } : null, now = () => performance.now();
+  const tick = (k, t) => { if (T) T.ph[k] = (T.ph[k] || 0) + (now() - t); };
+  let t = now(); const bodyHit = assets.cache.has(`body|${specKey(spec)}`);
+  const body = bodyFor(assets, spec), boneIndex = Object.fromEntries(assets.skeleton.bones.map((b, i) => [b.name, i])); tick(bodyHit ? 'bodyCached' : 'bodyFor', t);
   g = {};
   for (const n of new Set(Object.values(FIGURES.levels).flat())) {
     const geo = body.geos[n]; if (!geo) continue;
-    const weld = weldMap(geo);
+    t = now(); const weld = weldMap(geo); tick(`weld:${n}`, t);
     // the garments see the body's own extent by height (arms left out), measured on the full mesh
-    const ctx = { ...body.ctx, profile: profileFor(assets, body, boneIndex), measures: measuresFor(body, boneIndex) };
-    const shells = outfit.garments.map((gm) => (gm.loft ? loftShell(geo, gm, ctx, { boneIndex }) : garmentShell(geo, gm, ctx, { boneIndex, weld }))).filter((s) => s.index.count);
-    g[n] = { gear: mergeShells(shells, { seams: outfit.seams }), bodyIndex: coverBody(geo, outfit.garments, ctx, { boneIndex }) };
+    t = now(); const ctx = { ...body.ctx, profile: profileFor(assets, body, boneIndex), measures: measuresFor(body, boneIndex) }; tick('profile+measures', t);
+    const shells = outfit.garments.map((gm) => { const t1 = now(); const sh = gm.loft ? loftShell(geo, gm, ctx, { boneIndex }) : garmentShell(geo, gm, ctx, { boneIndex, weld }); tick(`${gm.loft ? 'loft' : 'shell'}:${gm.slot ?? gm.name ?? '?'}:${n}`, t1); return sh; }).filter((s) => s.index.count);
+    t = now(); const merged = mergeShells(shells, { seams: outfit.seams }); tick(`merge:${n}`, t);
+    t = now(); g[n] = { gear: merged, bodyIndex: coverBody(geo, outfit.garments, ctx, { boneIndex }) }; tick(`cover:${n}`, t);
+    if (T) T.ph[`verts:${n}`] = geo.attributes.position.count;
     // loose cloth (src/cloth.js): each vertex's pin from its garment (1 rides the skin), by slot, at its rest place
     if (outfit.cloth) {
       const G = g[n].gear, sl = G.attributes.gslot, gp = G.attributes.gpos, pins = new Float32Array(sl.count).fill(1), q = new THREE.Vector3();
@@ -281,7 +287,8 @@ export function gearFor(assets, spec, outfit) {
       g[n].pins = pins;
     }
   }
-  g.fit = headFit(body.geos.body || Object.values(body.geos)[0], assets.skeleton);
+  t = now(); g.fit = headFit(body.geos.body || Object.values(body.geos)[0], assets.skeleton); tick('headFit', t);
+  if (T) globalThis.__gearPhases.push(T);
   assets.cache.set(key, g); return g;
 }
 

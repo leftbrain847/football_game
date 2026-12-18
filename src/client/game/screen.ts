@@ -5,7 +5,7 @@
  * and controls are the pure modules in src/game; this file wires them to the DOM, the clock and three.js.
  */
 import * as THREE from 'three';
-import { perfInfo, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
+import { perfInfo, perfJob, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
@@ -894,7 +894,8 @@ export function runGame(
   const warmRoster = (kit: PlayerKit, teams: [unknown, unknown]): void => {
     const lu = pauseLineups();
     if (!lu) return;
-    const jobs = field.rosterJobs(kit, teams, rosterWarmList(lu, field.offenseNow(), C.rosterWarm));
+    const list = rosterWarmList(lu, field.offenseNow(), C.rosterWarm);
+    const jobs = field.rosterJobs(kit, teams, list).map((j, i) => () => perfJob('roster', list[i]!, j));
     const slice = (): void => {
       if (stopped || !jobs.length) return;
       if (!C.rosterWarm.holdPhases.includes(curr.phase)) perfRun('warmRoster', () => runSlice(jobs, () => performance.now(), C.warm));
@@ -903,7 +904,9 @@ export function runGame(
     later(slice);
   };
   const warmKit = (kit: PlayerKit): void => {
-    const { jobs, teams } = field.warmJobs(kit);
+    const warmed = field.warmJobs(kit);
+    const teams = warmed.teams;
+    const jobs = warmed.jobs.map((j) => () => perfJob('kit', null, j));
     const slice = (): void => {
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.

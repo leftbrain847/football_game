@@ -2,12 +2,17 @@
 // which warm-up task ran in the last slow frame. Without ?debug=1 every call here is a no-op.
 
 // ?debug=1, or #debug where a query string can't reach the page (a claude.ai artifact passes only a plain #name).
-const ON = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('debug') === '1' || location.hash === '#debug');
+const ON_ = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('debug') === '1' || location.hash === '#debug');
+
+const ON = ON_;
+if (ON) (globalThis as Record<string, unknown>).__gearPhases = [];
 
 /** Frame gap (ms) above which a frame counts as slow. */
 const SLOW_MS = 50;
 /** How far back "worst frame" looks (ms). */
 const WINDOW_MS = 1000;
+/** Quiet this long (no slow frame) counts as settled (ms). */
+const SETTLED_MS = 3000;
 
 let ran: { name: string; ms: number }[] = [];
 let lastSlow: { gap: number; at: number; tasks: { name: string; ms: number }[] } | null = null;
@@ -27,13 +32,33 @@ export function perfRun<T>(name: string, f: () => T): T {
   try {
     return f();
   } finally {
-    ran.push({ name, ms: performance.now() - t0 });
+    perfRecord(name, performance.now() - t0);
   }
+}
+
+/** Per task: how many times it ran, total and longest ms (for the investigation; read from `__perf`). */
+const totals: Record<string, { n: number; ms: number; max: number }> = {};
+/** One entry per warm job: which list, the body it sewed (roster jobs), and how long it took. */
+const jobs: { kind: string; at: number; ms: number; team?: number; heightIn?: number; weightLb?: number; position?: string }[] = [];
+let t0Open = 0;
+let lastSlowAt = 0;
+
+/** Runs one warm job and records its time and body. */
+export function perfJob(kind: string, body: { team: number; body: { heightIn: number; weightLb: number; position?: string } } | null, f: () => void): void {
+  if (!ON) return f();
+  const t = performance.now();
+  f();
+  jobs.push({ kind, at: t - t0Open, ms: performance.now() - t, ...(body ? { team: body.team, heightIn: body.body.heightIn, weightLb: body.body.weightLb, position: body.body.position } : {}) });
 }
 
 /** Records a task that timed itself. */
 export function perfRecord(name: string, ms: number): void {
-  if (ON) ran.push({ name, ms });
+  if (!ON) return;
+  ran.push({ name, ms });
+  const t = (totals[name] ??= { n: 0, ms: 0, max: 0 });
+  t.n++;
+  t.ms += ms;
+  t.max = Math.max(t.max, ms);
 }
 
 /** Called every frame with whether the snap is live: counts plays on each move into live. */
@@ -51,6 +76,9 @@ export function startPerfOverlay(parent: HTMLElement): void {
   parent.appendChild(box);
   const gaps: { at: number; gap: number }[] = [];
   let prev = performance.now();
+  t0Open = prev;
+  const slowFrames: { at: number; gap: number; tasks: string }[] = [];
+  (globalThis as Record<string, unknown>).__perf = { totals, jobs, slowFrames, settle: () => (lastSlowAt ? (lastSlowAt - t0Open) / 1000 : 0) };
   let shown = 0;
   const tick = (now: number): void => {
     if (!box.isConnected) return;
@@ -58,7 +86,11 @@ export function startPerfOverlay(parent: HTMLElement): void {
     prev = now;
     gaps.push({ at: now, gap });
     while ((gaps[0]?.at ?? now) < now - WINDOW_MS) gaps.shift();
-    if (gap > SLOW_MS) lastSlow = { gap, at: now, tasks: ran };
+    if (gap > SLOW_MS && now - t0Open > 300) {
+      lastSlow = { gap, at: now, tasks: ran };
+      lastSlowAt = now;
+      slowFrames.push({ at: (now - t0Open) / 1000, gap, tasks: summarize(ran) });
+    }
     ran = [];
     if (now - shown > 250) {
       shown = now;
@@ -69,7 +101,9 @@ export function startPerfOverlay(parent: HTMLElement): void {
             ? summarize(lastSlow.tasks)
             : 'no warm-up task')
         : 'none yet';
-      box.textContent = `${info()}\nworst 1s: ${Math.round(worst)} ms\nplay: ${play}\nlast slow: ${slow}`;
+      const settled = lastSlowAt && now - lastSlowAt > SETTLED_MS;
+      const settle = lastSlowAt ? `${((lastSlowAt - t0Open) / 1000).toFixed(1)} s${settled ? ' (settled)' : ' (still slow)'}` : 'no slow frame yet';
+      box.textContent = `${info()}\nsettle: ${settle}\nworst 1s: ${Math.round(worst)} ms\nplay: ${play}\nlast slow: ${slow}`;
     }
     requestAnimationFrame(tick);
   };
