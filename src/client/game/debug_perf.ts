@@ -13,6 +13,12 @@ let ran: { name: string; ms: number }[] = [];
 let lastSlow: { gap: number; at: number; tasks: { name: string; ms: number }[] } | null = null;
 let play = 0;
 let wasLive = false;
+let info: () => string = () => '';
+
+/** Sets the lines that name what is being played (league seed, game seed, teams), read on every refresh. */
+export function perfInfo(f: () => string): void {
+  if (ON) info = f;
+}
 
 /** Runs `f`, and when the overlay is on, records that task `name` ran (and how long) since the last frame. */
 export function perfRun<T>(name: string, f: () => T): T {
@@ -63,7 +69,7 @@ export function startPerfOverlay(parent: HTMLElement): void {
             ? summarize(lastSlow.tasks)
             : 'no warm-up task')
         : 'none yet';
-      box.textContent = `worst 1s: ${Math.round(worst)} ms\nplay: ${play}\nlast slow: ${slow}`;
+      box.textContent = `${info()}\nworst 1s: ${Math.round(worst)} ms\nplay: ${play}\nlast slow: ${slow}`;
     }
     requestAnimationFrame(tick);
   };

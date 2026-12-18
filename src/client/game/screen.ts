@@ -5,7 +5,8 @@
  * and controls are the pure modules in src/game; this file wires them to the DOM, the clock and three.js.
  */
 import * as THREE from 'three';
-import { perfPlay, perfRun, startPerfOverlay } from './debug_perf';
+import { perfInfo, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
+import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
@@ -949,6 +950,7 @@ export function runGame(
   // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
   let lgTryOpen = false;
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
+  perfInfo(() => `league seed ${EDITOR.leagueSeed} · game seed ${game.seed}\nhome ${home.id} ${home.city} ${home.nickname}\naway ${away.id} ${away.city} ${away.nickname}`);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
   let liveLog: LiveLog | null = null;
   // The frames the screen drew of its latest snaps, by play-log row: the pause menu watches them again exactly.
