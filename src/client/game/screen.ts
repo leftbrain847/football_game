@@ -192,6 +192,7 @@ import {
 } from '../../game';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
+import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -2882,6 +2883,14 @@ export function runGame(
   const running = () => stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || stage.kind === 'theirs';
   const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed;
 
+  /** The run guide's hole dots (A9): your run, before the snap, at the play's designed hole (`RunPlayDef.hole`). */
+  function runHolesNow(): RunHoleDot[] {
+    const c = curr.call;
+    if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
+    const def = cfg().run.plays.find((p) => p.id === c.runId);
+    return def ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
+  }
+
   function draw(dtS: number, alpha: number): void {
     framesDrawn++;
     const { w, h } = viewport();
@@ -2896,6 +2905,8 @@ export function runGame(
       dots: blendDots(dots.prev, dots.curr, alpha),
       // The pass target discs fade with your passing game level (on your pass only; the AI's are never guided).
       guide: yours() ? guideOpacity('pass', difficulty.pass) : 1,
+      // The run guide: on your run, before the snap, dots at its designed hole (faded by the running game level).
+      holes: runHolesNow(),
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
