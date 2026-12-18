@@ -204,6 +204,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
       case 'jump': if (e.defenderId === i.id) set('catch_high'); break; // a jump isn't a catch: no hold
+      // The defender the incomplete names broke the pass up (A4): the high reaction until a real swat clip (Lane C). No hold.
+      case 'incomplete': if (e.defenderId === i.id) set('catch_high'); break;
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
       case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
