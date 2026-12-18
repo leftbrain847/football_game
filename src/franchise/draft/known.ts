@@ -3,8 +3,8 @@
  * truth. The franchise has no scouting year yet (docs/scouting-design.md), so every prospect carries what anyone in
  * the league has at the draft: his college stat line (the public signal: skills through his stats, flattered and
  * blurred at weaker schools) and the Proving Grounds (the league's testing event: exact size, near-exact speed and
- * explosiveness). Ratings his position isn't scouted on (a guard's throwing) are unknown and show blank; personality
- * stays hidden until scouted. Everything is seeded from the franchise seed, the draft year and his id, so the same
+ * explosiveness). Ratings his position isn't scouted on (a guard's throwing) are unknown and show blank; personality,
+ * his development curve and his traits stay hidden until scouted (none is set here, so each shows blank). Everything is seeded from the franchise seed, the draft year and his id, so the same
  * prospect always reads the same.
  *
  * The prospect record built here holds his true ratings only because the scouting model's testing event measures

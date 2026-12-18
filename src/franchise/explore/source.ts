@@ -3,7 +3,7 @@
  *
  * - `knowledge` (scouting): what the user knows of a player's ratings, potential and personality, as ranges. With no
  *   provider every rating and the potential are known exactly and personality is hidden (franchise-design.md:
- *   personality is hidden until scouted). A development curve and traits are hidden the same way (docs/scouting-design.md). Every column, formula, fit and lookalike uses the known value (the middle
+ *   personality is hidden until scouted). A pool prospect's development curve and traits are hidden unless his Known carries them (docs/scouting-design.md); no provider shows the truth. Every column, formula, fit and lookalike uses the known value (the middle
  *   of the range), never the truth, so hidden ratings can't leak through a sort.
  * - `fit` (depth-fit): how well a player suits a position, on the fit model's scale (75 = a league-average starter
  *   there), from the ratings the user knows. The default is the fit model's overall (`modelFit`); a caller with
@@ -27,7 +27,7 @@ export interface Known {
   /** His overall as known, when the knowledge has its own estimate (absent: from the known ratings). */
   overall?: Estimate;
   personality?: Partial<Record<PersonalityKey, Estimate>>;
-  /** His development curve and traits, once scouted. Absent with a provider = not known: the table leaves them blank (as personality). */
+  /** His development curve and traits, once scouted. Absent = blank in the table (for a pool prospect, unlike personality, which is also hidden without a provider). */
   devCurve?: DevCurveId;
   traits?: TraitId[];
 }

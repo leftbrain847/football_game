@@ -214,8 +214,9 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
     dYear[i] = p.draft ? p.draft.year : NaN;
     dRound[i] = p.draft ? p.draft.round : cfg.undraftedRound;
     dPick[i] = p.draft ? p.draft.pick : NaN;
-    // Hidden truth, the same gate as personality: with a knowledge provider, a row shows his curve and traits only
-    // where that knowledge carries them (blank otherwise); rostered players (no knowledge) show the truth.
+    // Hidden truth: for a pool prospect (a knowledge provider returns a Known) the curve and traits show only where
+    // that Known carries them, else blank. Personality is also hidden for rostered players with no provider; curve and
+    // traits are not: no provider (rostered players, veterans) shows the truth.
     dev[i] = !k ? p.devCurve : (k.devCurve ?? '');
     traits[i] = (!k ? p.traits : (k.traits ?? [])).map((t2) => TRAITS[t2].label).join(', ');
     hand[i] = p.handedness;
