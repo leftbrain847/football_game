@@ -32,6 +32,8 @@ import type { ContactPair, PlayerKit, Root2 } from './players';
 /** What a contact does to one player this frame: where his root goes and what he plays (null: his own pick). */
 export interface Held {
   root: Root2;
+  /** Where his body is (the root under his hips) when that is not his figure's root: a man lying down or getting up. Absent: his root. */
+  at?: Root2;
   force: { action: string; rate?: number } | null;
 }
 
@@ -45,6 +47,14 @@ interface Member {
   last: Root2 | null;
   /** Let go on the leash at this t (s), or null. */
   cutS: number | null;
+  /** Where his body was drawn last frame (the root under his hips once he lies), or null before the pair's own frames. */
+  at: Root2 | null;
+  /** Where the sim had him when he went down (world m): he lies there and gets up from there, eased in (`settleMps`). */
+  anchor: { x: number; z: number } | null;
+  /** The lying figure's root less his hips' root, fixed when he goes down (world m). */
+  hipsOff: { x: number; z: number } | null;
+  /** Releasing: how far his drawn body is from the sim (world m), eased to nothing at `settleMps`. */
+  off: { x: number; z: number } | null;
 }
 
 interface Run {
@@ -55,6 +65,8 @@ interface Run {
   members: Member[];
   /** A lock's end (its t), easing back out. */
   ending: number | null;
+  /** How far in the lock was (0–1) when it began to end: it eases out from there, not from full. */
+  endW: number;
   /** Where the knock takes a, in full (world m), and over how long. */
   knock: { x: number; z: number; s: number } | null;
   /** How long a lies before he gets up (s; null: the timing's own). */
@@ -87,6 +99,11 @@ const lerpAngle = (a: number, b: number, t: number) => {
   if (d < -Math.PI) d += 2 * Math.PI;
   return a + d * t;
 };
+/** `p` moved toward `to` by at most `step` (m): a constant-speed approach, arriving exactly. */
+const approach = (p: { x: number; z: number }, to: { x: number; z: number }, step: number): { x: number; z: number } => {
+  const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
+  return d <= step ? { x: to.x, z: to.z } : { x: p.x + (dx / d) * step, z: p.z + (dz / d) * step };
+};
 const mix = (a: Root2, b: Root2, t: number): Root2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading: lerpAngle(a.heading, b.heading, t) });
 
 export class Contacts {
@@ -95,7 +112,10 @@ export class Contacts {
   private memory: ContactMemory = {};
   /** Each leaning defender's lean now (world m): see `ContactTimingConfig.lean`. */
   private leans = new Map<string, { x: number; z: number }>();
+  /** How far each man was drawn off the sim last frame (world m): a man let go, or pushed clear of a pile, eases from there at `settleMps`. */
+  private offPrev = new Map<string, { x: number; z: number }>();
   private tick = -1;
+  private stageNow = new Map<string, string>();
   /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
   scaleOf: (id: string) => number = () => 1;
   /** Where a player's ball hand is drawn (world m), when the kit knows its bones: the pile settles the ball on the spot by it. */
@@ -109,12 +129,19 @@ export class Contacts {
     private readonly timing: ContactTimingConfig = DEFAULT_CONTACT_TIMING,
   ) {}
 
+  /** The stage each held man is in this frame (`contactStage`: pair, down, getup, release), for the probe and debugging. */
+  stages(): Map<string, string> {
+    return new Map(this.stageNow);
+  }
+
   /** A new play: nobody is in contact. */
   reset(): void {
     this.runs = [];
     this.pending = [];
     this.memory = {};
     this.leans.clear();
+    this.offPrev.clear();
+    this.stageNow.clear();
     this.tick = -1;
   }
 
@@ -171,6 +198,7 @@ export class Contacts {
       return !go;
     });
     const out = new Map<string, Held>();
+    this.stageNow.clear();
     const by = new Map(view.players.map((p) => [p.id, p]));
     this.runs = this.runs.filter((run) => {
       run.t += dtS;
@@ -211,9 +239,12 @@ export class Contacts {
           const at = m.last ?? placed[m.who], now = stageOf(0).stage;
           if ((now === 'pair' || now === 'down' || now === 'getup') && Math.hypot(at.x - s.x, at.z - s.z) > this.timing.leashM) m.cutS = run.t;
         }
-        const from = m.cutS !== null ? (m.last ?? placed[m.who]) : (m.rest ?? placed[m.who]);
-        const releaseS = m.releaseS ?? releaseSeconds(Math.hypot(from.x - s.x, from.z - s.z), this.timing);
+        // How far he is from the sim before he is released: his body as drawn (cut, or already eased), else the pair's rest.
+        const from = m.cutS !== null || m.anchor ? (m.last ?? placed[m.who]) : (m.rest ?? placed[m.who]);
+        const releaseS = m.releaseS ?? Math.max(releaseSeconds(Math.hypot(from.x - s.x, from.z - s.z), this.timing), Math.hypot(from.x - s.x, from.z - s.z) / this.timing.settleMps);
         const st = stageOf(releaseS);
+        this.stageNow.set(m.id, st.stage);
+        const step = this.timing.settleMps * dtS;
         switch (st.stage) {
           case 'pair': {
             // Before his half starts he runs (b on to the hit; a his lunge to his place): his own gait at the drawn speed.
@@ -223,17 +254,35 @@ export class Contacts {
             return true;
           }
           case 'down':
-            // Lying as his clip left him (its last frame); the get-up starts from the root under his hips.
-            out.set(m.id, { root: placed[m.who], force: { action: run.pair.action[m.who] } });
-            m.last = m.rest;
+          case 'getup': {
+            // One drawn position per man, anchored to the sim: he lies where the sim had him when he went down, and gets
+            // up from that same place. His body (the root under his hips) comes there from where the clip left it,
+            // eased at `settleMps`, never snapped; the lying figure's root is a fixed offset from it (`hipsOff`).
+            const rest = m.rest!;
+            if (!m.anchor) {
+              m.anchor = { x: s.x, z: s.z };
+              m.at = { x: rest.x, z: rest.z, heading: rest.heading };
+              m.hipsOff = { x: placed[m.who].x - rest.x, z: placed[m.who].z - rest.z };
+            }
+            const at = approach(m.at!, m.anchor, step);
+            m.at = { x: at.x, z: at.z, heading: rest.heading };
+            m.last = m.at;
+            if (st.stage === 'down') out.set(m.id, { root: { x: at.x + m.hipsOff!.x, z: at.z + m.hipsOff!.z, heading: placed[m.who].heading }, at: m.at, force: { action: run.pair.action[m.who] } });
+            else out.set(m.id, { root: m.at, at: m.at, force: { action: rest.getUp ?? 'idle', rate: getUpRateOf(rest.getUpS, this.timing, m.cutS !== null) } });
             return true;
-          case 'getup':
-            out.set(m.id, { root: m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: getUpRateOf(m.rest!.getUpS, this.timing, m.cutS !== null) } });
+          }
+          case 'release': {
+            // Back to the sim: his drawn offset from it shrinks at `settleMps` (it moves with the sim, so he never chases a runner).
+            const was = m.at ?? m.last ?? placed[m.who];
+            m.off ??= { x: was.x - s.x, z: was.z - s.z };
+            // Long enough for the whole offset at `settleMps` (the estimate above was from the frame before; the sim moved).
+            m.releaseS = Math.max(releaseS, Math.hypot(m.off.x, m.off.z) / this.timing.settleMps + dtS);
+            m.off = approach(m.off, { x: 0, z: 0 }, step);
+            const root = { x: s.x + m.off.x, z: s.z + m.off.z, heading: lerpAngle(was.heading, s.heading, ease(st.k)) };
+            m.at = root;
+            out.set(m.id, { root, force: null });
             return true;
-          case 'release':
-            m.releaseS = releaseS;
-            out.set(m.id, { root: mix(m.last ?? placed[m.who], s, ease(st.k)), force: null });
-            return true;
+          }
           default:
             return false;
         }
@@ -256,11 +305,12 @@ export class Contacts {
     const step = L.rateYps * yd * dtS;
     for (const id of new Set([...this.leans.keys(), ...target.keys()])) {
       const s = sim.get(id);
-      if (!s || out.has(id) || busy.has(id)) {
+      if (!s || out.has(id)) {
         this.leans.delete(id);
         continue;
       }
-      const from = this.leans.get(id) ?? { x: 0, z: 0 }, to = target.get(id) ?? { x: 0, z: 0 };
+      // A man a pair names but no longer holds is eased out of his lean, not dropped from it.
+      const from = this.leans.get(id) ?? { x: 0, z: 0 }, to = busy.has(id) ? { x: 0, z: 0 } : (target.get(id) ?? { x: 0, z: 0 });
       const ex = to.x - from.x, ez = to.z - from.z, e = Math.hypot(ex, ez), k = e > step ? step / e : 1;
       const now = { x: from.x + ex * k, z: from.z + ez * k };
       if (Math.hypot(now.x, now.z) < 1e-6) {
@@ -270,7 +320,8 @@ export class Contacts {
       this.leans.set(id, now);
       out.set(id, { root: { x: s.x + now.x, z: s.z + now.z, heading: s.heading }, force: null });
     }
-    // Nobody stands inside a pile after the whistle: everyone else is eased out of the downed bodies.
+    // Nobody stands inside a pile after the whistle: everyone else is eased out of the downed bodies, at most `settleMps`
+    // a second (a pile that starts or a man who gets up moves the circle: nobody jumps out of it).
     const circles: { x: number; z: number }[] = [];
     let w = 0;
     for (const run of this.runs) {
@@ -279,15 +330,23 @@ export class Contacts {
       for (const m of run.members) {
         const h = out.get(m.id);
         if (h) circles.push(h.root);
-        if (m.rest?.action) circles.push({ x: m.rest.x + run.applied.x, z: m.rest.z + run.applied.z });
+        if (h?.at) circles.push(h.at);
+        else if (m.rest?.action) circles.push({ x: m.rest.x + run.applied.x, z: m.rest.z + run.applied.z });
       }
     }
-    if (circles.length > 0 && w > 0)
-      for (const [id, s] of sim) {
-        if (out.has(id)) continue;
-        const c = clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w));
-        if (c.x !== s.x || c.z !== s.z) out.set(id, { root: { x: c.x, z: c.z, heading: s.heading }, force: null });
-      }
+    const pushStep = this.timing.settleMps * dtS;
+    for (const [id, s] of sim) {
+      if (out.has(id)) continue;
+      const c = circles.length > 0 && w > 0 ? clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w)) : s;
+      const now = approach(this.offPrev.get(id) ?? { x: 0, z: 0 }, { x: c.x - s.x, z: c.z - s.z }, pushStep);
+      if (Math.hypot(now.x, now.z) < 1e-6) continue;
+      out.set(id, { root: { x: s.x + now.x, z: s.z + now.z, heading: s.heading }, force: null });
+    }
+    this.offPrev.clear();
+    for (const [id, h] of out) {
+      const s = sim.get(id);
+      if (s) this.offPrev.set(id, { x: h.root.x - s.x, z: h.root.z - s.z });
+    }
     return out;
   }
 
@@ -342,25 +401,29 @@ export class Contacts {
     const members: Member[] = held.map((who) => {
       let rest = pair.loop ? null : pair.rest(who);
       if (rest && knock && who === 'a') rest = { ...rest, x: rest.x + knock.x, z: rest.z + knock.z };
-      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null };
+      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null, at: null, anchor: null, hipsOff: null, off: null };
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
-    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, spot: spot && !pair.loop ? spot : null, applied: { x: 0, z: 0 }, track });
+    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, endW: 1, knock, lieS, spot: spot && !pair.loop ? spot : null, applied: { x: 0, z: 0 }, track });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */
   private lock(run: Run, by: Map<string, RenderView['players'][number]>, sim: Map<string, Root2>, out: Map<string, Held>): boolean {
     const A = by.get(run.c.aId), B = by.get(run.c.bId), sa = sim.get(run.c.aId), sb = sim.get(run.c.bId);
-    if (!sa || !sb || run.members.length < 2) return false;
-    if (run.ending === null && !blockHolds(A, B)) run.ending = run.t;
+    if (!sa || !sb || run.members.length < 1) return false;
+    // The lock ends when the blockers let go, or when a tackle or a move takes one of them (`begin`): the other eases out of it, never drops out.
+    if (run.ending === null && (run.members.length < 2 || !blockHolds(A, B))) {
+      run.ending = run.t;
+      run.endW = ease(run.t / this.timing.lockEaseS);
+    }
     const T = this.timing;
-    const w = run.ending === null ? ease(run.t / T.lockEaseS) : 1 - ease((run.t - run.ending) / T.lockEaseS);
+    const w = run.ending === null ? ease(run.t / T.lockEaseS) : run.endW * (1 - ease((run.t - run.ending) / T.lockEaseS));
     if (w <= 0) return false;
     const lp = lockPlace(sa, sb, run.pair.align);
     const slow = Math.max(speedOf(A), speedOf(B)) * this.pick.yardM < T.lockMaxMps;
     for (const [id, s, to, who] of [[run.c.aId, sa, lp.a, 'a'], [run.c.bId, sb, lp.b, 'b']] as const)
-      out.set(id, { root: mix(s, to, w), force: slow && w > 0.5 ? { action: run.pair.action[who] } : null });
+      if (run.members.some((m) => m.id === id)) out.set(id, { root: mix(s, to, w), force: slow && w > 0.5 ? { action: run.pair.action[who] } : null });
     return true;
   }
 }

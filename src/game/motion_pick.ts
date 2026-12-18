@@ -534,6 +534,15 @@ export interface ContactTimingConfig {
   releaseMinS: number;
   /** …and no faster than this, m/s (a long way back is a run, not a slide). */
   catchUpMps: number;
+  /**
+   * No man is drawn moving faster than this (m/s) relative to where the sim has him once a contact lets go of him (J,
+   * 2026-12-18: "after a play ends, the ball carrier and tackler shift about a yard"). One drawn position per man,
+   * anchored to the sim: a beaten man lies where the sim had him when he went down and gets up from that same place,
+   * his body eased there from where the clip left it; a man going back to the sim, or pushed clear of a pile, has his
+   * offset from it shrunk or grown at this speed, never snapped. Default 7: the same pace as `catchUpMps`, about a run,
+   * and no slower than the lean's `rateYps` (6 yd/s), so a frame moves a man at most 0.117 m.
+   */
+  settleMps: number;
   /** Squaring two blockers up eases in and out over this long, s. */
   lockEaseS: number;
   /** Two blockers moving slower than this (m/s) lock up (the paired loop); faster, they keep the drive or the bull rush. */
@@ -595,7 +604,7 @@ export interface ContactTimingConfig {
 }
 
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
-  lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25,
+  lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25, settleMps: 7,
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
   spotShare: 0.8,
   leashM: 3,
