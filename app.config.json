@@ -20,5 +20,11 @@
       "multiplayer": false,
       "appId": "com.example.apps.football_game"
     }
+  },
+  "ci": {
+    "longFingerprint": {
+      "enabled": true,
+      "testFile": "test/league/fingerprint.test.ts"
+    }
   }
 }
