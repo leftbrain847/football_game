@@ -61,10 +61,13 @@ describe('the whistle pile is not slid onto the spot', () => {
   const down: SimEvent = { type: 'ball_down', timeMs: 1000, result: { kind: 'run', outcome: 'gain', reason: 'tackle', points: 0, timeMs: 1000, yards: 3, yacYards: 0, targetId: 'rb', winnerId: 'rb', tacklerId: null, odds: null, missYds: null } as never };
   const w = (x: number, y: number): Root2 => ({ x: x * yardM, z: y * yardM, heading: 0 });
   /** A tackle at the whistle on a carrier at `atY` running up the field at 6 m/s, the dead ball at `spotY` (null: none given), the goal line at 110. */
-  const pile = (spotY: number | null, atY = 50) => {
-    const c = new Contacts(KIT);
-    const view = { timeMs: 1000, tick: 20, phase: 'resolved', players: [body('rb', 25, atY, up, 6, 'offense', 'down'), body('lb', 25, atY + 1.5, -up, 3, 'defense', 'tackle')], events: [{ type: 'tackle', tacklerId: 'lb', carrierId: 'rb', timeMs: 1000, yards: 3 }, down], ball: { carrierId: null, status: 'dead', pos: { x: 25, y: spotY ?? atY } } } as never;
-    const sim = new Map([['rb', w(25, atY)], ['lb', w(25, atY + 1.5)]]);
+  /** `o.scale`: the carrier's body scale; `o.timing`: the contact timing; `o.defense`: the carrier is a defender running back toward the 10 (his goal line). */
+  const pile = (spotY: number | null, atY = 50, o: { scale?: number; timing?: typeof T; defense?: boolean } = {}) => {
+    const c = new Contacts(KIT, undefined, o.timing ?? T);
+    c.scaleOf = (id) => (id === 'rb' ? (o.scale ?? 1) : 1);
+    const dy = o.defense ? -1.5 : 1.5, rbSide = o.defense ? 'defense' : 'offense', lbSide = o.defense ? 'offense' : 'defense';
+    const view = { timeMs: 1000, tick: 20, phase: 'resolved', players: [body('rb', 25, atY, o.defense ? -up : up, 6, rbSide, 'down'), body('lb', 25, atY + dy, o.defense ? up : -up, 3, lbSide, 'tackle')], events: [{ type: 'tackle', tacklerId: 'lb', carrierId: 'rb', timeMs: 1000, yards: 3 }, down], ball: { carrierId: null, status: 'dead', pos: { x: 25, y: spotY ?? atY } } } as never;
+    const sim = new Map([['rb', w(25, atY)], ['lb', w(25, atY + dy)]]);
     const dead = spotY === null ? null : deadOf({ x: 25 * yardM, z: spotY * yardM }, 110 * yardM, 10 * yardM);
     const frames: Map<string, Root2>[] = [], off: number[] = [];
     let held = new Map<string, { root: Root2 }>();
@@ -113,8 +116,23 @@ describe('the whistle pile is not slid onto the spot', () => {
     const td = pile(110, 108.8), end = td.frames[td.frames.length - 1]!.get('rb')!;
     expect(end.z).toBeGreaterThan(goalZ);
     expect(handAt(end).z).toBeGreaterThan(goalZ);
+    // A big carrier (1.4x) stopped at the 1: even his hand at the kit's measured farthest (1.06 m from the hips,
+    // fall_back, times his scale) ends short.
+    const big = pile(109, 108.5, { scale: 1.4 }), bigEnd = big.frames[big.frames.length - 1]!.get('rb')!;
+    expect(bigEnd.z + 1.06 * 1.4, 'a 1.4x carrier\'s hand at full reach').toBeLessThan(goalZ);
     // Outside the zone (spotted at the 7) nothing moves the pile.
     expect(Math.max(...pile(103, 102.5).off)).toBeLessThan(1e-9);
+  });
+  it('the zone edge is inclusive, whatever the float rounding, toward either goal line', () => {
+    // A reach so long that any pile in the zone is moved: moved = in the zone.
+    const timing = { ...T, goalLine: { ...T.goalLine, handReachM: 50 } }, Z = T.goalLine.zoneYds, E = T.goalLine.edgeYds;
+    const moved = (spotY: number, atY: number, defense = false) => Math.max(...pile(spotY, atY, { timing, defense }).off) > 1e-6;
+    for (const jitter of [0, 1e-9, -1e-9]) {
+      expect(moved(110 - Z + jitter, 110 - Z - 0.5), `offense, edge ${jitter}`).toBe(true);
+      expect(moved(10 + Z + jitter, 10 + Z + 0.5, true), `defense, edge ${jitter}`).toBe(true);
+    }
+    expect(moved(110 - Z - 2 * E, 110 - Z - 2.5)).toBe(false);
+    expect(moved(10 + Z + 2 * E, 10 + Z + 2.5, true)).toBe(false);
   });
 });
 

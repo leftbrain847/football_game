@@ -313,17 +313,18 @@ export class Contacts {
    * A whistle pile near the goal line (`ContactTimingConfig.goalLine`): the move along the field that keeps the carrier's
    * root, hips and ball hand short of the line when the engine did not score, over it when it did; null elsewhere.
    */
-  private goalMove(pair: ContactPair, start: { a: Root2; b: Root2 }, dead: DeadBall | null, side: 'offense' | 'defense' | undefined): Run['goal'] {
+  private goalMove(pair: ContactPair, start: { a: Root2; b: Root2 }, dead: DeadBall | null, side: 'offense' | 'defense' | undefined, scale: number): Run['goal'] {
     const G = this.timing.goalLine;
     if (!dead || !side || pair.loop) return null;
     const g = dead.goal[side], over = (z: number) => (z - g.z) * g.dir;
     const spotOver = over(dead.spot.z);
-    if (-spotOver > G.zoneYds * this.pick.yardM) return null;
+    // The zone's edge is inclusive, `edgeYds` either side of it, so a spot at exactly the edge is in whatever the rounding.
+    if (-spotOver > (G.zoneYds + G.edgeYds) * this.pick.yardM) return null;
     const scored = spotOver >= -1e-6;
     // Where he ends: his root once the skid and coast have stopped, his hips as far from it as the clip's end puts them.
     const atEnd = pair.place(pair.duration, start).b, root = pair.place(pair.duration + G.settleS, start).b, hips = pair.rest('b');
-    const pts = [over(root.z), over(hips.z + root.z - atEnd.z)];
-    const s = scored ? Math.max(0, G.clearM - (Math.min(...pts) - G.handReachM)) : Math.min(0, -G.clearM - (Math.max(...pts) + G.handReachM));
+    const pts = [over(root.z), over(hips.z + root.z - atEnd.z)], reach = G.handReachM * scale;
+    const s = scored ? Math.max(0, G.clearM - (Math.min(...pts) - reach)) : Math.min(0, -G.clearM - (Math.max(...pts) + reach));
     return s === 0 ? null : { x: 0, z: s * g.dir };
   }
 
@@ -355,7 +356,7 @@ export class Contacts {
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
-    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side) });
+    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */

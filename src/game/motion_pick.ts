@@ -555,7 +555,7 @@ export interface ContactTimingConfig {
    * spotted inside about the 6, blend the correction into the fall so nobody lies in the end zone without a TD"). Only a
    * whistle pile whose dead ball is spotted within `zoneYds` of the goal line the carrier attacks is moved, and only along
    * the field, as little as it takes: on a play the engine did not score, so the carrier's root, hips and ball hand
-   * (`handReachM` around them) end `clearM` short of the line; on a touchdown, so they end `clearM` over it. The move is
+   * (`handReachM` × his body scale around them) end `clearM` short of the line; on a touchdown, so they end `clearM` over it. The move is
    * eased in over the first `share` of the tackle clip (it rides the fall) and holds after: nothing moves once he lands.
    * Everywhere else nothing slides the pile.
    */
@@ -601,7 +601,7 @@ export interface ContactTimingConfig {
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25,
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
-  goalLine: { zoneYds: 6, share: 0.8, handReachM: 0.9, clearM: 0.05, settleS: 2 },
+  goalLine: { zoneYds: 6, edgeYds: 0.01, share: 0.8, handReachM: 1.1, clearM: 0.05, settleS: 2 },
   leashM: 3,
   leashGetUpS: 0.4,
   lungeMps: 6.5,
@@ -615,11 +615,15 @@ export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
 export interface GoalLineConfig {
   /** Piles whose dead ball is spotted this close to the goal line the carrier attacks (yd; over it counts) are kept on the right side. */
   zoneYds: number;
+  /** The zone's edge is inclusive by this much (yd), so a spot at exactly `zoneYds` is in whatever the float rounding. */
+  edgeYds: number;
   /** The correction is eased in over this share of the tackle clip. */
   share: number;
   /**
-   * The farthest a downed carrier's ball hand lies from his root or his hips (m): the hand is only known from the kit's
-   * bones once drawn, so the correction keeps this much room around both. A guess at an arm's reach, not measured.
+   * The farthest a downed carrier's ball hand lies from his root or his hips (m, for a neutral body; times his body
+   * scale): the hand is only known from the kit's bones once drawn, so the correction keeps this much room around both.
+   * Measured on 3d_engine's fall-clip ends (review of #381): up to ~1.06 m from the hips (fall_back), 0.86–0.93 m
+   * beyond (fall_forward); 1.1 m covers both.
    */
   handReachM: number;
   /** How far short of (or over) the line the carrier's root, hips and hand reach end, m. */
