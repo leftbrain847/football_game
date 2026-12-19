@@ -81,6 +81,11 @@ export interface PlayerOptions {
   look?: FigureLook;
   /** Build his face too (close-up bake, a few seconds and ~60 MB: one man at a time, a replay's close look only). Needs `look.personId` and a face from the host. */
   closeFace?: boolean;
+  /**
+   * The detail he is drawn at first (kits with lazy levels build only that one now: `LEAN_WARM.lazyLevels`); `warm`
+   * with it builds only that level ahead. None: the kit's own default.
+   */
+  detail?: FigureDetail;
 }
 
 /** One player on the field: its root is placed by the game (feet at y = 0, facing +z); `animate` poses it. */
@@ -107,9 +112,13 @@ export interface PlayerFigure {
    */
   detail?: {
     tris: Partial<Record<FigureDetail, number>>;
-    set(d: FigureDetail): void;
-    /** Every level's visibility roots (body meshes and rigid pieces), to show all at once when warming them up. */
-    parts: readonly any[];
+    /**
+     * Show detail `d`. A kit with lazy levels builds it the first time; `{ build: false }`: if it isn't built, keep the
+     * current one and return false (the field never builds mid-snap).
+     */
+    set(d: FigureDetail, o?: { build?: boolean }): boolean | void;
+    /** Every built level's visibility roots (body meshes and rigid pieces), to show all at once when warming them up. Read it fresh: a lazy kit's list grows as levels are built. */
+    readonly parts: readonly any[];
   };
   dispose(): void;
 }

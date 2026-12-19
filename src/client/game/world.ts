@@ -5,6 +5,7 @@
  * view flip (src/game/frame.ts).
  */
 import * as THREE from 'three';
+import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
@@ -20,10 +21,10 @@ import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
-import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
+import { DEFAULT_FIGURE_DETAIL, detailScratch, FIGURE_DETAILS, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
-import { warmKeyOf, type WarmBody } from '../../game/warm';
+import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -188,6 +189,9 @@ interface Figure {
   ask: DetailAsk | null;
 }
 
+/** `PlayerFigure.detail.set`'s option while a snap is live: switch only to a level already built. */
+const NO_BUILD = { build: false } as const;
+
 export class FieldPlay {
   private readonly group = new THREE.Group();
   /** How figure detail is picked (src/game/figure_detail.ts). */
@@ -196,6 +200,15 @@ export class FieldPlay {
   warmDraw: (() => void) | null = null;
   /** How long the last prewarm took, ms (0: none needed). */
   lastPrewarmMs = 0;
+  /**
+   * Lean warm-up and lazy detail levels (src/game/warm.ts): the level a man is built at and when a level may be built.
+   * The game screen sets its own (`holdLevelPhases`: none mid-snap); this default holds nowhere (the replay viewer).
+   */
+  lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
+  /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
+  private readonly lastDetail = new Map<string, FigureDetail>();
+  /** The camera and lens of the last frame drawn (`pickDetail`), to tell the detail a man is drawn at before his figure exists. */
+  private readonly lastLens = { x: 0, y: 0, z: 0, fovDeg: 0, seen: false };
   /** What has been drawn once (`warmKeyOf` of each mesh's geometry), so a rebuilt figure over the same body costs no draw. */
   private readonly warmed = new WeakSet<object>();
   private readonly detailFigs: Figure[] = [];
@@ -312,6 +325,34 @@ export class FieldPlay {
     return [kit.team(look(0)), kit.team(look(1))];
   }
 
+  /**
+   * The detail `p` is built at when he lines up: his detail at the last line-up if he was on the field, else the one
+   * the last frame's camera would draw him at where the view stands him, else `lean.fallbackDetail`.
+   */
+  lineUpDetail(p: RenderView['players'][number], offense: Team = this.last?.offense ?? this.offense): FigureDetail {
+    const was = this.lastDetail.get(p.id);
+    if (was) return was;
+    const L = this.lastLens;
+    if (!L.seen) return this.lean.fallbackDetail;
+    const cfg = this.detailCfg, q = toWorld(p.pos, 0, offense, this.size, this.yardM);
+    const dist = Math.hypot(q.x - L.x, cfg.heightM / 2 - L.y, q.z - L.z);
+    return wantedDetail(screenShare(cfg.heightM, dist, L.fovDeg), null, cfg);
+  }
+
+  /** The detail most men on the field are drawn at now (ties: the coarser); null: none picked yet. */
+  commonDetail(): FigureDetail | null {
+    let best: FigureDetail | null = null, most = 0;
+    for (const d of FIGURE_DETAILS) {
+      let n = 0;
+      for (const f of this.figures.values()) if (f.detail === d) n++;
+      if (n > 0 && n >= most) {
+        best = d;
+        most = n;
+      }
+    }
+    return best;
+  }
+
   private last: { view: RenderView; offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> } | null = null;
 
   /**
@@ -342,19 +383,23 @@ export class FieldPlay {
     const last = this.last;
     if (!kit.warm || !last) return { jobs: [], teams };
     const warm = kit.warm.bind(kit);
-    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks))), teams };
+    // Each at the detail he will be drawn at when the kit comes in (read when the job runs: the camera has settled by then).
+    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) })), teams };
   }
 
   /**
-   * The game-day warm-up (src/game/warm.ts `rosterWarmList`): one job per body in `list`, each sewing that body's gear
-   * into `kit`'s cache for its team's uniform (`teams` from `warmJobs`), so a later `setPlay` reads it instead of
-   * building it. The list's bodies always carry a position, which `figureBody` reads before the role, and the gear
-   * doesn't depend on the jersey's number, skin or bulk: the options below give the very cache key `player` will use.
+   * A change of possession's pre-build (src/game/warm.ts `LEAN_WARM.incoming`): one job per body in `list`, each
+   * sewing that body's gear at `detail` (default: the detail most men are drawn at now) into the current kit's cache
+   * for its team's uniform, so the turnover line-up reads it instead of building it. The list's bodies always carry a
+   * position, which `figureBody` reads before the role, and the gear doesn't depend on the jersey's number, skin or
+   * bulk: the options below give the very cache key `player` will use. A kit with nothing to warm gives no jobs.
    */
-  rosterJobs(kit: PlayerKit, teams: [unknown, unknown], list: readonly WarmBody[]): (() => void)[] {
-    if (!kit.warm) return [];
+  incomingJobs(list: readonly WarmBody[], detail: FigureDetail | null = null): (() => void)[] {
+    const kit = this.kit, teams = this.teams;
+    if (!kit.warm || !teams) return [];
     const warm = kit.warm.bind(kit);
-    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body }));
+    const d = detail ?? this.commonDetail() ?? this.lean.fallbackDetail;
+    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }));
   }
 
   /** The team on the ball in the play on the field (0 before any). */
@@ -376,10 +421,10 @@ export class FieldPlay {
       const i = last.view.players.findIndex((p) => this.teamOf(p, last.offense) === team);
       const p = last.view.players[i];
       if (!p) continue;
-      const fig = kit.player(teams[team], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks));
+      const fig = kit.player(teams[team], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
       figs.push(fig);
       g.add(fig.root);
-      // Every level shown, so the shaders of all of them link now (the near level's eyes too), not on first use.
+      // Every built level shown, so their shaders link now, not on first use (lazy levels: the one he is drawn at).
       for (const p of fig.detail?.parts ?? []) p.visible = true;
     }
     try {
@@ -408,11 +453,15 @@ export class FieldPlay {
     };
   }
 
-  /** One man on the field: his figure, shadow and (toy look) paint, built for the play in `last` and added to the scene. */
-  private buildFigure(p: RenderView['players'][number], i: number): Figure {
+  /**
+   * One man on the field: his figure, shadow and (toy look) paint, built for the play in `last` and added to the scene,
+   * at `detail` (default: `lineUpDetail`, the detail he is drawn at).
+   */
+  private buildFigure(p: RenderView['players'][number], i: number, detail?: FigureDetail): Figure {
     const { offense, numbers, bodies, looks } = this.last!;
     const team: Team = this.teamOf(p, offense);
-    const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies, looks));
+    const d = detail ?? this.lineUpDetail(p, offense);
+    const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), detail: d });
     const s = this.solid;
     const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
     const toy = paint ? paintSolid(fig.root, paint) : null;
@@ -420,7 +469,7 @@ export class FieldPlay {
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
     this.group.add(shadow);
-    return { fig, shadow, last: null, speed: 0, toy, detail: null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
+    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
   }
 
   /** The man built with his face (a replay's close look), by player id; null: nobody. */
@@ -447,7 +496,7 @@ export class FieldPlay {
     if (!old || !last || !this.teams) return;
     const i = last.view.players.findIndex((p) => p.id === id);
     // The new man first: if his build throws, the old one (root, shadow, map entry) is still there, untouched.
-    const built = this.buildFigure(last.view.players[i]!, i);
+    const built = this.buildFigure(last.view.players[i]!, i, old.detail ?? undefined);
     old.fig.dispose();
     old.toy?.dispose();
     old.shadow.removeFromParent();
@@ -515,6 +564,11 @@ export class FieldPlay {
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
     this.last = { view, offense, numbers, bodies, looks };
+    // Who was on the field keeps the detail he was drawn at (a level he has, so nothing new is built for him).
+    if (this.figures.size) {
+      this.lastDetail.clear();
+      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, f.detail);
+    }
     for (const f of this.figures.values()) {
       f.fig.dispose();
       f.toy?.dispose();
@@ -628,7 +682,7 @@ export class FieldPlay {
       );
       f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
-    this.pickDetail(o);
+    this.pickDetail(o, curr.phase);
     this.placeBall(prev, curr, alpha, o.snapMs);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
@@ -646,12 +700,22 @@ export class FieldPlay {
     this.drawHoles(o);
   }
 
-  /** Each figure's detail from how big he is drawn now (src/game/figure_detail.ts), all under one triangle budget. Reuses its arrays: nothing allocated per frame. */
-  private pickDetail(o: Overlay): void {
+  /**
+   * Each figure's detail from how big he is drawn now (src/game/figure_detail.ts), all under one triangle budget. Reuses
+   * its arrays: nothing allocated per frame. In `lean.holdLevelPhases` (a live snap) no level is built: a man whose
+   * new detail isn't built keeps his (`set` refuses), and gets it after the whistle.
+   */
+  private pickDetail(o: Overlay, phase: string): void {
     const figs = this.detailFigs, asks = this.detailAsks;
     figs.length = 0;
     asks.length = 0;
-    const c = o.camera, cfg = this.detailCfg;
+    const c = o.camera, cfg = this.detailCfg, L = this.lastLens;
+    L.x = c.x;
+    L.y = c.y;
+    L.z = c.z;
+    L.fovDeg = o.lens.fovDeg;
+    L.seen = true;
+    const hold = this.lean.holdLevelPhases.includes(phase) ? NO_BUILD : undefined;
     for (const f of this.figures.values()) {
       if (!f.fig.detail || !f.ask) continue;
       const k = f.fig.scale ?? 1, at = f.fig.root.position;
@@ -665,8 +729,7 @@ export class FieldPlay {
     const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
     for (let i = 0; i < figs.length; i++) {
       const f = figs[i]!, d = picked[i]!;
-      if (d !== f.detail) f.fig.detail!.set(d);
-      f.detail = d;
+      if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) f.detail = d;
     }
   }
 
