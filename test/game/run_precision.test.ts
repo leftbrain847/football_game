@@ -1,29 +1,23 @@
 /**
  * Run precision, drawn against the sim (J, 2026-12-06: "something is significantly off about running the ball... Players
- * score TDs yet don't pass the 2 yard line"). A whistle-ending pile goes down with the ball on the sim's spot, a
- * touchdown on forward progress is drawn as a tackle over the plane (not a man stopping short of it), and a beaten man
+ * score TDs yet don't pass the 2 yard line"). The spot is the engine's and the ball shows it at the next line-up (J,
+ * 2026-12-19: the pile lands where its clip puts it, never slid onto the spot; checked against the engine), a touchdown on forward progress is drawn as a tackle over the plane (not a man stopping short of it), and a beaten man
  * the sim has back in the play is never drawn lying far from where it plays him. `run_precision_draw.ts` draws logged
  * league snaps the way `World.frame` does; `run_precision_measure.ts` measures the engine's own geometry.
  */
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../engine/src';
-import { contactsOf, contactStage, DEFAULT_CONTACT_PICK as C, DEFAULT_CONTACT_TIMING as T, type ContactBody } from '../../src/game';
-import { Contacts } from '../../src/client/game/contact';
-import { kitContact } from '../../src/client/game/kit_contact';
-import type { PlayerKit, Root2 } from '../../src/client/game/players';
-import motionsMeta from '../../vendor/3d_engine/kits/football/assets/players/motions.json';
-import { CLIP_SEC } from './move_anim_harness';
+import { contactsOf, contactStage, DEFAULT_CONTACT_PICK as C, DEFAULT_CONTACT_TIMING as T, DEFAULT_LINE_UP_BALL, lineUpBall, type ContactBody } from '../../src/game';
 import { dist, loggedGames } from './run_precision_measure';
 import { drawSnap } from './run_precision_draw';
-import { isKickRow, replayPlay } from '../../src/league';
-import type { PlayState, ResolvedConfig } from '../../engine/src';
+import { COL, isKickRow, replayPlay, snapOf } from '../../src/league';
+import { createPlay, DEFAULT_GAME_CONFIG, losYFromYardsToGoal, presnapSpots, renderView, resolveConfig, spotBetweenHashes, type PlayState, type ResolvedConfig } from '../../engine/src';
 
 const yardM = C.yardM, up = Math.PI / 2;
 const body = (id: string, x: number, y: number, facing: number, mps = 0, side?: 'offense' | 'defense'): ContactBody => ({
   id, pos: { x, y }, facing, vel: { x: (Math.cos(facing) * mps) / yardM, y: (Math.sin(facing) * mps) / yardM }, ...(side ? { side } : {}),
 });
 const down = (reason: 'touchdown' | 'whistle' | 'tackle'): SimEvent => ({ type: 'ball_down', timeMs: 1000, result: { kind: 'run', outcome: reason === 'touchdown' ? 'touchdown' : 'gain', reason, points: 0, timeMs: 1000, yards: 3, yacYards: 0, targetId: 'rb', winnerId: 'rb', tacklerId: null, odds: null, missYds: null } as never });
-const KIT = { name: 't', contact: kitContact(motionsMeta, CLIP_SEC) } as unknown as PlayerKit;
 
 describe('run precision: a touchdown on forward progress', () => {
   // The goal line at y = 110; the back's body at 108.7, the ball spotted on the plane.
@@ -40,26 +34,16 @@ describe('run precision: a touchdown on forward progress', () => {
   });
 });
 
-describe('run precision: the pile goes down on the spot', () => {
-  const w = (x: number, y: number): Root2 => ({ x: x * yardM, z: y * yardM, heading: 0 });
-  it("a tackle's pile slides so the carrier lies where the sim spotted the ball (his hand, once the kit has bones)", () => {
-    for (const ahead of [0, 1.5, -0.8]) {
-      const c = new Contacts(KIT);
-      const rb = { ...body('rb', 25, 50, up, 6, 'offense'), action: 'down' as const }, lb = { ...body('lb', 25, 51.5, -up, 3, 'defense'), action: 'tackle' as const };
-      const view = { timeMs: 1000, tick: 20, phase: 'resolved', players: [rb, lb], events: [{ type: 'tackle', tacklerId: 'lb', carrierId: 'rb', timeMs: 1000, yards: 3 }, down('tackle')], ball: { carrierId: null, status: 'dead', pos: { x: 25, y: 50 + ahead } } } as never;
-      const sim = new Map([['rb', w(25, 50)], ['lb', w(25, 51.5)]]);
-      const spot = { x: 25 * yardM, z: (50 + ahead) * yardM };
-      let held = c.update(view, 1 / 60, sim, sim, spot);
-      for (let k = 0; k < 150; k++) held = c.update(view, 1 / 60, new Map([...sim].map(([id, r]) => [id, held.get(id)?.root ?? r])), sim, spot);
-      const run = (c as unknown as { runs: { pair: { rest(w: 'b'): Root2 }; applied: { x: number; z: number } }[] }).runs[0]!;
-      const end = run.pair.rest('b');
-      expect(Math.hypot(end.x + run.applied.x - spot.x, end.z + run.applied.z - spot.z)).toBeLessThan(1e-6);
-      // With a hand: the hand comes to rest on the spot.
-      const handOff = { x: 0.3, z: -0.25 };
-      c.handOf = (id) => (id === 'rb' ? { x: held.get('rb')!.root.x + handOff.x, z: held.get('rb')!.root.z + handOff.z } : null);
-      for (let k = 0; k < 60; k++) held = c.update(view, 1 / 60, sim, sim, spot);
-      const r = held.get('rb')!.root;
-      expect(Math.hypot(r.x + handOff.x - spot.x, r.z + handOff.z - spot.z)).toBeLessThan(0.02);
+describe('run precision: the ball shows the spot at the next line-up', () => {
+  // J, 2026-12-19: the pile lands where its clip puts it (no slide, test/game/pile_no_slide.test.ts); the spot is shown
+  // by the ball at the next line-up, so the spot is checked against the engine, not against drawn bodies.
+  it("the line-up's ball is on the engine's spot for the snap: its line of scrimmage, between the hashes", () => {
+    const cfg = resolveConfig(DEFAULT_GAME_CONFIG);
+    for (const [ytg, x] of [[80, 26.65], [33.3, 2], [1.5, 51], [62.52, 28.74]] as const) {
+      const v = renderView(createPlay(cfg, { seed: 1, down: 1, distance: 10, yardsToGoal: ytg, spotX: x }), cfg);
+      const b = lineUpBall(v);
+      expect(b.x).toBeCloseTo(spotBetweenHashes(cfg.sport, x), 9);
+      expect(b.y + DEFAULT_LINE_UP_BALL.behindYds).toBeCloseTo(losYFromYardsToGoal(cfg.sport, ytg), 9);
     }
   });
 });
@@ -80,9 +64,11 @@ describe('run precision: the leash', () => {
 });
 
 describe('run precision: logged league snaps, drawn as the screen draws them', () => {
-  it('nobody free is drawn off his sim spot (a closing tackler leans in, no more); a held man the sim plays stays near it; every pile rests on the spot', () => {
+  it("nobody free is drawn off his sim spot (a closing tackler leans in, no more); a held man the sim plays stays near it; every next line-up's ball is on the engine's spot", () => {
     const whs = loggedGames(1);
     const free: number[] = [], lean: number[] = [], live: number[] = [], rest: number[] = [];
+    // The half a row is in (each overtime period its own): a new half starts from a kickoff, not from the last spot.
+    const halfOf = (q: number) => (q <= 2 ? 0 : q <= 4 ? 1 : q);
     let progressTds = 0;
     for (const wh of whs)
       for (let i = 0; i < wh.plays.length; i++) {
@@ -93,10 +79,20 @@ describe('run precision: logged league snaps, drawn as the screen draws them', (
         if (!st.some((s) => s.yac)) continue;
         const d = drawSnap(st, cfg!);
         for (const row of d.gaps) for (const g of row) if (g.phase === 'live') (g.held ? live : g.kind === 'clear' ? lean : free).push(g.yd);
-        if (d.rest) rest.push(d.rest.total);
+        // The spot (J, 2026-12-19): the engine's dead ball is where the next line-up's ball goes (`lineUpBall`), in the
+        // next offense's frame (a change of possession turns the field). Measured on the engine, not on drawn bodies.
+        const row = wh.plays[i]!, next = wh.plays[i + 1], end = st[st.length - 1]!;
+        if (next && !isKickRow(next) && end.ball.status === 'dead' && next[COL.game] === row[COL.game] && halfOf(next[COL.quarter]!) === halfOf(row[COL.quarter]!)) {
+          const n = snapOf(wh, i + 1), f = n.config.sport.field, turned = next[COL.offense] !== row[COL.offense];
+          const ps = presnapSpots(n.config, n.setup), ball = lineUpBall(ps);
+          const dead = turned ? { x: f.widthYds - end.ball.pos.x, y: f.lengthYds + 2 * f.endZoneYds - end.ball.pos.y } : end.ball.pos;
+          const spot = { x: spotBetweenHashes(n.config.sport, dead.x), y: dead.y - DEFAULT_LINE_UP_BALL.behindYds };
+          rest.push(Math.hypot(ball.x - spot.x, ball.y - spot.y));
+        }
         if (d.td && d.td.rootShort > C.progressTd.aheadYds) {
           progressTds++;
-          expect(Math.abs(d.td.restBallShort)).toBeLessThan(0.01);
+          // The engine spotted the ball on the plane (the screen shows the touchdown; the next line-up is the try's).
+          expect(Math.abs(d.td.spotShort)).toBeLessThan(0.01);
         }
       }
     expect(dist(free).max).toBe(0);

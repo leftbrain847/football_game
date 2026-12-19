@@ -27,10 +27,10 @@ function draw(apartYds: number, frames = 40) {
   const w = (x: number, y: number, heading: number): Root2 => ({ x: x * yardM, z: y * yardM, heading });
   const sim = new Map([['rb', w(25, 50, 0)], ['lb', w(25, 50 + apartYds, Math.PI)]]);
   const out: { lb: { root: Root2; action: string | undefined }; rb: { root: Root2; action: string | undefined } }[] = [];
-  let held = c.update(view, 1 / FPS, sim, sim, null);
+  let held = c.update(view, 1 / FPS, sim, sim);
   for (let k = 0; k < frames; k++) {
     out.push({ lb: { root: held.get('lb')!.root, action: held.get('lb')!.force?.action }, rb: { root: held.get('rb')!.root, action: held.get('rb')!.force?.action } });
-    held = c.update(view, 1 / FPS, new Map([...sim].map(([id, r]) => [id, held.get(id)?.root ?? r])), sim, null);
+    held = c.update(view, 1 / FPS, new Map([...sim].map(([id, r]) => [id, held.get(id)?.root ?? r])), sim);
   }
   const run = (c as unknown as { runs: { pair: { delayA?: number; delayB: number; action: { a: string; b: string } } }[] }).runs[0]!;
   return { frames: out, pair: run.pair };

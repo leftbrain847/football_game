@@ -19,7 +19,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Game screen](game_screen.md): `src/game/` is pure (view flip, camera rule input, RedZone's controls, session, flow, poses;
 - [Moves from the stick](moves_from_the_stick.md): every carrier move comes from the steering thumb.
 - [Tuck after the catch](tuck_after_the_catch.md): before, a catch (or a pick) played 3d_engine's whole one-shot (`catch`: 1.0 s, full body at a standstill, then its `next` idle while he ran
-- [Run precision, drawn](run_precision_drawn.md): measured on logged league snaps drawn as `World.frame` draws them (`test/game/run_precision_draw.ts`;
+- [Run precision, drawn](run_precision_drawn.md): measured on logged league snaps drawn as `World.frame` draws them (`test/game/run_precision_draw.ts`). No post-whistle pile slide (J, 2026-12-19): the pile lands where its clips put it, except that inside the goal-line zone (`goalLine`, 6 yd) the correction rides the fall so nobody lies in the end zone without a TD; the ball shows the spot at the next line-up (`lineUpBall`).
 - [The tackler's lunge](the_tackler_s_lunge.md): a tackle fires with the two still apart (measured on one logged league game's drawn tackles: 1.14 yd p50, 1.63 p90, 2.09 max past the pair's
 - [Run precision, the sim](run_precision_the_sim.md): measured from the engine's own states on logged league games replayed (`test/game/run_precision_measure.ts`): tackles were made from the dis
 - [Tackles connect, drawn](tackles_connect_drawn.md): the sim tackles at reach (both bodies + `armYds`), so the drawing closes it, presentation only (`src/client/game/contact.ts`, settings in `D

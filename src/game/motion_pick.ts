@@ -551,11 +551,15 @@ export interface ContactTimingConfig {
    */
   knock: Partial<Record<ContactKind, { backPerMps: number; sideM: number; s: number }>>;
   /**
-   * The pile goes down on the spot (J, 2026-12-06: "Players score TDs yet don't pass the 2 yard line"): a whistle-ending
-   * pair (a tackle, a sack, forward progress) slides as a whole so the ball in the carrier's hand comes to rest exactly
-   * where the sim spotted it, eased in over this share of the pair's clip (the fall carries it there).
+   * Near the goal line the pile is kept on the right side of it (J, 2026-12-19 01:30: "Keep no-slide everywhere; on plays
+   * spotted inside about the 6, blend the correction into the fall so nobody lies in the end zone without a TD"). Only a
+   * whistle pile whose dead ball is spotted within `zoneYds` of the goal line the carrier attacks is moved, and only along
+   * the field, as little as it takes: on a play the engine did not score, so the carrier's root, hips and ball hand
+   * (`handReachM` × his body scale around them) end `clearM` short of the line; on a touchdown, so they end `clearM` over it. The move is
+   * eased in over the first `share` of the tackle clip (it rides the fall) and holds after: nothing moves once he lands.
+   * Everywhere else nothing slides the pile.
    */
-  spotShare: number;
+  goalLine: GoalLineConfig;
   /**
    * A beaten man the sim already has back in the play (a missed tackle is out 0.4 s, his clip and get-up take 2 s or
    * more) is let go once the sim has him this far (m) from where he's drawn: he gets up at once (or, still in his clip,
@@ -597,7 +601,7 @@ export interface ContactTimingConfig {
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25,
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
-  spotShare: 0.8,
+  goalLine: { zoneYds: 6, edgeYds: 0.01, share: 0.8, handReachM: 1.1, clearM: 0.05, settleS: 2 },
   leashM: 3,
   leashGetUpS: 0.4,
   lungeMps: 6.5,
@@ -606,6 +610,27 @@ export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   lean: { fromYds: 3.2, toYds: 1.8, maxYds: 0.75, spacingYds: 1.1, fullClosingYps: 2, rateYps: 6 },
   leadAction: { a: 'run', b: 'carry' },
 };
+
+/** See `ContactTimingConfig.goalLine`. */
+export interface GoalLineConfig {
+  /** Piles whose dead ball is spotted this close to the goal line the carrier attacks (yd; over it counts) are kept on the right side. */
+  zoneYds: number;
+  /** The zone's edge is inclusive by this much (yd), so a spot at exactly `zoneYds` is in whatever the float rounding. */
+  edgeYds: number;
+  /** The correction is eased in over this share of the tackle clip. */
+  share: number;
+  /**
+   * The farthest a downed carrier's ball hand lies from his root or his hips (m, for a neutral body; times his body
+   * scale): the hand is only known from the kit's bones once drawn, so the correction keeps this much room around both.
+   * Measured on 3d_engine's fall-clip ends (review of #381): up to ~1.06 m from the hips (fall_back), 0.86–0.93 m
+   * beyond (fall_forward); 1.1 m covers both.
+   */
+  handReachM: number;
+  /** How far short of (or over) the line the carrier's root, hips and hand reach end, m. */
+  clearM: number;
+  /** The clip's skid and coast have stopped by this long after its end (s): where the carrier's root ends is read there. */
+  settleS: number;
+}
 
 export interface LeanConfig {
   fromYds: number;

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
-import { toWorld, yawOf, type FieldSize } from '../../game/frame';
+import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
@@ -15,7 +15,7 @@ import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
 import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
-import { Contacts } from './contact';
+import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
@@ -294,10 +294,16 @@ export class FieldPlay {
     this.group.add(this.cueRing);
   }
 
+  /** A dead ball for `Contacts`: the engine's spot and each side's goal line (the offense attacks the far one), world m. */
+  private deadBall(pos: { x: number; y: number }): DeadBall {
+    const spot = this.w(pos), far = this.w({ x: 0, y: this.size.totalYds - this.endZoneYds }).z, near = this.w({ x: 0, y: this.endZoneYds }).z;
+    const dir: 1 | -1 = far >= near ? 1 : -1;
+    return { spot: { x: spot.x, z: spot.z }, goal: { offense: { z: far, dir }, defense: { z: near, dir: dir === 1 ? -1 : 1 } } };
+  }
+
   private newContacts(kit: PlayerKit): Contacts {
     const c = new Contacts(kit);
     c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
-    c.handOf = (id) => this.figures.get(id)?.fig.hand?.() ?? null;
     return c;
   }
 
@@ -587,9 +593,9 @@ export class FieldPlay {
       sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
-    // A dead ball's spot: a whistle-ending pile goes down with the ball in the carrier's hand on it.
-    const spot = curr.ball.status === 'dead' ? this.w(curr.ball.pos) : null;
-    const held = live ? this.contacts.update(curr, dtS, shown, sim, spot ? { x: spot.x, z: spot.z } : null) : new Map();
+    // A whistle-ending pile lands where its clip puts it (the ball shows the spot at the next line-up, `lineUpBall`), kept
+    // on the right side of the goal line near it (`ContactTimingConfig.goalLine`).
+    const held = live ? this.contacts.update(curr, dtS, shown, sim, curr.ball.status === 'dead' ? this.deadBall(curr.ball.pos) : null) : new Map();
     for (const p of curr.players) {
       const f = this.figures.get(p.id);
       const s = sim.get(p.id);
@@ -727,8 +733,8 @@ export class FieldPlay {
       return;
     }
     if (curr.phase === 'presnap') {
-      // On the ball, at the line, until the snap.
-      const q = this.w({ x: curr.spotX, y: curr.losY - 0.15 }, this.m.ball.radiusM / this.yardM);
+      // On the ball, at the line, until the snap: the engine's spot (where the last play's dead ball was spotted).
+      const q = this.w(lineUpBall(curr), this.m.ball.radiusM / this.yardM);
       this.ball.position.set(q.x, q.y, q.z);
       this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
       return;
