@@ -18,7 +18,7 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * for AI audibles (A7 of #241, pre-approved re-pin of 2026-12-13, docs/decisions/ai_audibles.md): the results of adaptive 0
  * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
  * And once more for the beaten move's brokenTackle (A1 of the overnight run, J approved 2026-12-17): every result and every log hash moved (the injury roll reads the new contact); the old pairs are in git history at 91b6d4f.
- * And once more for spot = real forward progress (J approved 2026-12-18, docs/decisions/spot_forward_progress.md, `yac.tackle.forwardProgressOnly` on): a driven-back carrier is spotted at the contact y, so every result but standard 1's moved and every log hash moved (with the stamp); the old pairs are in git history at 20aefe3.
+ * And once more for spot = real forward progress (J approved 2026-12-18, docs/decisions/spot_forward_progress.md, `yac.tackle.forwardProgressOnly` on): a driven-back carrier is spotted at the contact y, so every result but standard 1's moved and every log hash moved; standard 1's log moved by one real spot change (a field position 64 -> 65 and the next snap ~0.015 yd further on, log 31540 -> 31539 characters) with its result unchanged, besides the stamp (review of #377); the old pairs are in git history at 20aefe3.
  */
 const EXPECTED: Record<string, [string, string]> = {
   'standard 1': ['c50359002b8abae1:8104', 'af1ff398d8516003:31539'],
