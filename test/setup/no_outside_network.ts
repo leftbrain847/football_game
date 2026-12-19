@@ -30,8 +30,9 @@
  * - not guarded: dgram (UDP), child processes (child_process, which do not load this file), worker threads (each has
  *   its own copy of the builtins and globals), and anything that opens a socket without net.Socket.prototype.connect
  *   (Node's internal bindings, native addons);
- * - localhost goes to the system lookup: if the hosts file maps it to an outside address, the connect check refuses
- *   that address, but the plain dns.lookup call returns it;
+ * - dns.lookup of localhost (other than family 6) goes to the system lookup: a hosts file with no localhost line at
+ *   all would make it a DNS query, and if the hosts file maps it to an outside address, the connect check refuses that
+ *   address but the plain dns.lookup call returns it;
  * - refused although local: 0.0.0.0 and :: (the "any" addresses) are not treated as loopback.
  */
 import { afterAll } from 'vitest';
