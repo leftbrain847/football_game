@@ -580,3 +580,6 @@
 .cv-save-label { margin-top: var(--sp-2, 8px); }
 /* The HUD camera button grows to fit "Custom 1" on one line (Tight, Wide and Auto still fit its 44 px). */
 .game .hud-cam { width: auto; min-width: 44px; padding: 0 6px; white-space: nowrap; }
+
+/* The frame overlay, only with #debug or ?debug=1 (debug_perf.ts). */
+.debug-perf { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: 70%; padding: 4px 6px; border-radius: 4px; background: rgba(0,0,0,.72); color: #e8ffe8; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }

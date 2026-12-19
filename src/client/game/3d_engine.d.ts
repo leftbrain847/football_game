@@ -151,6 +151,12 @@ declare module '3d_engine/figures.js' {
   export function teamCache(): unknown;
   /** A body spec's gear for an outfit (sewn once, cached on the assets): what `makeFigure` spends most of its time on. */
   export function gearFor(assets: unknown, spec: unknown, outfit: unknown): unknown;
+  /** One detail level's gear (`level` a body mesh name such as 'body_lod2'), cached on its own: what a lazy figure builds for that level (0.47.0). */
+  export function gearLevel(assets: unknown, spec: unknown, outfit: unknown, level: string): unknown;
+  /** The head box a body spec's rigid pieces (the helmet) are fitted to, cached per spec (0.47.0). */
+  export function fitFor(assets: unknown, spec: unknown): unknown;
+  /** Figure settings; `levels[device]`: the body mesh name of each detail level. */
+  export const FIGURES: { levels: Record<string, string[]> } & Record<string, unknown>;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
 declare module '3d_engine/motion.js' {

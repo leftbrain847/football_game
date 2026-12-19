@@ -4,7 +4,7 @@
  * and events). Loaded on demand; the game shows the stand-ins until it's ready and if it fails.
  */
 import * as THREE from 'three';
-import { gearFor, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
+import { FIGURES, fitFor, gearFor, gearLevel, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
 import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
@@ -18,9 +18,10 @@ import { kitUniform } from '../faces/plan';
 import { personFace } from './looks';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
 import type { FigureDetail } from '../../game/figure_detail';
+import { LEAN_WARM } from '../../game/warm';
 
 export const ENGINE_KIT_UI = {
-  /** Detail level a figure is built at (0 nearest), until the field picks one from how big he is drawn (`detailLevel`). */
+  /** Detail level a figure is built at (0 nearest) when the field doesn't say (`PlayerOptions.detail`), until it picks one from how big he is drawn (`detailLevel`). */
   level: 1,
   /**
    * 3d_engine's level (its body LODs: 0 `body`, 1 `body_lod1`, 2 `body_lod2`) for each of the field's details. `close` is
@@ -44,6 +45,11 @@ export const ENGINE_KIT_UI = {
 export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body'>): { spec: unknown; scale: number; type: string } {
   const b = opts.body, pos = b?.position ? (ENGINE_KIT_UI.positionAlias[b.position] ?? b.position) : opts.role;
   return bodyOf(b ? { heightIn: b.heightIn, weightLb: b.weightLb, position: pos } : { position: pos });
+}
+
+/** The engine level a figure starts at: the field's detail for him, else the kit's default. */
+function levelOf(opts: Pick<PlayerOptions, 'detail'>): number {
+  return opts.detail ? ENGINE_KIT_UI.detailLevel[opts.detail] : ENGINE_KIT_UI.level;
 }
 
 /** Triangles under each of a figure's levels (its body meshes and the rigid pieces hung on its bones there). */
@@ -87,6 +93,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     const body = figureBody(opts);
     // His face, for the one man a replay's close look follows: baked on his body, hair strands off (headless Chromium threw on them).
     const face = opts.closeFace && opts.look?.personId ? personFace(opts.look.personId) : null;
+    // Lazy levels: only the level he is drawn at is built now (`opts.detail`); the rest the first time he is drawn at them.
+    // A level built later can lower his soles a millimetre: 3d_engine reports the new ground (`onGround`).
     const fig = makeFigure(assets, {
       spec: body.spec,
       ...(face ? { face, faceDetail: ENGINE_KIT_UI.closeFaceDetail, hairStrands: false } : {}),
@@ -94,12 +102,17 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       outfit: footballOutfit(team.uniform, { number: opts.number }),
       team: team.cache,
       device: 'phone',
-      level: ENGINE_KIT_UI.level,
+      level: levelOf(opts),
+      ...(LEAN_WARM.lazyLevels ? { lazyLevels: true, onGround: (g: number) => { fig.root.position.y = g; } } : {}),
     });
-    const perLevel = levelTris(fig);
-    const parts = [...new Set([...(fig.levels ?? []).flat(), ...(fig.pieces ?? []).flat()])];
+    // What each detail costs; a level not built yet counts its bare body (a lower bound) until it is built.
     const tris: Partial<Record<FigureDetail, number>> = {};
-    for (const [d, k] of Object.entries(ENGINE_KIT_UI.detailLevel) as [FigureDetail, number][]) if (perLevel[k] !== undefined) tris[d] = perLevel[k];
+    const countTris = (): void => {
+      const perLevel = levelTris(fig);
+      for (const [d, k] of Object.entries(ENGINE_KIT_UI.detailLevel) as [FigureDetail, number][]) if (perLevel[k] !== undefined) tris[d] = perLevel[k];
+    };
+    countTris();
+    const built = (k: number): boolean => (typeof fig.hasLevel === 'function' ? fig.hasLevel(k) : true);
     // His size: the whole figure (gear and helmet with it) scales about his feet; the game places `root` on the turf.
     const size = new THREE.Group();
     size.scale.setScalar(body.scale);
@@ -136,7 +149,19 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         motion.update(dtS);
       },
       // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
-      detail: { tris, set: (d: FigureDetail) => fig.setLevel(ENGINE_KIT_UI.detailLevel[d]), parts },
+      detail: {
+        tris,
+        set(d: FigureDetail, o?: { build?: boolean }) {
+          const k = ENGINE_KIT_UI.detailLevel[d], fresh = !built(k);
+          const ok = fig.setLevel(k, o) !== false;
+          if (ok && fresh) countTris();
+          return ok;
+        },
+        // The built levels' meshes and pieces (a lazy figure's grow as levels are built).
+        get parts() {
+          return [...new Set([...(fig.levels ?? []).flatMap((ms: unknown[], k: number) => (built(k) ? ms : [])), ...(fig.pieces ?? []).flatMap((ps: unknown[], k: number) => (built(k) ? ps : []))])];
+        },
+      },
       hand() {
         const hand = ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;
@@ -163,9 +188,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       return { cache: teamCache(), uniform: look.team ? kitUniform(look.uniform, look.team) : (look.uniform as unknown as Record<string, unknown>) };
     },
     player,
-    // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so `player` reuses it).
+    // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so
+    // `player` reuses it). Lazy levels with a detail: only that level's gear and the helmet's fit.
     warm(t: unknown, opts: PlayerOptions) {
-      gearFor(assets, figureBody(opts).spec, footballOutfit((t as EngineTeam).uniform, { number: opts.number }));
+      const spec = figureBody(opts).spec, outfit = footballOutfit((t as EngineTeam).uniform, { number: opts.number });
+      if (LEAN_WARM.lazyLevels && opts.detail) {
+        gearLevel(assets, spec, outfit, FIGURES.levels.phone![levelOf(opts)]!);
+        fitFor(assets, spec);
+      } else gearFor(assets, spec, outfit);
     },
     disposeTeam() {},
     contact: kitContact(meta, cfg.clipSec),

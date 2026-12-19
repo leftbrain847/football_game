@@ -11,10 +11,12 @@
  *
  * Game day (J, 2026-12-12: the watch screen froze at a change of possession): the first warm-up only covers the first
  * play's 22, so the first snap of each team's other unit rebuilt every new body's gear in one go (a 7.6 s stall on
- * SwiftShader after the first touchdown). `rosterWarmList` lists every body either team can bring on, in the order
- * they are likely needed, and the screen warms them in the same idle slices from game start (`RosterWarmConfig`).
+ * SwiftShader after the first touchdown). `rosterWarmList` lists the bodies either team can bring on, in the order
+ * they are likely needed. Since lean-lod (2026-12-19, `LEAN_WARM`) the screen no longer warms the whole roster: it
+ * pre-builds only the incoming units' starters (`LEAN_WARM.incoming`) during a change of possession's break.
  */
 import { CHART_SLOT_IDS, CHART_SLOTS, PACKAGE_IDS, type FigureBody, type LineupPlayer, type PlayerId, type TeamLineup } from '../franchise';
+import type { FigureDetail } from './figure_detail';
 
 export interface WarmConfig {
   /** Work this long per slice, ms (at least one job runs, however long it takes: a body's gear can't be split). */
@@ -46,6 +48,16 @@ export function runSlice(jobs: (() => void)[], now: () => number, cfg: WarmConfi
   return n;
 }
 
+/** Run up to `n` jobs off the front of `jobs` (it is consumed): a change of possession's pre-build, per animation frame. Returns how many ran. */
+export function runFrameJobs(jobs: (() => void)[], n: number): number {
+  let ran = 0;
+  while (jobs.length && ran < n) {
+    jobs.shift()!();
+    ran++;
+  }
+  return ran;
+}
+
 /**
  * Whether a finished warm-up swaps the players in now: only while the play is lined up (the picker, presnap). Live or
  * after the whistle (figures in a tackle, held in their last pose) it waits for the next snap's line-up.
@@ -69,6 +81,41 @@ export interface RosterWarmConfig {
 }
 
 export const DEFAULT_ROSTER_WARM: RosterWarmConfig = { units: ['next', 'now', 'special'], depths: 3, pool: true, holdPhases: ['live'] };
+
+/**
+ * Lean warm-up with lazy detail levels (J, 2026-12-19: "Lean-lod as default"; phone UAT of #debug-lean-lod: pre-snap
+ * and post-whistle lag gone, no load card needed). Every knob of it is here.
+ *
+ * - No roster warm-up: before kickoff only the first play's men on the field are built, each at the detail he is drawn
+ *   at (3d_engine 0.47.0 `makeFigure({ lazyLevels })`, `gearLevel`). A whole body's three levels cost ~5x its far level.
+ * - A man is built at line-up at the level he is drawn at; another level is built the first time he is drawn at it,
+ *   but never while a snap is live (`holdLevelPhases`): he keeps his level until the whistle.
+ * - At a change of possession the incoming units (`incoming`) are pre-built at the level most men are drawn at, during
+ *   the break, `incomingPerFrame` bodies an animation frame, so the turnover line-up builds (almost) nothing.
+ */
+export interface LeanWarmConfig {
+  /** Build only the detail level a figure is drawn at; other levels the first time he is drawn at them. Off: every level at once (3d_engine's eager figures). */
+  lazyLevels: boolean;
+  /** Engine phases in which no figure builds a level it lacks (he keeps the one he has until the phase ends). */
+  holdLevelPhases: readonly string[];
+  /** The detail a man is built at when neither his last line-up nor the camera can say (before the field's first frame). */
+  fallbackDetail: FigureDetail;
+  /** Who is pre-built during a change-of-possession break (`rosterWarmList` with the incoming offense as `offense`); `holdPhases`: phases the pre-build waits through. */
+  incoming: RosterWarmConfig;
+  /** Pre-build jobs (one body each) per animation frame during the break. */
+  incomingPerFrame: number;
+  /** The detail the incoming bodies are built at; null: the one most men on the field are drawn at now. */
+  incomingDetail: FigureDetail | null;
+}
+
+export const LEAN_WARM: LeanWarmConfig = {
+  lazyLevels: true,
+  holdLevelPhases: ['live'],
+  fallbackDetail: 'far',
+  incoming: { units: ['now', 'special'], depths: 1, pool: false, holdPhases: ['live'] },
+  incomingPerFrame: 1,
+  incomingDetail: null,
+};
 
 /** One body to warm: his team (the field's index), who he is, his jersey, and the body his figure is built with (`figureBodiesOf`'s). */
 export interface WarmBody {
