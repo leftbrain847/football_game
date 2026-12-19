@@ -59,9 +59,6 @@ interface Run {
   knock: { x: number; z: number; s: number } | null;
   /** How long a lies before he gets up (s; null: the timing's own). */
   lieS: number | null;
-  /** A whistle-ending pair: the sim's spot (world m) the ball in b's hand comes to rest on, and the slide applied now. */
-  spot: { x: number; z: number } | null;
-  applied: { x: number; z: number };
   /** a kept at his place on the carrier until the hands land (`ContactTimingConfig.track`): b's root at t 0, and until when (s). */
   track: { b0: Root2; untilS: number; last: { x: number; z: number }; done: boolean } | null;
 }
@@ -98,10 +95,6 @@ export class Contacts {
   private tick = -1;
   /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
   scaleOf: (id: string) => number = () => 1;
-  /** Where a player's ball hand is drawn (world m), when the kit knows its bones: the pile settles the ball on the spot by it. */
-  handOf: (id: string) => { x: number; z: number } | null = () => null;
-  /** After its clip, a pile settles from the clip's end (its hips) onto the hand's real spot over this long, s. */
-  static readonly SETTLE_S = 0.2;
 
   constructor(
     private readonly kit: PlayerKit,
@@ -128,10 +121,10 @@ export class Contacts {
     return this.pending.map((p) => ({ kind: p.c.kind, aId: p.c.aId, bId: p.c.bId }));
   }
 
-  /** Seconds (animation time) until every whistle-ending pair (tackle, sack, a pile) has played out and settled: 0 when none plays. */
+  /** Seconds (animation time) until every whistle-ending pair (tackle, sack, a pile) has played out: 0 when none plays. */
   endingLeftS(): number {
     let left = 0;
-    for (const r of this.runs) if (r.c.holds === 'both' && !r.pair.loop) left = Math.max(left, r.pair.duration + Contacts.SETTLE_S - r.t);
+    for (const r of this.runs) if (r.c.holds === 'both' && !r.pair.loop) left = Math.max(left, r.pair.duration - r.t);
     return Math.max(0, left);
   }
 
@@ -143,9 +136,10 @@ export class Contacts {
 
   /**
    * One frame: start this tick's contacts (from the bodies as shown, `shown`), advance the rest, and say where each held
-   * body goes. `sim`: where the sim has each body this frame; `spot`: where the sim spotted a dead ball (world m), if it is.
+   * body goes. `sim`: where the sim has each body this frame. A whistle-ending pile lands where its clip puts it: nothing
+   * slides it onto the dead-ball spot (J, 2026-12-19; the ball shows the spot at the next line-up).
    */
-  update(view: RenderView, dtS: number, shown: Map<string, Root2>, sim: Map<string, Root2>, spot: { x: number; z: number } | null = null): Map<string, Held> {
+  update(view: RenderView, dtS: number, shown: Map<string, Root2>, sim: Map<string, Root2>): Map<string, Held> {
     if (!this.kit.contact) return new Map();
     if (view.tick !== this.tick && view.phase !== 'presnap') {
       this.tick = view.tick;
@@ -155,7 +149,7 @@ export class Contacts {
         // Anything else that involves either man (a tackle, a block) replaces a move's contact still waiting.
         this.pending = this.pending.filter((p) => ![p.c.aId, p.c.bId].some((id) => id === c.aId || id === c.bId));
         if (c.meet) this.pending.push({ c, waited: 0, minM: Infinity });
-        else this.begin(c, shown, view.timeMs, c.holds === 'both' ? spot : null);
+        else this.begin(c, shown, view.timeMs);
       }
     }
     // A move's contact starts when the two as shown meet, have passed their closest (the sim's shove, or the cut taking
@@ -167,7 +161,7 @@ export class Contacts {
       p.waited += dtS;
       const go = d <= p.c.meet.m || (p.c.meet.passed && d > p.minM + PASSED_M) || p.waited >= p.c.meet.waitS;
       p.minM = Math.min(p.minM, d);
-      if (go) this.begin(p.c, shown, view.timeMs, null);
+      if (go) this.begin(p.c, shown, view.timeMs);
       return !go;
     });
     const out = new Map<string, Held>();
@@ -189,12 +183,6 @@ export class Contacts {
         // From the moment the hands land: before it he stands in the carrier's way (the hit has to land on him).
         const k = knockShare(run.t - (run.pair.contactS ?? 0), run.knock.s);
         placed.a = { ...placed.a, x: placed.a.x + run.knock.x * k, z: placed.a.z + run.knock.z * k };
-      }
-      if (run.spot) {
-        const fix = this.spotFix(run);
-        run.applied = fix;
-        placed.a = { ...placed.a, x: placed.a.x + fix.x, z: placed.a.z + fix.z };
-        placed.b = { ...placed.b, x: placed.b.x + fix.x, z: placed.b.z + fix.z };
       }
       run.members = run.members.filter((m) => {
         const s = sim.get(m.id);
@@ -279,7 +267,7 @@ export class Contacts {
       for (const m of run.members) {
         const h = out.get(m.id);
         if (h) circles.push(h.root);
-        if (m.rest?.action) circles.push({ x: m.rest.x + run.applied.x, z: m.rest.z + run.applied.z });
+        if (m.rest?.action) circles.push({ x: m.rest.x, z: m.rest.z });
       }
     }
     if (circles.length > 0 && w > 0)
@@ -303,22 +291,7 @@ export class Contacts {
     return pair.loop ? 0 : pair.rest('a').getUpS;
   }
 
-  /**
-   * The slide that puts a pile's ball on the spot now: toward (spot − where the ball will lie) over `spotShare` of the
-   * clip, judged by b's hips at the clip's end; after the clip, by his drawn hand (less the slide already in it).
-   */
-  private spotFix(run: Run): { x: number; z: number } {
-    const spot = run.spot!, T = this.timing, end = run.pair.rest('b');
-    const w = ease(run.t / Math.max(1e-6, T.spotShare * run.pair.duration));
-    const byEnd = { x: (spot.x - end.x) * w, z: (spot.z - end.z) * w };
-    const hand = run.t >= run.pair.duration ? this.handOf(run.c.bId) : null;
-    if (!hand) return byEnd;
-    const k = ease((run.t - run.pair.duration) / Contacts.SETTLE_S);
-    const byHand = { x: spot.x - (hand.x - run.applied.x), z: spot.z - (hand.z - run.applied.z) };
-    return { x: byEnd.x + (byHand.x - byEnd.x) * k, z: byEnd.z + (byHand.z - byEnd.z) * k };
-  }
-
-  private begin(c: Contact, shown: Map<string, Root2>, nowMs: number, spot: { x: number; z: number } | null): void {
+  private begin(c: Contact, shown: Map<string, Root2>, nowMs: number): void {
     const a = shown.get(c.aId), b = shown.get(c.bId);
     if (!a || !b || !this.kit.contact) return;
     // A player is in one contact at a time: a block gives way to anything; anything else ends what he was in.
@@ -346,7 +319,7 @@ export class Contacts {
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
-    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, spot: spot && !pair.loop ? spot : null, applied: { x: 0, z: 0 }, track });
+    this.runs.push({ c, pair, t: 0, start: { a, b }, members, ending: null, knock, lieS, track });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */

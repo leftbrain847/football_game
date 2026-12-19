@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
-import { toWorld, yawOf, type FieldSize } from '../../game/frame';
+import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
@@ -297,7 +297,6 @@ export class FieldPlay {
   private newContacts(kit: PlayerKit): Contacts {
     const c = new Contacts(kit);
     c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
-    c.handOf = (id) => this.figures.get(id)?.fig.hand?.() ?? null;
     return c;
   }
 
@@ -587,9 +586,8 @@ export class FieldPlay {
       sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
-    // A dead ball's spot: a whistle-ending pile goes down with the ball in the carrier's hand on it.
-    const spot = curr.ball.status === 'dead' ? this.w(curr.ball.pos) : null;
-    const held = live ? this.contacts.update(curr, dtS, shown, sim, spot ? { x: spot.x, z: spot.z } : null) : new Map();
+    // A whistle-ending pile lands where its clip puts it; the ball shows the spot at the next line-up (`lineUpBall`).
+    const held = live ? this.contacts.update(curr, dtS, shown, sim) : new Map();
     for (const p of curr.players) {
       const f = this.figures.get(p.id);
       const s = sim.get(p.id);
@@ -727,8 +725,8 @@ export class FieldPlay {
       return;
     }
     if (curr.phase === 'presnap') {
-      // On the ball, at the line, until the snap.
-      const q = this.w({ x: curr.spotX, y: curr.losY - 0.15 }, this.m.ball.radiusM / this.yardM);
+      // On the ball, at the line, until the snap: the engine's spot (where the last play's dead ball was spotted).
+      const q = this.w(lineUpBall(curr), this.m.ball.radiusM / this.yardM);
       this.ball.position.set(q.x, q.y, q.z);
       this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
       return;

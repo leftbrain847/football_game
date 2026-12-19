@@ -551,12 +551,6 @@ export interface ContactTimingConfig {
    */
   knock: Partial<Record<ContactKind, { backPerMps: number; sideM: number; s: number }>>;
   /**
-   * The pile goes down on the spot (J, 2026-12-06: "Players score TDs yet don't pass the 2 yard line"): a whistle-ending
-   * pair (a tackle, a sack, forward progress) slides as a whole so the ball in the carrier's hand comes to rest exactly
-   * where the sim spotted it, eased in over this share of the pair's clip (the fall carries it there).
-   */
-  spotShare: number;
-  /**
    * A beaten man the sim already has back in the play (a missed tackle is out 0.4 s, his clip and get-up take 2 s or
    * more) is let go once the sim has him this far (m) from where he's drawn: he gets up at once (or, still in his clip,
    * runs) and catches up, so nobody is drawn lying 20 yards from where the sim plays him.
@@ -597,7 +591,6 @@ export interface ContactTimingConfig {
 export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   lieS: 0.5, getUpRate: 2.2, getUpMaxS: 1.3, releaseMinS: 0.3, catchUpMps: 7, lockEaseS: 0.18, lockMaxMps: 2.2, clearM: 0.7, clearEaseS: 0.35, minLieS: 0.25,
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
-  spotShare: 0.8,
   leashM: 3,
   leashGetUpS: 0.4,
   lungeMps: 6.5,

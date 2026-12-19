@@ -23,8 +23,11 @@ export interface DrawnSnap {
   /** The ball as drawn against where the sim has it (yd, along the field and in all), at the whistle and at rest. */
   whistle: { along: number; total: number } | null;
   rest: { along: number; total: number } | null;
-  /** A touchdown: the carrier's drawn root and the ball as drawn, yards short of the goal line, at the whistle and at rest. */
-  td: { rootShort: number; ballShort: number; restRootShort: number; restBallShort: number } | null;
+  /**
+   * A touchdown: the carrier's drawn root and the ball as drawn, yards short of the goal line, at the whistle and at rest,
+   * and the engine's dead-ball spot (`spotShort`, yd short of the line; the spot the screen shows, not a drawn body).
+   */
+  td: { rootShort: number; ballShort: number; restRootShort: number; restBallShort: number; spotShort: number } | null;
   /**
    * Each paired hit (tackle, sack, truck, broken tackle) as drawn: the drawn root distance between the two less the pair's
    * own spacing (where its clips meet, `align`), m, per frame from the frame it began (`gapM[0]`), and when the carrier's
@@ -66,8 +69,7 @@ export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5)
         sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(a.facing + df * alpha, 0) });
         shown.set(p.id, last.get(p.id) ?? sim.get(p.id)!);
       }
-      const sp = curr.ball.status === 'dead' ? w(curr.ball.pos) : null;
-      const held = contacts.update(curr, 1 / FPS, shown, sim, sp ? { x: sp.x, z: sp.z } : null);
+      const held = contacts.update(curr, 1 / FPS, shown, sim);
       const inPair = new Map(contacts.playing().flatMap((r) => r.held.map((id) => [id, r.kind] as const)));
       const row: DrawnSnap['gaps'][number] = [];
       for (const p of curr.players) {
@@ -87,10 +89,10 @@ export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5)
       const downed = contacts.downedCarrier();
       const cid = curr.ball.carrierId;
       if (downed && (curr.ball.status === 'dead' || curr.ball.carrierId === downed)) {
-        // No bones here: the ball lies at his hips at the clip's end (where the pile's slide aims), at his root before.
-        const run = (contacts as unknown as { runs: { c: { bId: string; holds: string }; t: number; applied?: { x: number; z: number }; pair: { duration: number; rest(w: 'b'): Root2 } }[] }).runs.find((x) => x.c.bId === downed && x.c.holds === 'both');
+        // No bones here: the ball lies at his hips at the clip's end, at his root before.
+        const run = (contacts as unknown as { runs: { c: { bId: string; holds: string }; t: number; pair: { duration: number; rest(w: 'b'): Root2 } }[] }).runs.find((x) => x.c.bId === downed && x.c.holds === 'both');
         const r = last.get(downed)!, end = run?.pair.rest('b');
-        ballDrawn = run && end && run.t >= run.pair.duration ? { x: end.x + (run.applied?.x ?? 0), z: end.z + (run.applied?.z ?? 0) } : { x: r.x, z: r.z };
+        ballDrawn = run && end && run.t >= run.pair.duration ? { x: end.x, z: end.z } : { x: r.x, z: r.z };
       } else if (cid && curr.ball.status === 'held') {
         const r = last.get(cid)!;
         ballDrawn = { x: r.x + Math.sin(r.heading) * CARRY.fwd + Math.cos(r.heading) * CARRY.side, z: r.z + Math.cos(r.heading) * CARRY.fwd - Math.sin(r.heading) * CARRY.side };
@@ -102,7 +104,7 @@ export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5)
       out.whistle = gap;
       if (td && scorer) {
         const r = last.get(scorer)!;
-        out.td = { rootShort: (goalZ - r.z) / YARD_M, ballShort: ballDrawn ? (goalZ - ballDrawn.z) / YARD_M : NaN, restRootShort: NaN, restBallShort: NaN };
+        out.td = { rootShort: (goalZ - r.z) / YARD_M, ballShort: ballDrawn ? (goalZ - ballDrawn.z) / YARD_M : NaN, restRootShort: NaN, restBallShort: NaN, spotShort: (goalZ - w(final.ball.pos).z) / YARD_M };
       }
     }
     if (k === views.length + extra - 1) {

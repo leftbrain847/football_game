@@ -59,3 +59,16 @@ export function downAndDistance(down: number, distance: number, yardsToGoal: num
   const togo = distance >= yardsToGoal ? 'Goal' : distance < 1 ? 'inches' : String(Math.round(distance));
   return `${nth} & ${togo}`;
 }
+
+/** The ball at the line before the snap: `behindYds` back from the line of scrimmage (it sits on the ground behind it). */
+export interface LineUpBallConfig { behindYds: number }
+export const DEFAULT_LINE_UP_BALL: LineUpBallConfig = { behindYds: 0.15 };
+
+/**
+ * Where the ball is drawn when a line-up forms (yd, the view's frame): on the engine's spot, `spotX` on the line of
+ * scrimmage, which is where the last play's dead ball was spotted (J, 2026-12-19: the ball shows the spot, the pile
+ * isn't slid onto it). Pure.
+ */
+export function lineUpBall(v: { spotX: number; losY: number }, c: LineUpBallConfig = DEFAULT_LINE_UP_BALL): { x: number; y: number } {
+  return { x: v.spotX, y: v.losY - c.behindYds };
+}
