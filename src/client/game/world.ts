@@ -4,7 +4,8 @@
  * each receiver's tint). Reads the engine's `RenderView`s, blended between ticks; places everything through the
  * view flip (src/game/frame.ts).
  */
-import { perfCtx, perfRecord } from './debug_perf';
+import { PERF_LAZY_LOD, perfCtx, perfRecord } from './debug_perf';
+import { ENGINE_KIT_UI } from './engine_kit';
 import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { toWorld, yawOf, type FieldSize } from '../../game/frame';
@@ -21,7 +22,7 @@ import { paintSolid } from './toy';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
-import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
+import { DEFAULT_FIGURE_DETAIL, detailScratch, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
 import { warmKeyOf, type WarmBody } from '../../game/warm';
@@ -307,6 +308,31 @@ export class FieldPlay {
     return [kit.team(look(0)), kit.team(look(1))];
   }
 
+  /** UAT lazy detail: each man's level in the last line-up, so he is rebuilt at it. */
+  private prevLevel = new Map<string, number>();
+  /** UAT lazy detail: the level the warm-up built each man at, and the incoming unit's level. */
+  private warmLevel = new Map<string, number>();
+  private incomingLevel: number | undefined = undefined;
+  private warmAt(id: string, level: number): number {
+    this.warmLevel.set(id, level);
+    return level;
+  }
+  private lastLens: { c: { x: number; y: number; z: number }; fov: number } | null = null;
+  /** UAT lazy detail: the level most men were drawn at in the last line-up (a new man starts there). */
+  private commonLevel(): number | undefined {
+    const n = [0, 0, 0];
+    for (const v of this.prevLevel.values()) n[v]!++;
+    const best = n.indexOf(Math.max(...n));
+    return n[best]! > 0 ? best : undefined;
+  }
+  /** UAT lazy detail: the level a man would be drawn at now, from where his figure stands and the last camera (null: unknown). */
+  private wantedLevel(id: string): number | null {
+    const f = this.figures.get(id), L = this.lastLens;
+    if (!f || !L) return null;
+    const at = f.fig.root.position, k = f.fig.scale ?? 1, cfg = this.detailCfg;
+    const dist = Math.hypot(at.x - L.c.x, (cfg.heightM * k) / 2 - L.c.y, at.z - L.c.z);
+    return ENGINE_KIT_UI.detailLevel[wantedDetail(screenShare(cfg.heightM * k, dist, L.fov), null, cfg)];
+  }
   private last: { view: RenderView; offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> } | null = null;
 
   /**
@@ -337,7 +363,7 @@ export class FieldPlay {
     const last = this.last;
     if (!kit.warm || !last) return { jobs: [], teams };
     const warm = kit.warm.bind(kit);
-    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks))), teams };
+    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), ...(PERF_LAZY_LOD ? { level: this.warmAt(p.id, this.prevLevel.get(p.id) ?? this.wantedLevel(p.id) ?? ENGINE_KIT_UI.level) } : {}) } as PlayerOptions)), teams };
   }
 
   /**
@@ -350,6 +376,16 @@ export class FieldPlay {
     if (!kit.warm) return [];
     const warm = kit.warm.bind(kit);
     return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body }));
+  }
+
+  /** UAT lazy detail: one job per body in `list`, building only detail level `level` of its gear in the current kit. */
+  incomingJobs(list: readonly WarmBody[], level: number): (() => void)[] {
+    const kit = this.kit, teams = this.teams;
+    if (!kit.warm || !teams) return [];
+    const warm = kit.warm.bind(kit);
+    this.incomingLevel = level;
+    for (const w of list) this.warmLevel.set(w.id, level);
+    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, level } as PlayerOptions));
   }
 
   /** The team on the ball in the play on the field (0 before any). */
@@ -407,7 +443,8 @@ export class FieldPlay {
   private buildFigure(p: RenderView['players'][number], i: number): Figure {
     const { offense, numbers, bodies, looks } = this.last!;
     const team: Team = this.teamOf(p, offense);
-    const fig = this.kit.player(this.teams![team], this.optionsOf(p, i, offense, numbers, bodies, looks));
+    const lv = this.prevLevel.get(p.id) ?? (PERF_LAZY_LOD ? this.warmLevel.get(p.id) ?? this.commonLevel() ?? this.incomingLevel : undefined);
+    const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), ...(lv !== undefined ? { level: lv } : {}) } as PlayerOptions);
     const s = this.solid;
     const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
     const toy = paint ? paintSolid(fig.root, paint) : null;
@@ -510,6 +547,8 @@ export class FieldPlay {
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
     this.last = { view, offense, numbers, bodies, looks };
+    this.prevLevel.clear();
+    if (PERF_LAZY_LOD) for (const [id, f] of this.figures) if (f.detail) this.prevLevel.set(id, ENGINE_KIT_UI.detailLevel[f.detail]);
     for (const f of this.figures.values()) {
       f.fig.dispose();
       f.toy?.dispose();
@@ -649,6 +688,7 @@ export class FieldPlay {
     figs.length = 0;
     asks.length = 0;
     const c = o.camera, cfg = this.detailCfg;
+    this.lastLens = { c: { x: c.x, y: c.y, z: c.z }, fov: o.lens.fovDeg };
     for (const f of this.figures.values()) {
       if (!f.fig.detail || !f.ask) continue;
       const k = f.fig.scale ?? 1, at = f.fig.root.position;

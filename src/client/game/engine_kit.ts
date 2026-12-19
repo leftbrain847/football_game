@@ -4,7 +4,7 @@
  * and events). Loaded on demand; the game shows the stand-ins until it's ready and if it fails.
  */
 import * as THREE from 'three';
-import { gearFor, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
+import { gearFor, gearLevel, fitFor, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
 import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
@@ -94,7 +94,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       outfit: footballOutfit(team.uniform, { number: opts.number }),
       team: team.cache,
       device: 'phone',
-      level: ENGINE_KIT_UI.level,
+      level: (opts as { level?: number }).level ?? ENGINE_KIT_UI.level,
     });
     const perLevel = levelTris(fig);
     const parts = [...new Set([...(fig.levels ?? []).flat(), ...(fig.pieces ?? []).flat()])];
@@ -104,6 +104,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     const size = new THREE.Group();
     size.scale.setScalar(body.scale);
     fig.root.position.y = fig.ground;
+    (fig as { onGround?: () => void }).onGround = () => { fig.root.position.y = fig.ground; };
     size.add(fig.root);
     const root = new THREE.Group();
     root.add(size);
@@ -165,6 +166,13 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     player,
     // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so `player` reuses it).
     warm(t: unknown, opts: PlayerOptions) {
+      const lvl = (opts as { level?: number }).level;
+      if ((globalThis as { __lazyLod?: boolean }).__lazyLod && lvl !== undefined) {
+        const n = ['body', 'body_lod1', 'body_lod2'][lvl]!;
+        gearLevel(assets, figureBody(opts).spec, footballOutfit((t as EngineTeam).uniform, { number: opts.number }), n);
+        fitFor(assets, figureBody(opts).spec);
+        return;
+      }
       gearFor(assets, figureBody(opts).spec, footballOutfit((t as EngineTeam).uniform, { number: opts.number }));
     },
     disposeTeam() {},

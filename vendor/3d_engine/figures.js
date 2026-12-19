@@ -263,9 +263,11 @@ function measuresFor(body, boneIndex) {
 
 /** Gear for a body spec and an outfit shape, per detail level: { [mesh]: { gear, bodyIndex } }. Cached on the assets. */
 export function gearFor(assets, spec, outfit) {
-  const key = `gear|${specKey(spec)}|${outfit.key}`; let g = assets.cache.get(key); if (g) return g;
+  const key = `gear|${specKey(spec)}|${outfit.key}`; let g = assets.cache.get(key);
+  if (globalThis.__gearUsed) { const c = globalThis.__gearCtx; (globalThis.__gearUsed[c] ||= new Set()).add(specKey(spec)); }
+  if (g) return g;
   // UAT timing (branch uat_debug_overlay only): per phase, read by the investigation through globalThis.__gearPhases.
-  const T = globalThis.__gearPhases ? { spec: specKey(spec), outfit: outfit.key, ph: {} } : null, now = () => performance.now();
+  const T = globalThis.__gearPhases ? { spec: specKey(spec), outfit: outfit.key, ctx: globalThis.__gearCtx, at: performance.now(), ph: {} } : null, now = () => performance.now();
   const tick = (k, t) => { if (T) T.ph[k] = (T.ph[k] || 0) + (now() - t); };
   let t = now(); const bodyHit = assets.cache.has(`body|${specKey(spec)}`);
   const body = bodyFor(assets, spec), boneIndex = Object.fromEntries(assets.skeleton.bones.map((b, i) => [b.name, i])); tick(bodyHit ? 'bodyCached' : 'bodyFor', t);
@@ -290,6 +292,32 @@ export function gearFor(assets, spec, outfit) {
   t = now(); g.fit = headFit(body.geos.body || Object.values(body.geos)[0], assets.skeleton); tick('headFit', t);
   if (T) globalThis.__gearPhases.push(T);
   assets.cache.set(key, g); return g;
+}
+
+/** UAT lazy detail (globalThis.__lazyLod): one detail level's gear, cached per level. */
+export function gearLevel(assets, spec, outfit, n) {
+  const key = `gearL|${specKey(spec)}|${outfit.key}|${n}`; let g = assets.cache.get(key);
+  if (globalThis.__gearUsed) { const c = globalThis.__gearCtx; (globalThis.__gearUsed[c] ||= new Set()).add(specKey(spec)); }
+  if (g) return g;
+  const t0 = performance.now(), bodyHit = assets.cache.has(`body|${specKey(spec)}`);
+  const body = bodyFor(assets, spec), boneIndex = Object.fromEntries(assets.skeleton.bones.map((b, i) => [b.name, i]));
+  const geo = body.geos[n]; if (!geo) { assets.cache.set(key, null); return null; }
+  const weld = weldMap(geo), ctx = { ...body.ctx, profile: profileFor(assets, body, boneIndex), measures: measuresFor(body, boneIndex) };
+  const shells = outfit.garments.map((gm) => (gm.loft ? loftShell(geo, gm, ctx, { boneIndex }) : garmentShell(geo, gm, ctx, { boneIndex, weld }))).filter((x) => x.index.count);
+  g = { gear: mergeShells(shells, { seams: outfit.seams }), bodyIndex: coverBody(geo, outfit.garments, ctx, { boneIndex }) };
+  if (outfit.cloth) {
+    const G = g.gear, sl = G.attributes.gslot, gp = G.attributes.gpos, pins = new Float32Array(sl.count).fill(1), q = new THREE.Vector3();
+    const bySlot = new Map(outfit.garments.map((gm) => [gm.slot, gm]));
+    for (let i = 0; i < sl.count; i++) { const gm = bySlot.get(Math.round(sl.getX(i))); if (gm?.pin) pins[i] = Math.max(0, Math.min(1, gm.pin(q.fromBufferAttribute(gp, i), ctx))); }
+    g.pins = pins;
+  }
+  if (globalThis.__gearPhases) globalThis.__gearPhases.push({ spec: specKey(spec), ctx: globalThis.__gearCtx, level: n, at: t0, ph: { [`level:${n}`]: performance.now() - t0, ...(bodyHit ? {} : { withBody: 1 }) } });
+  assets.cache.set(key, g); return g;
+}
+/** UAT lazy detail: the head box, cached per spec (the helmet's fit). */
+export function fitFor(assets, spec) {
+  const key = `fit|${specKey(spec)}`; let f = assets.cache.get(key); if (f) return f;
+  const body = bodyFor(assets, spec); f = headFit(body.geos.body || Object.values(body.geos)[0], assets.skeleton); assets.cache.set(key, f); return f;
 }
 
 function eyeTexture() {
@@ -479,7 +507,30 @@ export function makeFigure(assets, o = {}) {
   // gear
   const levels = FIGURES.levels[device] || FIGURES.levels.phone, byLevel = levels.map(() => []);
   let gear = null, cells = {};
-  if (outfit) {
+  const lazy = !!(globalThis.__lazyLod && outfit), attached = new Set();
+  let attachLevel = null, piecesFor = null; const piecesBuilt = new Set();
+  if (outfit && lazy) {
+    gear = { fit: fitFor(assets, spec) };
+    if (!team.atlas) {
+      const items = [...(outfit.atlas?.(o.names || []) || [])].map((it) => ({ ...it, draw: (c, x, y, w, h) => it.draw(c, x, y, w, h, FIGURE_TOOLKIT) }));
+      team.atlas = items.length && (typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined') ? textAtlas(items) : { texture: null, cells: Object.fromEntries(items.map((it) => [it.key, [0, 0, 1, 1]])) };
+    }
+    cells = team.atlas.cells;
+    team.material ||= garmentMaterial({ ...outfit.material, atlas: team.atlas.texture });
+    const mat = outfitFor(team.material, outfit.prints ? outfit.prints(cells, body.ctx) : []);
+    attachLevel = (k) => {
+      if (attached.has(k)) return; attached.add(k);
+      const n = levels[k], src = meshes[n]; if (!src) return;
+      const gl = gearLevel(assets, spec, outfit, n); if (!gl) return; gear[n] = gl;
+      const own = outfit.cloth && k === 0 && gl.pins;
+      const gm = new THREE.SkinnedMesh(own ? gl.gear.clone() : gl.gear, mat); gm.name = `${n}_gear`; gm.frustumCulled = false; if (own) gm.userData.owned = gm.geometry;
+      gm.bind(skeleton, src.bindMatrix); src.parent.add(gm); gm.castShadow = true;
+      const bg = new THREE.BufferGeometry(); for (const [a, attr] of Object.entries(src.geometry.attributes)) bg.setAttribute(a, attr); bg.setIndex(src.geometry.userData.subdiv ? remapIndex(src.geometry, gl.bodyIndex) : gl.bodyIndex);
+      bg.morphAttributes = src.geometry.morphAttributes; bg.morphTargetsRelative = src.geometry.morphTargetsRelative;
+      bg.boundingSphere = src.geometry.boundingSphere; src.geometry = bg;
+      meshes[gm.name] = gm; byLevel[k].push(gm); gm.visible = false;
+    };
+  } else if (outfit) {
     gear = gearFor(assets, spec, outfit);
     if (!team.atlas) {
       const items = [...(outfit.atlas?.(o.names || []) || [])].map((it) => ({ ...it, draw: (c, x, y, w, h) => it.draw(c, x, y, w, h, FIGURE_TOOLKIT) }));
@@ -530,7 +581,7 @@ export function makeFigure(assets, o = {}) {
       const f0 = gear.fit, f1 = headFit(faced.body, assets.skeleton), s = f1.size.map((x, i) => x / f0.size[i]);
       refit.makeTranslation(...f1.center).multiply(new THREE.Matrix4().makeScale(...s)).multiply(new THREE.Matrix4().makeTranslation(...f0.center.map((x) => -x)));
     }
-    for (const [k] of levels.entries()) {
+    const buildPieces = (k) => {
       const detail = FIGURES.pieceDetail[k] || 'far';
       const pkey = `${detail}|${specKey(spec)}`; let built = team.pieces.get(pkey);
       if (!built) { built = outfit.pieces(FIGURE_TOOLKIT, gear.fit, cells, detail, team.atlas.texture); team.pieces.set(pkey, built); }
@@ -540,7 +591,8 @@ export function makeFigure(assets, o = {}) {
         attachToBone(anyMesh, pc.bone, grp, refit.clone().multiply(new THREE.Matrix4().makeTranslation(...pc.at)));
         pieces[k].push(grp);
       }
-    }
+    };
+    if (lazy) piecesFor = buildPieces; else for (const [k] of levels.entries()) buildPieces(k);
   }
   // how high to stand the root so the lowest point at rest (a sole, studs) meets the ground
   let low = 0; if (gear) for (const n of levels) { const gg = gear[n]?.gear; if (gg) { gg.computeBoundingBox(); low = Math.min(low, gg.boundingBox.min.y); } }
@@ -551,6 +603,12 @@ export function makeFigure(assets, o = {}) {
     get level() { return level; },
     setLevel(k) {
       k = Math.max(0, Math.min(byLevel.length - 1, k)); if (k === level) return;
+      if (attachLevel && !attached.has(k) && globalThis.__perfLive && level >= 0) return; // UAT: no new level mid-snap; it comes after the whistle
+      if (attachLevel && !attached.has(k)) {
+        const was = globalThis.__gearCtx; if (globalThis.__gearPhases && (was === 'other' || was === undefined)) globalThis.__gearCtx = 'level';
+        try { attachLevel(k); if (piecesFor && !piecesBuilt.has(k)) { piecesBuilt.add(k); piecesFor(k); } } finally { globalThis.__gearCtx = was; }
+        if (attached.size === 1) { const gg = gear[levels[k]]?.gear; if (gg) { gg.computeBoundingBox(); const lo = Math.min(0, gg.boundingBox.min.y); fig.ground = -lo; fig.onGround?.(); } }
+      }
       for (const m of Object.values(meshes)) m.visible = false;
       for (const m of byLevel[k]) m.visible = true;
       pieces.forEach((ps, i) => ps.forEach((p) => { p.visible = i === k; }));

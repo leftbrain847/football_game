@@ -4,11 +4,14 @@
 // ?debug=1, or #debug where a query string can't reach the page (a claude.ai artifact passes only a plain #name).
 const ON_ = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('debug') === '1' || location.hash === '#debug');
 
-const ON = ON_ || (typeof location !== 'undefined' && (location.hash === '#debug-lean' || location.hash === '#debug-next'));
+const ON = ON_ || (typeof location !== 'undefined' && (location.hash === '#debug-lean' || location.hash === '#debug-next' || location.hash === '#debug-lean-lod'));
+/** #debug-lean-lod: lean, and each body builds only the detail level it is drawn at; other levels when first needed. */
+export const PERF_LAZY_LOD = typeof location !== 'undefined' && location.hash === '#debug-lean-lod';
+if (PERF_LAZY_LOD) (globalThis as Record<string, unknown>).__lazyLod = true;
 /** #debug-next: the roster warm-up covers only the next unit's starters (no deeper rows, no pool). */
 export const PERF_NEXT = typeof location !== 'undefined' && location.hash === '#debug-next';
 /** #debug-lean: no roster warm-up; a body is built when it first lines up (the investigation's lean mode). */
-export const PERF_LEAN = typeof location !== 'undefined' && location.hash === '#debug-lean';
+export const PERF_LEAN = typeof location !== 'undefined' && (location.hash === '#debug-lean' || location.hash === '#debug-lean-lod');
 if (ON) {
   const G = globalThis as Record<string, unknown>;
   G.__gearPhases = [];
@@ -85,6 +88,7 @@ export function perfRecord(name: string, ms: number): void {
 /** Called every frame with whether the snap is live: counts plays on each move into live. */
 export function perfPlay(live: boolean): void {
   if (!ON) return;
+  if (PERF_LAZY_LOD) (globalThis as Record<string, unknown>).__perfLive = live;
   if (live && !wasLive) play++;
   if (live !== wasLive) phases.push({ at: (performance.now() - t0Open) / 1000, live, play });
   wasLive = live;

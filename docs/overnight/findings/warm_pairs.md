@@ -70,3 +70,20 @@ ABQ-LOU, fresh page, SwiftShader, Watch on every snap; phone = here x 0.31.
 Recommendation: warm only the next unit's starters (a config change in src/game: `units ['next'], depths 1, pool false`; no 3D_engine
 change), on top of #373. It halves the settle (about 9 s vs 17-18), cuts the hitches between snaps from about 53 to about 19, and keeps the
 change of possession free. If the remaining ~200 ms hitches still show, slicing the gear builder is the next step.
+
+## Lean + lazy detail (J, 2026-12-18 19:56): #debug-lean-lod
+
+ABQ-LOU, fresh page, 20 snaps, Watch; phone = here x 0.31. UAT-only patch to vendor/3d_engine/figures.js (`gearLevel`, `fitFor`, lazy
+`attachLevel` and helmet pieces per level in `makeFigure`; never merged). On this camera every player draws the far level (lod2), which
+is ~5x cheaper than a whole body (31-65 ms here vs ~660).
+1. Lean + lazy detail, no pre-build: first play 21 bodies at lod2, 1.7-1.8 s here (~0.55 s phone; today 13.7 s, ~4.3 s). First change of
+   possession: 14-16 bodies built at one line-up, 450-635 ms of gear here (~140-200 ms phone), more with helmets built for every level.
+2. Pre-build the incoming unit (now + special, starters) at its far level during the change-of-possession break, one body per frame:
+   20 bodies in the break, worst frame 106 ms here (~33 ms phone); the turnover line-up then built nothing. Detail levels are not switched
+   mid-snap (a new level waits for the whistle).
+   Left after kickoff: a line-up that brings on a man outside the pre-built list (2 and 4 such bodies in 20 plays) builds him then: worst
+   line-up 312 ms here (~95 ms phone). `prewarmLevels` ~100 ms here (~30 ms phone) a line-up on 35459fc; #373 removes it on most.
+   Before kickoff: 2 men near the camera build the mid level at the swap (157-181 ms here, ~50 ms phone each).
+Settle (real players on, everything on the field built): gear ~0.5 s phone plus the non-gear start-up, 2-6 s on J's runs → about 3-6 s.
+Caveats: the triangle budget sees only built levels, so it could pick a finer level than today (not seen); a close camera (replay, zoom)
+needs mid/near levels (~40 / ~150 ms phone a man), built after the whistle.

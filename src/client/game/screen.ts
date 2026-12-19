@@ -5,7 +5,7 @@
  * and controls are the pure modules in src/game; this file wires them to the DOM, the clock and three.js.
  */
 import * as THREE from 'three';
-import { PERF_LEAN, PERF_NEXT, perfInfo, perfJob, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
+import { PERF_LAZY_LOD, PERF_LEAN, PERF_NEXT, perfInfo, perfJob, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
@@ -2337,6 +2337,20 @@ export function runGame(
     }
     const r = finishPlay(curr);
     whistledAt = now;
+    // UAT #debug-lean-lod: a change of possession builds the incoming unit's far level during the break, one body a slice.
+    const nextOff = game.series.drive?.offense;
+    if (PERF_LAZY_LOD && nextOff !== undefined && nextOff !== field.offenseNow()) {
+      const lu = pauseLineups();
+      if (lu) {
+        const jobs = field.incomingJobs(rosterWarmList(lu, nextOff, { ...C.rosterWarm, units: ['now', 'special'], depths: 1, pool: false }), 2).map((j) => () => perfJob('incoming', null, j));
+        const slice = (): void => {
+          if (stopped || !jobs.length) return;
+          perfRun('incoming', () => runSlice(jobs, () => performance.now(), { ...C.warm, sliceMs: 1 }));
+          if (jobs.length) requestAnimationFrame(slice);
+        };
+        requestAnimationFrame(slice);
+      }
+    }
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
     carrier = null;

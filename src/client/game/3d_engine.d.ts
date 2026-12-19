@@ -151,6 +151,8 @@ declare module '3d_engine/figures.js' {
   export function teamCache(): unknown;
   /** A body spec's gear for an outfit (sewn once, cached on the assets): what `makeFigure` spends most of its time on. */
   export function gearFor(assets: unknown, spec: unknown, outfit: unknown): unknown;
+  export function gearLevel(assets: unknown, spec: unknown, outfit: unknown, level: string): unknown;
+  export function fitFor(assets: unknown, spec: unknown): unknown;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
 declare module '3d_engine/motion.js' {
