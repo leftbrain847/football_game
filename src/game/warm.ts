@@ -48,16 +48,6 @@ export function runSlice(jobs: (() => void)[], now: () => number, cfg: WarmConfi
   return n;
 }
 
-/** Run up to `n` jobs off the front of `jobs` (it is consumed): a change of possession's pre-build, per animation frame. Returns how many ran. */
-export function runFrameJobs(jobs: (() => void)[], n: number): number {
-  let ran = 0;
-  while (jobs.length && ran < n) {
-    jobs.shift()!();
-    ran++;
-  }
-  return ran;
-}
-
 /**
  * Whether a finished warm-up swaps the players in now: only while the play is lined up (the picker, presnap). Live or
  * after the whistle (figures in a tackle, held in their last pose) it waits for the next snap's line-up.
@@ -91,7 +81,8 @@ export const DEFAULT_ROSTER_WARM: RosterWarmConfig = { units: ['next', 'now', 's
  * - A man is built at line-up at the level he is drawn at; another level is built the first time he is drawn at it,
  *   but never while a snap is live (`holdLevelPhases`): he keeps his level until the whistle.
  * - At a change of possession the incoming units (`incoming`) are pre-built at the level most men are drawn at, during
- *   the break, `incomingPerFrame` bodies an animation frame, so the turnover line-up builds (almost) nothing.
+ *   the break, a slice an animation frame (`incomingSliceMs`: one real build, or many already cached), so the
+ *   turnover line-up builds (almost) nothing.
  */
 export interface LeanWarmConfig {
   /** Build only the detail level a figure is drawn at; other levels the first time he is drawn at them. Off: every level at once (3d_engine's eager figures). */
@@ -102,8 +93,11 @@ export interface LeanWarmConfig {
   fallbackDetail: FigureDetail;
   /** Who is pre-built during a change-of-possession break (`rosterWarmList` with the incoming offense as `offense`); `holdPhases`: phases the pre-build waits through. */
   incoming: RosterWarmConfig;
-  /** Pre-build jobs (one body each) per animation frame during the break. */
-  incomingPerFrame: number;
+  /**
+   * The pre-build's slice each animation frame during the break, ms (`runSlice`: at least one body, then more while
+   * under this; a body already built costs ~0, a new one's far level 30-200 ms on SwiftShader, so one real build a frame).
+   */
+  incomingSliceMs: number;
   /** The detail the incoming bodies are built at; null: the one most men on the field are drawn at now. */
   incomingDetail: FigureDetail | null;
 }
@@ -113,7 +107,7 @@ export const LEAN_WARM: LeanWarmConfig = {
   holdLevelPhases: ['live'],
   fallbackDetail: 'far',
   incoming: { units: ['now', 'special'], depths: 1, pool: false, holdPhases: ['live'] },
-  incomingPerFrame: 1,
+  incomingSliceMs: 4,
   incomingDetail: null,
 };
 

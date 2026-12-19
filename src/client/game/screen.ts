@@ -189,7 +189,6 @@ import {
   DEFAULT_WARM,
   LEAN_WARM,
   rosterWarmList,
-  runFrameJobs,
   type LeanWarmConfig,
   type WarmConfig,
 } from '../../game';
@@ -893,7 +892,7 @@ export function runGame(
     else window.setTimeout(f, C.warm.gapMs);
   };
   // At a change of possession (J, 2026-12-19, lean-lod): the incoming units' starters, each at the detail most men are
-  // drawn at, are built during the break, `C.lean.incomingPerFrame` an animation frame (the frame loop runs them, none
+  // drawn at, are built during the break, a slice an animation frame (`C.lean.incomingSliceMs`; the frame loop runs them, none
   // while a snap is live), so the turnover line-up builds (almost) nothing. No other roster warm-up: a man the list
   // didn't cover is built when he lines up, at the detail he is drawn at.
   let incoming: (() => void)[] = [];
@@ -3206,8 +3205,8 @@ export function runGame(
       }
       if (n === 8) acc = 0;
     }
-    // A change of possession's pre-build, a body or so a frame, never mid-snap.
-    if (incoming.length && !C.lean.incoming.holdPhases.includes(curr.phase)) perfRun('incoming', () => runFrameJobs(incoming, C.lean.incomingPerFrame));
+    // A change of possession's pre-build, one new body a frame at most, never mid-snap.
+    if (incoming.length && !C.lean.incoming.holdPhases.includes(curr.phase)) perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).

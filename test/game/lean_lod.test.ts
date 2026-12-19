@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { FieldPlay } from '../../src/client/game/world';
-import { LEAN_WARM, rosterWarmList, runFrameJobs, type WarmBody } from '../../src/game/warm';
+import { LEAN_WARM, rosterWarmList, runSlice, type WarmBody } from '../../src/game/warm';
 import type { FigureDetail } from '../../src/game/figure_detail';
 import { CHART_SLOTS, matchLineups, type ChartSlot } from '../../src/franchise';
 import { newTeam } from '../../src/teams';
@@ -74,13 +74,13 @@ function field(kit: PlayerKit): any {
 }
 
 describe('lean warm-up config', () => {
-  it('one object: lazy levels, none built mid-snap, the incoming starters only (now + special, depth 1, no pool), one a frame', () => {
+  it('one object: lazy levels, none built mid-snap, the incoming starters only (now + special, depth 1, no pool), one new body a frame', () => {
     expect(LEAN_WARM).toEqual({
       lazyLevels: true,
       holdLevelPhases: ['live'],
       fallbackDetail: 'far',
       incoming: { units: ['now', 'special'], depths: 1, pool: false, holdPhases: ['live'] },
-      incomingPerFrame: 1,
+      incomingSliceMs: 4,
       incomingDetail: null,
     });
   });
@@ -102,13 +102,16 @@ describe('lean warm-up config', () => {
     expect(list.length).toBeLessThan(rosterWarmList([home, away], 1).length / 2);
   });
 
-  it('runFrameJobs runs at most n jobs and consumes them', () => {
-    const ran: number[] = [];
-    const jobs = [1, 2, 3].map((i) => () => { ran.push(i); });
-    expect(runFrameJobs(jobs, 1)).toBe(1);
-    expect(runFrameJobs(jobs, 5)).toBe(2);
-    expect(runFrameJobs(jobs, 1)).toBe(0);
-    expect(ran).toEqual([1, 2, 3]);
+  it('the pre-build slice: one new body a frame (a build longer than the slice ends it), cached bodies run on in the same frame', () => {
+    let t = 0;
+    const ran: string[] = [];
+    const job = (name: string, ms: number) => () => { ran.push(name); t += ms; };
+    const jobs = [job('cached1', 0.1), job('cached2', 0.1), job('new1', 60), job('new2', 60), job('cached3', 0.1)];
+    const cfg = { idleWaitMs: 0, gapMs: 0, afterFrames: 0, venueWaitMs: 0, sliceMs: LEAN_WARM.incomingSliceMs };
+    expect(runSlice(jobs, () => t, cfg)).toBe(3);
+    expect(runSlice(jobs, () => t, cfg)).toBe(1);
+    expect(runSlice(jobs, () => t, cfg)).toBe(1);
+    expect(ran).toEqual(['cached1', 'cached2', 'new1', 'new2', 'cached3']);
   });
 });
 
