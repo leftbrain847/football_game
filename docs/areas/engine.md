@@ -33,9 +33,11 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Pass breakup (A3): an `incomplete` event from an arrival (`endPlay` reason `arrival`, the ball's resting point) carries `defenderId` = the nearest defense disk within `resolution.breakupReachYds` (2 yd) of the ball, else the key is absent. Pure geometry, no RNG; throwaways and pocket expiries never name one. Test: `engine/test/breakupDefender.test.ts`.
 - A beaten move is a broken tackle too (`startMove` in `sim/moves.ts`): a `beat` on a defender also emits a `brokenTackle` for him in the same tick (once per defender per tick, no RNG). The injury roll reads it as a 'missed' contact (`src/league/injury.ts`), so game results change through injuries (J approved 2026-12-17). Test: `engine/test/brokenTackleOnBeat.test.ts`. Goldens re-pinned in this PR (plays, inputs, games, long, stepper, your_staff_watch Sim drive).
+- Spot = real forward progress (`yac.tackle.forwardProgressOnly`, default false for now; docs/decisions/spot_forward_progress.md, J 2026-12-18): on, `tackled` spots at contact y + max(0, fall after the tackle style), so a driven-back or hit-short carrier is spotted at the contact y; forward falls and x (between the hashes via the series) unchanged; no RNG. Test: `engine/test/spotForwardProgress.test.ts`.
 
 ## Next
 (What the next session should pick up, in order.)
+- Flip `yac.tackle.forwardProgressOnly` to true and re-pin the goldens it moves, in its own PR (goldens.md), after the switch PR merges.
 - Q9 part 3a-ii: carrier choice by the AI/league (nothing names a carrier yet). On mesh plays a WR/TE on the line never meets the QB (the QB path is unchanged), so the QB keeps it; only a direct snap (`directPower`; `iso` meshes with a back, so a WR/TE can't carry it) puts the ball in a non-back's hands. A useful WR/TE carry needs a play shape (reverse, end-around, pitch) or a QB path to the carrier.
 - (game_screen, not engine) Wire the flick to `speedYdsPerS`: send its mph × 1760/3600 on the throw (finite: Infinity is played as no speed); its `topMph` should be the engine's top (`armTopSpeed` in mph), and its reach/label can follow `speedRangeYds`.
 - `presnapSpots(config, setup)` (createPlay.ts) gives the tick-0 spots and the ball's spot without building a play; `createPlay` is unchanged (Film Room alignment reads it).

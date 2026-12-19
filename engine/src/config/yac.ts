@@ -83,6 +83,14 @@ export interface YacConfig {
     fallPerStrengthYds: number;
     /** …never more than this either way, in yards. */
     maxFallYds: number;
+    /**
+     * Spot = real forward progress (J, 2026-12-18; docs/decisions/spot_forward_progress.md): true spots a tackled
+     * carrier at his contact y + max(0, fall), the fall after the tackle style (a hit's `stopYds`, a dive's `fallYds`),
+     * so falling forward still counts and being driven back (or stopped short behind the contact) costs no ground.
+     * False: contact y + fall, which can be behind the contact point. Across the field is unchanged (the carrier's x,
+     * spotted between the hashes by the series).
+     */
+    forwardProgressOnly: boolean;
     /** A tackler coming from behind the carrier (chasing him) only gets an arm on him: the chance is scaled toward this, by how far behind he comes from (1 = no effect). */
     fromBehindFactor: number;
     /** A defender tied up in a block still gets an arm on a carrier who runs by him: his chance is multiplied by this. */
@@ -220,6 +228,7 @@ export const DEFAULT_YAC: YacConfig = {
     momentumS: 0.15,
     fallPerStrengthYds: 0.75,
     maxFallYds: 1.75,
+    forwardProgressOnly: false,
     fromBehindFactor: 0.7,
     blockedFactor: 0.5,
     missStunMs: 350,
