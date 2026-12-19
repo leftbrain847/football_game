@@ -38,6 +38,30 @@ declare module 'node:dns' {
   // The parts the guard patches are reached through this object; their shapes are not declared here.
   const dns: Record<string, unknown>;
   export default dns;
+  // Named exports, for the proof test's named and namespace imports.
+  export const lookup: (...args: unknown[]) => unknown;
+  export const resolve4: (...args: unknown[]) => unknown;
+  export const Resolver: new () => {
+    setServers(servers: string[]): void;
+    resolve4(...args: unknown[]): unknown;
+  };
+}
+
+declare module 'node:dns/promises' {
+  export const lookup: (host: string) => Promise<unknown>;
+  export const resolve4: (host: string) => Promise<unknown>;
+}
+
+declare module 'node:https' {
+  export function get(url: string, cb: (res: unknown) => void): { on(event: 'error', listener: (err: Error) => void): unknown };
+}
+
+declare module 'node:tls' {
+  export function connect(options: { host: string; port: number }): { on(event: 'error', listener: (err: Error) => void): unknown };
+}
+
+declare module 'node:module' {
+  export function syncBuiltinESMExports(): void;
 }
 
 declare module 'node:child_process' {

@@ -1,5 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import dns from 'node:dns';
+import dns, { lookup as namedLookup, resolve4 as namedResolve4, Resolver as NamedResolver } from 'node:dns';
+import * as dnsNamespace from 'node:dns';
+import { lookup as promisesLookup, resolve4 as promisesResolve4 } from 'node:dns/promises';
+import { get as httpsGet } from 'node:https';
+import { connect as tlsConnect } from 'node:tls';
 import http from 'node:http';
 import net from 'node:net';
 import { createServer } from 'node:http';
@@ -54,6 +58,46 @@ describe('no outside network in tests', () => {
       'dns.promises.resolveTxt example.org',
       'dns.Resolver.resolve example.org',
     ]);
+  });
+
+  it('dns named, namespace and node:dns/promises imports are guarded too', async () => {
+    const ns = dnsNamespace as unknown as { lookup: (h: string, cb: () => void) => void; resolve4: (h: string, cb: () => void) => void };
+    expect(() => namedLookup('example.org', () => undefined)).toThrow(/example\.org/);
+    expect(() => namedResolve4('example.org', () => undefined)).toThrow(/example\.org/);
+    expect(() => ns.lookup('example.org', () => undefined)).toThrow(/example\.org/);
+    expect(() => ns.resolve4('example.org', () => undefined)).toThrow(/example\.org/);
+    await expect(promisesLookup('example.org')).rejects.toThrow(/example\.org/);
+    await expect(promisesResolve4('example.org')).rejects.toThrow(/example\.org/);
+    expect(takeRefusals()).toEqual([
+      'dns.lookup example.org',
+      'dns.resolve4 example.org',
+      'dns.lookup example.org',
+      'dns.resolve4 example.org',
+      'dns.promises.lookup example.org',
+      'dns.promises.resolve4 example.org',
+    ]);
+  });
+
+  it('named https and tls imports are guarded (they connect through the patched socket)', () => {
+    expect(() => httpsGet('https://example.org/', () => undefined).on('error', () => undefined)).toThrow(/example\.org/);
+    expect(() => tlsConnect({ host: 'example.org', port: 443 }).on('error', () => undefined)).toThrow(/example\.org/);
+    expect(takeRefusals()).toEqual(['socket example.org:443', 'socket example.org:443']);
+  });
+
+  it('resolve4 of a loopback name is answered locally: no resolver query is sent', async () => {
+    // The resolver points at a closed loopback port: a real query would fail with ECONNREFUSED or time out.
+    const r = new NamedResolver();
+    r.setServers(['127.0.0.1:1']);
+    const viaResolver = await new Promise((resolve, reject) => {
+      r.resolve4('localhost', (err: unknown, addrs: unknown) => (err ? reject(err) : resolve(addrs)));
+    });
+    expect(viaResolver).toEqual(['127.0.0.1']);
+    expect(await promisesResolve4('localhost')).toEqual(['127.0.0.1']);
+    const viaNamed = await new Promise((resolve, reject) => {
+      namedResolve4('localhost', (err: unknown, addrs: unknown) => (err ? reject(err) : resolve(addrs)));
+    });
+    expect(viaNamed).toEqual(['127.0.0.1']);
+    expect(takeRefusals()).toEqual([]);
   });
 
   it('loopback in every spelling is allowed: no refusal and no record', async () => {
