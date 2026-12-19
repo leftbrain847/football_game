@@ -13,7 +13,8 @@ import { measureTackleGap } from './tackle_gap_measure';
 import type { PlayState, ResolvedConfig } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { weekGames } from '../../src/franchise/season';
-import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, MCOL, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
+import { MOVE_KINDS } from '../../engine/src/config/moves';
 import { drawSnap } from './run_precision_draw';
 
 describe('the lean before the hit', () => {
@@ -56,31 +57,55 @@ describe('logged league snaps: drawn tacklers connect', () => {
  * The leash cut a tracked man before the hands landed (2026-12-11): a trucked man (or a broken tackle's) is kept on the
  * carrier until the clips' hands land, but the sim has him knocked aside at once, so he was more than `leashM` from his
  * sim spot within a frame or two, let go, and walked back to it: the hands landed 1.4–2.2 yd short (a broken tackle's
- * 4.3). Pinned on main's logged games (seed 2027, `loggedGames`' schedule order) at #270: game 4 row 66 (a truck) and
- * game 9 row 8 (broken tackles). Re-pinned once every caller flips (docs/decisions/ai_flip.md), which changes those games:
- * game 0 row 59 (a truck, unflipped; 1.90 yd short without the fix) and game 2 row 114 (a truck, flipped; 1.72). No
- * broken tackle in the first 30 games hits the leash now; it takes the same path (`track`).
+ * 4.3). Pinned on main's logged games (seed 2027, `loggedGames`' schedule order) at #270 (game 4 row 66, game 9 row 8),
+ * re-pinned at #328 (game 0 row 59, game 2 row 114). Re-selected by search (AW-7, J's OK 2026-12-19), so the test keeps its
+ * subject when the league's play changes the games (the spot rule moved game 2's trucks): in the first `SEARCH_GAMES`
+ * games, in schedule order, the first truck an unflipped play and the first a flipped play (`formation.mirror`) draw
+ * whose hands land more than `LEASHED_YDS` short with tracking off (`track: []`, the bug's drawing), i.e. a truck the
+ * fix is for. Found at the time: unflipped game 0 row 59 (1.05 yd short untracked) under the spot rule off and on;
+ * flipped game 1 row 114 (0.45) with the rule off, the same truck at row 115 with it on. No broken tackle in the first
+ * 30 games hits the leash; it takes the same path (`track`).
  */
 describe('a tracked man is on the carrier when the hands land, even when the sim has already knocked him aside', () => {
+  const SEARCH_GAMES = 4, LEASHED_YDS = 0.25;
+  const f = generateFranchise(2027), s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG), list: ReturnType<typeof weekGames> = [];
+  for (let w = 1; w <= s.schedule.weeks && list.length < SEARCH_GAMES; w++) list.push(...weekGames(s.schedule, w));
+  const played = new Map<number, Warehouse>();
   const game = (index: number): Warehouse => {
-    const f = generateFranchise(2027), s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG), list = [];
-    for (let w = 1; w <= s.schedule.weeks && list.length <= index; w++) list.push(...weekGames(s.schedule, w));
     const g = list[index]!;
-    return playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }).log!;
+    if (!played.has(index)) played.set(index, playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }).log!);
+    return played.get(index)!;
   };
-  const atContact = (wh: Warehouse, row: number, kind: string): number[] => {
+  /** A row's drawn trucks: yards short when the hands land, with the screen's timing or tracking off; and whether it's flipped. */
+  const trucks = (wh: Warehouse, row: number) => {
     const st: PlayState[] = [];
     let cfg: ResolvedConfig | null = null;
-    replayPlay(wh, row, { each: (s, c) => { st.push(s); cfg = c; } });
-    return drawSnap(st, cfg!, 1).hits.filter((h) => h.kind === kind).map((h) => {
+    replayPlay(wh, row, { each: (x, c) => { st.push(x); cfg = c; } });
+    const short = (timing: typeof T) => drawSnap(st, cfg!, 1, timing).hits.filter((h) => h.kind === 'truck').map((h) => {
       const yd = h.gapM.map((m) => Math.max(0, m) / 0.9144);
       return yd[Math.min(yd.length - 1, Math.max(0, Math.round(h.contactS * 60) - 1))]!;
     });
+    return { flipped: cfg!.formation.mirror, drawn: short(T), untracked: short({ ...T, track: [] }) };
   };
-  it('a truck unflipped (game 0, row 59) and flipped (game 2, row 114)', () => {
-    const plain = atContact(game(0), 59, 'truck'), flipped = atContact(game(2), 114, 'truck');
-    expect(plain.length).toBe(1);
-    expect(flipped.length).toBe(1);
-    for (const g of [...plain, ...flipped]) expect(g).toBeLessThan(0.05);
+  /** The first truck (game, row, as drawn) the leash would cut without tracking, of a flipped play or not. */
+  const firstLeashed = (flipped: boolean) => {
+    const truck = MOVE_KINDS.indexOf('truck');
+    for (let g = 0; g < SEARCH_GAMES; g++) {
+      const wh = game(g);
+      const rows = [...new Set(wh.moves.filter((m) => m[MCOL.move] === truck).map((m) => m[MCOL.play]!))];
+      for (const row of rows) {
+        const t = trucks(wh, row);
+        if (t.flipped === flipped && t.untracked.some((yd) => yd > LEASHED_YDS)) return { g, row, ...t };
+      }
+    }
+    return null;
+  };
+  it('a truck unflipped and flipped (the first of each the leash would cut)', () => {
+    for (const flipped of [false, true]) {
+      const t = firstLeashed(flipped);
+      expect(t, flipped ? 'flipped' : 'unflipped').not.toBeNull();
+      expect(t!.drawn.length).toBe(1);
+      for (const yd of t!.drawn) expect(yd, `game ${t!.g} row ${t!.row}`).toBeLessThan(0.05);
+    }
   }, 120_000);
 });

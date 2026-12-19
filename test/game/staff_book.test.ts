@@ -21,7 +21,20 @@ const game = (n: string) => games.find((g) => g.name === n)!;
 const at = (down: number, distance: number, yardsToGoal: number, tryOn = false): Pick<GameState, 'series' | 'try'> =>
   ({ series: { drive: { down, distance, yardsToGoal } }, ...(tryOn ? { try: { option: { points: 2 } } } : {}) }) as unknown as Pick<GameState, 'series' | 'try'>;
 
-function setup(name = 'adaptive 0'): { lg: LeagueGame; staff: TeamStaff; engine: Set<string>; labels: (id: string) => string | undefined } {
+/**
+ * The game these tests sit in: the first adaptive game whose staff (yours, the home team's) has invented a pass play one
+ * season in, found by search rather than pinned, so the tests keep their subject when the league's play changes the
+ * staffs' inventions (AW-7, 2026-12-19: with the spot rule on, 'adaptive 0' invents one run play and no pass play).
+ */
+let picked: string | undefined;
+function inventsPass(): string {
+  return (picked ??= games.filter((g) => g.name.startsWith('adaptive ')).find((g) =>
+    new LeagueGame(startJob(g.ctx, g.job)).yourStaff()?.book.some((e) => e.origin === 'invented' && e.program.kind === 'pass'))?.name
+    ?? fail('no adaptive game has a staff that invented a pass play'));
+}
+const fail = (why: string): never => { throw new Error(why); };
+
+function setup(name = inventsPass()): { lg: LeagueGame; staff: TeamStaff; engine: Set<string>; labels: (id: string) => string | undefined } {
   const lg = new LeagueGame(startJob(game(name).ctx, game(name).job));
   const staff = lg.yourStaff()!;
   const base = lg.view().base, engine = new Set(base.plays.entries.map((p) => p.id));

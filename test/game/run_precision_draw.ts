@@ -6,6 +6,7 @@
  */
 import { goalLineY, renderView, type PlayState, type RenderView, type ResolvedConfig } from '../../engine/src';
 import { toWorld, yawOf } from '../../src/game';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, type ContactTimingConfig } from '../../src/game/motion_pick';
 import { Contacts } from '../../src/client/game/contact';
 import { kitContact } from '../../src/client/game/kit_contact';
 import type { PlayerKit, Root2 } from '../../src/client/game/players';
@@ -36,11 +37,14 @@ export interface DrawnSnap {
   hits: { kind: string; gapM: number[]; bS: number; contactS: number }[];
 }
 
-/** Draw `states` (consecutive engine states of one snap, as `replayPlay`'s `each` gives them). */
-export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5): DrawnSnap {
+/**
+ * Draw `states` (consecutive engine states of one snap, as `replayPlay`'s `each` gives them). `timing`: the screen's
+ * contact timing by default; a test can draw with a part of it off to show what that part does.
+ */
+export function drawSnap(states: PlayState[], cfg: ResolvedConfig, afterS = 2.5, timing: ContactTimingConfig = DEFAULT_CONTACT_TIMING): DrawnSnap {
   const size = { widthYds: cfg.sport.field.widthYds, totalYds: cfg.sport.field.lengthYds + 2 * cfg.sport.field.endZoneYds };
   const w = (p: { x: number; y: number }) => toWorld(p, 0, 0, size, YARD_M);
-  const contacts = new Contacts(KIT);
+  const contacts = new Contacts(KIT, DEFAULT_CONTACT_PICK, timing);
   const last = new Map<string, Root2>();
   const views = states.map((s) => renderView(s, cfg));
   const out: DrawnSnap = { gaps: [], whistle: null, rest: null, td: null, hits: [] };
