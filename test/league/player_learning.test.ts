@@ -154,7 +154,12 @@ describe('quarterbacks lean into what has worked for them', () => {
     if (process.env.REPORT) console.log(`scrambles: ${none.share.toFixed(2)} of ${none.n} chances with no record, ${paid.share.toFixed(2)} of ${paid.n} when they've paid, ${cost.share.toFixed(2)} of ${cost.n} when they've cost`);
     expect(none.n).toBeGreaterThan(20);
     expect(paid.share).toBeGreaterThanOrEqual(none.share);
-    expect(paid.share).toBeGreaterThan(0.95);
+    // The paid QB's share sits clearly above the no-record share (AW-7, J's OK 2026-12-19; was > 0.95, set on one
+    // 12-game set). The 12 games here (seeds 500–511) measured with 9 more 12-game sets (seeds +1000, +2000, … +9000),
+    // spot rule off | on: paid mean 0.975 | 0.965, min 0.947 | 0.914, max 1 | 1 (sd 0.020 | 0.027); no record mean
+    // 0.687 | 0.691, min 0.595 | 0.657, max 0.756 | 0.750. The bound, 0.85, is between the two: 0.064 under the lowest
+    // paid set (more than twice its sd), 0.094 over the highest no-record set, so a record that stopped paying fails.
+    expect(paid.share).toBeGreaterThan(0.85);
     expect(cost.share).toBeLessThan(none.share - 0.2);
   });
 

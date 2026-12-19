@@ -45,13 +45,18 @@ function memSink(drop: number | null = null): SimSink & { kept: WeekPart[] } {
   };
 }
 
-/** Every snap row of a week's log replays bit for bit from the log alone; the downs its games were played with. */
+/**
+ * Every snap row of a week's log replays bit for bit from the log alone; the downs its games were played on, kicks
+ * included: a punt or field goal on the last down is that down's decision, and under three downs it comes on 3rd
+ * (AW-7, J's OK 2026-12-19: with the spot rule on, week 3's one game has no 3rd-down snap, its four 3rd downs all
+ * kicked; with it off, two 3rd-down snaps and three kicks. Week 1, four downs: kicks on 4th, either way).
+ */
 function replays(p: WeekPart): number[] {
   const downs = new Set<number>();
   p.log.plays.forEach((r, i) => {
+    downs.add(r[COL.down]!);
     if (isKickRow(r)) return;
     expect(stateCheck(replayPlay(p.log, i).state), `week ${p.week} row ${i}`).toBe(r[COL.check]);
-    downs.add(r[COL.down]!);
   });
   return [...downs];
 }

@@ -69,8 +69,11 @@ describe('seated as the away team (team 1 of the run)', () => {
     expect(lg.state().drives).toEqual([home.state().drives[1], home.state().drives[0]]);
   });
 
+  // 'adaptive injuries + rotation' (was 'adaptive 0'; AW-7, J's OK 2026-12-19): the adaptive fixture with the full
+  // 300 s quarter, so it lines up 34 snaps with the spot rule off and 33 with it on, well over the guard of 10. 'adaptive 0'
+  // lined up 14 (off) and 10 (on, not over the guard); the short adaptive games line up 5–18 across the two settings.
   it('lining a snap up as team 1 changes nothing: a game lined up every snap and never played is playGame\'s', () => {
-    const g = byName('adaptive 0'), lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'HOM'], 1);
+    const g = byName('adaptive injuries + rotation'), lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'HOM'], 1);
     let lined = 0;
     for (let i = 0; i < 3000 && !lg.done; i++) {
       const l = lg.lineUp({ play: 'inside_zone' });

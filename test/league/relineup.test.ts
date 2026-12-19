@@ -9,7 +9,7 @@ import { COL, isKickRow, kickCheck, recomputeKick, replayPlay, startJob, stateCh
 import { depthLineup, depthOnLeave, GAME_CHART, InGameDepth, withString } from '../../src/game/game_depth';
 import { simRest } from '../../src/client/franchise/league_run';
 import { LeagueGame } from '../../src/game/league_game';
-import { parityGames } from './stepper_fixtures';
+import { parityGames, type ParityGame } from './stepper_fixtures';
 
 const games = parityGames();
 const std = games.find((x) => x.name === 'standard full length')!;
@@ -29,39 +29,65 @@ function replaysAll(wh: Warehouse): void {
 }
 const runTo = (run: GameRun, steps: number): void => { for (let i = 0; i < steps && !run.view().done; i++) run.step(); };
 
+/** The home side's men on the field from row `from` to `to` (snaps only: offense when it has the ball, else defense). */
+const homeMen = (w: Warehouse, from: number, to: number): string[] => {
+  const out: string[] = [];
+  for (let i = from; i < to; i++) {
+    if (isKickRow(w.plays[i]!)) continue;
+    const men = menOf(w, i), off = w.plays[i]![COL.offense] === 0;
+    out.push(...(off ? men.slice(0, 11) : men.slice(11)));
+  }
+  return out;
+};
+
+/**
+ * `g` played through, and again with the home team's 2nd string put in on offense and defense after 30 steps: the run
+ * as it stood then, both logs, and the share of the home side's snaps its starters (who have backups listed) played
+ * after the change in each.
+ */
+function relined(g: ParityGame): { n: number; then: string; ref: Warehouse; wh: Warehouse; refShare: number; relinedShare: number } {
+  const plain = startJob(g.ctx, g.job);
+  while (!plain.view().done) plain.step();
+  const ref = plain.finish().log!;
+  const run = startJob(g.ctx, g.job);
+  runTo(run, 30);
+  const at = run.view().log!, n = at.plays.length, then = resolved(at, n);
+  const opening = startJob(g.ctx, g.job).view().lineups[0];
+  const second = depthLineup(opening, withString(GAME_CHART, ['offense', 'defense'], 'second'));
+  const starters = new Set([...['QB', 'RB', 'X', 'Z', 'LT', 'C'], ...['LE', 'MLB', 'CB1', 'FS']].map((s) => opening.slots[s as 'QB']?.[0]?.id).filter((x): x is string => !!x));
+  run.relineup(0, second);
+  while (!run.view().done) run.step();
+  const wh = run.finish().log!;
+  const share = (men: string[]): number => men.filter((id) => starters.has(id)).length / Math.max(1, men.length);
+  return { n, then, ref, wh, refShare: share(homeMen(ref, n, ref.plays.length)), relinedShare: share(homeMen(wh, n, wh.plays.length)) };
+}
+
+/**
+ * The starters' drop is measured over `GAP_SEEDS` seeds (the game's own and the next 7), not one (AW-7, J's OK
+ * 2026-12-19: on 'adaptive injuries + rotation', with injuries up and rotation down, one seed's drop runs from 0.05 to
+ * 0.26). Starters' share after the change minus with it relined, per seed, 12 seeds measured with the spot rule off | on:
+ *   standard full length (seeds 5–16):          mean 0.260 | 0.257, min 0.218 | 0.217, max 0.278 | 0.276
+ *   adaptive injuries + rotation (909–920):     mean 0.159 | 0.181, min 0.048 | 0.057, max 0.229 | 0.258
+ * and over the 8 the test runs: standard 0.263 | 0.263 (min 0.240 | 0.252), adaptive 0.180 | 0.167 (min 0.134 | 0.057).
+ * A relineup that does nothing drops 0 on every seed. So: every seed drops (> 0), and the mean drop is over
+ * `GAP_MEAN` (the bound one seed had before, now on the mean: the lowest 8-seed mean, 0.167, is 0.067 above it, about
+ * three times the mean's spread across seeds, 0.06 / √8). Runtime: about 13 s (standard) and 8 s (adaptive) for the 8.
+ */
+const GAP_SEEDS = 8, GAP_MEAN = 0.1;
+
 describe('GameRun.relineup: a depth chart for this game only', () => {
   for (const g of [std, adaptive]) {
     it(`${g.name}: earlier rows stay, later rows play the new men, every row replays`, () => {
-      const plain = startJob(g.ctx, g.job);
-      while (!plain.view().done) plain.step();
-      const ref = plain.finish().log!;
-
-      const run = startJob(g.ctx, g.job);
-      runTo(run, 30);
-      const at = run.view().log!, n = at.plays.length, then = resolved(at, n);
+      const first = relined(g), { n, then, ref, wh } = first;
       expect(resolved(ref, n)).toBe(then);
-      // The home team's 2nd string on offense and defense, from the lineup the game began with.
-      const opening = startJob(g.ctx, g.job).view().lineups[0];
-      const second = depthLineup(opening, withString(GAME_CHART, ['offense', 'defense'], 'second'));
-      const starters = new Set([...['QB', 'RB', 'X', 'Z', 'LT', 'C'], ...['LE', 'MLB', 'CB1', 'FS']].map((s) => opening.slots[s as 'QB']?.[0]?.id).filter((x): x is string => !!x));
-      run.relineup(0, second);
-      while (!run.view().done) run.step();
-      const wh = run.finish().log!;
       expect(resolved(wh, n)).toBe(then);
       replaysAll(wh);
       // After the change, the home side's starters (who have backups listed) are on the field far less than before.
-      const homeMen = (w: Warehouse, from: number, to: number): string[] => {
-        const out: string[] = [];
-        for (let i = from; i < to; i++) {
-          if (isKickRow(w.plays[i]!)) continue;
-          const men = menOf(w, i), off = w.plays[i]![COL.offense] === 0;
-          out.push(...(off ? men.slice(0, 11) : men.slice(11)));
-        }
-        return out;
-      };
-      const share = (men: string[]): number => men.filter((id) => starters.has(id)).length / Math.max(1, men.length);
-      expect(share(homeMen(ref, n, ref.plays.length))).toBeGreaterThan(share(homeMen(wh, n, wh.plays.length)) + 0.1);
-    });
+      const drops = [first, ...Array.from({ length: GAP_SEEDS - 1 }, (_, k) => relined({ ...g, job: { ...g.job, seed: g.job.seed + 1 + k } }))]
+        .map((r) => r.refShare - r.relinedShare);
+      for (const [k, d] of drops.entries()) expect(d, `seed ${g.job.seed + k}`).toBeGreaterThan(0);
+      expect(drops.reduce((a, d) => a + d, 0) / drops.length).toBeGreaterThan(GAP_MEAN);
+    }, 120_000);
   }
 
   it('a peek after it lines up the new men; it never lands inside an open live step', () => {
