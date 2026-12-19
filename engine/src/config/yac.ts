@@ -88,7 +88,7 @@ export interface YacConfig {
      * carrier at his contact y + max(0, fall), the fall after the tackle style (a hit's `stopYds`, a dive's `fallYds`),
      * so falling forward still counts and being driven back (or stopped short behind the contact) costs no ground.
      * False: contact y + fall, which can be behind the contact point. Across the field is unchanged (the carrier's x,
-     * spotted between the hashes by the series).
+     * spotted between the hashes by the series). Default true (flipped with its golden re-pin; false replays the old spot).
      */
     forwardProgressOnly: boolean;
     /** A tackler coming from behind the carrier (chasing him) only gets an arm on him: the chance is scaled toward this, by how far behind he comes from (1 = no effect). */
@@ -228,7 +228,7 @@ export const DEFAULT_YAC: YacConfig = {
     momentumS: 0.15,
     fallPerStrengthYds: 0.75,
     maxFallYds: 1.75,
-    forwardProgressOnly: false,
+    forwardProgressOnly: true,
     fromBehindFactor: 0.7,
     blockedFactor: 0.5,
     missStunMs: 350,

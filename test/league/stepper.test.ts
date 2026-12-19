@@ -18,19 +18,20 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * for AI audibles (A7 of #241, pre-approved re-pin of 2026-12-13, docs/decisions/ai_audibles.md): the results of adaptive 0
  * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
  * And once more for the beaten move's brokenTackle (A1 of the overnight run, J approved 2026-12-17): every result and every log hash moved (the injury roll reads the new contact); the old pairs are in git history at 91b6d4f.
+ * And once more for spot = real forward progress (J approved 2026-12-18, docs/decisions/spot_forward_progress.md, `yac.tackle.forwardProgressOnly` on): a driven-back carrier is spotted at the contact y, so every result but standard 1's moved and every log hash moved (with the stamp); the old pairs are in git history at 20aefe3.
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['c50359002b8abae1:8104', '7db479db2f8b2cf8:31540'],
-  'standard 2': ['bef016393e810027:8286', '5452770be3d0381f:30416'],
-  'standard 3': ['2bf5ab1ad948edb7:6970', 'ed2b60f59a98efc1:27056'],
-  'standard full length': ['1d42c0df1a84ba10:16750', '04271dd0707b1e58:55787'],
-  'standard overtime': ['cb068358f4b1be91:10811', '4f4b615183da5978:37929'],
-  'standard xfl + house rule': ['f1c7f7f6754e853a:11055', '99e6bb137db97827:38901'],
-  'adaptive 0': ['fb43b99c72e15806:14027', 'e7fb8dba2930beaf:39156'],
-  'adaptive 1': ['901916f54733930c:12825', '98caae894ebbde31:36743'],
-  'adaptive 2': ['660269050a91e000:10784', '6341d591e552664c:31889'],
-  'adaptive 3': ['33b0c92566790a0d:13864', '1ef2bf225fb73c9c:39493'],
-  'adaptive injuries + rotation': ['8d47c8c89224f6d0:19916', 'ea53952e38696d01:51248'],
+  'standard 1': ['c50359002b8abae1:8104', 'af1ff398d8516003:31539'],
+  'standard 2': ['eeb8e5df6bbda234:11200', 'bfee60b2f1f1760f:36929'],
+  'standard 3': ['5dae5c24a3687fd2:11544', 'f003b8bf76865757:38035'],
+  'standard full length': ['a33b2882acda96f6:17697', '87b9f4ac2c491edc:57940'],
+  'standard overtime': ['2c6a53b3ba7210d0:10839', 'e42a5276472a355a:37913'],
+  'standard xfl + house rule': ['d6324c5360dac0be:10378', '8f68dcf426c74be4:37180'],
+  'adaptive 0': ['d60c1999b6848bf5:12439', '662619ee71f41bfa:36910'],
+  'adaptive 1': ['eec8b183d2b6f079:12304', '8092a9fd5c3d0b7e:34367'],
+  'adaptive 2': ['837fb9e819e33942:13377', '6ed463a5186263e2:37748'],
+  'adaptive 3': ['62c203f28a1a5f19:14488', '97e5ce3d7ac0b80f:37647'],
+  'adaptive injuries + rotation': ['bd61e0c4b46d30ec:20724', '4843f39586300087:53137'],
 };
 
 const games = parityGames();
