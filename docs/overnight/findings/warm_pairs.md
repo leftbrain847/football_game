@@ -45,3 +45,28 @@ The card runs builds back to back (no frames drawn), so its length is the gear C
 Its cost: a 3D_engine change (resumable `gearFor`) and stand-ins on the first play for ~11-16 s on a fresh page. If stand-ins at
 kickoff are not acceptable, add a short card for the first play's players only (~4-6 s fresh, ~2-3 s on later games) and slice the rest.
 Not pursued (out of scope here): keeping sewn gear across page loads, trimming the roster warm list (53 of 74 builds are the pool and depths 2-3).
+
+## Follow-up (J, 2026-12-18 19:14): "a snap mid-lag plays smoothly; lag resumes after the whistle"
+
+ABQ-LOU, fresh page, SwiftShader, Watch on every snap; phone = here x 0.31.
+1. Roster warm-up holds while a snap is live, by design (`DEFAULT_ROSTER_WARM.holdPhases = ['live']`). Across 4 runs (8-20 snaps), no gear finished
+   during a snap except 2 builds that ran within 0.7 s of the whistle (the phase flips mid-frame). The players on the field are full gear:
+   the first play's 21 bodies are built before the swap (`warmKit`, 13.5-14.7 s here, ~4.3 s phone; stand-ins only before that), and every
+   live snap after the swap draws cached gear. So a snap is smooth because warm-up stops, and lag resumes when it restarts after the whistle.
+2. What warm-up builds that a live play doesn't use (today, 20 plays): roster warm 53 bodies (33.5 s here, ~10.4 s phone); 19 came on
+   (mostly the other unit at a change of possession), 34 never did (21.5 s here, ~6.7 s phone: depth rows 2-3, packages, the pool).
+   Every body builds 3 detail levels; lod1+lod2 are 27% of gear time (which level each player draws depends on camera distance; not measured).
+   Both teams' gear is needed (both are on the field). Other per-line-up cost: `prewarmLevels` ~300 ms here (~95 ms phone) per line-up on
+   35459fc; #373 (merged since) removes it on most line-ups.
+3. Settle and worst main-thread task (phone estimates):
+
+| Mode | Roster gear built | Settle | Worst task after the swap | Other cost |
+| --- | --- | --- | --- | --- |
+| Today | 53 (10.4 s) | 17-18 s (J) | ~300 ms, about 53 times between snaps | 34 bodies never used in 20 plays |
+| Lean: only on-field players, built at line-up (#debug-lean) | 17 at once at the 1st change of possession | ~4.5 s, then a freeze | ~3 s, one line-up (9.6 s here) | none |
+| Next unit's starters only (#debug-next) | 19 (3.5 s); 18 came on | ~9 s | ~210 ms, about 19 times | a later sub builds at his line-up (~200 ms) |
+| Slicing (estimate, needs 3D_engine) | as chosen | ~49 s today's list, ~21 s next-unit list | render + 6-8 ms | 3D_engine stepper |
+
+Recommendation: warm only the next unit's starters (a config change in src/game: `units ['next'], depths 1, pool false`; no 3D_engine
+change), on top of #373. It halves the settle (about 9 s vs 17-18), cuts the hitches between snaps from about 53 to about 19, and keeps the
+change of possession free. If the remaining ~200 ms hitches still show, slicing the gear builder is the next step.

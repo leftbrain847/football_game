@@ -5,7 +5,7 @@
  * and controls are the pure modules in src/game; this file wires them to the DOM, the clock and three.js.
  */
 import * as THREE from 'three';
-import { perfInfo, perfJob, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
+import { PERF_LEAN, PERF_NEXT, perfInfo, perfJob, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
@@ -894,7 +894,7 @@ export function runGame(
   const warmRoster = (kit: PlayerKit, teams: [unknown, unknown]): void => {
     const lu = pauseLineups();
     if (!lu) return;
-    const list = rosterWarmList(lu, field.offenseNow(), C.rosterWarm);
+    const list = rosterWarmList(lu, field.offenseNow(), PERF_NEXT ? { ...C.rosterWarm, units: ['next'], depths: 1, pool: false } : C.rosterWarm);
     const jobs = field.rosterJobs(kit, teams, list).map((j, i) => () => perfJob('roster', list[i]!, j));
     const slice = (): void => {
       if (stopped || !jobs.length) return;
@@ -920,7 +920,7 @@ export function runGame(
           if (stopped) return;
           if (canSwapKit(curr.phase)) perfRun('kit swap', () => field.useKit(kit, true, teams));
           else kitReady = { kit, teams };
-          warmRoster(kit, teams);
+          if (!PERF_LEAN) warmRoster(kit, teams);
         });
     };
     later(slice);

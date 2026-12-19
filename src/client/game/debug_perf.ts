@@ -4,8 +4,29 @@
 // ?debug=1, or #debug where a query string can't reach the page (a claude.ai artifact passes only a plain #name).
 const ON_ = typeof location !== 'undefined' && (new URLSearchParams(location.search).get('debug') === '1' || location.hash === '#debug');
 
-const ON = ON_;
-if (ON) (globalThis as Record<string, unknown>).__gearPhases = [];
+const ON = ON_ || (typeof location !== 'undefined' && (location.hash === '#debug-lean' || location.hash === '#debug-next'));
+/** #debug-next: the roster warm-up covers only the next unit's starters (no deeper rows, no pool). */
+export const PERF_NEXT = typeof location !== 'undefined' && location.hash === '#debug-next';
+/** #debug-lean: no roster warm-up; a body is built when it first lines up (the investigation's lean mode). */
+export const PERF_LEAN = typeof location !== 'undefined' && location.hash === '#debug-lean';
+if (ON) {
+  const G = globalThis as Record<string, unknown>;
+  G.__gearPhases = [];
+  G.__gearUsed = {};
+  G.__gearCtx = 'other';
+}
+/** Tags gear built inside `f` with `ctx` (who asked for it). */
+export function perfCtx<T>(ctx: string, f: () => T): T {
+  if (!ON) return f();
+  const G = globalThis as Record<string, unknown>, was = G.__gearCtx;
+  G.__gearCtx = ctx;
+  try {
+    return f();
+  } finally {
+    G.__gearCtx = was;
+  }
+}
+const phases: { at: number; live: boolean; play: number }[] = [];
 
 /** Frame gap (ms) above which a frame counts as slow. */
 const SLOW_MS = 50;
@@ -47,7 +68,7 @@ let lastSlowAt = 0;
 export function perfJob(kind: string, body: { team: number; body: { heightIn: number; weightLb: number; position?: string } } | null, f: () => void): void {
   if (!ON) return f();
   const t = performance.now();
-  f();
+  perfCtx(kind, f);
   jobs.push({ kind, at: t - t0Open, ms: performance.now() - t, ...(body ? { team: body.team, heightIn: body.body.heightIn, weightLb: body.body.weightLb, position: body.body.position } : {}) });
 }
 
@@ -65,6 +86,7 @@ export function perfRecord(name: string, ms: number): void {
 export function perfPlay(live: boolean): void {
   if (!ON) return;
   if (live && !wasLive) play++;
+  if (live !== wasLive) phases.push({ at: (performance.now() - t0Open) / 1000, live, play });
   wasLive = live;
 }
 
@@ -78,13 +100,15 @@ export function startPerfOverlay(parent: HTMLElement): void {
   let prev = performance.now();
   t0Open = prev;
   const slowFrames: { at: number; gap: number; tasks: string }[] = [];
-  (globalThis as Record<string, unknown>).__perf = { totals, jobs, slowFrames, settle: () => (lastSlowAt ? (lastSlowAt - t0Open) / 1000 : 0) };
+  const allGaps: number[] = [];
+  (globalThis as Record<string, unknown>).__perf = { totals, jobs, slowFrames, phases, gaps: allGaps, settle: () => (lastSlowAt ? (lastSlowAt - t0Open) / 1000 : 0) };
   let shown = 0;
   const tick = (now: number): void => {
     if (!box.isConnected) return;
     const gap = now - prev;
     prev = now;
     gaps.push({ at: now, gap });
+    allGaps.push(Math.round(gap));
     while ((gaps[0]?.at ?? now) < now - WINDOW_MS) gaps.shift();
     if (gap > SLOW_MS && now - t0Open > 300) {
       lastSlow = { gap, at: now, tasks: ran };

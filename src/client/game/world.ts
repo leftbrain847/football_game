@@ -4,7 +4,7 @@
  * each receiver's tint). Reads the engine's `RenderView`s, blended between ticks; places everything through the
  * view flip (src/game/frame.ts).
  */
-import { perfRecord } from './debug_perf';
+import { perfCtx, perfRecord } from './debug_perf';
 import * as THREE from 'three';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { toWorld, yawOf, type FieldSize } from '../../game/frame';
@@ -518,7 +518,9 @@ export class FieldPlay {
     this.figures.clear();
     this.contacts.reset();
     if (!this.teams) return;
-    view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
+    const tSet = performance.now();
+    perfCtx('setPlay', () => view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i))));
+    perfRecord('setPlay', performance.now() - tSet);
     this.routeKey = '';
     this.prewarmLevels();
   }
