@@ -95,6 +95,6 @@ export function playedOfResult(state: FranchiseState, job: GameJob, r: GameResul
   if (r.home !== job.home || r.away !== job.away) throw new Error(`a ${r.away}@${r.home} result for the ${job.away}@${job.home} game`);
   return {
     key: gameKey(job), year: job.season ?? state.clock.year, week: job.week ?? 0, home: job.home, away: job.away,
-    score: [r.score[0], r.score[1]], box: r.box, snaps: { ...r.snaps }, plays: r.plays, ...(r.injuries.length ? { injuries: [...r.injuries] } : {}),
+    score: [r.score[0], r.score[1]], box: r.box, snaps: { ...r.snaps }, plays: r.plays, ...(r.overtime ? { overtime: true } : {}), ...(r.injuries.length ? { injuries: [...r.injuries] } : {}),
   };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { draftOf, emptyBox, recordGame, isDraftDone, makePick, simRest, simToUserPick, suggestPick, availablePlayers, type FranchiseState } from '../../src/franchise';
 import { moveStatsProvider } from '../../src/franchise/explore';
 import { checkpointIn, leagueOf } from '../../src/league';
-import { draftRoomOf, gameKey, seasonDraftFrom, seasonView, withPlayed, withSeasonDraft, type SeasonStop } from '../../src/league/myseason';
+import { draftRoomOf, gameKey, resultOf, seasonDraftFrom, seasonView, withPlayed, withSeasonDraft, type SeasonStop } from '../../src/league/myseason';
 import { openPool } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimResult } from '../../src/client/league/sim';
 import { playedGameOf, rowWords, weekLabel } from '../../src/client/franchise/season';
@@ -85,6 +85,14 @@ describe('the season loop', () => {
     // The standings count it: a 41–3 win for you.
     expect(checkpointIn(played)!.season.records[me]!.w).toBe(v.season.records[me]!.w + 1);
   }, 300_000);
+
+  it('a game played on the screen keeps its overtime (the screen\u2019s final says whether it went to overtime)', async () => {
+    let s = mine();
+    for (let i = 0; i < 4 && !seasonView(s, s.userTeamId!, TINY).mine; i++) s = (await leg(s, { week: seasonView(s, s.userTeamId!, TINY).season.week + 2 })).state;
+    const me = s.userTeamId!, job = seasonView(s, me, TINY).mine!;
+    expect(resultOf(playedGameOf(s, job, me, [20, 17], emptyBox(), 0, true)).overtime).toBe(true);
+    expect(resultOf(playedGameOf(s, job, me, [20, 17], emptyBox(), 0)).overtime).toBe(false);
+  }, 900_000);
 
   it('playoffs: a four-team bracket, stopping before each of your games, is still the league’s own', async () => {
     const cfg = { ...TINY, playoffs: { ...TINY.playoffs, perConference: 4, byes: 0 } };

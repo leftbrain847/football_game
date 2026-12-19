@@ -383,7 +383,7 @@ export function runGame(
   home: TeamSpec, away: TeamSpec, onExit: () => void,
   /** `onFinal`: each game that reaches the final whistle, with its box score (franchise reps and careers) and its play log (src/game/live_log.ts; null in the tutorial). */
   opts: {
-    seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox, log: Warehouse | null) => void; tutorial?: TutorialRun;
+    seed?: number; config?: GameScreenConfig; kit?: PlayerKit; base?: GameConfig; lineups?: Lineups; onFinal?: (score: readonly [number, number], box: GameBox, log: Warehouse | null, overtime?: boolean) => void; tutorial?: TutorialRun;
     /** Replace the final card (the Daily Drive's result). `again` replays the same seed; `menu` leaves. */
     finalCard?: (game: GameState, again: () => void, menu: () => void) => HTMLElement;
     /** Your team's designed plays (the play designer), each with how cleanly your staff runs it: extra cards in your play picker. */
@@ -2012,12 +2012,12 @@ export function runGame(
       if (!credited) {
         const res = lg.finish();
         game = lg.state();
-        opts.onFinal?.(lg.seated(res.score), res.box, res.log ?? null);
+        opts.onFinal?.(lg.seated(res.score), res.box, res.log ?? null, res.overtime);
       }
       credited = true;
       showFinal();
     } else if (s.kind === 'final') {
-      if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]], game.box, liveLog?.wh ?? null);
+      if (!credited) opts.onFinal?.([game.series.score[0], game.series.score[1]], game.box, liveLog?.wh ?? null, game.clock?.overtime != null);
       credited = true;
       showFinal();
     }
