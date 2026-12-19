@@ -139,6 +139,30 @@ describe('no outside network in tests', () => {
     expect(takeRefusals()).toEqual(['socket localhost:443 resolved to 192.0.2.1']);
   });
 
+  // A bracketed IP is a name to Node (only a bare IP literal skips the lookup), so its custom lookup is checked too.
+  for (const host of ['[::1]', '[127.0.0.1]']) {
+    it(`net.connect to ${host} with a custom lookup answering an outside address is refused`, async () => {
+      const err = await firstError((onError) => {
+        net.connect({ host, port: 443, lookup: toOutside }).on('error', (e) => onError(e as Error));
+      });
+      expect(err.message).toMatch(/resolved to 192\.0\.2\.1/);
+      expect(takeRefusals()).toEqual([`socket ${host}:443 resolved to 192.0.2.1`]);
+    });
+  }
+
+  it('an http Agent request to [::1] whose lookup answers an outside address is refused', async () => {
+    const agent = new http.Agent({ lookup: toOutside });
+    try {
+      const err = await firstError((onError) => {
+        http.get({ host: '[::1]', port: 443, path: '/', agent }, () => undefined).on('error', onError);
+      });
+      expect(err.message).toMatch(/resolved to 192\.0\.2\.1/);
+    } finally {
+      agent.destroy();
+    }
+    expect(takeRefusals()).toEqual(['socket [::1]:443 resolved to 192.0.2.1']);
+  });
+
   it('dns.lookup of a *.localhost name is answered locally: no resolver is called', async () => {
     // The system lookup runs on libuv's thread pool and can only call back on a later turn of the event loop; the local
     // answer arrives in a microtask, before that. So a callback that has run after one awaited microtask was answered here.
@@ -146,11 +170,14 @@ describe('no outside network in tests', () => {
     namedLookup('foo.localhost', (err: unknown, address: unknown, family: unknown) => got.push(err, address, family));
     namedLookup('foo.localhost', { family: 6 }, (err: unknown, address: unknown, family: unknown) => got.push(err, address, family));
     namedLookup('bar.foo.localhost', { all: true }, (err: unknown, all: unknown) => got.push(err, all));
+    // localhost with family 6: with no `::1 localhost` hosts line the system lookup would send an AAAA query.
+    namedLookup('localhost', { family: 6 }, (err: unknown, address: unknown, family: unknown) => got.push(err, address, family));
     await Promise.resolve();
     expect(got).toEqual([
       null, '127.0.0.1', 4,
       null, '::1', 6,
       null, [{ address: '127.0.0.1', family: 4 }, { address: '::1', family: 6 }],
+      null, '::1', 6,
     ]);
     expect(await promisesLookup('foo.localhost')).toEqual({ address: '127.0.0.1', family: 4 });
     expect(takeRefusals()).toEqual([]);

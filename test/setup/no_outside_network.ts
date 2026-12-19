@@ -15,8 +15,10 @@
  *   is called. A resolve* or reverse call for a loopback name or address is answered here, without a query (a resolver
  *   query always goes to the configured DNS server, which is not loopback): localhost -> 127.0.0.1 / ::1, a loopback
  *   address -> localhost, any other record type -> ENODATA. dns.lookup of a *.localhost name is answered here too
- *   (127.0.0.1 / ::1), since the system resolver would send it to the DNS server; dns.lookup of localhost or an IP
- *   literal goes to the system lookup, which answers from the hosts file or the literal.
+ *   (127.0.0.1 / ::1), since the system resolver would send it to the DNS server, and so is dns.lookup of localhost
+ *   with family 6 (::1), which the system lookup sends to the DNS server when the hosts file has no `::1 localhost`
+ *   line; any other dns.lookup of localhost, or of an IP literal, goes to the system lookup, which answers from the
+ *   hosts file or the literal.
  * Named imports of node:net, node:http, node:https and node:tls need nothing extra: they all connect through
  * net.Socket.prototype.connect, which is patched on the prototype (the proof test covers named http, https and tls).
  * Each refusal throws (or rejects, for promise forms) naming the host, AND is recorded. After each test file, afterAll
@@ -138,8 +140,9 @@ net.Socket.prototype.connect = function (this: Socket, ...args: unknown[]) {
     if (!isLoopback(host)) refuse(`socket ${host}:${String(o.port)}`);
     // A name (not an IP literal) is resolved before connecting: check what it resolves to. Node calls options.lookup,
     // or dns.lookup when there is none (looked up at call time, so the guarded one).
-    const bare = host.replace(/^\[|\]$/g, '');
-    if (!net.isIPv4(bare) && !net.isIPv6(bare)) {
+    // Node's own rule: it skips the lookup only for a bare IP literal. A bracketed one ('[::1]', '[127.0.0.1]') is a
+    // name to Node and goes to the lookup, so it is wrapped too.
+    if (!net.isIPv4(host) && !net.isIPv6(host)) {
       const inner: AnyFn = typeof o.lookup === 'function'
         ? (o.lookup as AnyFn)
         : function (this: unknown, ...a: unknown[]) { return ((dns as unknown as { lookup: AnyFn }).lookup).apply(this, a); };
@@ -195,18 +198,22 @@ const guardResolver = (real: AnyFn, name: string, what: string, asPromise: boole
 
 /**
  * lookup: outside names are refused. A *.localhost name is answered here (127.0.0.1 / ::1, by the family asked for):
- * the system resolver would send it to the configured DNS server. localhost itself and IP literals go to the real
- * lookup, which answers them from the hosts file or the literal, with no query.
+ * the system resolver would send it to the configured DNS server. So is localhost with family 6 (::1): with no
+ * `::1 localhost` line in the hosts file, the system lookup would send an AAAA query. Any other lookup of localhost,
+ * and IP literals, go to the real lookup, which answers them from the hosts file or the literal, with no query.
  */
 const isSubLocalhost = (host: string): boolean => host.toLowerCase().replace(/\.$/, '').endsWith('.localhost');
 const guardLookup = (real: AnyFn, what: string, asPromise: boolean): AnyFn => {
   const refused = guardFirst(real, what, asPromise);
   return function (this: unknown, ...args: unknown[]) {
     const host = args[0];
-    if (typeof host !== 'string' || !isSubLocalhost(host)) return refused.apply(this, args);
     const opt = args[1];
     const o = typeof opt === 'object' && opt !== null ? (opt as { family?: unknown; all?: unknown }) : {};
     const fam = typeof opt === 'number' ? opt : o.family === 'IPv4' ? 4 : o.family === 'IPv6' ? 6 : Number(o.family ?? 0);
+    // localhost with family 6: the hosts file may have no `::1 localhost` line, and then the system lookup sends an AAAA
+    // query to the DNS server; answered here instead.
+    const local = typeof host === 'string' && (isSubLocalhost(host) || (fam === 6 && /^localhost\.?$/i.test(host)));
+    if (!local) return refused.apply(this, args);
     if (fam !== 0 && fam !== 4 && fam !== 6) return real.apply(this, args); // Node throws its own argument error
     const all = [{ address: '127.0.0.1', family: 4 }, { address: '::1', family: 6 }].filter((a) => !fam || a.family === fam);
     if (asPromise) return Promise.resolve(o.all === true ? all : all[0]);
