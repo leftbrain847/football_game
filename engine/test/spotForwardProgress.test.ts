@@ -3,7 +3,7 @@ import { applyPlay, ballX, fallForward, goalLineY, newDrive, playSetupOf, spotBe
 import { SETUP, fullConfig, play } from './helpers';
 
 // Spot = real forward progress (J, 2026-12-18; docs/decisions/spot_forward_progress.md).
-// `yac.tackle.forwardProgressOnly`: the spot is contact y + max(0, fall); off (the default) it is contact y + fall.
+// `yac.tackle.forwardProgressOnly`: the spot is contact y + max(0, fall) (the default since the re-pin); off it is contact y + fall.
 const on = fullConfig({ yac: { tackle: { forwardProgressOnly: true }, fumbles: { enabled: false } } });
 const off = fullConfig({ yac: { tackle: { forwardProgressOnly: false }, fumbles: { enabled: false } } });
 /** The bottom of the rating scale (−1 in `ratingDelta`) and the top (+1). */
@@ -21,8 +21,8 @@ function contact(cfg: typeof on, pos: { x: number; y: number }, vel: { x: number
 }
 
 describe('spot: real forward progress (yac.tackle.forwardProgressOnly)', () => {
-  it('defaults to off (today\'s spot, goldens unchanged)', () => {
-    expect(fullConfig().yac.tackle.forwardProgressOnly).toBe(false);
+  it('defaults to on (J, 2026-12-18; goldens re-pinned with it)', () => {
+    expect(fullConfig().yac.tackle.forwardProgressOnly).toBe(true);
   });
 
   it('a driven-back carrier (negative fall) is spotted at the contact y, not behind it', () => {
