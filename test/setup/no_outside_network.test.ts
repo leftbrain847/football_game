@@ -100,6 +100,62 @@ describe('no outside network in tests', () => {
     expect(takeRefusals()).toEqual([]);
   });
 
+  it('a numeric string first argument is a port, not a unix socket path: connect(\'443\', outside) is refused', () => {
+    const s = new net.Socket();
+    s.on('error', () => undefined);
+    expect(() => s.connect('443', '192.0.2.1')).toThrow(/192\.0\.2\.1/);
+    s.destroy();
+    expect(takeRefusals()).toEqual(['socket 192.0.2.1:443']);
+  });
+
+  /** Connects with the given starter and resolves with the error the socket or request reports. */
+  const firstError = (start: (onError: (e: Error) => void) => void): Promise<Error> =>
+    new Promise((resolve) => start(resolve));
+  const toOutside = (_h: unknown, o: unknown, cb: (...a: unknown[]) => void): void => {
+    if ((o as { all?: boolean }).all) cb(null, [{ address: '192.0.2.1', family: 4 }]);
+    else cb(null, '192.0.2.1', 4);
+  };
+
+  it('a custom lookup that answers a loopback name with an outside address is refused (net, both lookup forms)', async () => {
+    for (const autoSelectFamily of [true, false]) {
+      const err = await firstError((onError) => {
+        net.connect({ host: 'localhost', port: 443, lookup: toOutside, autoSelectFamily }).on('error', (e) => onError(e as Error));
+      });
+      expect(err.message).toMatch(/outside host: socket localhost:443 resolved to 192\.0\.2\.1/);
+    }
+    expect(takeRefusals()).toEqual(['socket localhost:443 resolved to 192.0.2.1', 'socket localhost:443 resolved to 192.0.2.1']);
+  });
+
+  it('an http Agent whose lookup answers an outside address is refused', async () => {
+    const agent = new http.Agent({ lookup: toOutside });
+    try {
+      const err = await firstError((onError) => {
+        http.get({ host: 'localhost', port: 443, path: '/', agent }, () => undefined).on('error', onError);
+      });
+      expect(err.message).toMatch(/resolved to 192\.0\.2\.1/);
+    } finally {
+      agent.destroy();
+    }
+    expect(takeRefusals()).toEqual(['socket localhost:443 resolved to 192.0.2.1']);
+  });
+
+  it('dns.lookup of a *.localhost name is answered locally: no resolver is called', async () => {
+    // The system lookup runs on libuv's thread pool and can only call back on a later turn of the event loop; the local
+    // answer arrives in a microtask, before that. So a callback that has run after one awaited microtask was answered here.
+    const got: unknown[] = [];
+    namedLookup('foo.localhost', (err: unknown, address: unknown, family: unknown) => got.push(err, address, family));
+    namedLookup('foo.localhost', { family: 6 }, (err: unknown, address: unknown, family: unknown) => got.push(err, address, family));
+    namedLookup('bar.foo.localhost', { all: true }, (err: unknown, all: unknown) => got.push(err, all));
+    await Promise.resolve();
+    expect(got).toEqual([
+      null, '127.0.0.1', 4,
+      null, '::1', 6,
+      null, [{ address: '127.0.0.1', family: 4 }, { address: '::1', family: 6 }],
+    ]);
+    expect(await promisesLookup('foo.localhost')).toEqual({ address: '127.0.0.1', family: 4 });
+    expect(takeRefusals()).toEqual([]);
+  });
+
   it('loopback in every spelling is allowed: no refusal and no record', async () => {
     for (const host of ['::1', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1']) {
       const s = net.connect({ host, port: 9 });
@@ -126,6 +182,14 @@ describe('no outside network in tests', () => {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/`);
       expect(await res.text()).toBe('ok');
+      const viaName = await new Promise<string>((resolve, reject) => {
+        const s = net.connect({ host: 'app.localhost', port, family: 4 }, () => {
+          s.on('data', (d) => { resolve(String(d)); s.destroy(); });
+          (s as unknown as { write(x: string): void }).write('GET / HTTP/1.0\r\n\r\n');
+        });
+        s.on('error', (e) => reject(e as Error));
+      });
+      expect(viaName).toMatch(/^HTTP\/1\.[01] 200/);
     } finally {
       await new Promise<void>((r) => server.close(() => r()));
     }

@@ -4,22 +4,32 @@
  *
  * Guarded, for any host other than loopback:
  * - fetch and the WebSocket constructor: refused before any request is made;
- * - every TCP socket (net.connect, and so http, https and tls): refused before the socket connects;
+ * - TCP sockets opened through net.Socket.prototype.connect (net.connect, and so http, https and tls): the host name
+ *   is checked before connecting, and so is every address it resolves to, whichever lookup resolves it (a custom
+ *   `lookup` option or one an http/https Agent passes down included); an outside one is refused before the socket
+ *   connects. A string first argument is a unix socket path only when it does not read as a number (Node's own rule),
+ *   so connect('443', host) is checked as a port;
  * - dns: lookup, resolve*, reverse and lookupService, in the callback, dns.promises and dns.Resolver forms, and
  *   whether the test reaches them through the default object, a named import (`import { lookup } from 'node:dns'`), a
  *   namespace import (`import * as dns from 'node:dns'`) or node:dns/promises. The name is checked before the resolver
  *   is called. A resolve* or reverse call for a loopback name or address is answered here, without a query (a resolver
  *   query always goes to the configured DNS server, which is not loopback): localhost -> 127.0.0.1 / ::1, a loopback
- *   address -> localhost, any other record type -> ENODATA.
+ *   address -> localhost, any other record type -> ENODATA. dns.lookup of a *.localhost name is answered here too
+ *   (127.0.0.1 / ::1), since the system resolver would send it to the DNS server; dns.lookup of localhost or an IP
+ *   literal goes to the system lookup, which answers from the hosts file or the literal.
  * Named imports of node:net, node:http, node:https and node:tls need nothing extra: they all connect through
  * net.Socket.prototype.connect, which is patched on the prototype (the proof test covers named http, https and tls).
  * Each refusal throws (or rejects, for promise forms) naming the host, AND is recorded. After each test file, afterAll
  * fails the file if anything was recorded, so a test that catches the error still fails. A proof test that expects a
  * refusal clears the record after checking it.
- * Loopback: localhost, *.localhost, 127.x.x.x, ::1 in any spelling, ::ffff:127.x.x.x.
+ * Loopback names: localhost and *.localhost (answered locally as above). Loopback addresses: 127.x.x.x, ::1 in any
+ * spelling, ::ffff:127.x.x.x.
  * Known gaps, none used by any test today:
- * - not guarded: dgram (UDP), child processes (child_process, which do not load this file) and worker threads (each has
- *   its own copy of the builtins and globals);
+ * - not guarded: dgram (UDP), child processes (child_process, which do not load this file), worker threads (each has
+ *   its own copy of the builtins and globals), and anything that opens a socket without net.Socket.prototype.connect
+ *   (Node's internal bindings, native addons);
+ * - localhost goes to the system lookup: if the hosts file maps it to an outside address, the connect check refuses
+ *   that address, but the plain dns.lookup call returns it;
  * - refused although local: 0.0.0.0 and :: (the "any" addresses) are not treated as loopback.
  */
 import { afterAll } from 'vitest';
@@ -93,20 +103,56 @@ if (typeof RealWebSocket === 'function') {
   } as unknown as typeof WebSocket;
 }
 
-// Every TCP socket (net.connect, http, https, tls all end here): check the host before connecting.
-// Node hands connect its normalized arguments as one array: [options, callback]; or the plain (port, host) form.
+// Every TCP socket that goes through net.Socket.prototype.connect (net.connect, and so http, https and tls): the host
+// name is checked before connecting, and so is every address it resolves to, whichever lookup resolves it (a custom
+// `lookup` option, or one an http/https Agent passes down, included). Node hands connect its normalized arguments as one
+// array: [options, callback]; or the plain (port, host) / (path) forms.
+/** Node's own rule (isPipeName in lib/net.js): a string is a unix socket path only when it does not read as a number. */
+const isPipeName = (s: unknown): s is string => typeof s === 'string' && !(Number(s) >= 0);
+/** An address a lookup returned: loopback only when it is an IP literal in the loopback range (a name is not an address). */
+const isLoopbackAddress = (a: unknown): boolean => typeof a === 'string' && (net.isIPv4(a) || net.isIPv6(a)) && isLoopback(a);
+type LookupCb = (err: unknown, address?: unknown, family?: unknown) => void;
+/** Wraps the lookup Node will call for a loopback name so that an outside answer is refused and recorded, not connected to. */
+const checkedLookup = (inner: AnyFn, where: string): AnyFn =>
+  function (this: unknown, ...args: unknown[]) {
+    const cb = args[args.length - 1];
+    if (typeof cb !== 'function') return inner.apply(this, args);
+    const done = cb as LookupCb;
+    return inner.apply(this, [...args.slice(0, -1), (err: unknown, address?: unknown, family?: unknown) => {
+      if (err) return done(err);
+      const list = Array.isArray(address) ? address.map((a) => (a as { address?: unknown } | null)?.address) : [address];
+      const outside = list.find((a) => !isLoopbackAddress(a));
+      if (list.length === 0 || outside !== undefined) return done(refusal(`${where} resolved to ${String(outside)}`));
+      return done(null, address, family);
+    }]);
+  };
 const realConnect = net.Socket.prototype.connect as (...a: unknown[]) => Socket;
 net.Socket.prototype.connect = function (this: Socket, ...args: unknown[]) {
   const top: unknown[] = Array.isArray(args[0]) ? (args[0] as unknown[]) : args;
   const first = top[0];
-  if (typeof first === 'string') return realConnect.apply(this, args); // a unix socket path: local
+  if (isPipeName(first)) return realConnect.apply(this, args); // a unix socket path: local
   if (typeof first === 'object' && first !== null) {
-    const o = first as { host?: string; port?: number; path?: string };
+    const o = first as { host?: string; port?: number; path?: string; lookup?: unknown };
     if (o.path) return realConnect.apply(this, args); // a unix socket path: local
-    if (!isLoopback(o.host ?? 'localhost')) refuse(`socket ${o.host}:${o.port}`);
+    const host = o.host ?? 'localhost';
+    if (!isLoopback(host)) refuse(`socket ${host}:${String(o.port)}`);
+    // A name (not an IP literal) is resolved before connecting: check what it resolves to. Node calls options.lookup,
+    // or dns.lookup when there is none (looked up at call time, so the guarded one).
+    const bare = host.replace(/^\[|\]$/g, '');
+    if (!net.isIPv4(bare) && !net.isIPv6(bare)) {
+      const inner: AnyFn = typeof o.lookup === 'function'
+        ? (o.lookup as AnyFn)
+        : function (this: unknown, ...a: unknown[]) { return ((dns as unknown as { lookup: AnyFn }).lookup).apply(this, a); };
+      // A copy, so the caller's options object is not changed; the array Node normalized keeps its own markers.
+      top[0] = { ...o, lookup: checkedLookup(inner, `socket ${host}:${String(o.port)}`) };
+    }
   } else {
-    const host = typeof top[1] === 'string' ? top[1] : 'localhost';
-    if (!isLoopback(host)) refuse(`socket ${host}:${String(first)}`);
+    // (port[, host][, callback]), the port a number or a numeric string: rewritten into the options form exactly as
+    // Node's normalizeArgs would, so the checks above (host, and what it resolves to) apply to it too.
+    const opts: { port: unknown; host?: string } = { port: first };
+    if (top.length > 1 && typeof top[1] === 'string') opts.host = top[1];
+    const cb = args[args.length - 1];
+    return (net.Socket.prototype.connect as (...a: unknown[]) => Socket).apply(this, typeof cb === 'function' ? [opts, cb] : [opts]);
   }
   return realConnect.apply(this, args);
 } as typeof realConnect;
@@ -147,9 +193,37 @@ const guardResolver = (real: AnyFn, name: string, what: string, asPromise: boole
   };
 };
 
+/**
+ * lookup: outside names are refused. A *.localhost name is answered here (127.0.0.1 / ::1, by the family asked for):
+ * the system resolver would send it to the configured DNS server. localhost itself and IP literals go to the real
+ * lookup, which answers them from the hosts file or the literal, with no query.
+ */
+const isSubLocalhost = (host: string): boolean => host.toLowerCase().replace(/\.$/, '').endsWith('.localhost');
+const guardLookup = (real: AnyFn, what: string, asPromise: boolean): AnyFn => {
+  const refused = guardFirst(real, what, asPromise);
+  return function (this: unknown, ...args: unknown[]) {
+    const host = args[0];
+    if (typeof host !== 'string' || !isSubLocalhost(host)) return refused.apply(this, args);
+    const opt = args[1];
+    const o = typeof opt === 'object' && opt !== null ? (opt as { family?: unknown; all?: unknown }) : {};
+    const fam = typeof opt === 'number' ? opt : o.family === 'IPv4' ? 4 : o.family === 'IPv6' ? 6 : Number(o.family ?? 0);
+    if (fam !== 0 && fam !== 4 && fam !== 6) return real.apply(this, args); // Node throws its own argument error
+    const all = [{ address: '127.0.0.1', family: 4 }, { address: '::1', family: 6 }].filter((a) => !fam || a.family === fam);
+    if (asPromise) return Promise.resolve(o.all === true ? all : all[0]);
+    const cb = args[args.length - 1];
+    if (typeof cb !== 'function') return real.apply(this, args); // no callback: let Node throw its own argument error
+    const [one] = all as [{ address: string; family: number }];
+    queueMicrotask(() => (o.all === true ? cb(null, all) : cb(null, one.address, one.family)));
+    return undefined;
+  };
+};
+
 const patchDns = (target: object, what: string, asPromise: boolean, withLookup: boolean): void => {
   const obj = target as Record<string, unknown>;
-  if (withLookup) patch(obj, ['lookup', 'lookupService'], what, asPromise);
+  if (withLookup) {
+    if (typeof obj.lookup === 'function') obj.lookup = guardLookup(obj.lookup as AnyFn, `${what}.lookup`, asPromise);
+    patch(obj, ['lookupService'], what, asPromise);
+  }
   for (const name of RESOLVE) {
     const real = obj[name];
     if (typeof real === 'function') obj[name] = guardResolver(real as AnyFn, name, `${what}.${name}`, asPromise);

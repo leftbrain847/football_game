@@ -29,8 +29,12 @@ declare module 'node:http' {
     on(event: 'error', listener: (err: Error) => void): this;
   }
   export function createServer(handler: (req: unknown, res: ServerResponse) => void): Server;
-  export function get(url: string, cb: (res: unknown) => void): ClientRequest;
-  const http: { createServer: typeof createServer; get: typeof get };
+  export function get(url: string | Record<string, unknown>, cb: (res: unknown) => void): ClientRequest;
+  export class Agent {
+    constructor(options?: Record<string, unknown>);
+    destroy(): void;
+  }
+  const http: { createServer: typeof createServer; get: typeof get; Agent: typeof Agent };
   export default http;
 }
 
