@@ -29,6 +29,8 @@ export interface PlayedGame {
   plays: number;
   /** Who was hurt in it (./injuries.ts, the sim's own rule on the snaps played); absent: none. */
   injuries?: GameInjury[];
+  /** Whether it went to overtime (as the sim's result says); absent (a save from before this field): no. */
+  overtime?: boolean;
 }
 
 /** What the franchise keeps: the year, and its played games by key. */
@@ -59,7 +61,7 @@ export function withPlayed(state: FranchiseState, g: PlayedGame): FranchiseState
 export function resultOf(g: PlayedGame): GameResult {
   const [h, a] = g.score;
   return {
-    home: g.home, away: g.away, score: [h, a], winner: h > a ? g.home : a > h ? g.away : null, overtime: false, plays: g.plays,
+    home: g.home, away: g.away, score: [h, a], winner: h > a ? g.home : a > h ? g.away : null, overtime: g.overtime ?? false, plays: g.plays,
     box: g.box, calls: [{ run: 0, pass: 0 }, { run: 0, pass: 0 }], tape: emptyTape(), injuries: g.injuries ?? [], snaps: g.snaps,
   };
 }

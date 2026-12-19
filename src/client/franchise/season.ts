@@ -88,11 +88,11 @@ export function rowWords(r: ScheduleRow, abbr: (id: TeamId) => string): { what: 
 }
 
 /** A played game from the game screen's final: `you` is the score with your team first (the game screen's order). */
-export function playedGameOf(state: FranchiseState, job: GameJob, team: TeamId, you: readonly [number, number], box: PlayedGame['box'], plays: number): PlayedGame {
+export function playedGameOf(state: FranchiseState, job: GameJob, team: TeamId, you: readonly [number, number], box: PlayedGame['box'], plays: number, overtime = false): PlayedGame {
   const home = job.home === team, score: [number, number] = home ? [you[0], you[1]] : [you[1], you[0]];
   const snaps: Record<PlayerId, number> = {};
   for (const t of [job.home, job.away]) for (const s of gameSnaps(state, t, { ...DEFAULT_REPS_CONFIG, practiceSnaps: 0 })) snaps[s.id] = (snaps[s.id] ?? 0) + s.snaps;
-  return { key: gameKey(job), year: job.season ?? state.clock.year, week: job.week ?? 0, home: job.home, away: job.away, score, box, snaps, plays };
+  return { key: gameKey(job), year: job.season ?? state.clock.year, week: job.week ?? 0, home: job.home, away: job.away, score, box, snaps, plays, ...(overtime ? { overtime: true } : {}) };
 }
 
 /**
@@ -186,7 +186,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       saveDepth: async (orders) => { const now = o.state(), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },
       leaveWarning: () => (!run ? 'Leave the game? It won’t count: you can play it again or sim it.'
         : run.view().n === 0 ? null : 'Leave the game? The rest of it will be simmed and the result saved.'),
-      onFinal: (score, box, log) => {
+      onFinal: (score, box, log, overtime) => {
         if (finished) return;
         if (run) {
           const res = run.finish();
@@ -195,7 +195,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         const now = o.state();
         // Who got hurt: the league's injury rule on the snaps you played (the log's team 0 is you).
         const hurt = log ? liveInjuries(now, log, [me, opp], job.seed) : [];
-        keep({ ...playedGameOf(now, job, me, score, box, log?.plays.length ?? 0), ...(hurt.length ? { injuries: hurt } : {}) }, log);
+        keep({ ...playedGameOf(now, job, me, score, box, log?.plays.length ?? 0, overtime ?? false), ...(hurt.length ? { injuries: hurt } : {}) }, log);
       },
     });
   }
