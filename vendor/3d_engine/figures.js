@@ -17,6 +17,7 @@ import { parseGltf, dataUriBytes } from './gltf.js';
 import { readUrl, textureUrl } from './asset_urls.js';
 import { applyCharacter, bakeGeometry, morphWeights } from './characters.js';
 import { prepareFaceAssets, bakeFace, faceParts, FACE_RENDER } from './face_render.js';
+import { LOAD_MARKS, timed, addSpan } from './load_marks.js';
 import { remapIndex } from './face_subdiv.js';
 import { denoiseMorphs, rideBones } from './morph_denoise.js';
 import { createClothSim } from './cloth.js';
@@ -474,7 +475,7 @@ export const FIGURE_TOOLKIT = { THREE: KIT_THREE, blockGlyph, paintedShellMateri
  */
 export function makeFigure(assets, o = {}) {
   const spec = o.spec || { values: {} }, device = o.device || 'phone', outfit = o.outfit, team = o.team || teamCache();
-  const body = bodyFor(assets, spec);
+  const body = timed('figure.morphs', () => bodyFor(assets, spec)); // load_marks.js: the shaped body (cached per body spec)
   const root = cloneSkinned(assets.gltf.scene); root.name = 'figure';
   const meshes = {}; let skeleton = null;
   root.traverse((m) => { if (m.isSkinnedMesh) { meshes[m.name] = m; skeleton ||= m.skeleton; } });
@@ -482,11 +483,13 @@ export function makeFigure(assets, o = {}) {
   skeleton.boneInverses = skeleton.boneInverses.map((m) => m.clone());
   for (const m of Object.values(meshes)) { m.skeleton = skeleton; m.geometry = body.geos[m.name] || m.geometry; m.frustumCulled = false; }
   // a face: the full body and eyes baked with it, its own skin and eyes; hair comes after the bones are shaped
-  const faced = o.face ? bakeFace(assets, spec, o.face, { detail: !!o.faceDetail, arms: body.arms, armJoints: body.joints }) : null; // the close-up bake only where asked (it costs ~0.5 s a face)
-  const expr = faced && o.expressions !== false ? addExpressions(faced.body) : null; // FACS action units (src/face_muscles.js), near level
+  const bakeT = LOAD_MARKS.on ? {} : undefined, bake0 = performance.now();
+  const faced = o.face ? bakeFace(assets, spec, o.face, { detail: !!o.faceDetail, arms: body.arms, armJoints: body.joints, timings: bakeT }) : null; // the close-up bake only where asked (it costs ~0.5 s a face)
+  if (faced && bakeT) { addSpan('figure.bake', bake0); for (const [k, v] of Object.entries(bakeT)) addSpan(`figure.bake.${k}`, 0, v); } // load_marks.js: the bake and its steps
+  const expr = faced && o.expressions !== false ? timed('figure.expressions', () => addExpressions(faced.body)) : null; // FACS action units (src/face_muscles.js), near level
   if (faced) for (const n of ['body', 'eyes']) if (meshes[n] && faced[n]) meshes[n].geometry = faced[n];
   if (expr && meshes.body) meshes.body.updateMorphTargets();
-  const face = faced ? faceParts(assets, o.face, { skinMaterial, device, lobes: o.skinLobes, geometry: faced.body, helmet: (outfit?.headwear ?? (outfit ? 'helmet' : 'none')) === 'helmet', strands: (o.hairStrands ?? (o.faceDetail && HAIR_STRANDS.on)) ? device : null }) : null;
+  const face = faced ? timed('figure.faceParts', () => faceParts(assets, o.face, { skinMaterial, device, lobes: o.skinLobes, geometry: faced.body, helmet: (outfit?.headwear ?? (outfit ? 'helmet' : 'none')) === 'helmet', strands: (o.hairStrands ?? (o.faceDetail && HAIR_STRANDS.on)) ? device : null })) : null;
   // skin and eyes
   const skinMat = face ? face.skin : shared(assets, `skin|${o.skin}`, () => skinMaterial(assets.skins[o.skin] || Object.values(assets.skins)[0] || null, assets.normal));
   const eyeMat = face ? face.eyes : shared(assets, 'eyes', () => new THREE.MeshStandardMaterial({ map: typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined' ? eyeTexture() : null, roughness: 0.15 }));

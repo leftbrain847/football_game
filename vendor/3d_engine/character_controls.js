@@ -13,6 +13,9 @@
 // Target names are MakeHuman's (CC0) relative target paths without '.target.gz', plus a few composites a game's build
 // makes from them ('macro/...', see world_builder tools/street/morph_lib.py). A game that ships a different morph set
 // passes its own list to the functions in characters.js; CHARACTER_CONTROLS is the default.
+import { FACE_RENDER } from './face_config.js';
+
+const PH = FACE_RENDER.phys, G = FACE_RENDER.gloss;
 export const CHARACTER = {
   /** Slider range for two-sided shapes, and for one-sided ones (a head shape, cat ears). Past 1 is beyond human. */
   morphRange: [-3, 3],
@@ -295,6 +298,17 @@ export const CHARACTER_CONTROLS = [
   param('blush', 'skin', 'Blush', 0, 1, 0),
   param('makeup_eyes', 'skin', 'Eye makeup', 0, 1, 0),
   param('skin_shine', 'skin', 'Shine', 0, 1, 0.5),
+  // skin appearance from published skin rendering (FACE_RENDER.phys in face_config.js: sources, ranges, the order they combine in)
+  param('skin_scatter', 'skin', 'Scatter radius (× profile widths)', ...PH.scatter.range, PH.scatter.def, { help: "d'Eon & Luebke 2007: light under the skin spreads further (softer, redder terminators)." }),
+  param('skin_red_reach', 'skin', 'Red reach (red share of the widest scatter)', ...PH.redReach.range, PH.redReach.def, { step: 0.002, help: "d'Eon & Luebke 2007: red's weight in the two widest Gaussians (0.436 as published)." }),
+  param('skin_melanin', 'skin', "Melanin (× the look's, epidermis)", ...PH.melanin.range, PH.melanin.def, { help: 'Donner & Jensen 2006: melanin fraction × the one fitted to this look (kept within 0.1-50%).' }),
+  param('skin_blood', 'skin', "Blood (× the look's, dermis)", ...PH.blood.range, PH.blood.def, { help: 'Donner & Jensen 2006: haemoglobin fraction × the one fitted to this look (kept within 0.2-7%).' }),
+  param('skin_oxy', 'skin', 'Blood oxygenation', ...PH.oxy.range, PH.oxy.def, { help: 'Oxygenated share of the blood: lower is bluer, higher is redder.' }),
+  ...[['tzone', 'T-zone', G.tzone], ['cheek', 'cheeks', G.cheek], ['rest', 'rest of face', G.m]].flatMap(([k, n, m]) => [
+    param(`skin_spec_${k}`, 'skin', `Specular strength, ${n} (× ρs)`, ...PH.spec.range, PH.spec.def, { help: "Weyrich et al. 2006: the region's specular scale." }),
+    param(`skin_rough_${k}`, 'skin', `Specular roughness, ${n} (m)`, ...PH.rough.range, m, { step: 0.002, help: 'Weyrich et al. 2006 Beckmann m (lower: sharper, oilier highlight).' }),
+  ]),
+  param('skin_oil', 'skin', 'Oil layer (× oily coat)', ...PH.oil.range, PH.oil.def, { help: "Ghosh et al. 2008: the oil layer's sharp lobe over the skin's broad one." }),
 
   // ---- clothes: what is worn in each slot, its fit and length, colours and pattern
   ...['suit', 'shirt', 'hat', 'shoes'].flatMap((s) => [

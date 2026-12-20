@@ -214,7 +214,7 @@ export const wrapLight = (T = FACE_RENDER.translucency) => {
     .replace(b, `reflectedLight.directDiffuse += fWrapIrr * BRDF_Lambert( material.diffuseColor );
 \t// light through thin tissue (FACE_RENDER.translucency): from behind (N.L on the far side) and seen straight through
 \tif ( vThin > 0.001 ) {
-\t\tvec3 fTr = exp( - ( 1.0 - vThin ) * ${SKIN_THICK.maxT.toFixed(4)} / vec3( ${T.mfp.map((x) => x.toFixed(5)).join(', ')} ) ) * smoothstep( 0.0, 0.08, vThin );
+\t\tvec3 fTr = exp( - ( 1.0 - vThin ) * ${SKIN_THICK.maxT.toFixed(4)} / ( vec3( ${T.mfp.map((x) => x.toFixed(5)).join(', ')} ) * fScatK() ) ) * smoothstep( 0.0, 0.08, vThin );
 \t\tvec3 fHt = normalize( fL + geometryNormal * ${T.distort.toFixed(3)} );
 \t\tfloat fThru = ${T.back.toFixed(3)} * saturate( - dot( geometryNormal, fL ) ) + ${T.fwd.toFixed(3)} * pow( saturate( dot( geometryViewDir, - fHt ) ), ${T.power.toFixed(2)} );
 \t\treflectedLight.directDiffuse += fTr * fThru * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( ${T.tint.map((x) => x.toFixed(3)).join(', ')} ) );
@@ -232,7 +232,7 @@ export const wrapLight = (T = FACE_RENDER.translucency) => {
     .replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, fKeyM );')
     // thin tissue glows with a share of the ambient light too
     .replace('reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
-\tif ( vThin > 0.001 ) reflectedLight.indirectDiffuse += ${T.ambient.toFixed(3)} * exp( - ( 1.0 - vThin ) * ${SKIN_THICK.maxT.toFixed(4)} / vec3( ${T.mfp.map((x) => x.toFixed(5)).join(', ')} ) ) * smoothstep( 0.0, 0.08, vThin ) * irradiance * BRDF_Lambert( material.diffuseColor * vec3( ${T.tint.map((x) => x.toFixed(3)).join(', ')} ) );`);
+\tif ( vThin > 0.001 ) reflectedLight.indirectDiffuse += ${T.ambient.toFixed(3)} * exp( - ( 1.0 - vThin ) * ${SKIN_THICK.maxT.toFixed(4)} / ( vec3( ${T.mfp.map((x) => x.toFixed(5)).join(', ')} ) * fScatK() ) ) * smoothstep( 0.0, 0.08, vThin ) * irradiance * BRDF_Lambert( material.diffuseColor * vec3( ${T.tint.map((x) => x.toFixed(3)).join(', ')} ) );`);
 };
 // which directional light the loop is on (the key is the first: wrapLight's area-light key)
 export const DIR_INDEX = (() => {

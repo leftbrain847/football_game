@@ -193,22 +193,33 @@ export function beardColor(face, B = BEARD_STRANDS) {
  */
 export function beardTufts(roots, tris, tArea, tTot, aG, aB, n, curl, rnd, B = BEARD_STRANDS) {
   const T = B.tufts, sp = curl >= B.clump.coilFrom ? T.coily : T.spacing, cell = sp, grid = new Map(), centres = [];
-  const key = (p) => `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)},${Math.floor(p[2] / cell)}`;
-  const near = (p, r, f) => { const i0 = Math.floor(p[0] / cell), j0 = Math.floor(p[1] / cell), k0 = Math.floor(p[2] / cell), R = Math.ceil(r / cell);
-    for (let i = i0 - R; i <= i0 + R; i++) for (let j = j0 - R; j <= j0 + R; j++) for (let k = k0 - R; k <= k0 + R; k++) for (const c of grid.get(`${i},${j},${k}`) || []) f(c); };
+  // cells keyed by one number (cell indices offset by H into 2^12 each; the head spans ~±1 m, far inside), visited in
+  // the same order as before, so the nearest centre and every tie come out as they did with string keys
+  const H = 2048, ck = (i, j, k) => ((i + H) * 4096 + (j + H)) * 4096 + (k + H);
+  const key = (p) => ck(Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell));
   const at = (t, z, u, w) => { const [a, b, c] = tris[t]; return [0, 1, 2].map((i) => roots[a].p[i] * z + roots[b].p[i] * u + roots[c].p[i] * w); };
   const want = Math.ceil(tTot / (sp * sp * 0.8)), sp2 = sp * sp;
+  // no centre within sp of p (the first one found settles it)
+  const clear = (p) => { const i0 = Math.floor(p[0] / cell), j0 = Math.floor(p[1] / cell), k0 = Math.floor(p[2] / cell), R = Math.ceil(sp / cell);
+    for (let i = i0 - R; i <= i0 + R; i++) for (let j = j0 - R; j <= j0 + R; j++) for (let k = k0 - R; k <= k0 + R; k++) {
+      const b = grid.get(ck(i, j, k)); if (b) for (let q = 0; q < b.length; q++) { const c = centres[b[q]]; if ((c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2 < sp2) return false; } }
+    return true; };
   for (let k = 0; k < want * T.tries && centres.length < want; k++) {
     const x = rnd() * tTot; let lo = 0, hi = tArea.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (tArea[m] < x) lo = m + 1; else hi = m; }
     let u = rnd(), w = rnd(); if (u + w > 1) { u = 1 - u; w = 1 - w; } const p = at(lo, 1 - u - w, u, w);
-    let ok = true; near(p, sp, (c) => { if (ok && (centres[c][0] - p[0]) ** 2 + (centres[c][1] - p[1]) ** 2 + (centres[c][2] - p[2]) ** 2 < sp2) ok = false; });
-    if (!ok) continue; const K = key(p); let b = grid.get(K); if (!b) grid.set(K, b = []); b.push(centres.length); centres.push(p);
+    if (!clear(p)) continue; const K = key(p); let b = grid.get(K); if (!b) grid.set(K, b = []); b.push(centres.length); centres.push(p);
   }
-  const data = new Float32Array(n * 4), r2 = (T.reach * sp) ** 2;
+  const data = new Float32Array(n * 4), r2 = (T.reach * sp) ** 2, cut = r2 * (1 + 1e-6);
+  // the children's nearest centre within the reach: cells in i, j, k order (ties as before), skipping cells whose box lies beyond it (no centre there can win: d > r2)
+  const gap = (x, i) => (x < i * cell ? i * cell - x : x > (i + 1) * cell ? x - (i + 1) * cell : 0);
+  const nearest = (p, f) => { const i0 = Math.floor(p[0] / cell), j0 = Math.floor(p[1] / cell), k0 = Math.floor(p[2] / cell), R = Math.ceil((T.reach * sp) / cell);
+    for (let i = i0 - R; i <= i0 + R; i++) { const ax = gap(p[0], i) ** 2; if (ax > cut) continue;
+      for (let j = j0 - R; j <= j0 + R; j++) { const ay = ax + gap(p[1], j) ** 2; if (ay > cut) continue;
+        for (let k = k0 - R; k <= k0 + R; k++) { if (ay + gap(p[2], k) ** 2 > cut) continue; const b = grid.get(ck(i, j, k)); if (b) for (let q = 0; q < b.length; q++) f(b[q]); } } } };
   for (let i = 0; i < n; i++) {
     const bw = [aB[i * 4], aB[i * 4 + 1], 1 - aB[i * 4] - aB[i * 4 + 1]], g = [aG[i * 3], aG[i * 3 + 1], aG[i * 3 + 2]];
     const p = [0, 1, 2].map((c) => bw[0] * roots[g[0]].p[c] + bw[1] * roots[g[1]].p[c] + bw[2] * roots[g[2]].p[c]);
-    let best = -1, bd = r2; near(p, T.reach * sp, (c) => { const d = (centres[c][0] - p[0]) ** 2 + (centres[c][1] - p[1]) ** 2 + (centres[c][2] - p[2]) ** 2; if (d < bd) { bd = d; best = c; } });
+    let best = -1, bd = r2; nearest(p, (c) => { const d = (centres[c][0] - p[0]) ** 2 + (centres[c][1] - p[1]) ** 2 + (centres[c][2] - p[2]) ** 2; if (d < bd) { bd = d; best = c; } });
     if (best >= 0) data.set([centres[best][0] - p[0], centres[best][1] - p[1], centres[best][2] - p[2], best + 1], i * 4);
   }
   return { data, centres };

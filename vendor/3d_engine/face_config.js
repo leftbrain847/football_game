@@ -85,6 +85,83 @@ export const FACE_RENDER = {
    */
   shade: [0.5, 1.25], meanL: 0.38, sheen: 0.3, cheekRough: 0.14, cheekSpec: 0.35,
   /**
+   * Skin gloss by region as measured, so the face reads as a soft sheen, not oily. Weyrich et al. 2006 fit skin's
+   * specular with a Torrance-Sparrow (Beckmann) lobe; the face's average roughness m is about 0.3 (d'Eon & Luebke, "Advanced
+   * Techniques for Realistic Real-Time Skin Rendering", GPU Gems 3 ch. 14 and their GDC 2007 "Advanced Skin" talk, citing
+   * Weyrich 2006: "0.3 is a good average value"). The T-zone's sharper and the cheeks' broader m are guesses around that
+   * average (the paper's per-region table was not reachable here); the T-zone stays sharper as its sebum is higher:
+   * forehead / cheek casual sebum 127.8 / 84.2 µg/cm² in men, 105.5 / 48.7 in women (Luebberding et al. 2013, Int J Cosmet
+   * Sci 35:477-483, n = 300), a 1.5-2.2× ratio that `lobes.tzone` keeps the oily coat within. three.js's GGX alpha is
+   * roughness², and a GGX alpha about equals a Beckmann m (Walter et al. 2007, EGSR), so the face's roughness floor is
+   * sqrt(m). `shine`: the skin_shine control (0..1, 0.5 neutral) scales the T-zone's m by 1 - shine × (value - 0.5):
+   * 1.4 lets the slider reach the old oily look at 1 (m about 0.075; J liked how it showed wrinkles and pores) and a matte face at 0.
+   * `body`: the floor off the face (unchanged). Was a floor of 0.34 (m about 0.12) everywhere, with a base of 0.27 (m
+   * about 0.07) the T-zone sheen pulled down to it: a highlight 2.5-4× too sharp, which read as oil.
+   */
+  // J (2026-12-09): shine on by default. The old sheen (m about 0.1) shows wrinkles and pores and reads less like clay than
+  // the measured average (m 0.3, Weyrich 2006); skin_shine 0 gives a soft, near-measured face.
+  gloss: { m: 0.116, tzone: 0.1, cheek: 0.13, shine: 1.0, body: 0.34 },
+  /**
+   * The skin-appearance sliders (character_controls.js, Design → Skin; read in face_skin.js). Each slider's default
+   * reproduces the render as it was; `range` is the slider's span, `cited` the published span it must stay within.
+   * Papers that could not be opened in the session that built this (hosts blocked) are cited for the model, and their
+   * numbers are marked recalled: check them against the paper before trusting them.
+   *
+   * Order they combine in (so no slider is overridden by another):
+   * - colour: melanin, blood and oxygenation (skin_layers.js layerTint) tint the look's own colour first (its base);
+   *   skin_hue / skin_sat / skin_light then turn that (OKLCh, shiftTone); then the measured sites' and regions' tints
+   *   (skinSites) and the blood's blotchiness (skinBlotch: fRed / fMel) are re-derived from the tinted tone. A look's
+   *   pinned skin colour is the base the layers scale (the layers are relative to it: × the fractions fitted to it).
+   * - scattering: skin_scatter × the profile's widths and skin_red_reach's red share scale the curvature wrap
+   *   (FACE_RENDER.sss.dist), the shadow's red bleed (sss.shadow) and the thin-tissue glow's mean free path
+   *   (translucency.mfp). The lab's Skin tab wrap floor (FACE_RENDER.wrap, fWrap) adds on top, unscaled.
+   * - surface: skin_rough_* set each region's Beckmann m; skin_shine then scales the T-zone's m as before (gloss.shine);
+   *   the whole face's roughness (oil patches, the lab's sheen and cheek roughness included) scales by sqrt(m / m at
+   *   the defaults), then floors at sqrt(m). skin_spec_* scale each region's specular (after cheekSpec and the oil
+   *   patches); skin_oil scales the oily coat (after skin_shine's (0.5 + shine) and the T-zone / oil-patch masks).
+   */
+  phys: {
+    /**
+     * d'Eon & Luebke 2007 (GPU Gems 3 ch. 14) six-Gaussian skin profile, variances (mm²) and per-channel weights
+     * (recalled). `scatter`: × every width (their own range is the profile as fitted, ×1; 0.5-2 is our span to try).
+     * `redReach`: the red channel's share of the two widest Gaussians (1.99, 7.41 mm²): 0.358 + 0.078 = 0.436 (green
+     * 0.004, blue 0); the slider spans that share from blue's 0 to twice red's (a span to try, not a measurement).
+     */
+    profile: {
+      variance: [0.0064, 0.0484, 0.187, 0.567, 1.99, 7.41],
+      weights: [[0.233, 0.1, 0.118, 0.113, 0.358, 0.078], [0.455, 0.336, 0.198, 0.007, 0.004, 0], [0.649, 0.344, 0, 0.007, 0, 0]],
+    },
+    scatter: { def: 1, range: [0.5, 2], cited: [0.5, 2] },
+    redReach: { def: 0.436, range: [0, 0.872], cited: [0, 0.872] },
+    /**
+     * Donner & Jensen 2006 (EGSR, "A Spectral BSSRDF for Shading Human Skin"): two layers, melanin in the epidermis,
+     * haemoglobin in the dermis. Fractions (volume): melanin 0.1-50%, blood 0.2-7% (J's recollection of the paper; the
+     * paper was not reachable here); oxygenation fixed at 0.75 in models built on it (arXiv 2501.01980); 0.6-1 venous
+     * to arterial (a guess). The sliders are × the fractions fitted to the look's own colour (so 1 is the look), the
+     * fractions clamped to `cited`. The optics (skin_layers.js): absorption at one wavelength per channel (`nm`):
+     * melanin 519 (λ/500)^-3 /cm per unit fraction, skin's baseline 0.244 + 85.3 exp(-(λ-154)/66.2) /cm, reduced
+     * scattering 46 (λ/500)^-1.421 /cm (Jacques 2013, Phys Med Biol 58:R37, recalled); blood 150 g/L from Prahl's
+     * haemoglobin extinction table (cm⁻¹/M, recalled); epidermis `epi` cm (a guess); the dermis's diffuse reflectance
+     * from Jensen et al. 2001 (η 1.4).
+     */
+    melanin: { def: 1, range: [0.1, 10], cited: [0.001, 0.5] },
+    blood: { def: 1, range: [0.2, 5], cited: [0.002, 0.07] },
+    oxy: { def: 0.75, range: [0.6, 1], cited: [0.6, 1] },
+    optics: { nm: [600, 550, 450], hbo2: [3200, 43016, 62816], hb: [14677, 53236, 103292], gPerL: 150, molarMass: 64500, epi: 0.01, eta: 1.4,
+      fit: { melanin: [0.001, 0.5, 60], blood: [0.002, 0.07, 40] } },
+    /**
+     * Weyrich et al. 2006 (ACM TOG 25(3)) Torrance-Sparrow fits per face region: ρs (specular scale) and m (Beckmann
+     * roughness). Their per-region table was not reachable; recalled: m about 0.25-0.5 across regions and people, ρs
+     * varying about 2× either way (guesses). Ghosh et al. 2008 (SIGGRAPH Asia, "Practical Modeling and Acquisition of
+     * Layered Facial Reflectance") separate a sharper oil-layer lobe from the skin's broader one (recalled: m down to
+     * about 0.1-0.15 for the oil layer). So `rough` spans 0.05 (J's oily default lies below Weyrich's span, by choice)
+     * to 0.55; `spec` × 0.5-2; `oil` × the oily coat (FACE_RENDER.lobes.coat), 0 (no oil layer) to 2.
+     */
+    rough: { range: [0.05, 0.55], cited: [0.05, 0.55] },
+    spec: { def: 1, range: [0.5, 2], cited: [0.5, 2] },
+    oil: { def: 1, range: [0, 2], cited: [0, 2] },
+  },
+  /**
    * Skin colour zones: how much deep skin hides them (`dark`), the blood zones' tint (cheeks, nose, ears), the ears'
    * share of it (`ear`: the face's `base`, as their redness is unmeasured; the glow through them adds the rest) and their own extra pink (`earTint`: none, a guess: with the glow they read +5 a* or more over the cheek), the eye sockets' darkening (rgb), round the mouth (fair,
    * deep), and a melanin `mottle` (× noise, ±0.5; a guess; the blood's mottle is `blotch`, measured). `earFront`: the ears' zone ends over this rest z (m; the baked head's ears lie at z
@@ -98,8 +175,12 @@ export const FACE_RENDER = {
    * `fuzz`: vellus hair as a velvet sheen (sheen strength, roughness, colour), seen only at grazing angles; `fuzzNose`
    * of it on the nose and `fuzzBody` off the head. Both lose a hair cover's and the mouth's share. `speck`: the oily
    * lobe breaks into glints (oil beads, pore rims) [cells per m, from, full, share, the pattern's mean]; under a pixel they blend to their mean.
+   * `coat` 0.32 and `coatRough` 0.4: the oily sheen kept on by default (J, 2026-12-09).
+   * `lips`: the oily coat's share on the lips' red (× the lip mask): the vermilion has no sebaceous glands (histology
+   * texts, recalled; Fordyce spots aside), so no sebum film; its moist sheen is the base lobe's (lips.rough). At 1 the
+   * T-zone's oil lay over the lips too: a lacquered highlight along both lips.
    */
-  lobes: { devices: ['desktop'], coat: 0.32, coatRough: 0.4, coatBump: 0.5, tzone: [0.65, 1.0], oil: [0.35, 1.3], coatBody: 0.4, cheekRough: 0.08,
+  lobes: { devices: ['desktop'], coat: 0.32, coatRough: 0.4, coatBump: 0.5, tzone: [0.65, 1.0], oil: [0.35, 1.3], coatBody: 0.4, cheekRough: 0.08, lips: 0,
     fuzz: 0.3, fuzzRough: 0.5, fuzzColor: '#e2c8b8', fuzzNose: 0.4, fuzzBody: 0.35, speck: [2000, 0.5, 0.8, 0.2, 0.24] },
   /**
    * No face is a mirror: one side (picked by the seed) has its creases and folds × (1 + k) and the other × (1 - k), and

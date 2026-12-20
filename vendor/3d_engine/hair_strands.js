@@ -28,6 +28,7 @@
 //    grey is a share of white strands (some greying ones keep a little pigment), not a blend.
 import * as THREE from 'three';
 import { FACES } from './faces.js';
+import { timed } from './load_marks.js';
 import { FACE_RENDER, hairEdgeY, hairThin, hairFibreGlsl, hairFibreUniforms, hairSigmaGlsl, melaninFromColor, melaninSigma, hairMassColor, hairMixColors } from './face_render.js';
 
 export const HAIR_STRANDS = {
@@ -836,7 +837,7 @@ export function followBody(mesh, F = HAIR_STRANDS.drape.follow) {
 /** Build `build` now (o.lazy false, or outside a browser) or after the next frame, counted in strandsPending() until then; mesh.userData.build builds it at once. */
 export function strandsLazy(mesh, build, o = {}) {
   let waiting = false;
-  const run = () => { if (waiting) { waiting = false; pending--; } return build(); };
+  const run = () => { if (waiting) { waiting = false; pending--; } return timed('groom', build); }; // load_marks.js
   mesh.userData.build = run;
   const lazy = o.lazy ?? (HAIR_STRANDS.lazy && typeof requestAnimationFrame === 'function');
   if (!lazy) run();

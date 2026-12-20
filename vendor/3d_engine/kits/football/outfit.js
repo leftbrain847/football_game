@@ -13,7 +13,9 @@ import { HELMET, buildHelmet, buildCap, helmetPaint, helmetDecalItems } from './
 export const OUTFIT = {
   slots: { jersey: 0, sleeve: 1, pants: 2, socks: 3, cleats: 4, gloves: 5, undershirt: 6 },
   jersey: {
-    hemBelowHip: -0.02,        // jersey bottom, from the hip joint (tucked into the pants)
+    tuckSink: 0.8, tuckDepth: 0.025, // the tucked hem lies down on the skin inside the waistband (fraction of thick, over m)
+    hemBelowHip: 0.03,         // jersey bottom, from the hip joint (tucked into the pants, which rise to waistAboveHip: kept
+                               // short of the glutes, where coarse levels' hem would poke through the pants)
     neck: { side: 0.078, front: 0.092, back: 0.072, squash: 0.95, shift: 0.0, below: 0.11 }, // the neck opening (radius by direction, m)
     // shoulder pads under the jersey: wide (past the shoulder joint), a flat top over the shoulders (above the arm joint),
     // a chest and back plate, the cloth draping straight down from them (never closer than `drape` to the skin)
@@ -25,13 +27,13 @@ export const OUTFIT = {
     rideInboard: 0.07,         // ... fading out over this much (m) inboard of the shoulder joint
     sleeve: 0.42,              // sleeve hem, as a fraction from the shoulder joint to the elbow
     capEnd: [0.06, 0.3],       // the pad's cap over the deltoid eases onto the arm over this span (fraction to the elbow)
-    sleeveSmooth: 20,          // smoothing passes over the sleeves (they meet the smoothed jersey without a crease)
-    seamTol: 0.02,             // jersey and sleeve edges this close (m) are sewn together
     thick: 0.011,              // cloth off the skin
     bridge: 0.012, hollow: 0.05, // the cloth spans hollows (up to `hollow` deep, m) to within `bridge` of the trunk's convex envelope
     collarBand: 0.016, yokeBand: 0.11, stripeWidth: 0.018, stripeGap: 0.012, stripeFromHem: 0.022,
   },
-  pants: { waistAboveHip: 0.075, belowKnee: 0.07, thick: 0.01, thighPad: 0.013, smooth: 0.35, thighSpan: [0.28, 0.74], kneePad: 0.02, hipPad: 0.008, crotchSmooth: 24, over: 0.014, belt: 0.018, stripeWidth: 0.016 },
+  pants: { waistAboveHip: 0.075, belowKnee: 0.07, thick: 0.01, thighPad: 0.013, smooth: 0.35, thighSpan: [0.28, 0.74], kneePad: 0.02, hipPad: 0.008, crotchSmooth: 24, over: 0.004, belt: 0.018, stripeWidth: 0.016,
+    // the seat: the cloth stands off the glutes (m, most at the fullest point) and bridges the cleft instead of following it
+    seat: { ease: 0.02, cleft: 0.03, cleftWidth: 0.06, top: 0.06, bottom: -0.2, back: [0.0, 0.07], smooth: 0.8 } },
   socks: { overlap: 0.035, aboveAnkle: 0.03, thick: 0.004, stripeWidth: 0.02, stripeTop: 0.05 },
   cleats: { collar: 0.055, toeBox: [0.044, 0.03], thick: 0.009, sole: 0.014, soleBand: 0.016, sections: 16, around: 20, exp: 2.4, laces: [0.3, 0.7], laceWidth: 0.6,
             studs: [[0.08, -0.7], [0.08, 0.7], [0.2, 0], [0.62, -0.8], [0.62, 0.8], [0.78, -0.6], [0.78, 0.6], [0.9, 0]], studSize: [0.007, 0.011] },
@@ -125,7 +127,10 @@ export function footballGarments(u = {}) {
   const padded = (p, n, ctx, w, e) => {
     const a = Math.min(1, 2 * (w(ARM('Left')) + w(ARM('Right'))));
     const ease = sm(0, J.collarRise, Math.max(0, collarDist(p, ctx))); // the jersey rises off the neck over the pads' collar (by position, so jersey and sleeve agree on their seam)
-    return J.thick + push(p, n, ctx) * ease * (1 - a * sm(J.capEnd[0], J.capEnd[1], armT(p, ctx))); // the pad's cap, then a sleeve tight on the arm
+    // tucked: inside the waistband the hidden hem lies down on the skin (by `tuckSink` of its thickness, over `tuckDepth`
+    // below the band's top), so the pants hug the jersey above it and coarse levels' hem can't poke through
+    const band = ctx.j('Hips').y + OUTFIT.pants.waistAboveHip, sink = J.tuckSink * sm(band, band - J.tuckDepth, p.y) * (1 - a);
+    return J.thick * (1 - sink) + push(p, n, ctx) * ease * (1 - a * sm(J.capEnd[0], J.capEnd[1], armT(p, ctx))); // the pad's cap, then a sleeve tight on the arm
   };
   const neckSeed = (p, ctx) => neckOpen(p, ctx) < 0.03 && p.y > ctx.j('Neck').y - 0.25;
   // the jersey's body above its hem and below its neckline (the torso and the sleeves share it)
@@ -152,11 +157,13 @@ export function footballGarments(u = {}) {
       const ang = -ctx.around(p, `${s}Arm`, `${s}ForeArm`, [s === 'Left' ? 1 : -1, 0, 0]); // seen from outside, reading left to right
       return [ang * O.prints.armRadius, (J.sleeve - armT(p, ctx)) * L, Math.cos(ang)];
     },
-    smooth: J.sleeveSmooth,
     settle, // the same as the jersey's, so the two meet on their seam
     rigid: jersey.rigid,
   };
-  const torso = { ...jersey, field: (p, ctx, i) => Math.min(jerseyTop(p, ctx), 0.5 - legW(ctx, i), 0.5 - armW(ctx, i)) };
+  // the top: the jersey and its sleeves as one piece from the skin, the pads its raised hull over the shoulders (no seam
+  // to open at any level or pose); the sleeves are a part of it, cut on the same line the sleeve shell used, with their
+  // own slot (colour, stripes) and coords measured from the hem
+  const top = { ...jersey, name: 'top', part: { field: (p, ctx, i) => armW(ctx, i) - 0.5, slot: S.sleeve, coords: sleeve.coords } };
   const kneeY = (ctx) => (ctx.j('LeftLeg').y + ctx.j('RightLeg').y) / 2;
   const PA = O.pants;
   // a rounded-rectangle pad on a limb's front: t along the bone (0..1), a the angle from the front
@@ -173,12 +180,16 @@ export function footballGarments(u = {}) {
       const hip = PA.hipPad * sm(0.5, 0.9, Math.abs(Math.cos(front))) * sm(-0.1, 0.05, up.t) * (1 - sm(0.12, 0.25, up.t)) * (Math.abs(front) > 1.2 ? 1 : 0);
       const H = shape(ctx), crotch = sm(0.1, 0.03, Math.abs(p.x)) * (1 - sm(H.hem - 0.06, H.hem + 0.01, p.y));
       const tuck = sm(H.hem - 0.03, H.hem + 0.008, p.y) * (1 - crotch) * (J.thick + PA.over); // over the tucked jersey, not into the crotch
-      return PA.thick + Math.max(thigh + knee + hip, tuck);
+      const hy = ctx.j('Hips').y, hz = ctx.j('Hips').z, SE = PA.seat;
+      const seat = (SE.ease + SE.cleft * sm(SE.cleftWidth, 0, Math.abs(p.x))) * sm(hz - SE.back[0], hz - SE.back[1], p.z) * sm(hy + SE.bottom, hy + SE.bottom * 0.4, p.y) * sm(hy + SE.top, hy + SE.top * 0.3, p.y);
+      // over the tuck the waistband hugs the jersey (the jersey's thickness plus `over`), no lip standing off it
+      const tw = sm(H.hem - 0.03, H.hem + 0.008, p.y) * (1 - crotch);
+      return PA.thick * (1 - tw) + Math.max(thigh + knee + hip + seat, tuck);
     },
     coords: (p, ctx) => { const s = side(p), a = ctx.around(p, `${s}UpLeg`, `${s}Leg`, [s === 'Left' ? 1 : -1, 0, 0]); return [a * O.prints.legRadius, ctx.j('Hips').y + PA.waistAboveHip - p.y, Math.cos(a)]; },
     // the crotch bridged like cloth, not pinched into the skin
     // the front of the waist and the crotch smoothed like stretched cloth (no ledge under a belly, no pinch)
-    smooth: { passes: PA.crotchSmooth, mask: (p, ctx) => Math.max(PA.smooth, sm(0.2, 0.08, Math.abs(p.x)) * sm(ctx.j('Hips').y - 0.34, ctx.j('Hips').y - 0.22, p.y) * (p.z > ctx.j('Hips').z - 0.04 || Math.abs(p.x) < 0.06 ? 1 : 0.3)) },
+    smooth: { passes: PA.crotchSmooth, mask: (p, ctx) => Math.max(PA.smooth, sm(0.2, 0.08, Math.abs(p.x)) * sm(ctx.j('Hips').y - 0.34, ctx.j('Hips').y - 0.22, p.y) * (p.z > ctx.j('Hips').z - 0.04 || Math.abs(p.x) < 0.06 ? 1 : 0.3), PA.seat.smooth * sm(ctx.j('Hips').z - PA.seat.back[0], ctx.j('Hips').z - PA.seat.back[1], p.z) * sm(ctx.j('Hips').y + PA.seat.bottom, ctx.j('Hips').y + PA.seat.bottom * 0.4, p.y) * sm(ctx.j('Hips').y + PA.seat.top, ctx.j('Hips').y, p.y)) },
   };
   const ankleY = (ctx) => (ctx.j('LeftFoot').y + ctx.j('RightFoot').y) / 2;
   const C = O.cleats;
@@ -212,7 +223,7 @@ export function footballGarments(u = {}) {
     offset: () => O.undershirt.thick,
     coords: () => [0, 0],
   };
-  const list = [torso, sleeve, pants, socks, shoe, collar];
+  const list = [top, pants, socks, shoe, collar];
   if (u.gloves) list.push(gloves);
   if (u.undershirt) list.push(under);
   return { key: `fb2|g${u.gloves ? 1 : 0}|u${u.undershirt ? 1 : 0}|p${u.pads === false ? 0 : 1}`, garments: list };
@@ -315,7 +326,6 @@ export function footballOutfit(uniform, player = {}) {
   const g = footballGarments(u);
   return {
     key: g.key, garments: g.garments, material: footballMaterial(u), uniform: u,
-    seams: [['jersey', 'sleeve', OUTFIT.jersey.seamTol]],
     atlas: (names) => [...footballAtlas(u, names), ...helmetDecalItems(u.helmet)],
     prints: (cells, ctx) => footballPrints(u, player, cells, ctx),
     pieces: (T, fit, cells, detail, atlas) => footballPieces(T, u, fit, cells, detail, atlas),
