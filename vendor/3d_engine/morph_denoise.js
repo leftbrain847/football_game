@@ -164,9 +164,14 @@ export function denoiseTarget(t, adj, n, minDelta = 0, D = MORPH_DENOISE) {
   for (let w = 0; w < W; w++) for (let a = 0; a < 3; a++) {
     if (cnt[w]) { d[3 * w + a] /= cnt[w]; const hw = h * (1 - rw[w]); lo[3 * w + a] = d[3 * w + a] - hw; hi[3 * w + a] = d[3 * w + a] + hw; } else { lo[3 * w + a] = -minDelta; hi[3 * w + a] = minDelta; }
   }
-  const nx = new Float64Array(W * 3);
+  // each pass reaches one ring further, so pass p (from 0) only touches vertices within p + 1 rings of the moved ones
+  // (the rest stay exactly 0: all their neighbours are 0); the same sums in the same order as a pass over every vertex
+  const nx = new Float64Array(W * 3), on = new Uint8Array(W); let act = [];
+  for (let w = 0; w < W; w++) if (cnt[w]) { on[w] = 1; act.push(w); }
   for (let p = 0; p < D.passes; p++) {
-    for (let w = 0; w < W; w++) {
+    const grow = []; for (const w of act) for (let j = adj.start[w]; j < adj.start[w + 1]; j++) { const q = adj.nbr[j]; if (!on[q]) { on[q] = 1; grow.push(q); } }
+    act = act.concat(grow);
+    for (const w of act) {
       const s = adj.start[w], e = adj.start[w + 1];
       for (let a = 0; a < 3; a++) {
         const v = d[3 * w + a]; let m = 0; for (let j = s; j < e; j++) m += d[3 * adj.nbr[j] + a];
@@ -174,7 +179,7 @@ export function denoiseTarget(t, adj, n, minDelta = 0, D = MORPH_DENOISE) {
         nx[3 * w + a] = x < lo[3 * w + a] ? lo[3 * w + a] : x > hi[3 * w + a] ? hi[3 * w + a] : x;
       }
     }
-    d.set(nx);
+    for (const w of act) { d[3 * w] = nx[3 * w]; d[3 * w + 1] = nx[3 * w + 1]; d[3 * w + 2] = nx[3 * w + 2]; }
   }
   const idx = [], out = [];
   for (let i = 0; i < n; i++) { const w = adj.id[i], x = d[3 * w], y = d[3 * w + 1], z = d[3 * w + 2]; if (Math.abs(x) + Math.abs(y) + Math.abs(z) > D.keep) { idx.push(i); out.push(x, y, z); } }

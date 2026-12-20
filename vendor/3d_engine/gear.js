@@ -228,6 +228,60 @@ function top4(m) {
   const idx = [0, 0, 0, 0], w = [0, 0, 0, 0]; e.forEach(([b, x], k) => { idx[k] = b; w[k] = x / s; }); return [idx, w];
 }
 
+// Cut each triangle along a part field (> 0 = the part) without dropping either side; returns a per-triangle 0/1.
+// Vertices on the line are new shared vertices (position, normal, skin weights lerped), so both sides stay welded.
+function splitParts(V, tris, partOf) {
+  const val = V.map((v) => partFieldAt(v, partOf)), key = new Map(), out = [], side = [];
+  const mid = (a, b) => {
+    const k = a < b ? `${a},${b}` : `${b},${a}`; let m = key.get(k);
+    if (m === undefined) {
+      const t = val[a] / (val[a] - val[b]), A = V[a], B = V[b], s = new Map();
+      for (const [q, w] of A.s) s.set(q, w * (1 - t)); for (const [q, w] of B.s) s.set(q, (s.get(q) || 0) + w * t);
+      m = V.length; V.push({ p: A.p.clone().lerp(B.p, t), n: A.n.clone().lerp(B.n, t).normalize(), s }); val.push(0); key.set(k, m);
+    }
+    return m;
+  };
+  for (const t of tris) {
+    const ins = t.map((k) => val[k] > 0);
+    if (ins[0] === ins[1] && ins[1] === ins[2]) { out.push(t); side.push(ins[0] ? 1 : 0); continue; }
+    for (const want of [true, false]) {
+      const poly = [];
+      for (let k = 0; k < 3; k++) {
+        const a = t[k], b = t[(k + 1) % 3], ia = ins[k], ib = ins[(k + 1) % 3];
+        if (ia === want) poly.push(a);
+        if (ia !== ib) poly.push(mid(a, b));
+      }
+      for (let k = 1; k + 1 < poly.length; k++) { out.push([poly[0], poly[k], poly[k + 1]]); side.push(want ? 1 : 0); }
+    }
+  }
+  tris.length = 0; tris.push(...out);
+  return side;
+}
+// the part field at an output vertex: its own skin vertex's value, or (for a clip vertex) the lerp along its edge
+function partFieldAt(v, partOf) { return v.r !== undefined ? partOf(v.r) : v.ra !== undefined ? partOf(v.ra) * (1 - v.t) + partOf(v.rb) * v.t : 0; }
+// Give the part's triangles their own copies of the line's vertices, carrying the part's slot and coords.
+function applyPart(g, part, triPart, V, ctx, edge) {
+  const idx = g.index.array, n = g.attributes.position.count, used = new Uint8Array(n);
+  for (let f = 0; f < triPart.length; f++) for (let c = 0; c < 3; c++) used[idx[f * 3 + c]] |= triPart[f] ? 2 : 1;
+  const copy = new Int32Array(n).fill(-1), from = []; let m = n;
+  for (let k = 0; k < n; k++) if (used[k] === 3) { copy[k] = m++; from.push(k); }
+  const grow = (name) => { const a = g.attributes[name], w = a.itemSize, arr = new a.array.constructor(m * w); arr.set(a.array); for (let k = 0; k < n; k++) if (copy[k] >= 0) for (let q = 0; q < w; q++) arr[copy[k] * w + q] = a.array[k * w + q]; g.setAttribute(name, new THREE.BufferAttribute(arr, w, a.normalized)); };
+  for (const name of Object.keys(g.attributes)) grow(name);
+  const ix = new (m > 65535 ? Uint32Array : Uint16Array)(idx.length);
+  for (let f = 0; f < triPart.length; f++) for (let c = 0; c < 3; c++) { const k = idx[f * 3 + c]; ix[f * 3 + c] = triPart[f] && copy[k] >= 0 ? copy[k] : k; }
+  g.setIndex(new THREE.BufferAttribute(ix, 1));
+  const slot = g.attributes.gslot.array, aux = g.attributes.gaux.array, done = new Uint8Array(m);
+  for (let f = 0; f < triPart.length; f++) {
+    if (!triPart[f]) continue;
+    for (let c = 0; c < 3; c++) {
+      const k = ix[f * 3 + c]; if (done[k]) continue; done[k] = 1;
+      const src = k >= n ? from[k - n] : k, v = V[src];
+      if (part.slot !== undefined) slot[k] = part.slot;
+      if (part.coords) { const cc = part.coords(v.p, ctx, edge[src]); aux[k * 3] = cc[0]; aux[k * 3 + 1] = cc[1]; if (!part.keepFacing) aux[k * 3 + 2] = cc[2] ?? 1; }
+    }
+  }
+}
+
 /**
  * One garment's shell over a skinned body geometry (metres, see dequantizeSkinned): the skin where garment.field >= 0,
  * clipped exactly at 0, pushed out by garment.offset along the (welded, smooth) normal, with the body's bone weights
@@ -249,7 +303,7 @@ export function garmentShell(geometry, garment, ctx, o = {}) {
   const V = []; const id = new Map();
   const vert = (key, make) => { let k = id.get(key); if (k === undefined) { k = V.length; V.push(make()); id.set(key, k); } return k; };
   const own = (i) => vert(`v${rep[i]}`, () => {
-    const r = rep[i]; return { p: new THREE.Vector3().fromBufferAttribute(P, r), n: new THREE.Vector3(nrm[r * 3], nrm[r * 3 + 1], nrm[r * 3 + 2]).normalize(), s: skinOf(geometry, r, new Map()) };
+    const r = rep[i]; return { r, p: new THREE.Vector3().fromBufferAttribute(P, r), n: new THREE.Vector3(nrm[r * 3], nrm[r * 3 + 1], nrm[r * 3 + 2]).normalize(), s: skinOf(geometry, r, new Map()) };
   });
   const cut = (i, j) => {
     const a = rep[i], b = rep[j], key = a < b ? `e${a},${b}` : `e${b},${a}`;
@@ -258,7 +312,7 @@ export function garmentShell(geometry, garment, ctx, o = {}) {
       const pa = new THREE.Vector3().fromBufferAttribute(P, a), pb = new THREE.Vector3().fromBufferAttribute(P, b);
       const na = new THREE.Vector3(nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2]), nb = new THREE.Vector3(nrm[b * 3], nrm[b * 3 + 1], nrm[b * 3 + 2]);
       const s = new Map(); for (const [k, w] of skinOf(geometry, a, new Map())) s.set(k, w * (1 - t)); for (const [k, w] of skinOf(geometry, b, new Map())) s.set(k, (s.get(k) || 0) + w * t);
-      return { p: pa.lerp(pb, t), n: na.lerp(nb, t).normalize(), s };
+      return { ra: a, rb: b, t, p: pa.lerp(pb, t), n: na.lerp(nb, t).normalize(), s };
     });
   };
   const tris = [];
@@ -276,7 +330,11 @@ export function garmentShell(geometry, garment, ctx, o = {}) {
     }
     for (let k = 1; k + 1 < poly.length; k++) tris.push([poly[0], poly[k], poly[k + 1]]);
   }
+  // garment.part: one piece, two looks. A second field (> 0 = the part) cuts the triangles along a clean line without
+  // dropping either side; the line's vertices stay shared through smoothing and normals, and are only copied at the end
+  // for the part's own slot and coords (same position, normal and weights: the line can't open in any pose)
   dropIslands(tris, V.length, garment.island ?? GEAR.island);
+  const triPart = garment.part ? splitParts(V, tris, (r) => { p.fromBufferAttribute(P, r); return garment.part.field(p, ctx, r); }) : null;
   const edge = edgeDistance(V.map((v) => v.p), tris, garment.edgeSeed ? (k) => garment.edgeSeed(V[k].p, ctx) : null);
   // attributes
   const n_ = V.length, pos = new Float32Array(n_ * 3), nor = new Float32Array(n_ * 3), si = new Uint16Array(n_ * 4), sw = new Float32Array(n_ * 4);
@@ -314,6 +372,7 @@ export function garmentShell(geometry, garment, ctx, o = {}) {
   g.computeVertexNormals(); // the shell's own smooth normals (it is welded)
   if (garment.flip) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.computeVertexNormals(); }
   if (garment.facing) { const nn = g.attributes.normal; for (let k = 0; k < n_; k++) gaux[k * 3 + 2] = nn.getZ(k); }
+  if (triPart) applyPart(g, garment.part, triPart, V, ctx, edge);
   g.userData.garment = garment.name || `slot${garment.slot}`;
   return g;
 }

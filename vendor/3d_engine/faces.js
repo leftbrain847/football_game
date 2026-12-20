@@ -218,7 +218,10 @@ export const FACES = {
    * and then moves it by this profile. `values`: set outright (the masculine-to-feminine macro, and the body's female
    * proportions on top of any build: narrower shoulders and a softer, less muscular frame, a bust, a fuller hip);
    * `face`: added to the drawn face sliders (a softer brow ridge, a smaller jaw and chin, fuller lips, a narrower nose,
-   * a rounder forehead, a slimmer neck); `hairOdds`: styles by texture, as FACES.hairOdds; `hairline`: [base, × the
+   * a rounder forehead, a slimmer neck, and the nose's root set back as the brow is: `nose_greek` -0.7, else the softer
+   * brow sinks to the nasion's plane and the forehead runs straight into the nose, measured glabella − soft nasion -1.2 to
+   * +1.5 mm on the stock women against 4.8-6.7 on the men; with it 3.2-4.1. Rhinoplasty texts put the nasion about 4-6 mm
+   * behind the glabella (recalled), a woman's at the low end (a guess); tests/brow_profile.test.mjs); `hairOdds`: styles by texture, as FACES.hairOdds; `hairline`: [base, × the
    * drawn recession] (below 0 a fuller, rounder hairline, women's hairlines recede little and late); `hairLen`: × the
    * drawn length; brows thinner and more arched (`brow`: thick ×, arch +), and groomed; no facial hair. `aging` per year
    * past 45 (clamped at `aging.max` years): after menopause the body's fat moves from the hips to the waist (gynoid to
@@ -230,7 +233,7 @@ export const FACES = {
     female: {
       values: { gender: 1, muscle: -0.35, bust: 0.15, bust_firm: 0.1, hips: 0.15, waist: -0.15, neck_girth: -0.45, upperarm_girth: -0.3, shoulders: -0.15 },
       face: { brow_ridge: -0.45, jaw_width: -0.35, chin_width: -0.2, chin_prominence: -0.1, chin_length: -0.1, upper_lip: 0.25, lower_lip: 0.2, nose_width: -0.2,
-        nose_volume: -0.2, nose_bridge: -0.1, forehead_bulge: 0.2, forehead_slope: -0.1, head_square: -0.2, eye_size: 0.1, cheek_fullness: 0.1, double_chin: -0.05, temples: 0.1 },
+        nose_volume: -0.2, nose_bridge: -0.1, nose_greek: -0.7, forehead_bulge: 0.2, forehead_slope: -0.1, head_square: -0.2, eye_size: 0.1, cheek_fullness: 0.1, double_chin: -0.05, temples: 0.1 },
       hairOdds: {
         coily: { afro: 0.14, afro_short: 0.12, twists: 0.14, locs: 0.14, cornrows: 0.1, bun: 0.2, long: 0.16 },
         curly: { long: 0.42, bun: 0.24, curly_top: 0.06, afro_short: 0.06, locs: 0.06, textured: 0.08, side_part: 0.08 },
