@@ -33,6 +33,7 @@ J's decisions are final. Work top to bottom. The order puts work that should not
 - Lead: `CAMERA_MODES` in `camera_tv.ts` and `camera_classic.ts`, `src/client/camera_mode.ts`, `src/game/custom_views.ts`, `src/game/camera_adjust.ts`. `test/game/custom_views.test.ts` pins `['tight', 'wide', 'auto']`: likely a gate. `classic_camera.test.ts` must stay untouched and green.
 
 ## [ ] FG5. Buttons into the pause menu (J's item 6)
+- J, 16:42: Change play and Flip disappear (the d-pad does them); tapping a receiver still opens routes. They go in the same step as FG7's d-pad, so the game is never without a way to change the play.
 - Every button except the camera toggle moves into the pause menu, in every gameplay mode. Learn to play also keeps ?. See Q2 for what counts as a button.
 - Lead: the corner buttons are made in the `Hud` constructor (`hud.ts`: leave, ?, pause, sound, gear, camera); the line's buttons in `screen.ts` (Change play, Flip, Take over, Sim). `hud_fade.test.ts` pins the corner buttons: likely a gate.
 - Nothing becomes unreachable: list each button and where it went in the PR.
@@ -44,6 +45,6 @@ J's decisions are final. Work top to bottom. The order puts work that should not
 
 ## [ ] FG7. Before the snap (rest of J's item 4; needs FG2 and FG6)
 - Identical in landscape and portrait.
-- Left stick rotates the camera before the snap. The turn holds for a set time, then the camera recenters, the same on runs and passes: 3 seconds by default. The number shows on a small dial the player scrolls up or down (J, 2026-12-21 15:22, replacing the earlier throw, stick-touch and 5-yards-past-the-line triggers: "That way the player can always control it and we don't have to use a game feature as a proxy"). Default, range, step and easing are config; the chosen number is remembered. See Q4 for when the countdown starts.
+- Left stick rotates the camera before the snap. The turn holds for a set time, then the camera recenters, the same on runs and passes: 3 seconds by default. The number shows on a small dial the player scrolls up or down (J, 2026-12-21 15:22, replacing the earlier throw, stick-touch and 5-yards-past-the-line triggers: "That way the player can always control it and we don't have to use a game feature as a proxy"). Default, range, step and easing are config; the countdown starts at the snap. Every snap starts centered, with the dial back at 3 (J, 16:42).
 - Right d-pad: a tap on the center hikes; a swipe from or through the center never hikes. The eight directions call FG2's picker.
 - Two PRs: camera on the stick, then the d-pad. Tests: a swipe starting at, ending at and crossing the center never hikes; each direction in both orientations; the turn holds for the chosen time and then recenters, on a run and on a pass, at the default and at a changed number, with no other trigger.
