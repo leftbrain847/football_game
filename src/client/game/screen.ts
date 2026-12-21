@@ -1223,6 +1223,8 @@ export function runGame(
   let theirSnapAt: number | null = null;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
   let drillSnapAt: number | null = null;
+  // Oklahoma Run: the camera's last live shot, held while a rep's result is up.
+  let drillHeldShot: ReturnType<typeof rig.update> | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(CAM) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
@@ -3077,7 +3079,10 @@ export function runGame(
     wasQuick = quick;
     const fast = performance.now() < quickUntil;
     for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, QUICK.quickEaseS) : rigEase[key]!;
-    const shot = rig.update(shotIn, dtS);
+    // Oklahoma Run: after the whistle the camera holds where it was (the dead-ball shot pulls back to the field's edge);
+    // the next rep's line-up cuts to him.
+    const shot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : rig.update(shotIn, dtS);
+    drillHeldShot = drillRun && curr.phase === 'resolved' ? shot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
