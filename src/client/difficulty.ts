@@ -8,6 +8,7 @@ import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
 import { PACE_CHOICE, loadPace, pacePanel, savePace } from './pace';
 import { CONTROLS_SIDE, controlsSidePanel, loadControlsSide, saveControlsSide } from './controls_side';
+import { THROW_METHOD } from '../game/throw_method';
 import { THROW_CONTROL, loadThrowControl, saveThrowControl, throwControlPanel } from './game/throw_control';
 import { CONTROL_PLACES, controlPlacesPanel } from './game/control_places';
 import { CAMERA_CHOICE, CAMERA_STYLE_CHOICE, cameraPanel, cameraStylePanel, loadCameraMode, loadCameraStyle, saveCameraMode, saveCameraStyle } from './camera_mode';
@@ -160,7 +161,7 @@ export function showSettings(onBack: () => void): void {
       ]),
       section({ title: TRIES.heading }, [card([triesPanel(loadTries(store), (t) => saveTries(store, t))], { className: 'settings-card' })]),
       section({ title: GAME_SPEED.heading }, [card([speedPanel(loadSpeed(store), (s) => saveSpeed(store, s))], { className: 'settings-card' })]),
-      section({ title: THROW_CONTROL.heading }, [card([throwControlPanel(loadThrowControl(store), (c) => saveThrowControl(store, c))], { className: 'settings-card' })]),
+      ...(THROW_METHOD.choose ? [section({ title: THROW_CONTROL.heading }, [card([throwControlPanel(loadThrowControl(store), (c) => saveThrowControl(store, c))], { className: 'settings-card' })])] : []),
       section({ title: CONTROLS_SIDE.heading }, [card([controlsSidePanel(loadControlsSide(store), (c) => saveControlsSide(store, c))], { className: 'settings-card' })]),
       section({ title: CONTROL_PLACES.heading }, [card([controlPlacesPanel(store)], { className: 'settings-card' })]),
       section({ title: PACE_CHOICE.heading }, [card([pacePanel(loadPace(store), (p) => savePace(store, p))], { className: 'settings-card' })]),

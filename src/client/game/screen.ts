@@ -210,6 +210,7 @@ import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../contro
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
+import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
@@ -218,7 +219,7 @@ import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
+import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -616,11 +617,11 @@ export function runGame(
           el('button', { className: 'ghost small', text: CONTROL_PLACES.reset, onClick: () => { layouts = resetLayouts(diffStore); } }),
         ]),
       ]),
-      // The throw control: from the next touch (and the next lesson's words).
-      throwControlPanel(throwControl, (c) => {
+      // The throw control, only while there is a choice (src/game/throw_method.ts): from the next touch.
+      ...(THROW_METHOD.choose ? [throwControlPanel(throwControl, (c) => {
         throwControl = c;
         saveThrowControl(diffStore, c);
-      }),
+      })] : []),
       // Pace: the stick from the next touch, auto patience from the next snap.
       pacePanel(pace, (p) => {
         pace = shared ? { ...p, auto: false } : p;
@@ -1015,9 +1016,9 @@ export function runGame(
   let camTouch: { id: number; last: Vec; at: number; moved: number } | null = null;
   // The turn the camera shows now (none while watching): the sticks read their thumbs by it, so stick up is up on the screen.
   const yawNow = () => (watching ? 0 : camYaw);
-  // The throw control (./throw_control.ts, src/game/flick_throw.ts): Flick (the default) or the slingshot, from the
-  // next touch. The flick's dials: J's defaults, or the TEMP-UAT Throw tuning panel's (its one mount, below the HUD).
-  let throwControl = loadThrowControl(diffStore);
+  // How you throw (src/game/throw_method.ts): tap. The flick and slingshot branches below are reached only if that
+  // config offers them again (docs/decisions/tap_only.md), as is the flick's Throw tuning panel.
+  let throwControl = throwMethod(() => loadThrowControl(diffStore));
   let flickTuning = DEFAULT_FLICK_TUNING;
   let paceNow: PaceZone = 'free';
   let sentPace = 1;
@@ -1341,7 +1342,7 @@ export function runGame(
   hud.pad.insertBefore(hikeEls.root, hud.pad.firstChild);
   // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
   // its import and ./throw_tuning.ts (+ .css) after user testing.
-  if (!opts.drill) flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
+  if (THROW_METHOD.choose && !opts.drill) flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
   // The Adjust camera mode (J, 2026-12-13): full-screen zoom and height sliders, saved into a Custom view.
   const camAdjust = mountCameraAdjust(hud.pad, {
     views: () => customViews,
@@ -1408,7 +1409,7 @@ export function runGame(
   /** Which layout the controls take: a pass's on your pass (lined up or live), a run's otherwise (defense too). */
   const layoutKind = (): LayoutKind => (yours() && curr.call.type === 'pass' ? 'pass' : 'run');
   /** The four controls now (src/game/control_places.ts): placed, or at this kind of play's defaults. */
-  const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout };
+  const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout, off: controlsOff() };
   /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
   const plNow = () => withHudTop(PL, hud.hudTop());
   const placesNow = (): Record<ControlId, Vec> => {
@@ -1447,14 +1448,19 @@ export function runGame(
   const throwCentre = (): Vec => placesNow().throw;
   /** The camera dial: over the moves pad on a run, over the run stick on a pass, or where the player put it. */
   const cameraCentre = (): Vec => placesNow().camera;
-  /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on the throw control on a pass, on all three on a run (`hikeSpots`); none otherwise. */
+  /**
+   * HIKE before the snap (your ball, lined up; a receiver picked for routes too), see-through (`hikeSpots`); none
+   * otherwise. With no throw stick (tap to pass) it is on the run stick and the moves pad, run or pass.
+   */
   const hikeNow = (): ReturnType<typeof hikeSpots> => {
     if (drillRun || placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
     const { w, h } = viewport();
     const at = qbScreen();
     const ring = throwControl === 'sling' && curr.call.type === 'pass' && at ? ringGeometry(at, w, h, T).centre : null;
-    return hikeSpots(curr.call.type === 'run' ? 'run' : 'pass', throwControl, { ...placesNow(), ring }, FT, flickTuning);
+    const stickOn = throwStickOn();
+    const spots = hikeSpots(curr.call.type === 'run' || !stickOn ? 'run' : 'pass', throwControl, { ...placesNow(), ring }, FT, flickTuning);
+    return stickOn ? spots : spots.filter((s) => s.id !== 'throw');
   };
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
@@ -3118,7 +3124,7 @@ export function runGame(
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     drawFlickNow(performance.now());
     if (dialOn() && !placing) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
-    if (placing) drawPlacing(hud.overlay, placesNow(), PL.radiusPx, PL.labels, placing.drag?.id ?? null);
+    if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending()) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
       hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
@@ -3282,8 +3288,8 @@ export function runGame(
     const f = demoFrame(demo ? (demoMs ?? 0) : ghostMs, DEMO, !demo);
     const dotAt = field.screenAt(venue.camera, g.dot.at, w, h);
     const dial = dialCentre();
-    // The flick: the thumb lands on the throw stick and flicks to the dot; the slingshot pulls back.
-    const start = flicking ? throwCentre() : demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
+    // A tap: the thumb lands on the dot. The flick: it lands on the throw stick and flicks there; the slingshot pulls back.
+    const start = throwControl === 'tap' ? dotAt : flicking ? throwCentre() : demoStart(qbAt, dial, T.dial.grabRadiusPx, DEMO);
     const aimSpot = f.down && f.pull > 0 ? (flicking ? flickGhost(g.qb, g.dot.at, f.pull) : demoAim(g.qb, pull, f.pull, T)) : null;
     hud.ghost({
       demo,

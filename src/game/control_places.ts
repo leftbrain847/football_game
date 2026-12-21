@@ -63,6 +63,11 @@ export interface ControlPlacesConfig {
   /** A long press this long (ms), moving less than `longPressMovePx`, picks a control up to move it (before the snap). */
   longPressMs: number;
   longPressMovePx: number;
+  /**
+   * Controls that are not on the screen (./throw_method.ts): never hit, never in a drop's way, any saved spot ignored.
+   * They keep their default spot (the camera's framing reads it).
+   */
+  off?: readonly ControlId[];
   /** The labels shown while placing. */
   labels: Record<ControlId, string>;
 }
@@ -177,10 +182,12 @@ const PLACE_ORDER: readonly ControlId[] = ['moves', 'run', 'camera', 'throw'];
 function separate(want: Record<ControlId, Vec>, w: number, h: number, c: ControlPlacesConfig): Record<ControlId, Vec> | null {
   const out: Partial<Record<ControlId, Vec>> = {};
   for (const id of PLACE_ORDER) {
+    if (c.off?.includes(id)) continue;
     const at = Object.keys(out).length === 0 ? clampSafe(want[id], c.radiusPx[id], w, h, c) : snapApart(id, want[id], out, w, h, c);
     if (!at) return null;
     out[id] = at;
   }
+  for (const id of c.off ?? []) out[id] = clampSafe(want[id], c.radiusPx[id], w, h, c);
   return out as Record<ControlId, Vec>;
 }
 
@@ -193,7 +200,7 @@ function separate(want: Record<ControlId, Vec>, w: number, h: number, c: Control
 export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): Record<ControlId, Vec> {
   const mine = saved[orientationOf(w, h)];
   const d = defaultPlaces(w, h, qbAt, side, c, kind);
-  const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
+  const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] && !c.off?.includes(id) ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
   // On a screen too small for even the defaults apart, the defaults as they are: they may overlap there (none we ship to).
   return separate(want, w, h, c) ?? separate(d, w, h, c) ?? d;
 }
@@ -201,7 +208,7 @@ export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Ve
 /** Drop control `id` at `p` (`saved`: the places of the `kind` of play on screen): the new saved places (pushed clear, stored as a fraction for this orientation), or null when refused. */
 export function dropControl(saved: SavedPlaces, id: ControlId, p: Vec, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): SavedPlaces | null {
   const now = resolvePlaces(saved, w, h, qbAt, side, c, kind);
-  const others = Object.fromEntries(CONTROL_IDS.filter((o) => o !== id).map((o) => [o, now[o]])) as Partial<Record<ControlId, Vec>>;
+  const others = Object.fromEntries(CONTROL_IDS.filter((o) => o !== id && !c.off?.includes(o)).map((o) => [o, now[o]])) as Partial<Record<ControlId, Vec>>;
   const at = snapApart(id, p, others, w, h, c);
   if (!at) return null;
   const o = orientationOf(w, h);
@@ -215,6 +222,7 @@ export const picksUpOnLongPress = (id: ControlId, c: ControlPlacesConfig = DEFAU
 export function controlAt(p: Vec, places: Record<ControlId, Vec>, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): ControlId | null {
   let best: ControlId | null = null, bestD = Infinity;
   for (const id of CONTROL_IDS) {
+    if (c.off?.includes(id)) continue;
     const d = Math.hypot(p.x - places[id].x, p.y - places[id].y);
     if (d <= c.radiusPx[id] && d < bestD) {
       best = id;
@@ -223,6 +231,10 @@ export function controlAt(p: Vec, places: Record<ControlId, Vec>, c: ControlPlac
   }
   return best;
 }
+
+/** The places of the controls that are on the screen (what "Place controls" draws). */
+export const shownPlaces = (places: Record<ControlId, Vec>, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES): Partial<Record<ControlId, Vec>> =>
+  Object.fromEntries(CONTROL_IDS.filter((id) => !c.off?.includes(id)).map((id) => [id, places[id]]));
 
 /** Stored places back (JSON); anything missing, out of 0..1 or unreadable is dropped (that control at its default). */
 export function parsePlaces(raw: string | null): SavedPlaces {
