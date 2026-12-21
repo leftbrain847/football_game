@@ -34,5 +34,6 @@ export * from './flick_throw';
 export * from './control_places';
 export * from './camera_dial';
 export * from './custom_views';
+export * from './camera_presets';
 export * from './throw_demo';
 export * from './warm';

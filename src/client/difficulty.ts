@@ -15,7 +15,7 @@ import { CAMERA_CHOICE, CAMERA_STYLE_CHOICE, cameraPanel, cameraStylePanel, load
 import { DEFAULT_SCREEN } from '../game/config';
 import { CUSTOM_VIEWS, describeCustomView, pickStandardView, pickedView } from '../game/custom_views';
 import { loadCustomViews, saveCustomViews } from './game/custom_views';
-import type { CameraMode } from '../game/camera';
+import type { CameraPresetId } from '../game/camera_presets';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from './field_look';
 import { FIELD_LOOK } from '../game/field_look';
 import { SUGGEST_CHOICE, loadSuggest, saveSuggest, suggestPanel } from './coach_suggest';
@@ -128,11 +128,11 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
 }
 
 /**
- * Tight, Wide or Auto chosen in Settings: stored, and a picked Custom view (a game's ⚙ › Camera) is no longer picked,
+ * Tight, Medium or Wide chosen in Settings: stored, and a picked Custom view (a game's ⚙ › Camera) is no longer picked,
  * its saved slots kept, so the next game opens on this choice (docs/decisions/camera.md). Storage that throws changes
  * nothing and breaks nothing (the save helpers swallow it).
  */
-export function chooseSettingsCamera(store: KeyValue | null, m: CameraMode): void {
+export function chooseSettingsCamera(store: KeyValue | null, m: CameraPresetId): void {
   saveCameraMode(store, m);
   const views = loadCustomViews(store);
   if (views.pick !== null) saveCustomViews(store, pickStandardView(views));
@@ -143,7 +143,7 @@ export function settingsCustomViewWords(store: KeyValue | null): string | null {
   const views = loadCustomViews(store);
   const view = pickedView(views);
   if (!view || views.pick === null) return null;
-  return `Games open on ${CUSTOM_VIEWS.labels[views.pick] ?? ''} (${describeCustomView(view)}), saved in a game’s ⚙ › Camera. Choose Tight, Wide or Auto here to open on that instead.`;
+  return `Games open on ${CUSTOM_VIEWS.labels[views.pick] ?? ''} (${describeCustomView(view)}), saved in a game’s ⚙ › Camera. Choose Tight, Medium or Wide here to open on that instead.`;
 }
 
 /** The Settings screen (from the title). */
