@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- Title screen: an Oklahoma Run tile (`OK_TILE`, `showOklahoma`, game_screen) after Daily Gauntlet. Its page hides the shell nav and chip itself (`body.shell:has(#app > main.ok)` in `src/client/game/oklahoma.css`).
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
 - League setup (`src/client/lab/setup.ts`) has one "Rules for season 1" card (summary line from `src/client/lab/rules_summary.ts`) opening League rules (`mountSandbox` with `setup.rulebook`); every league entry gets the same tabs (`sandboxTabs` in `src/client/sandbox/tabs.ts`). The setup page's sticky bar is solid (`.lab.setup .ui-actionbar`). See `docs/decisions/commissioner.md`.
 - Settings ends with **This device** (`src/client/save_move.ts` pure, `save_move_panel.ts` DOM, loaded on demand so the game screen's bundle stays free of franchise code): reload with the build stamp, and Move a league (`.league.json` out via a blob link, in via a file input, checked by `readSave`; replace only after a yes in a `sheet`). See `docs/decisions/moving_a_league.md`.

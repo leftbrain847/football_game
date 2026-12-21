@@ -10,6 +10,7 @@ import { EDITOR, openEditor } from './teams/editor';
 import { loadTeams, type KeyValue } from './teams/store';
 import { mount } from './teams/svg';
 import { startGameFlow } from './game/pick';
+import { OK_TILE, showOklahoma } from './game/oklahoma';
 import { showFranchises } from './franchise/screen';
 import { showLicences } from './licences';
 import { DIFFICULTY_COPY, showSettings } from './difficulty';
@@ -78,6 +79,7 @@ export function showMenu(): void {
       el('div', { className: 'title-tiles' }, [
         menuTile('Daily Drive', 'One drive a day, same for everyone', () => showDaily(showMenu)),
         menuTile('Daily Gauntlet', GAUNTLET_UI.words.tile, () => showGauntlet(showMenu, 'daily')),
+        menuTile(OK_TILE.title, OK_TILE.sub, () => showOklahoma(showMenu)),
         menuTile('Season Gauntlet', GAUNTLET_UI.words.seasonTile, () => showGauntlet(showMenu, 'season')),
         menuTile(CHALLENGE_UI.words.kicker, CHALLENGE_UI.words.tile, () => showChallenge(showMenu)),
         menuTile('Franchise', 'Run a team for seasons', () => void showFranchises(showMenu)),
