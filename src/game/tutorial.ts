@@ -236,7 +236,7 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
   words: {
     hike: 'Tap HIKE to snap',
     hikeFlick: 'Tap HIKE. Then flick from the throw stick, where HIKE was: lift = aim, speed = power. Slingshot: Settings',
-    hikeTap: 'Tap HIKE. Then tap the glowing dot to throw there. Hold for a bullet. Flick or Slingshot: Settings',
+    hikeTap: 'Tap HIKE. Then tap the glowing dot to throw there. Hold for a bullet',
     hikePlace: 'Tap HIKE. You can move the controls in Settings',
     qbRunDetailTap: 'Tap the dot to throw',
     qbRunDetailFlick: 'Flick from the throw stick and lift on the dot',

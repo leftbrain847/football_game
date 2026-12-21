@@ -63,7 +63,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Call a play', how: 'Tap a card' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
             { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
-            { action: 'Snap', how: 'Tap HIKE on any control' },
+            { action: 'Snap', how: control === 'tap' ? 'Tap HIKE on the run stick or the moves pad' : 'Tap HIKE on any control' },
           ]
         : [
             { action: 'Call a play', how: `1–9 · ${keyLabel('tab')}: Run / Pass` },
@@ -82,7 +82,6 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
             { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
-            { action: 'Flick or slingshot instead', how: 'Settings › Throw control' },
           ] : flick ? [
             { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right, HIKE on it) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
             { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
@@ -101,7 +100,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Throw it away', how: 'Pull back behind the QB' },
           ]
         : [
-            { action: 'Throw', how: `${receivers} (receivers, left to right), or pull back with the mouse` },
+            { action: 'Throw', how: `${receivers} (receivers, left to right), or ${control === 'tap' ? 'click the field or a dot' : 'pull back with the mouse'}` },
             { action: 'Touch pass', how: 'Tap the key' },
             { action: 'Bullet', how: 'Hold the key' },
             { action: 'Throw it away', how: keys(c.throwAway) },
