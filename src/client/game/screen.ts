@@ -192,6 +192,7 @@ import {
   type LeanWarmConfig,
   type WarmConfig,
 } from '../../game';
+import { cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
@@ -402,6 +403,12 @@ export function runGame(
     /** Play rep: one play over and over (the League play page's Play rep). `base` should be the league's. */
     rep?: RepRun;
     /**
+     * Oklahoma Run (src/game/oklahoma.ts, docs/decisions/oklahoma_run.md): endless reps of a direct snap to your back
+     * through the engine's drill rows; tackled, he gets up and the next rep snaps from the spot. Runs as a rep (no clock,
+     * no drive) with its own snaps, points and auto next rep. `onEnd`: the session when you leave (its best for the menu).
+     */
+    drill?: { seed?: number; onEnd?: (s: OklahomaSession) => void };
+    /**
      * A shared score (the Daily Drive, a Daily Gauntlet snap): everyone plays it at the same level, so the stored
      * difficulty, run realism and auto patience are not read; the defaults play (`sharedLevel`), and the gear sheet says
      * so. The name of the mode, for the sheet's words.
@@ -459,7 +466,8 @@ export function runGame(
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   // The camera (src/game/camera.ts): the config's style, or `?camera=classic` in the URL for a tester comparing
   // (read once, here; the pure camera gets it through the config).
-  const CAM = cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage()));
+  // Oklahoma Run's camera: close behind the back (`OKLAHOMA.camera`) on top of the game's.
+  const CAM = opts.drill ? deepMerge(cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage())), OKLAHOMA.camera as typeof C.screen.camera) : cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage()));
   const QUICK = quickFor(CAM);
   const K = C.controls;
   const T = K.touch;
@@ -473,7 +481,9 @@ export function runGame(
   const engineLayer: DeepPartial<GameConfig> = opts.base ?? (opts.leagueRules ? opts.layer ?? {} : deepMerge<GameConfig>(triesLayer(loadTries(storage())) as GameConfig, (opts.layer ?? {}) as GameConfig));
   const base: GameConfig = opts.run ? opts.run.view().base : opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
   const sport = base.sport;
-  const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
+  // Oklahoma Run draws its own field (no end zones, no posts) and shows each rep on it (`drawnView`).
+  const drawnField = opts.drill ? OKLAHOMA.drawn : dimsOf(sport.field);
+  const size: FieldSize = { widthYds: drawnField.widthYds, totalYds: drawnField.lengthYds + 2 * drawnField.endZoneYds };
   const yardM = C.screen.yardM;
   const sides: [TeamSpec, TeamSpec] = [home, away];
 
@@ -494,7 +504,7 @@ export function runGame(
   };
   let toyLookNow: (() => ReturnType<typeof loadToyLook>) | null = null;
   const drawnLook = () => lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours());
-  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), drawnLook());
+  const venue = new Venue(hud.canvas, home, away, opts.drill ? { ...C.stage, noGoals: true } : C.stage, drawnField, drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
   let venueReady = false;
@@ -524,6 +534,7 @@ export function runGame(
     const held = performance.now() - heldSince;
     if (whistledAt !== null) whistledAt += held;
     if (theirSnapAt !== null) theirSnapAt += held;
+    if (drillSnapAt !== null) drillSnapAt += held;
   }
   let heldSince = 0;
   function hold(): number {
@@ -1023,7 +1034,10 @@ export function runGame(
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
   // defense side: your call, kept from rep to rep until you change it), and its own test setup (teams and spots).
-  const repRun = opts.rep ?? null;
+  // Oklahoma Run plays as a rep of its own play (src/game/oklahoma.ts): same flow, its own snaps and whistle.
+  const drillRun = opts.drill ?? null;
+  const repRun: RepRun | null = opts.rep ?? (drillRun ? { play: OKLAHOMA.playId, name: OKLAHOMA.words.title, side: 'offense', calls: [] } : null);
+  let drillSession: OklahomaSession | null = drillRun ? startOklahoma(drillRun.seed ?? randomSeed()) : null;
   let repSide: RepSide = repRun?.side ?? 'offense';
   let repN = 1;
   let repTally: RepTally = { reps: [] };
@@ -1039,7 +1053,7 @@ export function runGame(
   // colors, or none: uniforms).
   let figurePaint: FigurePaint = null;
   const paintFigures = () => {
-    figurePaint = lookPaint(fieldLook, repRun ? toyColours() : null, [home.palette, away.palette]);
+    figurePaint = lookPaint(fieldLook, repRun && !drillRun ? toyColours() : null, [home.palette, away.palette]);
     field.setSolid(figurePaint);
   };
   field.setLook(drawnLook());
@@ -1060,7 +1074,7 @@ export function runGame(
    * resets the contacts), so mid-play it waits for the next snap's `setPlay`.
    */
   function applyUnpainted(): void {
-    if (curr.phase !== 'live') field.setUnpainted(uniformIds(highlight, followedSpots()));
+    if (curr.phase !== 'live') field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()));
   }
   const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
@@ -1071,6 +1085,8 @@ export function runGame(
   const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
   let customViews = openingCam.views;
   camMode = openingCam.mode;
+  // Oklahoma Run opens on Auto (its carry shot follows the back, `OKLAHOMA.camera`); the CAM dial still changes it.
+  if (opts.drill) camMode = 'auto';
   camYaw = openingCam.yawDeg;
   const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
   /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
@@ -1169,7 +1185,15 @@ export function runGame(
   let mileNow: Milestone | null = null;
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
-  let currV: RenderView = renderView(curr, np.config);
+  // What the field draws: the engine's view, or Oklahoma Run's on its drawn field (src/game/oklahoma.ts `drawnView`).
+  // Oklahoma Run: how far down the field this rep is drawn (`carryShift` moves it on during a long run).
+  let drillShift: number | null = null;
+  function viewOf(s: PlayState, c: Parameters<typeof renderView>[1]): RenderView {
+    if (!opts.drill) return renderView(s, c);
+    if (drillShift === null || s.phase === 'presnap') drillShift = drawShift(s.losY);
+    return drawnView(renderView(s, c), drillShift);
+  }
+  let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
   let pending: PlayerInput[] = [];
   let acc = 0;
@@ -1197,6 +1221,10 @@ export function runGame(
   let lineMade: LineChange[] = [];
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
+  // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
+  let drillSnapAt: number | null = null;
+  // Oklahoma Run: the camera's last live shot, held while a rep's result is up.
+  let drillHeldShot: ReturnType<typeof rig.update> | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(CAM) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };
   const rigTight = rigCfg.frame['tight']!;
@@ -1313,7 +1341,7 @@ export function runGame(
   hud.pad.insertBefore(hikeEls.root, hud.pad.firstChild);
   // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
   // its import and ./throw_tuning.ts (+ .css) after user testing.
-  flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
+  if (!opts.drill) flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
   // The Adjust camera mode (J, 2026-12-13): full-screen zoom and height sliders, saved into a Custom view.
   const camAdjust = mountCameraAdjust(hud.pad, {
     views: () => customViews,
@@ -1421,7 +1449,7 @@ export function runGame(
   const cameraCentre = (): Vec => placesNow().camera;
   /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on the throw control on a pass, on all three on a run (`hikeSpots`); none otherwise. */
   const hikeNow = (): ReturnType<typeof hikeSpots> => {
-    if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
+    if (drillRun || placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
     const { w, h } = viewport();
     const at = qbScreen();
@@ -1439,6 +1467,12 @@ export function runGame(
     const d = game.series.drive;
     const own = sides[d.offense].abbreviation;
     const theirs = sides[d.offense === 0 ? 1 : 0].abbreviation;
+    if (drillRun && drillSession) {
+      const W = OKLAHOMA.words;
+      // While a rep's result is up it is still that rep (the session already counts the next).
+      const shown = stage.kind === 'result' ? Math.max(1, drillSession.rep - 1) : drillSession.rep;
+      return hud.setSituation(`${W.rep(shown)} · ${drillSession.total.toLocaleString()} ${W.pts}${drillSession.bestRep > 0 ? ` · ${W.best} ${drillSession.bestRep.toLocaleString()}` : ''}`);
+    }
     if (repRun) {
       const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
       return hud.setSituation(`${REP_CONFIG.words.heading} · ${side} · Rep ${repN} · ${repRun.name}`);
@@ -1756,6 +1790,12 @@ export function runGame(
   }
 
   function presnapControls(): void {
+    // Oklahoma Run snaps itself (`drillSnapAt`): nothing to pick or press before it.
+    if (drillRun) {
+      hud.controls();
+      // The first rep says how; after that the field stays clear.
+      return hint(drillSession && drillSession.rep === 1 ? 'Steer · flick for moves' : '');
+    }
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     const car = carrierRow();
@@ -1780,7 +1820,8 @@ export function runGame(
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
+    } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
+    else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
     paceNow = 'free';
@@ -1801,7 +1842,7 @@ export function runGame(
     curr = prev = createPlay(cfg(), np.setup);
     frames.begin(curr);
     tape = [];
-    currV = prevV = renderView(curr, cfg());
+    currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
     snapMs = null;
@@ -1827,7 +1868,7 @@ export function runGame(
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
     }
-    field.setUnpainted(uniformIds(highlight, followedSpots()), false);
+    field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
   }
 
@@ -1871,7 +1912,7 @@ export function runGame(
     lgPlay = d.playback;
     curr = prev = d.playback.first;
     frames.begin(curr);
-    currV = prevV = renderView(curr, cfg());
+    currV = prevV = viewOf(curr, cfg());
     playId = d.snap.playId;
     callNow(playId);
     stage = advance(stage, { type: 'called' });
@@ -2230,7 +2271,7 @@ export function runGame(
     else if (input.type === 'setRoute') lineMade.push(input);
     else if (input.type === 'setMotion') lineMade.push(input);
     curr = applyPresnapInputs(curr, [input], cfg()).state;
-    currV = renderView(curr, cfg());
+    currV = viewOf(curr, cfg());
     pending.push(input);
     routes = routeLines(curr, cfg(), 3);
   }
@@ -2279,7 +2320,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
+      hint(drillRun ? '' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -2394,6 +2435,12 @@ export function runGame(
       callNow(playId);
       stage = advance(stage, { type: 'called' });
       presnapControls();
+      if (drillRun) {
+        drillSnapAt = performance.now() + OKLAHOMA.snapDelayMs;
+        // A new rep can be drawn further up the field (`drawShift`): cut, don't pan.
+        rig.snap();
+        ballTrim = NO_OFFSET;
+      }
     } else {
       stage = { kind: 'theirs', step: 'call' };
       newSnap();
@@ -2419,6 +2466,7 @@ export function runGame(
   function repWhistle(now: number): void {
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
+    if (drillRun && drillSession) return drillWhistle(now);
     const line = repLine(np, curr, repN, repSide, repSide === 'defense' ? humanId : null);
     repTally = addRep(repTally, line);
     const won = repWon(line);
@@ -2436,6 +2484,42 @@ export function runGame(
     repControls();
     hud.setHint('');
     refreshScore();
+  }
+
+  /** Oklahoma Run's whistle: the rep's yards and points, the next spot, a banner; the next rep lines up by itself. */
+  function drillWhistle(now: number): void {
+    const s0 = drillSession!;
+    const r = curr.result;
+    const gained = r ? r.yards : 0;
+    const td = r?.reason === 'touchdown';
+    const pts = repPoints(s0, gained);
+    const best = pts > s0.bestRep && s0.rep > 1;
+    drillSession = endRep(s0, gained, td);
+    hud.clearPop();
+    const head = td ? 'Touchdown' : `${Math.max(0, Math.round(gained))} yards`;
+    hud.showBanner(head, `+${pts.toLocaleString()} ${OKLAHOMA.words.pts}${best ? ' · best rep' : ''}${s0.now.beaten ? ` · ${s0.now.beaten} beaten` : ''}`, td || best ? 'good' : 'plain', OKLAHOMA.getUpMs);
+    if (td || best) {
+      venue.stadium.cheer(1);
+      cheerUntil = now + C.cheerMs;
+    }
+    actionBtn = null;
+    hud.controls();
+    hud.setHint('');
+    refreshScore();
+  }
+
+  /** Oklahoma Run: score this step's events (beats, broken tackles, a touchdown) and pop the points. */
+  function drillScore(events: readonly SimEvent[]): void {
+    const { session, pops } = scoreEvents(drillSession!, events);
+    drillSession = session;
+    // The beat or the broken tackle pops big over the play with its points and the chain (the move's own word, as the
+    // game's callout says it); a touchdown can't come on this field.
+    for (const p of pops) {
+      const combo = 'combo' in p && p.combo > 1 ? ` · combo ×${p.combo}` : '';
+      const word = p.kind === 'beat' ? (MV.callouts[p.move as keyof typeof MV.callouts]?.beat ?? 'Beat him!') : p.kind === 'broken' ? 'Broke a tackle!' : 'Touchdown!';
+      hud.pop(`${word} +${p.points}${combo}`, 'good', MV.calloutMs);
+    }
+    if (pops.length > 0) refreshScore();
   }
 
   function repControls(): void {
@@ -2781,6 +2865,7 @@ export function runGame(
     frames.push(curr);
     pending = [];
     tape.push(...curr.events);
+    if (drillSession && curr.events.length > 0) drillScore(curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
@@ -2788,7 +2873,8 @@ export function runGame(
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const said = moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
-      if (said) hud.pop(said.text, said.tone, MV.calloutMs);
+      // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
+      if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
@@ -2826,7 +2912,21 @@ export function runGame(
       }
       snapThrow = null;
     }
-    currV = renderView(curr, cfg());
+    currV = viewOf(curr, cfg());
+    // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
+    // same); last frame's view moves with it, and the camera cuts rather than pans the jump.
+    if (drillRun && drillShift !== null && curr.phase === 'live') {
+      const c = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : null;
+      const next = carryShift(drillShift, c ? c.pos.y : null);
+      if (next !== drillShift) {
+        field.shiftDrawn(next - drillShift);
+        drillShift = next;
+        currV = viewOf(curr, cfg());
+        prevV = viewOf(prev, cfg());
+        rig.snap();
+        ballTrim = NO_OFFSET;
+      }
+    }
     if (stage.kind === 'theirs' && curr.phase === 'presnap' && coverage.length > 0) coverage = coverageLines(curr, cfg(), C.defense.marks);
     refreshAction();
     if (curr.phase === 'resolved' && whistledAt === null) onWhistle(now);
@@ -2865,6 +2965,14 @@ export function runGame(
       if (id && curr.yac) pending.push({ type: 'lateral', receiverId: id });
       lateralTaps = null;
     }
+    // Oklahoma Run: the rep snaps itself once he's set; after a whistle, he gets up and the next rep lines up.
+    if (drillRun && !paused() && !devPaused) {
+      if (drillSnapAt !== null && now >= drillSnapAt && stage.kind === 'presnap') {
+        drillSnapAt = null;
+        snapNow();
+      }
+      if (whistledAt !== null && stage.kind === 'result' && now - whistledAt >= OKLAHOMA.getUpMs) nextRep();
+    }
     if ((stage.kind === 'theirs' && stage.step === 'presnap' || (watching && stage.kind === 'presnap')) && theirSnapAt !== null && now >= theirSnapAt) {
       theirSnapAt = null;
       snapNow();
@@ -2893,7 +3001,7 @@ export function runGame(
     const c = curr.call;
     if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
     const def = cfg().run.plays.find((p) => p.id === c.runId);
-    return def ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
+    return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
   function draw(dtS: number, alpha: number): void {
@@ -2917,7 +3025,8 @@ export function runGame(
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
       tints: defMarks.length > 0 ? { ...tints, ...Object.fromEntries(defMarks.map((l) => [l.id, l.color])) } : tints,
       selectedId,
-      carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
+      // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
+      carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : drillRun && curr.phase === 'presnap' ? currV.ball.carrierId : null,
       showTints: shown.tints,
       camera: venue.camera.position,
       lens: { fovDeg: venue.camera.fov, device: venue.device },
@@ -2932,8 +3041,9 @@ export function runGame(
       rigOffense = np.offense;
     }
     const lessonNow = lesson();
+    // Oklahoma Run frames the back and the men near him, not the whole field of waiting rows (`cameraView`).
     const framing = {
-      view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
+      view: drillRun ? cameraView(currV) : currV, prev: drillRun ? cameraView(prevV) : prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
       ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
       // Your pass before the throw: the catch dots stay on the screen (every mode, the tutorial too).
       ...(yours() && dots.curr.length ? { catchPoints: dots.curr.map((d) => d.at) } : {}),
@@ -2948,6 +3058,8 @@ export function runGame(
     const shotIn = aimShot(moded, framing, CAM, ballTrim, carryFit);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
+    // Oklahoma Run on a wide screen: the strip it frames is across the width, so it holds more ground there.
+    if (drillRun && w >= h) rigCfg.frame['tight'] = Math.max(rigCfg.frame['tight']!, OKLAHOMA.landscapeTightM);
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
     // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
     if (shotIn.behind) {
@@ -2967,7 +3079,10 @@ export function runGame(
     wasQuick = quick;
     const fast = performance.now() < quickUntil;
     for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, QUICK.quickEaseS) : rigEase[key]!;
-    const shot = rig.update(shotIn, dtS);
+    // Oklahoma Run: after the whistle the camera holds where it was (the dead-ball shot pulls back to the field's edge);
+    // the next rep's line-up cuts to him.
+    const shot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : rig.update(shotIn, dtS);
+    drillHeldShot = drillRun && curr.phase === 'resolved' ? shot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
@@ -3083,7 +3198,7 @@ export function runGame(
     } else markers = [];
     const show = radarOn && !tut && running() && curr.disks.length > 0;
     radarNow = show
-      ? radarView(currV.players.map((p) => ({ id: p.id, pos: p.pos, side: p.side, role: p.role })), curr.ball.status === 'held' ? curr.ball.carrierId : null, curr.losY, sport.field.widthYds, yours() && !watching ? dots.curr : [])
+      ? radarView(currV.players.map((p) => ({ id: p.id, pos: p.pos, side: p.side, role: p.role })), curr.ball.status === 'held' ? curr.ball.carrierId : null, currV.losY, sport.field.widthYds, yours() && !watching ? dots.curr : [])
       : null;
     hud.radar(radarNow, radarTap);
   }
@@ -3857,6 +3972,7 @@ export function runGame(
     if (tut) return endTutorial('menu');
     const warn = credited ? null : opts.leaveWarning?.() ?? null;
     if (warn && !window.confirm(warn)) return;
+    if (drillRun && drillSession) drillRun.onEnd?.(drillSession);
     // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with. Never throws: a broken
     // run keeps its lineup (the caller's sim then reports the run's own error).
     if (lg && !lg.done) depthOnLeave(gameDepth, depthHurt, (l) => lg.relineup(l));

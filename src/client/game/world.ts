@@ -582,6 +582,20 @@ export class FieldPlay {
     this.prewarmLevels();
   }
 
+  /**
+   * Every player drawn `dyYds` back down the field at once (Oklahoma Run moving its drawing on during a long run,
+   * src/game/oklahoma.ts `carryShift`): where each was last shown moves with him, so the jump reads as no motion.
+   */
+  shiftDrawn(dyYds: number): void {
+    const a = this.w({ x: 0, y: 0 }), b = this.w({ x: 0, y: dyYds });
+    const dx = b.x - a.x, dz = b.z - a.z;
+    for (const f of this.figures.values()) {
+      f.fig.root.position.x -= dx;
+      f.fig.root.position.z -= dz;
+      if (f.last) f.last = { x: f.last.x - dx, z: f.last.z - dz };
+    }
+  }
+
   /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
   endingLeftS(): number {
     return this.contacts.endingLeftS();
@@ -729,7 +743,14 @@ export class FieldPlay {
     const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
     for (let i = 0; i < figs.length; i++) {
       const f = figs[i]!, d = picked[i]!;
-      if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) f.detail = d;
+      if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) {
+        f.detail = d;
+        // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
+        if (f.toy) {
+          const mat = f.toy;
+          f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
+        }
+      }
     }
   }
 

@@ -30,6 +30,8 @@ export interface StageConfig {
    * 2026-12-11). Small triangles keep the depth right.
    */
   groundGrid: number;
+  /** No goal posts (Oklahoma Run's endless field, docs/decisions/oklahoma_run.md); absent or false: the preset's. */
+  noGoals?: boolean;
 }
 
 export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256, groundGrid: 16 };
@@ -142,7 +144,8 @@ export class Stage {
       device: this.device, renderer: this.renderer, logo: lookHasLogo(look) ? logoCanvas(home, this.cfg.logoPx) : null, ...(look.flat ? { textures: false } : {}),
     });
     this.scene.add(field.group);
-    const bowl = proStadium as Record<string, any>;
+    const preset = proStadium as Record<string, any>;
+    const bowl = this.cfg.noGoals ? { ...preset, goals: { ...preset['goals'], kind: 'none' } } : preset;
     const stadium = buildStadium({ ...bowl, crowd: { ...bowl.crowd, home_color: home.palette.primary, away_color: away.palette.primary }, bowl: { ...bowl.bowl, ribbon: home.palette.primary } }, { field: field.plan, device: this.device, renderer: this.renderer, stands: look.venue.stands });
     const ground = stadium.group.getObjectByName('stadium_ground') as { geometry: any } | undefined;
     if (ground) {

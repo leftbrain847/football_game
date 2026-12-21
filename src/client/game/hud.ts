@@ -404,6 +404,14 @@ export class Hud {
    * `holdMs`, then out (`popPlan`, src/game/hud_fade.ts; Web Animations, no scale or drift with reduced motion). Never
    * dimmed by the snap fade.
    */
+  /** Take the popped word off at once (a result banner is coming up under it). */
+  clearPop(): void {
+    window.clearTimeout(this.popTimer);
+    this.popAnim?.cancel();
+    this.popAnim = null;
+    this.popEl.className = 'hud-pop';
+  }
+
   pop(text: string, tone: 'good' | 'bad', holdMs: number): void {
     this.popEl.textContent = text;
     this.popAnim?.cancel();
