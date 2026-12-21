@@ -18,6 +18,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
+- Drill rows (`config/drill.ts`, `sim/drill.ts`, off by default; docs/decisions/oklahoma_run.md): a seeded pool of waiting tacklers (`Stone.dormant`: stance, no tackles, no threat) in rows downfield; they wake near the carrier and play as defenders after the catch; far-behind men and extra chasers are recycled into rows ahead (same ids). Hooks: `createPlay` → `startDrill`; `step` runs `drillTick` before `yacTick`; `moveDisks` stops dormant men; `threatOf` and the yac tackle loop skip them. Test: `engine/test/drill.test.ts`.
 - Pure, deterministic, golden-fingerprinted (`test/league/fingerprint.test.ts`); see `engine/README.md` for what it plays.
 - Flip (`formation.mirror`, default false; docs/decisions/flip_play.md): the offense lined up from the mirrored ball and reflected back; `slotsOf` keeps X/Z with the men (`PlayState.mirror`), `pathFor` reflects as-drawn paths (boots, slides, drawn routes) and a mirrored route for a man over the ball; `expandPlay` names boots in the drawn frame. Unflipped snaps are untouched (no `mirror` key on the state). Test: `engine/test/mirror.test.ts`.
 

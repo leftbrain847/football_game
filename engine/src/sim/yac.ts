@@ -213,7 +213,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   let slowed = yac.armSlow;
   for (let i = 0; i < disks.length; i++) {
     const d = disks[i];
-    if (!d || d.side !== 'defense' || active(d.stunUntilMs, now)) continue;
+    if (!d || d.side !== 'defense' || d.dormant || active(d.stunUntilMs, now)) continue;
     // Still in a run block: a hand on a carrier who runs within reach (`run.engagedTackle`), better if he's winning it.
     const held = engagementOf(trenches, d.id);
     const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;

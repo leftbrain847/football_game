@@ -71,7 +71,7 @@ export function threatOf(state: PlayState, config: ResolvedConfig): Threat | nul
   const trenches = lineActive(state) ? state.line : null;
   let best: Threat | null = null;
   for (const d of state.disks) {
-    if (d.side !== 'defense' || d.block || engagementOf(trenches, d.id)) continue;
+    if (d.side !== 'defense' || d.dormant || d.block || engagementOf(trenches, d.id)) continue;
     if (d.stunUntilMs !== null && d.stunUntilMs > state.timeMs) continue;
     const dx = d.pos.x - c.pos.x;
     const dy = d.pos.y - c.pos.y;

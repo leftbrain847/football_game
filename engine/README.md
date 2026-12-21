@@ -49,6 +49,15 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Pace** (`moves.pace`): a person's carrier only, never during a move, no move's odds read it. `{ type: 'pace', share }` runs him at that share of his speed (1 = full); `pace.auto` (off by default) eases him to `share` while he's right behind an engaged blocker of his own with a free defender in the lane ahead. Both: the slower. Engine-run carriers always run full.
 - Every move is a `move` event; the PlayLog records the inputs and events. Without move inputs nothing changes, so AI v AI play and the box score are untouched.
 
+## Drill rows
+
+`config/drill.ts`, `sim/drill.ts`, off by default (`drill.enabled`): a pool of `pool` tacklers (ids `w0`…, roles drawn by `roles` weight once) waiting downfield in rows, for drills such as Oklahoma Run (docs/decisions/oklahoma_run.md). Brought back, reworked, from RedZone's gauntlet rows.
+
+- **Waiting** (`Stone.dormant`): he stands in his stance (`renderView` action `stance`), tackles no one and is no move's threat, until the carrier comes within his role's `wakeRadiusYds`, or within `wakeDepthYds` of his depth and `wakeWidthYds` across (a `wake` event). Then he is any defender after the catch: pursuit, tackle odds by ratings and body, the carrier's moves work on him.
+- **Rows**: from `firstRowYds` past the line, `rowGapYds` apart (shrinking `rowGapPer100Yds` each 100 yards to `rowGapMinYds`), `perRow` men a row (growing `per100Yds`), seeded spots across the field at least `minGapYds` apart; every `aimEvery` rows one stands on the carrier's line. No row past the goal line.
+- **Recycled**: a tackler `dropBehindYds` behind the carrier, or a chaser past `maxChasers`, goes back to waiting and is lined up in a row at least `minAheadYds` ahead once a row's worth are free. The same men (same ids) stay on the field the whole carry, so a renderer builds them once.
+- Seeded from the play's rng; replays exactly. Test: `engine/test/drill.test.ts`.
+
 ## Playbook, series, coordinators, renderer
 
 - **Playbook** (`config/plays.ts`, `sim/playbook.ts`): `{ type: 'callPlay', playId }` before the snap calls one of 5 passes (slants, four verticals, mesh, smash, play-action boot) or 5 runs. Routes are named by where receivers line up (`X`, `Z`, `Y`, `H`, `RB`), runs by strong or weak side. On play action the back carries out the fake, the QB boots away, and linebackers bite for `plays.biteMs`.

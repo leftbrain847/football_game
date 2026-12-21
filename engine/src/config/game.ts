@@ -14,6 +14,7 @@ import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
 import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
 import { DEFAULT_MOVES, type MovesConfig } from './moves';
+import { DEFAULT_DRILL, type DrillConfig } from './drill';
 import { DEFAULT_LINE, type LineConfig } from './line';
 import { DEFAULT_RUN, type RunConfig } from './run';
 import { DEFAULT_DEFENSE_CALLER, DEFAULT_OFFENSE_CALLER, DEFAULT_PLAYS, type DefenseCallerConfig, type OffenseCallerConfig, type PlaysConfig } from './plays';
@@ -41,6 +42,8 @@ export interface LayeredConfig {
   playbook: PlaybookConfig;
   yac: YacConfig;
   moves: MovesConfig;
+  /** Drill rows: waiting tacklers spawned ahead of the carrier (`config/drill.ts`); off by default. */
+  drill: DrillConfig;
   assist: AssistConfig;
   line: LineConfig;
   run: RunConfig;
@@ -81,6 +84,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   playbook: DEFAULT_PLAYBOOK,
   yac: DEFAULT_YAC,
   moves: DEFAULT_MOVES,
+  drill: DEFAULT_DRILL,
   assist: DEFAULT_ASSIST,
   line: DEFAULT_LINE,
   run: DEFAULT_RUN,

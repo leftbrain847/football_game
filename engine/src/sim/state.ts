@@ -78,6 +78,15 @@ export interface Stone {
   fullRunYds?: number;
   /** A lineman split out wide (`formation.lineSpots`, `line.splitReachYds`): blocks downfield, not in the trenches. */
   split?: true;
+  /** A drill tackler still waiting for the carrier (`config/drill.ts`): he stands, tackles no one and is no move's threat. */
+  dormant?: true;
+}
+
+/** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */
+export interface DrillState {
+  startY: number;
+  nextRowY: number;
+  row: number;
 }
 
 export type BallState =
@@ -154,6 +163,8 @@ export type SimEvent =
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
   | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
   | { type: 'brokenTackle'; defenderId: string; timeMs: number }
+  /** A waiting drill tackler comes alive (`config/drill.ts`). */
+  | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }
   /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
@@ -357,6 +368,8 @@ export interface PlayState {
   /** The playbook entry called with `callPlay`, if any. */
   playId: string | null;
   /** The offense lined up flipped (`formation.mirror`): `X` is the widest on the right (`slotsOf`). Absent: as drawn. */
+  /** Drill rows (`config/drill.ts`), only while they're on. */
+  drill?: DrillState;
   mirror?: true;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;

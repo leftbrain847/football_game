@@ -1,0 +1,6 @@
+# Oklahoma Run
+
+- **Oklahoma Run** (J, 2026-12-21: "Oklahoma drill + cube_game = endless field of tacklers spawning and your rb making them miss with moves that add points for broken tackles and combos. Standard pause menu/ settings / cameras etc").
+- **First build rejected** (J, 2026-12-21 09:08, PR #388 closed unmerged): its own toy sim and a homemade field "feels sub par to football's normal graphics and gameplay. The graphics, the moves, all of it", and the RB didn't get up for the next rep.
+- **J's choices for the rebuild** (same day): the **real game engine** (each rep is a real engine play: the game's players, camera, controls and move odds), **endless reps** (tackled: he gets up and the next rep snaps; it never ends, keep best rep and session totals), and an **endless field**.
+- **Engine: drill rows** (`config/drill.ts`, `sim/drill.ts`, off by default, see engine/README.md "Drill rows"): a seeded pool of waiting tacklers in rows that wake near the carrier and play as normal defenders after the catch, recycled from behind him into rows ahead (same ids, so the screen builds each figure once). Measured with simple bots on a 100,000-yard field (12 seeds, a direct snap to a lone back): running straight or steering away, median 19 yards a rep; a juke when the nearest threat is 350 ms from contact, median 125 (39 tackles beaten). Moves are the skill.
