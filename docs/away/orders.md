@@ -12,4 +12,6 @@ Read only from `origin/main`. Only the guide edits this file.
 
 ## Takeovers
 
+- TAKEOVER FG by Guide 16:18. No FG chat, branch or wake-up existed at the 16:15 check. A session that starts lane FG later pushes nothing and stays on idle wake-ups until an order hands the lane back.
+
 ## Released
