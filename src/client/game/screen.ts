@@ -192,7 +192,7 @@ import {
   type LeanWarmConfig,
   type WarmConfig,
 } from '../../game';
-import { endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
+import { cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
@@ -466,7 +466,8 @@ export function runGame(
   const C = opts.config ?? DEFAULT_GAME_SCREEN;
   // The camera (src/game/camera.ts): the config's style, or `?camera=classic` in the URL for a tester comparing
   // (read once, here; the pure camera gets it through the config).
-  const CAM = cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage()));
+  // Oklahoma Run's camera: close behind the back (`OKLAHOMA.camera`) on top of the game's.
+  const CAM = opts.drill ? deepMerge(cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage())), OKLAHOMA.camera as typeof C.screen.camera) : cameraFromQuery(C.screen.camera, globalThis.location?.search ?? '', loadCameraStyle(storage()));
   const QUICK = quickFor(CAM);
   const K = C.controls;
   const T = K.touch;
@@ -480,7 +481,9 @@ export function runGame(
   const engineLayer: DeepPartial<GameConfig> = opts.base ?? (opts.leagueRules ? opts.layer ?? {} : deepMerge<GameConfig>(triesLayer(loadTries(storage())) as GameConfig, (opts.layer ?? {}) as GameConfig));
   const base: GameConfig = opts.run ? opts.run.view().base : opts.base ?? deepMerge(DEFAULT_GAME_CONFIG, engineLayer);
   const sport = base.sport;
-  const size: FieldSize = { widthYds: sport.field.widthYds, totalYds: sport.field.lengthYds + 2 * sport.field.endZoneYds };
+  // Oklahoma Run draws its own field (no end zones, no posts) and shows each rep on it (`drawnView`).
+  const drawnField = opts.drill ? OKLAHOMA.drawn : dimsOf(sport.field);
+  const size: FieldSize = { widthYds: drawnField.widthYds, totalYds: drawnField.lengthYds + 2 * drawnField.endZoneYds };
   const yardM = C.screen.yardM;
   const sides: [TeamSpec, TeamSpec] = [home, away];
 
@@ -501,7 +504,7 @@ export function runGame(
   };
   let toyLookNow: (() => ReturnType<typeof loadToyLook>) | null = null;
   const drawnLook = () => lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours());
-  const venue = new Venue(hud.canvas, home, away, C.stage, dimsOf(sport.field), drawnLook());
+  const venue = new Venue(hud.canvas, home, away, opts.drill ? { ...C.stage, noGoals: true } : C.stage, drawnField, drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
   let venueReady = false;
@@ -1071,7 +1074,7 @@ export function runGame(
    * resets the contacts), so mid-play it waits for the next snap's `setPlay`.
    */
   function applyUnpainted(): void {
-    if (curr.phase !== 'live') field.setUnpainted(uniformIds(highlight, followedSpots()));
+    if (curr.phase !== 'live') field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()));
   }
   const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
   // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
@@ -1082,6 +1085,8 @@ export function runGame(
   const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
   let customViews = openingCam.views;
   camMode = openingCam.mode;
+  // Oklahoma Run opens on the tight shot (close on the back); the CAM dial still changes it.
+  if (opts.drill) camMode = 'tight';
   camYaw = openingCam.yawDeg;
   const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
   /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
@@ -1180,7 +1185,15 @@ export function runGame(
   let mileNow: Milestone | null = null;
   let curr: PlayState = createPlay(np.config, np.setup);
   let prev = curr;
-  let currV: RenderView = renderView(curr, np.config);
+  // What the field draws: the engine's view, or Oklahoma Run's on its drawn field (src/game/oklahoma.ts `drawnView`).
+  // Oklahoma Run: how far down the field this rep is drawn (`carryShift` moves it on during a long run).
+  let drillShift: number | null = null;
+  function viewOf(s: PlayState, c: Parameters<typeof renderView>[1]): RenderView {
+    if (!opts.drill) return renderView(s, c);
+    if (drillShift === null || s.phase === 'presnap') drillShift = drawShift(s.losY);
+    return drawnView(renderView(s, c), drillShift);
+  }
+  let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
   let pending: PlayerInput[] = [];
   let acc = 0;
@@ -1326,7 +1339,7 @@ export function runGame(
   hud.pad.insertBefore(hikeEls.root, hud.pad.firstChild);
   // TEMP-UAT (J, 2026-12-11): the Throw tuning panel, in game and in Learn to play. Its one mount: delete this line,
   // its import and ./throw_tuning.ts (+ .css) after user testing.
-  flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
+  if (!opts.drill) flickTuning = mountThrowTuning(hud.pad, diffStore, (t) => { flickTuning = t; });
   // The Adjust camera mode (J, 2026-12-13): full-screen zoom and height sliders, saved into a Custom view.
   const camAdjust = mountCameraAdjust(hud.pad, {
     views: () => customViews,
@@ -1434,7 +1447,7 @@ export function runGame(
   const cameraCentre = (): Vec => placesNow().camera;
   /** HIKE before the snap (your ball, lined up; a receiver picked for routes too): see-through on the throw control on a pass, on all three on a run (`hikeSpots`); none otherwise. */
   const hikeNow = (): ReturnType<typeof hikeSpots> => {
-    if (placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
+    if (drillRun || placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
     const { w, h } = viewport();
     const at = qbScreen();
@@ -1824,7 +1837,7 @@ export function runGame(
     curr = prev = createPlay(cfg(), np.setup);
     frames.begin(curr);
     tape = [];
-    currV = prevV = renderView(curr, cfg());
+    currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
     snapMs = null;
@@ -1850,7 +1863,7 @@ export function runGame(
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
     }
-    field.setUnpainted(uniformIds(highlight, followedSpots()), false);
+    field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
   }
 
@@ -1894,7 +1907,7 @@ export function runGame(
     lgPlay = d.playback;
     curr = prev = d.playback.first;
     frames.begin(curr);
-    currV = prevV = renderView(curr, cfg());
+    currV = prevV = viewOf(curr, cfg());
     playId = d.snap.playId;
     callNow(playId);
     stage = advance(stage, { type: 'called' });
@@ -2253,7 +2266,7 @@ export function runGame(
     else if (input.type === 'setRoute') lineMade.push(input);
     else if (input.type === 'setMotion') lineMade.push(input);
     curr = applyPresnapInputs(curr, [input], cfg()).state;
-    currV = renderView(curr, cfg());
+    currV = viewOf(curr, cfg());
     pending.push(input);
     routes = routeLines(curr, cfg(), 3);
   }
@@ -2302,7 +2315,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
+      hint(drillRun ? 'Steer · flick for moves: break their tackles' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -2417,7 +2430,12 @@ export function runGame(
       callNow(playId);
       stage = advance(stage, { type: 'called' });
       presnapControls();
-      if (drillRun) drillSnapAt = performance.now() + OKLAHOMA.snapDelayMs;
+      if (drillRun) {
+        drillSnapAt = performance.now() + OKLAHOMA.snapDelayMs;
+        // A new rep can be drawn further up the field (`drawShift`): cut, don't pan.
+        rig.snap();
+        ballTrim = NO_OFFSET;
+      }
     } else {
       stage = { kind: 'theirs', step: 'call' };
       newSnap();
@@ -2884,7 +2902,21 @@ export function runGame(
       }
       snapThrow = null;
     }
-    currV = renderView(curr, cfg());
+    currV = viewOf(curr, cfg());
+    // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
+    // same); last frame's view moves with it, and the camera cuts rather than pans the jump.
+    if (drillRun && drillShift !== null && curr.phase === 'live') {
+      const c = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : null;
+      const next = carryShift(drillShift, c ? c.pos.y : null);
+      if (next !== drillShift) {
+        field.shiftDrawn(next - drillShift);
+        drillShift = next;
+        currV = viewOf(curr, cfg());
+        prevV = viewOf(prev, cfg());
+        rig.snap();
+        ballTrim = NO_OFFSET;
+      }
+    }
     if (stage.kind === 'theirs' && curr.phase === 'presnap' && coverage.length > 0) coverage = coverageLines(curr, cfg(), C.defense.marks);
     refreshAction();
     if (curr.phase === 'resolved' && whistledAt === null) onWhistle(now);
@@ -2959,7 +2991,7 @@ export function runGame(
     const c = curr.call;
     if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
     const def = cfg().run.plays.find((p) => p.id === c.runId);
-    return def ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
+    return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
   function draw(dtS: number, alpha: number): void {
@@ -2998,8 +3030,9 @@ export function runGame(
       rigOffense = np.offense;
     }
     const lessonNow = lesson();
+    // Oklahoma Run frames the back and the men near him, not the whole field of waiting rows (`cameraView`).
     const framing = {
-      view: currV, prev: prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
+      view: drillRun ? cameraView(currV) : currV, prev: drillRun ? cameraView(prevV) : prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
       ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
       // Your pass before the throw: the catch dots stay on the screen (every mode, the tutorial too).
       ...(yours() && dots.curr.length ? { catchPoints: dots.curr.map((d) => d.at) } : {}),
@@ -3149,7 +3182,7 @@ export function runGame(
     } else markers = [];
     const show = radarOn && !tut && running() && curr.disks.length > 0;
     radarNow = show
-      ? radarView(currV.players.map((p) => ({ id: p.id, pos: p.pos, side: p.side, role: p.role })), curr.ball.status === 'held' ? curr.ball.carrierId : null, curr.losY, sport.field.widthYds, yours() && !watching ? dots.curr : [])
+      ? radarView(currV.players.map((p) => ({ id: p.id, pos: p.pos, side: p.side, role: p.role })), curr.ball.status === 'held' ? curr.ball.carrierId : null, currV.losY, sport.field.widthYds, yours() && !watching ? dots.curr : [])
       : null;
     hud.radar(radarNow, radarTap);
   }

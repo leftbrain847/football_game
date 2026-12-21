@@ -4,8 +4,8 @@
  * wraps back to the start).
  */
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, isDrillId, step, type SimEvent } from '../../engine/src';
-import { endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma } from '../../src/game/oklahoma';
+import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, isDrillId, renderView, step, type SimEvent } from '../../engine/src';
+import { carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma } from '../../src/game/oklahoma';
 
 const snapAndRun = (seed: number, steer: { x: number; y: number }) => {
   const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(seed));
@@ -47,6 +47,44 @@ describe('Oklahoma Run', () => {
     expect(scoreEvents(s, [{ ...at(2100, 'juke'), outcome: 'whiff' } as SimEvent]).pops).toEqual([]);
   });
 
+  it('draws each rep on the drawn field: the line in its band, the QB left out, no line to gain', () => {
+    for (const ytg of [OKLAHOMA.startYardsToGoal, OKLAHOMA.startYardsToGoal - 37, OKLAHOMA.startYardsToGoal - 1234]) {
+      const s = { ...startOklahoma(1), yardsToGoal: ytg };
+      const np = oklahomaSnap(DEFAULT_GAME_CONFIG, s);
+      const st = createPlay(np.config, np.setup);
+      const v = drawnView(renderView(st, np.config));
+      expect(v.losY).toBeGreaterThanOrEqual(OKLAHOMA.drawnLosYds);
+      expect(v.losY).toBeLessThan(OKLAHOMA.drawnLosYds + OKLAHOMA.shiftStepYds);
+      // Yard lines repeat every 5: the drawn line sits on the same mark as the real one.
+      expect((st.losY - v.losY) % 5).toBe(0);
+      expect(v.players.some((p) => p.role === 'QB')).toBe(false);
+      const back = v.players.find((p) => p.role === 'RB')!;
+      expect(v.ball.carrierId).toBe(back.id);
+      expect(v.ball.pos).toEqual(back.pos);
+      expect(v.firstDownY).toBeGreaterThanOrEqual(OKLAHOMA.drawn.lengthYds);
+      expect(Math.max(...v.players.map((p) => p.pos.y))).toBeLessThan(OKLAHOMA.drawn.lengthYds);
+    }
+  });
+
+  it('a long run moves the drawing on in whole steps, never back, keeping room ahead of him', () => {
+    const C = OKLAHOMA, start = drawShift(C.field.lengthYds - C.startYardsToGoal);
+    expect(carryShift(start, null)).toBe(start);
+    expect(carryShift(start, start + 60)).toBe(start);
+    for (const y of [start + 125, start + 160, start + 1000]) {
+      const n = carryShift(start, y);
+      expect(n % C.shiftStepYds).toBe(0);
+      expect(y - n).toBeLessThanOrEqual(C.drawn.lengthYds - C.carryRoomYds);
+      expect(n).toBeGreaterThan(start);
+    }
+    expect(carryShift(500, 10)).toBe(500);
+  });
+
+  it('the endless field: no rep can reach a goal line', () => {
+    const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(1));
+    expect(np.config.sport.field.endZoneYds).toBe(0);
+    expect(np.setup.yardsToGoal).toBeGreaterThan(10000);
+  });
+
   it('the next rep snaps where he went down; a touchdown wraps back to the start', () => {
     let s = startOklahoma(1);
     const pts = repPoints(s, 23);
@@ -58,6 +96,6 @@ describe('Oklahoma Run', () => {
     s = endRep(s, s.yardsToGoal, true);
     expect(s.yardsToGoal).toBe(OKLAHOMA.wrapYardsToGoal);
     // Driven back: the spot goes back with him (never past the own 1).
-    expect(endRep(startOklahoma(1), -5, false).yardsToGoal).toBe(Math.min(99, OKLAHOMA.startYardsToGoal + 5));
+    expect(endRep(startOklahoma(1), -5, false).yardsToGoal).toBe(Math.min(OKLAHOMA.field.lengthYds - 1, OKLAHOMA.startYardsToGoal + 5));
   });
 });

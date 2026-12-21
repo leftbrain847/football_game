@@ -21,8 +21,11 @@ import {
   type MoveKind,
   type PlaySetup,
   type PlayState,
+  type RenderView,
   type SimEvent,
 } from '../../engine/src';
+import type { CameraConfig } from './config';
+import type { FieldDims } from './field_spec';
 import { personnelFor, type LineupPlayer } from '../franchise';
 import { averageLineup } from './rep';
 import { YOU_PLAY, type NextPlay } from './session';
@@ -31,9 +34,24 @@ export interface OklahomaConfig {
   /** The play's id in the book this mode adds (a direct snap to the back: `run.directPower`). */
   playId: string;
   runId: string;
-  /** The first rep's spot, and where a rep starts after a touchdown (yards to the goal line). */
+  /**
+   * The endless field: the engine plays on a field this long with no end zones, so no rep ever reaches a goal line
+   * (`field`); the screen draws a shorter one with no goal posts (`drawn`) and shows each rep on it with the line of
+   * scrimmage at `drawnLosYds`, moved by whole `shiftStepYds` (the yard lines repeat every 5) so the turf never jumps.
+   */
+  field: { lengthYds: number; endZoneYds: number };
+  drawn: FieldDims;
+  drawnLosYds: number;
+  shiftStepYds: number;
+  /** A carrier this close to the drawn field's far end moves the drawing on (`carryShift`), yards. */
+  carryRoomYds: number;
+  /** The first rep's spot, and where a rep starts after a touchdown (yards to the goal line; with `field` none comes). */
   startYardsToGoal: number;
   wrapYardsToGoal: number;
+  /** The camera on top of the game's: close behind the back, the man he has to beat in the frame. */
+  camera: DeepPartial<CameraConfig>;
+  /** The camera frames only the players this close to the ball (yards). */
+  cameraKeepYds: number;
   /** A rep's seed: `seed` + the session's seed × `seedStride` + n. */
   seed: number;
   /** The engine's drill rows on top of its defaults (`enabled` is set on). */
@@ -62,8 +80,20 @@ export interface OklahomaConfig {
 export const OKLAHOMA: OklahomaConfig = {
   playId: 'oklahoma',
   runId: 'directPower',
-  startYardsToGoal: 90,
-  wrapYardsToGoal: 90,
+  field: { lengthYds: 100000, endZoneYds: 0 },
+  drawn: { lengthYds: 200, widthYds: 53.33, endZoneYds: 0 },
+  drawnLosYds: 40,
+  shiftStepYds: 10,
+  carryRoomYds: 80,
+  startYardsToGoal: 99960,
+  wrapYardsToGoal: 99960,
+  camera: {
+    broadcast: { landscape: { elevDeg: 16, distM: 26, losAt: 0.5, acrossYds: 26 }, portrait: { elevDeg: 22, distM: 24, losAt: 0.6, acrossYds: 16 } },
+    carry: { zoom: 1, leadS: 0.4, maxLeadYds: 3, threats: 1, threatYds: 7, behindYds: 1, sideYds: 3.5, aheadYds: 7, pursuitYds: 3 },
+    // Straight behind him wherever he is across the field (the game's rig trails 60% of the way: from this close he'd leave the frame near a sideline).
+    rig: { behind: { follow_x: 1 } },
+  },
+  cameraKeepYds: 12,
   seed: 0x0c1a,
   drill: {},
   formation: { qbSpot: { x: -18, y: 1 }, backSpot: { x: 0, y: 5 } },
@@ -86,6 +116,52 @@ export const OKLAHOMA: OklahomaConfig = {
     best: 'Best rep',
   },
 };
+
+/** The base config on the endless field (`field`): the one thing a layer can't change is the sport. */
+export function oklahomaBase(base: GameConfig, c: OklahomaConfig = OKLAHOMA): GameConfig {
+  return { ...base, sport: { ...base.sport, field: { ...base.sport.field, lengthYds: c.field.lengthYds, endZoneYds: c.field.endZoneYds } } };
+}
+
+/** How far up the field (yards) a rep with its line at `losY` is drawn: the drawn line lands in [drawnLosYds, drawnLosYds + step). */
+export function drawShift(losY: number, c: OklahomaConfig = OKLAHOMA): number {
+  return Math.max(0, Math.floor((losY - c.drawnLosYds) / c.shiftStepYds) * c.shiftStepYds);
+}
+
+/**
+ * The shift for a rep in progress: its line's (`drawShift`), moved on by whole `shiftStepYds` while the carrier is
+ * within `carryRoomYds` of the drawn field's far end, so a long run never leaves the turf. Grows only.
+ */
+export function carryShift(shift: number, carrierY: number | null, c: OklahomaConfig = OKLAHOMA): number {
+  if (carrierY === null) return shift;
+  const over = carrierY - shift - (c.drawn.lengthYds - c.carryRoomYds);
+  return over > 0 ? shift + Math.ceil(over / c.shiftStepYds) * c.shiftStepYds : shift;
+}
+
+/**
+ * A rep's view as the screen draws it: every position `shift` yards back down the field (onto the drawn field; the
+ * line's `drawShift` when not given), the QB left out (the engine needs one; he stands aside and does nothing; before
+ * the snap the ball he holds is drawn with the back), and no line to gain.
+ */
+export function drawnView(v: RenderView, shift: number = drawShift(v.losY), c: OklahomaConfig = OKLAHOMA): RenderView {
+  const y = (p: { x: number; y: number }) => ({ x: p.x, y: p.y - shift });
+  const qb = v.players.find((p) => p.side === 'offense' && p.role === 'QB');
+  const back = v.players.find((p) => p.side === 'offense' && p.role === 'RB');
+  // Before the snap the engine's QB holds the ball; it's drawn in the back's hands, where it goes at the snap.
+  const ball = qb && back && v.ball.carrierId === qb.id ? { ...v.ball, carrierId: back.id, pos: y(back.pos) } : { ...v.ball, pos: y(v.ball.pos) };
+  return {
+    ...v,
+    losY: v.losY - shift,
+    firstDownY: c.drawn.lengthYds + c.drawn.endZoneYds,
+    players: v.players.filter((p) => p !== qb).map((p) => ({ ...p, pos: y(p.pos) })),
+    ball,
+  };
+}
+
+/** What the camera frames: the ball's man and everyone within `cameraKeepYds` of the ball (not the rows far ahead). */
+export function cameraView(v: RenderView, c: OklahomaConfig = OKLAHOMA): RenderView {
+  const b = v.ball.pos, r = c.cameraKeepYds;
+  return { ...v, players: v.players.filter((p) => p.id === v.ball.carrierId || Math.hypot(p.pos.x - b.x, p.pos.y - b.y) <= r) };
+}
 
 /** The engine layers that make a rep: the book's Oklahoma play, the drill rows, the formation, no stall whistle. */
 export function oklahomaLayer(base: GameConfig = DEFAULT_GAME_CONFIG, c: OklahomaConfig = OKLAHOMA): DeepPartial<LayeredConfig> {
@@ -128,7 +204,7 @@ export function oklahomaSetup(s: OklahomaSession, c: OklahomaConfig = OKLAHOMA):
 /** The next rep as the game screen plays it (you carry it): its config, setup and the average men at the formation's spots. */
 export function oklahomaSnap(base: GameConfig, s: OklahomaSession, extra: readonly DeepPartial<LayeredConfig>[] = [], c: OklahomaConfig = OKLAHOMA): NextPlay {
   const layers = [oklahomaLayer(base, c), YOU_PLAY, ...extra];
-  const config = resolveConfig(base, ...layers);
+  const config = resolveConfig(oklahomaBase(base, c), ...layers);
   const setup = oklahomaSetup(s, c);
   const fresh: PlayState = applyPresnapInputs(createPlay(config, setup), [{ type: 'callPlay', playId: c.playId }], config).state;
   const onField: Record<string, LineupPlayer> = personnelFor(fresh, averageLineup(), averageLineup());
@@ -177,7 +253,7 @@ export function endRep(s: OklahomaSession, gained: number, touchdown: boolean, c
   const yardPts = Math.round(yards * c.scoring.perYard);
   const repPts = s.now.points + yardPts;
   const left = s.yardsToGoal - gained;
-  const yardsToGoal = touchdown || left < 1 ? c.wrapYardsToGoal : Math.min(99, Math.round(left));
+  const yardsToGoal = touchdown || left < 1 ? c.wrapYardsToGoal : Math.min(c.field.lengthYds - 1, Math.round(left));
   return {
     ...s,
     rep: s.rep + 1,
