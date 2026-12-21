@@ -1085,8 +1085,8 @@ export function runGame(
   const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
   let customViews = openingCam.views;
   camMode = openingCam.mode;
-  // Oklahoma Run opens on the tight shot (close on the back); the CAM dial still changes it.
-  if (opts.drill) camMode = 'tight';
+  // Oklahoma Run opens on Auto (its carry shot follows the back, `OKLAHOMA.camera`); the CAM dial still changes it.
+  if (opts.drill) camMode = 'auto';
   camYaw = openingCam.yawDeg;
   const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
   /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
@@ -1467,7 +1467,9 @@ export function runGame(
     const theirs = sides[d.offense === 0 ? 1 : 0].abbreviation;
     if (drillRun && drillSession) {
       const W = OKLAHOMA.words;
-      return hud.setSituation(`${W.title} · ${W.rep(drillSession.rep)} · ${drillSession.total.toLocaleString()} ${W.pts}${drillSession.bestRep > 0 ? ` · ${W.best} ${drillSession.bestRep.toLocaleString()}` : ''}`);
+      // While a rep's result is up it is still that rep (the session already counts the next).
+      const shown = stage.kind === 'result' ? Math.max(1, drillSession.rep - 1) : drillSession.rep;
+      return hud.setSituation(`${W.title} · ${W.rep(shown)} · ${drillSession.total.toLocaleString()} ${W.pts}${drillSession.bestRep > 0 ? ` · ${W.best} ${drillSession.bestRep.toLocaleString()}` : ''}`);
     }
     if (repRun) {
       const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
@@ -1789,7 +1791,8 @@ export function runGame(
     // Oklahoma Run snaps itself (`drillSnapAt`): nothing to pick or press before it.
     if (drillRun) {
       hud.controls();
-      return hint('Get set: steer with the run stick, flick for moves');
+      // The first rep says how; after that the field stays clear.
+      return hint(drillSession && drillSession.rep === 1 ? 'Steer · flick for moves' : '');
     }
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
@@ -2315,7 +2318,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? 'Steer · flick for moves: break their tackles' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
+      hint(drillRun ? '' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -2506,9 +2509,12 @@ export function runGame(
   function drillScore(events: readonly SimEvent[]): void {
     const { session, pops } = scoreEvents(drillSession!, events);
     drillSession = session;
+    // The beat or the broken tackle pops big over the play with its points and the chain (the move's own word, as the
+    // game's callout says it); a touchdown can't come on this field.
     for (const p of pops) {
       const combo = 'combo' in p && p.combo > 1 ? ` ×${p.combo}` : '';
-      hud.note(`+${p.points}${combo}`, 'good', 900);
+      const word = p.kind === 'beat' ? (MV.callouts[p.move as keyof typeof MV.callouts]?.beat ?? 'Beat him!') : p.kind === 'broken' ? 'Broke a tackle!' : 'Touchdown!';
+      hud.pop(`${word} +${p.points}${combo}`, 'good', MV.calloutMs);
     }
     if (pops.length > 0) refreshScore();
   }
@@ -2864,7 +2870,8 @@ export function runGame(
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const said = moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
-      if (said) hud.pop(said.text, said.tone, MV.calloutMs);
+      // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
+      if (said && !(drillRun && said.tone === 'good')) hud.pop(said.text, said.tone, MV.calloutMs);
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
@@ -3047,6 +3054,8 @@ export function runGame(
     const shotIn = aimShot(moded, framing, CAM, ballTrim, carryFit);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
+    // Oklahoma Run on a wide screen: the strip it frames is across the width, so it holds more ground there.
+    if (drillRun && w >= h) rigCfg.frame['tight'] = Math.max(rigCfg.frame['tight']!, OKLAHOMA.landscapeTightM);
     rigCfg.frame['margin'] = shotIn.margin ?? rigMargin;
     // Closer and lower behind a carrier (src/game/config.ts `carry`); the rig eases the move.
     if (shotIn.behind) {

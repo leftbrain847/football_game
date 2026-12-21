@@ -52,6 +52,8 @@ export interface OklahomaConfig {
   camera: DeepPartial<CameraConfig>;
   /** The camera frames only the players this close to the ball (yards). */
   cameraKeepYds: number;
+  /** On a landscape screen the tight strip is at least this wide (metres across; the portrait one is `camera.rig.frame.tight`). */
+  landscapeTightM: number;
   /** A rep's seed: `seed` + the session's seed × `seedStride` + n. */
   seed: number;
   /** The engine's drill rows on top of its defaults (`enabled` is set on). */
@@ -88,12 +90,15 @@ export const OKLAHOMA: OklahomaConfig = {
   startYardsToGoal: 99960,
   wrapYardsToGoal: 99960,
   camera: {
-    broadcast: { landscape: { elevDeg: 16, distM: 26, losAt: 0.5, acrossYds: 26 }, portrait: { elevDeg: 22, distM: 24, losAt: 0.6, acrossYds: 16 } },
-    carry: { zoom: 1, leadS: 0.4, maxLeadYds: 3, threats: 1, threatYds: 7, behindYds: 1, sideYds: 3.5, aheadYds: 7, pursuitYds: 3 },
+    broadcast: { landscape: { elevDeg: 18, distM: 34, losAt: 0.55, acrossYds: 30 }, portrait: { elevDeg: 20, distM: 20, losAt: 0.58, acrossYds: 14 } },
+    carry: { zoom: 1, leadS: 0.3, maxLeadYds: 2, threats: 0, threatYds: 0, behindYds: 1, sideYds: 3.5, aheadYds: 8, pursuitYds: 0 },
     // Straight behind him wherever he is across the field (the game's rig trails 60% of the way: from this close he'd leave the frame near a sideline).
-    rig: { behind: { follow_x: 1 } },
+    rig: { behind: { follow_x: 1 }, frame: { tight: 10 } },
+    // Look less far past him, so he sits nearer the middle of the screen, clear of the controls.
+    aheadM: { carrier: 3, formation: 3 },
   },
   cameraKeepYds: 12,
+  landscapeTightM: 18,
   seed: 0x0c1a,
   drill: {},
   formation: { qbSpot: { x: -18, y: 1 }, backSpot: { x: 0, y: 5 } },
