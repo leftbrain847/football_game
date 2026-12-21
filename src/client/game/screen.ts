@@ -228,7 +228,7 @@ import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type Pla
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust } from '../../game/custom_views';
 import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
-import { CAMERA_PRESETS, cameraPreset, presetAdjust } from '../../game/camera_presets';
+import { CAMERA_PRESETS, presetFraming } from '../../game/camera_presets';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -1084,21 +1084,21 @@ export function runGame(
   // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each with its own framing, turn
   // and values. A picked one sets them all; the stored preset is left as it was, for when he goes back to it. The
   // tutorial and play reps always open square on the preset (the stored pick stays stored).
-  const openingCam = openingView(loadCustomViews(diffStore), cameraPreset(camPreset).base, !!opts.tutorial || !!opts.rep);
+  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep);
   let customViews = openingCam.views;
-  // The rig's framing under the view: the preset's base, or the picked Custom view's own.
+  // The rig's framing under the view: the preset's (`presetFraming`: under Classic, its own shot), or the picked Custom view's own.
   let camMode = openingCam.mode;
   // Oklahoma Run opens on its own framing (its carry shot follows the back, `OKLAHOMA.camera`); the camera button still changes it.
   if (opts.drill) {
     camPreset = CAMERA_PRESETS.drill;
-    camMode = cameraPreset(camPreset).base;
+    camMode = presetFraming(camPreset, CAM.style).mode;
   }
   camYaw = openingCam.yawDeg;
   const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
   /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */
   const camValues = (): CamAdjust => {
     const view = pickedView(customViews);
-    return view ? viewAdjust(view) : presetAdjust(camPreset);
+    return view ? viewAdjust(view) : presetFraming(camPreset, CAM.style).adjust;
   };
   /** A preset picked (Tight, Medium or Wide). Leaving a Custom view squares the camera (its turn was the view's). */
   function setCamMode(m: typeof camPreset): void {
@@ -1109,7 +1109,7 @@ export function runGame(
       setCamYaw(left.yawDeg);
     }
     camPreset = m;
-    camMode = cameraPreset(m).base;
+    camMode = presetFraming(m, CAM.style).mode;
     saveCameraMode(diffStore, m);
     hud.setCamera(camLabel());
   }

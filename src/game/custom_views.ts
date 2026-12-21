@@ -154,9 +154,13 @@ export function describeCustomView(view: CustomView | null, c: CustomViewsConfig
   const turn = Math.abs(view.yawDeg) < c.squareDeg ? 'square' : `${view.yawDeg > 0 ? '+' : '−'}${Math.round(Math.abs(view.yawDeg))}°`;
   const a = viewAdjust(view);
   const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)]), ...(a.losPct === CAM_ADJUST_DEFAULT.losPct ? [] : [`LOS ${losText(a.losPct)}`])];
-  // A slot saved from a preset untouched reads by the preset's name.
+  // A slot saved from a preset untouched reads by the preset's name and zoom ("Tight · square · x0.26"), so it isn't
+  // mistaken for a slot holding the rig's own shot of that name ("Tight · square").
   const preset = matchingPreset(view.mode, a);
-  return preset ? `${preset.label} · ${turn}` : [c.modeLabels[view.mode], turn, ...extra].join(' · ');
+  if (preset) return `${preset.label} · ${turn} · ${zoomText(preset.zoom)}`;
+  // The Auto framing is no longer a choice the player sees: a zoomed slot on it reads by its values alone.
+  const word = view.mode === 'auto' && a.zoom !== CAM_ADJUST_DEFAULT.zoom ? [] : [c.modeLabels[view.mode]];
+  return [...word, turn, ...extra].join(' · ');
 }
 
 /** The save button's words for slot `i`: "Save to Custom 1" while empty, "Overwrite Custom 1" once used. */

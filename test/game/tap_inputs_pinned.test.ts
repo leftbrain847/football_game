@@ -27,8 +27,8 @@ const SCREENS = [
   // (The field spot the first dot has got to is the same on both screens.)
   { name: 'the old base view, landscape 844 x 390', stored: OLD_BASE, w: 844, h: 390, quick: { at: [0.5, 0.3], spot: [26.665, 59.117317107894486], after200ms: [26.665, 58.275786778002974] }, held: { at: [0.45, 0.25], spot: [23.190180986887917, 63.1138167006691] }, dotIx: 0, dot: [12.199194187218884, 44.08708131605291], lead: [30, -12], bullet: [15.016142299673481, 46.9269410540925] },
   { name: 'Medium, portrait 390 x 844', stored: null, w: 390, h: 844, quick: { at: [0.5, 0.3], spot: [26.665, 65.04832124393825], after200ms: [26.665, 64.29689401136277] }, held: { at: [0.3, 0.4], spot: [21.451181763465545, 51.71483435824038] }, dotIx: 2, dot: [31.865, 41.12499999999998], lead: [-10, -24], bullet: [31.062684380291202, 45.150236784727404] },
-  // (Held sideways, the old share [0.5, 0.3] is within the mouse's catch-dot reach under Medium: open field is higher up.)
-  { name: 'Medium, landscape 844 x 390', stored: null, w: 844, h: 390, quick: { at: [0.5, 0.15], spot: [26.665, 47.814841990825975], after200ms: [26.15995715910523, 42.377116381543054] }, held: { at: [0.45, 0.1], spot: [25.077379541819646, 49.14851574151359] }, dotIx: 2, dot: [31.865, 41.12499999999998], lead: [-20, -24], bullet: [31.062684380291202, 45.150236784727404] },
+  // (Held sideways, the old share [0.5, 0.3] is within the mouse's catch-dot reach under Medium: open field is nearer the QB.)
+  { name: 'Medium, landscape 844 x 390', stored: null, w: 844, h: 390, quick: { at: [0.5, 0.5], spot: [26.665, 35.4194416828588], after200ms: [26.665, 34.68029388839595] }, held: { at: [0.45, 0.1], spot: [25.077379541819646, 49.14851574151359] }, dotIx: 2, dot: [31.865, 41.12499999999998], lead: [-20, -24], bullet: [31.062684380291202, 45.150236784727404] },
 ] as const;
 
 describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', ({ stored, w, h, quick, held, dotIx, dot, lead, bullet }) => {
@@ -41,11 +41,20 @@ describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', 
   });
   const at = (share: readonly [number, number] | readonly number[]) => ({ x: w * share[0]!, y: h * share[1]! });
   const open = () => at(quick.at);
+  const clearOfDots = (p: { x: number; y: number }) => {
+    for (const d of dotsNow()) expect(Math.hypot(screenAt(d.at).x - p.x, screenAt(d.at).y - p.y), d.receiverId).toBeGreaterThan(C.dotRadiusPx);
+  };
 
   it('a quick tap on open field: one touch pass, sent as the finger lifts, to the tapped ground spot', async () => {
     await live(w, h);
     const f = press(open());
-    await wait(C.holdMs - 100);
+    // Open field: the point stays more than the dot radius from every dot the whole time the finger is down, so no tap
+    // here snaps to a receiver (the dots move, and the camera with them).
+    for (let held = 0; held < C.holdMs - 100; held += 20) {
+      clearOfDots(open());
+      await wait(20);
+    }
+    clearOfDots(open());
     expect(rec.sent).toEqual([]);
     f.up();
     await settle();

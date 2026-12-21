@@ -4,10 +4,13 @@
  * height and line-of-scrimmage position on top, the same three values the Adjust camera sliders set
  * (src/game/camera_adjust.ts). The values are J's, dialed with the phone sideways; both orientations use the same
  * ones. Saved Custom views (src/game/custom_views.ts) keep their own values and take nothing from these.
+ * Under the Classic camera style no preset value applies: each choice is one of Classic's own shots (`classic`), drawn as
+ * it was before the presets.
  * Presentation only.
  */
 import type { CameraMode } from './camera';
-import type { CamAdjust } from './camera_adjust';
+import { CAM_ADJUST_DEFAULT, type CamAdjust } from './camera_adjust';
+import type { CameraStyle } from './config';
 
 export type CameraPresetId = 'tight' | 'medium' | 'wide';
 
@@ -28,6 +31,8 @@ export interface CameraPresetsConfig {
   drill: CameraPresetId;
   /** A stored choice from before the trio (the old Tight, Wide, Auto) -> the preset it becomes. */
   legacy: Readonly<Record<string, CameraPresetId>>;
+  /** Under the Classic camera: the shot of Classic's own each choice is. */
+  classic: Readonly<Record<CameraPresetId, CameraMode>>;
 }
 
 /** The base shot under all three: the Auto framing. J did not name one, so it is this one value. */
@@ -42,6 +47,7 @@ export const CAMERA_PRESETS: CameraPresetsConfig = {
   default: 'medium',
   drill: 'medium',
   legacy: { tight: 'tight', wide: 'wide', auto: 'medium' },
+  classic: { tight: 'tight', medium: 'auto', wide: 'wide' },
 };
 
 export function cameraPreset(id: CameraPresetId, c: CameraPresetsConfig = CAMERA_PRESETS): CameraPreset {
@@ -59,6 +65,15 @@ export function parseCameraPreset(raw: unknown, c: CameraPresetsConfig = CAMERA_
 export function presetAdjust(id: CameraPresetId, c: CameraPresetsConfig = CAMERA_PRESETS): CamAdjust {
   const p = cameraPreset(id, c);
   return { zoom: p.zoom, heightM: p.heightM, losPct: p.losPct };
+}
+
+/**
+ * What a choice draws under this camera style: the rig's shot, and the values on top of it. TV: the preset's base and
+ * values. Classic: its own shot, with no preset value (the Adjust camera's defaults, which change nothing).
+ */
+export function presetFraming(id: CameraPresetId, style: CameraStyle, c: CameraPresetsConfig = CAMERA_PRESETS): { mode: CameraMode; adjust: CamAdjust } {
+  if (style === 'classic') return { mode: c.classic[id], adjust: { ...CAM_ADJUST_DEFAULT } };
+  return { mode: cameraPreset(id, c).base, adjust: presetAdjust(id, c) };
 }
 
 /** The next preset round the cycle. */
