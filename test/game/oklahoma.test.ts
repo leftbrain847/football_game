@@ -53,10 +53,15 @@ describe('Oklahoma Run', () => {
       const np = oklahomaSnap(DEFAULT_GAME_CONFIG, s);
       const st = createPlay(np.config, np.setup);
       const v = drawnView(renderView(st, np.config));
-      expect(v.losY).toBeGreaterThanOrEqual(OKLAHOMA.drawnLosYds);
-      expect(v.losY).toBeLessThan(OKLAHOMA.drawnLosYds + OKLAHOMA.shiftStepYds);
-      // Yard lines repeat every 5: the drawn line sits on the same mark as the real one.
-      expect((st.losY - v.losY) % 5).toBe(0);
+      const shift = drawShift(st.losY);
+      expect(st.losY - shift).toBeGreaterThanOrEqual(OKLAHOMA.drawnLosYds);
+      expect(st.losY - shift).toBeLessThan(OKLAHOMA.drawnLosYds + OKLAHOMA.shiftStepYds);
+      // Yard lines repeat every 5: everyone moves by a whole number of them.
+      expect(shift % 5).toBe(0);
+      const realBack = st.disks.find((d) => d.role === 'RB')!;
+      expect(v.players.find((p) => p.id === realBack.id)?.pos.y).toBeCloseTo(realBack.pos.y - shift, 6);
+      // No line of scrimmage drawn across the screen: it's put off the drawn field.
+      expect(v.losY).toBeLessThan(0);
       expect(v.players.some((p) => p.role === 'QB')).toBe(false);
       const back = v.players.find((p) => p.role === 'RB')!;
       expect(v.ball.carrierId).toBe(back.id);

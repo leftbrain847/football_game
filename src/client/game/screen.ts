@@ -1469,7 +1469,7 @@ export function runGame(
       const W = OKLAHOMA.words;
       // While a rep's result is up it is still that rep (the session already counts the next).
       const shown = stage.kind === 'result' ? Math.max(1, drillSession.rep - 1) : drillSession.rep;
-      return hud.setSituation(`${W.title} · ${W.rep(shown)} · ${drillSession.total.toLocaleString()} ${W.pts}${drillSession.bestRep > 0 ? ` · ${W.best} ${drillSession.bestRep.toLocaleString()}` : ''}`);
+      return hud.setSituation(`${W.rep(shown)} · ${drillSession.total.toLocaleString()} ${W.pts}${drillSession.bestRep > 0 ? ` · ${W.best} ${drillSession.bestRep.toLocaleString()}` : ''}`);
     }
     if (repRun) {
       const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
@@ -2493,6 +2493,7 @@ export function runGame(
     const pts = repPoints(s0, gained);
     const best = pts > s0.bestRep && s0.rep > 1;
     drillSession = endRep(s0, gained, td);
+    hud.clearPop();
     const head = td ? 'Touchdown' : `${Math.max(0, Math.round(gained))} yards`;
     hud.showBanner(head, `+${pts.toLocaleString()} ${OKLAHOMA.words.pts}${best ? ' · best rep' : ''}${s0.now.beaten ? ` · ${s0.now.beaten} beaten` : ''}`, td || best ? 'good' : 'plain', OKLAHOMA.getUpMs);
     if (td || best) {
@@ -2512,7 +2513,7 @@ export function runGame(
     // The beat or the broken tackle pops big over the play with its points and the chain (the move's own word, as the
     // game's callout says it); a touchdown can't come on this field.
     for (const p of pops) {
-      const combo = 'combo' in p && p.combo > 1 ? ` ×${p.combo}` : '';
+      const combo = 'combo' in p && p.combo > 1 ? ` · combo ×${p.combo}` : '';
       const word = p.kind === 'beat' ? (MV.callouts[p.move as keyof typeof MV.callouts]?.beat ?? 'Beat him!') : p.kind === 'broken' ? 'Broke a tackle!' : 'Touchdown!';
       hud.pop(`${word} +${p.points}${combo}`, 'good', MV.calloutMs);
     }
@@ -2871,7 +2872,7 @@ export function runGame(
     if ((yours() || watching) && curr.events.length > 0) {
       const said = moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
-      if (said && !(drillRun && said.tone === 'good')) hud.pop(said.text, said.tone, MV.calloutMs);
+      if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
@@ -3022,7 +3023,8 @@ export function runGame(
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
       tints: defMarks.length > 0 ? { ...tints, ...Object.fromEntries(defMarks.map((l) => [l.id, l.color])) } : tints,
       selectedId,
-      carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : null,
+      // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
+      carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : drillRun && curr.phase === 'presnap' ? currV.ball.carrierId : null,
       showTints: shown.tints,
       camera: venue.camera.position,
       lens: { fovDeg: venue.camera.fov, device: venue.device },
@@ -3962,10 +3964,10 @@ export function runGame(
   window.addEventListener('blur', blur);
 
   function quit(): void {
-    if (drillRun && drillSession) drillRun.onEnd?.(drillSession);
     if (tut) return endTutorial('menu');
     const warn = credited ? null : opts.leaveWarning?.() ?? null;
     if (warn && !window.confirm(warn)) return;
+    if (drillRun && drillSession) drillRun.onEnd?.(drillSession);
     // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with. Never throws: a broken
     // run keeps its lineup (the caller's sim then reports the run's own error).
     if (lg && !lg.done) depthOnLeave(gameDepth, depthHurt, (l) => lg.relineup(l));

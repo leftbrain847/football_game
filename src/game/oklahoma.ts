@@ -76,7 +76,7 @@ export interface OklahomaConfig {
     comboMax: number;
     touchdown: number;
   };
-  words: { title: string; tile: string; rep: (n: number) => string; pts: string; best: string };
+  words: { title: string; tile: string; rep: (n: number) => string; pts: string; best: string; held: string };
 }
 
 export const OKLAHOMA: OklahomaConfig = {
@@ -90,14 +90,14 @@ export const OKLAHOMA: OklahomaConfig = {
   startYardsToGoal: 99960,
   wrapYardsToGoal: 99960,
   camera: {
-    broadcast: { landscape: { elevDeg: 18, distM: 34, losAt: 0.55, acrossYds: 30 }, portrait: { elevDeg: 20, distM: 20, losAt: 0.58, acrossYds: 14 } },
-    carry: { zoom: 1, leadS: 0.3, maxLeadYds: 2, threats: 0, threatYds: 0, behindYds: 1, sideYds: 3.5, aheadYds: 8, pursuitYds: 0 },
+    broadcast: { landscape: { elevDeg: 18, distM: 34, losAt: 0.55, acrossYds: 30 }, portrait: { elevDeg: 38, distM: 18, losAt: 0.58, acrossYds: 12 } },
+    carry: { zoom: 1, leadS: 0.3, maxLeadYds: 2, threats: 0, threatYds: 0, behindYds: 1, sideYds: 2.5, aheadYds: 6, pursuitYds: 0 },
     // Straight behind him wherever he is across the field (the game's rig trails 60% of the way: from this close he'd leave the frame near a sideline).
-    rig: { behind: { follow_x: 1 }, frame: { tight: 10 } },
+    rig: { behind: { follow_x: 1 }, frame: { tight: 7 } },
     // Look less far past him, so he sits nearer the middle of the screen, clear of the controls.
     aheadM: { carrier: 3, formation: 3 },
   },
-  cameraKeepYds: 12,
+  cameraKeepYds: 5,
   landscapeTightM: 18,
   seed: 0x0c1a,
   drill: {},
@@ -118,7 +118,8 @@ export const OKLAHOMA: OklahomaConfig = {
     tile: 'Endless reps · make them miss',
     rep: (n) => `Rep ${n}`,
     pts: 'pts',
-    best: 'Best rep',
+    best: 'Best',
+    held: 'He didn\'t bite',
   },
 };
 
@@ -155,7 +156,9 @@ export function drawnView(v: RenderView, shift: number = drawShift(v.losY), c: O
   const ball = qb && back && v.ball.carrierId === qb.id ? { ...v.ball, carrierId: back.id, pos: y(back.pos) } : { ...v.ball, pos: y(v.ball.pos) };
   return {
     ...v,
-    losY: v.losY - shift,
+    // No line of scrimmage across the screen: it means nothing in this drill, so it's drawn off the field (behind the
+    // drawn turf). The camera frames the back, not the line.
+    losY: -c.drawn.lengthYds,
     firstDownY: c.drawn.lengthYds + c.drawn.endZoneYds,
     players: v.players.filter((p) => p !== qb).map((p) => ({ ...p, pos: y(p.pos) })),
     ball,
