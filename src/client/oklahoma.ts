@@ -1,0 +1,41 @@
+/**
+ * Oklahoma Run from the title screen (src/game/oklahoma.ts; docs/decisions/oklahoma_run.md): the game screen in its
+ * drill mode, your back against the engine's drill rows, rep after rep. Two league teams for the look (yours in the
+ * home uniform); the men on the field are average players. The best session and best rep are kept on this device.
+ */
+import { OKLAHOMA, type OklahomaSession } from '../game/oklahoma';
+import { allTeams } from './game/pick';
+
+export const OKLAHOMA_STORE = 'football-game.oklahoma.v1';
+
+export interface OklahomaBest { total: number; rep: number }
+
+export function readOklahomaBest(): OklahomaBest {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(OKLAHOMA_STORE) ?? 'null') as Partial<OklahomaBest> | null;
+    return { total: typeof v?.total === 'number' ? v.total : 0, rep: typeof v?.rep === 'number' ? v.rep : 0 };
+  } catch {
+    return { total: 0, rep: 0 };
+  }
+}
+
+function keepBest(s: OklahomaSession): void {
+  const b = readOklahomaBest();
+  const next = { total: Math.max(b.total, s.total), rep: Math.max(b.rep, s.bestRep) };
+  try { window.localStorage.setItem(OKLAHOMA_STORE, JSON.stringify(next)); } catch { /* not kept: fine */ }
+}
+
+/** The tile's words: the title and, once there is one, the best session. */
+export function oklahomaTile(): { title: string; sub: string } {
+  const b = readOklahomaBest();
+  return { title: OKLAHOMA.words.title, sub: b.total > 0 ? `${OKLAHOMA.words.tile} · best ${b.total.toLocaleString()}` : OKLAHOMA.words.tile };
+}
+
+/** Start a session on the game screen (its own chunk, loaded on first use); `onExit` when you leave it. */
+export async function startOklahoma(onExit: () => void): Promise<void> {
+  const { league } = allTeams();
+  const home = league[0], away = league[1] ?? league[0];
+  if (!home || !away) return onExit();
+  const { runGame } = await import('./game/screen');
+  runGame(home, away, onExit, { drill: { onEnd: keepBest } });
+}

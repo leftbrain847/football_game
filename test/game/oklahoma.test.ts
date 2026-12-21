@@ -1,0 +1,63 @@
+/**
+ * Oklahoma Run's rules (src/game/oklahoma.ts): a rep is a real engine play (a direct snap to a lone back through the
+ * drill rows), points ride on the engine's events with combos, and the next rep snaps where he went down (a touchdown
+ * wraps back to the start).
+ */
+import { describe, expect, it } from 'vitest';
+import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, isDrillId, step, type SimEvent } from '../../engine/src';
+import { endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma } from '../../src/game/oklahoma';
+
+const snapAndRun = (seed: number, steer: { x: number; y: number }) => {
+  const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(seed));
+  let s = applyPresnapInputs(createPlay(np.config, np.setup), [{ type: 'callPlay', playId: OKLAHOMA.playId }], np.config).state;
+  s = step(s, [{ type: 'snap' }], np.config);
+  for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) s = step(s, [{ type: 'steer', ...steer }], np.config);
+  return { s, np };
+};
+
+describe('Oklahoma Run', () => {
+  it('lines up a lone back, one man over the ball and the drill rows', () => {
+    const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(1));
+    const s = createPlay(np.config, np.setup);
+    expect(s.disks.filter((d) => d.side === 'offense').map((d) => d.role).sort()).toEqual(['QB', 'RB']);
+    expect(s.disks.filter((d) => isDrillId(d.id)).length).toBe(np.config.drill.pool);
+    expect(np.config.yac.carrier.control).toBe('player');
+  });
+
+  it('the back has it at the snap and a rep ends in a tackle you can replay', () => {
+    const a = snapAndRun(3, { x: 0, y: 1 }), b = snapAndRun(3, { x: 0, y: 1 });
+    expect(a.s.result?.reason).toBe('tackle');
+    expect(a.s.result).toEqual(b.s.result);
+    expect(a.s.yac?.carrierId).toBe(a.s.disks.find((d) => d.role === 'RB')?.id);
+  });
+
+  it('beats chain into a combo; a broken tackle and a touchdown score', () => {
+    const at = (t: number, move: 'juke' | 'spin'): SimEvent => ({ type: 'move', carrierId: 'o1', move, dir: 1, outcome: 'beat', defenderId: 'w1', timing: 1, timeMs: t });
+    let s = startOklahoma(1);
+    s = scoreEvents(s, [at(1000, 'juke')]).session;
+    s = scoreEvents(s, [at(2000, 'spin')]).session;
+    const r = scoreEvents(s, [{ type: 'brokenTackle', defenderId: 'w2', timeMs: 2500 }, { type: 'touchdown', scorerId: 'o1', timeMs: 3000 }]);
+    const S = OKLAHOMA.scoring;
+    expect(r.session.total).toBe(S.beat.juke + S.beat.spin * 2 + S.broken * 3 + S.touchdown);
+    expect(r.session.bestCombo).toBe(3);
+    // Past the window the chain starts again.
+    const late = scoreEvents(r.session, [at(2500 + S.comboWindowMs + 1, 'juke')]);
+    expect(late.pops[0]).toMatchObject({ kind: 'beat', combo: 1, points: S.beat.juke });
+    // A move that wasn't a beat scores nothing.
+    expect(scoreEvents(s, [{ ...at(2100, 'juke'), outcome: 'whiff' } as SimEvent]).pops).toEqual([]);
+  });
+
+  it('the next rep snaps where he went down; a touchdown wraps back to the start', () => {
+    let s = startOklahoma(1);
+    const pts = repPoints(s, 23);
+    s = endRep(s, 23, false);
+    expect(s.rep).toBe(2);
+    expect(s.yardsToGoal).toBe(OKLAHOMA.startYardsToGoal - 23);
+    expect(s.bestRep).toBe(pts);
+    expect(s.total).toBe(23 * OKLAHOMA.scoring.perYard);
+    s = endRep(s, s.yardsToGoal, true);
+    expect(s.yardsToGoal).toBe(OKLAHOMA.wrapYardsToGoal);
+    // Driven back: the spot goes back with him (never past the own 1).
+    expect(endRep(startOklahoma(1), -5, false).yardsToGoal).toBe(Math.min(99, OKLAHOMA.startYardsToGoal + 5));
+  });
+});
