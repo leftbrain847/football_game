@@ -109,17 +109,22 @@ function lineUp(state: PlayState, aimX: number, fromY: number, untilY: number | 
   const free = state.disks.filter((d) => isDrillId(d.id) && d.dormant && d.pos.y < fromY).map((d) => d.id);
   if (free.length === 0) return state;
   const width = config.sport.field.widthYds;
+  // During the carry rows stop short of the goal line; at creation the men the field can't hold stand in the end zone.
+  const atStart = untilY === null;
   const goal = goalLineY(config.sport);
+  const endLine = goal + config.sport.field.endZoneYds - D.jitterYds - 1;
   const { draw, rng } = drawer(state);
   let { nextRowY, row } = drill;
   if (untilY !== null) nextRowY = Math.max(nextRowY, fromY + D.minAheadYds);
   const placed = new Map<string, { x: number; y: number }>();
   const lo = D.sidelineMarginYds, hi = width - D.sidelineMarginYds;
-  while (free.length > 0 && (untilY === null || nextRowY < untilY) && nextRowY < goal - D.jitterYds) {
+  while (free.length > 0 && (atStart || nextRowY < untilY!) && nextRowY < (atStart ? endLine : goal - D.jitterYds)) {
     const hundreds = Math.floor(Math.max(0, nextRowY - drill.startY - D.firstRowYds) / 100);
     const want = Math.min(D.perRow.max, D.perRow.base + D.perRow.per100Yds * hundreds);
-    const count = Math.max(1, Math.floor(want) + (draw() < want - Math.floor(want) ? 1 : 0));
-    if (free.length < count && untilY !== null) break;
+    // In the end zone (creation only): the rest are packed into rows of the most a row holds.
+    const inEndZone = nextRowY >= goal - D.jitterYds;
+    const count = inEndZone ? Math.min(free.length, Math.max(1, Math.ceil(D.perRow.max))) : Math.max(1, Math.floor(want) + (draw() < want - Math.floor(want) ? 1 : 0));
+    if (free.length < count && !atStart) break;
     row++;
     const xs: number[] = [];
     if (D.aimEvery > 0 && row % D.aimEvery === 0) xs.push(Math.min(hi, Math.max(lo, aimX + (draw() * 2 - 1) * D.aimSpreadYds)));
@@ -139,7 +144,11 @@ function lineUp(state: PlayState, aimX: number, fromY: number, untilY: number | 
       if (!id) break;
       placed.set(id, { x, y: nextRowY + (draw() * 2 - 1) * D.jitterYds });
     }
-    nextRowY += Math.max(D.rowGapMinYds, D.rowGapYds - D.rowGapPer100Yds * hundreds);
+    nextRowY = inEndZone ? Math.min(endLine, nextRowY + Math.max(2, (endLine - goal) / 3)) : nextRowY + Math.max(D.rowGapMinYds, D.rowGapYds - D.rowGapPer100Yds * hundreds);
+    // The end line itself takes whoever is left, in one last row.
+    if (atStart && nextRowY >= endLine && free.length > 0) {
+      for (let i = 0; free.length > 0; i++) placed.set(free.shift()!, { x: lo + ((i + 0.5) / Math.max(1, free.length + i + 1)) * (hi - lo), y: endLine });
+    }
   }
   if (placed.size === 0) return state;
   const disks = state.disks.map((d): Stone => {
