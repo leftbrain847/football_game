@@ -6,7 +6,9 @@ Read only from `origin/main`. Only the guide edits this file.
 
 - 2026-12-21 15:12, the UAT list in `queue.md`: "Decisions are final; split into lanes only where files don't overlap." and "Rebuild the UAT from main for the return brief."
 - 2026-12-21 15:22, changes item 4 (FG7): "let's have the presnap camera adjustment auto default to 3 seconds before turning back to center on both runs and passes with a 3 that pops up in a dial and can be scrolled up or down. That way the player can always control it and we don't have to use a game feature as a proxy."
-- Return time: not given yet.
+- 2026-12-21 16:42, answers to Q1 to Q4, verbatim: "assume I'm gone for the night so build. I gave you my camera slider preferences which were built during a landscape game adjust camera sequence. Change, flip etc are on the pre snap d pad now so those on-screen buttons can disappear. Clicking a receiver still brings up route selection. Yes everyone - I'm still the only UAT . Yes start 3 seconds or whatever it's changed too from the snap and start every snap back at centered with 3 seconds back to default. Yes, granting you ability OK to stack PRs in football_game for this run. [...] I want it done efficiently and completely"
+- Return time: gone for the night. The guide plans the return brief for 2026-12-22 08:00.
+- Not covered by this: PRs that change an existing test's expectation. Those still wait for J to name the PR.
 
 ## Orders
 
