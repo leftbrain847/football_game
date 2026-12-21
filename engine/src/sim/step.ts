@@ -11,6 +11,7 @@ import { qbTick, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
+import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
 import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
@@ -84,6 +85,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);
+  // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
+  if (s.phase === 'live' && s.drill) s = drillTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
   if (s.phase === 'live') s = moveTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;

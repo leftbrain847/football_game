@@ -15,6 +15,7 @@ export * from './playbook';
 export * from './ratings';
 export * from './yac';
 export * from './moves';
+export * from './drill';
 export * from './line';
 export * from './run';
 export * from './plays';
