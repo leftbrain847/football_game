@@ -51,7 +51,7 @@ body.shell:has(#app > main.ok) .shell-nav, body.shell:has(#app > main.ok) .shell
 .ok-arm.dl { bottom: 0; left: -14px; }
 .ok-arm.dr { bottom: 0; right: -14px; }
 .ok-arm.uu { top: -34px; left: 50%; transform: translateX(-50%); color: var(--c-accent); }
-.ok-cool { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(255, 255, 255, 0.16) var(--ok-cool, 0%), transparent 0); }
+.ok-cool { --ok-cool: 0%; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(255, 255, 255, 0.16) var(--ok-cool, 0%), transparent 0); }
 
 /* Sheets: start, pause, settings, how to play, the result. */
 .ok-sheet { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--c-scrim); pointer-events: auto; padding: calc(var(--safe-t) + var(--sp-4)) calc(var(--safe-r) + var(--sp-4)) calc(var(--safe-b) + var(--sp-4)) calc(var(--safe-l) + var(--sp-4)); }
