@@ -6,25 +6,25 @@ import { cameraFromQuery, DEFAULT_SCREEN, replayScreen, screenForPage, withCamer
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 
 describe('camera choice (stored)', () => {
-  it('offers Tight, Wide and Auto, defaulting to Auto', () => {
-    expect([...CAMERA_CHOICE.options]).toEqual(['tight', 'wide', 'auto']);
+  it('offers Tight, Medium and Wide, defaulting to Medium', () => {
+    expect([...CAMERA_CHOICE.options]).toEqual(['tight', 'medium', 'wide']);
     expect(CAMERA_CHOICE.key).toBe('football-game.camera.v1');
-    expect(loadCameraMode(null)).toBe('auto');
-    expect(loadCameraMode(mem() as never)).toBe('auto');
+    expect(loadCameraMode(null)).toBe('medium');
+    expect(loadCameraMode(mem() as never)).toBe('medium');
   });
   it('round-trips a choice and rejects anything else', () => {
     const s = mem();
     saveCameraMode(s as never, 'tight');
     expect(loadCameraMode(s as never)).toBe('tight');
-    for (const bad of ['Tight', 'close', '', null, 1]) expect(parseCameraMode(bad)).toBe('auto');
+    for (const bad of ['Tight', 'close', '', null, 1]) expect(parseCameraMode(bad)).toBe('medium');
     const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); }, removeItem: () => {} };
-    expect(loadCameraMode(broken as never)).toBe('auto');
+    expect(loadCameraMode(broken as never)).toBe('medium');
     expect(() => saveCameraMode(broken as never, 'wide')).not.toThrow();
   });
-  it('cycles Tight → Wide → Auto → Tight', () => {
-    expect(nextCameraMode('tight')).toBe('wide');
-    expect(nextCameraMode('wide')).toBe('auto');
-    expect(nextCameraMode('auto')).toBe('tight');
+  it('cycles Tight → Medium → Wide → Tight', () => {
+    expect(nextCameraMode('tight')).toBe('medium');
+    expect(nextCameraMode('medium')).toBe('wide');
+    expect(nextCameraMode('wide')).toBe('tight');
   });
 });
 
