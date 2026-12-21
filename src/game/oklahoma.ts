@@ -100,7 +100,9 @@ export const OKLAHOMA: OklahomaConfig = {
   cameraKeepYds: 5,
   landscapeTightM: 18,
   seed: 0x0c1a,
-  drill: {},
+  // J (2026-12-21): a tackler gives up once the ball is a yard past him (back to waiting, lined up again ahead), so a
+  // rep is about the men in front of you, not out-running a chain of chasers.
+  drill: { dropBehindYds: 1 },
   formation: { qbSpot: { x: -18, y: 1 }, backSpot: { x: 0, y: 5 } },
   maxRepMs: 5 * 60 * 1000,
   getUpMs: 1800,
