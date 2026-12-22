@@ -1,9 +1,13 @@
 /**
- * Franchise screens: the save slots, a new franchise (pick your team, saved at once), the team hub (./hub.ts),
+ * Franchise screens: the save slots, a new franchise (whose team, how it starts, its rules; saved as soon as it's made), the team hub (./hub.ts),
  * and export / import as copy-paste text. Logic lives in src/franchise; storage in ./store.ts.
  */
 import { deriveSeed, draftOf, readSave, startFranchise, writeSave, type FranchiseState, type StartMode } from '../../franchise';
-import { generateLeague, teamName, type TeamSpec } from '../../teams';
+import { generateLeague, teamName, withTeamIn, type LeagueSpec, type TeamSpec } from '../../teams';
+import { openEditor } from '../teams/editor';
+import { loadTeams } from '../teams/store';
+import { showChallenge } from '../challenge/screen';
+import { CHALLENGE_UI } from '../challenge/history';
 import { teamButton } from '../game/pick';
 import { appBar, emptyState, hero, page, tile, toast } from '../kit';
 import { el, render } from '../ui';
@@ -12,7 +16,7 @@ import { draftRoomReport, openLeagueSetup } from '../lab/setup';
 import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import { markRoute, setShellFranchise } from '../shell/shell';
-import { pageHeader, skeleton } from '../ds/components';
+import { pageHeader, section, skeleton } from '../ds/components';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -72,35 +76,73 @@ const STARTS: readonly { mode: StartMode; title: string; blurb: string }[] = [
   { mode: 'full_draft', title: 'Full draft', blurb: 'Nobody has a team yet. Every player is in one pool and every team drafts a whole roster, snake order.' },
 ];
 
-/** How the new franchise starts. */
+/** Words of the new-franchise steps. */
+const NEW_WORDS = {
+  title: 'New franchise',
+  who: { title: 'Whose team?', sub: 'Every league is new: fresh teams, fresh players, nothing written in advance.' },
+  takeOver: ['Take over a team', 'Pick one of the 32 in a freshly made league.'],
+  create: ['Create a team', 'Name, colours, uniforms and stadium. It’s saved, then joins the league you start.'],
+  yours: 'Your teams',
+  yoursSub: 'Made by you. One takes the place of a team in the league.',
+  start: { title: 'How do you want to start?', sub: 'You set the league’s rules next, whichever you pick.' },
+} as const;
+
+const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
+
+/** Step 1: whose team (take one over, make one, or one you made), or this month's challenge league. */
 function showStart(onExit: () => void): void {
-  show(() => void showFranchises(onExit), 'Back to your franchises', 'New franchise',
-    hero('How do you want to start?', 'Every league is new: fresh teams, fresh players, nothing written in advance.'),
-    el('div', { className: 'fr-starts' }, STARTS.map((s, i) => tile(s.title, s.blurb, () => showNew(onExit, s.mode), i === 0))),
+  const seed = randomSeed(), league = generateLeague(deriveSeed(seed, 'league')), mine = loadTeams(storage());
+  const back = (): void => showStart(onExit);
+  show(() => void showFranchises(onExit), 'Back to your franchises', NEW_WORDS.title,
+    hero(NEW_WORDS.who.title, NEW_WORDS.who.sub),
+    el('div', { className: 'fr-starts' }, [
+      tile(NEW_WORDS.takeOver[0], NEW_WORDS.takeOver[1], () => pickTeam(league, 'Pick your team', `${league.name}, ${league.season} season. This is the team you’ll run.`, back, (t) => showModes(onExit, seed, league, t, back)), true),
+      tile(NEW_WORDS.create[0], NEW_WORDS.create[1], () => { render(el('main', { className: 'menu' })); openEditor({ storage: storage(), onClose: back }); }),
+      tile(CHALLENGE_UI.words.kicker, CHALLENGE_UI.words.tile, () => showChallenge(back, () => void showFranchises(onExit))),
+    ]),
+    ...(mine.length ? [
+      section({ title: NEW_WORDS.yours, sub: NEW_WORDS.yoursSub }, [
+        el('div', { className: 'team-list pick-list' }, mine.map((t) => teamButton(t, `own-${t.id}`, () => pickTeam(
+          league, 'Whose place do they take?', `The ${teamName(t)} join the ${league.name} in this team’s division, with its schedule.`, back,
+          (old) => {
+            const r = withTeamIn(league, old.id, t);
+            if (r.ok) showModes(onExit, seed, r.league, r.team, back); else toast(r.error, 'bad', 4500);
+          },
+        )))),
+      ]),
+    ] : []),
   );
 }
 
-/** Pick the team you'll run in a new, freshly generated league. */
-function showNew(onExit: () => void, mode: StartMode): void {
-  const seed = randomSeed(), league = generateLeague(deriveSeed(seed, 'league'));
-  const pickTeam = (t: TeamSpec) => () => {
-    // Saved at once, so depth chart edits, views and trades have a slot to land in.
-    void (async () => {
-      await loading(`Building ${teamName(t)}`, 'A new league: every roster, coach and schedule, made fresh.');
-      const state = startFranchise(seed, mode, { leagueSpec: league, userTeamId: t.id });
-      const b = await saves(), free = freeSlot(await listSlots(b));
-      let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
-      if (free) try { slot = await saveFranchise(b, free, state, teamName(t), nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }
-      if (mode === 'post_draft') { showHome(state, slot, onExit, [note]); return; }
-      // A league that starts with a draft: set its rules first (from season 1), then the draft room.
-      const save = async (s: FranchiseState): Promise<void> => { if (slot) slot = await saveFranchise(b, slot, s, teamName(t), nowIso()); };
-      openLeagueSetup(state, { save, onDone: (s) => showHome(s, slot, onExit, [note]), onLeave: () => void showFranchises(onExit) });
-    })();
-  };
-  show(() => showStart(onExit), 'Back to how you start', 'New franchise',
-    hero('Pick your team', `${league.name}, ${league.season} season. This is the team you’ll run.`),
-    el('div', { className: 'team-list pick-list' }, league.teams.map((t) => teamButton(t, `new-${t.id}`, pickTeam(t)))),
+/** One of the league's teams, by division. */
+function pickTeam(league: LeagueSpec, title: string, sub: string, back: () => void, pick: (t: TeamSpec) => void): void {
+  const byId = new Map(league.teams.map((t) => [t.id, t]));
+  show(back, 'Back', NEW_WORDS.title, hero(title, sub),
+    ...league.conferences.flatMap((c) => c.divisions.flatMap((d) => [
+      el('h2', { className: 'fr-div', text: d.name }),
+      el('div', { className: 'team-list pick-list' }, d.teams.map((id) => { const t = byId.get(id)!; return teamButton(t, `new-${t.id}`, () => pick(t)); })),
+    ])),
   );
+}
+
+/** Step 2: preseason, before the draft, or a full draft. */
+function showModes(onExit: () => void, seed: number, league: LeagueSpec, team: TeamSpec, back: () => void): void {
+  show(back, 'Back', NEW_WORDS.title,
+    hero(NEW_WORDS.start.title, NEW_WORDS.start.sub, teamName(team)),
+    el('div', { className: 'fr-starts' }, STARTS.map((s, i) => tile(s.title, s.blurb, () => void build(onExit, seed, league, team, s.mode), i === 0))),
+  );
+}
+
+/** Step 3: the league is made and saved, then its rules (every start), then the draft room or the hub. */
+async function build(onExit: () => void, seed: number, league: LeagueSpec, team: TeamSpec, mode: StartMode): Promise<void> {
+  await loading(`Building ${teamName(team)}`, 'A new league: every roster, coach and schedule, made fresh.');
+  const state = startFranchise(seed, mode, { leagueSpec: league, userTeamId: team.id });
+  // Saved at once, so the rules, the draft and depth chart edits have a slot to land in.
+  const b = await saves(), free = freeSlot(await listSlots(b));
+  let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
+  if (free) try { slot = await saveFranchise(b, free, state, teamName(team), nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }
+  const save = async (s: FranchiseState): Promise<void> => { if (slot) slot = await saveFranchise(b, slot, s, teamName(team), nowIso()); };
+  openLeagueSetup(state, { save, onDone: (s) => showHome(s, slot, onExit, [note]), onLeave: () => void showFranchises(onExit) });
 }
 
 /**

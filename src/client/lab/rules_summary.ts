@@ -14,9 +14,13 @@ export function setupChanges(state: FranchiseState, sandbox: SandboxSettings): s
   const bodies = Object.keys(t.players ?? {}), coaches = Object.keys(t.coaches ?? {});
   if (bodies.length) changes.push(`Bodies reshaped: ${bodies.join(', ')}`);
   if (coaches.length) changes.push(`Coaches reshaped: ${coaches.length} setting${coaches.length === 1 ? '' : 's'}`);
-  if (t.aiLaterals) changes.push(`AI ball carriers lateral (${Math.round(t.aiLaterals * 100)}% a tick)`);
+  const lateral = lateralWords(t.aiLaterals);
+  if (lateral) changes.push(lateral);
   return changes;
 }
+
+/** AI laterals in words (null: they never do). Also quick games' list (src/client/design/quick_rules.ts). */
+export const lateralWords = (perTick: number | undefined): string | null => (perTick ? `AI ball carriers lateral (${+(perTick * 100).toFixed(1)}% a tick)` : null);
 
 /** How many changes the summary line names before "and N more" (the Rules screen lists them all). */
 export const SUMMARY_NAMED = 3;

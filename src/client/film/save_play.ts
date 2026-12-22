@@ -1,5 +1,5 @@
 /**
- * "Save to reel" from a game being played (the pause menu's play-by-play, and after the whistle): the snap's row in
+ * "Save to reel" from a game being played (the pause menu's play-by-play): the snap's row in
  * the game's play log, with a caption and the two teams' looks, onto the device's shelf. Loaded on the tap, so the
  * game screen's bundle stays as it was; no franchise or insight code.
  */
