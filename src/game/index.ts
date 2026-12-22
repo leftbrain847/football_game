@@ -37,5 +37,6 @@ export * from './camera_dial';
 export * from './camera_fixed';
 export * from './custom_views';
 export * from './camera_presets';
+export * from './defense_camera';
 export * from './throw_demo';
 export * from './warm';

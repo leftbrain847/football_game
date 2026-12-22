@@ -65,6 +65,8 @@ import {
   NO_OFFSET,
   type GroundOffset,
   withCameraMode,
+  toWorld,
+  type CameraMode,
   controlsHelp,
   catchDots,
   classifyGesture,
@@ -224,7 +226,9 @@ import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKe
 import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
-import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
+import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
+import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
+import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defense_camera';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
@@ -602,6 +606,7 @@ export function runGame(
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
+    const playerRow = defenseCameraRow('player', () => myPlayer, setMyPlayer);
     hud.showSheet(DIFFICULTY_COPY.settings, [
       shared ? el('p', { className: 'sheet-foot shared-level', text: sharedLevelWords(shared) }) : difficultyPanel(difficulty, (s) => {
         difficulty = s;
@@ -643,7 +648,9 @@ export function runGame(
         saveRunRealism(diffStore, r);
       })]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
-      viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom, adjust: () => { closeSheet(); openAdjust(); } }),
+      viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
+      // The defense's camera options (./defense_camera.ts); Classic has neither.
+      ...(CAM.style === 'classic' ? [] : [behindRow().row, playerRow.row]),
       // The Coach's suggestion (franchise games): on or off from the next picker.
       ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
         suggestOn = on;
@@ -754,7 +761,7 @@ export function runGame(
       b.setAttribute('aria-selected', String(t === pauseTab));
       tabs.appendChild(b);
     }
-    hud.showSheet(PAUSE_WORDS.title, [pauseActions(), tabs, ...(pauseTab === 'plays' ? pausePlays() : pauseTab === 'box' ? pauseBox() : pauseDepth())], closeSheet, PAUSE_WORDS.resume);
+    hud.showSheet(PAUSE_WORDS.title, [pauseActions(), ...(onDefense() ? [behindRow().row] : []), tabs, ...(pauseTab === 'plays' ? pausePlays() : pauseTab === 'box' ? pauseBox() : pauseDepth())], closeSheet, PAUSE_WORDS.resume);
   }
   /** Where the game is, for the menu's buttons (src/game/hud_buttons.ts). */
   function menuState(): MenuState {
@@ -1081,7 +1088,32 @@ export function runGame(
   let camYaw = 0;
   let camTouch: { id: number; last: Vec; at: number; moved: number } | null = null;
   // The turn the camera shows now (none while watching): the sticks read their thumbs by it, so stick up is up on the screen.
-  const yawNow = () => (watching ? 0 : camYaw);
+  const yawNow = () => (watching ? 0 : camYaw + flipDeg());
+  // The defense's camera options (src/game/defense_camera.ts): behind the defense, and on the man you control. Your
+  // defense only, never watching or under Classic; My player waits while the Adjust camera sliders are open.
+  let behindDefense = loadDefenseCamera(diffStore, 'flip');
+  let myPlayer = loadDefenseCamera(diffStore, 'player');
+  let camFollow: Follow | null = null;
+  const onDefense = () => stage.kind === 'theirs' && !watching && CAM.style !== 'classic';
+  const flipDeg = () => (behindDefense && onDefense() ? DEFENSE_CAMERA.flip.turnDeg : 0);
+  const onPlayer = () => myPlayer && onDefense() && adjustAt === null;
+  /** The line position for the side the camera is on (its own inverse, so the sliders show and save it right). */
+  const lined = (a: CamAdjust): CamAdjust => ({ ...a, losPct: sideLine(a.losPct, flipDeg() !== 0, onPlayer()) });
+  const behindRow = () => defenseCameraRow('flip', () => behindDefense, (on) => {
+    behindDefense = on;
+    saveDefenseCamera(diffStore, 'flip', on);
+    // A held stick steers by the new side at once.
+    applyYaw(camYaw);
+  });
+  function setMyPlayer(on: boolean): void {
+    if (on === myPlayer) return;
+    myPlayer = on;
+    saveDefenseCamera(diffStore, 'player', on);
+    // Over a Custom view: its own turn goes and comes back with it.
+    if (onDefense() && customViews.pick !== null) setCamYaw(centerYaw());
+  }
+  /** A preset or a Custom view picked on your defense replaces My player; picked on offense it leaves the defense's choice. */
+  const leavePlayer = () => { if (onDefense()) setMyPlayer(false); };
   // Before the snap the run stick turns the camera (src/game/presnap_camera.ts): the thumb doing it (a receiver under it
   // waits for a tap), the seconds the turn holds after this snap, the thumb scrolling them, whether the dial has popped
   // up, and the hold running since the snap.
@@ -1175,14 +1207,18 @@ export function runGame(
     camMode = presetFraming(camPreset, CAM.style).mode;
   }
   camYaw = openingCam.yawDeg;
-  const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
+  const camLabel = () => (onPlayer() ? DEFENSE_CAMERA.player.label : customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
   /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */
   const camValues = (): CamAdjust => {
+    if (onPlayer()) return DEFENSE_CAMERA.player;
     const view = pickedView(customViews);
     return view ? viewAdjust(view) : presetFraming(camPreset, CAM.style).adjust;
   };
+  /** The framing in force: My player is on the fixed camera whatever is picked under it. */
+  const camModeNow = () => (onPlayer() ? 'fixed' : camMode);
   /** A preset picked (Tight, Medium or Wide). Leaving a Custom view squares the camera (its turn was the view's). */
   function setCamMode(m: typeof camPreset): void {
+    leavePlayer();
     const left = leaveForStandard(customViews, camYaw);
     if (left.left) {
       customViews = left.views;
@@ -1199,6 +1235,7 @@ export function runGame(
     customViews = pickCustomView(customViews, i);
     const v = pickedView(customViews);
     if (!v || customViews.pick !== i) return;
+    leavePlayer();
     camMode = drawnOn(v);
     setCamYaw(v.yawDeg);
     saveCustomViews(diffStore, customViews);
@@ -1207,17 +1244,22 @@ export function runGame(
   /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
   function saveCustom(i: number, adjust: CamAdjust = camValues()): void {
     camHold = null;
-    customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct });
+    customViews = saveCustomView(customViews, i, { mode: camModeNow(), yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct });
+    camMode = camModeNow();
+    leavePlayer();
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
-  /** The HUD button and C: Tight → Medium → Wide → each used Custom slot → Tight. */
+  /** The HUD button and C: Tight → Medium → Wide → (on your defense, My player) → each used Custom slot → Tight. */
   function stepView(): void {
-    const n = nextView(camPreset, customViews);
-    if (n.kind === 'mode') setCamMode(n.mode);
+    const n = onDefense() ? nextDefenseView(camPreset, customViews, onPlayer()) : nextView(camPreset, customViews);
+    if (n.kind === 'player') setMyPlayer(true);
+    else if (n.kind === 'mode') setCamMode(n.mode);
     else setCustomView(n.slot);
   }
   hud.setCamera(camLabel(), stepView);
+  // The camera button's words as last drawn: they change by themselves as you go on and off defense with My player on.
+  let camShown = camLabel();
   // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
   // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
   let radarOn = loadRadar(diffStore);
@@ -1448,7 +1490,7 @@ export function runGame(
   // The Adjust camera mode (J, 2026-12-13): full-screen zoom and height sliders, saved into a Custom view.
   const camAdjust = mountCameraAdjust(hud.pad, {
     views: () => customViews,
-    save: (i, v) => saveCustom(i, v),
+    save: (i, v) => saveCustom(i, lined(v)),
     done: () => closeAdjust(),
   });
   function openAdjust(): void {
@@ -1459,7 +1501,7 @@ export function runGame(
     // The sliders always measure from one reference shot, whatever view is picked.
     const from = adjustFrom(camMode, camValues(), CAM.style);
     camMode = from.mode;
-    camAdjust.open(from.adjust);
+    camAdjust.open(lined(from.adjust));
   }
   function closeAdjust(): void {
     if (adjustAt === null) return;
@@ -1574,7 +1616,7 @@ export function runGame(
   /** Your ball, lined up, the snap not asked for: the run stick turns the camera. */
   const canTurn = () => !watching && !placing && !hud.thumbsOpen && yours() && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** The camera's own turn under this view: a picked Custom view's saved one, else square. */
-  const centerYaw = () => pickedView(customViews)?.yawDeg ?? 0;
+  const centerYaw = () => (onPlayer() ? 0 : pickedView(customViews)?.yawDeg ?? 0);
   const holdCentre = (): Vec => holdDialCentre(dialCentre(), PL.radiusPx.run, plNow().safe[landscape() ? 'landscape' : 'portrait'].top, PRE, {
     screen: viewport(),
     // The d-pad with its words, and the camera dial.
@@ -3260,7 +3302,7 @@ export function runGame(
       ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
     };
     // The framing under the player's camera (the presets and Auto leave J's shot as it is; its distance comes below).
-    const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camMode === 'fixed' ? 'auto' : camMode, framing, CAM);
+    const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camModeNow() === 'fixed' ? 'auto' : camModeNow() as CameraMode, framing, CAM);
     // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
     // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
     const carryFit = stage.kind !== 'theirs' && !!curr.yac;
@@ -3290,27 +3332,35 @@ export function runGame(
     for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, QUICK.quickEaseS) : rigEase[key]!;
     // Oklahoma Run: after the whistle the camera holds where it was (the dead-ball shot pulls back to the field's edge);
     // the next rep's line-up cuts to him.
-    const shot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : rig.update(shotIn, dtS);
-    drillHeldShot = drillRun && curr.phase === 'resolved' ? shot : null;
+    const rigShot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : rig.update(shotIn, dtS);
+    drillHeldShot = drillRun && curr.phase === 'resolved' ? rigShot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
     // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
-    const adj = camAdjust.value() ?? camValues();
-    const fixed = camMode === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
+    const adj = camAdjust.value() ?? lined(camValues());
+    // My player: the same shot, looking at the man you control where he is drawn this frame.
+    if (onPlayer()) {
+      const a = prevV.players.find((p) => p.id === humanId)?.pos, b = currV.players.find((p) => p.id === humanId)?.pos;
+      camFollow = followStep(camFollow, b ? humanId : null, b ? toWorld({ x: (a ?? b).x + (b.x - (a ?? b).x) * alpha, y: (a ?? b).y + (b.y - (a ?? b).y) * alpha }, 0, np.offense, size, yardM) : rigShot.look, dtS);
+    } else camFollow = null;
+    const shot = camFollow ? shotOn(rigShot, camFollow.at) : rigShot;
+    const label = camLabel();
+    if (label !== camShown) hud.setCamera((camShown = label));
+    const fixed = camModeNow() === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
     fixedHeld = fixed?.held ?? null;
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
     venue.camera.position.set(at.x, at.y, at.z);
-    venue.camera.fov = fixed ? fixed.fovDeg : shot.fov;
+    venue.camera.fov = fixed ? fixed.fovDeg : rigShot.fov;
     venue.camera.updateProjectionMatrix();
     // The line of scrimmage slider (J, 2026-12-13): draw the look point `losPct` % up the screen, not at the middle
     // (a vertical shift of the projection; the inverse follows, so taps and screen points agree).
     applyLosShift(venue.camera, adj.losPct);
     venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
-    ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, shot, dtS, CAM) : NO_OFFSET;
+    ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, rigShot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
@@ -3417,6 +3467,7 @@ export function runGame(
     radarNow = show
       ? radarView(currV.players.map((p) => ({ id: p.id, pos: p.pos, side: p.side, role: p.role })), curr.ball.status === 'held' ? curr.ball.carrierId : null, currV.losY, sport.field.widthYds, yours() && !watching ? dots.curr : [])
       : null;
+    if (radarNow && flipDeg()) radarNow = turnedRadar(radarNow);
     hud.radar(radarNow, radarTap);
   }
 
@@ -3589,7 +3640,7 @@ export function runGame(
     if (thumb) return stickHeading(thumb, T.dial.deadZonePx, yawNow(), DIAL);
     const from = defending() ? youPos() : curr.yac ? (curr.disks.find((d) => d.id === curr.yac?.carrierId)?.pos ?? null) : null;
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
-    return steerFromKeys(held, K);
+    return flipDeg() ? screenToField(steerFromKeys(held, K), flipDeg(), DIAL) : steerFromKeys(held, K);
   };
   /** The two-speed stick: the thumb's zone; a `pace` input when the share changes, a buzz on each crossing of the ring. */
   function sendPace(): void {
