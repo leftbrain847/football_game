@@ -121,11 +121,15 @@ describe.each(SCREENS)('in the game (%i x %i)', (w, h) => {
       await lineUp(w, h, play);
       rec.sent.length = 0;
       const at = pads();
-      for (const spot of [at.run, { x: at.moves.x, y: at.moves.y - 40 }, { x: at.moves.x - 40, y: at.moves.y }]) {
+      press(at.run).up();
+      await settle();
+      expect(rec.sent).toEqual([]);
+      // The d-pad's arms call plays (FG7): never a snap, never anything but a call.
+      for (const spot of [{ x: at.moves.x, y: at.moves.y - 40 }, { x: at.moves.x - 40, y: at.moves.y }]) {
         press(spot).up();
         await settle();
       }
-      expect(rec.sent).toEqual([]);
+      expect((rec.sent as { type: string }[]).filter((i) => i.type !== 'callPlay')).toEqual([]);
       expect(hooks.play().phase).toBe('presnap');
       stop();
     }
