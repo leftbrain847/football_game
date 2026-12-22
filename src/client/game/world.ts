@@ -11,6 +11,7 @@ import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
+import { DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -594,6 +595,7 @@ export class FieldPlay {
       f.fig.root.position.z -= dz;
       if (f.last) f.last = { x: f.last.x - dx, z: f.last.z - dz };
     }
+    this.contacts.shift(dx, dz);
   }
 
   /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
@@ -656,7 +658,9 @@ export class FieldPlay {
     for (const p of curr.players) {
       const f = this.figures.get(p.id);
       if (!f) continue;
-      const a = byId.get(p.id) ?? p;
+      const was = byId.get(p.id) ?? p;
+      // Lined up somewhere new this tick (a drill tackler): he is there, not on his way.
+      const a = Math.hypot(p.pos.x - was.pos.x, p.pos.y - was.pos.y) * this.yardM > DEFAULT_CONTACT_TIMING.teleportM ? p : was;
       const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
       sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);

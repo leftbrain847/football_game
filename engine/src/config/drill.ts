@@ -40,6 +40,12 @@ export interface DrillConfig {
   minAheadYds: number;
   /** A tackler this far behind the carrier goes back to waiting, yards. */
   dropBehindYds: number;
+  /** A tackler beaten by a move, who missed his tackle, or whom the carrier got past, is done: he stops where he is and stands, and never comes again (false: he waits in his stance, and may). */
+  beatenGiveUp: boolean;
+  /** The defenders of the formation (the man over the ball) follow every rule here too: they give up and join the rows. */
+  wholeDefense: boolean;
+  /** A man who gave up is lined up again ahead only once he is this far behind the carrier (0: at once), yards. */
+  recycleBehindYds: number;
   /** At most this many tacklers chase from behind him; the furthest back past it go back to waiting. */
   maxChasers: number;
   /** No tackler stands closer than this to a sideline, yards. */
@@ -68,6 +74,9 @@ export const DEFAULT_DRILL: DrillConfig = {
   spawnAheadYds: 50,
   minAheadYds: 30,
   dropBehindYds: 12,
+  beatenGiveUp: false,
+  wholeDefense: false,
+  recycleBehindYds: 0,
   maxChasers: 2,
   sidelineMarginYds: 3,
   minGapYds: 5,

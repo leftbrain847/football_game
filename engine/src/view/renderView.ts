@@ -65,7 +65,7 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
   const now = state.timeMs;
   const r = state.result;
   // A waiting drill tackler (`config/drill.ts`) stays in his stance until he wakes.
-  if (state.phase === 'presnap' || d.dormant) return 'stance';
+  if (state.phase === 'presnap' || (d.dormant && !d.beaten)) return 'stance';
   if (r) {
     if (r.tacklerId === d.id) return 'tackle';
     if (r.tacklerId && (r.winnerId === d.id || (r.reason === 'sack' && state.ball.status === 'dead' && d.role === 'QB'))) return 'down';

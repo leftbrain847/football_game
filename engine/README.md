@@ -56,6 +56,7 @@ The defaults are real football: QB in the shotgun, five linemen, a back, a tight
 - **Waiting** (`Stone.dormant`): he stands in his stance (`renderView` action `stance`), tackles no one and is no move's threat, until the carrier comes within his role's `wakeRadiusYds`, or within `wakeDepthYds` of his depth and `wakeWidthYds` across (a `wake` event). Then he is any defender after the catch: pursuit, tackle odds by ratings and body, the carrier's moves work on him.
 - **Rows**: from `firstRowYds` past the line, `rowGapYds` apart (shrinking `rowGapPer100Yds` each 100 yards to `rowGapMinYds`), `perRow` men a row (growing `per100Yds`), seeded spots across the field at least `minGapYds` apart; every `aimEvery` rows one stands on the carrier's line. No row past the goal line.
 - **Recycled**: a tackler `dropBehindYds` behind the carrier, or a chaser past `maxChasers`, goes back to waiting and is lined up in a row at least `minAheadYds` ahead once a row's worth are free. The same men (same ids) stay on the field the whole carry, so a renderer builds them once.
+- **Giving up** (off by default): `beatenGiveUp`, a man beaten by a move or who missed his tackle stops where he is (`Stone.beaten`) and doesn't come again; `wholeDefense`, the formation's defenders follow the rows' rules too; `recycleBehindYds`, how far behind the carrier a man must be before he is lined up again.
 - Seeded from the play's rng; replays exactly. Test: `engine/test/drill.test.ts`.
 
 ## Playbook, series, coordinators, renderer

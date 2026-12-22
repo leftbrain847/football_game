@@ -88,7 +88,8 @@ describe('Oklahoma Run', () => {
     let checked = 0;
     for (let seed = 1; seed <= 8; seed++) {
       const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(seed));
-      expect(np.config.drill.dropBehindYds).toBe(1);
+      expect(np.config.drill).toMatchObject({ dropBehindYds: 1, beatenGiveUp: true, wholeDefense: true, recycleBehindYds: OKLAHOMA.drill.recycleBehindYds });
+      expect(np.config.drill.recycleBehindYds).toBeGreaterThan(10);
       let s = applyPresnapInputs(createPlay(np.config, np.setup), [{ type: 'callPlay', playId: OKLAHOMA.playId }], np.config).state;
       s = step(s, [{ type: 'snap' }], np.config);
       for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) {
@@ -103,6 +104,23 @@ describe('Oklahoma Run', () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it('the man over the ball gives up like the rest: past him, nobody of the defense chases', () => {
+    let past = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(seed));
+      let s = applyPresnapInputs(createPlay(np.config, np.setup), [{ type: 'callPlay', playId: OKLAHOMA.playId }], np.config).state;
+      s = step(s, [{ type: 'snap' }], np.config);
+      for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) {
+        s = step(s, [{ type: 'steer', x: Math.sin(i / 25), y: 1 }, ...(i % 9 === 0 ? [{ type: 'move' as const, move: 'juke' as const, dir: 1 as const }] : [])], np.config);
+        const c = s.yac ? s.disks.find((d) => d.id === s.yac!.carrierId) : null;
+        if (!c || s.phase !== 'live') continue;
+        for (const d of s.disks) if (d.side === 'defense' && !d.dormant) expect(d.pos.y).toBeGreaterThanOrEqual(c.pos.y - 1 - 0.01);
+        if (s.disks.some((d) => d.side === 'defense' && !isDrillId(d.id) && d.pos.y < c.pos.y - 1)) past++;
+      }
+    }
+    expect(past).toBeGreaterThan(0);
   });
 
   it('the endless field: no rep can reach a goal line', () => {

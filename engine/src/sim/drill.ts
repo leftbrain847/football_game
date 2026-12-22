@@ -10,6 +10,9 @@ import type { DrillState, PlayState, SimEvent, Stone } from './state';
 export const DRILL_ID_PREFIX = 'w';
 export const isDrillId = (id: string): boolean => id.startsWith(DRILL_ID_PREFIX);
 
+/** The men the rows are made of: the pool, and with `wholeDefense` the formation's defenders. */
+const inRows = (d: Stone, config: ResolvedConfig): boolean => isDrillId(d.id) || (config.drill.wholeDefense && d.side === 'defense');
+
 /** Seeded tries per tackler for a spot `minGapYds` from the rest of his row. */
 const GAP_TRIES = 8;
 
@@ -62,17 +65,22 @@ export function drillTick(state: PlayState, config: ResolvedConfig): PlayState {
   const c = carrierOf(state);
   if (!c) return state;
   // Chasers past `maxChasers` (furthest back first) go back to waiting.
-  const chasers = state.disks.filter((d) => isDrillId(d.id) && !d.dormant && d.pos.y < c.pos.y).sort((a, b) => b.pos.y - a.pos.y || (a.id < b.id ? -1 : 1));
+  const chasers = state.disks.filter((d) => inRows(d, config) && !d.dormant && d.pos.y < c.pos.y).sort((a, b) => b.pos.y - a.pos.y || (a.id < b.id ? -1 : 1));
   const extra = new Set(chasers.slice(D.maxChasers).map((d) => d.id));
   let events: SimEvent[] | null = null;
   let changed = false;
   const disks = state.disks.map((d): Stone => {
-    if (!isDrillId(d.id)) return d;
+    if (!inRows(d, config)) return d;
+    // Beaten (a move or a missed tackle stunned him): he is done.
+    if (D.beatenGiveUp && !d.dormant && d.stunUntilMs !== null && d.stunUntilMs > state.timeMs) {
+      changed = true;
+      return { ...d, dormant: true, beaten: true, block: null };
+    }
     if (!d.dormant && (d.pos.y < c.pos.y - D.dropBehindYds || extra.has(d.id))) {
       changed = true;
-      return { ...d, dormant: true, vel: { x: 0, y: 0 }, stunUntilMs: null, block: null };
+      return { ...d, dormant: true, ...(D.beatenGiveUp ? { beaten: true as const } : {}), vel: { x: 0, y: 0 }, stunUntilMs: null, block: null };
     }
-    if (d.dormant && d.pos.y >= c.pos.y) {
+    if (d.dormant && !d.beaten && d.pos.y >= c.pos.y) {
       const spec = roleSpec(d, config);
       const dx = d.pos.x - c.pos.x, dy = d.pos.y - c.pos.y;
       if (det.hypot(dx, dy) <= (spec?.wakeRadiusYds ?? 0) || (dy <= D.wakeDepthYds && Math.abs(dx) <= D.wakeWidthYds)) {
@@ -106,7 +114,7 @@ function lineUp(state: PlayState, aimX: number, fromY: number, untilY: number | 
   const D = config.drill;
   const drill = state.drill;
   if (!drill) return state;
-  const free = state.disks.filter((d) => isDrillId(d.id) && d.dormant && d.pos.y < fromY).map((d) => d.id);
+  const free = state.disks.filter((d) => inRows(d, config) && d.dormant && d.pos.y < fromY - (untilY === null ? 0 : D.recycleBehindYds)).map((d) => d.id);
   if (free.length === 0) return state;
   const width = config.sport.field.widthYds;
   // During the carry rows stop short of the goal line; at creation the men the field can't hold stand in the end zone.
@@ -153,7 +161,9 @@ function lineUp(state: PlayState, aimX: number, fromY: number, untilY: number | 
   if (placed.size === 0) return state;
   const disks = state.disks.map((d): Stone => {
     const p = placed.get(d.id);
-    return p ? { ...d, pos: p, home: { x: p.x, y: p.y }, vel: { x: 0, y: 0 }, facing: -Math.PI / 2, dormant: true } : d;
+    if (!p) return d;
+    const { beaten: _done, ...man } = d;
+    return { ...man, pos: p, home: { x: p.x, y: p.y }, vel: { x: 0, y: 0 }, facing: -Math.PI / 2, stunUntilMs: null, dormant: true };
   });
   return { ...state, rng: rng(), disks, drill: { ...drill, nextRowY, row } };
 }

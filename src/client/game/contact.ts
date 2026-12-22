@@ -68,6 +68,8 @@ interface Run {
 /** A move's contact waiting for the two to meet. */
 /** Opening this far (m) past their closest means the two have passed it (a frame's jitter is far less). */
 const PASSED_M = 0.1;
+/** Nobody runs faster than this (m/s): a slow frame's step is not a teleport. */
+const TOP_MPS = 14;
 
 interface Pending {
   c: Contact;
@@ -104,6 +106,10 @@ export class Contacts {
   /** Each leaning defender's lean now (world m): see `ContactTimingConfig.lean`. */
   private leans = new Map<string, { x: number; z: number }>();
   private tick = -1;
+  /** How far (world m) the drawing has moved back since this play began (`shift`): contacts are placed on ground that never moves. */
+  private moved = { x: 0, z: 0 };
+  /** Where the sim had each body last frame (`ContactTimingConfig.teleportM`). */
+  private simWas = new Map<string, { x: number; z: number }>();
   /** Each player's body size (the world sets it from his figure): a pair's offsets scale with the two bodies. */
   scaleOf: (id: string) => number = () => 1;
 
@@ -120,6 +126,13 @@ export class Contacts {
     this.memory = {};
     this.leans.clear();
     this.tick = -1;
+    this.moved = { x: 0, z: 0 };
+    this.simWas.clear();
+  }
+
+  /** Everything is drawn (dx, dz) further back from now on (`FieldPlay.shiftDrawn`): the pairs playing go with it. */
+  shift(dx: number, dz: number): void {
+    this.moved = { x: this.moved.x + dx, z: this.moved.z + dz };
   }
 
   /** The pairs playing now (kind, who, seconds in): for the move harness and debugging. */
@@ -152,7 +165,25 @@ export class Contacts {
    * line (`dead`: the engine's spot and the goal lines; `ContactTimingConfig.goalLine`).
    */
   update(view: RenderView, dtS: number, shown: Map<string, Root2>, sim: Map<string, Root2>, dead: DeadBall | null = null): Map<string, Held> {
+    const { x, z } = this.moved;
+    if (x === 0 && z === 0) return this.advance(view, dtS, shown, sim, dead);
+    const on = (m: Map<string, Root2>) => new Map([...m].map(([id, r]) => [id, { ...r, x: r.x + x, z: r.z + z }]));
+    const goal = (g: DeadBall['goal']['offense']) => ({ ...g, z: g.z + z });
+    const held = this.advance(view, dtS, on(shown), on(sim), dead && { spot: { x: dead.spot.x + x, z: dead.spot.z + z }, goal: { offense: goal(dead.goal.offense), defense: goal(dead.goal.defense) } });
+    return new Map([...held].map(([id, h]) => [id, { ...h, root: { ...h.root, x: h.root.x - x, z: h.root.z - z } }]));
+  }
+
+  private advance(view: RenderView, dtS: number, shown: Map<string, Root2>, sim: Map<string, Root2>, dead: DeadBall | null): Map<string, Held> {
     if (!this.kit.contact) return new Map();
+    for (const [id, s] of sim) {
+      const was = this.simWas.get(id);
+      if (was && Math.hypot(s.x - was.x, s.z - was.z) > this.timing.teleportM + TOP_MPS * dtS) {
+        this.pending = this.pending.filter((p) => p.c.aId !== id && p.c.bId !== id);
+        for (const run of this.runs) run.members = run.members.filter((m) => m.id !== id);
+        this.leans.delete(id);
+      }
+      this.simWas.set(id, { x: s.x, z: s.z });
+    }
     if (view.tick !== this.tick && view.phase !== 'presnap') {
       this.tick = view.tick;
       const r = contactsOf(view, this.memory, this.pick);

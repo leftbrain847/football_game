@@ -182,6 +182,11 @@ export function lookFieldSpec(spec: Spec, look: FieldLook): Spec {
   return out;
 }
 
+/** The look on Oklahoma Run's endless field: nothing painted that isn't the same every 10 yards (numbers, team areas, a logo), since the field slides back under a long run. */
+export function endlessLook(look: FieldLook): FieldLook {
+  return { ...look, field: { ...look.field, numbers: { on: false }, team_area: { on: false }, logo: { on: false } } };
+}
+
 /** Whether the look draws the midfield logo. */
 export function lookHasLogo(look: FieldLook): boolean {
   return look.field?.logo?.on !== false;

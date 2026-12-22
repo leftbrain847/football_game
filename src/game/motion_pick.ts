@@ -566,6 +566,8 @@ export interface ContactTimingConfig {
    * runs) and catches up, so nobody is drawn lying 20 yards from where the sim plays him.
    */
   leashM: number;
+  /** A man the sim puts this far (m) from where it had him a frame before was lined up somewhere new (a drill tackler): his contact ends at once, no catching up. */
+  teleportM: number;
   /** Let go on the leash while lying, he's up in at most this long (s): the sim already has him running. */
   leashGetUpS: number;
   /**
@@ -603,6 +605,7 @@ export const DEFAULT_CONTACT_TIMING: ContactTimingConfig = {
   knock: { truck: { backPerMps: 0.12, sideM: 0.95, s: 0.32 }, shoved: { backPerMps: 0.04, sideM: 1.0, s: 0.35 } },
   goalLine: { zoneYds: 6, edgeYds: 0.01, share: 0.8, handReachM: 1.1, clearM: 0.05, settleS: 2 },
   leashM: 3,
+  teleportM: 5,
   leashGetUpS: 0.4,
   lungeMps: 6.5,
   lungeMaxS: 0.15,
