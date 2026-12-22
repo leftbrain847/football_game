@@ -10,4 +10,4 @@ J: tap to pass is the only throwing method. Flick and pull-back (slingshot) pass
 
 ## Bringing them back
 
-`THROW_METHOD` in `src/game/throw_method.ts`: set `choose: true`. That alone restores the Settings and ⚙ "Throw control" row, the stored pick, the Throw tuning panel, the throw stick (HIKE stays on the d-pad). Then reword what was cut: the "Flick or slingshot instead" row in `help.ts`'s tap sheet, and the end of `words.hikeTap` in `tutorial.ts`. `test/game/tap_only.test.ts` holds the current setting and would be updated with J's OK.
+`THROW_METHOD` in `src/game/throw_method.ts`: set `choose: true`. That alone restores the Settings and ⚙ "Throw control" row, the stored pick, the Throw tuning panel, the throw stick (HIKE stays on the d-pad). Then reword what was cut: the "Flick or slingshot instead" row in `help.ts`'s tap sheet, and in `tutorial.ts` the end of `words.hikeTap` and `words.hikeFlick` (line 238 on 2026-12-21: it says the throw stick is "where HIKE was"; HIKE is on the d-pad now). `test/game/tap_only.test.ts` holds the current setting and would be updated with J's OK.

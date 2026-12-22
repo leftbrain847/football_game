@@ -18,6 +18,8 @@ const recorded = vi.hoisted(() => ({
   config: null as unknown,
   pad: null as unknown,
   leave: null as null | (() => void),
+  /** What the controls' row holds now (the defender's action button among them). */
+  controls: [] as unknown[],
   /** The last sheet put up, and whether "?" was put on the screen. */
   sheet: null as unknown,
   helpOnScreen: false,
@@ -120,6 +122,7 @@ vi.mock('../../src/client/game/hud', () => ({
         root: new dom.FakeElement(), pad, canvas, phone: new dom.FakeElement(), overlay: dom.anything(),
         thumbsOpen: false, sheetOpen: false,
         leave,
+        controls: (...nodes: unknown[]) => { rec.controls = nodes.filter(Boolean); },
         showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
         hideSheet: () => { rec.sheet = null; },
         showHelpButton: () => { rec.helpOnScreen = true; },

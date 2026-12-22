@@ -87,6 +87,9 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   labels: { moves: 'D-pad', run: 'Run', throw: 'Throw', camera: 'Camera' },
 };
 
+/** Where a control that gave way sits: far off the screen. */
+export const GIVEN_WAY: Vec = { x: -9999, y: -9999 };
+
 export const NO_PLACES: SavedPlaces = { portrait: {}, landscape: {} };
 
 export const orientationOf = (w: number, h: number): Orientation => (w > h ? 'landscape' : 'portrait');
@@ -191,14 +194,20 @@ function separate(want: Record<ControlId, Vec>, w: number, h: number, c: Control
  * Where the controls sit now on a `w` × `h` screen for a `kind` of play (`saved`: that kind's places): each placed one
  * from its stored fraction (held to the safe area), the rest at their defaults; then all pushed apart pairwise (a layout saved on a bigger screen can
  * crowd on a smaller one; the throw stick follows the QB by default, so it can wander onto a corner one). If they
- * can't all fit apart, the defaults (and failing even those, the defaults as they are).
+ * can't all fit apart, the defaults; failing those, the camera dial gives way (`GIVEN_WAY`).
  */
 export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): Record<ControlId, Vec> {
   const mine = saved[orientationOf(w, h)];
   const d = defaultPlaces(w, h, qbAt, side, c, kind);
   const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] && !c.off?.includes(id) ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
-  // On a screen too small for even the defaults apart, the defaults as they are: they may overlap there (none we ship to).
-  return separate(want, w, h, c) ?? separate(d, w, h, c) ?? d;
+  const all = separate(want, w, h, c) ?? separate(d, w, h, c);
+  if (all) return all;
+  // The controls don't all fit apart (a small phone held sideways with the route card open): the camera dial gives way
+  // (put off the screen: not drawn, not hit), so it never covers the d-pad and HIKE on it. The camera toggle stays.
+  const without = { ...c, off: [...(c.off ?? []), 'camera' as const] };
+  const rest = separate(want, w, h, without) ?? separate(d, w, h, without);
+  // Too small even so (none we ship to): the defaults as they are.
+  return { ...(rest ?? d), camera: { ...GIVEN_WAY } };
 }
 
 /** Drop control `id` at `p` (`saved`: the places of the `kind` of play on screen): the new saved places (pushed clear, stored as a fraction for this orientation), or null when refused. */

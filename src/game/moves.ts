@@ -1,6 +1,6 @@
 /**
- * Ball-carrier moves on the game screen (the engine plays them: engine/src/sim/moves.ts). The right thumb steers on the
- * dial; the left flicks a move anywhere off it, read when the finger lifts (J, 2026-12-05):
+ * Ball-carrier moves on the game screen (the engine plays them: engine/src/sim/moves.ts). The left thumb steers on the
+ * dial; the right flicks a move anywhere off it, read when the finger lifts (J, 2026-12-05):
  *
  * - ← → juke that way; ↑ truck; ↖ ↗ stiff-arm with that arm; ↓ protect the ball; ↙ ↘ spin that way;
  *   ↑ and back down = hurdle; ↓ and back up = slide (give yourself up). How far a flick goes doesn't matter.

@@ -2241,7 +2241,7 @@ export function runGame(
     calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
   }
 
-  /** The big action button (bottom right), labelled for the moment. */
+  /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
   function defenseLiveControls(): void {
     const b = el('button', { className: 'def-action off', text: D.labels.none });
     b.setAttribute('aria-label', 'Make a play');
@@ -2260,7 +2260,7 @@ export function runGame(
     const a = curr.phase === 'live' ? defenderAction(curr, cfg()) : null;
     const label = actionLabel(a, curr, D);
     if (actionBtn.textContent !== label) actionBtn.textContent = label;
-    const cls = a ? 'def-action' : 'def-action off';
+    const cls = `def-action${a ? '' : ' off'}${dialCentre().x > viewport().w / 2 ? ' left' : ''}`;
     if (actionBtn.className !== cls) actionBtn.className = cls;
   }
 
@@ -3512,10 +3512,11 @@ export function runGame(
     }
     // Before the snap: a receiver under the thumb first (his routes), then HIKE (a tap snaps, read as the finger lifts,
     // so a slingshot pull from there still pulls; each finger its own), then a press elsewhere puts a picked one down.
+    // Inside HIKE's circle HIKE always wins: a man standing there (the back, sideways) never takes the tap.
     const hk = hikeNow().find((k) => within(p, k.centre, k.r));
     const hit = stage.kind === 'presnap' && !tut ? receiverAt(p) : null;
     const hitAt = hit ? receiverScreen(hit) : null;
-    switch (presnapPress(hitAt ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null, hk ? Math.hypot(p.x - hk.centre.x, p.y - hk.centre.y) : null, stage.kind === 'presnap' && selectedId !== null)) {
+    switch (presnapPress(hitAt && !hk ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null, hk ? Math.hypot(p.x - hk.centre.x, p.y - hk.centre.y) : null, stage.kind === 'presnap' && selectedId !== null)) {
       case 'receiver':
         clearPress(e.pointerId);
         return select(hit);

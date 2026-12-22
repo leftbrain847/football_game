@@ -219,11 +219,13 @@
 /* Your staff's book: where a play came from (lineage, a copy, your design); kept in phone landscape, one line there. */
 .play-note { font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); line-height: 1.2; padding: 0 2px; }
 
-/* Playing a defender: the action button, bottom right (the dial is bottom centre, drawn on the overlay) */
+/* Playing a defender: the action button, in the bottom corner away from the run stick (bottom right; `.left` when the
+   stick is on the right). The stick is drawn on the overlay. */
 .game .def-action { position: absolute; right: 14px; bottom: max(40px, calc(var(--safe-b) + 28px)); width: 92px; height: 92px; min-height: 92px; padding: 0;
   border: 3px solid rgba(255, 255, 255, 0.9); background: radial-gradient(circle at 50% 35%, var(--c-accent-2), var(--c-accent) 60%, #e0a800); color: var(--c-accent-ink);
   font-size: 16px; font-weight: var(--fw-black); line-height: 1.1; box-shadow: 0 0 0 6px rgba(255, 210, 31, 0.18), 0 10px 30px rgba(0, 0, 0, 0.45);
   touch-action: none; transition: background 0.12s ease, opacity 0.12s ease, transform 0.08s ease; }
+.game .def-action.left { right: auto; left: 14px; }
 .game .def-action:active { transform: scale(0.95); }
 .game .def-action.off { background: rgba(255, 255, 255, 0.12); color: var(--g-dim); border-color: rgba(255, 255, 255, 0.45); box-shadow: none; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 
@@ -392,8 +394,8 @@
    Top edge: leave, Controls, sound, settings, camera, on one row; the score bug bottom centre. The play picker (and the
    try and defense pickers, and the route chips) dock as a panel on the right, and while a picker is open the field's
    canvas narrows to the space beside it, so the camera frames the formation where it can be seen (screen.ts reads the
-   canvas's box). The dial moves to the left thumb (screen.ts `dialLandscape`), Hike and the defender's action button
-   sit under the right thumb, and the sheets open as a centred card. */
+   canvas's box). The run stick sits under the left thumb; the d-pad (HIKE in its middle) and the defender's action button
+   sit under the right thumb (mirrored by Settings), and the sheets open as a centred card. */
 @media (orientation: landscape) and (max-height: 560px) and (min-height: 280px) {
   .game { --g-panel: min(46vw, 420px); --g-row: calc(var(--g-top) + 52px); }
   .game-phone { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; }
@@ -441,6 +443,7 @@
   .hike-row .small, .hike-row .line-calls { position: static; order: -1; }
   .game .hike { width: 84px; height: 84px; min-height: 84px; margin: 0 6px 4px 0; font-size: 17px; }
   .game .def-action { right: max(16px, var(--safe-r)); bottom: max(18px, var(--safe-b)); width: 84px; height: 84px; min-height: 84px; }
+  .game .def-action.left { right: auto; left: max(16px, var(--safe-l)); }
   .hud-bottom > .their-row { align-self: center; width: min(560px, 100%); }
   .final { align-self: center; width: min(440px, 100%); margin-bottom: 0; padding: 14px 16px 12px; gap: 6px; }
   .final-score { font-size: 36px; }

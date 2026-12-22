@@ -128,7 +128,7 @@ export interface GlassTint {
 }
 
 /**
- * The steering stick (bottom right), drawn as the flick pad's twin: its base a disc of the same glass (the pad's tint,
+ * The steering stick (bottom left), drawn as the flick pad's twin: its base a disc of the same glass (the pad's tint,
  * grain, rim, shade and glare: `DEFAULT_FLICK_PAD`), the knob a lighter glass disc (`knob`; brighter held, brightest in
  * the sprint zone). The two-speed stick's inner ring is a quiet hairline (`inner`, `innerWidth` px): clearly there, never
  * louder than the glass.

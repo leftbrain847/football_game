@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dom, hooks, key, lineUp, live, press, rec, settle, stop, thrown, wait } from './tap_screen_harness';
+import { dom, hooks, key, lineUp, live, press, qb, rec, screenAt, settle, stop, thrown, wait } from './tap_screen_harness';
 import { controlAt, controlsHelp, DEFAULT_CONTROL_PLACES, DEFAULT_TUTORIAL, dropControl, NO_PLACES, resolvePlaces } from '../../src/game';
 import { shownPlaces } from '../../src/game/control_places';
 import { DEFAULT_TAP_THROW } from '../../src/game/tap_throw';
@@ -14,8 +14,6 @@ import { THROW_CONTROL } from '../../src/client/game/throw_control';
 import { saveLayout } from '../../src/client/game/control_places';
 
 const P = { ...DEFAULT_CONTROL_PLACES, off: controlsOff() };
-/** Where the throw stick sat on a pass: the bottom right corner, level with the run stick (the d-pad is there now). */
-const oldStick = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickLeft', P, 'pass').throw;
 const pads = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickLeft', P, 'pass');
 const SCREENS = [[390, 844], [844, 390], [360, 640]] as const;
 
@@ -64,7 +62,9 @@ describe.each(SCREENS)('in the game (%i x %i)', (w, h) => {
     store(pick);
     expect(window.localStorage.getItem(THROW_CONTROL.key)).toBe(pick);
     await live(w, h);
-    const s = oldStick();
+    // On open field just under the QB: a flick from where the throw stick sat would now start under the d-pad.
+    const q = screenAt(qb().pos), s = { x: q.x, y: q.y + 40 };
+    expect(controlAt(s, pads(), P)).toBeNull();
     let f = press(s);
     f.move(s.x, s.y - 120);
     f.up();
