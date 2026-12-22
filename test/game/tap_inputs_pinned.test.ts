@@ -131,14 +131,13 @@ describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', 
     expect(thrown()).toEqual([]);
   });
 
-  it('on a control (the moves pad, the run stick out to its grab radius, the camera dial): nothing is thrown', async () => {
+  it('on a control (the moves pad, the run stick out to its grab radius): nothing is thrown', async () => {
     const R = DEFAULT_CONTROL_PLACES.radiusPx;
     for (const spot of [
       () => places().moves,
       () => ({ x: places().moves.x, y: places().moves.y - R.moves + 2 }),
       () => places().run,
       () => ({ x: places().run.x + DEFAULT_CONTROLS.touch.dial.grabRadiusPx - 1, y: places().run.y }),
-      () => places().camera,
     ]) {
       for (const holdFor of [50, C.holdMs + 100]) {
         await live(w, h);
@@ -150,6 +149,25 @@ describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', 
         stop();
       }
     }
+  });
+
+  it('on the camera dial: a tap and a hold go through and throw, a swipe throws nothing (J, 2026-12-22)', async () => {
+    for (const [holdFor, style] of [[50, 'touch'], [C.holdMs + 100, 'bullet']] as const) {
+      await live(w, h);
+      const f = press(places().camera);
+      await wait(holdFor);
+      f.up();
+      await settle();
+      expect(thrown()).toEqual([expect.objectContaining({ type: 'throwAt', style })]);
+      stop();
+    }
+    await live(w, h);
+    const c = places().camera, f = press({ x: c.x, y: c.y - 35 });
+    f.move(c.x + 30, c.y - 18);
+    await wait(C.holdMs + 100);
+    f.up();
+    await settle();
+    expect(thrown()).toEqual([]);
   });
 
   it('on a button of the HUD: nothing is sent', async () => {

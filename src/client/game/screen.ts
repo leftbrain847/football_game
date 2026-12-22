@@ -227,7 +227,7 @@ import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { attackSign } from '../../game/frame';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
-import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
+import { DEFAULT_CAMERA_DIAL, dialedPos, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
 import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defense_camera';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
@@ -1087,7 +1087,8 @@ export function runGame(
   // The camera dial (src/game/camera_dial.ts): how far round the camera is (kept from snap to snap), and the thumb on it.
   const DIAL = DEFAULT_CAMERA_DIAL;
   let camYaw = 0;
-  let camTouch: { id: number; last: Vec; at: number; moved: number } | null = null;
+  // `on`: it has swiped, so it turns the camera; until then it may be a tap, which goes through to the field.
+  let camTouch: { id: number; last: Vec; on: boolean } | null = null;
   // The turn the camera shows now (none while watching): the sticks read their thumbs by it, so stick up is up on the screen.
   const yawNow = () => (watching ? 0 : camYaw + flipDeg());
   // The defense's camera options (src/game/defense_camera.ts): behind the defense, and on the man you control. Your
@@ -3410,7 +3411,7 @@ export function runGame(
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
-    if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
+    if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
@@ -3740,11 +3741,12 @@ export function runGame(
     touchFirst = coarse || e.pointerType !== 'mouse';
     // Upright, a picked receiver's card lies over the controls, which are not drawn: they take no press either.
     const covered = underRoutes();
-    // The camera dial: a thumb on it turns the camera, before and after the snap, either side of the ball. A long press
+    // The camera dial: a swipe on it turns the camera (a tap goes through to the field: `up`), before and after the snap, either side of the ball. A long press
     // never picks it up (a slow turn would): it moves from ⚙ › Place controls.
     if (!placing && !covered && camTouch === null && dialOn() && within(p, cameraCentre(), PL.radiusPx.camera)) {
-      camTouch = { id: e.pointerId, last: p, at: now, moved: 0 };
-      return;
+      camTouch = { id: e.pointerId, last: p, on: false };
+      // With the ball to throw it is a tap on the field too, until it swipes: the lift throws, or the hold a bullet.
+      if (!(throwControl === 'tap' && canThrow())) return;
     }
     if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
     // After the whistle, your ball again: a press on the d-pad waits for its lift (`rushLift`).
@@ -3832,7 +3834,7 @@ export function runGame(
       return;
     }
     // Tap to throw: a finger on open field (not on a control or the dial) throws at once on a quick tap, or as a bullet once held.
-    if (throwControl === 'tap' && tapDown === null && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && !controlAt(p, placesNow(), PL) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
+    if (throwControl === 'tap' && tapDown === null && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && (camTouch?.id === e.pointerId || !controlAt(p, placesNow(), PL)) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
       const id = e.pointerId;
       tapDown = { id, start: { ...p, at: now }, fired: false };
       attempted = true;
@@ -3911,8 +3913,17 @@ export function runGame(
       t.samples.push({ ...p, at: now });
     }
     if (camTouch && e.pointerId === camTouch.id) {
+      if (!camTouch.on) {
+        // Not a swipe yet; or its hold already threw the bullet, and it is spent.
+        if ((t?.moved ?? 0) <= DIAL.swipePx || (tapDown?.id === e.pointerId && tapDown.fired)) return;
+        camTouch.on = true;
+        // The turn starts where it became a swipe, so the camera doesn't jump to catch up with the thumb.
+        const from = camTouch.last, far = Math.hypot(p.x - from.x, p.y - from.y), k = far > 0 ? Math.min(1, DIAL.swipePx / far) : 1;
+        camTouch.last = { x: from.x + (p.x - from.x) * k, y: from.y + (p.y - from.y) * k };
+        if (tapDown?.id === e.pointerId) tapDown = null;
+        clearPress(e.pointerId);
+      }
       const yaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
-      camTouch.moved = Math.max(camTouch.moved, t?.moved ?? 0);
       camTouch.last = p;
       if (canTurn() && yaw !== camYaw) turned = true;
       setCamYaw(yaw, now);
@@ -3961,10 +3972,24 @@ export function runGame(
     const p = local(e);
     clearPress(e.pointerId);
     if (camTouch && e.pointerId === camTouch.id) {
-      // A tap on the dial: the camera square behind the play again.
-      if (dialTapped(now - camTouch.at, camTouch.moved, DIAL)) setCamYaw(0, now);
+      const { on } = camTouch;
       camTouch = null;
-      return;
+      if (on) return;
+      // A tap goes through. After the snap it is the field's, below. Before it: the man under it (your receiver's routes,
+      // the defender to play), else the picked one is put down.
+      if (curr.phase === 'presnap') {
+        if (defending()) {
+          const man = defenderAt(p);
+          if (man) {
+            lastPick = man;
+            return takeDefender(man);
+          }
+        } else if (canTurn() && !tut) {
+          const man = receiverAt(p);
+          if (man || selectedId !== null) return select(man);
+        }
+        return;
+      }
     }
     if (holdTouch && e.pointerId === holdTouch.id) {
       holdTouch = null;

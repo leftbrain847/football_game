@@ -2,7 +2,7 @@
  * The camera dial (J, 2026-12-12: "during passing, the non-dominant hand needs a camera dial"; docs/decisions/camera.md).
  * A ring the thumb turns round its centre, before and after the snap: the camera goes round the play the same way the
  * thumb goes (clockwise on the screen, the field turns clockwise), on the vertical through the point the camera looks
- * at, so whatever the camera frames stays framed. A tap on the dial puts the camera back square behind the play. The
+ * at, so whatever the camera frames stays framed. The
  * turn is held within `maxYawDeg` either way; turned, the camera is brought in along its line of sight where the
  * stands would be in its way (`standsClear`, the camera interface).
  *
@@ -20,7 +20,13 @@ export interface CameraDialConfig {
   gain: number;
   /** A thumb this close to the dial's centre (px) turns nothing (the angle there jumps). */
   deadPx: number;
-  /** A press that moves at most this far (px) and lifts within `tapMs` is a tap: square behind the play again. */
+  /**
+   * J (2026-12-22): a tap on the dial goes straight through to the field (a receiver's routes before the snap, a pass
+   * after it), a swipe turns the camera. A thumb that has moved this far (px) is a swipe: tap to throw's own slop, so
+   * whatever is no tap is a turn.
+   */
+  swipePx: number;
+  /** A press that moves at most this far (px) and lifts within `tapMs` is a tap (`dialTapped`). The screen no longer squares the camera on one (J, 2026-12-22: "drop tap to straighten"). */
   tapMovePx: number;
   tapMs: number;
   /** A yaw this small (degrees) is square: the camera is left as the rig put it. */
@@ -37,6 +43,7 @@ export const DEFAULT_CAMERA_DIAL: CameraDialConfig = {
   maxYawDeg: 60,
   gain: 1,
   deadPx: 8,
+  swipePx: 14,
   tapMovePx: 8,
   tapMs: 300,
   squareDeg: 0.01,

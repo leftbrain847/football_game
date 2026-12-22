@@ -153,20 +153,21 @@ export const CAMERA_DIAL_LOOK = {
   knobR: 7,
   knob: 'rgba(255,255,255,0.95)',
   font: '700 11px Inter, system-ui, sans-serif',
-  /** The word in the middle, and the dial's alpha with no thumb on it. */
+  /** The word in the middle, and the dial's alpha with no thumb turning it: lined up, and with the ball live (J, 2026-12-22: "more translucent"). */
   label: 'CAM',
-  idleAlpha: 0.8,
+  idleAlpha: 0.4,
+  liveAlpha: 0.25,
 };
 
 /**
  * The camera dial at `centre`, radius `r`: the knob at the top when the camera is square behind the play, turned with
  * it (`yawDeg`, clockwise on the screen positive). `held`: a thumb is on it.
  */
-export function drawCameraDial(c: HTMLCanvasElement, centre: Vec, r: number, yawDeg: number, held: boolean, look = CAMERA_DIAL_LOOK): void {
+export function drawCameraDial(c: HTMLCanvasElement, centre: Vec, r: number, yawDeg: number, held: boolean, live = false, look = CAMERA_DIAL_LOOK): void {
   const x = ctxOf(c);
   if (!x) return;
   x.save();
-  x.globalAlpha = held ? 1 : look.idleAlpha;
+  x.globalAlpha = held ? 1 : live ? look.liveAlpha : look.idleAlpha;
   x.beginPath();
   x.arc(centre.x, centre.y, r, 0, Math.PI * 2);
   x.fillStyle = look.fill;

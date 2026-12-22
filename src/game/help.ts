@@ -84,11 +84,11 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Throw', how: 'Tap the field, or tap a receiver\'s glowing dot to throw to it; the ball goes where you tap' },
             { action: 'Bullet', how: 'Hold your finger down: it throws a bullet after a moment, without waiting for you to let go' },
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
-            { action: 'Turn the camera', how: sideWords('Right thumb turns the camera dial (over the d-pad), before and after the snap; tap it to square up', pace.side) },
+            { action: 'Turn the camera', how: sideWords('Swipe the see-through camera dial (over the d-pad) with your right thumb, before and after the snap; a tap on it goes through to the field', pace.side) },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
           ] : flick ? [
             { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
-            { action: 'Turn the camera', how: sideWords('Right thumb turns the camera dial (over the d-pad), before and after the snap; tap it to square up', pace.side) },
+            { action: 'Turn the camera', how: sideWords('Swipe the see-through camera dial (over the d-pad) with your right thumb, before and after the snap; a tap on it goes through to the field', pace.side) },
             { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
             { action: 'Power', how: 'Faster flick, harder throw; too slow for the distance and it falls short' },
             { action: 'Throw it away', how: 'Flick back behind the QB' },
