@@ -33,7 +33,7 @@ describe('Settings camera choice', () => {
     const s = withPick();
     chooseSettingsCamera(s, 'medium');
     const open = openingView(loadCustomViews(s), cameraPreset(loadCameraMode(s)).base, false);
-    expect({ mode: open.mode, yawDeg: open.yawDeg, pick: open.views.pick }).toEqual({ mode: 'auto', yawDeg: 0, pick: null });
+    expect({ mode: open.mode, yawDeg: open.yawDeg, pick: open.views.pick }).toEqual({ mode: 'fixed', yawDeg: 0, pick: null });
   });
 
   it('nothing picked: writes no Custom views value', () => {

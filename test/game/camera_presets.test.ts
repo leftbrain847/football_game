@@ -10,9 +10,9 @@ import { dialedPos } from '../../src/game/camera_dial';
 describe('camera presets', () => {
   it('J’s values: zoom 0.26 / 0.39 / 0.68, all at Line 33% and 1.0 m, on the one base framing', () => {
     expect(CAMERA_PRESETS.list).toEqual([
-      { id: 'tight', label: 'Tight', base: 'auto', zoom: 0.26, heightM: 1, losPct: 33 },
-      { id: 'medium', label: 'Medium', base: 'auto', zoom: 0.39, heightM: 1, losPct: 33 },
-      { id: 'wide', label: 'Wide', base: 'auto', zoom: 0.68, heightM: 1, losPct: 33 },
+      { id: 'tight', label: 'Tight', base: 'fixed', zoom: 0.26, heightM: 1, losPct: 33 },
+      { id: 'medium', label: 'Medium', base: 'fixed', zoom: 0.39, heightM: 1, losPct: 33 },
+      { id: 'wide', label: 'Wide', base: 'fixed', zoom: 0.68, heightM: 1, losPct: 33 },
     ]);
     expect(CAMERA_PRESETS.default).toBe('medium');
     expect(CAMERA_PRESETS.drill).toBe('medium');
@@ -21,9 +21,9 @@ describe('camera presets', () => {
   it('the sliders measure from one reference shot, whatever view was picked (J, 2026-12-21)', () => {
     const shown = { zoom: 0.5, heightM: 3, losPct: 40 };
     // On the reference already (a preset, or a Custom view saved from one): the sliders open where the picture is.
-    expect(adjustFrom('auto', shown, 'tv')).toEqual({ mode: 'auto', adjust: shown });
-    // A Custom view on an old Tight or Wide: its numbers mean another shot, so the sliders open on the default preset.
-    for (const old of ['tight', 'wide'] as const) expect(adjustFrom(old, shown, 'tv')).toEqual({ mode: 'auto', adjust: presetAdjust('medium') });
+    expect(adjustFrom('fixed', shown, 'tv')).toEqual({ mode: 'fixed', adjust: shown });
+    // An old view on the rig's own shot: its numbers mean another shot, so the sliders open on the default preset.
+    for (const old of ['tight', 'wide', 'auto'] as const) expect(adjustFrom(old, shown, 'tv')).toEqual({ mode: 'fixed', adjust: presetAdjust('medium') });
     // Classic keeps its own shots.
     for (const m of ['tight', 'wide', 'auto'] as const) expect(adjustFrom(m, shown, 'classic')).toEqual({ mode: m, adjust: shown });
   });
