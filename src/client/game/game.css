@@ -530,6 +530,8 @@
 .pm-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin: 0 0 12px; }
 .game .pm-act { min-height: 44px; min-width: 0; padding: 4px 8px; border: 1px solid var(--g-line); background: var(--g-glass); color: var(--g-ink); font-size: 13px; font-weight: var(--fw-bold); line-height: 1.2; overflow-wrap: anywhere; }
 .game .pm-act:disabled { opacity: 0.4; }
+/* Behind the defense, between the actions and the tabs (./defense_camera.ts). */
+.pm-actions + .diff-row { margin: 0 0 12px; }
 .pm-tabs { display: flex; gap: 6px; margin: 0 0 10px; }
 .game .pm-tab { flex: 1 1 0; min-height: 40px; padding: 0 8px; border: 1px solid var(--g-line); background: transparent; color: var(--g-dim); font-weight: var(--fw-bold); }
 .game .pm-tab[aria-selected="true"] { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; }

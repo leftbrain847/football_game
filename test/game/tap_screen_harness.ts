@@ -177,6 +177,8 @@ vi.mock('../../src/client/game/world', () => ({
         return { at: { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h }, behind: v.z > 1 };
       };
       return dom.anything({
+        // Whose ball it is, as `World.setPlay` is told: their ball is drawn the other way.
+        setPlay: (_view: unknown, o: 0 | 1) => { offense = o; },
         frame: (view: { offense?: 0 | 1 }) => { offense = view?.offense ?? offense; },
         screenPoint: point,
         screenAt: (camera: InstanceType<typeof THREE.PerspectiveCamera>, at: { x: number; y: number }, w: number, h: number) => point(camera, at, 1, w, h).at,
