@@ -47,7 +47,7 @@ export async function playerGrade(f: FranchiseState, id: PlayerId, store?: Plays
 
 /** A section that fills in with his grade (role played, percentile, key stats, the season's log totals); hidden when there is none. */
 export function graderSection(f: FranchiseState, id: PlayerId, o: { className?: string; store?: PlaysStore; noWorker?: boolean } = {}): HTMLElement {
-  const body = el('div', {}, [el('p', { className: 'muted', text: 'Reading the Roster Grader…' })]);
+  const body = el('div', {}, [el('p', { className: 'muted', text: 'Reading Roster…' })]);
   const sec = el('section', { className: o.className ?? 'cr-sec ui-card' }, [el('h3', { text: 'Production' }), body]);
   void playerGrade(f, id, o.store, o.noWorker).then((g) => {
     if (!g) { sec.hidden = true; return; }
@@ -55,7 +55,7 @@ export function graderSection(f: FranchiseState, id: PlayerId, o: { className?: 
       el('p', { text: gradeWords(g) }),
       ...(g.grade?.stats.length ? [el('p', { className: 'muted', text: g.grade.stats.map((s) => `${s.label} ${s.value} (${Math.round(s.pct)})`).join(' · ') })] : []),
       ...(g.totals.length ? [el('p', { className: 'muted', text: `${g.games} game${g.games === 1 ? '' : 's'}: ${g.totals.map(([l, v]) => `${l} ${v}`).join(' · ')}` })] : []),
-      el('p', { className: 'muted', text: 'From the Roster Grader: his production at the position he played, from every snap of the season.' }),
+      el('p', { className: 'muted', text: 'From Roster: his production at the position he played, from every snap of the season.' }),
     );
   }, () => { sec.hidden = true; });
   return sec;
