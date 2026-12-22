@@ -3,12 +3,14 @@
  * press on an arm calls that way's play (left and right flip), and a swipe from, to or across the middle never hikes.
  * The pure gesture, then the game screen run headless (./tap_screen_harness.ts).
  */
-import { describe, expect, it } from 'vitest';
-import { hooks, key, lineUp, places, press, rec, start, stop, wait } from './tap_screen_harness';
+import { describe, expect, it, vi } from 'vitest';
+import { dom, hooks, key, lineUp, places, press, rec, start, stop, wait } from './tap_screen_harness';
 import { DEFAULT_CONTROL_PLACES, NO_PLACES, resolvePlaces } from '../../src/game';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre } from '../../src/game/presnap_camera';
 import { DEFAULT_PAD_SWIPE as C, padGesture, padWay, padWordSpot, PAD_WAYS } from '../../src/game/pad_swipe';
 import { padPick, playFacts, type PadDirection, type PadFormation, type PadPlay } from '../../src/game/pad_plays';
+import { DEFAULT_PRESNAP } from '../../src/game/presnap';
+import { CONTROL_PLACES } from '../../src/client/game/control_places';
 import { strongSideOf, type PlayState, type PlayerInput } from '../../engine/src';
 
 const O = { x: 300, y: 600 };
@@ -202,7 +204,8 @@ describe('around it', () => {
 describe('where there is nothing to pick', () => {
   const set: [string, () => Promise<Record<string, unknown>>][] = [
     ['Play rep', async () => ({ rep: { play: 'fourVerticals', name: 'Rep', side: 'offense', calls: [], players: () => [] } })],
-    ['Oklahoma Run', async () => ({ drill: { onEnd: () => {} } })],
+    // A set seed: without one the drill draws its own, and a short rep lines the next one up (its own call) mid-test.
+    ['Oklahoma Run', async () => ({ drill: { seed: 7, onEnd: () => {} } })],
     ['Learn to play', async () => {
       const { DEFAULT_TUTORIAL } = await import('../../src/game');
       return { seed: DEFAULT_TUTORIAL.setup.seed, tutorial: { config: DEFAULT_TUTORIAL, players: () => [], onFinish: () => {}, onDone: () => {} } };
@@ -307,5 +310,159 @@ describe('the Carrier row over the bottom of the field (upright)', () => {
     press(p.moves).up();
     await wait(100);
     expect(snaps()).toEqual([{ type: 'snap' }]);
+  });
+});
+
+const flickAt = () => (hooks as unknown as { flick: () => { places: Record<'moves' | 'run' | 'camera', { x: number; y: number }>; hike: unknown[] } }).flick();
+
+describe('under the route card (upright, a receiver picked)', () => {
+  // Blank card over the hidden d-pad's middle and arms, and the spots the review pressed.
+  it.each([[390, 844, 361, [[290, 706], [256, 706]]], [360, 640, 405, [[258, 494]]]] as const)('%i x %i: the hidden controls take no press', async (w, h, cover, spots) => {
+    Object.assign(window, { localStorage });
+    for (const onCard of [false, true]) {
+      await lineUp(w, h, 'pass');
+      const shown = flickAt().places;
+      rec.cover = cover;
+      key('a', true);
+      await wait(100);
+      expect(flickAt().hike).toEqual([]);
+      const before = game().padOffer(), yaw = game().camYaw();
+      rec.sent.length = 0;
+      for (const [x, y] of [...spots.map(([x, y]) => ({ x, y })), shown.moves, shown.run, shown.camera, { x: shown.moves.x - 40, y: shown.moves.y }].map((p) => [p.x, p.y] as const)) {
+        const f = press({ x, y }, { onCard });
+        if (!onCard && y < h - cover) { f.cancel(); continue; }
+        f.move(x + 45, y);
+        await wait(900);
+        f.up();
+        await wait(100);
+        press({ x, y }, { onCard }).up();
+        await wait(100);
+      }
+      expect(sent()).toEqual([]);
+      expect([game().padOffer().playId, game().padOffer().flip, game().camYaw(), game().play().phase]).toEqual([before.playId, before.flip, yaw, 'presnap']);
+      rec.cover = 0;
+      stop();
+    }
+  });
+});
+
+describe('fingers', () => {
+  it('a finger resting on an arm, however long, does not stop another tapping HIKE', async () => {
+    Object.assign(window, { localStorage });
+    for (const ms of [200, 2500]) {
+      await lineUp(390, 844, 'pass');
+      const p = pad();
+      rec.sent.length = 0;
+      const resting = press({ x: p.x + 42, y: p.y });
+      await wait(ms);
+      press(p).up();
+      await wait(100);
+      expect([ms, snaps()]).toEqual([ms, [{ type: 'snap' }]]);
+      resting.up();
+      await wait(100);
+      expect(sent().filter((i) => i.type === 'callPlay')).toEqual([]);
+      stop();
+    }
+  });
+
+  it('a lift far from where it landed, with no move between, is not a tap', () => {
+    expect(padGesture(O, at(0, C.tapMovePx + 2), 0, 50, O, 600)).toBeNull();
+  });
+
+  it('held through a turned screen or a moved d-pad, the finger does nothing on lift', async () => {
+    Object.assign(window, { localStorage });
+    for (const change of ['turn', 'lift'] as const) {
+      await lineUp(390, 844, change === 'turn' ? 'pass' : 'run');
+      const p = pad();
+      rec.sent.length = 0;
+      const f = press(p);
+      if (change === 'turn') Object.assign(dom.size, { w: 844, h: 390 });
+      else rec.cover = 141;
+      await wait(100);
+      f.up();
+      await wait(100);
+      expect([change, sent()]).toEqual([change, []]);
+      rec.cover = 0;
+      stop();
+    }
+  });
+});
+
+describe('the call is named', () => {
+  const named = () => rec.hints.at(-1);
+  it('every d-pad call says the play, and whether it is flipped', async () => {
+    await lineUp(390, 844, 'pass');
+    await flick('down');
+    const id = game().padOffer().playId;
+    const name = named()!;
+    expect(name).not.toMatch(/Tap HIKE/);
+    expect(name.length).toBeGreaterThan(2);
+    await flick('down');
+    expect(named()).toBe(name);
+    await flick('left');
+    expect(game().padOffer().playId).toBe(id);
+    expect(named()).toBe(`${name} · ${game().padOffer().flip ? DEFAULT_PRESNAP.words.flipped : DEFAULT_PRESNAP.words.unflipped}`);
+    await flick('right');
+    expect(named()).toBe(`${name} · ${game().padOffer().flip ? DEFAULT_PRESNAP.words.flipped : DEFAULT_PRESNAP.words.unflipped}`);
+  });
+});
+
+describe('a call the league refuses', () => {
+  it('says why, and keeps the play you had with its route changes', async () => {
+    Object.assign(window, { localStorage });
+    const { parityGames } = await import('../league/stepper_fixtures');
+    const { startJob } = await import('../../src/league');
+    const { LeagueGame } = await import('../../src/game/league_game');
+    const g = parityGames().find((x) => x.name === 'standard 1')!;
+    await start({ run: startJob(g.ctx, g.job) });
+    key('p');
+    key('1');
+    await wait(3000);
+    expect(game().stage().kind).toBe('presnap');
+    // A route changed at the line: the first receiver's first other route that is allowed.
+    key('a', true);
+    await wait(100);
+    const routes = () => game().play().disks.map((d) => (d as { routeId?: string }).routeId);
+    const was = routes();
+    for (let n = 1; n <= 9 && JSON.stringify(routes()) === JSON.stringify(was); n++) {
+      key(String(n), true);
+      await wait(100);
+    }
+    expect(routes()).not.toEqual(was);
+    const kept = routes(), before = game().padOffer();
+    const spy = vi.spyOn(LeagueGame.prototype, 'lineUp').mockReturnValue({ refused: 'Not in the book' });
+    rec.sent.length = 0;
+    await flick('upLeft');
+    spy.mockRestore();
+    expect(rec.hints.at(-1)).toBe('Not in the book');
+    expect(sent()).toEqual([]);
+    expect(routes()).toEqual(kept);
+    expect([game().padOffer().playId, game().padOffer().flip, game().stage().kind]).toEqual([before.playId, before.flip, 'presnap']);
+  }, 60_000);
+});
+
+describe('the seconds dial and HIKE', () => {
+  it('with the d-pad placed over the run stick, HIKE still hikes and the dial sits clear of it', async () => {
+    Object.assign(window, { localStorage });
+    const stick = resolvePlaces(NO_PLACES, 390, 844, null, 'stickLeft', { ...DEFAULT_CONTROL_PLACES, off: ['throw'] }, 'pass').run;
+    const moved = { x: stick.x, y: stick.y - 122 };
+    localStorage.setItem(CONTROL_PLACES.passKey, JSON.stringify({ portrait: { moves: { x: moved.x / 390, y: moved.y / 844 } }, landscape: {} }));
+    await lineUp(390, 844, 'pass');
+    const { moves: p, run: s } = flickAt().places;
+    expect(Math.abs(p.y - moved.y)).toBeLessThan(2);
+    expect(p.y).toBeLessThan(s.y);
+    const f = press(s);
+    f.move(s.x + 60, s.y);
+    await wait(500);
+    f.up();
+    await wait(50);
+    expect(game().presnapCam().turned).toBe(true);
+    const dial = holdDialCentre(s, DEFAULT_CONTROL_PLACES.radiusPx.run, 162, DEFAULT_PRESNAP_CAMERA, { screen: { w: 390, h: 844 }, others: [{ at: p, r: C.labelPx + 6 }] });
+    expect(Math.hypot(dial.x - p.x, dial.y - p.y)).toBeGreaterThanOrEqual(C.labelPx + DEFAULT_PRESNAP_CAMERA.dialR);
+    rec.sent.length = 0;
+    press(p).up();
+    await wait(100);
+    expect(snaps()).toEqual([{ type: 'snap' }]);
+    localStorage.removeItem(CONTROL_PLACES.passKey);
   });
 });

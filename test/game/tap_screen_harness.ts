@@ -22,6 +22,8 @@ const recorded = vi.hoisted(() => ({
   leave: null as null | (() => void),
   /** What the controls' row holds now (the defender's action button among them). */
   controls: [] as unknown[],
+  /** Every hint and callout put up, in order. */
+  hints: [] as string[],
   /** How far up over the field the chips card reaches, as `Hud.cardCover` would read it. */
   cover: 0,
   /** The last sheet put up, and whether "?" was put on the screen. */
@@ -64,7 +66,10 @@ const fake = vi.hoisted(() => {
     removeEventListener(): void {}
     querySelector(): null { return null; }
     querySelectorAll(): FakeElement[] { return []; }
-    closest(): FakeElement | null { return this.isButton ? this : null; }
+    closest(selectors = 'button'): FakeElement | null {
+      const is = (s: string) => (s.startsWith('.') ? this.className.split(' ').includes(s.slice(1)) : this.isButton && (s === 'button' || s === 'a'));
+      return selectors.split(',').some((s) => is(s.trim())) ? this : null;
+    }
     focus(): void {}
     getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
     getContext(): null { return null; }
@@ -128,6 +133,7 @@ vi.mock('../../src/client/game/hud', () => ({
         thumbsOpen: false, sheetOpen: false,
         leave,
         cardCover: () => rec.cover,
+        setHint: (text: string) => void rec.hints.push(text),
         controls: (...nodes: unknown[]) => { rec.controls = nodes.filter(Boolean); },
         showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
         hideSheet: () => { rec.sheet = null; },
@@ -253,8 +259,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-export const key = (k: string): void => {
-  for (const f of keys.get('keydown') ?? []) f({ key: k, code: k === '1' ? 'Digit1' : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
+export const key = (k: string, shift = false): void => {
+  for (const f of keys.get('keydown') ?? []) f({ key: k, code: k === '1' ? 'Digit1' : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false });
   for (const f of keys.get('keyup') ?? []) f({ key: k });
 };
 
@@ -309,11 +315,12 @@ interface Finger {
 }
 
 /** A finger (or the mouse) down on the pad at screen px. */
-export function press(at: { x: number; y: number }, o: { type?: 'touch' | 'mouse'; button?: number; onButton?: boolean } = {}): Finger {
+export function press(at: { x: number; y: number }, o: { type?: 'touch' | 'mouse'; button?: number; onButton?: boolean; onCard?: boolean } = {}): Finger {
   const pad = rec.pad as InstanceType<typeof dom.FakeElement>;
   const id = ++pointer;
   const target = new dom.FakeElement();
   target.isButton = !!o.onButton;
+  if (o.onCard) target.className = 'route-chips';
   let last = at;
   const fire = (type: string, p: { x: number; y: number }) => {
     for (const f of pad.listeners.get(type) ?? []) f({ pointerId: id, clientX: p.x, clientY: p.y, pointerType: o.type ?? 'touch', button: o.button ?? 0, target, preventDefault: () => {} });

@@ -55,7 +55,8 @@ export type PadGesture = { kind: 'hike' } | { kind: 'way'; way: PadDirection } |
 export function padGesture(start: Vec, end: Vec, movedPx: number, heldMs: number, centre: Vec, longPressMs: number, c: PadSwipeConfig = DEFAULT_PAD_SWIPE): PadGesture {
   const dx = end.x - start.x, dy = end.y - start.y;
   if (Math.hypot(dx, dy) >= c.swipeMinPx) return { kind: 'way', way: padWay(dx, dy) };
-  if (!hikeTapped(heldMs, movedPx, longPressMs, c)) return null;
+  // A lift with no move events in between still counts how far it went.
+  if (!hikeTapped(heldMs, Math.max(movedPx, Math.hypot(dx, dy)), longPressMs, c)) return null;
   const from = Math.hypot(start.x - centre.x, start.y - centre.y);
   if (from <= c.hikePx) return Math.hypot(end.x - centre.x, end.y - centre.y) <= c.hikePx ? { kind: 'hike' } : null;
   return from >= c.pressMinPx ? { kind: 'way', way: padWay(start.x - centre.x, start.y - centre.y) } : null;
