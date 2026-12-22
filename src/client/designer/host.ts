@@ -34,6 +34,7 @@ export const HOST_WORDS = {
   deviceHero: 'Kept on this device, no league needed. Quick games offer your legal plays, and any franchise can take a copy.',
   franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.',
   devicePlayNote: 'Saved on this device as you draw. Quick games offer it in your play picker when it\'s legal under the rules you pick.',
+  deviceDefenseLegal: 'Legal ✓',
   deviceDefenseNote: 'Saved on this device as you go. Any franchise can take a copy.',
 };
 

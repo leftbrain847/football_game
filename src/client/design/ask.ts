@@ -13,6 +13,8 @@ export const ASK_WORDS = {
   lede: 'You have changed these rules for quick games:',
   adjusted: 'Adjusted rules',
   standard: 'Standard rules',
+  /** Under a list too long to show at once (phones hide the scrollbar until you scroll). */
+  more: (n: number): string => `${n} changes in all: scroll the list to see them.`,
 };
 
 export type RulesPick = 'adjusted' | 'standard';
@@ -44,6 +46,7 @@ export function askRules(store: KeyValue | null, opts: { note?: string } = {}): 
       ...(opts.note ? [el('p', { className: 'ui-note dh-ask-note', text: opts.note })] : []),
       el('div', { className: 'dh-ask-actions' }, [adjusted, el('button', { className: 'ghost', text: ASK_WORDS.standard, onClick: choose('standard') })]),
     );
+    if (listBox.scrollHeight > listBox.clientHeight) listBox.insertAdjacentElement('afterend', el('p', { className: 'ui-note dh-ask-more', text: ASK_WORDS.more(rules.lines.length) }));
     adjusted.focus({ preventScroll: true });
   });
 }

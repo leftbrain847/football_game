@@ -5,6 +5,13 @@
 .dh-ask-list::-webkit-scrollbar-thumb { background: var(--c-ink-3, #8a94a6); border-radius: 5px; }
 .dh-ask-list::-webkit-scrollbar-track { background: var(--c-surface-1); }
 .dh-ask-list li + li { margin-top: 6px; }
+.dh-ask-more { margin: 0 0 var(--sp-3); }
+/* A short screen (a phone on its side): a shorter list and the two buttons side by side, all in view. */
+@media (max-height: 500px) {
+  .dh-ask-list { max-height: 26dvh; }
+  .dh-ask-actions { flex-direction: row; }
+  .dh-ask-actions > button { flex: 1 1 0; }
+}
 .dh-ask-note { margin: 0 0 var(--sp-3); }
 .dh-ask-actions { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dh-ask-actions > button { min-height: 48px; }
@@ -12,5 +19,6 @@
 .dh-rules { margin: 0 0 var(--sp-3); padding-left: 1.2em; font-size: var(--fs-sm); }
 .dh-rules li + li { margin-top: 6px; }
 .dh .ui-tabs { margin-bottom: var(--sp-3); }
+.dh .ui-tab { min-height: 44px; }
 .dh-teams .team-btn { min-height: 44px; }
 .dz-lib-add { width: 100%; min-height: 44px; margin: 0 0 var(--sp-3); }

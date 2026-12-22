@@ -186,7 +186,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
           return el('li', {}, [b]);
         })),
       ]
-      : [el('p', { text: DEFENSE_UI.text.legal })]));
+      : [el('p', { text: book ? DEFENSE_UI.text.legal : HOST_WORDS.deviceDefenseLegal })]));
     bookBtn.disabled = broken.length > 0 || !book?.team();
     outBtn.hidden = !book?.has(d.id);
   }
