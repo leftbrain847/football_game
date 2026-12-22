@@ -25,6 +25,8 @@ import {
   isReceiver,
   renderView,
   type PlayDef,
+  type PlaySetup,
+  type ResolvedConfig,
   step,
   type DeepPartial,
   type GameConfig,
@@ -216,10 +218,12 @@ import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
-import { drawCameraDial, drawHike, drawHoldDial, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
+import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
-import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
+import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
@@ -688,7 +692,7 @@ export function runGame(
   const replay = new ReplayGate();
   const PAUSE_WORDS = {
     actions: {
-      takeOver: 'Take over', sim: 'Sim ▸▸', simDrive: 'Sim drive ▸▸', watch: 'Watch ▸', changeDefense: 'Change defense', skipTutorial: 'Skip tutorial',
+      takeOver: 'Take over', sim: 'Sim ▸▸', simDrive: 'Sim drive ▸▸', watch: 'Watch ▸', changeDefense: 'Change defense', changePlay: 'Change play', skipTutorial: 'Skip tutorial',
       help: '? Controls', soundOn: '♪ Sound on', soundOff: '♪ Sound off', settings: '⚙ Settings', leave: '‹ Leave game',
     },
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
@@ -698,7 +702,7 @@ export function runGame(
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
     depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
     depth: {
-      note: 'This game only: your team\'s depth chart stays as it is. Changes go in when the next snap is set up (Change play sets this one up again with them).',
+      note: 'This game only: your team\'s depth chart stays as it is. Changes go in when the next snap is set up (Change play, in the pause menu before the snap, sets this one up again with them).',
       units: { offense: 'Offense', defense: 'Defense' } as Record<DepthUnit, string>, team: 'Whole team',
       strings: { first: '1st', second: '2nd', third: '3rd', development: 'Dev' } as Record<DepthString, string>,
       stringsNote: `2nd and 3rd: a different man heads each spot, from the healthy men behind the starters (and the 2nd string); the men ahead sit and play only if a spot runs dry. Dev: young players first (${DEFAULT_GAME_DEPTH.development.maxAge} or under, or ${DEFAULT_GAME_DEPTH.development.maxSeasons} seasons played or fewer), highest potential first.`,
@@ -765,7 +769,7 @@ export function runGame(
     const W = PAUSE_WORDS.actions, s = menuState();
     const make = (id: HudButton): HTMLButtonElement => {
       const label: Record<HudButton, string> = {
-        pause: '', camera: '', changePlay: '', flip: '',
+        pause: '', camera: '', changePlay: W.changePlay,
         takeOver: W.takeOver, sim: s.at === 'theirsCall' && !watching ? W.simDrive : W.sim, watch: W.watch,
         timeout: game.clock ? timeoutLabel(game.clock.timeouts[0], YC) : YC.words.timeout, hurry: game.hurry ? YC.words.hurryOff : YC.words.hurryOn,
         changeDefense: W.changeDefense, nextDefense: repRun ? `${REP_COPY.vs} ${repRun.calls[repCallIx]?.label ?? REP_COPY.coordinator} ▸` : '',
@@ -773,7 +777,7 @@ export function runGame(
         help: W.help, sound: sound.isMuted ? W.soundOff : W.soundOn, settings: W.settings, leave: repRun && !drillRun ? REP_COPY.back : W.leave,
       };
       const run: Record<HudButton, () => void> = {
-        pause: () => {}, camera: () => {}, changePlay: () => {}, flip: () => {},
+        pause: () => {}, camera: () => {}, changePlay: recall,
         takeOver, sim: () => (watching ? leagueSim() : skipDrive()), watch: startWatching, timeout: pressTimeout, hurry: toggleHurry,
         changeDefense: recall, nextDefense, changeSide, skipTutorial: openSkip, help: openHelp, settings: openSettings,
         sound: () => {
@@ -1079,6 +1083,7 @@ export function runGame(
   // waits for a tap), the seconds the turn holds after this snap, the thumb scrolling them, whether the dial has popped
   // up, and the hold running since the snap.
   const PRE = DEFAULT_PRESNAP_CAMERA;
+  const SWIPE = DEFAULT_PAD_SWIPE;
   let turnTouch: { id: number; knob: Vec; hit: string | null; dragged: boolean } | null = null;
   let holdS = PRE.holdS;
   let holdTouch: { id: number; y: number; from: number } | null = null;
@@ -1331,7 +1336,10 @@ export function runGame(
   // moment after; and a touch on HIKE before the snap (a tap there snaps).
   let flick: { id: number; start: Sample; samples: Sample[] } | null = null;
   let flickMark: { aim: Vec; land: Vec; short: boolean; words: string; at: number } | null = null;
-  const hikeTouches = new Set<number>();
+  // A finger on the d-pad before the snap (src/game/pad_swipe.ts), with the receiver under it, if any.
+  let padTouch: { id: number; start: Vec; hit: string | null } | null = null;
+  // What the d-pad picks from: the picker's plays and the lineup they were offered on, kept from the first call of a snap.
+  let padOffer: { config: ResolvedConfig; setup: PlaySetup; plays: PadPlay[] } | null = null;
   // Placing the controls (src/game/control_places.ts; ⚙ › Place controls, or a long press on one before the snap):
   // the one being dragged and where the finger is; null when not placing.
   let placing: { drag: { id: ControlId; pointerId: number; at: Vec } | null } | null = null;
@@ -1503,7 +1511,7 @@ export function runGame(
   function startPlacing(drag: { id: ControlId; pointerId: number; at: Vec } | null = null): void {
     if (!(stage.kind === 'presnap' && yours() && !watching)) return void hud.setHint(CONTROL_PLACES.before);
     placing = { drag };
-    hikeTouches.clear();
+    padTouch = null;
     camTouch = null;
     turnTouch = holdTouch = null;
     // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
@@ -1677,15 +1685,35 @@ export function runGame(
     b.setAttribute('aria-pressed', String(flip));
     return b;
   }
-  /** Flip at the line: your play lined up again to the other side (as an audible is: nothing has moved), still before the snap. */
-  function flipAtLine(): void {
-    if (!canFlip() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
-    const id = lg ? lgPick : playId;
-    if (!id) return;
-    flip = !flip;
+  // --- the d-pad at the line (src/game/pad_plays.ts): a way calls a play, left and right flip it ----------------------
+  /** The plays the d-pad picks from: the picker's cards, a program card lined up in its own formation, unflipped. */
+  const offerNow = (): NonNullable<typeof padOffer> => ({
+    config: cfg(),
+    setup: np.setup,
+    plays: pickerCards().map(({ play }): PadPlay => {
+      const d = designOf(play.id);
+      return { id: play.id, type: play.type, ...(d ? { config: resolveConfig(cfg(), compileProgram(d.program, 1, 0)) } : {}) };
+    }),
+  });
+  /** Whether the d-pad calls plays now: your line, a game with a picker (not a lesson's or a rep's set play). */
+  const padCalls = (): boolean => canFlip() && !drillRun && !!padOffer && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  /** The call a d-pad way asks for, lined up as an audible is (nothing has moved): the same path as the picker's. */
+  function padCall(way: PadDirection): void {
+    if (!padCalls()) return;
+    const now = (lg ? lgPick : playId) || null, was = flip;
+    const pick = padPick(way, padOffer!, padOffer!.plays, { playId: now, flip });
+    // Already the call: left as it is, with any routes changed at the line.
+    if (!pick || (pick.playId === now && pick.flip === flip)) return;
+    const side = way === 'left' || way === 'right';
+    flip = pick.flip;
+    selectedId = null;
     stage = advance(stage, { type: 'recall' });
-    call(id, true);
-    callout(flip ? PS.words.flipped : PS.words.unflipped);
+    call(pick.playId, side);
+    // Refused (a league's book no longer has it): the call you had is lined up again.
+    if (stage.kind === 'call' && now) {
+      flip = was;
+      call(now, true);
+    }
   }
 
   /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
@@ -1875,16 +1903,16 @@ export function runGame(
       return hint(drillSession && drillSession.rep === 1 ? 'Steer · flick for moves' : '');
     }
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
-    // A rep has its play set: which defense it faces is picked in the pause menu (and named on the situation line).
-    const change = repRun ? null : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     const car = carrierRow();
     if (sel) {
       const choices = routeChoices(lineCtx(), sel.id, cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label })));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car), ...(change ? [el('div', { className: 'hike-row' }, [change])] : []));
-    } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []), ...(change ? [el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change])] : []));
-    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car));
+    } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
+    // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
+    const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
+    hint(called + (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -1934,7 +1962,7 @@ export function runGame(
     flick = null;
     tapDown = null;
     flickMark = null;
-    hikeTouches.clear();
+    padTouch = null;
     clearPress();
     placing = null;
     aiming = null;
@@ -2075,6 +2103,8 @@ export function runGame(
       holdS = PRE.holdS;
       turned = false;
       turnTouch = holdTouch = null;
+      // The d-pad's plays are this snap's: taken at its first call.
+      padOffer = null;
       setCamYaw(centerYaw());
     }
     sameSnap = false;
@@ -2312,6 +2342,8 @@ export function runGame(
     if (stage.kind !== 'call') return;
     // A new call (the picker, an audible) starts with no named carrier; Flip and the Carrier chips line the same play up again.
     if (!keepCarrier) carrier = null;
+    // The d-pad's plays, taken before this call's own layers change the lineup (never a lesson's or a rep's set play).
+    if (!padOffer && canFlip()) padOffer = offerNow();
     calling = id;
     if (lg && !tut) {
       // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
@@ -2401,8 +2433,8 @@ export function runGame(
     stage = advance(stage, { type: 'snapped' });
     // The turn made before this snap holds from here. A thumb still on the stick or the seconds is done: lift it first.
     if (yours() && !watching) camHold = startHold(camYaw - centerYaw(), holdS);
-    for (const t of [turnTouch, holdTouch]) if (t) touches.delete(t.id);
-    turnTouch = holdTouch = null;
+    for (const t of [turnTouch, holdTouch, padTouch]) if (t) touches.delete(t.id);
+    turnTouch = holdTouch = padTouch = null;
     if (tut) {
       const l = lesson();
       const lw = l ? lessonWords(l, throwControl) : null;
@@ -3207,6 +3239,7 @@ export function runGame(
     }
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
+    if (canTurn() && padCalls()) drawPadCalls(hud.overlay, padCentre(), SWIPE.labelPx, PAD_WAYS.map((way) => ({ way, text: SWIPE.labels[way] })));
     if (turned && canTurn()) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
@@ -3579,20 +3612,24 @@ export function runGame(
         return;
       }
     }
-    // Inside HIKE's circle HIKE always wins: a man standing there (the back, sideways) never takes the tap.
-    const hk = hikeNow().find((k) => within(p, k.centre, k.r));
+    // Before the snap: the d-pad. A tap in its middle hikes, a swipe or a press toward a way calls that play; a receiver
+    // under it waits for a tap. Inside HIKE's circle HIKE always wins: a man standing there never takes the tap.
     const hit = stage.kind === 'presnap' && !tut ? receiverAt(p) : null;
     const hitAt = hit ? receiverScreen(hit) : null;
-    switch (presnapPress(hitAt && !hk ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null, hk ? Math.hypot(p.x - hk.centre.x, p.y - hk.centre.y) : null, stage.kind === 'presnap' && selectedId !== null)) {
+    const hitPx = hitAt ? Math.hypot(p.x - hitAt.x, p.y - hitAt.y) : null;
+    if (canTurn() && !drillRun && padTouch === null && within(p, padCentre(), PL.radiusPx.moves)) {
+      const mid = Math.hypot(p.x - padCentre().x, p.y - padCentre().y);
+      padTouch = { id: e.pointerId, start: { ...p }, hit: mid <= SWIPE.hikePx ? null : hit };
+      return;
+    }
+    // Before the snap: a receiver under the thumb (his routes), then a press elsewhere puts a picked one down.
+    switch (presnapPress(hitPx, null, stage.kind === 'presnap' && selectedId !== null)) {
       case 'receiver':
         clearPress(e.pointerId);
         return select(hit);
-      case 'hike':
-        hikeTouches.add(e.pointerId);
-        return;
       case 'unpick':
         return select(null);
-      case 'other':
+      default:
         break;
     }
     // The flick: a thumb that lands on the throw stick flicks a throw (nearer the run stick than the throw stick, the
@@ -3766,12 +3803,20 @@ export function runGame(
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
-    if (hikeTouches.delete(e.pointerId)) {
-      if (t && hikeTapped(now - t.at, t.moved, PL.longPressMs, FT) && hikeNow().length > 0) {
-        hikeTouches.clear();
+    if (padTouch && e.pointerId === padTouch.id) {
+      const d = padTouch;
+      padTouch = null;
+      if (!t || !canTurn()) return;
+      const g = padGesture(d.start, p, t.moved, now - t.at, padCentre(), PL.longPressMs, SWIPE);
+      const tap = t.moved <= SWIPE.tapMovePx && now - t.at < PL.longPressMs;
+      if (tap && d.hit) return select(d.hit);
+      if (g?.kind === 'hike') {
         sling = null;
         return snapNow();
       }
+      if (g?.kind === 'way') return padCall(g.way);
+      if (tap && selectedId !== null) return select(null);
+      return;
     }
     if (flick && e.pointerId === flick.id) {
       const f = flick;
@@ -4063,7 +4108,7 @@ export function runGame(
   function cancel(e: PointerEvent): void {
     const id = e.pointerId;
     clearPress(id);
-    hikeTouches.delete(id);
+    if (padTouch?.id === id) padTouch = null;
     if (flick?.id === id) flick = null;
     if (tapDown?.id === id) tapDown = null;
     if (sling?.id === id) sling = null;
@@ -4081,7 +4126,7 @@ export function runGame(
     sling = null;
     flick = null;
     tapDown = null;
-    hikeTouches.clear();
+    padTouch = null;
     clearPress();
     camTouch = null;
     turnTouch = holdTouch = null;
@@ -4146,6 +4191,7 @@ export function runGame(
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
     hooks['presnapCam'] = () => ({ holdS, turned, holding: camHold });
+    hooks['padOffer'] = () => ({ offer: padOffer, playId: lg ? lgPick : playId, flip });
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
     // The camera dial's turn (degrees), read or set.
     hooks['camYaw'] = (y?: number) => (y === undefined ? camYaw : (camYaw = turnYaw(0, (y * Math.PI) / 180, { ...DIAL, gain: 1 })));

@@ -9,7 +9,7 @@
 
 /** In the order the menu lists them. */
 export const HUD_BUTTONS = [
-  'pause', 'camera', 'changePlay', 'flip',
+  'pause', 'camera', 'changePlay',
   'takeOver', 'sim', 'watch', 'timeout', 'hurry', 'changeDefense', 'nextDefense', 'changeSide', 'skipTutorial',
   'help', 'sound', 'settings', 'leave',
 ] as const;
@@ -31,9 +31,8 @@ export interface ButtonPlace {
 export const BUTTON_PLACES: Record<HudButton, ButtonPlace> = {
   pause: { place: 'screen', closes: false },
   camera: { place: 'screen', closes: false },
-  // Change play and Flip stay until the pre-snap d-pad takes them over (FG7): the game always has a way to change the play.
-  changePlay: { place: 'screen', closes: false },
-  flip: { place: 'screen', closes: false },
+  // The d-pad changes the play at the line (FG7); this opens all the cards again, for any play it doesn't reach.
+  changePlay: { place: 'menu', closes: true },
   takeOver: { place: 'menu', closes: true },
   sim: { place: 'menu', closes: true },
   watch: { place: 'menu', closes: true },
@@ -88,8 +87,7 @@ function applies(s: MenuState): Record<HudButton, boolean> {
   return {
     pause: true,
     camera: true,
-    changePlay: s.at === 'presnap' && !s.watching && !s.rep && !s.drill && !s.tutorial,
-    flip: (s.at === 'presnap' || s.at === 'call') && !s.watching && !s.rep && !s.tutorial,
+    changePlay: s.at === 'presnap' && !s.busy && !s.watching && !s.rep && !s.drill && !s.tutorial,
     takeOver: s.watching && !s.takingOver && !s.over && s.at !== 'final',
     sim: !s.over && !s.busy && !s.rep && !s.tutorial && (
       // Watching, a league game only (the stepper takes the drive to its end); never while a snap is live.

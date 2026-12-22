@@ -231,3 +231,22 @@ export function drawHoldDial(c: HTMLCanvasElement, centre: Vec, r: number, secon
   }
   x.restore();
 }
+
+/** What each way of the d-pad calls before the snap (src/game/pad_swipe.ts `labels`), round its edge. */
+export function drawPadCalls(c: HTMLCanvasElement, centre: Vec, out: number, words: readonly { way: string; text: string }[]): void {
+  const x = ctxOf(c);
+  if (!x) return;
+  x.save();
+  x.font = '700 10px Inter, system-ui, sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.shadowColor = FLICK_LOOK.hikeShadow;
+  x.shadowBlur = 4;
+  x.fillStyle = FLICK_LOOK.hikeText;
+  words.forEach(({ text }, i) => {
+    // `words` run clockwise from the right, an eighth of a turn apart.
+    const a = (i * Math.PI) / 4;
+    x.fillText(text, centre.x + Math.cos(a) * out, centre.y + Math.sin(a) * out);
+  });
+  x.restore();
+}

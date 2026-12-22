@@ -63,6 +63,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       rows: touch
         ? [
             { action: 'Call a play', how: 'Tap a card' },
+            { action: 'Change the play', how: 'Swipe the d-pad: ↑ deep, ↗ intermediate, ↘ short to intermediate, ↓ short, ↙ inside run, ↖ outside run, ← → flip. Every card: ❚❚ › Change play' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
             { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
             { action: 'Snap', how: 'Tap HIKE in the middle of the d-pad' },

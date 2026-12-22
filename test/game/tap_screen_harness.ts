@@ -273,6 +273,20 @@ export async function lineUp(w = 390, h = 844, play: 'pass' | 'run' = 'pass', op
   expect(hooks.play().call.type).toBe(play);
 }
 
+/** A game started with `opts` (a lesson, a rep, a drill): the hooks as `lineUp` leaves them. */
+export async function start(opts: Record<string, unknown>, w = 390, h = 844): Promise<void> {
+  dom.size.w = w;
+  dom.size.h = h;
+  const { runGame, DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
+  const { generateLeague } = await import('../../src/teams');
+  const { EDITOR } = await import('../../src/client/teams/editor');
+  const [home, away] = generateLeague(EDITOR.leagueSeed).teams;
+  runGame(home!, away!, () => {}, { seed: 7, config: { ...DEFAULT_GAME_SCREEN, realPlayers: false }, ...opts });
+  stopGame = rec.leave;
+  hooks = (window as unknown as { __game: Hooks }).__game;
+  await vi.advanceTimersByTimeAsync(3000);
+}
+
 /** ... and hiked with Space, `ms` into the play, the QB holding the ball. */
 export async function live(w = 390, h = 844, ms = 700): Promise<void> {
   await lineUp(w, h);
