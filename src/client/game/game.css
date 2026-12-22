@@ -410,6 +410,8 @@
   .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > .their-row) .hud-bug { bottom: calc(max(10px, var(--safe-b)) + 62px); }
   .game-phone:has(.hud-bottom > .final) .hud-bug { visibility: hidden; }
   .hud-hint { top: var(--g-row); }
+  /* A lesson held sideways: under the top row, between the ? callout on the left and the camera dial on the right. */
+  .game.tutorial .hud-hint.lesson { top: var(--g-row); width: max(280px, calc(100% - 440px)); -webkit-line-clamp: 3; line-clamp: 3; }
   .facecam { top: var(--g-row); left: max(10px, var(--safe-l)); }
   .hud-banner { top: 26%; left: 18%; right: 18%; }
   .banner-head { font-size: 26px; }

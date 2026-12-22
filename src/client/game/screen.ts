@@ -222,6 +222,7 @@ import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPl
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
+import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
@@ -231,9 +232,9 @@ import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
-import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust } from '../../game/custom_views';
+import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust, type CustomView } from '../../game/custom_views';
 import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
-import { adjustFrom, CAMERA_PRESETS, presetFraming } from '../../game/camera_presets';
+import { adjustFrom, CAMERA_PRESETS, presetFraming, viewBase } from '../../game/camera_presets';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -1158,10 +1159,14 @@ export function runGame(
   // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each with its own framing, turn
   // and values. A picked one sets them all; the stored preset is left as it was, for when he goes back to it. The
   // tutorial and play reps always open square on the preset (the stored pick stays stored).
-  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep);
+  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep || !!opts.drill);
   let customViews = openingCam.views;
   // The rig's framing under the view: the preset's (`presetFraming`: under Classic, its own shot), or the picked Custom view's own.
-  let camMode = openingCam.mode;
+  // (`drawnOn`: a Custom view dialed with the sliders is drawn on the fixed camera, like the presets.)
+  const drawnOn = (v: CustomView) => viewBase(v.mode, viewAdjust(v), CAM.style);
+  const openedOn = pickedView(openingCam.views);
+  let fixedHeld: FixedCameraHeld | null = null;
+  let camMode = openedOn ? drawnOn(openedOn) : openingCam.mode;
   // Oklahoma Run opens on its own framing (its carry shot follows the back, `OKLAHOMA.camera`); the camera button still changes it.
   if (opts.drill) {
     camPreset = CAMERA_PRESETS.drill;
@@ -1192,7 +1197,7 @@ export function runGame(
     customViews = pickCustomView(customViews, i);
     const v = pickedView(customViews);
     if (!v || customViews.pick !== i) return;
-    camMode = v.mode;
+    camMode = drawnOn(v);
     setCamYaw(v.yawDeg);
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
@@ -1453,7 +1458,8 @@ export function runGame(
     adjustAt = null;
     camAdjust.close();
     // Nothing saved: back to the picked view's own framing.
-    camMode = pickedView(customViews)?.mode ?? presetFraming(camPreset, CAM.style).mode;
+    const was = pickedView(customViews);
+    camMode = was ? drawnOn(was) : presetFraming(camPreset, CAM.style).mode;
     hud.root.classList.remove('cam-adjust-on');
     resumeTimers();
   }
@@ -3193,7 +3199,7 @@ export function runGame(
       ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
     };
     // The framing under the player's camera (the presets and Auto leave J's shot as it is; its distance comes below).
-    const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camMode, framing, CAM);
+    const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camMode === 'fixed' ? 'auto' : camMode, framing, CAM);
     // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
     // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
     const carryFit = stage.kind !== 'theirs' && !!curr.yac;
@@ -3228,13 +3234,16 @@ export function runGame(
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
-    const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
-    const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
+    // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
     // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
     const adj = camAdjust.value() ?? camValues();
-    const at = overrideCamera(scaled, shot.look, adj);
+    const fixed = camMode === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
+    fixedHeld = fixed?.held ?? null;
+    const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
+    const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
+    const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
     venue.camera.position.set(at.x, at.y, at.z);
-    venue.camera.fov = shot.fov;
+    venue.camera.fov = fixed ? fixed.fovDeg : shot.fov;
     venue.camera.updateProjectionMatrix();
     // The line of scrimmage slider (J, 2026-12-13): draw the look point `losPct` % up the screen, not at the middle
     // (a vertical shift of the projection; the inverse follows, so taps and screen points agree).

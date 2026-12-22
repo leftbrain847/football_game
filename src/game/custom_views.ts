@@ -1,6 +1,6 @@
 /**
  * The player's saved camera views (J, 2026-12-11; docs/decisions/camera.md): three slots, Custom 1, 2 and 3. A slot
- * keeps the camera as it was dialed when saved: the rig's framing (`CameraMode`: Tight, Wide or Auto), the camera dial's
+ * keeps the camera as it was dialed when saved: its base (`ViewBase`: the fixed camera, or an old save's Tight, Wide or Auto), the camera dial's
  * turn and the zoom, height and line position (optional: a save from before has none, which reads as zoom 1, height 0).
  * Picked like any other view. A slot takes nothing from the camera presets (src/game/camera_presets.ts): it holds its
  * own values. The Classic style stays as it is.
@@ -9,8 +9,7 @@
  * src/client/game/custom_views.ts. Everything read back is checked (`parseCustomViews`): a broken, old or out of range
  * value becomes an empty slot or a turn held within the dial's range, never a crash.
  */
-import { CAMERA_MODES, type CameraMode } from './camera';
-import { CAMERA_PRESETS, matchingPreset, type CameraPresetId } from './camera_presets';
+import { CAMERA_PRESETS, matchingPreset, VIEW_BASES, type CameraPresetId, type ViewBase } from './camera_presets';
 import { DEFAULT_CAMERA_DIAL, type CameraDialConfig } from './camera_dial';
 import { CAM_ADJUST, CAM_ADJUST_DEFAULT, clampTo, heightText, losText, zoomText, type CamAdjust } from './camera_adjust';
 
@@ -23,7 +22,7 @@ export interface CustomViewsConfig {
   saveLabel: string;
   overwriteLabel: string;
   /** How a slot's camera choice reads in its description. */
-  modeLabels: Record<CameraMode, string>;
+  modeLabels: Record<ViewBase, string>;
   /** A turn this small (degrees) reads as square. */
   squareDeg: number;
   /** Saved turns are kept to this many decimal places (a stored value stays short and exact). */
@@ -38,7 +37,7 @@ export const CUSTOM_VIEWS: CustomViewsConfig = {
   emptyLabel: 'Empty',
   saveLabel: 'Save to',
   overwriteLabel: 'Overwrite',
-  modeLabels: { tight: 'Tight', wide: 'Wide', auto: 'Auto' },
+  modeLabels: { tight: 'Tight', wide: 'Wide', auto: 'Auto', fixed: 'Fixed' },
   squareDeg: 0.5,
   yawDecimals: 1,
   key: 'football-game.camera-custom.v1',
@@ -50,7 +49,7 @@ export const CUSTOM_VIEWS: CustomViewsConfig = {
  * zoom, height and line-of-scrimmage position. `zoom`, `heightM` and `losPct` are kept only when they differ from the
  * defaults (1, 0 and 33); read them with `viewAdjust`. An old save has no `losPct`: it loads with the default.
  */
-export interface CustomView { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }
+export interface CustomView { mode: ViewBase; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }
 
 /** A view's zoom and height, the defaults (the shot unchanged) where it has none or there is no view. */
 export function viewAdjust(view: CustomView | null): CamAdjust {
@@ -90,13 +89,13 @@ export function clampYaw(yaw: unknown, dial: CameraDialConfig = DEFAULT_CAMERA_D
 export function parseCustomView(raw: unknown, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomView | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (!(CAMERA_MODES as readonly unknown[]).includes(r['mode'])) return null;
+  if (!(VIEW_BASES as readonly unknown[]).includes(r['mode'])) return null;
   const yawDeg = clampYaw(r['yawDeg'], dial, c);
   if (yawDeg === null) return null;
   const zoom = adjustField(r['zoom'], 'zoom');
   const heightM = adjustField(r['heightM'], 'heightM');
   const losPct = adjustField(r['losPct'], 'losPct');
-  return { mode: r['mode'] as CameraMode, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }), ...(losPct === undefined ? {} : { losPct }) };
+  return { mode: r['mode'] as ViewBase, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }), ...(losPct === undefined ? {} : { losPct }) };
 }
 
 /**
@@ -124,7 +123,7 @@ export function storedCustomViews(v: CustomViews, c: CustomViewsConfig = CUSTOM_
  * The camera as dialed now saved into slot `i` (replacing whatever it held) and picked. A slot out of range or a
  * broken turn changes nothing.
  */
-export function saveCustomView(v: CustomViews, i: number, now: { mode: CameraMode; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+export function saveCustomView(v: CustomViews, i: number, now: { mode: ViewBase; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
   if (!Number.isInteger(i) || i < 0 || i >= v.slots.length) return v;
   const view = parseCustomView(now, dial, c);
   if (!view) return v;
@@ -158,8 +157,8 @@ export function describeCustomView(view: CustomView | null, c: CustomViewsConfig
   // mistaken for a slot holding the rig's own shot of that name ("Tight · square").
   const preset = matchingPreset(view.mode, a);
   if (preset) return `${preset.label} · ${turn} · ${zoomText(preset.zoom)}`;
-  // The Auto framing is no longer a choice the player sees: a zoomed slot on it reads by its values alone.
-  const word = view.mode === 'auto' && a.zoom !== CAM_ADJUST_DEFAULT.zoom ? [] : [c.modeLabels[view.mode]];
+  // The Auto framing is no longer a choice the player sees: a zoomed slot on it, or any on the fixed camera, reads by its values alone.
+  const word = view.mode === 'fixed' || (view.mode === 'auto' && a.zoom !== CAM_ADJUST_DEFAULT.zoom) ? [] : [c.modeLabels[view.mode]];
   return [...word, turn, ...extra].join(' · ');
 }
 
@@ -186,7 +185,7 @@ export function nextView(mode: CameraPresetId, v: CustomViews): ViewStep {
  * (the tutorial, play reps: `square`) always opens square on the standard choice; the stored pick is ignored for that
  * run (left in storage, not picked in memory).
  */
-export function openingView(stored: CustomViews, mode: CameraMode, square: boolean): { mode: CameraMode; yawDeg: number; views: CustomViews } {
+export function openingView(stored: CustomViews, mode: ViewBase, square: boolean): { mode: ViewBase; yawDeg: number; views: CustomViews } {
   if (square) return { mode, yawDeg: 0, views: pickStandardView(stored) };
   const v = pickedView(stored);
   return v ? { mode: v.mode, yawDeg: v.yawDeg, views: stored } : { mode, yawDeg: 0, views: stored };
