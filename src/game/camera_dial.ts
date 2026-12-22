@@ -26,6 +26,11 @@ export interface CameraDialConfig {
    * whatever is no tap is a turn.
    */
   swipePx: number;
+  /**
+   * A thumb still down when a hold would throw a bullet is holding still only if it has moved no more than this (px).
+   * More is a slow turn: it turns the camera and throws nothing.
+   */
+  stillPx: number;
   /** A press that moves at most this far (px) and lifts within `tapMs` is a tap (`dialTapped`). The screen no longer squares the camera on one (J, 2026-12-22: "drop tap to straighten"). */
   tapMovePx: number;
   tapMs: number;
@@ -44,6 +49,7 @@ export const DEFAULT_CAMERA_DIAL: CameraDialConfig = {
   gain: 1,
   deadPx: 8,
   swipePx: 14,
+  stillPx: 4,
   tapMovePx: 8,
   tapMs: 300,
   squareDeg: 0.01,
@@ -66,7 +72,7 @@ export function turnYaw(yawDeg: number, turnRad: number, c: CameraDialConfig = D
   return Math.min(c.maxYawDeg, Math.max(-c.maxYawDeg, next));
 }
 
-/** A press on the dial that barely moved and lifted quickly: put the camera square again. */
+/** A press on the dial that barely moved and lifted quickly. The screen has not used it since 2026-12-22 (it squared the camera). */
 export const dialTapped = (heldMs: number, movedPx: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): boolean => movedPx <= c.tapMovePx && heldMs <= c.tapMs;
 
 type P3 = { x: number; y: number; z: number };

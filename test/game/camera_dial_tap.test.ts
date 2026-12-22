@@ -3,9 +3,10 @@
  * the camera. What a tap throws with the ball live is in tap_inputs_pinned.test.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { hooks, lineUp, places, press, rec, screenAt, wait } from './tap_screen_harness';
+import { hooks, lineUp, live, places, press, rec, screenAt, settle, thrown, wait } from './tap_screen_harness';
 import { DEFAULT_CAMERA_DIAL as D, DEFAULT_CONTROL_PLACES } from '../../src/game';
 import { DEFAULT_TAP_THROW } from '../../src/game/tap_throw';
+import { CONTROL_PLACES } from '../../src/client/game/control_places';
 import { CAMERA_DIAL_LOOK } from '../../src/client/game/flick_draw';
 
 const h = () => hooks as unknown as { camYaw(y?: number): number; play(): { disks: { id: string; role: string; side: string; pos: { x: number; y: number } }[]; phase: string } };
@@ -58,6 +59,51 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the cam
     const turned = h().camYaw();
     press({ x: c.x, y: c.y }).up();
     expect(h().camYaw()).toBe(turned);
+  });
+});
+
+describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the camera dial with the ball to throw, %s', (_n, w, ht) => {
+  /** Creep across the dial from `from`, `px` a step every 16 ms. */
+  const creep = async (f: ReturnType<typeof press>, from: { x: number; y: number }, px: number, steps: number) => {
+    for (let i = 1; i <= steps; i++) { f.move(from.x + i * px, from.y); await wait(16); }
+  };
+  it('a slow turn turns the camera and throws nothing', async () => {
+    await live(w, ht);
+    const c = places().camera, from = { x: c.x - 20, y: c.y - 25 }, yaw = h().camYaw(), f = press(from);
+    await creep(f, from, 0.6, 60);
+    f.up();
+    await settle();
+    expect(thrown()).toEqual([]);
+    expect(Math.abs(h().camYaw() - yaw)).toBeGreaterThan(5);
+  });
+
+  it('a thumb resting on it does not take the other hand’s tap', async () => {
+    await live(w, ht);
+    const c = places().camera, f = press(c);
+    await wait(50);
+    press({ x: w / 2, y: ht * 0.35 }).up();
+    await wait(DEFAULT_TAP_THROW.holdMs + 100);
+    f.up();
+    await settle();
+    expect(thrown()).toEqual([expect.objectContaining({ type: 'throwAt', style: 'touch' })]);
+  });
+
+  it('placed beside the run stick, a swipe only turns the camera, and the stick still works', async () => {
+    const run = places().run, at = { x: run.x + 116, y: run.y };
+    // J's own places, a pass's, as the phone keeps them.
+    const o = w > ht ? 'landscape' : 'portrait';
+    localStorage.setItem(CONTROL_PLACES.passKey, JSON.stringify({ [o]: { camera: { x: at.x / w, y: at.y / ht } } }));
+    Object.assign(window, { localStorage });
+    await live(w, ht);
+    const yaw = h().camYaw(), from = { x: at.x - 35, y: at.y }, f = press(from);
+    f.move(at.x, at.y - 35);
+    f.up();
+    await settle();
+    expect(Math.abs(h().camYaw() - yaw)).toBeGreaterThan(20);
+    expect((rec.sent as { type: string }[])).toEqual([]);
+    press(run).move(run.x, run.y + 40);
+    await settle();
+    expect((rec.sent as { type: string }[]).length).toBeGreaterThan(0);
   });
 });
 

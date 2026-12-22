@@ -3833,8 +3833,8 @@ export function runGame(
       attempted = true;
       return;
     }
-    // Tap to throw: a finger on open field (not on a control or the dial) throws at once on a quick tap, or as a bullet once held.
-    if (throwControl === 'tap' && tapDown === null && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && (camTouch?.id === e.pointerId || !controlAt(p, placesNow(), PL)) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
+    // Tap to throw: a finger on open field (not on a control; the camera dial counts as field until it swipes) throws at once on a quick tap, or as a bullet once held.
+    if (throwControl === 'tap' && (tapDown === null || (tapDown.id === camTouch?.id && !tapDown.fired)) && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && (camTouch?.id === e.pointerId || !controlAt(p, placesNow(), PL)) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
       const id = e.pointerId;
       tapDown = { id, start: { ...p, at: now }, fired: false };
       attempted = true;
@@ -3844,11 +3844,23 @@ export function runGame(
         if (!d || d.id !== id || d.fired) return;
         const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
         if (verdict !== 'bullet') return;
+        // On the dial, a thumb already creeping is a slow turn, not a hold.
+        if (camTouch?.id === id && moved > DIAL.stillPx) {
+          const last = touches.get(id)?.samples.at(-1);
+          camTouch.on = true;
+          if (last) camTouch.last = { x: last.x, y: last.y };
+          tapDown = null;
+          return;
+        }
         d.fired = true;
-        tapThrow(d.start, 'bullet');
+        const sent = tapThrow(d.start, 'bullet');
+        // A hold that threw is spent; one with nowhere to throw can still turn the camera.
+        if (camTouch?.id === id && !sent) tapDown = null;
       }, TAP.holdMs));
       return;
     }
+    // A press on the dial is the field's tap or the camera's turn, and no other control's.
+    if (camTouch?.id === e.pointerId) return;
     // Holding the ball on a pass: the run stick moves him in the pocket (past its rim and held, or across the line, he runs).
     if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null && flick === null) {
       const c = dialCentre();
@@ -3891,7 +3903,7 @@ export function runGame(
     }
   }
   /**
-   * The camera's turn set (the dial, its tap, or a view picked from the sheet, the HUD button or C): a thumb on the run,
+   * The camera's turn set (the dial, or a view picked from the sheet, the HUD button or C): a thumb on the run,
    * defense or pocket stick steers by the new turn at once.
    */
   function setCamYaw(y: number, now = performance.now()): void {
@@ -3978,6 +3990,8 @@ export function runGame(
       // A tap goes through. After the snap it is the field's, below. Before it: the man under it (your receiver's routes,
       // the defender to play), else the picked one is put down.
       if (curr.phase === 'presnap') {
+        // A long rest is no tap; nor is a lift under a route card another finger opened.
+        if (!t || now - t.at > T.tapMaxMs || underRoutes()) return;
         if (defending()) {
           const man = defenderAt(p);
           if (man) {
@@ -4121,13 +4135,15 @@ export function runGame(
   }
 
   /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
-  function tapThrow(at: Vec, style: ThrowStyle): void {
+  /** Whether it threw. */
+  function tapThrow(at: Vec, style: ThrowStyle): boolean {
     const qb = qbOf();
-    if (!qb || !canThrow()) return;
+    if (!qb || !canThrow()) return false;
     const { w, h } = viewport();
     const shown: TapDot[] = dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) }));
     const input = tapThrowInput(at, shown, fieldAt(at), qb.pos, style, TAP);
     if (input) pending.push(input);
+    return !!input;
   }
 
   /** The flick's ball speed for the input: only a finite number above 0 is ever sent (Infinity or NaN would play as no speed, and not log). */
