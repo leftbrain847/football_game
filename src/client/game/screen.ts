@@ -228,6 +228,7 @@ import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type Pla
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust } from '../../game/custom_views';
 import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
+import { CAMERA_PRESETS, presetFraming } from '../../game/camera_presets';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -633,7 +634,7 @@ export function runGame(
         saveRunRealism(diffStore, r);
       })]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
-      viewPickerPanel({ mode: () => camMode, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom, adjust: () => { closeSheet(); openAdjust(); } }),
+      viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: setCamMode, pickSlot: setCustomView, save: saveCustom, adjust: () => { closeSheet(); openAdjust(); } }),
       // The Coach's suggestion (franchise games): on or off from the next picker.
       ...(opts.coach ? [suggestPanel(suggestOn, (on) => {
         suggestOn = on;
@@ -1078,27 +1079,37 @@ export function runGame(
     if (curr.phase !== 'live') field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()));
   }
   const painted = () => !!figurePaint && ('team' in figurePaint || !!figurePaint.offense || !!figurePaint.defense);
-  // The camera choice (../camera_mode.ts): Tight, Wide or Auto (J's rule unchanged); the gear, the HUD button and C change it.
-  let camMode = loadCameraMode(diffStore);
-  // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each a camera choice and a dial
-  // turn. A picked one sets both; the stored standard choice is left as it was, for when he goes back to it. The
-  // tutorial and play reps always open square on the standard choice (the stored pick stays stored).
-  const openingCam = openingView(loadCustomViews(diffStore), camMode, !!opts.tutorial || !!opts.rep);
+  // The camera choice (../camera_mode.ts): Tight, Medium or Wide (src/game/camera_presets.ts); the gear, the HUD button and C change it.
+  let camPreset = loadCameraMode(diffStore);
+  // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each with its own framing, turn
+  // and values. A picked one sets them all; the stored preset is left as it was, for when he goes back to it. The
+  // tutorial and play reps always open square on the preset (the stored pick stays stored).
+  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep);
   let customViews = openingCam.views;
-  camMode = openingCam.mode;
-  // Oklahoma Run opens on Auto (its carry shot follows the back, `OKLAHOMA.camera`); the CAM dial still changes it.
-  if (opts.drill) camMode = 'auto';
+  // The rig's framing under the view: the preset's (`presetFraming`: under Classic, its own shot), or the picked Custom view's own.
+  let camMode = openingCam.mode;
+  // Oklahoma Run opens on its own framing (its carry shot follows the back, `OKLAHOMA.camera`); the camera button still changes it.
+  if (opts.drill) {
+    camPreset = CAMERA_PRESETS.drill;
+    camMode = presetFraming(camPreset, CAM.style).mode;
+  }
   camYaw = openingCam.yawDeg;
-  const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camMode]);
-  /** A standard view picked (Tight, Wide or Auto). Leaving a Custom view squares the camera (its turn was the view's). */
-  function setCamMode(m: typeof camMode): void {
+  const camLabel = () => (customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
+  /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */
+  const camValues = (): CamAdjust => {
+    const view = pickedView(customViews);
+    return view ? viewAdjust(view) : presetFraming(camPreset, CAM.style).adjust;
+  };
+  /** A preset picked (Tight, Medium or Wide). Leaving a Custom view squares the camera (its turn was the view's). */
+  function setCamMode(m: typeof camPreset): void {
     const left = leaveForStandard(customViews, camYaw);
     if (left.left) {
       customViews = left.views;
       saveCustomViews(diffStore, customViews);
       setCamYaw(left.yawDeg);
     }
-    camMode = m;
+    camPreset = m;
+    camMode = presetFraming(m, CAM.style).mode;
     saveCameraMode(diffStore, m);
     hud.setCamera(camLabel());
   }
@@ -1113,14 +1124,14 @@ export function runGame(
     hud.setCamera(camLabel());
   }
   /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
-  function saveCustom(i: number, adjust: CamAdjust = viewAdjust(pickedView(customViews))): void {
+  function saveCustom(i: number, adjust: CamAdjust = camValues()): void {
     customViews = saveCustomView(customViews, i, { mode: camMode, yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct });
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
-  /** The HUD button and C: Tight → Wide → Auto → each used Custom slot → Tight. */
+  /** The HUD button and C: Tight → Medium → Wide → each used Custom slot → Tight. */
   function stepView(): void {
-    const n = nextView(camMode, customViews);
+    const n = nextView(camPreset, customViews);
     if (n.kind === 'mode') setCamMode(n.mode);
     else setCustomView(n.slot);
   }
@@ -1354,7 +1365,7 @@ export function runGame(
     blur();
     adjustAt = hold();
     hud.root.classList.add('cam-adjust-on');
-    camAdjust.open(viewAdjust(pickedView(customViews)));
+    camAdjust.open(camValues());
   }
   function closeAdjust(): void {
     if (adjustAt === null) return;
@@ -3056,7 +3067,7 @@ export function runGame(
       // A lesson: its players, fitted between the card and the controls.
       ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
     };
-    // The player's camera choice scales J's shot (Auto: unchanged).
+    // The framing under the player's camera (the presets and Auto leave J's shot as it is; its distance comes below).
     const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camMode, framing, CAM);
     // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
     // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
@@ -3094,8 +3105,8 @@ export function runGame(
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
-    // The Adjust camera sliders' zoom and height, or the picked Custom view's, over the active preset (defaults: the same point).
-    const adj = camAdjust.value() ?? viewAdjust(pickedView(customViews));
+    // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
+    const adj = camAdjust.value() ?? camValues();
     const at = overrideCamera(scaled, shot.look, adj);
     venue.camera.position.set(at.x, at.y, at.z);
     venue.camera.fov = shot.fov;

@@ -71,18 +71,18 @@ describe('custom camera views', () => {
     expect(parseCustomViews({ v: 1, slots: [] }).slots).toEqual([null, null, null]);
   });
 
-  it('existing views unchanged: with no slot used the cycle is Tight → Wide → Auto → Tight', () => {
+  it('with no slot used the cycle is Tight → Medium → Wide → Tight', () => {
     expect([...CAMERA_MODES]).toEqual(['tight', 'wide', 'auto']);
     const none = emptyCustomViews();
-    expect(nextView('tight', none)).toEqual({ kind: 'mode', mode: 'wide' });
-    expect(nextView('wide', none)).toEqual({ kind: 'mode', mode: 'auto' });
-    expect(nextView('auto', none)).toEqual({ kind: 'mode', mode: 'tight' });
+    expect(nextView('tight', none)).toEqual({ kind: 'mode', mode: 'medium' });
+    expect(nextView('medium', none)).toEqual({ kind: 'mode', mode: 'wide' });
+    expect(nextView('wide', none)).toEqual({ kind: 'mode', mode: 'tight' });
   });
 
-  it('the cycle visits used slots after Auto, skipping empty ones', () => {
+  it('the cycle visits used slots after Wide, skipping empty ones', () => {
     let v = saveCustomView(emptyCustomViews(), 0, { mode: 'wide', yawDeg: 5 });
     v = pickStandardView(saveCustomView(v, 2, { mode: 'tight', yawDeg: -5 }));
-    expect(nextView('auto', v)).toEqual({ kind: 'custom', slot: 0 });
+    expect(nextView('wide', v)).toEqual({ kind: 'custom', slot: 0 });
     expect(nextView('wide', { ...v, pick: 0 })).toEqual({ kind: 'custom', slot: 2 });
     expect(nextView('tight', { ...v, pick: 2 })).toEqual({ kind: 'mode', mode: 'tight' });
   });

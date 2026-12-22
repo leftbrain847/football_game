@@ -1,43 +1,46 @@
 /**
- * The camera choice on the game screen (J, 2026-12-04): Tight, Wide or Auto (J's framing rule as it always was, the
- * default). The shot itself is scaled in src/game/camera.ts (`withCameraMode`); this is the stored choice and its
- * panel. Stored in localStorage; changed live from the gear, the HUD's camera button or the C key.
+ * The camera choice on the game screen (J, 2026-12-21): Tight, Medium or Wide, the presets of
+ * src/game/camera_presets.ts. This is the stored choice and its panel. Stored in localStorage under the key the old
+ * Tight / Wide / Auto choice used (read back through `CAMERA_PRESETS.legacy`); changed live from the gear, the HUD's
+ * camera button or the C key.
  */
-import { CAMERA_MODES, type CameraMode } from '../game/camera';
+import { CAMERA_PRESETS, nextCameraPreset, parseCameraPreset, type CameraPresetId } from '../game/camera_presets';
 import { CAMERA_STYLES, type CameraStyle } from '../game/config';
 import { el } from './ui';
 import type { KeyValue } from './teams/store';
 
+const PRESET_IDS: readonly CameraPresetId[] = CAMERA_PRESETS.list.map((p) => p.id);
+
 export const CAMERA_CHOICE = {
   /** The choices in the order the HUD button and the C key cycle them. */
-  options: CAMERA_MODES,
-  default: 'auto' as CameraMode,
+  options: PRESET_IDS,
+  default: CAMERA_PRESETS.default,
   key: 'football-game.camera.v1',
   heading: 'Camera',
-  labels: { tight: 'Tight', wide: 'Wide', auto: 'Auto' } as Record<CameraMode, string>,
-  note: 'Tight stays close on the ball and the carrier, Wide keeps the whole field all play, Auto zooms in on runs and stays wide on passes until the throw.',
+  labels: Object.fromEntries(CAMERA_PRESETS.list.map((p) => [p.id, p.label])) as Record<CameraPresetId, string>,
+  note: 'Tight is closest to the line, Wide is farthest back, Medium sits between them.',
 };
 
-/** A stored value back as one of the options (anything else: Auto). */
-export function parseCameraMode(raw: unknown): CameraMode {
-  return (CAMERA_MODES as readonly unknown[]).includes(raw) ? (raw as CameraMode) : CAMERA_CHOICE.default;
+/** A stored value back as one of the options (an old Tight, Wide or Auto by the presets' map; anything else: the default). */
+export function parseCameraMode(raw: unknown): CameraPresetId {
+  return parseCameraPreset(raw);
 }
 
-export function loadCameraMode(store: KeyValue | null): CameraMode {
+export function loadCameraMode(store: KeyValue | null): CameraPresetId {
   try { return parseCameraMode(store?.getItem(CAMERA_CHOICE.key) ?? null); } catch { return CAMERA_CHOICE.default; }
 }
 
-export function saveCameraMode(store: KeyValue | null, m: CameraMode): void {
+export function saveCameraMode(store: KeyValue | null, m: CameraPresetId): void {
   try { store?.setItem(CAMERA_CHOICE.key, m); } catch { /* storage full or blocked: the choice holds for this game */ }
 }
 
-/** The next choice round the cycle (Tight → Wide → Auto → Tight). */
-export function nextCameraMode(m: CameraMode): CameraMode {
-  return CAMERA_MODES[(CAMERA_MODES.indexOf(m) + 1) % CAMERA_MODES.length]!;
+/** The next choice round the cycle (Tight → Medium → Wide → Tight). */
+export function nextCameraMode(m: CameraPresetId): CameraPresetId {
+  return nextCameraPreset(m);
 }
 
 /** The choice as a row of buttons (the difficulty panel's look and keys). */
-export function cameraPanel(initial: CameraMode, onChange: (m: CameraMode) => void): HTMLElement {
+export function cameraPanel(initial: CameraPresetId, onChange: (m: CameraPresetId) => void): HTMLElement {
   let current = initial;
   const buttons: HTMLButtonElement[] = [];
   const paint = () => {
@@ -48,8 +51,8 @@ export function cameraPanel(initial: CameraMode, onChange: (m: CameraMode) => vo
       b.tabIndex = on ? 0 : -1;
     }
   };
-  const choose = (m: CameraMode) => { current = m; paint(); onChange(m); };
-  for (const m of CAMERA_MODES) {
+  const choose = (m: CameraPresetId) => { current = m; paint(); onChange(m); };
+  for (const m of PRESET_IDS) {
     const b = el('button', { className: 'diff-opt', text: CAMERA_CHOICE.labels[m], onClick: () => choose(m) });
     b.type = 'button';
     b.dataset['camera'] = m;
@@ -64,8 +67,8 @@ export function cameraPanel(initial: CameraMode, onChange: (m: CameraMode) => vo
     if (!step) return;
     e.preventDefault();
     e.stopPropagation();
-    const i = CAMERA_MODES.indexOf(current);
-    const next = CAMERA_MODES[Math.min(CAMERA_MODES.length - 1, Math.max(0, i + step))]!;
+    const i = PRESET_IDS.indexOf(current);
+    const next = PRESET_IDS[Math.min(PRESET_IDS.length - 1, Math.max(0, i + step))]!;
     if (next !== current) { choose(next); buttons.find((b) => b.dataset['camera'] === next)?.focus(); }
   });
   const label = el('h3', { className: 'diff-label', text: CAMERA_CHOICE.heading });

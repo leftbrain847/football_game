@@ -1,14 +1,16 @@
 /**
  * The player's saved camera views (J, 2026-12-11; docs/decisions/camera.md): three slots, Custom 1, 2 and 3. A slot
- * keeps the camera as it was dialed when saved: the camera choice (Tight, Wide or Auto), the camera dial's turn and, from
- * the Adjust camera mode, its zoom and height (optional: a save from before has none, which reads as zoom 1, height 0).
- * Picked like any other view. Auto, Wide, Tight and the Classic style stay as they are.
+ * keeps the camera as it was dialed when saved: the rig's framing (`CameraMode`: Tight, Wide or Auto), the camera dial's
+ * turn and the zoom, height and line position (optional: a save from before has none, which reads as zoom 1, height 0).
+ * Picked like any other view. A slot takes nothing from the camera presets (src/game/camera_presets.ts): it holds its
+ * own values. The Classic style stays as it is.
  *
  * Presentation only: nothing here reaches the simulation, the replays or any record. Pure; stored by
  * src/client/game/custom_views.ts. Everything read back is checked (`parseCustomViews`): a broken, old or out of range
  * value becomes an empty slot or a turn held within the dial's range, never a crash.
  */
 import { CAMERA_MODES, type CameraMode } from './camera';
+import { CAMERA_PRESETS, matchingPreset, type CameraPresetId } from './camera_presets';
 import { DEFAULT_CAMERA_DIAL, type CameraDialConfig } from './camera_dial';
 import { CAM_ADJUST, CAM_ADJUST_DEFAULT, clampTo, heightText, losText, zoomText, type CamAdjust } from './camera_adjust';
 
@@ -152,7 +154,13 @@ export function describeCustomView(view: CustomView | null, c: CustomViewsConfig
   const turn = Math.abs(view.yawDeg) < c.squareDeg ? 'square' : `${view.yawDeg > 0 ? '+' : '−'}${Math.round(Math.abs(view.yawDeg))}°`;
   const a = viewAdjust(view);
   const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)]), ...(a.losPct === CAM_ADJUST_DEFAULT.losPct ? [] : [`LOS ${losText(a.losPct)}`])];
-  return [c.modeLabels[view.mode], turn, ...extra].join(' · ');
+  // A slot saved from a preset untouched reads by the preset's name and zoom ("Tight · square · x0.26"), so it isn't
+  // mistaken for a slot holding the rig's own shot of that name ("Tight · square").
+  const preset = matchingPreset(view.mode, a);
+  if (preset) return `${preset.label} · ${turn} · ${zoomText(preset.zoom)}`;
+  // The Auto framing is no longer a choice the player sees: a zoomed slot on it reads by its values alone.
+  const word = view.mode === 'auto' && a.zoom !== CAM_ADJUST_DEFAULT.zoom ? [] : [c.modeLabels[view.mode]];
+  return [...word, turn, ...extra].join(' · ');
 }
 
 /** The save button's words for slot `i`: "Save to Custom 1" while empty, "Overwrite Custom 1" once used. */
@@ -160,15 +168,15 @@ export function saveButtonLabel(v: CustomViews, i: number, c: CustomViewsConfig 
   return `${v.slots[i] ? c.overwriteLabel : c.saveLabel} ${c.labels[i] ?? ''}`.trim();
 }
 
-/** A view the HUD button and the C key step through: a standard choice, or a used slot. */
-export type ViewStep = { kind: 'mode'; mode: CameraMode } | { kind: 'custom'; slot: number };
+/** A view the HUD button and the C key step through: a camera preset, or a used slot. */
+export type ViewStep = { kind: 'mode'; mode: CameraPresetId } | { kind: 'custom'; slot: number };
 
 /**
- * The next view round the cycle: Tight → Wide → Auto, then each used slot in order, then Tight again. Empty slots are
- * skipped; with none used, the cycle is the standard one unchanged.
+ * The next view round the cycle: the presets (Tight → Medium → Wide), then each used slot in order, then Tight again.
+ * Empty slots are skipped; with none used, the cycle is the presets alone.
  */
-export function nextView(mode: CameraMode, v: CustomViews): ViewStep {
-  const order: ViewStep[] = [...CAMERA_MODES.map((m): ViewStep => ({ kind: 'mode', mode: m })), ...v.slots.flatMap((s, i): ViewStep[] => (s ? [{ kind: 'custom', slot: i }] : []))];
+export function nextView(mode: CameraPresetId, v: CustomViews): ViewStep {
+  const order: ViewStep[] = [...CAMERA_PRESETS.list.map((p): ViewStep => ({ kind: 'mode', mode: p.id })), ...v.slots.flatMap((s, i): ViewStep[] => (s ? [{ kind: 'custom', slot: i }] : []))];
   const at = v.pick !== null && v.slots[v.pick] ? order.findIndex((s) => s.kind === 'custom' && s.slot === v.pick) : order.findIndex((s) => s.kind === 'mode' && s.mode === mode);
   return order[(at + 1) % order.length]!;
 }
@@ -185,7 +193,7 @@ export function openingView(stored: CustomViews, mode: CameraMode, square: boole
 }
 
 /**
- * A standard view (Tight, Wide or Auto) picked with the camera turned `yawDeg`: from a Custom view the turn was the
+ * A camera preset (Tight, Medium or Wide) picked with the camera turned `yawDeg`: from a Custom view the turn was the
  * view's, so it goes square and no slot is picked (`left`: the stored views changed); between standard views the turn
  * is kept, as before.
  */

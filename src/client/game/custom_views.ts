@@ -1,11 +1,11 @@
 /**
  * The camera picker in the game's ⚙ sheet with the player's saved views (J, 2026-12-11; src/game/custom_views.ts):
- * Tight, Wide and Auto as before, then Custom 1, 2 and 3, and a row that saves the camera as dialed now into a slot
+ * Tight, Medium and Wide, then Custom 1, 2 and 3, and a row that saves the camera as dialed now into a slot
  * ("Save to Custom 1"; a used slot's button reads "Overwrite Custom 1"). Empty slots read "Empty" and cannot be picked.
  * The slots and the pick are kept on this device (localStorage) and read back through `parseCustomViews`.
  */
 import { CUSTOM_VIEWS, describeCustomView, parseCustomViews, saveButtonLabel, storedCustomViews, type CustomViews } from '../../game/custom_views';
-import { CAMERA_MODES, type CameraMode } from '../../game/camera';
+import type { CameraPresetId } from '../../game/camera_presets';
 import { DEFAULT_CAMERA_DIAL } from '../../game/camera_dial';
 import { CAMERA_CHOICE } from '../camera_mode';
 import { el } from '../ui';
@@ -13,7 +13,7 @@ import type { KeyValue } from '../teams/store';
 
 export const CUSTOM_VIEWS_COPY = {
   saveHeading: 'Save this camera',
-  saveNote: 'A Custom view keeps Tight, Wide or Auto, the camera dial’s turn and the zoom and height from Adjust camera, as they are now. Saving to a used slot replaces it.',
+  saveNote: 'A Custom view keeps the camera as it is now: the framing, the camera dial’s turn and the zoom, height and line. Saving to a used slot replaces it.',
   adjust: 'Adjust camera',
   adjustNote: 'Opens the field full screen with a zoom and a height slider.',
 };
@@ -33,9 +33,9 @@ export function saveCustomViews(store: KeyValue | null, v: CustomViews): void {
 
 /** What the picker reads and does; the screen owns the state (the slots, the pick, the camera choice and the dial). */
 export interface ViewPicker {
-  mode(): CameraMode;
+  mode(): CameraPresetId;
   views(): CustomViews;
-  pickMode(m: CameraMode): void;
+  pickMode(m: CameraPresetId): void;
   pickSlot(i: number): void;
   save(i: number): void;
   /** Opens the full-screen Adjust camera mode (the screen closes the sheet first). */
@@ -65,7 +65,7 @@ export function viewPickerPanel(p: ViewPicker): HTMLElement {
     });
     saveButtons.forEach((b, i) => { b.textContent = saveButtonLabel(v, i); });
   };
-  for (const m of CAMERA_MODES) {
+  for (const m of CAMERA_CHOICE.options) {
     const b = el('button', { className: 'diff-opt', text: CAMERA_CHOICE.labels[m], onClick: () => { p.pickMode(m); paint(); } });
     b.type = 'button';
     b.dataset['camera'] = m;

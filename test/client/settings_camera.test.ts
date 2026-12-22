@@ -5,6 +5,7 @@ import { chooseSettingsCamera, settingsCustomViewWords } from '../../src/client/
 import { CAMERA_CHOICE, loadCameraMode } from '../../src/client/camera_mode';
 import { loadCustomViews, saveCustomViews } from '../../src/client/game/custom_views';
 import { CUSTOM_VIEWS, openingView } from '../../src/game/custom_views';
+import { cameraPreset } from '../../src/game/camera_presets';
 
 class MemoryStore {
   m = new Map<string, string>();
@@ -30,8 +31,8 @@ describe('Settings camera choice', () => {
 
   it('the next game then opens on the choice made in Settings, square', () => {
     const s = withPick();
-    chooseSettingsCamera(s, 'auto');
-    const open = openingView(loadCustomViews(s), loadCameraMode(s), false);
+    chooseSettingsCamera(s, 'medium');
+    const open = openingView(loadCustomViews(s), cameraPreset(loadCameraMode(s)).base, false);
     expect({ mode: open.mode, yawDeg: open.yawDeg, pick: open.views.pick }).toEqual({ mode: 'auto', yawDeg: 0, pick: null });
   });
 
@@ -44,7 +45,7 @@ describe('Settings camera choice', () => {
 
   it('the read-only line names the picked view, and is gone once a choice is made', () => {
     const s = withPick();
-    expect(settingsCustomViewWords(s)).toBe('Games open on Custom 1 (Wide · +30°), saved in a game’s ⚙ › Camera. Choose Tight, Wide or Auto here to open on that instead.');
+    expect(settingsCustomViewWords(s)).toBe('Games open on Custom 1 (Wide · +30°), saved in a game’s ⚙ › Camera. Choose Tight, Medium or Wide here to open on that instead.');
     chooseSettingsCamera(s, 'wide');
     expect(settingsCustomViewWords(s)).toBeNull();
   });

@@ -137,8 +137,8 @@ export class Hud {
     // U+FE0E keeps the gear a text glyph (not an emoji) so it takes the HUD's colour.
     const gear = el('button', { className: 'hud-gear', text: '\u2699\uFE0E', onClick: () => this.onSettings() });
     gear.setAttribute('aria-label', 'Difficulty');
-    // The camera choice (Tight, Wide, Auto): a tap goes to the next.
-    this.camBtn = el('button', { className: 'hud-cam', text: 'Auto', onClick: () => this.onCamera() });
+    // The camera choice (Tight, Medium, Wide; then any saved Custom view): a tap goes to the next. `setCamera` names it.
+    this.camBtn = el('button', { className: 'hud-cam', text: 'Medium', onClick: () => this.onCamera() });
     // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug is its own
     // piece (game.css places it: top centre between these upright, bottom centre held sideways).
     // The pause menu (src/game/pause_menu.ts): play-by-play with replays, box score, depth charts, Resume.

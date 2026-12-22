@@ -4,31 +4,57 @@
  * pass by its number key, hikes with Space, then puts fingers on the pad. The numbers are literals: any change to where
  * a tap throws, when, or as what, shows here.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { dotsNow, hooks, lineUp, live, places, press, qb, rec, screenAt, settle, stop, thrown, wait } from './tap_screen_harness';
-import { DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
+import { CUSTOM_VIEWS, DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
 import { DEFAULT_TAP_THROW as C } from '../../src/game/tap_throw';
 
 /** A `throwAt` to a field spot (yards), to six places. */
 const throwAt = (x: number, y: number, style: 'touch' | 'bullet') => ({ type: 'throwAt', x: expect.closeTo(x, 6), y: expect.closeTo(y, 6), style });
 
-/** The literal spots, per screen: two open-field points (shares of the screen) and where a tap there throws. */
+/**
+ * The literal spots, per camera and screen: two open-field points (shares of the screen) and where a tap there throws,
+ * a receiver's dot (`dotIx`, its place among the dots: one that is on the screen under that camera) and where a bullet
+ * held on it goes as it leaves. Where a screen point lands on the ground is the camera's doing, so each camera has its
+ * own spots:
+ *  - 'the old base view' (zoom 1, height 0, as a saved Custom view holds it): the literals recorded before the camera
+ *    presets (J, 2026-12-21), unchanged. Tap itself is what it was.
+ *  - 'Medium' (what a device with nothing stored now opens on).
+ */
+const OLD_BASE = { v: 1, slots: [{ mode: 'auto', yawDeg: 0 }, null, null], pick: 0 };
 const SCREENS = [
-  { name: 'portrait 390 x 844', w: 390, h: 844, quick: { at: [0.5, 0.3], spot: [26.665, 119.57282025779745], after200ms: [26.665, 118.76096960761433] }, held: { at: [0.3, 0.4], spot: [13.594910131343294, 86.58569741167656] }, dot: [12.199194187218884, 44.08708131605291] },
-  { name: 'landscape 844 x 390', w: 844, h: 390, quick: { at: [0.5, 0.3], spot: [26.665, 59.117317107894486], after200ms: [26.665, 58.275786778002974] }, held: { at: [0.45, 0.25], spot: [23.190180986887917, 63.1138167006691] }, dot: [12.199194187218884, 44.08708131605291] },
+  { name: 'the old base view, portrait 390 x 844', stored: OLD_BASE, w: 390, h: 844, quick: { at: [0.5, 0.3], spot: [26.665, 119.57282025779745], after200ms: [26.665, 118.76096960761433] }, held: { at: [0.3, 0.4], spot: [13.594910131343294, 86.58569741167656] }, dotIx: 0, dot: [12.199194187218884, 44.08708131605291], lead: [30, -12], bullet: [15.016142299673481, 46.9269410540925] },
+  // (The field spot the first dot has got to is the same on both screens.)
+  { name: 'the old base view, landscape 844 x 390', stored: OLD_BASE, w: 844, h: 390, quick: { at: [0.5, 0.3], spot: [26.665, 59.117317107894486], after200ms: [26.665, 58.275786778002974] }, held: { at: [0.45, 0.25], spot: [23.190180986887917, 63.1138167006691] }, dotIx: 0, dot: [12.199194187218884, 44.08708131605291], lead: [30, -12], bullet: [15.016142299673481, 46.9269410540925] },
+  { name: 'Medium, portrait 390 x 844', stored: null, w: 390, h: 844, quick: { at: [0.5, 0.3], spot: [26.665, 65.04832124393825], after200ms: [26.665, 64.29689401136277] }, held: { at: [0.3, 0.4], spot: [21.451181763465545, 51.71483435824038] }, dotIx: 2, dot: [31.865, 41.12499999999998], lead: [-10, -24], bullet: [31.062684380291202, 45.150236784727404] },
+  // (Held sideways, the old share [0.5, 0.3] is within the mouse's catch-dot reach under Medium: open field is nearer the QB.)
+  { name: 'Medium, landscape 844 x 390', stored: null, w: 844, h: 390, quick: { at: [0.5, 0.5], spot: [26.665, 35.4194416828588], after200ms: [26.665, 34.68029388839595] }, held: { at: [0.45, 0.1], spot: [25.077379541819646, 49.14851574151359] }, dotIx: 2, dot: [31.865, 41.12499999999998], lead: [-20, -24], bullet: [31.062684380291202, 45.150236784727404] },
 ] as const;
 
-/** Where the first dot has got to as a bullet held on it leaves (the same field spot on both screens). */
-const BULLET_DOT = [15.016142299673481, 46.9269410540925] as const;
-
-describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', ({ w, h, quick, held, dot }) => {
+describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', ({ stored, w, h, quick, held, dotIx, dot, lead, bullet }) => {
+  // (The harness's own beforeEach has stubbed the storage and `window` by now. The screen reads `window.localStorage`,
+  // which the harness's `window` has none of, as a device with nothing stored; each `live` reads it as the game opens.)
+  beforeEach(() => {
+    if (!stored) return;
+    localStorage.setItem(CUSTOM_VIEWS.key, JSON.stringify(stored));
+    Object.assign(window, { localStorage });
+  });
   const at = (share: readonly [number, number] | readonly number[]) => ({ x: w * share[0]!, y: h * share[1]! });
   const open = () => at(quick.at);
+  const clearOfDots = (p: { x: number; y: number }) => {
+    for (const d of dotsNow()) expect(Math.hypot(screenAt(d.at).x - p.x, screenAt(d.at).y - p.y), d.receiverId).toBeGreaterThan(C.dotRadiusPx);
+  };
 
   it('a quick tap on open field: one touch pass, sent as the finger lifts, to the tapped ground spot', async () => {
     await live(w, h);
     const f = press(open());
-    await wait(C.holdMs - 100);
+    // Open field: the point stays more than the dot radius from every dot the whole time the finger is down, so no tap
+    // here snaps to a receiver (the dots move, and the camera with them).
+    for (let held = 0; held < C.holdMs - 100; held += 20) {
+      clearOfDots(open());
+      await wait(20);
+    }
+    clearOfDots(open());
     expect(rec.sent).toEqual([]);
     f.up();
     await settle();
@@ -75,7 +101,7 @@ describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', 
 
   it('near a leading dot: the pass goes to the dot\'s spot, not the tapped one (touch and bullet)', async () => {
     await live(w, h);
-    let d = dotsNow()[0]!;
+    let d = dotsNow()[dotIx]!;
     let s = screenAt(d.at);
     press({ x: s.x - C.dotRadiusPx + 2, y: s.y }).up();
     await settle();
@@ -84,14 +110,14 @@ describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', 
 
     stop();
     await live(w, h);
-    d = dotsNow()[0]!;
+    d = dotsNow()[dotIx]!;
     s = screenAt(d.at);
     // The dot runs on while the finger is held, so the finger goes down a little ahead of it: it is within reach both
     // as the finger lands and as the bullet leaves, and the spot sent is the dot's as the bullet leaves.
-    press({ x: s.x + 30, y: s.y - 12 });
+    press({ x: s.x + lead[0], y: s.y + lead[1] });
     await wait(C.holdMs + 100);
     expect(rec.sent).toEqual([expect.objectContaining({ type: 'throwAt', style: 'bullet' })]);
-    expect(rec.sent).toEqual([throwAt(BULLET_DOT[0], BULLET_DOT[1], 'bullet')]);
+    expect(rec.sent).toEqual([throwAt(bullet[0], bullet[1], 'bullet')]);
   });
 
   it('behind the QB: nothing', async () => {

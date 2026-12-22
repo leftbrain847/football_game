@@ -36,9 +36,9 @@ describe('custom camera views on this device', () => {
     expect(loadCustomViews(throwing)).toEqual(emptyCustomViews());
     expect(() => saveCustomViews(throwing, emptyCustomViews())).not.toThrow();
   });
-  it('the standard choice is kept apart: its key and labels are unchanged', () => {
+  it('the standard choice is kept apart: its key is unchanged, its labels are the presets’', () => {
     expect(CAMERA_CHOICE.key).toBe('football-game.camera.v1');
-    expect(CAMERA_CHOICE.labels).toEqual({ tight: 'Tight', wide: 'Wide', auto: 'Auto' });
+    expect(CAMERA_CHOICE.labels).toEqual({ tight: 'Tight', medium: 'Medium', wide: 'Wide' });
     expect(CUSTOM_VIEWS.key).not.toBe(CAMERA_CHOICE.key);
   });
 });
