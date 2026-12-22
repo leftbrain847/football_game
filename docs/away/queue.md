@@ -49,11 +49,13 @@ J's decisions are final. Work top to bottom. The order puts work that should not
 - Right d-pad: a tap on the center hikes; a swipe from or through the center never hikes. The eight directions call FG2's picker.
 - Two PRs: camera on the stick, then the d-pad. Tests: a swipe starting at, ending at and crossing the center never hikes; each direction in both orientations; the turn holds for the chosen time and then recenters, on a run and on a pass, at the default and at a changed number, with no other trigger.
 
-## [ ] FG8. The d-pad after the whistle (J, 2026-12-21 23:51)
+## [x] FG8. The d-pad after the whistle (J, 2026-12-21 23:51): #411
 - Up pressed repeatedly: hurry-up, the last play lined up at once. Down pressed repeatedly: spike. Timeout stays in the pause menu. The d-pad before the snap is unchanged.
 
-## [ ] FG9. Defense camera options (J, 2026-12-21 23:51)
+## [x] FG9. Defense camera options (J, 2026-12-21 23:51): #412
 - Tight, Medium and Wide as everywhere. An option to stand behind the defense, and a tight view centered on the man you control.
 
-## [ ] FG10. League games: a refused audible or carrier change may leave no HIKE button
+## [x] FG10 (not reproduced, no change). League games: a refused audible or carrier change may leave no HIKE button
 - Found by reading the code, not reproduced. Reproduce first.
+
+## [x] FG11. Oklahoma Run: chasers and the looping field (J, 2026-12-22 02:10): #413
