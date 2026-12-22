@@ -1,7 +1,8 @@
 /**
- * The app shell: one navigation for the whole game. A bottom bar on a phone (Play · League · Team · Explore ·
- * Design), a side rail from tablet width up. It holds callbacks, never screens, so it imports none of them (no
- * cycles): the title screen registers Play and the franchise list, an open franchise's hub registers the rest.
+ * The app shell: one navigation for the whole game. A bottom bar on a phone (outside a franchise Play · League · Design ·
+ * Film; inside one Team · Roster · League · Film · Design: routes.ts), a side rail from tablet width up. It holds
+ * callbacks, never screens, so it imports none of them (no cycles): main.ts registers the first bar's places, an open
+ * franchise's hub its own.
  *
  * Full-screen tools (the game, the explorer, the depth chart, the team editor, the intro) own the whole screen; the
  * bar hides itself under them by CSS (`body:has(...)`, shell.css), so no screen has to remember to.
@@ -9,20 +10,17 @@
 import { mount } from '../teams/svg';
 import { el } from '../ui';
 import { NAV_ICONS } from './icons';
-import { routeTarget, SHELL_ROUTES, type Route, type ShellState } from './routes';
+import { routesOf, routeTarget, type HomeRoutes, type Route, type ShellState } from './routes';
 import './shell.css';
 
 export type { Route } from './routes';
 
-const state: ShellState = { home: null, franchises: null, franchise: null };
+const state: ShellState = { home: null, franchise: null };
 let bar: HTMLElement | null = null;
 let current: Route = 'play';
 
-/** The title screen and the franchise list: always there. */
-export function setShellHome(home: () => void, franchises: () => void): void {
-  state.home = home;
-  state.franchises = franchises;
-}
+/** The places outside a franchise: always there (main.ts). */
+export function setShellHome(home: HomeRoutes): void { state.home = home; }
 
 /**
  * An open franchise's routes (the hub calls this when it opens, with its own closures), or null when none is open.
@@ -58,13 +56,12 @@ function draw(): void {
   const f = state.franchise;
   bar.replaceChildren(
     el('div', { className: 'shell-brand' }, [el('span', { className: 'shell-mark', text: f?.label ?? 'FG' })]),
-    ...SHELL_ROUTES.map((r) => {
+    ...routesOf(state).map((r) => {
       const b = el('button', { className: `shell-tab${r.id === current ? ' on' : ''}`, onClick: () => go(r.id) }, [
         el('span', { className: 'shell-icon' }, [mount(NAV_ICONS[r.id])]),
         el('span', { className: 'shell-label', text: r.label }),
       ]);
       b.dataset['route'] = r.id;
-      b.setAttribute('aria-label', f || r.id === 'play' ? r.label : `${r.label} (opens your franchises)`);
       if (r.id === current) b.setAttribute('aria-current', 'page');
       return b;
     }),

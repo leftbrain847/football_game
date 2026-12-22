@@ -39,9 +39,9 @@ function loading(title: string, sub: string): Promise<void> {
 
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
-  // No franchise open: the shell's League, Team, Explore and Design tabs come here.
+  // No franchise open: the first bar (shell/routes.ts), where League is this list.
   setShellFranchise(null);
-  markRoute('team');
+  markRoute('league');
   const b = await saves(), list = await listSlots(b);
   const where = b.kind === 'memory' ? 'This browser can’t keep saves. Export your franchise to keep it.' : b.kind === 'localstorage' ? 'Saved in this browser, which has room for a slot or two.' : 'Saved on this device.';
   const slots = list.map((e) => {

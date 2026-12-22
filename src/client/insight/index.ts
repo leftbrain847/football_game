@@ -36,7 +36,7 @@ function draw(nav: Nav, r: Route): HTMLElement {
         return b;
       }));
       const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : r.k === 'people' ? peopleTab(nav, r) : r.k === 'film' ? filmRoom(nav, r.filter) : explore(nav);
-      return el('div', {}, [top, body]);
+      return el('div', {}, nav.ctx.noTabs ? [body] : [top, body]);
     }
     case 'era': return eraPage(nav, r);
     case 'decade': return decadePage(nav, r);
@@ -59,5 +59,7 @@ function draw(nav: Nav, r: Route): HTMLElement {
 export const mountLeague = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'story' }, draw);
 /** The section at Explore, in `root`, or back where it was left (`at`, from `nav.memo()`). */
 export const mountExplore = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'explore' }, draw);
+/** The section at one of its top pages (the host's own tab row picks which), or back where it was left. */
+export const mountTop = (root: HTMLElement, page: 'story' | 'trends' | 'people' | 'explore' | 'film', ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: page }, draw);
 /** The section at any page (a deep link). */
 export const mountAt = (root: HTMLElement, ctx: InsightCtx, at: Route): Nav => mountSection(root, ctx, at, draw);
