@@ -1,6 +1,6 @@
 /**
- * League setup: the step between picking your team and the draft room, for a franchise that starts with a draft
- * (`pre_draft`, `full_draft`). Set the rules first (one Rules entry: League rules, the sandbox with the commissioner's
+ * League setup: the last step of a new franchise, whatever its start (J, 2026-12-22: every start opens on the rules).
+ * A draft start goes on to the draft room, a preseason start to the hub. Set the rules first (one Rules entry: League rules, the sandbox with the commissioner's
  * rulebook as its first tab), see what's working under them (the rules lab), play them yourself (Red v Blue), then draft. Everything applies from season 1
  * (src/league/lab/setup.ts); "Standard rules" skips it all. Before the draft opens, every staff studies the lab, so
  * their boards follow it. DOM only.
@@ -8,10 +8,10 @@
 import type { FranchiseState } from '../../franchise';
 import { RULEBOOK, ruleValue, type RuleValue } from '../../league/rulebook';
 import { DEFAULT_LAB_CONFIG, labOf, rulesKey, withLab, type LabRecord } from '../../league/lab';
-import { applySetup, labIsCurrent, setupRules, withStudy } from '../../league/lab/setup';
+import { applySetup, firstSeasonOf, labIsCurrent, setupRules, withStudy } from '../../league/lab/setup';
 import { playTestLineups, playTestTeams } from '../../league/lab/playtest';
 import { sandboxOf, tidySandbox, type SandboxSettings } from '../../league/sandbox';
-import { withPosPrefs } from '../../franchise';
+import { draftOf, withPosPrefs } from '../../franchise';
 import { button, card, pageHeader } from '../ds/components';
 import { appBar, page, toast } from '../kit';
 import { el } from '../ui';
@@ -32,6 +32,12 @@ export interface SetupOptions {
   onLeave: () => void;
 }
 
+/** What the page says before a draft, and before a season that starts with full rosters. */
+const SETUP_WORDS = {
+  draft: { when: 'before the draft', sub: 'Set the rules before anyone is drafted. Everything here applies from season 1, and every staff studies what works under it before it drafts.', go: 'To the draft', skip: 'Set every rule back to the standard and go to the draft?' },
+  preseason: { when: 'before the season', sub: 'Set the rules before the first game. Everything here applies from season 1.', go: 'Start the season', skip: 'Set every rule back to the standard and start the season?' },
+} as const;
+
 const app = (): HTMLElement | null => document.getElementById('app');
 const show = (node: HTMLElement): void => { app()?.replaceChildren(node); window.scrollTo(0, 0); };
 
@@ -40,6 +46,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
   // Every edit is applied to the franchise as it was made (reshaping players is not repeatable on top of itself).
   let sandbox: SandboxSettings = sandboxOf(initial), book: Record<string, RuleValue> = {};
   let state = initial, busy = false;
+  const drafts = !!draftOf(initial), W = drafts ? SETUP_WORDS.draft : SETUP_WORDS.preseason;
   const bent = (): boolean => rulesKey(setupRules(state)) !== rulesKey({}) || Object.keys(tidySandbox(sandbox)).length > 0;
   const apply = async (): Promise<void> => {
     const lab = labOf(state);
@@ -58,9 +65,9 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     const status = el('p', { className: 'setup-status', text: '' });
     const bar = el('progress', { className: 'setup-progress' });
     bar.max = 1; bar.value = 0; bar.hidden = true;
-    const toDraft = button('To the draft', () => void go(), 'primary');
+    const toDraft = button(W.go, () => void go(), 'primary');
     const standard = button('Standard rules', () => {
-      if (bent() && !confirm('Set every rule back to the standard and go to the draft?')) return;
+      if (bent() && !confirm(W.skip)) return;
       void (async () => { await o.save(initial); o.onDone(initial); })();
     }, 'quiet');
     async function go(): Promise<void> {
@@ -70,13 +77,14 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
       try {
         let next = state;
         if (!bent()) next = withPosPrefs(withLab(initial, null), undefined);
-        else if (!labIsCurrent(state)) next = await study(status, bar);
+        // The lab informs the staffs' draft boards: with no draft on there is nobody to tell.
+        else if (drafts && !labIsCurrent(state)) next = await study(status, bar);
         await o.save(next);
         o.onDone(next);
       } catch (e) { toast((e as Error).message, 'bad', 5000); busy = false; toDraft.disabled = false; }
     }
     show(page(appBar({ kicker: 'New league', title: 'League setup', back: { label: 'Back to your franchises', onClick: o.onLeave } }), [
-      pageHeader({ kicker: `${state.league.name} · before the draft`, title: 'League setup', sub: 'Set the rules before anyone is drafted. Everything here applies from season 1, and every staff studies what works under it before it drafts.' }),
+      pageHeader({ kicker: `${state.league.name} · ${W.when}`, title: 'League setup', sub: W.sub }),
       el('div', { className: 'setup-steps' }, [
         // One Rules entry (J, 2026-12-11): the rulebook, presets, house rules, physics, bodies and coaches on one screen.
         step('Rules for season 1', rulesSummary(setupChanges(state, sandbox)), 'Open the rules', rulesPage, 'secondary', 'setup-rules-card'),
@@ -122,7 +130,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
         apply: async (s, b) => { sandbox = s; book = { ...book, ...b }; await apply(); },
         rulebook: {
           // The rulebook reads the season it changes from the clock: the season this league plays first.
-          state: () => ({ ...state, clock: { ...state.clock, year: state.clock.year + 1 } }),
+          state: () => ({ ...state, clock: { ...state.clock, year: firstSeasonOf(state) } }),
           onConfirm: async (next) => {
             const rules = (next.extra?.['league'] as { rules?: Parameters<typeof ruleValue>[0] } | undefined)?.rules ?? {};
             book = Object.fromEntries(RULEBOOK.map((r) => [r.id, ruleValue(rules, r)]));

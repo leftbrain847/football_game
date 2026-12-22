@@ -1,5 +1,5 @@
 /**
- * League setup before a new league's first draft (the `pre_draft` and `full_draft` starts): the sandbox and the
+ * League setup before a new league's first game (every start; a draft start before its draft): the sandbox and the
  * commissioner's rulebook applied from season 1, and the rules lab's findings handed to every staff's draft board.
  *
  * Elsewhere a rule change takes effect next season: the season in progress keeps its rules. A league that hasn't
@@ -9,6 +9,7 @@
  */
 import { deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { draftOf, withPosPrefs } from '../../franchise/draft';
+import { autoDepthChart } from '../../franchise/generate';
 import type { FranchiseState } from '../../franchise/types';
 import { withRules, type RuleValue } from '../rulebook';
 import { applySandbox, rulebookPart, sandboxEngine, sandboxOf, type SandboxSettings } from '../sandbox';
@@ -45,8 +46,16 @@ export function applySetup(state: FranchiseState, sandbox: SandboxSettings, rule
   let w = { ...league, franchise: state, rules: withRules(rulebookPart(league.rules, sandboxEngine(sandboxOf(state))), rulebook) };
   w = applySandbox(w, sandbox, { reshapeNow: true });
   const { franchise, ...rest } = w;
-  return withLeague(franchise, rest);
+  // A preseason start has no draft to set the charts after: reshaped rosters line up by who they are now.
+  return withLeague(!d && sandbox.players ? withFreshCharts(franchise) : franchise, rest);
 }
+
+/** Every team's depth chart made again from its roster as it is. */
+const withFreshCharts = (s: FranchiseState): FranchiseState =>
+  ({ ...s, depthCharts: { ...s.depthCharts, ...Object.fromEntries(s.league.teams.map((t) => [t.id, autoDepthChart(s, t.id)])) } });
+
+/** The season these rules start with: the draft's own, or (no draft on) the one the clock is at. */
+export const firstSeasonOf = (state: FranchiseState): number => draftOf(state)?.seasonYear ?? state.clock.year;
 
 /** Whether a lab on file was run under the rules the league has now. */
 export const labIsCurrent = (state: FranchiseState): boolean => labOf(state)?.rulesKey === rulesKey(setupRules(state));
