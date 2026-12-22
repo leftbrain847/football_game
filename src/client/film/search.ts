@@ -45,6 +45,7 @@ export const SEARCH_WORDS = {
   watch: 'Watch',
   watchOnly: 'Watch only',
   countOnly: 'Count only',
+  otherView: (m: SearchMode, n: number): string => `${n} more filter${n === 1 ? '' : 's'} in ${m === 'count' ? 'Watch' : 'Count'}`,
   oneTeam: 'Watch filters one team',
   pickSide: 'Count needs Offense or Defense',
   noMoveResult: 'Not when counting carrier moves',

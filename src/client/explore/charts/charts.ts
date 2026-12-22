@@ -9,7 +9,7 @@ import { h, mount, t as txt, type SvgNode } from '../../teams/svg';
 import { el } from '../../ui';
 import { add, chip, openSheet } from '../dom';
 import { setFilter } from '../edit';
-import type { ExplorerContext } from '../screen';
+import type { ExplorerContext } from '../panel';
 import { binFilter, boxFilters, CHARTS, hitTest, histogram, scatterModel, teamUnits, type ColourBy, type ScatterModel } from './model';
 
 type Tab = 'scatter' | 'histogram' | 'teams';

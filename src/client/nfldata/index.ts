@@ -14,8 +14,8 @@ import { carryYear, usableCheckpoint } from '../../league/store/rewind';
 import { worldKey } from '../../league/store/chunks';
 import { simLabels } from '../../league/nfldata/adapter';
 import { runNflDataJob, type NflDataJob, type NflDataReply } from '../../league/nfldata/remote';
-import { appBar, emptyState, page } from '../kit';
-import { el, render } from '../ui';
+import { emptyState } from '../kit';
+import { el } from '../ui';
 import { playsStore, type PlaysStore } from '../plays/store';
 import { playsSink } from '../plays/seasons';
 import { makeNflDataWorker } from './nfldata_worker_url';
@@ -87,7 +87,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
     const live = current?.season === season ? current : null;
     const rows = live ? live.rows : await store.get<PackedWarehouse>({ world: worldKey(ctx.state()), kind: 'rows', season });
     if (gone) return;
-    if (!rows) { status('That season’s plays are gone', 'The device’s plays budget made room for newer seasons. Make it again from the League section’s Data tab.'); return; }
+    if (!rows) { status('That season’s plays are gone', 'The device’s plays budget made room for newer seasons. Make it again from Team › File › Storage.'); return; }
     const r = await buildNflData({ franchise: ctx.state(), season, rows, ...(live ? { live: live.live } : {}) }, ctx.noWorker);
     if (gone) return;
     if (!r.ok) { status('Roster could not read this season', r.error); return; }
@@ -111,7 +111,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
       if (current && kept.includes(current.season)) current = null;
       const seasons = current ? [current.season, ...kept] : kept;
       if (gone) return;
-      if (!seasons.length) { status('No seasons yet', 'Sim a season in the League section. Every snap it plays fills Roster: rankings, value, contracts, moves and the week’s matchups.'); return; }
+      if (!seasons.length) { status('No seasons yet', 'Sim a season on Team. Every snap it plays fills Roster: rankings, value, contracts, moves and the week’s matchups.'); return; }
       await show(store, seasons[0]!, seasons);
     } catch (e) {
       if (!gone) status('Roster could not open', (e as Error).message);
@@ -119,13 +119,4 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
   })();
 
   return () => { gone = true; teardown?.(); root.replaceChildren(); };
-}
-
-/** The Roster Grader as a page under the hub. */
-export function openNflData(o: NflDataContext & { backLabel: string; onBack: () => void }): void {
-  let stop: (() => void) | null = null;
-  const area = el('section', { className: 'nd-area' });
-  render(page(appBar({ kicker: o.state().league.name, title: 'Roster', back: { label: o.backLabel, onClick: () => { stop?.(); o.onBack(); } } }), [area], 'nd'));
-  stop = mountNflDataArea(area, o);
-  window.scrollTo(0, 0);
 }

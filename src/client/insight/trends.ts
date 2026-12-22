@@ -103,6 +103,6 @@ export function trends(nav: Nav, view: TrendView = 'concepts'): HTMLElement {
     el('header', { className: 'ins-head' }, [el('span', { className: 'ins-kicker', text: `${src.label} · ${seasons.length} seasons` }), el('h1', { className: 'ins-title', text: 'Trends' })]),
     tabs,
     ...body,
-    el('p', { className: 'ins-foot' }, [link('Ask your own question in Explore ›', () => nav.go({ k: 'explore' }))]),
+    el('p', { className: 'ins-foot' }, [link('Ask your own question ›', () => nav.go({ k: 'explore' }))]),
   ]);
 }

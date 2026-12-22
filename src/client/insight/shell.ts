@@ -162,7 +162,7 @@ export function routeName(r: Route, src: InsightSource): string {
   switch (r.k) {
     case 'story': return 'Story';
     case 'trends': return 'Trends';
-    case 'explore': return 'Explore';
+    case 'explore': return 'Count snaps';
     case 'film': return 'Film Room';
     case 'era': return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`;
     case 'decade': return `${r.from}s`;
