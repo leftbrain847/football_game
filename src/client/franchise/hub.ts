@@ -231,7 +231,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       const source = l && l.history.length ? await leagueSource(store, state, { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt }, { label: state.league.name }) : null;
       if (!root.isConnected) return;
       openFilmHome({
-        root, tab, world, leagueName, ...(at ? { at, onBack: back } : {}),
+        root, tab, world, leagueName, ...(at ? { at } : {}),
         ...(source ? { franchise: {
           source,
           ctx: {

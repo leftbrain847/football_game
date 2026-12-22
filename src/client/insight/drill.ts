@@ -25,6 +25,7 @@ import { ruleMarkers } from './story';
 import { delta, epa, int, lb, one, pct, span, unitWords } from './words';
 import { watch3dButton } from '../game/watch3d';
 import { entryOf } from '../../league/store/reels';
+import { COL } from '../../league/playlog';
 import { PLAYOFF_WEEK } from '../../league/season';
 import { saveToReel } from './reels';
 
@@ -328,10 +329,13 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
     // The snap into a reel: its own row (so it plays after the season's rows go) and where it is in this league.
     const wk = f.week === null || f.week < 0 ? '' : f.week >= PLAYOFF_WEEK ? ` · playoffs ${f.week - PLAYOFF_WEEK}` : ` · week ${f.week}`;
     const caption = `${r.season}${wk} · ${f.offense} v ${f.defense} · ${f.situation}`;
-    const save = saveToReel(nav, () => entryOf(shown, row, { world: src.id, season: r.season, row: r.row }, caption));
+    const save = saveToReel(nav, () => {
+      const g = shown.games[shown.plays[row]![COL.game]!]!, home = nav.ctx.look?.team(g.home), away = nav.ctx.look?.team(g.away);
+      return entryOf(shown, row, { world: src.id, season: r.season, row: r.row }, caption, home && away ? { home, away } : undefined);
+    });
     return el('div', {}, [
       el('div', { className: 'ins-film' }, [film]),
-      ...(save ? [el('div', { className: 'ins-reel-bar' }, [save])] : []),
+      el('div', { className: 'ins-reel-bar' }, [save]),
       ...(exact ? [] : [el('p', { className: 'ins-note', text: 'This replay doesn\'t match the record of the snap (another engine version?).' })]),
       grid([
         kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · week ${f.week}` : ''}` }),

@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   if (q.has('draft')) f = startDraft(f, 'rookie');
   installShell();
   const nothing = (): void => {};
-  setShellFranchise({ label: f.league.teams[0]!.abbreviation, team: nothing, league: nothing, explore: nothing, design: nothing });
+  setShellFranchise({ label: f.league.teams[0]!.abbreviation, team: nothing, league: nothing, roster: nothing, film: nothing, design: nothing });
   registerExploreHooks({ franchise: () => f, face: (p, size) => facePortrait(p.id, size) });
   openRosterHome({
     state: () => f, teamId: f.userTeamId!, onBack: nothing, backLabel: 'Back', store: async () => store,

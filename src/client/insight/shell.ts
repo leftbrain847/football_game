@@ -35,7 +35,8 @@ export type Route =
   | { k: 'whatif' }
   /** The Reels list, and one reel (src/client/insight/reels.ts). */
   | { k: 'reels' }
-  | { k: 'reel'; id: number };
+  /** `shelf`: which shelf the reel is on (the league's when absent). */
+  | { k: 'reel'; id: number; shelf?: string };
 
 export type TrendView = 'concepts' | 'defenses' | 'mix' | 'bodies' | 'moves' | 'scoring';
 
@@ -72,8 +73,10 @@ export interface InsightCtx {
   elsewhere?: (r: Route) => (() => void) | null;
   /** The top pages' own tab row (Story, Trends, …) isn't drawn: the host's tabs do that. */
   noTabs?: boolean;
-  /** The league's reels on this device (src/client/plays/reels.ts). Absent: no Save to reel, no Reels list. */
+  /** The league's reels on this device (src/client/plays/reels.ts), shown beside the device's shelf. */
   reels?: ReelShelf;
+  /** The device's shelf (src/client/film/shelves.ts); absent: the plays store's. Tests and dev pages pass their own. */
+  deviceReels?: ReelShelf;
 }
 
 /** The section's state while it's on screen. */
