@@ -14,3 +14,5 @@ One line per merge: time, PR, item, what it does.
 - #405, the pre-snap d-pad: review findings fixed in 63b13a4, CI green, second review running. Held for J.
 - 23:28 #405, the pre-snap d-pad, merged on J's "Yes, merge 405" (second review passed). All six of J's items are on main. #408 log.
 - 23:30 J opened the UAT: the first lesson at Medium was drawn from far off. Cause: the presets sat on the Auto framing, which refits to the men on the field. The #407 line above ("every slider number is measured from one reference shot") was wrong: the reference itself moved. #409 replaces it with one fixed camera; J on its test build, 23:46: "Camera's good now". Held for J's OK by number (changes test expectations).
+- 2026-12-22 02:10 J: "Everything else is good to merge to main and ship." 02:19 #409 (fixed camera), #411 (hurry-up and spike), #412 (defense views) merged. 03:14 #413 (Oklahoma Run: beaten tacklers are done, long runs stop looping back) merged. The live page is rebuilt from that main.
+- FG10 (missing HIKE in league games): not reproduced; about 38,000 line-ups through the league stepper, none refused. No code change.

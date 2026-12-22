@@ -14,6 +14,7 @@ Read only from `origin/main`. Only the guide edits this file.
 - 2026-12-21 23:28: "Yes, merge 405".
 - 2026-12-21 23:30, on the UAT: "First throw of UAT and what is this camera?" and 23:46, on #409's build: "Camera's good now. What else is outstanding".
 - 2026-12-21 23:51, on Q6 to Q8: "1 ALL game modes get my updated tight medium wide / 2 def gets the same options camera tilt allows zoom and off screen adjustment. I'd be open to having the option to flip directions so you're behind the defense and I'd also be open to having a tight view that centers your selected player / 3 TO can stay in pause but hurry up and spike should be up d pad repeatedly and down d pad repeatedly", then "Both post snap" and "Presnap doesn't need adjustment".
+- 2026-12-22 02:10, asked for #409 with #411 and #412 listed behind it: "Oklahoma drill tacklers are still chasing after getting beat and it sometimes gets stuck and loops the ball carrier back over the same 5-10 yard stretch repeatedly. Everything else is good to merge to main and ship. I trust you can find the issue and fix efficiently without me".
 
 ## Orders
 
