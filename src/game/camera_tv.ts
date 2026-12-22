@@ -507,7 +507,7 @@ export function fitCarry(shot: CameraShot, i: FramingInput, cfg: CameraConfig): 
  * Held sideways (the sideline camera, running across the screen): the shot's focus slid along the run so the carrier
  * stands `band.carryAtX` of the way across from the side he runs from (with the rig at rest; `sideLeadPerMps` metres
  * more per m/s he runs, for the rig's lag), the field ahead of him in view and clear of the
- * flick pad (bottom left) and the stick (bottom right). The rig's own lead put him at the screen's edge, over the pad.
+ * flick pad and the stick (the two bottom corners). The rig's own lead put him at the screen's edge, over the pad.
  */
 function fitCarrySideline(shot: CameraShot, carrier: { x: number; y: number; z: number }, cfg: CameraConfig, upfield: number): CameraShot {
   const B = cfg.band;

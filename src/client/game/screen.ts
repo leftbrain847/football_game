@@ -218,7 +218,7 @@ import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
-import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, hikeSpots, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
+import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, hikeTapped, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
@@ -286,7 +286,7 @@ export interface GameScreenConfig {
   theirPresnapMs: number;
   /** Hints show for your first this many plays. */
   hintPlays: number;
-  /** Where the steering stick (bottom right) and the flick pad (bottom left) sit (src/game/flick_pad.ts `controlSpots`). */
+  /** Where the steering stick (bottom left) and the d-pad (bottom right) sit (src/game/flick_pad.ts `controlSpots`). */
   layout: ControlsLayout;
   /** The flick pad: its rings, how long a move's arm stays lit, its colours. */
   pad: FlickPadConfig;
@@ -1063,7 +1063,7 @@ export function runGame(
   // Pace (../pace.ts, src/game/pace.ts): the two-speed stick and auto patience, both off unless stored on. The stick's
   // zone and the share last sent to the engine (a new snap starts at full speed).
   let pace = shared ? { ...loadPace(diffStore), auto: false } : loadPace(diffStore);
-  // The stick's side (../controls_side.ts): stick right and pad left, or flipped; every mode, either way up. It mirrors
+  // The stick's side (../controls_side.ts): stick left and d-pad right, or mirrored; every mode, either way up. It mirrors
   // the corner defaults; a control the player placed (./control_places.ts) sits where he put it.
   let controlsSide = loadControlsSide(diffStore);
   // A run's layout and a pass's, each its own (src/game/control_places.ts `LayoutKind`).
@@ -1445,9 +1445,9 @@ export function runGame(
     const v = viewport();
     return v.w > v.h;
   };
-  /** The run stick: bottom right (`controlSpots`), or where the player put it (`placesNow`). */
+  /** The run stick: bottom left (`controlSpots`), or where the player put it (`placesNow`). */
   const dialCentre = () => placesNow().run;
-  /** The moves pad: bottom left, or where the player put it. */
+  /** The moves pad (the d-pad): bottom right, or where the player put it. */
   const padCentre = () => placesNow().moves;
   /** The screen's height left free for the play (fractions): under the HUD and the lesson card, over the bottom row (the run stick and the pad on a run; on a pass the run stick and the throw stick, with the upper two at the sides). */
   const freeBand = (h: number): ScreenBand => {
@@ -1513,21 +1513,16 @@ export function runGame(
     hint(lessonHikeWords(lessonIx, missed, tut.config.words, throwControl));
   }
   const throwCentre = (): Vec => placesNow().throw;
-  /** The camera dial: over the moves pad on a run, over the run stick on a pass, or where the player put it. */
+  /** The camera dial: over the d-pad, or where the player put it. */
   const cameraCentre = (): Vec => placesNow().camera;
   /**
-   * HIKE before the snap (your ball, lined up; a receiver picked for routes too), see-through (`hikeSpots`); none
-   * otherwise. With no throw stick (tap to pass) it is on the run stick and the moves pad, run or pass.
+   * HIKE before the snap (your ball, lined up, a pass or a run; a receiver picked for routes too): small, see-through, in
+   * the middle of the d-pad (`dpadHike`); none otherwise.
    */
-  const hikeNow = (): ReturnType<typeof hikeSpots> => {
+  const hikeNow = (): ReturnType<typeof dpadHike> => {
     if (drillRun || placing || watching || !yours() || stage.kind !== 'presnap' || curr.phase !== 'presnap' || hud.thumbsOpen) return [];
     if (pending.some((i) => i.type === 'snap')) return [];
-    const { w, h } = viewport();
-    const at = qbScreen();
-    const ring = throwControl === 'sling' && curr.call.type === 'pass' && at ? ringGeometry(at, w, h, T).centre : null;
-    const stickOn = throwStickOn();
-    const spots = hikeSpots(curr.call.type === 'run' || !stickOn ? 'run' : 'pass', throwControl, { ...placesNow(), ring }, FT, flickTuning);
-    return stickOn ? spots : spots.filter((s) => s.id !== 'throw');
+    return dpadHike(placesNow().moves, FT);
   };
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
@@ -3148,20 +3143,21 @@ export function runGame(
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
     const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
-    // The stick (bottom right) and the flick pad (bottom left) stay on screen through every snap you play, dimmed when
+    // The stick (bottom left) and the d-pad (bottom right) stay on screen through every snap you play, dimmed when
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? null, T.dial.radiusPx, dpr(), carrying, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
-    drawFlickNow(performance.now());
     if (dialOn() && !placing) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending()) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
       hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
     }
+    // After the pad: HIKE sits on top of its middle.
+    drawFlickNow(performance.now());
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
     drawTags(w, h, alpha);
@@ -3525,9 +3521,7 @@ export function runGame(
         return select(hit);
       case 'hike':
         hikeTouches.add(e.pointerId);
-        // With the slingshot a pull from its ring still pulls (a tap there snaps).
-        if (!(throwControl === 'sling' && curr.call.type === 'pass' && hk?.id === 'throw')) return;
-        break;
+        return;
       case 'unpick':
         return select(null);
       case 'other':

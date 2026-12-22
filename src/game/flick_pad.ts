@@ -3,8 +3,9 @@
  * a clear d-pad type logo on the left for players to know where to flick … keep these both visible for all gameplay
  * modes").
  *
- * The steering stick sits bottom right and the pad bottom left, portrait and sideways alike, so the carrier runs up the
- * middle between them (`controlSpots`). The pad is a legend drawn as a glass plus, one mark per flick the left thumb
+ * The steering stick sits bottom left and the pad (the d-pad) bottom right (J, 2026-12-21; they were the other way round),
+ * portrait and sideways alike, so the carrier runs up the middle between them (`controlSpots`). The pad is a legend drawn
+ * as a glass plus, one mark per flick the other thumb
  * makes anywhere off the stick, exactly as `classifyGesture` reads them (`THUMB_FLICKS`, two_thumbs.ts; J, 2026-12-05):
  * a chevron on each bar for ◀ ▶ juke, ▲ truck and ▼ protect; a smaller chevron in each corner between the bars for the
  * diagonals (↖ ↗ stiff-arm with that arm, ↙ ↘ spin that way); and further out on the upright bar an out-and-back mark
@@ -236,7 +237,7 @@ export function padLit(last: { arm: PadArm; at: number } | null, now: number, c:
 }
 
 export interface ControlsLayout {
-  /** The steering stick's centre, bottom right, and the pad's, bottom left (px from the screen's top left). */
+  /** How far the steering stick's centre and the pad's sit from their own side edge and from the bottom, px. */
   stickFromSidePx: number;
   stickFromBottomPx: number;
   padFromSidePx: number;
@@ -254,12 +255,15 @@ export const DEFAULT_CONTROLS_LAYOUT: ControlsLayout = {
 };
 
 /**
- * Where the stick and the pad sit on a screen `w` × `h` (CSS px): stick bottom right, pad bottom left, either way up;
- * `side` 'stickLeft' (J, 2026-12-07: "L and R stick / d pad to flip") mirrors both across the screen.
+ * Where the stick and the pad sit on a screen `w` × `h` (CSS px): stick bottom left, pad bottom right, either way up
+ * (`side` 'stickLeft', the default: J, 2026-12-21); 'stickRight' mirrors both across the screen.
  */
 export function controlSpots(w: number, h: number, c: ControlsLayout = DEFAULT_CONTROLS_LAYOUT, side: ControlsSide = DEFAULT_CONTROLS_SIDE): { stick: { x: number; y: number }; pad: { x: number; y: number } } {
   const l = w > h ? c.landscape : c;
-  const stick = { x: w - l.stickFromSidePx, y: h - l.stickFromBottomPx }, pad = { x: l.padFromSidePx, y: h - l.padFromBottomPx };
-  if (side !== 'stickLeft') return { stick, pad };
-  return { stick: { x: w - stick.x, y: stick.y }, pad: { x: w - pad.x, y: pad.y } };
+  // Each distance is from the control's own side edge, so mirroring keeps it.
+  const left = side === 'stickLeft';
+  return {
+    stick: { x: left ? l.stickFromSidePx : w - l.stickFromSidePx, y: h - l.stickFromBottomPx },
+    pad: { x: left ? w - l.padFromSidePx : l.padFromSidePx, y: h - l.padFromBottomPx },
+  };
 }

@@ -63,7 +63,7 @@ export function pocketStep(st: PocketStickState, s: StickSample | null, c: Pocke
 
 /** The Controls sheet's lines for it (J, 2026-12-06): which thumb does what while you hold the ball on a pass. */
 export const POCKET_HELP = {
-  how: 'Right thumb: on the stick it moves the QB, on his ring it pulls to throw. Lift and touch the other to switch; a throw on the move is less sharp',
+  how: 'Left thumb: on the stick it moves the QB, on his ring it pulls to throw. Lift and touch the other to switch; a throw on the move is less sharp',
   tuck: "Push past the stick's rim and hold, or cross the line",
 } as const;
 

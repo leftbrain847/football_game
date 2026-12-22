@@ -631,7 +631,7 @@ export class Hud {
     ]);
   }
 
-  /** The steering stick (bottom right), the flick pad's twin (`DEFAULT_STICK_LOOK`): a glass disc and a lighter glass knob. `active`: it steers now; otherwise dimmed. */
+  /** The steering stick (bottom left), the flick pad's twin (`DEFAULT_STICK_LOOK`): a glass disc and a lighter glass knob. `active`: it steers now; otherwise dimmed. */
   drawDial(centre: { x: number; y: number } | null, knob: { x: number; y: number } | null, radiusPx: number, dpr: number, active = true, pace: { innerR: number; sprint: boolean } | null = null, look: StickLookConfig = DEFAULT_STICK_LOOK, pad: FlickPadConfig = DEFAULT_FLICK_PAD): void {
     const c = this.overlay;
     const w = Math.round(c.clientWidth * dpr);
@@ -868,7 +868,7 @@ export class Hud {
   }
 
   /**
-   * The flick pad (bottom left; src/game/flick_pad.ts): two crossed bars of glass (tinted, grained, a lit rim, a shaded
+   * The flick pad (the d-pad, bottom right; src/game/flick_pad.ts): two crossed bars of glass (tinted, grained, a lit rim, a shaded
    * lower edge and a glare), a white chevron per short flick near the middle, two gold ones per long flick at the ends,
    * a dot in the middle for the hold. The fired arm glows and its word shows over the pad. Dimmed while it can't be used.
    */

@@ -76,8 +76,11 @@ export interface FlickThrowConfig {
   words: { offField: string; noOneBack: string };
   /** A flick at or past this share of the way from `slow` to `fast` throws a bullet; slower, a touch ball. */
   bulletShare: number;
-  /** The HIKE circles over the moves pad and the run stick, and in the slingshot's ring, px; over the throw stick it is `startPx`. */
-  hike: { movesR: number; stickR: number; slingR: number; label: string };
+  /**
+   * HIKE: small, in the middle of the d-pad (`padR`, J 2026-12-21; `dpadHike`). `movesR`, `stickR` and `slingR` are the
+   * flick's and slingshot's older places (`hikeSpots`), which the screen no longer uses.
+   */
+  hike: { padR: number; movesR: number; stickR: number; slingR: number; label: string };
   /** After a throw, its aim and landing marks stay this long, ms. */
   markMs: number;
   /** mph to the engine's yd/s: `ydPerMile` / `secPerHour` (1760 / 3600). */
@@ -94,7 +97,7 @@ export const DEFAULT_FLICK_THROW: FlickThrowConfig = {
   back: { dotYds: 4, awayYds: 3 },
   words: { offField: 'Lift on the field to aim', noOneBack: 'No one back there: flick farther back to throw it away' },
   bulletShare: 0.6,
-  hike: { movesR: 54, stickR: 58, slingR: 44, label: 'HIKE' },
+  hike: { padR: 22, movesR: 54, stickR: 58, slingR: 44, label: 'HIKE' },
   markMs: 900,
   unit: { ydPerMile: 1760, secPerHour: 3600 },
 };
@@ -326,6 +329,11 @@ export function hikeSpots(kind: 'run' | 'pass', control: ThrowControl, at: { mov
     { id: 'run', centre: at.run, r: c.hike.stickR },
     thr,
   ];
+}
+
+/** HIKE before the snap: one small circle in the middle of the d-pad (J, 2026-12-21), on a pass and a run alike. */
+export function dpadHike(dpad: Vec, c: FlickThrowConfig = DEFAULT_FLICK_THROW): { id: 'moves'; centre: Vec; r: number }[] {
+  return [{ id: 'moves', centre: dpad, r: c.hike.padR }];
 }
 
 /** The flick's trail kept for drawing and for the speed: the last `keepMs` of samples (at least two). */

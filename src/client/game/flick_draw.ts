@@ -1,7 +1,6 @@
 /**
  * Drawing the flick throw (src/game/flick_throw.ts) on the HUD's overlay canvas, after the stick and the pad: the
- * see-through HIKE circle before the snap (over the QB on a pass, in the middle of the stick on a run, in the slingshot's
- * ring), the start ring while the QB holds the ball, the flick's trail, and for a moment after the throw where it was
+ * see-through HIKE circle before the snap (small, in the middle of the d-pad), the start ring while the QB holds the ball, the flick's trail, and for a moment after the throw where it was
  * aimed and where it comes down (short: warm). Colours and sizes are this file's `FLICK_LOOK`.
  */
 import type { Vec } from '../../../engine/src';
@@ -12,7 +11,7 @@ export const FLICK_LOOK = {
   hikeRim: 'rgba(255,255,255,0.7)',
   hikeText: 'rgba(255,255,255,0.95)',
   hikeShadow: 'rgba(0,0,0,0.55)',
-  hikeFont: '800 22px Inter, system-ui, sans-serif',
+  hikeFont: '800 12px Inter, system-ui, sans-serif',
   rimPx: 2,
   startRing: 'rgba(255,255,255,0.35)',
   startDash: [5, 5] as number[],
