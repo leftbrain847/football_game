@@ -112,7 +112,12 @@ describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause
   it('the corner buttons are hidden and take no taps; ❚❚ stays visible and takes taps', () => {
     expect(F.roles.buttons).toBe('hide');
     expect(partsWith('hide')).toEqual(['buttons']);
-    expect(partsWith('stay')).toEqual(['pause']);
+    // J, 2026-12-22: the camera toggle too, "visible and tappable during all forms of all game play".
+    expect(partsWith('stay')).toEqual(['camera', 'pause']);
+    expect(partAlpha('camera', true, false)).toBeGreaterThanOrEqual(0.5);
+    expect(takesTaps('camera', true)).toBe(true);
+    expect(css).toContain(`.game.snap-live .hud-side > .hud-cam { opacity: ${partAlpha('camera', true, false)}; visibility: visible; pointer-events: auto;`);
+    expect(css.indexOf('.game.snap-live .hud-side > .hud-cam {')).toBeGreaterThan(css.indexOf('.game.snap-live .hud-side > :not(.hud-pause) {'));
     expect(partAlpha('buttons', true, false)).toBe(0);
     expect(takesTaps('buttons', true)).toBe(false);
     expect(partAlpha('pause', true, false)).toBe(F.stayAlpha);
