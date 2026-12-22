@@ -1,7 +1,7 @@
 // The camera presets (J, 2026-12-21; src/game/camera_presets.ts): Tight, Medium and Wide, one config object each.
 import { describe, expect, it } from 'vitest';
 import {
-  CAMERA_PRESETS, cameraPreset, DEFAULT_SCREEN, describeCustomView, emptyCustomViews, matchingPreset, nextCameraPreset, parseCameraPreset,
+  adjustFrom, CAMERA_PRESETS, cameraPreset, DEFAULT_SCREEN, describeCustomView, emptyCustomViews, matchingPreset, nextCameraPreset, parseCameraPreset,
   parseCustomViews, pickedView, presetAdjust, presetFraming, saveCustomView, storedCustomViews, viewAdjust,
 } from '../../src/game';
 import { overrideCamera } from '../../src/game/camera_adjust';
@@ -16,6 +16,16 @@ describe('camera presets', () => {
     ]);
     expect(CAMERA_PRESETS.default).toBe('medium');
     expect(CAMERA_PRESETS.drill).toBe('medium');
+  });
+
+  it('the sliders measure from one reference shot, whatever view was picked (J, 2026-12-21)', () => {
+    const shown = { zoom: 0.5, heightM: 3, losPct: 40 };
+    // On the reference already (a preset, or a Custom view saved from one): the sliders open where the picture is.
+    expect(adjustFrom('auto', shown, 'tv')).toEqual({ mode: 'auto', adjust: shown });
+    // A Custom view on an old Tight or Wide: its numbers mean another shot, so the sliders open on the default preset.
+    for (const old of ['tight', 'wide'] as const) expect(adjustFrom(old, shown, 'tv')).toEqual({ mode: 'auto', adjust: presetAdjust('medium') });
+    // Classic keeps its own shots.
+    for (const m of ['tight', 'wide', 'auto'] as const) expect(adjustFrom(m, shown, 'classic')).toEqual({ mode: m, adjust: shown });
   });
 
   it('cycles Tight → Medium → Wide → Tight', () => {
