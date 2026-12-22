@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deltaTone, fmtDelta, fmtInt, fmtNum, fmtPct, nextSort, sortOrder, sparkPoints, sparkline } from '../../src/client/ds/data';
 import { INTER_OFL } from '../../src/client/fonts/inter_licence';
-import { routeTarget, SHELL_ROUTES, type ShellState } from '../../src/client/shell/routes';
+import { FRANCHISE_ROUTES, HOME_ROUTES, routesOf, routeTarget, type ShellState } from '../../src/client/shell/routes';
 import { NAV_ICONS } from '../../src/client/shell/icons';
 import { walk } from '../../src/client/teams/svg';
 
@@ -64,19 +64,28 @@ describe('design system: table sorting', () => {
 describe('the shell', () => {
   const calls: string[] = [];
   const f = (n: string) => () => { calls.push(n); };
-  it('without a franchise, Play is the title screen and every other tab opens the franchise list', () => {
-    const s: ShellState = { home: f('home'), franchises: f('list'), franchise: null };
-    for (const r of SHELL_ROUTES) routeTarget(s, r.id)!();
-    expect(calls.splice(0)).toEqual(['home', 'list', 'list', 'list', 'list']);
+  const home = { play: f('play'), league: f('franchises'), design: f('library'), film: f('reels') };
+  const franchise = { label: 'HAR', team: f('team'), roster: f('roster'), league: f('league'), film: f('film'), design: f('design') };
+  it('without a franchise: Play, League (your franchises), Design and Film, each its own place', () => {
+    const s: ShellState = { home, franchise: null };
+    expect(routesOf(s).map((r) => r.label)).toEqual(['Play', 'League', 'Design', 'Film']);
+    for (const r of routesOf(s)) routeTarget(s, r.id)!();
+    expect(calls.splice(0)).toEqual(['play', 'franchises', 'library', 'reels']);
   });
-  it("with one open, the tabs are that franchise's", () => {
-    const s: ShellState = { home: f('home'), franchises: f('list'), franchise: { label: 'HAR', team: f('team'), league: f('league'), explore: f('explore'), design: f('design') } };
-    for (const r of SHELL_ROUTES) routeTarget(s, r.id)!();
-    expect(calls.splice(0)).toEqual(['home', 'league', 'team', 'explore', 'design']);
-    expect(SHELL_ROUTES.map((r) => r.label)).toEqual(['Play', 'League', 'Team', 'Explore', 'Design']);
+  it("with one open: Team, Roster, League, Film and Design, all that franchise's", () => {
+    const s: ShellState = { home, franchise };
+    expect(routesOf(s).map((r) => r.label)).toEqual(['Team', 'Roster', 'League', 'Film', 'Design']);
+    for (const r of routesOf(s)) routeTarget(s, r.id)!();
+    expect(calls.splice(0)).toEqual(['team', 'roster', 'league', 'film', 'design']);
+  });
+  it('a place the bar on show doesn\'t have leads nowhere (Team and Roster wait for a franchise; Play for leaving it)', () => {
+    expect(routeTarget({ home, franchise: null }, 'team')).toBeNull();
+    expect(routeTarget({ home, franchise: null }, 'roster')).toBeNull();
+    expect(routeTarget({ home, franchise }, 'play')).toBeNull();
+    expect(routeTarget({ home: null, franchise: null }, 'play')).toBeNull();
   });
   it('every tab has an icon drawn with currentColor and no style attribute', () => {
-    for (const r of SHELL_ROUTES) {
+    for (const r of [...HOME_ROUTES, ...FRANCHISE_ROUTES]) {
       const nodes = walk(NAV_ICONS[r.id]);
       expect(nodes[0]!.attrs['stroke']).toBe('currentColor');
       expect(nodes.every((n) => !('style' in n.attrs))).toBe(true);

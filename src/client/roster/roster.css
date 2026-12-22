@@ -71,3 +71,9 @@ body.shell #app > main.rh { padding-bottom: calc(var(--nav-h) + var(--safe-b)); 
 .rh .rh-sheet.nfl-data .shell > .sheet-backdrop:has(.units) { position: static; display: block; background: none; }
 .rh .rh-sheet.nfl-data .sheet-backdrop:has(.units) .sheet { max-width: none; width: auto; max-height: none; overflow: visible; box-shadow: none; animation: none; }
 .rh .rh-sheet.nfl-data .sheet-backdrop:has(.units) .close { display: none; }
+
+/* The tools scroll sideways at their own width: squeezed, their words ran over each other. */
+.rh .xp-embed .xp-tools > * { flex: 1 0 auto; }
+
+/* A phone on its side: the presets (also under the tools' list button) and the hint make room for the players. */
+@media (max-height: 480px) { .rh .xp-embed :is(.xp-presets, .xp-hint) { display: none; } }

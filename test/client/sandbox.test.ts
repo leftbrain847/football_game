@@ -170,9 +170,10 @@ describe('exhibition settings stay out of league games and the tutorial', () => 
 });
 
 // Rules audit #1: in a league, every rule is on one screen, League rules (the Sandbox with the commissioner's rulebook
-// as its first tab, confirmed on its own review step), and the League section's Rules tab links to it.
+// as its first tab, confirmed on its own review step). Its one door is Design's Rules (J, 2026-12-22,
+// docs/decisions/reorg_2026_12_22.md): the League section has none, and the hub opens it only from Design.
 describe('one League rules screen', () => {
-  it('the Sandbox shows the rulebook in a league (League setup too since 2026-12-11, not exhibition) and the hub and League section open it', async () => {
+  it('the Sandbox shows the rulebook in a league (League setup too since 2026-12-11, not exhibition) and Design is the one way to it', async () => {
     const { readFileSync } = await import('node:fs');
     const src = (p: string): string => readFileSync(`src/client/${p}`, 'utf8');
     const sb = src('sandbox/index.ts');
@@ -188,10 +189,14 @@ describe('one League rules screen', () => {
     expect(sb).toContain("...(tab === 'rulebook' ? [] : [bar])");
     expect(sb).toMatch(/rulesTab\(\{[^]*busy: ctx\.busy/);
     const hub = src('franchise/hub.ts');
-    expect(hub).toContain("tile('League rules',");
+    expect(hub).not.toContain("tile('League rules',");
     expect(hub).not.toContain("tile('Sandbox',");
     expect(hub).toContain('busy: simming');
-    expect(hub).toContain("leagueRules: (back) => sandbox(back, 'rules')");
-    expect(src('league/screen.ts')).toContain('o.leagueRules!(');
+    expect(hub).toContain("onRules: (tab) => rules(() => design('rules'), tab)");
+    expect(hub.match(/openSandbox\(\{/g)).toHaveLength(1);
+    expect(hub.match(/\brules\(\(\) =>/g)).toHaveLength(1);
+    const league = src('league/screen.ts');
+    expect(league).not.toContain('rulesTab(');
+    expect(league).not.toContain('leagueRules');
   });
 });

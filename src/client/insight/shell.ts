@@ -66,6 +66,13 @@ export interface InsightCtx {
   rebuild?: (seasons: number[]) => void;
   /** Who the teams and players are in a snap's "Watch in 3D" (their uniforms, positions and jerseys). Absent: plain teams, neutral builds. */
   look?: Watch3dLook;
+  /**
+   * Pages of this section that live elsewhere in the host (J, 2026-12-22: every feature has one home): what opens `r`
+   * there, or null when it's this mount's own. Asked before a link goes to another page. Absent: every page is here.
+   */
+  elsewhere?: (r: Route) => (() => void) | null;
+  /** The top pages' own tab row (Story, Trends, …) isn't drawn: the host's tabs do that. */
+  noTabs?: boolean;
   /** The league's reels on this device (src/client/plays/reels.ts), shown beside the device's shelf. */
   reels?: ReelShelf;
   /** The device's shelf (src/client/film/shelves.ts); absent: the plays store's. Tests and dev pages pass their own. */
@@ -120,12 +127,20 @@ export function mountSection(root: HTMLElement, ctx: InsightCtx, start: Route | 
     ...(ctx.rewindTo ? { rewindTo: leaving(ctx.rewindTo) } : {}),
     ...(ctx.rebuild ? { rebuild: leaving(ctx.rebuild) } : {}),
   };
+  /** A page the host keeps elsewhere: hand over to it (true), leaving this section. */
+  const handedOver = (r: Route): boolean => {
+    const out = ctx.elsewhere?.(r) ?? null;
+    if (!out) return false;
+    endRestore();
+    out();
+    return true;
+  };
   const nav: Nav = {
     ctx: host, src: ctx.source,
     famSlots: colourSlots(rs, 'family'), callSlots: colourSlots(rs, 'call'),
-    go: (r) => { endRestore(); at = stackGo(at, r, leave()); show(true); },
+    go: (r) => { if (handedOver(r)) return; endRestore(); at = stackGo(at, r, leave()); show(true); },
     back: () => { if (at.stack.length > 1) backTo(at.stack.length - 2); else close(); },
-    swap: (r) => { endRestore(); at = stackSwap(at, r); show(false); },
+    swap: (r) => { if (handedOver(r)) return; endRestore(); at = stackSwap(at, r); show(false); },
     memo: () => stackLeft(at, leave()),
   };
   const backTo = (i: number): void => { endRestore(); const b = stackBack(at, i); at = b.s; show(false); restoring = restoreView(b.view); };
@@ -147,7 +162,7 @@ export function routeName(r: Route, src: InsightSource): string {
   switch (r.k) {
     case 'story': return 'Story';
     case 'trends': return 'Trends';
-    case 'explore': return 'Explore';
+    case 'explore': return 'Count snaps';
     case 'film': return 'Film Room';
     case 'era': return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`;
     case 'decade': return `${r.from}s`;

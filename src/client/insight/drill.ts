@@ -220,7 +220,7 @@ export function familyPageView(nav: Nav, r: Extract<Route, { k: 'family' }>): HT
       ].filter((x): x is HTMLElement => !!x));
     }, 'Reading every snap of it…'),
     p.facts.length ? section('What happened to it', p.facts.slice(0, 8).map((f) => factRow(nav, f))) : null,
-    famId < 0 ? null : el('p', { className: 'ins-foot' }, [link('Break it down in Explore ›', () => nav.go({ k: 'explore' }))]),
+    famId < 0 ? null : el('p', { className: 'ins-foot' }, [link('Break it down ›', () => nav.go({ k: 'explore' }))]),
     ((): HTMLElement | null => { const f = familyFilm(r.key, v); return f ? el('p', { className: 'ins-foot' }, [link('Its snaps in the Film Room ›', () => nav.go({ k: 'film', filter: f }))]) : null; })(),
   ]);
 }

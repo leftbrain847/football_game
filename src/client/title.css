@@ -49,7 +49,7 @@
 .menu-play b { font-size: 24px; font-weight: var(--fw-black); letter-spacing: -0.02em; line-height: 1; }
 .menu-play span { margin-top: 5px; font-size: var(--fs-sm); font-weight: var(--fw-medium); opacity: 0.72; }
 .title-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
-/* The Daily Drive leads the tiles, full width: the one to come back for every day. */
+/* The Daily Gauntlet leads the tiles, full width: the one to come back for every day. */
 .title-tiles > :first-child { grid-column: 1 / -1; }
 .title button.title-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; min-height: 76px; padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-glass); color: var(--c-ink); text-align: left; font-weight: var(--fw-regular);

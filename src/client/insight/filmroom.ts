@@ -161,7 +161,7 @@ export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
   void run(nav, st, out);
   return keepState(el('div', { className: 'ins-page ins-film-room' }, [
     head(`${src.label} · ${seasons.length} seasons`, 'Film Room', 'Every snap the league has played. Filter, sort, tap one to watch it.'),
-    ...(nav.ctx.reels ? [el('div', { className: 'ins-reel-bar' }, [link('Your reels ›', () => nav.go({ k: 'reels' }))])] : []),
+    ...(nav.ctx.reels && !nav.ctx.noTabs ? [el('div', { className: 'ins-reel-bar' }, [link('Your reels ›', () => nav.go({ k: 'reels' }))])] : []),
     modeSwitch(nav, 'watch'),
     section('Find', [
       ...(dropped.length ? [el('p', { className: 'ins-note ins-film-dropped', text: `The link asked for ${dropped.join(', ')}, which this league doesn't have here; left out.` })] : []),

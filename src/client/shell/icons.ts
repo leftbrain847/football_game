@@ -13,8 +13,10 @@ export const NAV_ICONS: Record<Route, SvgNode> = {
   league: icon(p('M4 20h16'), p('M6.5 16.5v-4'), p('M11 16.5V8'), p('M15.5 16.5v-6'), p('M20 16.5V5')),
   // A shield.
   team: icon(p('M12 3l7 2.6v5.6c0 4.6-3 8.3-7 9.8-4-1.5-7-5.2-7-9.8V5.6L12 3z'), p('M9 11.5l2 2 4-4')),
-  // A lens.
-  explore: icon(h('circle', { cx: 10.5, cy: 10.5, r: 6 }), p('M15 15l5 5'), p('M8 10.5h5'), p('M10.5 8v5')),
+  // A list of players: a face and its line, twice.
+  roster: icon(h('circle', { cx: 7, cy: 7.5, r: 2.5 }), h('circle', { cx: 7, cy: 16.5, r: 2.5 }), p('M13 7.5h7'), p('M13 16.5h7')),
+  // A frame of film with a play mark.
+  film: icon(h('rect', { x: 3.5, y: 5, width: 17, height: 14, rx: 2.5 }), p('M10.5 9.2l4.5 2.8-4.5 2.8z'), p('M7 5v14')),
   // A play drawn: Xs and a route arrow.
   design: icon(p('M4 18l3-3m0 3l-3-3'), p('M7 13c2-5 6-8 11-8'), p('M15 4.5L18.5 5 17 8.5'), h('circle', { cx: 17, cy: 17, r: 2.5 })),
 };

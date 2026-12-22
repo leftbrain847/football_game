@@ -108,12 +108,12 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
     ...(totals.games || !league ? [section('Career',
-      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from the hub.' }),
+      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
       ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...(league ? [section('League seasons',
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
-    ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games from the hub and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
+    ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
       : el('p', { className: 'muted', text: 'No story yet. It builds as he plays.' })),

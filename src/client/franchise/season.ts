@@ -1,6 +1,6 @@
 /**
- * Your season (J, 2026-12-06: "Play schedule + draft past creation needed"), phone first: this week's game with Play
- * and the sim buttons, your schedule (week, opponent, home or away, the score once played) and your playoff games.
+ * The Team page (J, 2026-12-22: Team is where you play and sim; docs/decisions/reorg_2026_12_22.md), phone first: this
+ * week's game with Play and the sim buttons, whole seasons, your schedule, the standings. The hub (hub.ts) frames it.
  *
  * - Play ▸ opens the game screen against this week's opponent with the real rosters (who is hurt this week, their
  *   staff's in-season depth chart, your own depth chart as you set it) and the game's own seed. The final score and
@@ -14,7 +14,7 @@
  *   for me runs the offseason with the AI picking for you too (the league's own draft).
  */
 import {
-  carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, withSlotOrders, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
+  carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
 import { teamName, type TeamSpec } from '../../teams';
 import {
@@ -37,7 +37,6 @@ import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openDraftRoom } from './draft';
 import type { SimHost, SimJob } from '../league/job';
-import { chipWords } from '../league/job';
 import { markRoute } from '../shell/shell';
 
 /** Season screen settings. */
@@ -72,9 +71,21 @@ export interface SeasonScreenOptions {
   save: (next: FranchiseState) => Promise<void>;
   sim: SimJob;
   host: SimHost;
-  onBack: () => void;
-  /** Standings, the bracket and the rest of the league. */
-  league: () => void;
+  /** The page around it: the app bar, what comes first (the team), the league sim's panel, and what follows. */
+  frame: SeasonFrame;
+}
+
+/** What the hub puts round the season on the Team page (called again at every redraw). */
+export interface SeasonFrame {
+  bar: () => HTMLElement;
+  top: () => (Node | null)[];
+  /** Sim whole seasons, and a run's progress and Stop (../league/sim_panel.ts). */
+  sim: () => HTMLElement;
+  /** Between this week and the schedule. */
+  middle: () => (Node | null)[];
+  bottom: () => (Node | null)[];
+  /** After each draw (the hub's toasts). */
+  drawn?: () => void;
 }
 
 /** "Week 5", "Wild card round" style labels: playoff rounds by number. */
@@ -106,20 +117,21 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   return { staff: withSeasonFilm(base.staff, season.tape), opponentMix: mixInSeason(base.opponentMix, season.tape, me) };
 }
 
+/** The page on screen's ear on the sim: only one page listens, so the ones before it can go. */
+let unlisten: (() => void) | null = null;
+
 export function openSeason(o: SeasonScreenOptions): void {
   const team0 = o.state().league.teams.find((t) => t.id === o.state().userTeamId) ?? o.state().league.teams[0]!;
   const me = team0.id;
   const teamOf = (id: TeamId): TeamSpec => o.state().league.teams.find((t) => t.id === id)!;
   const abbr = (id: TeamId): string => teamOf(id)?.abbreviation ?? id;
   const busy = (): boolean => o.sim.busy(o.host.world);
-  let unlisten: (() => void) | null = null;
-  const status = el('p', { className: 'ui-note se-status', text: '' });
 
   /** Start a run that stops where `stop` says (one season at most). */
   function run(stop: Omit<SeasonStop, 'team' | 'year'>, year: number): void {
     if (busy()) { toast('The league is already simming.', 'bad'); return; }
+    // The start itself draws the page again (`draw`'s listener).
     if (!o.sim.start(o.host, 1, { year, team: me, ...stop })) toast('Nothing to sim.', 'bad');
-    draw();
   }
 
   /**
@@ -283,46 +295,73 @@ export function openSeason(o: SeasonScreenOptions): void {
     return section({ title: 'Schedule', sub: 'Your games, home and away, and every score once it’s played' }, [el('ol', { className: 'se-list' }, items)]);
   }
 
-  function progressLine(): string {
-    const v = o.sim.view();
-    return v.running ? `${chipWords(v.progress)}…` : v.note;
+  /** The standings as they are: your division first, the rest a tap away. */
+  function standings(v: SeasonView): HTMLElement {
+    const table = (d: StandingsDivision): HTMLElement => el('table', { className: 'se-table' }, [
+      el('caption', { text: d.name }),
+      el('thead', {}, [el('tr', {}, ['Team', 'Record', 'For', 'Against'].map((h, i) => { const th = el('th', { text: h, ...(i ? { className: 'num' } : {}) }); th.scope = 'col'; return th; }))]),
+      el('tbody', {}, d.rows.map((r) => el('tr', { className: r.team === me ? 'me' : '' }, [
+        el('td', { text: teamName(teamOf(r.team)) }), el('td', { className: 'num', text: recordWords(v.season.records[r.team]) }),
+        el('td', { className: 'num', text: String(r.pf) }), el('td', { className: 'num', text: String(r.pa) }),
+      ]))),
+    ]);
+    const all = standingsOf(o.state(), v.season, me);
+    return section({ title: 'Standings' }, [
+      ...all.slice(0, 1).map(table),
+      ...(all.length > 1 ? [el('details', { className: 'se-more' }, [el('summary', { text: 'Every division' }), ...all.slice(1).map(table)])] : []),
+    ]);
   }
 
   function draw(): void {
     unlisten?.();
     unlisten = null;
-    const state = o.state(), v = seasonView(state, me);
+    const state = o.state(), F = o.frame;
+    let v: SeasonView;
+    try { v = seasonView(state, me); } catch (e) {
+      // The season can't be read: the franchise still opens, so it can be exported or rewound.
+      render(page(F.bar(), [...F.top(), el('p', { className: 'ui-error', text: `This season can’t be read: ${e instanceof Error ? e.message : String(e)}` }), ...F.bottom()], 'fr se'));
+      F.drawn?.();
+      return;
+    }
     const rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
-    status.textContent = progressLine();
-    const simming = busy();
-    render(page(null, [
-      pageHeader({
-        crumbs: [['Hub', o.onBack], [`${v.year} season`, null]],
-        kicker: `${v.year} season · ${state.league.name}`,
-        title: teamName(team0),
-        sub: v.stage === 'preseason' ? 'The season starts with week 1.' : `${recordWords(rec)} · ${ordinal(rank.indexOf(me) + 1)} in the league`,
-      }),
+    const u = unitRatings(state, me);
+    const here = page(F.bar(), [
+      ...F.top(),
       statRow([
-        statTile({ label: 'Record', value: recordWords(rec) }),
-        statTile({ label: 'Scored', value: rec?.pf ?? 0 }),
-        statTile({ label: 'Allowed', value: rec?.pa ?? 0 }),
+        statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
+        statTile({ label: 'Team', value: u.team, note: 'Overall rating' }),
+        statTile({ label: 'Off · Def', value: `${u.offense} · ${u.defense}` }),
       ]),
       thisWeek(v),
-      // The run's progress and Stop, only while one is on (an empty line would leave a gap).
-      ...(simming ? [el('div', { className: 'se-run' }, [status, button('Stop', () => o.sim.stop(), 'danger')])] : []),
+      ...F.middle(),
+      F.sim(),
       schedule(v),
-      el('div', { className: 'se-links' }, [button('Standings and the league ▸', o.league, 'secondary')]),
-    ], 'fr se'));
-    // While a run is on: its progress here, and the screen drawn again when it ends.
+      standings(v),
+      ...F.bottom(),
+    ], 'fr se');
+    render(here);
+    // While a run is on, the panel shows it; the page is drawn again when it starts and when it ends.
     unlisten = o.sim.on((e) => {
-      if (!status.isConnected) { unlisten?.(); unlisten = null; return; }
-      if (e.type === 'done' || e.type === 'start') { draw(); return; }
-      status.textContent = progressLine();
+      if (!here.isConnected) { unlisten?.(); unlisten = null; return; }
+      if (e.type === 'done' || e.type === 'start') { const at = window.scrollY; draw(); window.scrollTo(0, at); }
     });
+    F.drawn?.();
   }
 
   markRoute('team');
   draw();
+}
+
+/** One division as it stands. */
+export interface StandingsDivision { name: string; rows: { team: TeamId; pf: number; pa: number }[] }
+
+/** Every division in the season's order (`rankTeams`), `me`'s first. Pure. */
+export function standingsOf(state: FranchiseState, season: LeagueSeason, me: TeamId): StandingsDivision[] {
+  const all = state.league.conferences.flatMap((c) => c.divisions.map((d) => ({
+    mine: d.teams.includes(me), name: d.name,
+    rows: rankTeams(state, season, [...d.teams]).map((team) => ({ team, pf: season.records[team]?.pf ?? 0, pa: season.records[team]?.pa ?? 0 })),
+  })));
+  return [...all.filter((d) => d.mine), ...all.filter((d) => !d.mine)].map(({ name, rows }) => ({ name, rows }));
 }
 
 const ordinal = (n: number): string => {

@@ -13,6 +13,7 @@ import { card, section, skeleton } from '../ds/components';
 import { filmPlayer } from '../league/playview';
 import { keptAlong, noteSeen, recallFromStore, seenPlays } from '../plays/recall';
 import type { PlaysStore } from '../plays/store';
+import { weekLabel } from './season';
 import { el } from '../ui';
 import { franchiseLook, watch3dButton } from '../game/watch3d';
 
@@ -34,7 +35,7 @@ function pickCard(state: FranchiseState, store: PlaysStore, p: WorthPick, facts:
       el('span', { className: 'fr-worth-score num', text: String(p.score) }),
       el('div', { className: 'fr-worth-who' }, [
         el('b', { text: facts ? `${facts.offense} against ${facts.defense}` : `Season ${p.season}` }),
-        el('span', { className: 'fr-worth-sit', text: facts ? [`${p.season}${facts.week !== null ? ` · week ${facts.week}` : ''}`, facts.situation, `${facts.outcome}, ${facts.yards.toFixed(1)} yards`].join(' · ') : String(p.season) }),
+        el('span', { className: 'fr-worth-sit', text: facts ? [`${p.season}${facts.week !== null ? ` · ${weekLabel(facts.week).toLowerCase()}` : ''}`, facts.situation, `${facts.outcome}, ${facts.yards.toFixed(1)} yards`].join(' · ') : String(p.season) }),
       ]),
       open,
     ]),

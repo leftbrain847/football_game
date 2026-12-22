@@ -1,42 +1,58 @@
 /**
- * The shell's places and where each goes (pure: tested). With a franchise open, every tab is that franchise's;
- * without one, Play is the title screen and the rest open the franchise list (a league, a team, plays to explore
- * and design all live in a franchise).
- *
- * League and Explore: the franchise's hub passes its own openers. The League section's new front page and the
- * Explore lens (src/client/insight: `mountLeague(root, ctx)`, `mountExplore(root, ctx)`) plug in there, in the
- * hub's `league` and `explore` openers; until they exist, League opens today's league screen and Explore the
- * league explorer.
+ * The shell's places and where each goes (pure: tested). Two bars (J, 2026-12-22, docs/decisions/reorg_2026_12_22.md):
+ * outside a franchise, Play · League · Design · Film; inside one, Team · Roster · League · Film · Design, every tab that
+ * franchise's (its back arrow leaves it, so Play isn't on that bar).
  */
-export type Route = 'play' | 'league' | 'team' | 'explore' | 'design';
+export type Route = 'play' | 'league' | 'design' | 'film' | 'team' | 'roster';
 
-export const SHELL_ROUTES: readonly { id: Route; label: string }[] = [
+export interface RouteTab { id: Route; label: string }
+
+/** The bar with no franchise open. League is your franchises. */
+export const HOME_ROUTES: readonly RouteTab[] = [
   { id: 'play', label: 'Play' },
   { id: 'league', label: 'League' },
+  { id: 'design', label: 'Design' },
+  { id: 'film', label: 'Film' },
+];
+
+/** The bar inside a franchise. */
+export const FRANCHISE_ROUTES: readonly RouteTab[] = [
   { id: 'team', label: 'Team' },
-  { id: 'explore', label: 'Explore' },
+  { id: 'roster', label: 'Roster' },
+  { id: 'league', label: 'League' },
+  { id: 'film', label: 'Film' },
   { id: 'design', label: 'Design' },
 ];
+
+/** What opens each place with no franchise open. */
+export interface HomeRoutes {
+  play: () => void;
+  league: () => void;
+  design: () => void;
+  film: () => void;
+}
 
 export interface FranchiseRoutes {
   /** Short name for the rail (the team's abbreviation). */
   label: string;
   team: () => void;
+  roster: () => void;
   league: () => void;
-  explore: () => void;
+  film: () => void;
   design: () => void;
 }
 
 export interface ShellState {
-  home: (() => void) | null;
-  franchises: (() => void) | null;
+  home: HomeRoutes | null;
   franchise: FranchiseRoutes | null;
 }
 
-/** What a tab opens, or null if nothing is registered yet. */
+/** The tabs on the bar now. */
+export const routesOf = (s: ShellState): readonly RouteTab[] => (s.franchise ? FRANCHISE_ROUTES : HOME_ROUTES);
+
+/** What a tab opens, or null: nothing registered yet, or a place this bar doesn't have. */
 export function routeTarget(s: ShellState, r: Route): (() => void) | null {
-  if (r === 'play') return s.home;
-  const f = s.franchise;
-  if (!f) return s.franchises;
-  return f[r];
+  if (!routesOf(s).some((t) => t.id === r)) return null;
+  if (s.franchise) return s.franchise[r as keyof Omit<FranchiseRoutes, 'label'>];
+  return s.home ? s.home[r as keyof HomeRoutes] : null;
 }

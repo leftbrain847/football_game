@@ -23,3 +23,6 @@
 .film-rec-bar { position: fixed; z-index: 70; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: calc(var(--sp-2) + var(--safe-t, 0px)) var(--sp-3) var(--sp-2); background: rgba(6, 8, 12, 0.9); color: #fff; }
 .film-rec-bar > button { min-height: 44px; }
 .film-rec-status { margin: 0; }
+
+button.ins-reel-make { color: var(--c-accent-ink); }
+.film-fold summary { display: flex; align-items: center; min-height: var(--tap); color: var(--c-ink-3); font-size: var(--fs-sm); cursor: pointer; }

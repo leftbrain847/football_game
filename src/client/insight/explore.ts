@@ -111,7 +111,7 @@ export function explore(nav: Nav): HTMLElement {
   void run(nav, st, out);
   // The question comes back with the page (back from a player's franchise page, which remounts the section).
   return keepState(el('div', { className: 'ins-page ins-explore' }, [
-    head(`${src.label} · ${seasons.length} seasons`, 'Explore', 'Any question of every snap: filter, group, measure. Tap a row to open it.'),
+    head(`${src.label} · ${seasons.length} seasons`, 'Count snaps', 'Any question of every snap: filter, group, measure. Tap a row to open it.'),
     modeSwitch(nav, 'count'),
     section('Question', [filters, shape]),
     out,

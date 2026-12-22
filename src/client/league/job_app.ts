@@ -39,7 +39,7 @@ export function leagueSim(): SimJob {
   let timer: ReturnType<typeof setInterval> | null = null;
   const chip = (): void => {
     const v = j.view();
-    setShellChip(v.running ? { text: chipWords(v.progress), label: `${chipWords(v.progress)}. Open the league.`, onOpen: () => j.open() } : null);
+    setShellChip(v.running ? { text: chipWords(v.progress), label: `${chipWords(v.progress)}. Open the team.`, onOpen: () => j.open() } : null);
   };
   j.on((e) => {
     if (e.type === 'start') {
@@ -56,7 +56,7 @@ export function leagueSim(): SimJob {
       if (timer) clearInterval(timer);
       timer = null;
       wake?.release(); wake = null;
-      toast(`${j.view().note}${e.seasons && !e.error ? ' What changed is on your hub.' : ''}`, e.error ? 'bad' : 'plain', 4000);
+      toast(`${j.view().note}${e.seasons && !e.error ? ' What changed is on Team.' : ''}`, e.error ? 'bad' : 'plain', 4000);
     }
     chip();
   });

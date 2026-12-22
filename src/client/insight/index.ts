@@ -1,7 +1,7 @@
 /**
  * The League insight section: what became of football, summed from seasons to decades, with every fact one tap from
- * its evidence. `mountLeague` opens it at the front page (Story; Trends and Explore beside it), `mountExplore` at
- * Explore. The host passes an `InsightSource` (src/league/insight/source.ts): the league on this device through the
+ * its evidence. `mountLeague` opens it at the front page (Story; Trends and Explore beside it), `mountTop` at any
+ * of its front pages, `mountFilmSearch` at the snap search. The host passes an `InsightSource` (src/league/insight/source.ts): the league on this device through the
  * plays store (`storeSource`), a fixture, any sim league.
  */
 import { el } from '../ui';
@@ -23,7 +23,7 @@ const TOP: { k: 'story' | 'trends' | 'people' | 'explore' | 'film'; label: strin
   { k: 'story', label: 'Story' },
   { k: 'trends', label: 'Trends' },
   { k: 'people', label: 'People' },
-  { k: 'explore', label: 'Explore' },
+  { k: 'explore', label: 'Count snaps' },
   { k: 'film', label: 'Film' },
 ];
 
@@ -37,7 +37,7 @@ export function drawPage(nav: Nav, r: Route): HTMLElement {
         return b;
       }));
       const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : r.k === 'people' ? peopleTab(nav, r) : r.k === 'film' ? filmRoom(nav, r.filter) : explore(nav);
-      return el('div', {}, [top, body]);
+      return el('div', {}, nav.ctx.noTabs ? [body] : [top, body]);
     }
     case 'era': return eraPage(nav, r);
     case 'decade': return decadePage(nav, r);
@@ -58,8 +58,8 @@ export function drawPage(nav: Nav, r: Route): HTMLElement {
 
 /** The section at its front page in `root`, or back where it was left (`at`, from `nav.memo()`). */
 export const mountLeague = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'story' }, drawPage);
-/** The section at Explore, in `root`, or back where it was left (`at`, from `nav.memo()`). */
-export const mountExplore = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'explore' }, drawPage);
+/** The section at one of its top pages (the host's own tab row picks which), or back where it was left. */
+export const mountTop = (root: HTMLElement, page: 'story' | 'trends' | 'people' | 'explore' | 'film', ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: page }, drawPage);
 /** The search alone (no section tabs): Watch and Count, and the pages they open. */
 function drawSearch(nav: Nav, r: Route): HTMLElement {
   return r.k === 'film' ? filmRoom(nav, r.filter) : r.k === 'explore' ? explore(nav) : drawPage(nav, r);

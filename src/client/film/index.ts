@@ -42,15 +42,22 @@ export interface FilmHomeOptions {
   /** A league's name for its reels, when the host knows it. */
   leagueName?: (world: string) => string | undefined;
   store?: () => Promise<PlaysStore>;
+  /** Back where it was left (wins over `at` and `tab`). */
+  resume?: FilmMemo;
 }
 
-export interface FilmHome { show(tab: FilmTab): void }
+/** Where Film was: its tab and the search as it was left (`resume` opens it there again). */
+export interface FilmMemo { tab: FilmTab; search: NavMemo | null }
+
+export interface FilmHome { show(tab: FilmTab): void; memo(): FilmMemo;
+  /** One step back inside Film (a snap to its search, a reel to the list); false at the top of a tab. */
+  back(): boolean }
 
 export function openFilmHome(o: FilmHomeOptions): FilmHome {
   const fr = o.franchise, body = el('div', { className: 'ins' });
   const start = openingOf({ franchise: !!fr, ...(o.at ? { at: o.at } : {}), ...(o.tab ? { tab: o.tab } : {}), ...(o.world ? { world: o.world } : {}) });
-  let tab: FilmTab = start.tab;
-  let search: NavMemo | null = start.page ? { stack: [start.page], views: [null] } : null, leave: (() => void) | null = null;
+  let tab: FilmTab = o.resume?.tab ?? start.tab;
+  let search: NavMemo | null = o.resume ? o.resume.search : start.page ? { stack: [start.page], views: [null] } : null, leave: (() => void) | null = null;
   const tabs = el('div', { className: 'film-tabs' });
 
   const host: ReelsHost = {
@@ -59,15 +66,19 @@ export function openFilmHome(o: FilmHomeOptions): FilmHome {
       ...(o.leagueName ? { leagueName: o.leagueName } : {}),
       ...(fr && o.world ? { own: { world: o.world, label: fr.source.label } } : {}),
     }),
-    openReel: (shelf, id) => { body.replaceChildren(el('button', { className: 'ghost film-back', text: '‹ All reels', onClick: () => show('reels') }), reelOne(host, shelf, id)); },
+    openReel: (shelf, id) => { stepBack = () => { show('reels'); return true; }; body.replaceChildren(el('button', { className: 'ghost film-back', text: '‹ All reels', onClick: () => show('reels') }), reelOne(host, shelf, id)); },
     back: () => show('reels'),
     ...(fr?.ctx.look ? { look: fr.ctx.look } : {}),
     ...(fr ? { inLeague: (e) => (e.from.world === fr.source.id ? () => { search = { stack: [{ k: 'film' }, { k: 'snap', season: e.from.season, row: e.from.row }], views: [null, null] }; show('search'); } : null) } : {}),
   };
 
+  /** One step back inside the tab on show, or null at its top. */
+  let stepBack: (() => boolean) | null = null;
+
   function show(t: FilmTab): void {
     leave?.();
     leave = null;
+    stepBack = null;
     tab = t;
     if (fr) {
       tabs.replaceChildren(...(['best', 'search', 'reels'] as FilmTab[]).map((k) => {
@@ -84,8 +95,9 @@ export function openFilmHome(o: FilmHomeOptions): FilmHome {
     }
     const at = el('div', {});
     body.replaceChildren(at);
-    const nav = mountFilmSearch(at, { ...fr!.ctx, source: fr!.source }, search);
+    const nav = mountFilmSearch(at, { ...fr!.ctx, source: fr!.source, noTabs: true }, search);
     leave = () => { search = nav.memo(); };
+    stepBack = () => { if (nav.memo().stack.length < 2) return false; nav.back(); return true; };
   }
 
   o.root.replaceChildren(el('main', { className: 'film-home' }, [
@@ -94,6 +106,6 @@ export function openFilmHome(o: FilmHomeOptions): FilmHome {
     body,
   ]));
   show(tab);
-  if (start.reel) host.openReel(start.reel.shelf, start.reel.id);
-  return { show };
+  if (start.reel && !o.resume) host.openReel(start.reel.shelf, start.reel.id);
+  return { show, back: () => stepBack?.() ?? false, memo: () => { leave?.(); return { tab, search }; } };
 }

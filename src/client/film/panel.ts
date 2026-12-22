@@ -83,6 +83,9 @@ export function searchPanel(o: PanelOptions): HTMLElement {
     return el('div', { className: 'ins-field' }, [el('span', { text: 'Team on' }), el('div', { className: 'ins-chips' }, [either, b('off', 'Offense'), b('def', 'Defense')]), ...reason(st.team !== null ? off : null)]);
   };
 
+  /** A filter this view can't apply goes in the fold at the end, so what works is what you see. */
+  const folded: HTMLElement[] = [];
+  const place = (k: FilterKey, node: HTMLElement): HTMLElement | null => { if (!why(k)) return node; folded.push(node); return null; };
   const left = notApplied(st, mode);
   const resultOff = why('result'), areaOff = why('area'), pkgOff = why('pkg'), vsOff = why('vs');
   return el('div', { className: 'ins-ex-filters' }, [
@@ -99,14 +102,15 @@ export function searchPanel(o: PanelOptions): HTMLElement {
     chips('Down', st.down, words(DOWN_WORDS, 1), (x) => { st.down = x; }),
     chips('Distance', st.dist, words(DIST_WORDS), (x) => { st.dist = x; }),
     chips('Result', st.result, (Object.keys(RESULTS) as ResultKind[]).map((k) => ({ v: k, label: RESULTS[k] })), (x) => { st.result = x; }, resultOff),
-    chips('Run or pass', st.type, [{ v: 1, label: 'Run' }, { v: 2, label: 'Pass' }], (x) => { st.type = x; }, why('type')),
-    chips('Field zone', st.zone, words(ZONE_WORDS), (x) => { st.zone = x; }, why('zone')),
-    chips('Carrier\'s move', st.move, PANEL_MOVES.map((m) => ({ v: MOVE_KINDS.indexOf(m as (typeof MOVE_KINDS)[number]) + 1, label: moveLabel(m) })), (x) => { st.move = x; }, why('move')),
-    chips('Ball carrier', st.body, BODY_BANDS.map((b, i) => ({ v: i, label: i === 0 ? `Under ${BODY_BANDS[1]}` : i === BODY_BANDS.length - 1 ? `${b}+ lb` : `${b}–${BODY_BANDS[i + 1]! - 1}` })), (x) => { st.body = x; }, why('body')),
-    chips('Where they lined up', st.area, areaChoices(), (x) => { st.area = x === null ? null : toggled(st.area, x); }, areaOff),
-    !pkgOff && o.packages ? o.packages() : el('div', { className: cls(pkgOff) }, [el('span', { text: 'Package' }), ...reason(pkgOff)]),
+    place('type', chips('Run or pass', st.type, [{ v: 1, label: 'Run' }, { v: 2, label: 'Pass' }], (x) => { st.type = x; }, why('type'))),
+    place('zone', chips('Field zone', st.zone, words(ZONE_WORDS), (x) => { st.zone = x; }, why('zone'))),
+    place('move', chips('Carrier\'s move', st.move, PANEL_MOVES.map((m) => ({ v: MOVE_KINDS.indexOf(m as (typeof MOVE_KINDS)[number]) + 1, label: moveLabel(m) })), (x) => { st.move = x; }, why('move'))),
+    place('body', chips('Ball carrier', st.body, BODY_BANDS.map((b, i) => ({ v: i, label: i === 0 ? `Under ${BODY_BANDS[1]}` : i === BODY_BANDS.length - 1 ? `${b}+ lb` : `${b}–${BODY_BANDS[i + 1]! - 1}` })), (x) => { st.body = x; }, why('body'))),
+    place('area', chips('Where they lined up', st.area, areaChoices(), (x) => { st.area = x === null ? null : toggled(st.area, x); }, areaOff)),
+    place('pkg', !pkgOff && o.packages ? o.packages() : el('div', { className: cls(pkgOff) }, [el('span', { text: 'Package' }), ...reason(pkgOff)])),
+    folded.length ? el('details', { className: 'film-fold' }, [el('summary', { text: SEARCH_WORDS.otherView(mode, folded.length) }), ...folded]) : null,
     ...(left.length ? [el('p', { className: 'ins-note film-left', text: SEARCH_WORDS.notApplied(left) })] : []),
-  ]);
+  ].filter((x): x is HTMLElement => x !== null));
 }
 
 /** A result filter's values in the warehouse's `result` column. */
