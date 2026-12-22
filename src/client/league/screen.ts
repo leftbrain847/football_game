@@ -37,7 +37,7 @@ export interface LeagueScreenOptions {
   state: () => FranchiseState;
   /** A season finished: the franchise with it in (the hub saves it). */
   onChange: (next: FranchiseState) => Promise<void>;
-  /** Back to the hub. */
+  /** Back to Team. */
   onBack: () => void;
   backLabel: string;
   /** A player still in the league: his page. */
@@ -111,7 +111,9 @@ export function openLeague(o: LeagueScreenOptions): void {
     window.scrollTo(0, 0);
   };
   // Leaving the section leaves the sim running (the shell's chip shows it and opens the section again).
-  const leave = (): void => { o.onBack(); };
+  // On a page under Story or Trends, the arrow goes one page back first.
+  let pages: Nav | null = null;
+  const leave = (): void => { if (pages && pages.memo().stack.length > 1) pages.back(); else o.onBack(); };
   /** A section in a card, its title as a label. */
   const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: title }), ...kids]);
   /** A section whose content is its own card (tables, lists). */
@@ -139,6 +141,7 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   function home(): void {
     markRoute('league');
+    pages = null;
     const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
@@ -174,6 +177,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     void Promise.all([insightSource(src), playsStore()]).then(([source, store]) => {
       if (!source.seasons().length) { host.replaceChildren(empty('▤', 'No plays on this device yet', 'Seasons simmed from now on keep their plays here, and the story builds from them.')); return; }
       // Back from a player's franchise page lands on the insight page he was opened from, as it was left.
+      if (!host.isConnected) return;
       const at = insightAt;
       insightAt = null;
       const nav: Nav = mountTop(host, page, {
@@ -199,6 +203,7 @@ export function openLeague(o: LeagueScreenOptions): void {
         // A rewound file: "Compare with the original" (its seasons along the plays store's lineage).
         ...(branch ? { whatIf: { from: branch.from, load: () => playsStore().then((store) => originalSource(store, branch.parent, branch.from)) } } : {}),
       }, at);
+      pages = nav;
     }, (e: unknown) => host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))));
     return host;
   }
@@ -315,7 +320,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     if (!d.length) return [];
     return [
       section('Different plays in use', mount(lineChart(d.map((x) => ({ x: x.year, y: x.distinct })), { label: 'Different plays in use across the league, by season', min: 0 }))),
-      section('How alike two teams\' books are', mount(lineChart(d.map((x) => ({ x: x.year, y: x.overlap * 100 })), { label: 'How alike two teams\' playbooks are, by season', fmt: (v) => `${Math.round(v)}%`, min: 0 })),
+      section('How alike two teams\' books are', mount(lineChart(d.map((x) => ({ x: x.year, y: x.overlap * 100 })), { label: 'How alike two teams\' playbooks are, by season', fmt: (v) => `${Math.round(v)}%`, min: 0, max: 100 })),
         el('p', { className: 'ui-note', text: 'Lower means teams play more differently from each other.' })),
     ];
   }

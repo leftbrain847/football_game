@@ -223,11 +223,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** Film: the league's best plays, one search over every snap (count them or watch them), and your reels. */
   const film = (tab: FilmTab = 'best', at?: InsightRoute, back: () => void = home, resume?: FilmMemo): void => {
     markRoute('film');
+    let shown: FilmHome | null = null;
     const l = leagueOf(state), root = el('div', { className: 'fr-film' }, [skeleton(4, 'Reading the league')]);
-    render(page(appBar({ kicker: teamName(team), title: 'Film', back: { label: back === home ? 'Back to Team' : 'Back', onClick: back } }), [root], 'fr film'));
+    render(page(appBar({ kicker: teamName(team), title: 'Film', back: { label: 'Back', onClick: () => { if (!shown?.back()) back(); } } }), [root], 'fr film'));
     window.scrollTo(0, 0);
     const world = reelWorld(lineageOf(state)), leagueName = (w: string): string | undefined => (w === world ? state.league.name : undefined);
-    let shown: FilmHome | null = null;
     /** The way back to Film as it is at the tap: its tab, the search and where that was. */
     const here = (): (() => void) => { const m = shown?.memo(); return () => film(tab, at, back, m); };
     void playsStore().then(async (store) => {
@@ -370,7 +370,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const body = ids.length
       ? list(ids.map((id) => {
         const p = state.players[id]!, last = latestMoment(state, id);
-        return row({ lead: facePortrait(id, 'thumb'), title: `${p.position} ${fullName(p)}`, sub: last ? last.text : 'No story yet. It builds as he plays.', trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => player(id, home, 'Back to the hub') });
+        return row({ lead: facePortrait(id, 'thumb'), title: `${p.position} ${fullName(p)}`, sub: last ? last.text : 'No story yet. It builds as he plays.', trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => player(id, home, 'Team') });
       }))
       : emptyState('☆', 'Find your player', 'Follow anyone in the league (☆ on his card, the depth chart or the roster) and his story shows up here.');
     return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
@@ -419,7 +419,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   // The shell's tabs open this franchise's places while it's open.
   /** A tab: what was changed on the last screen is stored on the way (a design saved as it's drawn). */
-  const tab = (open: () => void) => (): void => { if (dirty && !simming()) void persist().then((ok) => { if (!ok) toast(note, 'bad', 4500); }); open(); };
+  const tab = (open: () => void) => (): void => { if (dirty && !simming()) void persist().then((ok) => { if (!ok) { toast(note, 'bad', 4500); note = ''; } }); open(); };
   const routes = { label: team.abbreviation, team: tab(home), roster: tab(() => roster()), league: tab(league), film: tab(() => film()), design: tab(() => design()) };
   setShellFranchise(routes);
   home();

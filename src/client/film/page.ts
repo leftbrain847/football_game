@@ -2,12 +2,13 @@
 import { appBar, page } from '../kit';
 import { markRoute } from '../shell/shell';
 import { el, render } from '../ui';
-import { openFilmHome } from './index';
+import { openFilmHome, type FilmHome } from './index';
 
 export function showFilm(onBack: () => void): void {
   markRoute('film');
+  let film: FilmHome | null = null;
   const root = el('div', { className: 'fr-film' });
-  render(page(appBar({ kicker: 'Film', title: 'Reels', back: { label: 'Back to the menu', onClick: onBack } }), [root], 'film'));
-  openFilmHome({ root });
+  render(page(appBar({ kicker: 'Film', title: 'Reels', back: { label: 'Back to the menu', onClick: () => { if (!film?.back()) onBack(); } } }), [root], 'film'));
+  film = openFilmHome({ root });
   window.scrollTo(0, 0);
 }
