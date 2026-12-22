@@ -12,3 +12,5 @@ One line per merge: time, PR, item, what it does.
 - 22:33 #400, #402, #403 (J's OK, 22:29) and #404 merged. 22:37 #406 log.
 - 22:53 #407: every camera slider number is measured from one reference shot, whatever view is picked.
 - #405, the pre-snap d-pad: review findings fixed in 63b13a4, CI green, second review running. Held for J.
+- 23:28 #405, the pre-snap d-pad, merged on J's "Yes, merge 405" (second review passed). All six of J's items are on main. #408 log.
+- 23:30 J opened the UAT: the first lesson at Medium was drawn from far off. Cause: the presets sat on the Auto framing, which refits to the men on the field. The #407 line above ("every slider number is measured from one reference shot") was wrong: the reference itself moved. #409 replaces it with one fixed camera; J on its test build, 23:46: "Camera's good now". Held for J's OK by number (changes test expectations).

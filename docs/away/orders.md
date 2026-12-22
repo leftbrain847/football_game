@@ -11,6 +11,9 @@ Read only from `origin/main`. Only the guide edits this file.
 - Not covered by this: PRs that change an existing test's expectation. Those still wait for J to name the PR.
 - 2026-12-21 22:29: "OK to merge football_game #400, #402, #403". Merged 22:33 at the commits he was shown.
 - 2026-12-21 22:31, on Q1: "do the slider values change in meaning based on what camera was selected when I started? If so that's not a system I want to continue. Look at the images and match until you have it exact or near exact" and "Hurry up across the board".
+- 2026-12-21 23:28: "Yes, merge 405".
+- 2026-12-21 23:30, on the UAT: "First throw of UAT and what is this camera?" and 23:46, on #409's build: "Camera's good now. What else is outstanding".
+- 2026-12-21 23:51, on Q6 to Q8: "1 ALL game modes get my updated tight medium wide / 2 def gets the same options camera tilt allows zoom and off screen adjustment. I'd be open to having the option to flip directions so you're behind the defense and I'd also be open to having a tight view that centers your selected player / 3 TO can stay in pause but hurry up and spike should be up d pad repeatedly and down d pad repeatedly", then "Both post snap" and "Presnap doesn't need adjustment".
 
 ## Orders
 
