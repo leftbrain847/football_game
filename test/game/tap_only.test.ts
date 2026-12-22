@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dom, hooks, key, lineUp, live, press, rec, settle, stop, thrown, wait } from './tap_screen_harness';
+import { dom, hooks, key, lineUp, live, press, qb, rec, screenAt, settle, stop, thrown, wait } from './tap_screen_harness';
 import { controlAt, controlsHelp, DEFAULT_CONTROL_PLACES, DEFAULT_TUTORIAL, dropControl, NO_PLACES, resolvePlaces } from '../../src/game';
 import { shownPlaces } from '../../src/game/control_places';
 import { DEFAULT_TAP_THROW } from '../../src/game/tap_throw';
@@ -14,9 +14,7 @@ import { THROW_CONTROL } from '../../src/client/game/throw_control';
 import { saveLayout } from '../../src/client/game/control_places';
 
 const P = { ...DEFAULT_CONTROL_PLACES, off: controlsOff() };
-/** Where the throw stick sat on a pass: straight under the moves pad, level with the run stick. */
-const oldStick = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickRight', DEFAULT_CONTROL_PLACES, 'pass').throw;
-const pads = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickRight', P, 'pass');
+const pads = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickLeft', P, 'pass');
 const SCREENS = [[390, 844], [844, 390], [360, 640]] as const;
 
 // The screen stores through `window.localStorage`: give it the harness's, so what a test stores is what the game reads.
@@ -42,14 +40,18 @@ describe('the setting', () => {
 
   it('the throw stick is never hit, never in a drop\'s way, and not drawn when placing; a saved spot for it is ignored', () => {
     const [w, h] = [390, 844];
-    const at = resolvePlaces(NO_PLACES, w, h, null, 'stickRight', P, 'pass');
-    expect(at).toEqual(resolvePlaces(NO_PLACES, w, h, null, 'stickRight', DEFAULT_CONTROL_PLACES, 'pass'));
-    expect(controlAt(at.throw, at, P)).toBeNull();
+    const at = resolvePlaces(NO_PLACES, w, h, null, 'stickLeft', P, 'pass');
+    const on = resolvePlaces(NO_PLACES, w, h, null, 'stickLeft', DEFAULT_CONTROL_PLACES, 'pass');
+    for (const id of ['moves', 'run', 'camera'] as const) expect(at[id]).toEqual(on[id]);
+    // With the d-pad (which sits there now) moved out of the way, the throw stick's spot hits nothing.
+    expect(controlAt(at.throw, { ...at, moves: { x: -999, y: -999 } }, P)).toBeNull();
     expect(Object.keys(shownPlaces(at, P))).toEqual(['moves', 'run', 'camera']);
     const saved = { portrait: { throw: { x: 0.5, y: 0.5 } }, landscape: {} };
-    expect(resolvePlaces(saved, w, h, null, 'stickRight', P, 'pass').throw).toEqual(at.throw);
-    const moved = dropControl(NO_PLACES, 'moves', at.throw, w, h, null, 'stickRight', P, 'pass')!;
-    expect(resolvePlaces(moved, w, h, null, 'stickRight', P, 'pass').moves).toEqual(at.throw);
+    expect(resolvePlaces(saved, w, h, null, 'stickLeft', P, 'pass').throw).toEqual(at.throw);
+    // The d-pad moved away, the dial can be dropped where the off throw stick sits.
+    const away = dropControl(NO_PLACES, 'moves', { x: w / 2, y: h * 0.45 }, w, h, null, 'stickLeft', P, 'pass')!;
+    const moved = dropControl(away, 'camera', at.throw, w, h, null, 'stickLeft', P, 'pass')!;
+    expect(resolvePlaces(moved, w, h, null, 'stickLeft', P, 'pass').camera).toEqual(at.throw);
   });
 });
 
@@ -60,7 +62,9 @@ describe.each(SCREENS)('in the game (%i x %i)', (w, h) => {
     store(pick);
     expect(window.localStorage.getItem(THROW_CONTROL.key)).toBe(pick);
     await live(w, h);
-    const s = oldStick();
+    // On open field just under the QB: a flick from where the throw stick sat would now start under the d-pad.
+    const q = screenAt(qb().pos), s = { x: q.x, y: q.y + 40 };
+    expect(controlAt(s, pads(), P)).toBeNull();
     let f = press(s);
     f.move(s.x, s.y - 120);
     f.up();
@@ -85,43 +89,46 @@ describe.each(SCREENS)('in the game (%i x %i)', (w, h) => {
     expect(thrown()).toEqual([expect.objectContaining({ type: 'throwAt' })]);
   });
 
-  it('HIKE on a pass: a tap on the run stick or the moves pad snaps', async () => {
-    for (const pad of ['run', 'moves'] as const) {
-      await lineUp(w, h);
-      expect(hikeIds()).toEqual(['moves', 'run']);
-      rec.sent.length = 0;
-      press(pads()[pad]).up();
-      await settle();
-      expect(thrown()).toEqual([{ type: 'snap' }]);
-      expect(hooks.play().phase).toBe('live');
-      stop();
-    }
+  it('HIKE on a pass: a tap in the middle of the d-pad snaps', async () => {
+    await lineUp(w, h);
+    expect(hikeIds()).toEqual(['moves']);
+    rec.sent.length = 0;
+    press(pads().moves).up();
+    await settle();
+    expect(thrown()).toEqual([{ type: 'snap' }]);
+    expect(hooks.play().phase).toBe('live');
   });
 
   const hikeIds = () => (window as unknown as { __game: { flick: () => { hike: { id: string }[] } } }).__game.flick().hike.map((k) => k.id);
 
-  it('HIKE on a run: the same two pads; Space still snaps a pass', async () => {
+  it('HIKE on a run: the same spot; Space still snaps a pass', async () => {
     await lineUp(w, h);
     key(' ');
     await settle();
     expect(thrown()).toContainEqual({ type: 'snap' });
     stop();
     await lineUp(w, h, 'run');
-    expect(hikeIds()).toEqual(['moves', 'run']);
+    expect(hikeIds()).toEqual(['moves']);
     rec.sent.length = 0;
-    const run = resolvePlaces(NO_PLACES, w, h, null, 'stickRight', P, 'run').run;
-    press(run).up();
+    const dpad = resolvePlaces(NO_PLACES, w, h, null, 'stickLeft', P, 'run').moves;
+    press(dpad).up();
     await settle();
     expect(thrown()).toEqual([{ type: 'snap' }]);
   });
 
-  it('HIKE is not where the throw stick was', async () => {
-    await lineUp(w, h);
-    rec.sent.length = 0;
-    press(oldStick()).up();
-    await settle();
-    expect(rec.sent).toEqual([]);
-    expect(hooks.play().phase).toBe('presnap');
+  it('HIKE is only the middle of the d-pad: not the run stick, not the d-pad\'s edge', async () => {
+    for (const play of ['pass', 'run'] as const) {
+      await lineUp(w, h, play);
+      rec.sent.length = 0;
+      const at = pads();
+      for (const spot of [at.run, { x: at.moves.x, y: at.moves.y - 40 }, { x: at.moves.x - 40, y: at.moves.y }]) {
+        press(spot).up();
+        await settle();
+      }
+      expect(rec.sent).toEqual([]);
+      expect(hooks.play().phase).toBe('presnap');
+      stop();
+    }
   });
 });
 

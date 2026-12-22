@@ -61,11 +61,11 @@ describe('two thumbs: the drawing matches the controls', () => {
     }
   });
 
-  it("puts the steering thumb where the screen puts the stick (bottom right, either way up: controlSpots) and the flicks over the pad (bottom left)", () => {
+  it("puts the steering thumb where the screen puts the stick (bottom left, either way up: controlSpots) and the flicks over the pad (bottom right)", () => {
     for (const landscape of [false, true]) {
-      expect(thumbSides(landscape)).toEqual({ steer: 'right', flick: 'left' });
-      expect(thumbsLine(thumbSides(landscape))).toBe('Right thumb steers. Left thumb flicks a move.');
-      expect(twoThumbsSvg(thumbSides(landscape)).attrs['class']).toContain('flick-left');
+      expect(thumbSides(landscape)).toEqual({ steer: 'left', flick: 'right' });
+      expect(thumbsLine(thumbSides(landscape))).toBe('Left thumb steers. Right thumb flicks a move.');
+      expect(twoThumbsSvg(thumbSides(landscape)).attrs['class']).toContain('flick-right');
       const [w, h] = landscape ? [844, 390] : [390, 844];
       const spots = controlSpots(w, h);
       expect(spots.stick.x > w / 2).toBe(thumbSides(landscape).steer === 'right');

@@ -5,7 +5,7 @@
  * stick_moves.ts, still work too).
  *
  * Which thumb is which comes from where the screen puts the stick (`controlSpots` in flick_pad.ts, J 2026-12-05): bottom
- * right in portrait and sideways alike, so the right thumb steers and the left flicks, over the flick pad bottom left.
+ * left in portrait and sideways alike (J, 2026-12-21), so the left thumb steers and the right flicks, over the d-pad bottom right.
  *
  * Every flick here is one `classifyGesture` reads as that move: `flickPath` draws it as the gesture's own samples, and
  * a test runs each through `classifyGesture` (and the drawing's labels against this list), so the picture can't drift
@@ -75,29 +75,30 @@ export const DEFAULT_TWO_THUMBS: TwoThumbsConfig = {
   steer: 'Steer',
   steerLine: '{steer} thumb steers.',
   flickLine: '{flick} thumb flicks a move.',
-  more: 'Flick anywhere off the stick: the pad bottom left shows how. Up and back hurdles, down and back slides.',
+  more: 'Flick anywhere off the stick: the pad bottom right shows how. Up and back hurdles, down and back slides.',
   go: 'Tap to go',
   helpAction: 'Two thumbs',
   helpHow: 'One thumb steers on the dial, the other flicks a move anywhere off it (drawn above):',
 };
 
 /**
- * Which side the steering stick sits on (J, 2026-12-07: "L and R stick / d pad to flip. All game modes."): 'stickRight'
- * (the stick bottom right, the flick pad bottom left: the default) or 'stickLeft' (mirrored). Either way up.
+ * Which side the steering stick sits on (J, 2026-12-07: "L and R stick / d pad to flip. All game modes."): 'stickLeft'
+ * (the running stick under the left thumb, the d-pad and camera dial under the right: the default, J 2026-12-21) or
+ * 'stickRight' (mirrored, for a left-handed player). Either way up.
  */
 export type ControlsSide = 'stickRight' | 'stickLeft';
-export const CONTROLS_SIDES: readonly ControlsSide[] = ['stickRight', 'stickLeft'];
-export const DEFAULT_CONTROLS_SIDE: ControlsSide = 'stickRight';
+export const CONTROLS_SIDES: readonly ControlsSide[] = ['stickLeft', 'stickRight'];
+export const DEFAULT_CONTROLS_SIDE: ControlsSide = 'stickLeft';
 
-/** Which thumb is on the dial: the screen's rule (`controlSpots`: the stick bottom right, the flick pad bottom left, either way up; mirrored for 'stickLeft'). */
+/** Which thumb is on the dial: the screen's rule (`controlSpots`: the stick bottom left, the d-pad bottom right, either way up; mirrored for 'stickRight'). */
 export function thumbSides(_landscape: boolean, side: ControlsSide = DEFAULT_CONTROLS_SIDE): { steer: ThumbSide; flick: ThumbSide } {
   return side === 'stickLeft' ? { steer: 'left', flick: 'right' } : { steer: 'right', flick: 'left' };
 }
 
 const SWAP: Record<string, string> = { right: 'left', left: 'right', Right: 'Left', Left: 'Right' };
-/** Controls words written for the default sides ("Right thumb steers", "the pad bottom left"), with right and left swapped for 'stickLeft'. */
+/** Controls words written for the default sides ("Left thumb steers", "the pad bottom right"), with right and left swapped for the mirror. */
 export function sideWords(text: string, side: ControlsSide = DEFAULT_CONTROLS_SIDE): string {
-  return side === 'stickLeft' ? text.replace(/\b(right|left|Right|Left)\b/g, (w) => SWAP[w] ?? w) : text;
+  return side !== DEFAULT_CONTROLS_SIDE ? text.replace(/\b(right|left|Right|Left)\b/g, (w) => SWAP[w] ?? w) : text;
 }
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

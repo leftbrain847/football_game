@@ -1,6 +1,6 @@
 /**
- * Ball-carrier moves on the game screen (the engine plays them: engine/src/sim/moves.ts). The right thumb steers on the
- * dial; the left flicks a move anywhere off it, read when the finger lifts (J, 2026-12-05):
+ * Ball-carrier moves on the game screen (the engine plays them: engine/src/sim/moves.ts). The left thumb steers on the
+ * dial; the right flicks a move anywhere off it, read when the finger lifts (J, 2026-12-05):
  *
  * - ← → juke that way; ↑ truck; ↖ ↗ stiff-arm with that arm; ↓ protect the ball; ↙ ↘ spin that way;
  *   ↑ and back down = hurdle; ↓ and back up = slide (give yourself up). How far a flick goes doesn't matter.
@@ -66,7 +66,7 @@ export const DEFAULT_MOVE_CONTROLS: MoveControlsConfig = {
   gestures: { flickMinPx: 36, flickMaxMs: 320, axisRatio: 2, backShare: 0.5, backMaxMs: 520, circleTurnRad: 4.4, circleMinPx: 120, circleMaxMs: 900 },
   stick: DEFAULT_STICK,
   hintCarries: 2,
-  hint: { touch: 'Right thumb steers · left thumb flicks moves: the pad shows how', keys: 'Arrows steer · Q E juke · ? for all controls' },
+  hint: { touch: 'Left thumb steers · right thumb flicks moves: the pad shows how', keys: 'Arrows steer · Q E juke · ? for all controls' },
   cue: { minShare: 0.5, color: '#ffb347', opacity: 0.75 },
   callouts: {
     truck: { beat: 'TRUCK!', held: 'Stuffed' },

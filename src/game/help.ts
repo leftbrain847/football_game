@@ -64,7 +64,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Call a play', how: 'Tap a card' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
             { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
-            { action: 'Snap', how: control === 'tap' ? 'Tap HIKE on the run stick or the moves pad' : 'Tap HIKE on any control' },
+            { action: 'Snap', how: 'Tap HIKE in the middle of the d-pad' },
           ]
         : [
             { action: 'Call a play', how: `1–9 · ${keyLabel('tab')}: Run / Pass` },
@@ -81,11 +81,11 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Throw', how: 'Tap the field, or tap a receiver\'s glowing dot to throw to it; the ball goes where you tap' },
             { action: 'Bullet', how: 'Hold your finger down: it throws a bullet after a moment, without waiting for you to let go' },
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
-            { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
+            { action: 'Turn the camera', how: sideWords('Right thumb turns the camera dial (over the d-pad), before and after the snap; tap it to square up', pace.side) },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
           ] : flick ? [
-            { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right, HIKE on it) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
-            { action: 'Turn the camera', how: sideWords('Left thumb turns the camera dial (over the run stick), before and after the snap; tap it to square up', pace.side) },
+            { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
+            { action: 'Turn the camera', how: sideWords('Right thumb turns the camera dial (over the d-pad), before and after the snap; tap it to square up', pace.side) },
             { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
             { action: 'Power', how: 'Faster flick, harder throw; too slow for the distance and it falls short' },
             { action: 'Throw it away', how: 'Flick back behind the QB' },

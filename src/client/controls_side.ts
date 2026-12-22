@@ -1,17 +1,18 @@
 /**
- * Which side the steering stick sits on (J, 2026-12-07: "L and R stick / d pad to flip. All game modes."): stick right
- * and flick pad left (the default), or flipped. Settings and the in-game gear sheet; localStorage, anything
- * unreadable is the default (`DEFAULT_CONTROLS_SIDE`, src/game/two_thumbs.ts).
+ * Which side the steering stick sits on (J, 2026-12-07: "L and R stick / d pad to flip. All game modes."): stick left
+ * and d-pad right (the default, J 2026-12-21), or mirrored for a left-handed player. Settings and the in-game gear
+ * sheet; localStorage, anything unreadable is the default (`DEFAULT_CONTROLS_SIDE`, src/game/two_thumbs.ts). The key is
+ * v2 so everyone starts on the new sides once; a v1 pick stays stored, unread.
  */
 import { el } from './ui';
 import type { KeyValue } from './teams/store';
 import { CONTROLS_SIDES, DEFAULT_CONTROLS_SIDE, type ControlsSide } from '../game/two_thumbs';
 
 export const CONTROLS_SIDE = {
-  key: 'football-game.controls-side.v1',
-  heading: 'Stick and flick pad',
+  key: 'football-game.controls-side.v2',
+  heading: 'Stick and d-pad',
   labels: { stickRight: 'Stick right', stickLeft: 'Stick left' } satisfies Record<ControlsSide, string>,
-  note: 'Which thumb steers: the flick pad sits on the other side. Every game mode.',
+  note: 'Which thumb runs: the d-pad and camera sit on the other side. Stick left is standard. Every game mode.',
 };
 
 export function parseControlsSide(raw: string | null): ControlsSide {

@@ -1,6 +1,6 @@
 /**
  * The stick in the pocket (J, 2026-12-06: "QB needs a circle/dial as well"): while you hold the ball on a pass, the
- * right thumb on the stick moves the QB (the engine's `qbMove`: step up, slide, drift, roll out) and he can still throw;
+ * left thumb on the stick moves the QB (the engine's `qbMove`: step up, slide, drift, roll out) and he can still throw;
  * on the QB's ring (src/game/sling_ring.ts) the same thumb pulls the slingshot. Lift off one and touch the other to
  * switch. He tucks it and runs (the engine's `scramble`) when you push past the stick's rim and hold there
  * (`tuckR`, `tuckHoldMs`: well past where the knob stops, so a full push never tucks by itself), or when he crosses the
@@ -63,7 +63,7 @@ export function pocketStep(st: PocketStickState, s: StickSample | null, c: Pocke
 
 /** The Controls sheet's lines for it (J, 2026-12-06): which thumb does what while you hold the ball on a pass. */
 export const POCKET_HELP = {
-  how: 'Right thumb: on the stick it moves the QB, on his ring it pulls to throw. Lift and touch the other to switch; a throw on the move is less sharp',
+  how: 'Left thumb: on the stick it moves the QB, on his ring it pulls to throw. Lift and touch the other to switch; a throw on the move is less sharp',
   tuck: "Push past the stick's rim and hold, or cross the line",
 } as const;
 

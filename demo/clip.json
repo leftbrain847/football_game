@@ -17,7 +17,7 @@
     { "wait": 900 },
     { "start": true },
     { "wait": 300 },
-    { "tap": ".hike-spot-run" },
+    { "tap": ".hike-spot-moves" },
     { "wait": 6000 }
   ]
 }

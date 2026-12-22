@@ -18,37 +18,39 @@ import { twoThumbsSvg } from '../../src/client/game/thumbs';
 import { CONTROLS_SIDE, parseControlsSide } from '../../src/client/controls_side';
 
 describe('the stick and the flick pad flip sides', () => {
-  it('stickLeft mirrors both across the screen, either way up; the default is today’s layout', () => {
+  it('stickRight mirrors both across the screen, either way up; the default is stick left', () => {
     for (const [w, h] of [[390, 844], [844, 390]] as const) {
       const a = controlSpots(w, h);
-      expect(controlSpots(w, h, DEFAULT_CONTROLS_LAYOUT, 'stickRight')).toEqual(a);
-      const b = controlSpots(w, h, DEFAULT_CONTROLS_LAYOUT, 'stickLeft');
+      expect(controlSpots(w, h, DEFAULT_CONTROLS_LAYOUT, 'stickLeft')).toEqual(a);
+      const b = controlSpots(w, h, DEFAULT_CONTROLS_LAYOUT, 'stickRight');
       expect(b.stick).toEqual({ x: w - a.stick.x, y: a.stick.y });
       expect(b.pad).toEqual({ x: w - a.pad.x, y: a.pad.y });
-      expect(b.stick.x).toBeLessThan(w / 2);
-      expect(b.pad.x).toBeGreaterThan(w / 2);
+      expect(a.stick.x).toBeLessThan(w / 2);
+      expect(a.pad.x).toBeGreaterThan(w / 2);
+      expect(b.stick.x).toBeGreaterThan(w / 2);
+      expect(b.pad.x).toBeLessThan(w / 2);
       // The thumbs follow the stick: the drawing and the words too.
-      const sides = thumbSides(w > h, 'stickLeft');
-      expect(sides).toEqual({ steer: 'left', flick: 'right' });
-      expect(thumbsLine(sides)).toBe('Left thumb steers. Right thumb flicks a move.');
-      expect(twoThumbsSvg(sides).attrs['class']).toContain('flick-right');
+      const sides = thumbSides(w > h, 'stickRight');
+      expect(sides).toEqual({ steer: 'right', flick: 'left' });
+      expect(thumbsLine(sides)).toBe('Right thumb steers. Left thumb flicks a move.');
+      expect(twoThumbsSvg(sides).attrs['class']).toContain('flick-left');
     }
   });
 
   it('the controls words swap right and left with the stick, and only then', () => {
-    expect(sideWords(DEFAULT_MOVE_CONTROLS.hint.touch, 'stickLeft')).toBe('Left thumb steers · right thumb flicks moves: the pad shows how');
-    expect(sideWords(DEFAULT_TWO_THUMBS.more, 'stickLeft')).toContain('the pad bottom right');
+    expect(sideWords(DEFAULT_MOVE_CONTROLS.hint.touch, 'stickRight')).toBe('Right thumb steers · left thumb flicks moves: the pad shows how');
+    expect(sideWords(DEFAULT_TWO_THUMBS.more, 'stickRight')).toContain('the pad bottom left');
     expect(sideWords(DEFAULT_TWO_THUMBS.more)).toBe(DEFAULT_TWO_THUMBS.more);
-    const how = (side?: 'stickLeft') => controlsHelp('touch', undefined, undefined, undefined, side ? { side, throwControl: 'flick' } : { throwControl: 'flick' }).flatMap((s) => s.rows).find((r) => r.action === 'Move or throw')!.how;
-    expect(how()).toMatch(/^Right thumb/);
-    expect(how('stickLeft')).toMatch(/^Left thumb/);
+    const how = (side?: 'stickRight') => controlsHelp('touch', undefined, undefined, undefined, side ? { side, throwControl: 'flick' } : { throwControl: 'flick' }).flatMap((s) => s.rows).find((r) => r.action === 'Move or throw')!.how;
+    expect(how()).toMatch(/^Right thumb: flick from the throw stick \(bottom right\)/);
+    expect(how('stickRight')).toMatch(/^Left thumb: flick from the throw stick \(bottom left\)/);
   });
 
   it('stored: anything unreadable is the default', () => {
-    expect(CONTROLS_SIDE.key).toBe('football-game.controls-side.v1');
+    expect(CONTROLS_SIDE.key).toBe('football-game.controls-side.v2');
     expect(parseControlsSide('stickLeft')).toBe('stickLeft');
-    expect(parseControlsSide(null)).toBe('stickRight');
-    expect(parseControlsSide('{"x":1}')).toBe('stickRight');
+    expect(parseControlsSide(null)).toBe('stickLeft');
+    expect(parseControlsSide('{"x":1}')).toBe('stickLeft');
   });
 });
 

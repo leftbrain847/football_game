@@ -6,10 +6,11 @@
  *  - **throw**: the throw stick (flick to throw, flick_throw.ts).
  *  - **camera**: the camera dial (turns the camera round the play, camera_dial.ts).
  * Each kind of play has its own defaults and its own saved places (`LayoutKind`):
- *  - a **run** keeps the three it had: moves pad bottom left, run stick bottom right (`controlSpots`), the throw stick
- *    on top of the QB (following him on screen, held inside the safe area); the camera dial over the moves pad.
- *  - a **pass** stacks two each side (J, 2026-12-12): the non-dominant thumb's side has the camera dial over the run
- *    stick (pocket movement), the other side the moves pad over the throw stick (the flick).
+ * On every play, defense too (J, 2026-12-21): the run stick bottom left, the moves pad (the d-pad) bottom right with the
+ * camera dial over it (`controlSpots`).
+ *  - on a **run** the throw stick is on top of the QB (following him on screen, held inside the safe area).
+ *  - on a **pass** the throw stick's spot is the d-pad's corner: it is off (tap to pass), and the camera framing reads
+ *    that spot. Brought back (./throw_method.ts), it is pushed clear of the d-pad.
  * The Stick left/right setting mirrors both layouts. A placed control is stored as a fraction of the
  * screen, per orientation (portrait, landscape), so it survives rotation and other phone sizes; it is kept inside the
  * safe area, and two controls never overlap (a drop is pushed clear, or refused when it can't be).
@@ -53,7 +54,7 @@ export interface ControlPlacesConfig {
   hudTopPx: number;
   /** The corner defaults (the moves pad and the run stick: `controlSpots`). */
   layout: ControlsLayout;
-  /** Two stacked on one side (the camera dial over the moves pad or the run stick; the moves pad over the throw stick): the space between their footprints, px (room for the run stick's label and the throw stick's wider HIKE). */
+  /** Two stacked on one side (the camera dial over the moves pad): the space between their footprints, px. */
   stackGapPx: number;
   /**
    * Controls a long press never picks up: the camera dial (a slow turn would read as a long press and move it; it is
@@ -83,8 +84,11 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   noLongPress: ['camera'],
   longPressMs: 600,
   longPressMovePx: 10,
-  labels: { moves: 'Moves', run: 'Run', throw: 'Throw', camera: 'Camera' },
+  labels: { moves: 'D-pad', run: 'Run', throw: 'Throw', camera: 'Camera' },
 };
+
+/** Where a control that gave way sits: far off the screen. */
+export const GIVEN_WAY: Vec = { x: -9999, y: -9999 };
 
 export const NO_PLACES: SavedPlaces = { portrait: {}, landscape: {} };
 
@@ -113,23 +117,18 @@ export const fromFraction = (f: Fraction, w: number, h: number): Vec => ({ x: f.
 const above = (lower: Vec, rLow: number, rUp: number, c: ControlPlacesConfig): Vec => ({ x: lower.x, y: lower.y - rLow - rUp - c.stackGapPx });
 
 /**
- * Each control's default spot. A run: the corners (mirrored by `side`), the throw stick over the QB (`qbAt`; none on
- * screen, the bottom middle), the camera dial over the moves pad. A pass: the run stick where the pad sits on a run
- * (the non-dominant thumb's corner) with the camera dial over it; the throw stick where the run stick sits on a run
- * with the moves pad over it.
+ * Each control's default spot, mirrored by `side`: the run stick in its corner, the moves pad in the other with the
+ * camera dial over it. Only the throw stick differs: over the QB on a run (`qbAt`; none on screen, the bottom middle),
+ * the d-pad's corner on a pass.
  */
 export function defaultPlaces(w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): Record<ControlId, Vec> {
   const spots = controlSpots(w, h, c.layout, side), r = c.radiusPx;
   const safe = (id: ControlId, p: Vec) => clampSafe(p, r[id], w, h, c);
-  if (kind === 'pass') {
-    const run = safe('run', spots.pad), thr = safe('throw', spots.stick);
-    return { run, throw: thr, camera: safe('camera', above(run, r.run, r.camera, c)), moves: safe('moves', above(thr, r.throw, r.moves, c)) };
-  }
   const moves = safe('moves', spots.pad);
   return {
     moves,
     run: safe('run', spots.stick),
-    throw: safe('throw', qbAt ?? { x: w / 2, y: h }),
+    throw: safe('throw', kind === 'pass' ? spots.pad : (qbAt ?? { x: w / 2, y: h })),
     camera: safe('camera', above(moves, r.moves, r.camera, c)),
   };
 }
@@ -195,14 +194,20 @@ function separate(want: Record<ControlId, Vec>, w: number, h: number, c: Control
  * Where the controls sit now on a `w` × `h` screen for a `kind` of play (`saved`: that kind's places): each placed one
  * from its stored fraction (held to the safe area), the rest at their defaults; then all pushed apart pairwise (a layout saved on a bigger screen can
  * crowd on a smaller one; the throw stick follows the QB by default, so it can wander onto a corner one). If they
- * can't all fit apart, the defaults (and failing even those, the defaults as they are).
+ * can't all fit apart, the defaults; failing those, the camera dial gives way (`GIVEN_WAY`).
  */
 export function resolvePlaces(saved: SavedPlaces, w: number, h: number, qbAt: Vec | null, side: ControlsSide = DEFAULT_CONTROLS_SIDE, c: ControlPlacesConfig = DEFAULT_CONTROL_PLACES, kind: LayoutKind = 'run'): Record<ControlId, Vec> {
   const mine = saved[orientationOf(w, h)];
   const d = defaultPlaces(w, h, qbAt, side, c, kind);
   const want = Object.fromEntries(CONTROL_IDS.map((id) => [id, mine[id] && !c.off?.includes(id) ? fromFraction(mine[id]!, w, h) : d[id]])) as Record<ControlId, Vec>;
-  // On a screen too small for even the defaults apart, the defaults as they are: they may overlap there (none we ship to).
-  return separate(want, w, h, c) ?? separate(d, w, h, c) ?? d;
+  const all = separate(want, w, h, c) ?? separate(d, w, h, c);
+  if (all) return all;
+  // The controls don't all fit apart (a small phone held sideways with the route card open): the camera dial gives way
+  // (put off the screen: not drawn, not hit), so it never covers the d-pad and HIKE on it. The camera toggle stays.
+  const without = { ...c, off: [...(c.off ?? []), 'camera' as const] };
+  const rest = separate(want, w, h, without) ?? separate(d, w, h, without);
+  // Too small even so (none we ship to): the defaults as they are.
+  return { ...(rest ?? d), camera: { ...GIVEN_WAY } };
 }
 
 /** Drop control `id` at `p` (`saved`: the places of the `kind` of play on screen): the new saved places (pushed clear, stored as a fraction for this orientation), or null when refused. */
