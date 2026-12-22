@@ -4,7 +4,8 @@
  * franchise, the league's source and two ready-made elements for Best.
  */
 import type { InsightSource } from '../../league/insight';
-import { mountFilmSearch, type InsightCtx, type NavMemo } from '../insight';
+import { mountFilmSearch, type InsightCtx, type NavMemo, type Route } from '../insight';
+import { openingOf, type FilmTab } from './opening';
 import { el } from '../ui';
 import type { PlaysStore } from '../plays/store';
 import { reelOne, reelsList, type ReelsHost } from './reels';
@@ -17,7 +18,7 @@ export { mountFilmSearch } from '../insight';
 export { openSaveSheet } from './save_sheet';
 export { allShelves, deviceShelf, DEVICE_WORLD } from './shelves';
 
-export type FilmTab = 'best' | 'search' | 'reels';
+export type { FilmTab } from './opening';
 
 export interface FilmFranchise {
   source: InsightSource;
@@ -34,6 +35,8 @@ export interface FilmHomeOptions {
   franchise?: FilmFranchise;
   /** The tab to open (inside a franchise; default Best). */
   tab?: FilmTab;
+  /** A deep link: opens Search or Reels at that page (wins over `tab`). Back (the button on top) runs `onBack`. */
+  at?: Route;
   /** The league's world for its own reels' label (inside a franchise: `reelWorld` of its lineage). */
   world?: string;
   /** A league's name for its reels, when the host knows it. */
@@ -45,8 +48,9 @@ export interface FilmHome { show(tab: FilmTab): void }
 
 export function openFilmHome(o: FilmHomeOptions): FilmHome {
   const fr = o.franchise, body = el('div', { className: 'ins' });
-  let tab: FilmTab = fr ? o.tab ?? 'best' : 'reels';
-  let search: NavMemo | null = null, leave: (() => void) | null = null;
+  const start = openingOf({ franchise: !!fr, ...(o.at ? { at: o.at } : {}), ...(o.tab ? { tab: o.tab } : {}), ...(o.world ? { world: o.world } : {}) });
+  let tab: FilmTab = start.tab;
+  let search: NavMemo | null = start.page ? { stack: [start.page], views: [null] } : null, leave: (() => void) | null = null;
   const tabs = el('div', { className: 'film-tabs' });
 
   const host: ReelsHost = {
@@ -67,7 +71,7 @@ export function openFilmHome(o: FilmHomeOptions): FilmHome {
     tab = t;
     if (fr) {
       tabs.replaceChildren(...(['best', 'search', 'reels'] as FilmTab[]).map((k) => {
-        const b = el('button', { className: `ui-chip${k === tab ? ' on' : ''}`, text: FILM_WORDS.tabs[k], onClick: () => show(k) });
+        const b = el('button', { className: `ui-chip${k === tab ? ' on' : ''}`, text: FILM_WORDS.tabs[k], onClick: () => { const again = k === tab; show(k); if (again && k === 'search') { leave = null; search = null; show(k); } } });
         b.setAttribute('aria-pressed', String(k === tab));
         return b;
       }));
@@ -90,5 +94,6 @@ export function openFilmHome(o: FilmHomeOptions): FilmHome {
     body,
   ]));
   show(tab);
+  if (start.reel) host.openReel(start.reel.shelf, start.reel.id);
   return { show };
 }
