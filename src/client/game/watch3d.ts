@@ -36,7 +36,9 @@ export function watch3dButton(wh: Warehouse, row: number, look?: Watch3dLook, ti
       const reel = replayReel(wh, row, look ? (id) => look.person(id) : undefined);
       const [red, blue] = playTestTeams();
       const home = look?.team(reel.home) ?? red, away = look?.team(reel.away) ?? blue;
-      openReplay3d(reel, { home, away: away.id === home.id ? blue : away, ...(title ? { title } : {}), onClose: () => { b.disabled = false; b.textContent = WATCH_3D_WORDS.open; } });
+      const other = away.id === home.id ? blue : away;
+      const onSaveVideo = (): void => { void import('../film/export').then(({ openVideoExport }) => openVideoExport([{ reel: () => reel, home, away: other, caption: title ?? '' }], title ?? '')); };
+      openReplay3d(reel, { home, away: other, ...(title ? { title } : {}), onSaveVideo, onClose: () => { b.disabled = false; b.textContent = WATCH_3D_WORDS.open; } });
     }).catch((e: unknown) => {
       b.disabled = false;
       b.textContent = WATCH_3D_WORDS.open;

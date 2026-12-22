@@ -14,6 +14,7 @@ import { download } from '../plays/seasons';
 import { toast } from '../kit';
 import { el } from '../ui';
 import { fail, nameInput, snapsWord } from './save_sheet';
+import { VIDEO_WORDS } from './video';
 import { listReels, type Shelf } from './shelves';
 import { FILM_WORDS } from './words';
 import '../insight/insight.css';
@@ -37,6 +38,18 @@ export function entryLook(e: ReelEntry, host?: Watch3dLook): Watch3dLook {
     team: (id) => (e.looks && id === g.home ? e.looks.home : e.looks && id === g.away ? e.looks.away : host?.team(id)),
     person: (id) => host?.person(id),
   };
+}
+
+/** The whole reel into one video, in its order (loaded on the tap, with the 3D field). */
+function saveReelVideo(r: Reel, look?: Watch3dLook): void {
+  void Promise.all([import('./export'), import('../../game/replay_reel'), import('../../league/lab/playtest')]).then(([{ openVideoExport }, { replayReel }, { playTestTeams }]) => {
+    const [red, blue] = playTestTeams();
+    openVideoExport(r.entries.map((e) => {
+      const who = entryLook(e, look), wh = entryPlay(e), g = wh.games[wh.plays[0]![COL.game]!]!;
+      const home = who.team(g.home) ?? red, away = who.team(g.away) ?? blue;
+      return { reel: () => replayReel(wh, 0, (id) => who.person(id)), home, away: away.id === home.id ? blue : away, caption: e.label };
+    }), r.name);
+  }).catch((e: unknown) => toast(`Couldn't save a video: ${fail(e)}`, 'bad'));
 }
 
 const note = (text: string, cls = ''): HTMLElement => el('p', { className: `ins-note ${cls}`.trim(), text });
@@ -138,6 +151,7 @@ export function reelOne(h: ReelsHost, shelfId: string, id: number): HTMLElement 
       screen,
       el('div', { className: 'ins-reel-new' }, [el('button', { text: 'Play from the start', onClick: () => playFrom(0) })]),
       block('Snaps', [list]),
+      ...(r.entries.length ? [el('div', { className: 'ins-reel-new film-actions' }, [el('button', { className: 'ghost', text: VIDEO_WORDS.reelButton, onClick: () => saveReelVideo(r, h.look) })])] : []),
       block('This reel', [el('div', { className: 'ins-reel-new' }, [name, el('button', { className: 'ghost', text: 'Rename', onClick: () => save(renameReel(r, name.value)) })]), del]),
     );
     playFrom(Math.min(at, Math.max(0, r.entries.length - 1)));

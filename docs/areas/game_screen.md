@@ -28,6 +28,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
+- `openReplay3d` takes `onSaveVideo` (a button) and `record` (video shape, no controls, a frame and an end callback) for Film's Save video.
+- Save to reel from a game (pause menu play-by-play rows, and a button after the whistle): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - Save to reel from a game (pause menu play-by-play rows): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - Quick game (`src/client/game/pick.ts`) asks before using bent rules and offers the library's legal plays in the picker (`src/client/design/`, client_shell).
 - **D-pad after the whistle** (J, 2026-12-21; docs/decisions/after_whistle_pad.md, `src/game/after_whistle.ts`): up twice = hurry-up and your last play lined up, down twice = spike. `rushNow` (the offer), `rushPress`, `rush` in screen.ts; `padTouches` in the `result` stage counts on lift; `spikeOf === np` makes `tick` send `throwAway`. Tests: `test/game/after_whistle.test.ts`. Gotcha: held sideways `.next.other-side` keeps Next off the down arm.
