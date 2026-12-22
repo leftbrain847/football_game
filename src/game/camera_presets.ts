@@ -35,7 +35,11 @@ export interface CameraPresetsConfig {
   classic: Readonly<Record<CameraPresetId, CameraMode>>;
 }
 
-/** The base shot under all three: the Auto framing. J did not name one, so it is this one value. */
+/**
+ * The one reference every slider number is measured from: the Auto framing. J (2026-12-21) did not want a number to mean
+ * something else depending on the camera picked when he opened the sliders. His three zooms show the QB and the line from
+ * this one; from the old Wide or Tight, x0.26 puts them off the bottom of the screen.
+ */
 const BASE: CameraMode = 'auto';
 
 export const CAMERA_PRESETS: CameraPresetsConfig = {
@@ -74,6 +78,17 @@ export function presetAdjust(id: CameraPresetId, c: CameraPresetsConfig = CAMERA
 export function presetFraming(id: CameraPresetId, style: CameraStyle, c: CameraPresetsConfig = CAMERA_PRESETS): { mode: CameraMode; adjust: CamAdjust } {
   if (style === 'classic') return { mode: c.classic[id], adjust: { ...CAM_ADJUST_DEFAULT } };
   return { mode: cameraPreset(id, c).base, adjust: presetAdjust(id, c) };
+}
+
+/**
+ * Where the Adjust camera opens: always on the one reference (`BASE`), so x0.39 is the same shot whichever view was
+ * picked. A Custom view saved on an old Tight or Wide has numbers measured from that shot, which would mislead here, so
+ * the sliders open on the default preset instead; the slot keeps drawing as saved until it is saved over. Classic keeps
+ * its own shots.
+ */
+export function adjustFrom(mode: CameraMode, adjust: CamAdjust, style: CameraStyle, c: CameraPresetsConfig = CAMERA_PRESETS): { mode: CameraMode; adjust: CamAdjust } {
+  if (style === 'classic' || mode === BASE) return { mode, adjust };
+  return { mode: BASE, adjust: presetAdjust(c.default, c) };
 }
 
 /** The next preset round the cycle. */

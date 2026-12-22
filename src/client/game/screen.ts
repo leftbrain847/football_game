@@ -229,7 +229,7 @@ import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type Pla
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust } from '../../game/custom_views';
 import { loadCustomViews, saveCustomViews, viewPickerPanel } from './custom_views';
-import { CAMERA_PRESETS, presetFraming } from '../../game/camera_presets';
+import { adjustFrom, CAMERA_PRESETS, presetFraming } from '../../game/camera_presets';
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
@@ -1434,12 +1434,17 @@ export function runGame(
     blur();
     adjustAt = hold();
     hud.root.classList.add('cam-adjust-on');
-    camAdjust.open(camValues());
+    // The sliders always measure from one reference shot, whatever view is picked.
+    const from = adjustFrom(camMode, camValues(), CAM.style);
+    camMode = from.mode;
+    camAdjust.open(from.adjust);
   }
   function closeAdjust(): void {
     if (adjustAt === null) return;
     adjustAt = null;
     camAdjust.close();
+    // Nothing saved: back to the picked view's own framing.
+    camMode = pickedView(customViews)?.mode ?? presetFraming(camPreset, CAM.style).mode;
     hud.root.classList.remove('cam-adjust-on');
     resumeTimers();
   }
