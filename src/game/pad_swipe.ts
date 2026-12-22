@@ -19,6 +19,9 @@ export interface PadSwipeConfig {
   /** The words drawn round the d-pad when it calls plays, and how far out, px. */
   labels: Record<PadDirection, string>;
   labelPx: number;
+  /** A word is this tall, and kept this far inside the screen's edges, px. */
+  labelTallPx: number;
+  labelEdgePx: number;
 }
 
 export const DEFAULT_PAD_SWIPE: PadSwipeConfig = {
@@ -31,6 +34,8 @@ export const DEFAULT_PAD_SWIPE: PadSwipeConfig = {
     down: 'Short', downLeft: 'Inside', left: '◀ Flip', upLeft: 'Outside',
   } satisfies Record<PadDirection | PickDirection, string>,
   labelPx: 66,
+  labelTallPx: 12,
+  labelEdgePx: 4,
 };
 
 /** The eight ways, clockwise from the right, as the screen has them. */
@@ -54,4 +59,11 @@ export function padGesture(start: Vec, end: Vec, movedPx: number, heldMs: number
   const from = Math.hypot(start.x - centre.x, start.y - centre.y);
   if (from <= c.hikePx) return Math.hypot(end.x - centre.x, end.y - centre.y) <= c.hikePx ? { kind: 'hike' } : null;
   return from >= c.pressMinPx ? { kind: 'way', way: padWay(start.x - centre.x, start.y - centre.y) } : null;
+}
+
+/** Where the word of the `way`th of `PAD_WAYS` sits (its middle): `labelPx` out, held wholly on a `screen` (a d-pad in a corner). */
+export function padWordSpot(way: number, centre: Vec, screen: { w: number; h: number }, width: number, c: PadSwipeConfig = DEFAULT_PAD_SWIPE): Vec {
+  const a = (way * Math.PI) / 4;
+  const held = (v: number, half: number, side: number) => Math.min(side - c.labelEdgePx - half, Math.max(c.labelEdgePx + half, v));
+  return { x: held(centre.x + Math.cos(a) * c.labelPx, width / 2, screen.w), y: held(centre.y + Math.sin(a) * c.labelPx, c.labelTallPx / 2, screen.h) };
 }

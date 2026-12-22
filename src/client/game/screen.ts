@@ -1499,7 +1499,17 @@ export function runGame(
   /** The four controls now (src/game/control_places.ts): placed, or at this kind of play's defaults. */
   const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout, off: controlsOff() };
   /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
-  const plNow = () => withHudTop(PL, hud.hudTop());
+  // Upright a chips card lies over the bottom of the field: the Carrier row (it stays up) lifts the controls, the
+  // d-pad's words with them, clear of it; a picked receiver's route card is a sheet, and they are not drawn under it.
+  const cardCover = (): number => (stage.kind === 'presnap' && curr.phase === 'presnap' ? hud.cardCover() : 0);
+  const underRoutes = (): boolean => selectedId !== null && cardCover() > 0;
+  const plNow = () => {
+    const c = withHudTop(PL, hud.hudTop()), cover = selectedId === null ? cardCover() : 0;
+    if (cover <= 0) return c;
+    const low = cover + PL.gapPx + Math.max(0, SWIPE.labelPx + SWIPE.labelTallPx / 2 - PL.radiusPx.moves);
+    const lift = (s: { top: number; side: number; bottom: number }) => ({ ...s, bottom: Math.max(s.bottom, low) });
+    return { ...c, safe: { portrait: lift(c.safe.portrait), landscape: lift(c.safe.landscape) } };
+  };
   const placesNow = (): Record<ControlId, Vec> => {
     const v = viewport();
     const kind = layoutKind(), places = layouts[kind];
@@ -1617,7 +1627,7 @@ export function runGame(
 
   /**
    * The plays in your picker now, in its order: your staff's book (a franchise game: src/game/staff_book.ts), else the
-   * engine's plays then your designs. The hurry-up, audible and Coach rows read it; the cards and number keys read
+   * engine's plays then your designs. The hurry-up and Coach rows and the audible keys read it; the cards and number keys read
    * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
@@ -1654,7 +1664,7 @@ export function runGame(
     cardsMemo = { np, key, flip, cards };
     return cards;
   }
-  /** A play's name in the hurry-up, audible and Coach rows: as its picker card says. */
+  /** A play's name in the hurry-up and Coach rows: as its picker card says. */
   const playName = (id: string): string => pickerPlays().find((p) => p.id === id)?.label ?? cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id;
 
   function showPicker(easeMs = 0): void {
@@ -1736,26 +1746,13 @@ export function runGame(
       }),
     ])];
   }
-  /** The audible row (src/game/presnap.ts): with your play lined up, other plays to switch to without leaving the line. */
+  /** The audibles (src/game/presnap.ts): with your play lined up, the plays a digit switches to without leaving the line. */
   function audibleList(): string[] {
     if (stage.kind !== 'presnap' || watching || tut || repRun) return [];
     const engineIds = new Set(cfg0Of().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
     const inPicker = new Set(pickerPlays().map((p) => p.id)), callable = (id: string): boolean => inPicker.has(id);
     const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && callable(id) ? id : null; }).map((x) => x.playId) : [];
     return audibleCalls(game.log, suggested, playId, callable, PS.audibles);
-  }
-  function audibleRow(): HTMLElement[] {
-    const list = audibleList();
-    if (!list.length) return [];
-    const name = playName;
-    return [el('div', { className: 'hurry-row audible-row' }, [
-      el('span', { className: 'hurry-head', text: PS.words.audibleHead }),
-      ...list.map((id, i) => {
-        const b = el('button', { className: 'hurry-pick', text: `${i + 1} ${name(id)}`, onClick: () => audible(id) });
-        b.dataset['play'] = id;
-        return b;
-      }),
-    ])];
   }
   /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
   function audible(id: string): void {
@@ -1909,7 +1906,8 @@ export function runGame(
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car));
-    } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
+    // No audible chips (J, 2026-12-21): the d-pad calls plays here; the digits still audible, and every play is in Change play.
+    } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
     hint(called + (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
@@ -3229,18 +3227,19 @@ export function runGame(
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
-    hud.drawDial(controlsOn || carrying ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
+    const hidden = underRoutes();
+    hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
-    if (dialOn() && !placing) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
+    if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
-    if (controlsOn && !defending()) {
+    if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
       hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
     }
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
-    if (canTurn() && padCalls()) drawPadCalls(hud.overlay, padCentre(), SWIPE.labelPx, PAD_WAYS.map((way) => ({ way, text: SWIPE.labels[way] })));
-    if (turned && canTurn()) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
+    if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
     drawTags(w, h, alpha);
@@ -3274,7 +3273,7 @@ export function runGame(
   function drawFlickNow(now: number): void {
     const hks = hikeNow();
     hikeEls.sync(hks);
-    for (const hk of hks) drawHike(hud.overlay, hk.centre, hk.r, FT.hike.label);
+    if (!underRoutes()) for (const hk of hks) drawHike(hud.overlay, hk.centre, hk.r, FT.hike.label);
     if (watching || !yours() || throwControl !== 'flick') return;
     // The throw stick while the QB holds the ball (where a flick starts), and the flick's trail.
     if (canThrow()) drawStartRing(hud.overlay, throwCentre(), flickTuning.startPx);

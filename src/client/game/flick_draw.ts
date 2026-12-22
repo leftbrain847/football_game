@@ -3,6 +3,7 @@
  * see-through HIKE circle before the snap (small, in the middle of the d-pad), the start ring while the QB holds the ball, the flick's trail, and for a moment after the throw where it was
  * aimed and where it comes down (short: warm). Colours and sizes are this file's `FLICK_LOOK`.
  */
+import { padWordSpot, type PadSwipeConfig } from '../../game/pad_swipe';
 import type { Vec } from '../../../engine/src';
 import type { Sample } from '../../game/controls';
 
@@ -232,8 +233,8 @@ export function drawHoldDial(c: HTMLCanvasElement, centre: Vec, r: number, secon
   x.restore();
 }
 
-/** What each way of the d-pad calls before the snap (src/game/pad_swipe.ts `labels`), round its edge. */
-export function drawPadCalls(c: HTMLCanvasElement, centre: Vec, out: number, words: readonly { way: string; text: string }[]): void {
+/** What each way of the d-pad calls before the snap (src/game/pad_swipe.ts `labels`, clockwise from the right), round its edge. */
+export function drawPadCalls(c: HTMLCanvasElement, centre: Vec, words: readonly string[], look: PadSwipeConfig): void {
   const x = ctxOf(c);
   if (!x) return;
   x.save();
@@ -243,10 +244,9 @@ export function drawPadCalls(c: HTMLCanvasElement, centre: Vec, out: number, wor
   x.shadowColor = FLICK_LOOK.hikeShadow;
   x.shadowBlur = 4;
   x.fillStyle = FLICK_LOOK.hikeText;
-  words.forEach(({ text }, i) => {
-    // `words` run clockwise from the right, an eighth of a turn apart.
-    const a = (i * Math.PI) / 4;
-    x.fillText(text, centre.x + Math.cos(a) * out, centre.y + Math.sin(a) * out);
+  words.forEach((text, i) => {
+    const at = padWordSpot(i, centre, { w: c.clientWidth, h: c.clientHeight }, x.measureText(text).width, look);
+    x.fillText(text, at.x, at.y);
   });
   x.restore();
 }

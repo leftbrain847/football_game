@@ -22,6 +22,8 @@ const recorded = vi.hoisted(() => ({
   leave: null as null | (() => void),
   /** What the controls' row holds now (the defender's action button among them). */
   controls: [] as unknown[],
+  /** How far up over the field the chips card reaches, as `Hud.cardCover` would read it. */
+  cover: 0,
   /** The last sheet put up, and whether "?" was put on the screen. */
   sheet: null as unknown,
   helpOnScreen: false,
@@ -125,6 +127,7 @@ vi.mock('../../src/client/game/hud', () => ({
         root: new dom.FakeElement(), pad, canvas, phone: new dom.FakeElement(), overlay: dom.anything(),
         thumbsOpen: false, sheetOpen: false,
         leave,
+        cardCover: () => rec.cover,
         controls: (...nodes: unknown[]) => { rec.controls = nodes.filter(Boolean); },
         showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
         hideSheet: () => { rec.sheet = null; },
@@ -245,6 +248,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stop();
+  rec.cover = 0;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });

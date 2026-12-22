@@ -63,9 +63,8 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       rows: touch
         ? [
             { action: 'Call a play', how: 'Tap a card' },
-            { action: 'Change the play', how: 'Swipe the d-pad: ↑ deep, ↗ intermediate, ↘ short to intermediate, ↓ short, ↙ inside run, ↖ outside run, ← → flip. Every card: ❚❚ › Change play' },
+            { action: 'Audible', how: 'Swipe the d-pad: ↑ deep, ↗ intermediate, ↘ short to intermediate, ↓ short, ↙ inside run, ↖ outside run, ← → flip. Every card: ❚❚ › Change play' },
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
-            { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
             { action: 'Snap', how: 'Tap HIKE in the middle of the d-pad' },
             { action: 'Turn the camera', how: sideWords(`Run stick (bottom left), left and right. It holds ${DEFAULT_PRESNAP_CAMERA.holdS} seconds after the snap, then centers; scroll the number that pops up to change that for one snap`, pace.side) },
           ]

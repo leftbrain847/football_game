@@ -5,8 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { hooks, key, lineUp, places, press, rec, start, stop, wait } from './tap_screen_harness';
-import { DEFAULT_CONTROL_PLACES } from '../../src/game';
-import { DEFAULT_PAD_SWIPE as C, padGesture, padWay, PAD_WAYS } from '../../src/game/pad_swipe';
+import { DEFAULT_CONTROL_PLACES, NO_PLACES, resolvePlaces } from '../../src/game';
+import { DEFAULT_PRESNAP_CAMERA, holdDialCentre } from '../../src/game/presnap_camera';
+import { DEFAULT_PAD_SWIPE as C, padGesture, padWay, padWordSpot, PAD_WAYS } from '../../src/game/pad_swipe';
 import { padPick, playFacts, type PadDirection, type PadFormation, type PadPlay } from '../../src/game/pad_plays';
 import { strongSideOf, type PlayState, type PlayerInput } from '../../engine/src';
 
@@ -234,5 +235,77 @@ describe('the d-pad is where the thumb finds it', () => {
   it('its footprint is what the gesture reads', () => {
     expect(DEFAULT_CONTROL_PLACES.radiusPx.moves).toBeGreaterThan(C.pressMinPx);
     expect(C.hikePx).toBeLessThan(C.pressMinPx);
+  });
+});
+
+/** The words round the d-pad: all on the screen, apart, off HIKE and off the other controls. */
+describe('the words round the d-pad', () => {
+  // Wider than the 10px bold the screen draws them in (it measures its own).
+  const width = (text: string) => text.length * 7;
+  const P = { ...DEFAULT_CONTROL_PLACES, off: ['throw'] as const };
+  const sizes = [...SIZES, [320, 568], [667, 375], [360, 375], [307, 320]] as const;
+
+  it.each(sizes)('%i x %i, both sides', (w, h) => {
+    for (const side of ['stickLeft', 'stickRight'] as const) {
+      const at = resolvePlaces(NO_PLACES, w, h, null, side, P, 'pass');
+      const boxes = PAD_WAYS.map((way, i) => {
+        const wide = width(C.labels[way]), p = padWordSpot(i, at.moves, { w, h }, wide);
+        return { way, x0: p.x - wide / 2, x1: p.x + wide / 2, y0: p.y - C.labelTallPx / 2, y1: p.y + C.labelTallPx / 2 };
+      });
+      const near = (b: (typeof boxes)[number], c: { x: number; y: number }) => Math.hypot(c.x - Math.max(b.x0, Math.min(b.x1, c.x)), c.y - Math.max(b.y0, Math.min(b.y1, c.y)));
+      const hold = holdDialCentre(at.run, P.radiusPx.run, P.safe[w > h ? 'landscape' : 'portrait'].top);
+      for (const b of boxes) {
+        const label = `${side} ${b.way}`;
+        expect(b.x0, label).toBeGreaterThanOrEqual(C.labelEdgePx - 1e-6);
+        expect(b.x1, label).toBeLessThanOrEqual(w - C.labelEdgePx + 1e-6);
+        expect(b.y0, label).toBeGreaterThanOrEqual(0);
+        expect(b.y1, label).toBeLessThanOrEqual(h);
+        expect(near(b, at.moves), label).toBeGreaterThan(C.hikePx);
+        expect(near(b, at.camera), label).toBeGreaterThanOrEqual(P.radiusPx.camera);
+        expect(near(b, at.run), label).toBeGreaterThanOrEqual(P.radiusPx.run);
+        expect(near(b, hold), label).toBeGreaterThanOrEqual(DEFAULT_PRESNAP_CAMERA.dialR);
+        for (const o of boxes) if (o !== b) expect(b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1, `${label} ${o.way}`).toBe(false);
+      }
+    }
+  });
+});
+
+describe('no audible chips at the line', () => {
+  it('the digits still audible; the controls row holds no plays', async () => {
+    Object.assign(window, { localStorage });
+    await lineUp(390, 844, 'pass');
+    // A played snap, so there is a recent call to audible back to.
+    press(pad()).up();
+    await wait(200);
+    for (let i = 0; i < 80 && game().stage().kind !== 'result'; i++) await wait(500);
+    key(' ');
+    await wait(4000);
+    key('r');
+    key('1');
+    await wait(3000);
+    expect(game().stage().kind).toBe('presnap');
+    const classes = (n: { className?: string; children?: unknown[] }): string[] => [String(n.className ?? ''), ...((n.children ?? []) as typeof n[]).flatMap(classes)];
+    expect((rec.controls as { className?: string }[]).flatMap(classes).join(' ')).not.toMatch(/audible|hurry-pick/);
+    const before = game().padOffer().playId;
+    key('1');
+    await wait(200);
+    expect(game().padOffer().playId).not.toBe(before);
+  });
+});
+
+describe('the Carrier row over the bottom of the field (upright)', () => {
+  // Its height at 390 x 844 and 360 x 640 (measured in the browser).
+  it.each([[390, 844, 141], [360, 640, 141]] as const)('%i x %i: the d-pad, its words and the stick sit above it, and HIKE still taps', async (w, h, cover) => {
+    Object.assign(window, { localStorage });
+    await lineUp(w, h, 'run');
+    rec.cover = cover;
+    const { flick: at } = hooks as unknown as { flick: () => { places: Record<'moves' | 'run', { x: number; y: number }> } };
+    const p = at().places, R = DEFAULT_CONTROL_PLACES.radiusPx;
+    expect(p.moves.y + C.labelPx + C.labelTallPx / 2).toBeLessThanOrEqual(h - cover);
+    expect(p.run.y + R.run).toBeLessThanOrEqual(h - cover);
+    rec.sent.length = 0;
+    press(p.moves).up();
+    await wait(100);
+    expect(snaps()).toEqual([{ type: 'snap' }]);
   });
 });
