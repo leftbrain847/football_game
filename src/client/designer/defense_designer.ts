@@ -9,17 +9,9 @@
  * DOM only: the logic is defense.ts, the field is defense_draw.ts. Pointer events, no inline styles (CSP 'self'), names
  * go in as text.
  */
-import type { FranchiseState } from '../../franchise';
 import {
   DEFENSE_DESIGN_LIMITS,
-  defenseBookEntries,
-  defenseDesignsOf,
   defenseViolationsOf,
-  giveDefenseDesign,
-  leagueRulesOf,
-  newDefenseDesign,
-  newDefenseDesignId,
-  takeBackDefenseDesign,
   type DefenseDesign,
 } from '../../league';
 import { appBar, chip, emptyState, list, page, row, toast } from '../kit';
@@ -27,43 +19,38 @@ import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { defenderAt, drawDefense } from './defense_draw';
 import {
-  DEFENSE_UI, dropWords, forBook, homeSeat, jobKinds, jobsOf, newDefenseBreaks, placeSeat, seatBreaks, seatHeading, seatsOf, snapDefender, tapJob, tapKind, areasOf,
+  DEFENSE_UI, dropWords, homeSeat, jobKinds, jobsOf, newDefenseBreaks, placeSeat, seatBreaks, seatHeading, seatsOf, snapDefender, tapJob, tapKind, areasOf,
 } from './defense';
 import type { Pt } from '../../league/adapt/legality/types';
+import { HOST_WORDS, type DefenseHost } from './host';
 import './designer.css';
 
-export interface DefenseOptions {
-  state: () => FranchiseState;
-  /** The franchise with a design saved or given (the caller keeps it and saves it). */
-  save: (next: FranchiseState) => void | Promise<void>;
-}
-
-/** The designer home's defense section: a button for a new one and the user's team's book, each opening the editor. `back` returns to the page that calls this. */
-export function defenseSection(o: DefenseOptions, back: () => void): HTMLElement[] {
-  const s = o.state(), team = s.userTeamId;
-  const book = team ? defenseBookEntries(s, team) : [];
+/** The defense list with its new button (the designer home's, and Design's Defenses section). `redraw`: the list changed. */
+export function defenseSection(host: DefenseHost, open: (d: DefenseDesign) => void, redraw: () => void): HTMLElement[] {
+  const designs = host.designs(), lib = host.library;
   const create = (): void => {
-    const n = newDefenseDesignId(o.state());
-    if ('reasons' in n) { toast(n.reasons[0] ?? 'The league can\'t keep defenses yet.', 'bad'); return; }
-    void o.save(n.state);
-    editDefense(o, newDefenseDesign(n.id, 'My defense'), back);
+    const d = host.create('My defense');
+    if ('reason' in d) toast(d.reason, 'bad');
+    else open(d);
   };
   return [
-    el('h3', { className: 'dz-sub', text: 'Your defenses' }),
+    el('h3', { className: 'dz-sub', text: host.heading }),
     el('div', { className: 'dz-new' }, [el('button', { text: 'New defense', onClick: create })]),
-    book.length
-      ? list(book.map((e) => row({ title: e.design.name || 'New defense', sub: `${defenseViolationsOf(e.design, leagueRulesOf(s)).length ? 'Not legal under today\'s rules' : 'Legal'} · in your book`, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => editDefense(o, e.design, back) })))
-      : emptyState('🛡', 'No defense in your book', 'Place the eleven, give them jobs, and your staff plays it.'),
+    ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.addFromLibrary, onClick: () => lib.openAdd(redraw) })] : []),
+    designs.length
+      ? list(designs.map((e) => row({ title: e.design.name || 'New defense', sub: e.note, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => open(e.design) })))
+      : emptyState('🛡', host.empty.title, host.empty.body),
   ];
 }
 
-export function editDefense(o: DefenseOptions, start: DefenseDesign, back: () => void): void {
+export function editDefense(host: DefenseHost, start: DefenseDesign, back: () => void, backLabel = 'Back to your plays'): void {
   let d = start, dragFrom = d;
   let sel: number | null = null;
   let hl: { rule: string; players: string[] } | null = null;
   let placed: { from: DefenseDesign; breaks: ReturnType<typeof newDefenseBreaks> } | null = null;
-  const rulesNow = () => leagueRulesOf(o.state());
-  const set = (next: DefenseDesign): void => { d = next; hl = null; placed = null; draw(); };
+  const rulesNow = () => host.rules();
+  const set = (next: DefenseDesign): void => { d = next; host.changed(d); hl = null; placed = null; draw(); };
+  const book = host.book;
 
   const fieldBox = el('div', { className: 'dz-field-box' });
   const hint = el('p', { className: 'ui-note dz-hint' });
@@ -117,6 +104,7 @@ export function editDefense(o: DefenseOptions, start: DefenseDesign, back: () =>
     if (!done) return;
     sel = done.idx;
     if (done.moved) {
+      host.changed(d);
       const breaks = newDefenseBreaks(dragFrom, d, rulesNow());
       placed = breaks.length ? { from: dragFrom, breaks } : null;
     }
@@ -199,27 +187,20 @@ export function editDefense(o: DefenseOptions, start: DefenseDesign, back: () =>
         })),
       ]
       : [el('p', { text: DEFENSE_UI.text.legal })]));
-    bookBtn.disabled = broken.length > 0 || !o.state().userTeamId;
-    const team = o.state().userTeamId;
-    outBtn.hidden = !(team && defenseBookEntries(o.state(), team).some((e) => e.design.id === d.id));
+    bookBtn.disabled = broken.length > 0 || !book?.team();
+    outBtn.hidden = !book?.has(d.id);
   }
 
   function give(): void {
-    const s = o.state(), team = s.userTeamId;
-    if (!team) { toast('Pick a team first.', 'bad'); return; }
-    const prior = defenseDesignsOf(s).find((x) => x.id === d.id);
-    const out = forBook(d, prior);
-    const r = giveDefenseDesign(s, out, [team]);
-    if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go in yet.', 'bad'); return; }
-    d = out;
-    void o.save(r.state);
+    const kept = book?.put(d);
+    if (!kept) return;
+    d = kept;
     toast('In your defense book');
     draw();
   }
   function take(): void {
-    const team = o.state().userTeamId;
-    if (!team) return;
-    void o.save(takeBackDefenseDesign(o.state(), d.id, [team]));
+    if (!book?.team()) return;
+    book.take(d.id);
     toast('Taken out of your book');
     draw();
   }
@@ -231,21 +212,24 @@ export function editDefense(o: DefenseOptions, start: DefenseDesign, back: () =>
     name.value = d.name;
     name.placeholder = 'Name the defense';
     name.setAttribute('aria-label', 'Defense name');
-    name.addEventListener('change', () => { d = { ...d, name: name.value.slice(0, DEFENSE_DESIGN_LIMITS.maxName) }; draw(); });
+    name.addEventListener('change', () => { d = { ...d, name: name.value.slice(0, DEFENSE_DESIGN_LIMITS.maxName) }; host.changed(d); draw(); });
     drawFieldOnly();
     hint.textContent = sel !== null ? `Defender ${sel + 1}: drag to move him, or give him a job below.` : 'Drag any of the eleven to a spot. Tap one for his job. G guard · C cover · W watch · P rush.';
     seatBox.replaceChildren(...(sel !== null ? seatPanel(sel) : []));
     drawLegal();
     drawPlaced();
-    render(page(appBar({ kicker: 'Defense designer', title: d.name || 'New defense', back: { label: 'Back to your plays', onClick: back } }), [
+    const lib = host.library, remove = host.remove;
+    render(page(appBar({ kicker: `${host.owner} · Defense designer`, title: d.name || 'New defense', back: { label: backLabel, onClick: back } }), [
       el('div', { className: 'dz-top' }, [name]),
       fieldBox,
       hint,
       placeBox,
       seatBox,
       legal,
-      el('div', { className: 'dz-actions' }, [bookBtn, outBtn]),
+      ...(book ? [el('div', { className: 'dz-actions' }, [bookBtn, outBtn])] : [el('p', { className: 'ui-note', text: HOST_WORDS.deviceDefenseNote })]),
+      ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.saveToLibrary, onClick: () => lib.keep(d) })] : []),
       packagePanel(),
+      ...(remove ? [el('div', { className: 'dz-actions dz-foot' }, [el('button', { className: 'ghost dz-delete', text: 'Delete this defense', onClick: () => { remove.call(host, d.id); back(); } })])] : []),
     ], 'dz'));
   }
   draw();

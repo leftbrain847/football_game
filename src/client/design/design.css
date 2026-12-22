@@ -1,0 +1,16 @@
+/* The Design screen (index.ts) and the quick games' rules question (ask.ts). */
+.dh-ask-list { max-height: min(38dvh, 300px); overflow-y: scroll; margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) 1.8em; border: 1px solid var(--c-line-2); border-radius: var(--r-md); background: var(--c-surface-2); font-size: var(--fs-sm); scrollbar-gutter: stable; }
+/* A scrollbar that shows (phones hide the plain one until you scroll). */
+.dh-ask-list::-webkit-scrollbar { width: 10px; }
+.dh-ask-list::-webkit-scrollbar-thumb { background: var(--c-ink-3, #8a94a6); border-radius: 5px; }
+.dh-ask-list::-webkit-scrollbar-track { background: var(--c-surface-1); }
+.dh-ask-list li + li { margin-top: 6px; }
+.dh-ask-note { margin: 0 0 var(--sp-3); }
+.dh-ask-actions { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dh-ask-actions > button { min-height: 48px; }
+.dh-owner { margin: 0 0 var(--sp-3); color: var(--c-ink-2); font-size: var(--fs-sm); }
+.dh-rules { margin: 0 0 var(--sp-3); padding-left: 1.2em; font-size: var(--fs-sm); }
+.dh-rules li + li { margin-top: 6px; }
+.dh .ui-tabs { margin-bottom: var(--sp-3); }
+.dh-teams .team-btn { min-height: 44px; }
+.dz-lib-add { width: 100%; min-height: 44px; margin: 0 0 var(--sp-3); }

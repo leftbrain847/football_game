@@ -18,11 +18,6 @@ import {
   DESIGN_LIMITS,
   QB_ACTIONS,
   designOf,
-  designsOf,
-  deleteDesign,
-  giveDesign,
-  legalityOf,
-  leagueProgramOf,
   manLabel,
   moveMan,
   moveLineman,
@@ -32,19 +27,10 @@ import {
   parseNumber,
   withNumber,
   violationsOf,
-  newDesign,
-  newDesignId,
   qbActionLabel,
-  saveDesign,
   snapQb,
   snapSpot,
-  takeBack,
-  teamsWith,
   thinPath,
-  tryProgram,
-  leagueOf,
-  leagueRulesOf,
-  benchedDesigns,
   type DesignRoute,
   type PlayDesign,
   type Pt,
@@ -55,16 +41,15 @@ import { DESIGN_PRESETS } from '../../league/adapt/presets';
 import { lineLabel } from '../../league/adapt/legality';
 import { newBreaks } from '../../league/adapt/eleven';
 import { placedWords } from './seat';
-import { teamName } from '../../teams';
-import { appBar, chip, emptyState, hero, list, page, row, sheet, tabs, toast } from '../kit';
+import { appBar, chip, emptyState, hero, list, page, row, tabs, toast } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { returnTo } from '../nav/keep';
-import { playName } from '../league/play_link';
 import { drawField, seatAt } from './draw';
 import { canDrawRoute, dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from './seat';
 import { seatViolations } from '../../league/adapt/eleven';
-import { defenseSection } from './defense_designer';
+import { defenseSection, editDefense } from './defense_designer';
+import { HOST_WORDS, franchiseDefenseHost, franchisePlayHost, type DefenseHost, type PlayHost } from './host';
 import './designer.css';
 
 export interface DesignerOptions {
@@ -88,36 +73,46 @@ export const DESIGNER_UI = {
 
 const OUTCOME_WORDS: Record<string, string> = { catch: 'Catch', incomplete: 'Incomplete', interception: 'Interception', touchdown: 'Touchdown', sack: 'Sack', run: 'Run', fumble: 'Fumble' };
 
+/** The list of plays with its new-play buttons (the designer home's, and Design's Plays section). `redraw`: the list changed. */
+export function playsSection(host: PlayHost, open: (d: PlayDesign) => void, redraw: () => void): HTMLElement[] {
+  const create = (kind: 'pass' | 'run'): void => {
+    const d = host.create(kind);
+    if (d) open(d);
+  };
+  const rows = host.plays().map((d) => row({ title: `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, sub: host.note(d), trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => open(d) }));
+  const lib = host.library;
+  return [
+    el('div', { className: 'dz-new' }, [
+      el('button', { text: 'New pass play', onClick: () => create('pass') }),
+      el('button', { className: 'ghost', text: 'New run play', onClick: () => create('run') }),
+    ]),
+    ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.addFromLibrary, onClick: () => lib.openAdd(redraw) })] : []),
+    rows.length ? list(rows) : emptyState('✎', 'No plays yet', 'Start one: the engine\'s own formation, everyone blocking, ready for your routes.'),
+  ];
+}
+
+/** A franchise's designer: its plays and your team's defense book, then the editor. */
 export function openDesigner(o: DesignerOptions): void {
-  const persist = (next: FranchiseState): void => { void o.save(next); };
+  openDesignerFor(franchisePlayHost(o), franchiseDefenseHost(o), o);
+}
 
-  function create(kind: 'pass' | 'run'): void {
-    const n = newDesignId(o.state());
-    const d = newDesign(n.id, kind, kind === 'pass' ? 'My pass' : 'My run');
-    persist(saveDesign(n.state, d));
-    edit(d);
-  }
-
+export function openDesignerFor(host: PlayHost, defense: DefenseHost, o: Pick<DesignerOptions, 'onBack' | 'backLabel' | 'startNew'>): void {
   function home(): void {
-    const s = o.state(), b = designsOf(s), benched = new Set(benchedDesigns(s).map((x) => x.id));
-    const rows = b.plays.map((d) => {
-      const n = teamsWith(s, d.id).length, bad = legalityOf(d, leagueRulesOf(s)).length;
-      const off = benched.has(d.id) || [...benched].some((id) => id.startsWith(`${d.id}-`));
-      return row({ title: `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, sub: `${off ? 'Benched: the league\'s rules changed' : bad ? `Not legal yet (${bad} to fix)` : 'Legal'} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => edit(d) });
-    });
-    render(page(appBar({ kicker: 'Play designer', title: 'Your plays', back: { label: o.backLabel, onClick: o.onBack } }), [
-      hero('Draw it, test it, ship it', 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.'),
-      el('div', { className: 'dz-new' }, [
-        el('button', { text: 'New pass play', onClick: () => create('pass') }),
-        el('button', { className: 'ghost', text: 'New run play', onClick: () => create('run') }),
-      ]),
-      rows.length ? list(rows) : emptyState('✎', 'No plays yet', 'Start one: the engine\'s own formation, everyone blocking, ready for your routes.'),
-      ...defenseSection(o, home),
+    render(page(appBar({ kicker: `${host.owner} · Play designer`, title: 'Your plays', back: { label: o.backLabel, onClick: o.onBack } }), [
+      hero('Draw it, test it, ship it', host.hero),
+      ...playsSection(host, (d) => openPlayEditor(host, d, home), home),
+      ...defenseSection(defense, (d) => editDefense(defense, d, home), home),
     ], 'dz'));
     window.scrollTo(0, 0);
   }
 
-  function edit(start: PlayDesign): void {
+  const first = o.startNew ? host.create(o.startNew) : null;
+  if (first) openPlayEditor(host, first, home);
+  else home();
+}
+
+/** The editor on one play; `back` leaves it (after the last edit is saved, or the play deleted). */
+export function openPlayEditor(host: PlayHost, start: PlayDesign, back: () => void, backLabel = 'Back to your plays'): void {
     let d = start;
     let sel: number | null = null, qbSel = false, lineSel: number | null = null;
     /** The players the tapped broken rule names (lit on the field), and which rule. */
@@ -127,9 +122,9 @@ export function openDesigner(o: DesignerOptions): void {
     let dragFrom: PlayDesign = d;
     let drawing: 'route' | 'path' | null = null;
     let tried: Tryout | null = null;
-    const keep = (): void => persist(saveDesign(o.state(), d));
+    const keep = (): void => host.save(d);
     const set = (next: PlayDesign, redraw = true): void => { d = next; tried = null; hl = null; placed = null; if (redraw) draw(); };
-    const rulesNow = () => leagueRulesOf(o.state());
+    const rulesNow = () => host.rules();
 
     // The field, kept across redraws of the panels so a drag never loses its element.
     const fieldBox = el('div', { className: 'dz-field-box' });
@@ -395,7 +390,8 @@ export function openDesigner(o: DesignerOptions): void {
           })),
         ]
         : [el('p', { text: 'Legal ✓ It ships.' })]));
-      for (const b of [testBtn, giveBtn]) b.disabled = broken.length > 0;
+      testBtn.disabled = broken.length > 0;
+      if (giveBtn) giveBtn.disabled = broken.length > 0;
     }
 
     function drawResult(): void {
@@ -413,45 +409,14 @@ export function openDesigner(o: DesignerOptions): void {
 
     const testBtn = el('button', { text: 'Test it', onClick: () => {
       keep();
-      const s = o.state(), rules = leagueOf(s)?.rules ?? {};
-      tried = tryProgram(leagueProgramOf(s, d), rules);
+      tried = host.tryOut(d);
       drawResult();
     } });
-    const giveBtn = el('button', { className: 'ghost', text: 'Add to playbook', onClick: () => { keep(); giveSheet(); } });
-
-    function giveSheet(): void {
-      const s = o.state(), mine = s.userTeamId, holding = new Set(teamsWith(s, d.id));
-      const picked = new Set<string>(holding.size ? holding : mine ? [mine] : []);
-      const sh = sheet('Add to playbook');
-      const body = (): void => {
-        const teams = [...s.league.teams].sort((a, b) => (a.id === mine ? -1 : b.id === mine ? 1 : teamName(a).localeCompare(teamName(b))));
-        sh.body.replaceChildren(
-          el('p', { className: 'ui-note', text: 'Pick the teams whose staffs get it. Yours is first. They\'ll run it in simmed games; everyone sees it on film and can copy it. It stays yours.' }),
-          // The button first: thirty-odd team chips run off a phone screen.
-          el('div', { className: 'dz-actions' }, [
-            el('button', { text: picked.size ? `Put it in ${picked.size} playbook${picked.size === 1 ? '' : 's'}` : holding.size ? 'Take it out of every playbook' : 'Pick a team', onClick: () => {
-              const add = [...picked], drop = [...holding].filter((t) => !picked.has(t));
-              if (!add.length && !drop.length) return;
-              let next = drop.length ? takeBack(o.state(), d.id, drop) : o.state();
-              if (add.length) {
-                const r = giveDesign(next, d.id, add);
-                if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go in yet.', 'bad'); return; }
-                next = r.state;
-              }
-              persist(next);
-              sh.close();
-              toast(add.length ? `In ${add.length} playbook${add.length === 1 ? '' : 's'}` : 'Taken out of every playbook');
-              draw();
-            } }),
-          ]),
-          el('div', { className: 'dz-chips dz-teams' }, teams.map((t) => chip(`${t.id === mine ? '★ ' : ''}${teamName(t)}`, picked.has(t.id), () => { if (picked.has(t.id)) picked.delete(t.id); else picked.add(t.id); body(); }))),
-        );
-      };
-      body();
-    }
+    const give = host.give;
+    const giveBtn = give ? el('button', { className: 'ghost', text: 'Add to playbook', onClick: () => { keep(); give.open(d, draw); } }) : null;
 
     function draw(): void {
-      const s = o.state(), n = teamsWith(s, d.id).length;
+      const n = give?.teams(d.id) ?? 0, lib = host.library;
       const name = el('input', { className: 'dz-name' });
       name.type = 'text';
       name.maxLength = DESIGN_LIMITS.maxName;
@@ -471,37 +436,24 @@ export function openDesigner(o: DesignerOptions): void {
       drawLegal();
       drawPlaced();
       drawResult();
-      render(page(appBar({ kicker: 'Play designer', title: d.name || 'New play', back: { label: 'Back to your plays', onClick: () => { keep(); home(); } } }), [
+      render(page(appBar({ kicker: `${host.owner} · Play designer`, title: d.name || 'New play', back: { label: backLabel, onClick: () => { keep(); back(); } } }), [
         el('div', { className: 'dz-top' }, [name, kind]),
         fieldBox,
         hint,
         placeBox,
         seatBox,
         legal,
-        el('div', { className: 'dz-actions' }, [testBtn, giveBtn]),
-        el('p', { className: 'ui-note', text: n ? `In ${n} playbook${n === 1 ? '' : 's'}.` : 'In no playbook yet.' }),
-        ...leagueLinks(s),
+        el('div', { className: 'dz-actions' }, giveBtn ? [testBtn, giveBtn] : [testBtn]),
+        ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.saveToLibrary, onClick: () => { keep(); lib.keep(d); } })] : []),
+        el('p', { className: 'ui-note', text: !give ? HOST_WORDS.devicePlayNote : n ? `In ${n} playbook${n === 1 ? '' : 's'}.` : 'In no playbook yet.' }),
+        ...(host.links?.(d, returnTo(() => openPlayEditor(host, d, back, backLabel))) ?? []),
         result,
         panel,
-        el('div', { className: 'dz-actions dz-foot' }, [el('button', { className: 'ghost dz-delete', text: 'Delete this play', onClick: () => { persist(deleteDesign(o.state(), d.id)); home(); } })]),
+        el('div', { className: 'dz-actions dz-foot' }, [el('button', { className: 'ghost dz-delete', text: 'Delete this play', onClick: () => { host.remove(d.id); back(); } })]),
       ], 'dz'));
-    }
-    /** Each version of this play the league has run (a play given again after an edit is a new one): its page. */
-    function leagueLinks(s: FranchiseState): HTMLElement[] {
-      const lore = leagueOf(s)?.adapt?.lore ?? {};
-      const ids = Object.keys(lore).filter((id) => id === d.id || id.startsWith(`${d.id}-`)).sort((a, b) => lore[a]!.born - lore[b]!.born || (a < b ? -1 : 1));
-      const links = ids.flatMap((id, i) => {
-        const go = o.openPlay?.(id, returnTo(() => edit(d)));
-        return go ? [playName(ids.length > 1 ? `${lore[id]!.program.name} (version ${i + 1})` : lore[id]!.program.name, go)] : [];
-      });
-      return links.length ? [el('p', { className: 'ui-note dz-league' }, [document.createTextNode('In the league: '), ...links.flatMap((b, i) => (i ? [document.createTextNode(' · '), b] : [b]))])] : [];
     }
     draw();
     window.scrollTo(0, 0);
-  }
-
-  if (o.startNew) create(o.startNew);
-  else home();
 }
 
 /** Open one saved design straight in the editor (for links from elsewhere). */
