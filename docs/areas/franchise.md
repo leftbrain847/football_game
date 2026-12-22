@@ -28,6 +28,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - Season games and exhibitions on the league's stepper (`src/client/franchise/league_run.ts`, docs/decisions/franchise_live_games.md): `seasonRun(state, job)` is `startJob` on the sim's own context (`yearNow`: the year carried on with `carryYear`, then its checkpoint resumed, as the sim does), passed to `runGame` as `run`; the exhibition is `exhibitionRun` (you at home, saved charts). Result, injuries and play log are the run's (`run.finish()`, `playedOfResult`); saved once (`keep`), then the rest of the week sims.
+- New franchise (`src/client/franchise/screen.ts`): whose team (take one over, create one, or one you made, which takes a team's place by `withTeamIn` in src/teams) › Preseason / Before the draft / Full draft › League setup for every start. The Monthly Challenge is a tile there. docs/decisions/reorg_2026_12_22.md.
 - Game length is the league's Game clock rule (Standard: the sim's 15-minute quarters).
 - Away season games are on the run too: `seasonGame` gives `seat` 1, passed to `runGame` (`seat`), lineups you-first (`youFirst`), film `liveFilmOf(log, seat)`. Recorded home first as the schedule has it (`playedOfResult`).
 - Leaving a started season game, home or away (confirm via `runGame`'s `leaveWarning`), sims the rest and saves; an exhibition left part-way doesn't count (agreed with J).

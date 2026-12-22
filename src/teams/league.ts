@@ -140,3 +140,22 @@ export function validateLeague(league: LeagueSpec): { ok: boolean; errors: SpecE
   for (const t of league.teams) if (!placed.has(t.id)) errors.push({ path: 'conferences', message: `${teamName(t)} isn't in any division.` });
   return { ok: errors.length === 0, errors };
 }
+
+/**
+ * A league with one of its teams replaced by a team of your own: yours keeps its name, colours, uniforms and stadium
+ * and takes the other's place (its id, so the divisions and schedule stand). Your abbreviation stays yours: another
+ * team already using it gets a new one. A league may not hold two teams of one name, so that's an error, in words. Pure.
+ */
+export function withTeamIn(league: LeagueSpec, replaced: string, mine: TeamSpec): { ok: true; league: LeagueSpec; team: TeamSpec } | { ok: false; error: string } {
+  if (!league.teams.some((t) => t.id === replaced)) return { ok: false, error: 'That team isn’t in this league.' };
+  const others = league.teams.filter((t) => t.id !== replaced), name = teamName(mine).toLowerCase();
+  const twin = others.find((t) => teamName(t).toLowerCase() === name);
+  if (twin) return { ok: false, error: `This league already has the ${teamName(twin)}. Take their place, or rename your team.` };
+  const team: TeamSpec = { ...mine, id: replaced };
+  const taken = new Set([team.abbreviation, ...others.map((t) => t.abbreviation)]);
+  const teams = league.teams.map((t) => {
+    if (t.id === replaced) return team;
+    return t.abbreviation === team.abbreviation ? { ...t, abbreviation: abbreviate(t.city, t.nickname, taken) } : t;
+  });
+  return { ok: true, league: { ...league, teams }, team };
+}
