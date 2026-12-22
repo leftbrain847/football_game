@@ -14,6 +14,13 @@ export interface AfterWhistleConfig {
   windowMs: number;
   /** A press landing this soon after the whistle doesn't count: a carry move tapped as the play died, ms. */
   graceMs: number;
+  /**
+   * A thumb still mashing a carry move when the whistle goes: a press less than this long before the whistle makes it
+   * one, and it counts for nothing until it pauses this long, ms.
+   */
+  carryPauseMs: number;
+  /** Mashed on past what it asked for: more presses the same way, each this soon after the last, change nothing at the line, ms. */
+  tailMs: number;
   /** Keys for up and down (`KeyboardEvent.key`, lower case). */
   keys: Record<RushKind, string[]>;
   /** The words by the d-pad's up and down arms while each is on offer. */
@@ -32,6 +39,8 @@ export const DEFAULT_AFTER_WHISTLE: AfterWhistleConfig = {
   presses: 2,
   windowMs: 900,
   graceMs: 300,
+  carryPauseMs: 450,
+  tailMs: 600,
   keys: { hurry: ['arrowup'], spike: ['arrowdown'] },
   labels: { hurry: 'Hurry', spike: 'Spike' },
   words: {
@@ -74,6 +83,15 @@ export function countRush(count: RushCount | null, kind: RushKind, at: number, w
   const n = rushCounting(count, at, c) && count!.kind === kind ? count!.n + 1 : 1;
   return n >= c.presses ? { count: null, fired: kind } : { count: { kind, n, at }, fired: null };
 }
+
+/**
+ * A press at `at` belongs to a carry move's mashing that began before the whistle (`last`: that mashing's last press, or
+ * null). It is then the mashing's new last press, and counts for nothing.
+ */
+export const stillCarrying = (last: number | null, at: number, c: AfterWhistleConfig = DEFAULT_AFTER_WHISTLE): boolean => last !== null && at - last < c.carryPauseMs;
+
+/** A press at `at` is only the end of the mashing that brought the hurry-up (`tail`: its way and last press). */
+export const inTail = (tail: { kind: RushKind; at: number } | null, kind: RushKind | null, at: number, c: AfterWhistleConfig = DEFAULT_AFTER_WHISTLE): boolean => tail !== null && tail.kind === kind && at - tail.at < c.tailMs;
 
 /** Another press would still add to the count (the result stays up for it). */
 export const rushCounting = (count: RushCount | null, now: number, c: AfterWhistleConfig = DEFAULT_AFTER_WHISTLE): boolean => count !== null && now - count.at <= c.windowMs;

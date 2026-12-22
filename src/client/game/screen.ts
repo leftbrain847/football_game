@@ -220,7 +220,7 @@ import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
-import { countRush, DEFAULT_AFTER_WHISTLE, rushCounting, rushKey, rushOffer, rushWay, type RushCount, type RushKind } from '../../game/after_whistle';
+import { countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type RushCount, type RushKind } from '../../game/after_whistle';
 import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
@@ -1350,6 +1350,8 @@ export function runGame(
   let padOffer: { config: ResolvedConfig; setup: PlaySetup; plays: PadPlay[] } | null = null;
   // The d-pad after the whistle (src/game/after_whistle.ts): the presses so far, your last call, and the snap being spiked.
   let rushes: RushCount | null = null;
+  // A carry move being mashed (its last press), and the mashing that brought the hurry-up (its way and last press).
+  let carryPress: number | null = null, rushTail: { kind: RushKind; at: number } | null = null;
   let lastCall: { id: string; flip: boolean } | null = null;
   let spikeOf: NextPlay | null = null;
   // Placing the controls (src/game/control_places.ts; ⚙ › Place controls, or a long press on one before the snap):
@@ -1835,11 +1837,15 @@ export function runGame(
   function rushPress(kind: RushKind, at: number): void {
     const offer = rushNow();
     if (!offer.hurry || whistledAt === null) return;
+    if (stillCarrying(carryPress, at, AW)) return void (carryPress = at);
+    carryPress = null;
     const r = countRush(rushes, kind, at, whistledAt, AW);
     if (r.fired || r.count !== rushes) padLast = { arm: kind === 'hurry' ? 'up' : 'down', at: performance.now() };
     rushes = r.count;
     if (r.fired === 'spike' && offer.noSpike) return callout(offer.noSpike);
-    if (r.fired) rush(r.fired);
+    if (!r.fired) return;
+    rush(r.fired);
+    rushTail = { kind: r.fired, at };
   }
   /** On at once with the hurry-up on: your last play lined up, or a pass snapped and spiked. A play that can't be called leaves the picker. */
   function rush(kind: RushKind): void {
@@ -3658,6 +3664,7 @@ export function runGame(
       camTouch = { id: e.pointerId, last: p, at: now, moved: 0 };
       return;
     }
+    if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryPress = now;
     // After the whistle, your ball again: a press on the d-pad waits for its lift (`rushLift`).
     if (rushNow().hurry && within(p, padCentre(), PL.radiusPx.moves)) {
       padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...padCentre() }, ...viewport() });
@@ -3926,7 +3933,11 @@ export function runGame(
         sling = null;
         return snapNow();
       }
-      if (g?.kind === 'way') return padCall(g.way);
+      if (g?.kind === 'way') {
+        // Still mashing up after the hurry-up came: not a play call.
+        if (inTail(rushTail, rushWay(g.way), t.at, AW)) return void (rushTail = { kind: rushTail!.kind, at: t.at });
+        return padCall(g.way);
+      }
       if (tap && selectedId !== null) return select(null);
       return;
     }
@@ -4120,6 +4131,7 @@ export function runGame(
       return;
     }
     if (stage.kind === 'final') return;
+    if (stage.kind === 'live' && rushKey(key, AW)) carryPress = performance.now();
     const asked = rushNow().hurry ? rushKey(key, AW) : null;
     if (asked) {
       e.preventDefault();

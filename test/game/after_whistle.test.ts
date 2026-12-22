@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { hooks, key, lineUp, places, press, rec, stop, wait } from './tap_screen_harness';
-import { controlsHelp, countRush, DEFAULT_AFTER_WHISTLE as C, rushCounting, rushKey, rushOffer, rushWay, type GameState, type RushCount } from '../../src/game';
+import { controlsHelp, countRush, DEFAULT_AFTER_WHISTLE as C, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type GameState, type RushCount } from '../../src/game';
 import type { PlayerInput, PlayState } from '../../engine/src';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, replayPlay, startJob, stateCheck } from '../../src/league';
 import { smallFranchise } from '../league/fixtures';
@@ -24,6 +24,11 @@ describe('the rules', () => {
     expect(run([['hurry', ok], ['hurry', ok + C.windowMs + 1]])).toEqual([null, null]);
     expect(run([['hurry', ok], ['spike', ok + 100], ['hurry', ok + 200]])).toEqual([null, null, null]);
     expect(run([['hurry', T - 50], ['hurry', ok - 1], ['hurry', ok], ['hurry', ok + 1]])).toEqual([null, null, null, 'hurry']);
+  });
+  it('a carry move’s mashing holds until it pauses; the hurry-up’s own runs on', () => {
+    expect([stillCarrying(null, T), stillCarrying(T, T + C.carryPauseMs - 1), stillCarrying(T, T + C.carryPauseMs)]).toEqual([false, true, false]);
+    const tail = { kind: 'hurry', at: T } as const;
+    expect([inTail(null, 'hurry', T), inTail(tail, 'hurry', T + C.tailMs - 1), inTail(tail, 'hurry', T + C.tailMs), inTail(tail, 'spike', T + 1), inTail(tail, null, T + 1)]).toEqual([false, true, false, false, false]);
   });
   it('a count waits for its next press only as long as the window', () => {
     const count: RushCount = { kind: 'hurry', n: 1, at: ok };
@@ -92,6 +97,10 @@ for (const [w, hgt] of [[390, 844], [844, 390]] as const) {
       expect([h().padOffer().playId, h().game().hurry, h().play().phase]).toEqual([id, true, 'presnap']);
       // Fewer seconds run off than at your coach's tempo.
       expect(h().game().clock!.secondsLeft).toBeGreaterThan(left);
+      // Mashed on past two: the play stays. A pause, and up calls a play again.
+      for (let i = 0; i < 4; i++) await tap(UP);
+      expect([h().stage().kind, h().padOffer().playId]).toEqual(['presnap', id]);
+      await wait(C.tailMs);
       await tap(UP);
       expect(h().play().call.type).toBe('pass');
       expect(h().play().phase).toBe('presnap');
@@ -140,6 +149,25 @@ describe('around it', () => {
     });
     expect(h().stage().kind).toBe('result');
     expect(h().game().hurry ?? false).toBe(false);
+  });
+
+  it.each([['up', UP], ['down', DOWN]] as const)('a carry move mashed on through the whistle (%s) asks for nothing until it pauses', async (_way, dy) => {
+    for (const gap of [150, 200, 250]) {
+      await ranOne();
+      const seed = h().game().seed;
+      stop();
+      await lineUp(390, 844, 'run', { clocked: true, seed });
+      const p = places().moves, n = h().game().log.length;
+      key(' ');
+      const mash = async () => { press({ x: p.x, y: p.y + dy }).up(); await wait(gap); };
+      for (let i = 0; i < 400 && h().play().phase !== 'resolved'; i++) await mash();
+      for (let i = 0; i < 5; i++) await mash();
+      expect([h().stage().kind, h().game().hurry ?? false, h().game().log.length]).toEqual(['result', false, n + 1]);
+      await wait(C.carryPauseMs);
+      await twice(UP);
+      expect(h().game().hurry).toBe(true);
+      stop();
+    }
   });
 
   it('one press up goes nowhere by itself, and the game then goes on as before', async () => {
