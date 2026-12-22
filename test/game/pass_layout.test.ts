@@ -21,43 +21,56 @@ const inside = (p: { x: number; y: number }, r: number, w: number, h: number) =>
   const s = P.safe[orientationOf(w, h)];
   return p.x - r >= s.side - 1e-9 && p.x + r <= w - s.side + 1e-9 && p.y - r >= s.top - 1e-9 && p.y + r <= h - s.bottom + 1e-9;
 };
-const SCREENS = [[390, 844], [844, 390], [360, 780], [780, 360], [430, 932]] as const;
+const SCREENS = [[390, 844], [844, 390], [360, 780], [780, 360], [430, 932], [360, 640]] as const;
+/** As the game has it: the throw stick off (tap to pass). */
+const GAME = { ...DEFAULT_CONTROL_PLACES, off: ['throw'] as const };
+const SHOWN = ['moves', 'run', 'camera'] as const;
 
-describe('a pass: two controls stacked each side', () => {
-  it('left: the camera dial over the run stick; right: the moves pad over the throw stick (stick right, the default)', () => {
+describe('a pass: the same sides as a run (J, 2026-12-21)', () => {
+  it('left: the run stick; right: the camera dial over the moves pad (stick left, the default)', () => {
     for (const [w, h] of SCREENS) {
-      const d = defaultPlaces(w, h, { x: w / 2, y: h * 0.7 }, 'stickRight', P, 'pass');
+      const d = defaultPlaces(w, h, { x: w / 2, y: h * 0.7 }, 'stickLeft', GAME, 'pass');
       const spots = controlSpots(w, h, DEFAULT_CONTROLS_LAYOUT);
-      expect(d.run).toEqual(clampSafe(spots.pad, P.radiusPx.run, w, h));
-      expect(d.throw).toEqual(clampSafe(spots.stick, P.radiusPx.throw, w, h));
-      expect(d.camera.x).toBe(d.run.x);
-      expect(d.moves.x).toBe(d.throw.x);
-      expect(d.camera.y).toBeLessThan(d.run.y);
-      expect(d.moves.y).toBeLessThan(d.throw.y);
-      for (const id of ['camera', 'run'] as const) expect(d[id].x).toBeLessThan(w / 2);
-      for (const id of ['moves', 'throw'] as const) expect(d[id].x).toBeGreaterThan(w / 2);
-      // The throw stick no longer follows the QB on a pass.
-      expect(defaultPlaces(w, h, null, 'stickRight', P, 'pass').throw).toEqual(d.throw);
+      expect(d.run).toEqual(clampSafe(spots.stick, P.radiusPx.run, w, h));
+      expect(d.moves).toEqual(clampSafe(spots.pad, P.radiusPx.moves, w, h));
+      // The (off) throw stick's spot is the d-pad's corner: what the camera framing reads.
+      expect(d.throw).toEqual(clampSafe(spots.pad, P.radiusPx.throw, w, h));
+      expect(d.camera.x).toBe(d.moves.x);
+      expect(d.camera.y).toBeLessThan(d.moves.y);
+      expect(d.run.x).toBeLessThan(w / 2);
+      for (const id of ['moves', 'camera', 'throw'] as const) expect(d[id].x).toBeGreaterThan(w / 2);
+      // The throw stick does not follow the QB on a pass.
+      expect(defaultPlaces(w, h, null, 'stickLeft', GAME, 'pass').throw).toEqual(d.throw);
+      const run = defaultPlaces(w, h, null, 'stickLeft', GAME, 'run');
+      for (const id of SHOWN) expect(d[id]).toEqual(run[id]);
     }
   });
 
-  it('stick left mirrors it: the camera dial and the run stick on the right', () => {
-    const d = defaultPlaces(390, 844, null, 'stickLeft', P, 'pass');
-    expect(d.camera.x).toBeGreaterThan(195);
-    expect(d.run.x).toBeGreaterThan(195);
+  it('stick right mirrors it: the camera dial and the moves pad on the left', () => {
+    const d = defaultPlaces(390, 844, null, 'stickRight', GAME, 'pass');
+    expect(d.camera.x).toBeLessThan(195);
     expect(d.moves.x).toBeLessThan(195);
+    expect(d.run.x).toBeGreaterThan(195);
     expect(d.throw.x).toBeLessThan(195);
   });
 
-  it('every phone size, both ways up: all four whole inside the safe area, none overlapping, nothing pushed off its default', () => {
+  it('every phone size, both ways up: all whole inside the safe area, none overlapping, nothing pushed off its default', () => {
     for (const [w, h] of SCREENS) {
       for (const side of ['stickRight', 'stickLeft'] as const) {
-        const d = defaultPlaces(w, h, null, side, P, 'pass');
-        const at = resolvePlaces(NO_PLACES, w, h, null, side, P, 'pass');
+        for (const kind of ['pass', 'run'] as const) {
+          const d = defaultPlaces(w, h, null, side, GAME, kind);
+          const at = resolvePlaces(NO_PLACES, w, h, null, side, GAME, kind);
+          for (const id of SHOWN) {
+            expect(inside(at[id], P.radiusPx[id], w, h), `${id} ${w}x${h} ${side}`).toBe(true);
+            expect(overlaps(id, at[id], { moves: at.moves, run: at.run, camera: at.camera }), `${id} ${w}x${h} ${side}`).toBe(false);
+            expect(at[id]).toEqual(d[id]);
+          }
+        }
+        // Brought back, the throw stick is pushed clear of the others on a pass.
+        const on = resolvePlaces(NO_PLACES, w, h, null, side, P, 'pass');
         for (const id of CONTROL_IDS) {
-          expect(inside(at[id], P.radiusPx[id], w, h), `${id} ${w}x${h} ${side}`).toBe(true);
-          expect(overlaps(id, at[id], at), `${id} ${w}x${h} ${side}`).toBe(false);
-          expect(at[id]).toEqual(d[id]);
+          expect(inside(on[id], P.radiusPx[id], w, h), `${id} ${w}x${h} ${side} throw on`).toBe(true);
+          expect(overlaps(id, on[id], on), `${id} ${w}x${h} ${side} throw on`).toBe(false);
         }
       }
     }
@@ -69,8 +82,8 @@ describe('a pass: two controls stacked each side', () => {
       { w: 844, h: 390, box: { l: 719, t: 340, r: 832, b: 380 } },
     ];
     for (const { w, h, box } of rows) {
-      const at = resolvePlaces(NO_PLACES, w, h, null, 'stickRight', P, 'pass');
-      for (const id of CONTROL_IDS) {
+      const at = resolvePlaces(NO_PLACES, w, h, null, 'stickLeft', GAME, 'pass');
+      for (const id of SHOWN) {
         const p = at[id], r = P.radiusPx[id];
         const nx = Math.min(Math.max(p.x, box.l), box.r), ny = Math.min(Math.max(p.y, box.t), box.b);
         expect(Math.hypot(p.x - nx, p.y - ny)).toBeGreaterThan(r);
@@ -79,24 +92,24 @@ describe('a pass: two controls stacked each side', () => {
   });
 
   it('a pass and a run keep their own places: a drop on a pass moves nothing on a run', () => {
-    const saved = dropControl(NO_PLACES, 'camera', { x: 195, y: 400 }, 390, 844, null, 'stickRight', P, 'pass')!;
+    const saved = dropControl(NO_PLACES, 'camera', { x: 195, y: 400 }, 390, 844, null, 'stickLeft', GAME, 'pass')!;
     expect(saved.portrait.camera).toEqual({ x: 0.5, y: 400 / 844 });
-    expect(resolvePlaces(saved, 390, 844, null, 'stickRight', P, 'pass').camera).toEqual({ x: 195, y: 400 });
+    expect(resolvePlaces(saved, 390, 844, null, 'stickLeft', GAME, 'pass').camera).toEqual({ x: 195, y: 400 });
     // The run layout reads its own saved places (none here): its defaults.
-    expect(resolvePlaces(NO_PLACES, 390, 844, null, 'stickRight', P, 'run')).toEqual(resolvePlaces(NO_PLACES, 390, 844, null));
+    expect(resolvePlaces(NO_PLACES, 390, 844, null, 'stickLeft', GAME, 'run')).toEqual(resolvePlaces(NO_PLACES, 390, 844, null, undefined, GAME));
   });
 
   it('a press on the dial picks it up; a drop onto another control is pushed clear', () => {
-    const at = resolvePlaces(NO_PLACES, 390, 844, null, 'stickRight', P, 'pass');
-    expect(controlAt(at.camera, at)).toBe('camera');
-    const s = dropControl(NO_PLACES, 'camera', at.throw, 390, 844, null, 'stickRight', P, 'pass')!;
-    const moved = resolvePlaces(s, 390, 844, null, 'stickRight', P, 'pass');
-    for (const id of CONTROL_IDS) expect(overlaps(id, moved[id], moved)).toBe(false);
+    const at = resolvePlaces(NO_PLACES, 390, 844, null, 'stickLeft', GAME, 'pass');
+    expect(controlAt(at.camera, at, GAME)).toBe('camera');
+    const s = dropControl(NO_PLACES, 'camera', at.moves, 390, 844, null, 'stickLeft', GAME, 'pass')!;
+    const moved = resolvePlaces(s, 390, 844, null, 'stickLeft', GAME, 'pass');
+    for (const id of SHOWN) expect(overlaps(id, moved[id], { moves: moved.moves, run: moved.run, camera: moved.camera })).toBe(false);
   });
 });
 
-describe('a run: the same three where they were, the camera dial over the moves pad', () => {
-  it('moves pad bottom left, run stick bottom right, throw stick on the QB; the dial straight over the pad', () => {
+describe('a run: the camera dial over the moves pad', () => {
+  it('run stick bottom left, moves pad bottom right, throw stick on the QB; the dial straight over the pad', () => {
     for (const [w, h] of SCREENS) {
       const qb = { x: w / 2, y: h * 0.6 };
       const d = defaultPlaces(w, h, qb);

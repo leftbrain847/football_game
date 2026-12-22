@@ -27,18 +27,20 @@ const inside = (p: { x: number; y: number }, r: number, w: number, h: number) =>
 };
 
 describe('the controls layout: defaults', () => {
-  it('moves pad bottom left, run stick bottom right, throw stick over the QB; the stick side mirrors the corners', () => {
+  it('run stick bottom left, moves pad bottom right, throw stick over the QB; the stick side mirrors the corners', () => {
     const d = defaultPlaces(390, 844, { x: 200, y: 600 });
     const spots = controlSpots(390, 844, DEFAULT_CONTROLS_LAYOUT);
     expect(d.moves).toEqual(clampSafe(spots.pad, P.radiusPx.moves, 390, 844));
     expect(d.run).toEqual(clampSafe(spots.stick, P.radiusPx.run, 390, 844));
     expect(d.moves.x).toBe(spots.pad.x);
-    expect(d.moves.x).toBeLessThan(195);
-    expect(d.run.x).toBeGreaterThan(195);
+    expect(d.moves.x).toBeGreaterThan(195);
+    expect(d.run.x).toBeLessThan(195);
+    expect(d.camera.x).toBe(d.moves.x);
     expect(d.throw).toEqual({ x: 200, y: 600 });
-    const flipped = defaultPlaces(390, 844, null, 'stickLeft');
-    expect(flipped.run.x).toBeLessThan(195);
-    expect(flipped.moves.x).toBeGreaterThan(195);
+    const flipped = defaultPlaces(390, 844, null, 'stickRight');
+    expect(flipped.run.x).toBeGreaterThan(195);
+    expect(flipped.moves.x).toBeLessThan(195);
+    expect(flipped.camera.x).toBeLessThan(195);
     // No QB on screen: the throw stick waits bottom middle.
     expect(defaultPlaces(390, 844, null).throw.x).toBe(195);
   });

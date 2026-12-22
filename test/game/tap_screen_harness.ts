@@ -320,4 +320,4 @@ export function screenAt(at: { x: number; y: number }): { x: number; y: number }
 export const dotsNow = () => catchDots(hooks.play(), config(), DEFAULT_CONTROLS.dots);
 export const qb = () => hooks.play().disks.find((d) => d.role === 'QB')!;
 /** Where each control of the pass layout sits (the run stick, the moves pad, the camera dial). */
-export const places = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickRight', DEFAULT_CONTROL_PLACES, 'pass');
+export const places = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickLeft', DEFAULT_CONTROL_PLACES, 'pass');

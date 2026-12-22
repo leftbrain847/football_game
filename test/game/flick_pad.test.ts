@@ -1,4 +1,4 @@
-// J (2026-12-05): the stick bottom right, a d-pad of the flicks bottom left, both always on screen. The pad is a
+// J (2026-12-05, sides swapped 2026-12-21): the stick bottom left, a d-pad of the flicks bottom right, both always on screen. The pad is a
 // legend: every mark is a flick `classifyGesture` reads as that mark's move (the map of 2026-12-05).
 import { describe, expect, it } from 'vitest';
 import {
@@ -68,19 +68,19 @@ describe('the flick pad shows the flicks as the game reads them', () => {
     expect(padLit(null, 5)).toBeNull();
   });
 
-  it('the stick sits bottom right and the pad bottom left, apart, the middle clear for the carrier, either way up', () => {
+  it('the stick sits bottom left and the pad bottom right, apart, the middle clear for the carrier, either way up', () => {
     const dialR = T.dial.radiusPx + 14;
     for (const [w, h] of [[390, 844], [844, 390], [360, 740]] as const) {
       const { stick, pad } = controlSpots(w, h);
-      expect(stick.x).toBeGreaterThan(w / 2);
-      expect(pad.x).toBeLessThan(w / 2);
+      expect(stick.x).toBeLessThan(w / 2);
+      expect(pad.x).toBeGreaterThan(w / 2);
       expect(stick.y).toBeGreaterThan(h * 0.65);
       expect(pad.y).toBeGreaterThan(h * 0.65);
       // On the screen, and clear of each other and of the middle column (where the carry shot puts the carrier).
-      expect(stick.x + dialR).toBeLessThanOrEqual(w);
-      expect(pad.x - P.outerR).toBeGreaterThanOrEqual(0);
-      expect(stick.x - dialR).toBeGreaterThan(w / 2 + 20);
-      expect(pad.x + P.outerR).toBeLessThan(w / 2 - 20);
+      expect(stick.x - dialR).toBeGreaterThanOrEqual(0);
+      expect(pad.x + P.outerR).toBeLessThanOrEqual(w);
+      expect(stick.x + dialR).toBeLessThan(w / 2 - 20);
+      expect(pad.x - P.outerR).toBeGreaterThan(w / 2 + 20);
     }
   });
 });
