@@ -122,9 +122,14 @@ describe('the screen plays and watches a league game on the stepper', () => {
   // No DOM harness for screen.ts: these read its source for the wiring (the behaviour itself is the module above and
   // test/game/league_game_played.test.ts).
   const src = readFileSync('src/client/game/screen.ts', 'utf8');
-  it('T takes over; the watch row has Take over, and Sim ▸▸ in a league game; a watched league snap plays out first', () => {
+  it('T takes over; the pause menu has Take over, and Sim ▸▸ in a league game; a watched league snap plays out first', () => {
     expect(src).toMatch(/if \(key === 't'\) takeOver\(\);/);
-    expect(src).toMatch(/const sim = lg \? \[el\('button', \{ className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim \}\)\] : \[\];/);
+    // J, 2026-12-21: both are in the pause menu now; `menuButtons` offers Sim while watching a league game only
+    // (test/game/hud_buttons.test.ts), and it goes to `leagueSim`.
+    expect(src).toMatch(/takeOver, sim: \(\) => \(watching \? leagueSim\(\) : skipDrive\(\)\),/);
+    expect(src).toContain("sim: s.at === 'theirsCall' && !watching ? W.simDrive : W.sim,");
+    expect(src).toMatch(/const W = PAUSE_WORDS\.actions, s = menuState\(\);/);
+    expect(src).toContain('menuButtons(s).map(make)');
     expect(src).toMatch(/if \(lg && lgPlay && whistledAt === null\) \{\s*lgTakeOver = true;/);
   });
   it('a watched league snap is drawn from its row\'s playback; a snap you play steps the engine with every input taken down', () => {
