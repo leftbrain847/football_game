@@ -29,8 +29,14 @@ export interface FixedCameraConfig {
   landscapeAspect: number;
   /** Near a goal line the camera stands in front of the stands, and the lens opens to keep the players the same size: to at most this (degrees, top to bottom). */
   maxFovDeg: number;
-  /** The stands are looked for every this many metres along the way to the camera (fine, so it glides as the ball moves). */
+  /** The stands are looked for every this many metres along the way to the camera. */
   standsStepM: number;
+  /**
+   * As the ball moves, the way to the camera can meet the next tier of the stands all at once. The camera glides there:
+   * time constants (seconds) for coming in and for going back out. A look point that jumps more than `cutM` in a frame
+   * (a new line-up) is a cut: no glide.
+   */
+  glide: { inS: number; outS: number; cutM: number };
 }
 
 export const FIXED_CAMERA: FixedCameraConfig = {
@@ -39,6 +45,7 @@ export const FIXED_CAMERA: FixedCameraConfig = {
   landscapeAspect: 1,
   maxFovDeg: 80,
   standsStepM: 0.05,
+  glide: { inS: 0.25, outS: 0.6, cutM: 3 },
 };
 
 export interface FixedCameraInput {
@@ -50,10 +57,15 @@ export interface FixedCameraInput {
   /** Width / height. */
   aspect: number;
   field: { size: FieldSize; yardM: number };
+  /** The last frame's (`held` of its answer) and the seconds since: the camera glides on from there. Absent: at once. */
+  from?: { held: FixedCameraHeld; dtS: number } | null;
 }
 
+/** What the next frame glides on from: how much of its full distance the camera stood at, and what it looked at. */
+export interface FixedCameraHeld { share: number; look: P3 }
+
 /** Where the camera stands and its lens (degrees, top to bottom). */
-export function fixedCamera(i: FixedCameraInput, cam: CameraConfig, c: FixedCameraConfig = FIXED_CAMERA): { pos: P3; fovDeg: number } {
+export function fixedCamera(i: FixedCameraInput, cam: CameraConfig, c: FixedCameraConfig = FIXED_CAMERA): { pos: P3; fovDeg: number; held: FixedCameraHeld } {
   const S = i.aspect >= c.landscapeAspect ? c.landscape : c.portrait;
   const { look } = i.shot;
   const e = (S.elevDeg * Math.PI) / 180;
@@ -65,10 +77,17 @@ export function fixedCamera(i: FixedCameraInput, cam: CameraConfig, c: FixedCame
   const clear = standsClear(fine, { x: look.x, z: look.z, size: i.field.size, yardM: i.field.yardM }, away, S.elevDeg, want);
   // The lens that keeps the look point's size from nearer; past the widest lens the camera stays back that far instead.
   const tan = S.acrossTan / i.aspect, widest = Math.tan((c.maxFovDeg * Math.PI) / 360);
-  const dist = Math.min(want, Math.max(clear, (want * tan) / widest));
+  let share = Math.min(1, Math.max(clear / want, tan / widest));
+  const h = i.from?.held;
+  if (i.from && h && Math.hypot(look.x - h.look.x, look.z - h.look.z) <= c.glide.cutM) {
+    const t = share < h.share ? c.glide.inS : c.glide.outS;
+    share = h.share + (share - h.share) * (1 - Math.exp(-Math.max(0, i.from.dtS) / t));
+  }
+  const dist = want * share;
   const up = clampTo(i.adjust.heightM, CAM_ADJUST.height.min, CAM_ADJUST.height.max);
   return {
     pos: { x: look.x + away.x * dist * Math.cos(e), y: look.y + dist * Math.sin(e) + up, z: look.z + away.z * dist * Math.cos(e) },
-    fovDeg: (Math.atan((tan * want) / dist) * 360) / Math.PI,
+    fovDeg: (Math.atan(tan / share) * 360) / Math.PI,
+    held: { share, look: { ...look } },
   };
 }

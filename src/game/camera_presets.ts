@@ -103,7 +103,7 @@ export function adjustFrom(mode: ViewBase, adjust: CamAdjust, style: CameraStyle
  */
 export function viewBase(mode: ViewBase, adjust: CamAdjust, style: CameraStyle): ViewBase {
   if (style === 'classic') return mode === 'fixed' ? 'auto' : mode;
-  return mode === 'auto' && (adjust.zoom !== CAM_ADJUST_DEFAULT.zoom || adjust.heightM !== CAM_ADJUST_DEFAULT.heightM) ? BASE : mode;
+  return mode === 'auto' && (adjust.zoom !== CAM_ADJUST_DEFAULT.zoom || adjust.heightM !== CAM_ADJUST_DEFAULT.heightM || adjust.losPct !== CAM_ADJUST_DEFAULT.losPct) ? BASE : mode;
 }
 
 /** The next preset round the cycle. */

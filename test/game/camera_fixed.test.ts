@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { camera, hooks, lineUp, qb, start, wait } from './tap_screen_harness';
-import { CAMERA_PRESETS, DEFAULT_SCREEN, DEFAULT_TUTORIAL, fixedCamera, FIXED_CAMERA, toWorld, viewBase, type CameraPresetId } from '../../src/game';
+import { CAMERA_PRESETS, DEFAULT_SCREEN, DEFAULT_TUTORIAL, fixedCamera, FIXED_CAMERA, toWorld, viewBase, type CameraPresetId, type FixedCameraHeld } from '../../src/game';
+import { standsDepthM, standsHeightM } from '../../src/game/camera_tv';
 import { losProjectionShift } from '../../src/game/camera_adjust';
 
 const yardM = DEFAULT_SCREEN.yardM;
@@ -47,7 +48,7 @@ describe('the fixed camera', () => {
     for (const [x, y, px] of SAMPLES[id].feet) expect(Math.abs((at(x, y).x / 2) * W - px) / 3, `man ${x},${y}`).toBeLessThan(4);
   });
 
-  it('keeps the players’ size and the same width of field from every spot; near a goal line it stays in front of the stands', () => {
+  it('keeps the players’ size and the same width of field from every spot', () => {
     for (const aspect of [844 / 390, 390 / 844]) for (const { id } of CAMERA_PRESETS.list) {
       const sizes = [-55, -20, 0, 20, 35, 45, 50, 55, 59].map((y) => {
         const s = shotAt(id, y * yardM, aspect), dist = Math.hypot(s.pos.x - s.look.x, s.pos.y - s.p.heightM - s.look.y, s.pos.z - s.look.z);
@@ -56,6 +57,39 @@ describe('the fixed camera', () => {
       });
       for (const v of sizes) expect(v).toBeCloseTo(sizes[0]!, 6);
     }
+  });
+
+  it('never stands in the stands: over them or in front of them from every spot, whichever way it is turned', () => {
+    let near = 0;
+    for (const aspect of [844 / 390, 390 / 844]) for (const { id } of CAMERA_PRESETS.list) for (const yaw of [0, 30, -60]) for (let y = -58; y <= 59; y += 1) {
+      const s = shotAt(id, y * yardM, aspect, yaw);
+      const deep = standsDepthM(CAM, s.pos.x, s.pos.z, field.size, yardM);
+      if (deep >= 0) expect(s.pos.y, `${id} from ${y}, turned ${yaw}`).toBeGreaterThan(standsHeightM(CAM, deep));
+      if (s.held.share < 1) near++;
+    }
+    // The stands do hold it in from some spots, so this checks something.
+    expect(near).toBeGreaterThan(20);
+  });
+
+  it('glides where the stands’ tiers block the way: no jump as the QB drops back, and it gets where it should', () => {
+    const aspect = 844 / 390, p = CAMERA_PRESETS.list.find((x) => x.id === 'wide')!, dtS = 1 / 60, stepM = 0.1;
+    type P = { x: number; y: number; z: number };
+    let held: FixedCameraHeld | null = null, last: P | null = null, lastAtOnce: P | null = null, biggest = 0, atOnce = 0;
+    const at = (z: number, from: { held: FixedCameraHeld; dtS: number } | null) => fixedCamera({ shot: { pos: { x: 0, y: 30, z: z + 60 }, look: { x: 0, y: 1, z } }, yawDeg: 0, adjust: p, aspect, field, from }, CAM);
+    const gap = (a: { y: number; z: number }, b: { y: number; z: number }) => Math.hypot(a.y - b.y, a.z - b.z);
+    let z = 30 * yardM;
+    for (; z < 58 * yardM; z += stepM) {
+      const s = at(z, held && { held, dtS }), raw = at(z, null);
+      if (last) biggest = Math.max(biggest, gap(s.pos, last));
+      if (lastAtOnce) atOnce = Math.max(atOnce, gap(raw.pos, lastAtOnce));
+      last = s.pos; lastAtOnce = raw.pos; held = s.held;
+    }
+    expect(atOnce).toBeGreaterThan(2);
+    expect(biggest).toBeLessThan(0.75);
+    for (let i = 0; i < 180; i++) held = at(z, { held: held!, dtS }).held;
+    expect(held!.share).toBeCloseTo(at(z, null).held.share, 2);
+    // A new line-up far away is a cut.
+    expect(at(0, { held: held!, dtS }).held.share).toBe(1);
   });
 
   it('Medium shows the same width of field sideways and upright', () => {
@@ -67,6 +101,7 @@ describe('the fixed camera', () => {
     const plain = { zoom: 1, heightM: 0, losPct: 33 }, dialed = { zoom: 0.39, heightM: 1, losPct: 33 };
     expect(viewBase('auto', dialed, 'tv')).toBe('fixed');
     expect(viewBase('auto', plain, 'tv')).toBe('auto');
+    expect(viewBase('auto', { ...plain, losPct: 40 }, 'tv')).toBe('fixed');
     expect(viewBase('wide', dialed, 'tv')).toBe('wide');
     expect(viewBase('auto', dialed, 'classic')).toBe('auto');
     expect(viewBase('fixed', dialed, 'classic')).toBe('auto');

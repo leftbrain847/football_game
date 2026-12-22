@@ -222,7 +222,7 @@ import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPl
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
-import { fixedCamera } from '../../game/camera_fixed';
+import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
@@ -1159,12 +1159,13 @@ export function runGame(
   // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each with its own framing, turn
   // and values. A picked one sets them all; the stored preset is left as it was, for when he goes back to it. The
   // tutorial and play reps always open square on the preset (the stored pick stays stored).
-  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep);
+  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep || !!opts.drill);
   let customViews = openingCam.views;
   // The rig's framing under the view: the preset's (`presetFraming`: under Classic, its own shot), or the picked Custom view's own.
   // (`drawnOn`: a Custom view dialed with the sliders is drawn on the fixed camera, like the presets.)
   const drawnOn = (v: CustomView) => viewBase(v.mode, viewAdjust(v), CAM.style);
   const openedOn = pickedView(openingCam.views);
+  let fixedHeld: FixedCameraHeld | null = null;
   let camMode = openedOn ? drawnOn(openedOn) : openingCam.mode;
   // Oklahoma Run opens on its own framing (its carry shot follows the back, `OKLAHOMA.camera`); the camera button still changes it.
   if (opts.drill) {
@@ -3236,7 +3237,8 @@ export function runGame(
     // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
     // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
     const adj = camAdjust.value() ?? camValues();
-    const fixed = camMode === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM } }, CAM) : null;
+    const fixed = camMode === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
+    fixedHeld = fixed?.held ?? null;
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
