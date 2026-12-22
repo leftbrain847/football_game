@@ -225,6 +225,7 @@ import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
 import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
+import { attackSign } from '../../game/frame';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTapped, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
@@ -648,7 +649,7 @@ export function runGame(
         saveRunRealism(diffStore, r);
       })]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
-      viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
+      viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
       ...(CAM.style === 'classic' ? [] : [behindRow().row, playerRow.row]),
       // The Coach's suggestion (franchise games): on or off from the next picker.
@@ -1200,6 +1201,9 @@ export function runGame(
   const drawnOn = (v: CustomView) => viewBase(v.mode, viewAdjust(v), CAM.style);
   const openedOn = pickedView(openingCam.views);
   let fixedHeld: FixedCameraHeld | null = null;
+  // Which side the last frame was drawn from: a camera that changes sides cuts, it doesn't glide through the stands.
+  let sideDrawn = 0;
+  let stepFrom: { preset: typeof camPreset; pick: number | null } | null = null;
   let camMode = openedOn ? drawnOn(openedOn) : openingCam.mode;
   // Oklahoma Run opens on its own framing (its carry shot follows the back, `OKLAHOMA.camera`); the camera button still changes it.
   if (opts.drill) {
@@ -1252,10 +1256,23 @@ export function runGame(
   }
   /** The HUD button and C: Tight → Medium → Wide → (on your defense, My player) → each used Custom slot → Tight. */
   function stepView(): void {
+    // On your defense, what was picked before the first press: reaching My player puts it back (it only passed through the rest).
+    const was = onDefense() ? (stepFrom ?? { preset: camPreset, pick: customViews.pick }) : null;
     const n = onDefense() ? nextDefenseView(camPreset, customViews, onPlayer()) : nextView(camPreset, customViews);
-    if (n.kind === 'player') setMyPlayer(true);
+    if (n.kind === 'player') {
+      if (was) {
+        camPreset = was.preset;
+        saveCameraMode(diffStore, camPreset);
+        customViews = { ...customViews, pick: was.pick };
+        saveCustomViews(diffStore, customViews);
+        const v = pickedView(customViews);
+        camMode = v ? drawnOn(v) : presetFraming(camPreset, CAM.style).mode;
+      }
+      setMyPlayer(true);
+    }
     else if (n.kind === 'mode') setCamMode(n.mode);
     else setCustomView(n.slot);
+    stepFrom = n.kind === 'player' ? null : was;
   }
   hud.setCamera(camLabel(), stepView);
   // The camera button's words as last drawn: they change by themselves as you go on and off defense with My player on.
@@ -2227,6 +2244,7 @@ export function runGame(
       // The d-pad's plays are this snap's: taken at its first call.
       padOffer = null;
       setCamYaw(centerYaw());
+      stepFrom = null;
     }
     sameSnap = false;
     // A new snap (yours, theirs, watched): this game's depth chart goes in before it is lined up.
@@ -3348,6 +3366,9 @@ export function runGame(
     const shot = camFollow ? shotOn(rigShot, camFollow.at) : rigShot;
     const label = camLabel();
     if (label !== camShown) hud.setCamera((camShown = label));
+    const side = attackSign(np.offense) * (flipDeg() ? -1 : 1);
+    if (side !== sideDrawn) fixedHeld = null;
+    sideDrawn = side;
     const fixed = camModeNow() === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
     fixedHeld = fixed?.held ?? null;
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);

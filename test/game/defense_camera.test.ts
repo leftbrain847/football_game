@@ -212,13 +212,23 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('your de
 });
 
 describe('the camera button and the Classic camera', () => {
+  it('reaching My player keeps the Custom view picked for offense', async () => {
+    const slots = [{ mode: 'fixed', yawDeg: 0, zoom: 0.5, heightM: 1 }, null, null];
+    localStorage.setItem('football-game.camera-custom.v1', JSON.stringify({ v: 1, slots, pick: 0 }));
+    await defend(844, 390, false, false, 'medium');
+    const pick = () => JSON.parse(localStorage.getItem('football-game.camera-custom.v1')!).pick as number | null;
+    for (let i = 0; i < 6 && localStorage.getItem(DEFENSE_CAMERA_CHOICE.player.key) !== '1'; i++) { key('c'); await wait(300); }
+    expect([localStorage.getItem(DEFENSE_CAMERA_CHOICE.player.key), pick(), localStorage.getItem('football-game.camera.v1')]).toEqual(['1', 0, 'medium']);
+    localStorage.removeItem('football-game.camera-custom.v1');
+  });
+
   it('on defense Tight, Medium, Wide, My player, Tight; on offense the three', async () => {
     await defend(844, 390, false, false, 'tight');
     const zoomed = () => camera().position.distanceTo(new THREE.Vector3(world(disk(game().human()).pos).x, 1, world(disk(game().human()).pos).z));
     const stored = () => [localStorage.getItem('football-game.camera.v1'), localStorage.getItem(DEFENSE_CAMERA_CHOICE.player.key)];
     const seq = [stored()];
     for (let i = 0; i < 4; i++) { key('c'); await wait(1500); seq.push(stored()); if (i === 2) expect(zoomed()).toBeLessThan(22); }
-    expect(seq).toEqual([['tight', '0'], ['medium', '0'], ['wide', '0'], ['wide', '1'], ['tight', '0']]);
+    expect(seq).toEqual([['tight', '0'], ['medium', '0'], ['wide', '0'], ['tight', '1'], ['tight', '0']]);
     options(false, true, 'wide');
     await lineUp(844, 390);
     key('c');
