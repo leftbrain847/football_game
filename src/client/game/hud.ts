@@ -7,6 +7,7 @@ import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
+import { actOnSecondFinger } from './second_finger';
 import { DEFAULT_HUD_FADE, partAlpha, popPlan, type HudFadeConfig } from '../../game/hud_fade';
 import { bugDrops, DEFAULT_SCORE_BUG, placeBug, settleBug, timeoutPips, timeoutWords, type BugClock, type BugDrop, type ScoreBugConfig, type Span } from '../../game/score_bug';
 import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
@@ -137,6 +138,9 @@ export class Hud {
     const pause = el('button', { className: 'hud-pause', text: '\u275A\u275A', onClick: () => this.onPause() });
     pause.setAttribute('aria-label', 'Pause menu');
     pause.title = 'Pause (M)';
+    // Both work with a thumb held on the run stick.
+    actOnSecondFinger(this.camBtn, () => this.onCamera());
+    actOnSecondFinger(pause, () => this.onPause());
     this.leftSide = el('div', { className: 'hud-side' }, [pause]);
     const top = el('div', { className: 'hud-top' }, [this.leftSide, el('div', { className: 'hud-side hud-right' }, [this.camBtn])]);
     this.topEl = top;

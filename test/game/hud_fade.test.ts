@@ -108,18 +108,23 @@ describe('the pop words stay readable', () => {
   });
 });
 
-describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause and only pause remains visible post snap")', () => {
+describe('❚❚ (J, 2026-12-11) and the camera toggle (J, 2026-12-22) stay up from snap to whistle, no other corner button', () => {
   it('the corner buttons are hidden and take no taps; ❚❚ stays visible and takes taps', () => {
     expect(F.roles.buttons).toBe('hide');
     expect(partsWith('hide')).toEqual(['buttons']);
-    expect(partsWith('stay')).toEqual(['pause']);
+    // J, 2026-12-22: the camera toggle too, "visible and tappable during all forms of all game play".
+    expect(partsWith('stay')).toEqual(['camera', 'pause']);
+    expect(partAlpha('camera', true, false)).toBeGreaterThanOrEqual(0.5);
+    expect(takesTaps('camera', true)).toBe(true);
+    expect(css).toContain(`.game.snap-live .hud-side > .hud-cam { opacity: ${partAlpha('camera', true, false)}; visibility: visible; pointer-events: auto;`);
+    expect(css.indexOf('.game.snap-live .hud-side > .hud-cam {')).toBeGreaterThan(css.indexOf('.game.snap-live .hud-side > :not(.hud-pause) {'));
     expect(partAlpha('buttons', true, false)).toBe(0);
     expect(takesTaps('buttons', true)).toBe(false);
     expect(partAlpha('pause', true, false)).toBe(F.stayAlpha);
     expect(F.stayAlpha).toBeGreaterThan(0);
     expect(takesTaps('pause', true)).toBe(true);
     // Before the snap and after the whistle, all of them are back, full, and take taps.
-    for (const p of ['buttons', 'pause'] as const) {
+    for (const p of ['buttons', 'camera', 'pause'] as const) {
       expect(partAlpha(p, false, false)).toBe(1);
       expect(takesTaps(p, false)).toBe(true);
     }

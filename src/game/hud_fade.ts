@@ -4,7 +4,7 @@
  * corner buttons fade to ~35% from the snap to the whistle; the buttons still take no taps then, as on 2026-12-06;
  * later on 2026-12-11: "Maybe pause and only pause remains visible post snap": from the snap to the whistle every corner
  * button is hidden except ❚❚, which stays and takes taps, so a phone can pause mid-play). Pure: which parts of the HUD fade while the ball
- * is live, how far and how fast, how the controls you're using stay usable, and the timing of the words that pop over
+ * is live (J, 2026-12-22: the camera toggle stays up and tappable too, "during all forms of all game play"), how far and how fast, how the controls you're using stay usable, and the timing of the words that pop over
  * the play. The DOM side is src/client/game/hud.ts (`Hud.snapFade`, `Hud.pop`) and game.css (`.game.snap-live`), whose
  * numbers a test holds to these.
  */
@@ -14,7 +14,8 @@ export type HudPart =
   | 'clock' // the score bug's clock (period, time; the snap or drive count in a drive-count game)
   | 'scorebug' // the score bug's teams, scores and timeout pips
   | 'situation' // the score bug's down, distance and the ball's spot
-  | 'buttons' // the camera toggle, and ? in Learn to play (src/game/hud_buttons.ts)
+  | 'buttons' // the corner buttons but ❚❚ and the camera toggle: ? in Learn to play (src/game/hud_buttons.ts)
+  | 'camera' // the camera toggle (top right)
   | 'pause' // the ❚❚ pause button (top left)
   | 'facecam' // the carrier's face shot
   | 'banner' // the result banner (it comes up after the whistle)
@@ -33,7 +34,7 @@ export type HudPart =
  * What a part does at the snap. `keep`: as it is (the words that tell you what just happened, pointers that are part of
  * the read). `fade`: down to `fadeAlpha` and no taps until the whistle. `dim`: down to `dimAlpha` (still readable)
  * and no taps until the whistle: the score bug. `hide`: gone (opacity 0, not shown) and no taps until the whistle: the
- * corner buttons. `stay`: the one corner button left up, at `stayAlpha`, and it takes taps (❚❚, J 2026-12-11).
+ * corner buttons. `stay`: a corner button left up, at `stayAlpha` (or its own `partAlphas`), and it takes taps (❚❚, J 2026-12-11; the camera toggle, J 2026-12-22).
  * `control`: something you play with: down to `controlIdleAlpha` while you aren't touching it, full while you are (the
  * knob held, the lit arm, a pull), and it always takes touches.
  */
@@ -67,6 +68,8 @@ export interface HudFadeConfig {
   outMs: number;
   /** Back at the whistle, ms. */
   backMs: number;
+  /** A `stay` part's own opacity, where it isn't `stayAlpha`: the camera toggle's word has to be read at a glance. */
+  partAlphas: Partial<Record<HudPart, number>>;
   roles: Record<HudPart, FadeRole>;
   pop: HudPopConfig;
 }
@@ -79,11 +82,13 @@ export const DEFAULT_HUD_FADE: HudFadeConfig = {
   controlIdleAlpha: 0.35,
   outMs: 180,
   backMs: 300,
+  partAlphas: { camera: 0.6 },
   roles: {
     clock: 'dim',
     scorebug: 'dim',
     situation: 'dim',
     buttons: 'hide',
+    camera: 'stay',
     pause: 'stay',
     facecam: 'fade',
     banner: 'fade',
@@ -117,7 +122,7 @@ export function partAlpha(part: HudPart, faded: boolean, held: boolean, cfg: Hud
   if (role === 'fade') return cfg.fadeAlpha;
   if (role === 'dim') return cfg.dimAlpha;
   if (role === 'hide') return 0;
-  if (role === 'stay') return cfg.stayAlpha;
+  if (role === 'stay') return cfg.partAlphas[part] ?? cfg.stayAlpha;
   return held ? 1 : cfg.controlIdleAlpha;
 }
 
