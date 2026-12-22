@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- Save video (`src/client/film/export.ts`, pure `video.ts`): a snap's or a whole reel's 3D replay played into its canvas and recorded (`captureStream` + `MediaRecorder`; mp4 where supported, else webm; 9:16 or 16:9). Button in Watch in 3D (not the pause menu's replay) and on a reel. Checked in headless Chrome only, not on an iPhone. No preview player: the host CSP refuses blob media.
 - Film (J, 2026-12-22, `src/client/film/`): `openFilmHome` (reels alone outside a franchise; Best, Search, Reels inside), `mountFilmSearch` (one search, Count = Explore, Watch = Film Room; one filter state in `panel.ts`, mapping in pure `search.ts`; a filter a view can't apply is greyed and named). Reels: a device-wide shelf (world `device`) beside the leagues' own (`shelves.ts`); "Save to reel" offers both, new reels go on the device. Dev page `dev/film.html`. Not wired into menus yet (the nav lane).
 - Title screen: an Oklahoma Run tile (`src/client/oklahoma.ts`: two league teams for the look, the game screen's drill mode; best session and best rep on the device, `football-game.oklahoma.v1`).
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").

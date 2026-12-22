@@ -14,3 +14,8 @@
 .r3d-closeup { font-size: 14px; color: var(--c-ink-2); }
 .r3d-closeup.on { background: var(--c-accent-soft); color: var(--c-accent); }
 .r3d-speed.on { background: var(--c-accent-soft); color: var(--c-accent); }
+/* Recording (src/client/film/export.ts): the field at the video's shape, whatever the screen's. */
+.r3d.r3d-rec { overflow: hidden; }
+.r3d.r3d-rec .r3d-canvas { position: absolute; top: 0; left: 0; flex: none; }
+.r3d.r3d-rec.portrait .r3d-canvas { width: 360px; height: 640px; }
+.r3d.r3d-rec.landscape .r3d-canvas { width: 640px; height: 360px; }
