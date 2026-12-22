@@ -43,8 +43,17 @@ J's decisions are final. Work top to bottom. The order puts work that should not
 - Replaces `docs/decisions/stick_right_flick_pad_left.md`. See Q3 for saved positions and the left-handed mirror.
 - Lead: `control_places.ts` (`defaultPlaces`), `flick_pad.ts` (`controlSpots`), `two_thumbs.ts`, `controls_side.ts`. `control_places.test.ts` and `pass_layout.test.ts` pin the old sides: likely a gate.
 
-## [ ] FG7. Before the snap (rest of J's item 4; needs FG2 and FG6): #404 merged, #405 held for J
+## [x] FG7. Before the snap (rest of J's item 4; needs FG2 and FG6): #404, #405
 - Identical in landscape and portrait.
 - Left stick rotates the camera before the snap. The turn holds for a set time, then the camera recenters, the same on runs and passes: 3 seconds by default. The number shows on a small dial the player scrolls up or down (J, 2026-12-21 15:22, replacing the earlier throw, stick-touch and 5-yards-past-the-line triggers: "That way the player can always control it and we don't have to use a game feature as a proxy"). Default, range, step and easing are config; the countdown starts at the snap. Every snap starts centered, with the dial back at 3 (J, 16:42).
 - Right d-pad: a tap on the center hikes; a swipe from or through the center never hikes. The eight directions call FG2's picker.
 - Two PRs: camera on the stick, then the d-pad. Tests: a swipe starting at, ending at and crossing the center never hikes; each direction in both orientations; the turn holds for the chosen time and then recenters, on a run and on a pass, at the default and at a changed number, with no other trigger.
+
+## [ ] FG8. The d-pad after the whistle (J, 2026-12-21 23:51)
+- Up pressed repeatedly: hurry-up, the last play lined up at once. Down pressed repeatedly: spike. Timeout stays in the pause menu. The d-pad before the snap is unchanged.
+
+## [ ] FG9. Defense camera options (J, 2026-12-21 23:51)
+- Tight, Medium and Wide as everywhere. An option to stand behind the defense, and a tight view centered on the man you control.
+
+## [ ] FG10. League games: a refused audible or carrier change may leave no HIKE button
+- Found by reading the code, not reproduced. Reproduce first.
