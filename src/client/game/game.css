@@ -164,6 +164,7 @@
 .game .ghost { background: var(--g-glass); color: var(--g-ink); border: 1px solid var(--g-line); padding: 0 16px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .game .small { min-height: 40px; font-size: 13px; }
 .game .next { align-self: flex-end; min-height: 48px; padding: 0 24px; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.game .next.other-side { align-self: flex-start; }
 .their-row { min-height: 50px; box-sizing: border-box; background: var(--g-glass); border: 1px solid var(--g-line); border-radius: var(--r-pill); padding: 4px 4px 4px 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .game .watch-next { flex: 0 0 auto; border: 0; padding: 0 16px; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
 .their-label { font-weight: var(--fw-bold); letter-spacing: 0.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

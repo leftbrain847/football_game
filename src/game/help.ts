@@ -15,6 +15,7 @@ import { POCKET_HELP } from './pocket_stick';
 import { DEFAULT_THROW_CONTROL, type ThrowControl } from './flick_throw';
 import { DEFAULT_PRESNAP } from './presnap';
 import { DEFAULT_PAUSE_MENU } from './pause_menu';
+import { DEFAULT_AFTER_WHISTLE as aw } from './after_whistle';
 import { DEFAULT_YOUR_CLOCK, type YourClockConfig } from './your_clock';
 
 export type HelpMode = 'touch' | 'keys';
@@ -140,6 +141,8 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
           ? [
               { action: yc.words.timeout, how: `${touch ? `❚❚, then ${yc.words.timeout}, on the play call` : keys(yc.keys.timeout)}: the clock stops` },
               { action: yc.words.hurryOn, how: `${touch ? `❚❚, then ${yc.words.hurryOn}, on your play call` : keys(yc.keys.hurry)}: no huddle, the next snap comes fast, your last calls one tap away; ends when the clock stops` },
+              { action: `${yc.words.hurryOn}, after the whistle`, how: `${touch ? 'D-pad up' : keys(aw.keys.hurry)}, ${aw.presses} times: your last play lines up at once` },
+              { action: `${aw.labels.spike}, after the whistle`, how: `${touch ? 'D-pad down' : keys(aw.keys.spike)}, ${aw.presses} times: stops the clock, costs a down (not on the last one)` },
             ]
           : []),
       ],
