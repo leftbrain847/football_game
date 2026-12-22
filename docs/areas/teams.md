@@ -19,7 +19,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/teams/types` (used by client_shell)
 
 ## Current state
-(First session in this area: replace this with 3 to 6 lines on what works and what doesn't.)
+- `withTeamIn(league, replaced, mine)` (`src/teams/league.ts`, pure): a team of your own takes a league team's place (its id, so divisions and schedule stand); a clashing abbreviation changes for the other team, a second team of the same name is refused in words. Used by New franchise.
+- Saved teams are on the device (`src/client/teams/store.ts`); the editor is `src/client/teams/editor.ts`.
 
 ## Next
 (What the next session should pick up, in order.)
