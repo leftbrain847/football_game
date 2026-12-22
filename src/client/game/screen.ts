@@ -607,7 +607,7 @@ export function runGame(
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
-    const playerRow = defenseCameraRow('player', () => myPlayer, setMyPlayer);
+    const playerRow = defenseCameraRow('player', () => myPlayer, (on) => { stepFrom = null; setMyPlayer(on); });
     hud.showSheet(DIFFICULTY_COPY.settings, [
       shared ? el('p', { className: 'sheet-foot shared-level', text: sharedLevelWords(shared) }) : difficultyPanel(difficulty, (s) => {
         difficulty = s;
@@ -1248,6 +1248,7 @@ export function runGame(
   /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
   function saveCustom(i: number, adjust: CamAdjust = camValues()): void {
     camHold = null;
+    stepFrom = null;
     customViews = saveCustomView(customViews, i, { mode: camModeNow(), yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct });
     camMode = camModeNow();
     leavePlayer();
