@@ -13,6 +13,7 @@ import { DEFAULT_TWO_THUMBS, sideWords, type ControlsSide } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
 import { DEFAULT_THROW_CONTROL, type ThrowControl } from './flick_throw';
 import { DEFAULT_PRESNAP } from './presnap';
+import { DEFAULT_PAUSE_MENU } from './pause_menu';
 import { DEFAULT_YOUR_CLOCK, type YourClockConfig } from './your_clock';
 
 export type HelpMode = 'touch' | 'keys';
@@ -131,11 +132,12 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
       title: 'Between plays',
       rows: [
         { action: 'Next play', how: touch ? 'Tap anywhere' : keys(c.next) },
+        { action: 'Menu', how: `${touch ? '❚❚' : keys(DEFAULT_PAUSE_MENU.keys.slice(0, 1))}: leave, sound, settings, Watch, Sim, Take over` },
         // A clocked game (franchise, quick play): your own timeout and hurry-up, from the play pickers.
         ...(pace.clocked
           ? [
-              { action: yc.words.timeout, how: `${touch ? `Tap ${yc.words.timeout} on the play call` : keys(yc.keys.timeout)}: the clock stops` },
-              { action: yc.words.hurryOn, how: `${touch ? `Tap ${yc.words.hurryOn} on your play call` : keys(yc.keys.hurry)}: no huddle, the next snap comes fast, your last calls one tap away; ends when the clock stops` },
+              { action: yc.words.timeout, how: `${touch ? `❚❚, then ${yc.words.timeout}, on the play call` : keys(yc.keys.timeout)}: the clock stops` },
+              { action: yc.words.hurryOn, how: `${touch ? `❚❚, then ${yc.words.hurryOn}, on your play call` : keys(yc.keys.hurry)}: no huddle, the next snap comes fast, your last calls one tap away; ends when the clock stops` },
             ]
           : []),
       ],

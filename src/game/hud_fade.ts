@@ -14,8 +14,8 @@ export type HudPart =
   | 'clock' // the score bug's clock (period, time; the snap or drive count in a drive-count game)
   | 'scorebug' // the score bug's teams, scores and timeout pips
   | 'situation' // the score bug's down, distance and the ball's spot
-  | 'buttons' // leave, Controls, sound, gear, camera
-  | 'pause' // the ❚❚ pause button (in the corner column, under ?)
+  | 'buttons' // the camera toggle, and ? in Learn to play (src/game/hud_buttons.ts)
+  | 'pause' // the ❚❚ pause button (top left)
   | 'facecam' // the carrier's face shot
   | 'banner' // the result banner (it comes up after the whistle)
   | 'note' // the coach's note (after the whistle)

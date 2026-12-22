@@ -18,6 +18,9 @@ const recorded = vi.hoisted(() => ({
   config: null as unknown,
   pad: null as unknown,
   leave: null as null | (() => void),
+  /** The last sheet put up, and whether "?" was put on the screen. */
+  sheet: null as unknown,
+  helpOnScreen: false,
 }));
 
 export const rec = recorded;
@@ -91,8 +94,9 @@ vi.mock('../../engine/src', async (original) => {
 });
 
 vi.mock('../../src/client/ui', () => ({
-  el: (tag: string, props: { className?: string; text?: string } = {}, children: unknown[] = []) => {
+  el: (tag: string, props: { className?: string; text?: string; onClick?: () => void } = {}, children: unknown[] = []) => {
     const e = new dom.FakeElement();
+    if (props.onClick) e.listeners.set('click', [props.onClick]);
     e.isButton = tag === 'button' || tag === 'a';
     e.className = props.className ?? '';
     e.textContent = props.text ?? '';
@@ -113,6 +117,10 @@ vi.mock('../../src/client/game/hud', () => ({
       const known: Record<string, unknown> = {
         root: new dom.FakeElement(), pad, canvas, phone: new dom.FakeElement(), overlay: dom.anything(),
         thumbsOpen: false, sheetOpen: false,
+        leave,
+        showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
+        hideSheet: () => { rec.sheet = null; },
+        showHelpButton: () => { rec.helpOnScreen = true; },
         hudTop: () => DEFAULT_CONTROL_PLACES.hudTopPx,
         coveredTop: () => 100,
       };
