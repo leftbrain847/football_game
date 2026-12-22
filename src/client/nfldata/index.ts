@@ -19,6 +19,8 @@ import { el } from '../ui';
 import { playsStore, type PlaysStore } from '../plays/store';
 import { playsSink } from '../plays/seasons';
 import { makeNflDataWorker } from './nfldata_worker_url';
+// Others take it from here: the one-page build swaps the module by this very path (demo/vite.config.ts).
+export { makeNflDataWorker };
 import { rememberModel } from './grade';
 
 export interface NflDataContext {

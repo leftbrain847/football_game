@@ -15,7 +15,7 @@ import { pickedPositions, clearFilter, toggleTeam } from '../explore/edit';
 import { createPanel, type ExplorerContext, type Panel, type ViewStore } from '../explore/panel';
 import { emptyState } from '../kit';
 import { keepScroll, keepState, returnTo, sameState } from '../nav/keep';
-import { makeNflDataWorker } from '../nfldata/nfldata_worker_url';
+import { makeNflDataWorker } from '../nfldata';
 import { playsStore, type PlaysStore } from '../plays/store';
 import { el, render } from '../ui';
 import { skeleton } from '../ds/components';
