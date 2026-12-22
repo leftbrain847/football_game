@@ -9,6 +9,7 @@ import type { MoveKind } from '../../engine/src';
 import { DEFAULT_CONTROLS, type ControlsConfig } from './controls';
 import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_controls';
 import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
+import { DEFAULT_PRESNAP_CAMERA } from './presnap_camera';
 import { DEFAULT_TWO_THUMBS, sideWords, type ControlsSide } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
 import { DEFAULT_THROW_CONTROL, type ThrowControl } from './flick_throw';
@@ -65,6 +66,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Change a route', how: 'Tap a receiver, then a route' },
             { action: 'Audible', how: `Tap a play in the ${DEFAULT_PRESNAP.words.audibleHead} row` },
             { action: 'Snap', how: 'Tap HIKE in the middle of the d-pad' },
+            { action: 'Turn the camera', how: sideWords(`Run stick (bottom left), left and right. It holds ${DEFAULT_PRESNAP_CAMERA.holdS} seconds after the snap, then centers; scroll the number that pops up to change that for one snap`, pace.side) },
           ]
         : [
             { action: 'Call a play', how: `1–9 · ${keyLabel('tab')}: Run / Pass` },

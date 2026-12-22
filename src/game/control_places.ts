@@ -65,6 +65,11 @@ export interface ControlPlacesConfig {
   longPressMs: number;
   longPressMovePx: number;
   /**
+   * A control that takes longer: the run stick, which also turns the camera before the snap (./presnap_camera.ts), so a
+   * thumb resting on it for a moment before it pushes must not pick it up.
+   */
+  slowLongPressMs?: Partial<Record<ControlId, number>>;
+  /**
    * Controls that are not on the screen (./throw_method.ts): never hit, never in a drop's way, any saved spot ignored.
    * They keep their default spot (the camera's framing reads it).
    */
@@ -84,6 +89,7 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   noLongPress: ['camera'],
   longPressMs: 600,
   longPressMovePx: 10,
+  slowLongPressMs: { run: 1500 },
   labels: { moves: 'D-pad', run: 'Run', throw: 'Throw', camera: 'Camera' },
 };
 
