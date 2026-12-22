@@ -161,9 +161,6 @@
 .game .hike:active { transform: scale(0.94); }
 .hike-row { position: relative; justify-content: center; }
 .hike-row .small { position: absolute; left: 0; bottom: 30px; }
-/* With a receiver picked the row holds only Change play (no Hike to sit beside), so it stays in the flow under the chips
-   card instead of floating over the card's last row (B4 review: Orbit hidden under it at 390x844). */
-.route-chips + .hike-row :is(.small, .line-calls) { position: static; }
 .game .ghost { background: var(--g-glass); color: var(--g-ink); border: 1px solid var(--g-line); padding: 0 16px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .game .small { min-height: 40px; font-size: 13px; }
 .game .next { align-self: flex-end; min-height: 48px; padding: 0 24px; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
@@ -188,9 +185,7 @@
 .game .clock-btn { flex: 0 0 auto; min-height: 36px; }
 .game .clock-btn[disabled] { opacity: 0.4; }
 .game :is(.hurry-btn, .flip-btn).on { background: rgba(255, 210, 31, 0.16); border-color: rgba(255, 210, 31, 0.6); color: var(--c-select); }
-/* Flip play (src/game/flip.ts): in the picker's clock row, and at the line beside Change play (same row, same height). */
-.hike-row .line-calls { position: absolute; left: 0; bottom: 30px; display: flex; gap: 8px; }
-.hike-row .line-calls .small { position: static; }
+/* Flip play (src/game/flip.ts): in the picker's clock row (at the line it is the d-pad's left and right). */
 .hurry-row { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 8px; min-width: 0; }
 .hurry-head { flex: 0 0 100%; padding: 0 2px; color: var(--c-select); font-size: 11px; font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; }
 .game .hurry-pick { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 5px 9px; border-radius: var(--r-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -438,9 +433,8 @@
   .play-name { font-size: 11.5px; }
   .play-blurb { display: none; }
   .play-note { display: block; max-width: 100%; font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Hike under the right thumb, Change play beside it; the dial (left) only shows while you carry. */
+  /* Hike under the right thumb; the dial (left) only shows while you carry. */
   .hike-row { justify-content: flex-end; gap: 12px; }
-  .hike-row .small, .hike-row .line-calls { position: static; order: -1; }
   .game .hike { width: 84px; height: 84px; min-height: 84px; margin: 0 6px 4px 0; font-size: 17px; }
   .game .def-action { right: max(16px, var(--safe-r)); bottom: max(18px, var(--safe-b)); width: 84px; height: 84px; min-height: 84px; }
   .game .def-action.left { right: auto; left: max(16px, var(--safe-l)); }

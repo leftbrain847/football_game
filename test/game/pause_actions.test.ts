@@ -21,7 +21,7 @@ describe('the pause menu on the game screen', () => {
     await lineUp();
     key('m');
     expect(sheet()!.title).toBe('Paused');
-    expect(names()).toEqual(['help', 'sound', 'settings', 'leave']);
+    expect(names()).toEqual(['changePlay', 'help', 'sound', 'settings', 'leave']);
     expect(rec.helpOnScreen).toBe(false);
   });
 

@@ -71,8 +71,20 @@ export function holdStep(h: CameraHold, dtS: number, c: PresnapCameraConfig = DE
   return { hold: { ...h, elapsedS }, offsetDeg: h.offsetDeg * (1 - p * p * (3 - 2 * p)) };
 }
 
-/** Where the seconds dial sits: over the run stick, or under it when the stick has been placed too high for that. */
-export function holdDialCentre(stick: Vec, stickR: number, safeTop: number, c: PresnapCameraConfig = DEFAULT_PRESNAP_CAMERA): Vec {
-  const off = stickR + c.gapPx + c.dialR;
-  return { x: stick.x, y: stick.y - off - c.dialR >= safeTop ? stick.y - off : stick.y + off };
+/**
+ * Where the seconds dial sits: over the run stick, else under it, else beside it (toward the middle first): the first
+ * spot that is on the `screen`, under `safeTop` and clear of the `others` (the d-pad, the camera dial).
+ */
+export function holdDialCentre(
+  stick: Vec, stickR: number, safeTop: number, c: PresnapCameraConfig = DEFAULT_PRESNAP_CAMERA,
+  around: { screen?: { w: number; h: number }; others?: readonly { at: Vec; r: number }[] } = {},
+): Vec {
+  const off = stickR + c.gapPx + c.dialR, { w, h } = around.screen ?? { w: Infinity, h: Infinity };
+  const up = { x: stick.x, y: stick.y - off }, down = { x: stick.x, y: stick.y + off };
+  const inward = stick.x < w / 2 ? 1 : -1;
+  const spots = [up, down, { x: stick.x + inward * off, y: stick.y }, { x: stick.x - inward * off, y: stick.y }];
+  const fits = (p: Vec) => p.x >= c.dialR && p.x <= w - c.dialR && p.y - c.dialR >= safeTop && p.y + c.dialR <= h;
+  const clear = (p: Vec) => (around.others ?? []).every((o) => Math.hypot(p.x - o.at.x, p.y - o.at.y) >= c.dialR + o.r);
+  // Nowhere both: over the stick where the top allows, else under it.
+  return spots.find((p) => fits(p) && clear(p)) ?? (up.y - c.dialR >= safeTop ? up : down);
 }

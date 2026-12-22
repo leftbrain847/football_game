@@ -1,19 +1,18 @@
 /**
  * Pre-snap control on your ball (J, 2026-12-06: "pre-snap control", the first step toward a console game's line of
  * scrimmage on a phone). Hot routes already exist (tap a receiver, then a route: the engine's `setRoute` input, kept in
- * the play log's `fact_input`); this adds the audible: with the play lined up, a row of up to `audibles` other plays
- * (your coach's suggestions first, then your recent calls) switches the play without going back to the picker.
+ * the play log's `fact_input`); this adds the audible: with the play lined up, a digit switches to one of up to
+ * `audibles` other plays (your coach's suggestions first, then your recent calls) without going back to the picker. Its
+ * on-screen row left the line with the d-pad's play calls (J, 2026-12-21).
  * Pure: no DOM.
  */
 import type { PlayRecord } from './session';
 import { quickCalls } from './your_clock';
 
 export interface PresnapConfig {
-  /** How many plays the audible row offers (the coach's suggestions first, then your recent calls, each once). */
+  /** How many plays an audible reaches (the coach's suggestions first, then your recent calls, each once). */
   audibles: number;
   words: {
-    /** The audible row's heading. */
-    audibleHead: string;
     /** The callout when you audible. */
     audibleCalled: string;
     /** The flip button (src/game/flip.ts), in the play picker and at the line: on, your call runs to the other side. */
@@ -26,11 +25,11 @@ export interface PresnapConfig {
 
 export const DEFAULT_PRESNAP: PresnapConfig = {
   audibles: 3,
-  words: { audibleHead: 'Audible', audibleCalled: 'Audible!', flip: '⇄ Flip', flipped: 'Flipped!', unflipped: 'Back as drawn' },
+  words: { audibleCalled: 'Audible!', flip: '⇄ Flip', flipped: 'Flipped!', unflipped: 'Back as drawn' },
 };
 
 /**
- * The audible row: `suggested` (the coach's picks for this situation) then your most recent offensive calls from
+ * The audibles: `suggested` (the coach's picks for this situation) then your most recent offensive calls from
  * `log`, each play once, never the play lined up now (`current`), only plays you can call (`callable`), at most `n`.
  */
 export function audibleCalls(log: readonly PlayRecord[], suggested: readonly string[], current: string, callable: (playId: string) => boolean, n = DEFAULT_PRESNAP.audibles): string[] {

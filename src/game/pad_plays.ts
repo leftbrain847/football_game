@@ -2,7 +2,7 @@
  * The d-pad's play picker (J's item 4, docs/decisions/pad_play_map.md): a direction, the snap's formation and the
  * plays on offer in; one of those plays out. Each play is lined up by the engine and read by what its men actually run
  * (route depths, the run's hole), not by its label or its `depth`. Left and right pick no new play: they flip the
- * selected one to that side. Nothing calls it yet. Pure: no DOM, no clock, no randomness of its own (the lineup is
+ * selected one to that side. Called from the line (./pad_swipe.ts, screen.ts `padCall`). Pure: no DOM, no clock, no randomness of its own (the lineup is
  * seeded by the snap's setup).
  */
 import { applyPresnapInputs, createPlay, isReceiver, strongSideOf, type PlayDef, type PlaySetup, type PlayState, type ResolvedConfig } from '../../engine/src';

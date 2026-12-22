@@ -65,8 +65,8 @@ export interface ControlPlacesConfig {
   longPressMs: number;
   longPressMovePx: number;
   /**
-   * A control that takes longer: the run stick, which also turns the camera before the snap (./presnap_camera.ts), so a
-   * thumb resting on it for a moment before it pushes must not pick it up.
+   * Controls that take longer: the run stick (it turns the camera before the snap, ./presnap_camera.ts) and the moves pad
+   * (it calls plays then, ./pad_swipe.ts), so a thumb resting on one for a moment before it moves must not pick it up.
    */
   slowLongPressMs?: Partial<Record<ControlId, number>>;
   /**
@@ -89,7 +89,7 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   noLongPress: ['camera'],
   longPressMs: 600,
   longPressMovePx: 10,
-  slowLongPressMs: { run: 1500 },
+  slowLongPressMs: { run: 1500, moves: 1500 },
   labels: { moves: 'D-pad', run: 'Run', throw: 'Throw', camera: 'Camera' },
 };
 

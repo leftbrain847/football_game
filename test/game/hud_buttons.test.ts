@@ -20,9 +20,9 @@ const stages: MenuState['at'][] = ['call', 'tryPick', 'presnap', 'live', 'result
 const got = (s: Partial<MenuState>) => menuButtons({ ...quick, ...s });
 
 describe('where each button lives', () => {
-  it('on the screen: ❚❚, the camera toggle, and (until the d-pad) Change play and Flip; Learn to play adds ?', () => {
-    expect(HUD_BUTTONS.filter((id) => onScreen(id, false))).toEqual(['pause', 'camera', 'changePlay', 'flip']);
-    expect(HUD_BUTTONS.filter((id) => onScreen(id, true))).toEqual(['pause', 'camera', 'changePlay', 'flip', 'help']);
+  it('on the screen: ❚❚ and the camera toggle; Learn to play adds ?', () => {
+    expect(HUD_BUTTONS.filter((id) => onScreen(id, false))).toEqual(['pause', 'camera']);
+    expect(HUD_BUTTONS.filter((id) => onScreen(id, true))).toEqual(['pause', 'camera', 'help']);
     expect(Object.keys(BUTTON_PLACES).sort()).toEqual([...HUD_BUTTONS].sort());
   });
 
@@ -36,7 +36,7 @@ describe('where each button lives', () => {
     });
     const known = [
       // The table's, on the screen.
-      'hud-pause', 'hud-cam', 'hud-help-btn', "'Change play'", 'PS.words.flip',
+      'hud-pause', 'hud-cam', 'hud-help-btn', 'PS.words.flip',
       // Prompts the game can't go on without.
       'help-close', 'sheet-done', 'thumbs-go', 'tab', 'play-card', 'chip', 'coach-suggest-pick', 'hurry-pick', 'try-opt', 'next',
       'def-action', 'W.play', 'W.again', "'Play again'", "'Menu'", "'Next ▸'", 'CONTROL_PLACES.reset', 'CONTROL_PLACES.done',
@@ -46,7 +46,7 @@ describe('where each button lives', () => {
     ];
     expect(made.length).toBeGreaterThan(25);
     expect([...new Set(made)].filter((m) => !known.includes(m))).toEqual([]);
-    for (const gone of ['hud-quit', 'hud-mute', 'hud-gear', 'tut-skip', 'rep-back', 'rep-side', 'rep-call', "'Take over'", "'Watch ▸'", "'Change'"]) expect(made).not.toContain(gone);
+    for (const gone of ['hud-quit', 'hud-mute', 'hud-gear', 'tut-skip', 'rep-back', 'rep-side', 'rep-call', "'Take over'", "'Watch ▸'", "'Change'", "'Change play'"]) expect(made).not.toContain(gone);
   });
 });
 
@@ -65,7 +65,7 @@ describe('what the pause menu offers', () => {
     expect(got({ clocked: false })).toEqual(['watch', ...always]);
     expect(got({ at: 'tryPick', trying: true })).toEqual(always);
     expect(got({ trying: true })).toEqual(['watch', ...always]);
-    expect(got({ at: 'presnap' })).toEqual(always);
+    expect(got({ at: 'presnap' })).toEqual(['changePlay', ...always]);
     expect(got({ at: 'live' })).toEqual(always);
     // Timeout shows (disabled by the screen) at the whistle, when your picker is next.
     expect(got({ at: 'result' })).toEqual(['timeout', ...always]);

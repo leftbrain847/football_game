@@ -552,6 +552,14 @@ export class Hud {
     return this.hint.classList.contains('show') ? Math.max(top, this.hint.getBoundingClientRect().bottom) : top;
   }
 
+  /** How far up over the field a chips card (route or carrier) at the bottom reaches, px; 0 with none, or docked beside it. */
+  cardCover(): number {
+    const card = this.bottom.querySelector('.route-chips');
+    if (!card) return 0;
+    const c = card.getBoundingClientRect(), f = this.canvas.getBoundingClientRect();
+    return c.left < f.right - 1 && c.top < f.bottom ? Math.max(0, f.bottom - c.top) : 0;
+  }
+
   /** `lesson`: the tutorial's boxed instruction style. */
   setHint(text: string, lesson = false): void {
     this.hint.textContent = text;
