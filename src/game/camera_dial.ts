@@ -2,7 +2,7 @@
  * The camera dial (J, 2026-12-12: "during passing, the non-dominant hand needs a camera dial"; docs/decisions/camera.md).
  * A ring the thumb turns round its centre, before and after the snap: the camera goes round the play the same way the
  * thumb goes (clockwise on the screen, the field turns clockwise), on the vertical through the point the camera looks
- * at, so whatever the camera frames stays framed. A tap on the dial puts the camera back square behind the play. The
+ * at, so whatever the camera frames stays framed. The
  * turn is held within `maxYawDeg` either way; turned, the camera is brought in along its line of sight where the
  * stands would be in its way (`standsClear`, the camera interface).
  *
@@ -20,7 +20,18 @@ export interface CameraDialConfig {
   gain: number;
   /** A thumb this close to the dial's centre (px) turns nothing (the angle there jumps). */
   deadPx: number;
-  /** A press that moves at most this far (px) and lifts within `tapMs` is a tap: square behind the play again. */
+  /**
+   * J (2026-12-22): a tap on the dial goes straight through to the field (a receiver's routes before the snap, a pass
+   * after it), a swipe turns the camera. A thumb that has moved this far (px) is a swipe: tap to throw's own slop, so
+   * whatever is no tap is a turn.
+   */
+  swipePx: number;
+  /**
+   * A thumb still down when a hold would throw a bullet is holding still only if it has moved no more than this (px).
+   * More is a slow turn: it turns the camera and throws nothing.
+   */
+  stillPx: number;
+  /** A press that moves at most this far (px) and lifts within `tapMs` is a tap (`dialTapped`). The screen no longer squares the camera on one (J, 2026-12-22: "drop tap to straighten"). */
   tapMovePx: number;
   tapMs: number;
   /** A yaw this small (degrees) is square: the camera is left as the rig put it. */
@@ -37,6 +48,8 @@ export const DEFAULT_CAMERA_DIAL: CameraDialConfig = {
   maxYawDeg: 60,
   gain: 1,
   deadPx: 8,
+  swipePx: 14,
+  stillPx: 4,
   tapMovePx: 8,
   tapMs: 300,
   squareDeg: 0.01,
@@ -59,7 +72,7 @@ export function turnYaw(yawDeg: number, turnRad: number, c: CameraDialConfig = D
   return Math.min(c.maxYawDeg, Math.max(-c.maxYawDeg, next));
 }
 
-/** A press on the dial that barely moved and lifted quickly: put the camera square again. */
+/** A press on the dial that barely moved and lifted quickly. The screen has not used it since 2026-12-22 (it squared the camera). */
 export const dialTapped = (heldMs: number, movedPx: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): boolean => movedPx <= c.tapMovePx && heldMs <= c.tapMs;
 
 type P3 = { x: number; y: number; z: number };
