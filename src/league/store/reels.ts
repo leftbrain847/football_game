@@ -18,6 +18,7 @@ import { lineageWorlds, type PlaysLineage } from './chunks';
 import { pickPlays } from './digest';
 import { replayExact, type PlayKey } from './recall';
 import { wellKeyed } from './season_log';
+import { clampTeam, type TeamSpec } from '../../teams';
 
 export const REEL_CONFIG = {
   /** A name's longest, in characters (cut there). */
@@ -37,6 +38,27 @@ export interface ReelEntry {
   label: string;
   /** The snap alone: one row and the dimension rows it uses (row 0). */
   play: PackedWarehouse;
+  /** The two teams' looks when it was saved (Watch in 3D when its league isn't open). Optional: older entries have none. */
+  looks?: ReelLooks;
+}
+
+export interface ReelLooks { home: TeamSpec; away: TeamSpec }
+
+/** A team's look as an entry keeps it: every value clamped (`clampTeam`), no roster, no extras. Null: not a team. */
+function readLook(v: unknown): TeamSpec | null {
+  if (!isObj(v) || v['kind'] !== 'team') return null;
+  try {
+    const t = clampTeam(v);
+    delete (t as unknown as Record<string, unknown>)['extra'];
+    return { ...t, roster: [] } as TeamSpec;
+  } catch { return null; }
+}
+
+/** Both looks, or nothing (a half or a bad one is left off; the entry still reads). */
+export function readLooks(v: unknown): ReelLooks | null {
+  if (!isObj(v)) return null;
+  const home = readLook(v['home']), away = readLook(v['away']);
+  return home && away ? { home, away } : null;
 }
 
 export interface Reel {
@@ -98,11 +120,12 @@ export function moveEntry(r: Reel, from: number, to: number): Reel {
 export const deleteReel = (reels: readonly Reel[], id: number): Reel[] => reels.filter((r) => r.id !== id);
 
 /** Row `row` of `wh` as an entry. Throws on a kick (no snap to replay) or a row that isn't there. */
-export function entryOf(wh: Warehouse, row: number, from: ReelFrom, label: string): ReelEntry {
+export function entryOf(wh: Warehouse, row: number, from: ReelFrom, label: string, looks?: ReelLooks): ReelEntry {
   const r = wh.plays[row];
   if (!r) throw new Error(`no play ${row} in this log`);
   if (isKickRow(r)) throw new Error('a kick has no snap to replay');
-  return { from: { world: from.world, season: from.season, row: from.row }, label: cleanText(label, REEL_CONFIG.maxLabel), play: packWarehouse(pickPlays(wh, [row])) };
+  const l = looks ? readLooks(looks) : null;
+  return { from: { world: from.world, season: from.season, row: from.row }, label: cleanText(label, REEL_CONFIG.maxLabel), play: packWarehouse(pickPlays(wh, [row])), ...(l ? { looks: l } : {}) };
 }
 
 /** An entry's snap: a log of one row (replay row 0: `replayPlay(entryPlay(e), 0)`). */
@@ -149,7 +172,9 @@ function readEntry(v: unknown): ReelEntry | null {
   const f = v['from'];
   if (typeof f['world'] !== 'string' || !/^[\w.-]{1,64}$/.test(f['world']) || !count(f['season']) || !count(f['row'])) return null;
   const play = readPlay(v['play']);
-  return play ? { from: { world: f['world'], season: f['season'], row: f['row'] }, label: cleanText(v['label'], REEL_CONFIG.maxLabel), play } : null;
+  if (!play) return null;
+  const looks = readLooks(v['looks']);
+  return { from: { world: f['world'], season: f['season'], row: f['row'] }, label: cleanText(v['label'], REEL_CONFIG.maxLabel), play, ...(looks ? { looks } : {}) };
 }
 
 /**

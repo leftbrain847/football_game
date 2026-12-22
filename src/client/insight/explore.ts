@@ -5,7 +5,9 @@
  * each row opening its page. Questions one rollup cube holds are answered from the rollups at once; the rest scan the
  * season indexes, read a few seasons at a time (`data.ts`).
  */
-import { MEASURES, type Filter, type Measure, type Query, type QueryColumn } from '../../league/warehouse';
+import { MEASURES, type Filter, type Measure, type Query, type QueryColumn, type ResultKind } from '../../league/warehouse';
+import { modeSwitch, PANEL_MOVES, resultIn, searchOf, searchPanel, setSearch } from '../film/panel';
+import { freshSearch, toExplore, type SearchState } from '../film/search';
 import { chip } from '../kit';
 import { chartBox } from '../viz/box';
 import { barList, lineChart } from '../viz/charts';
@@ -15,9 +17,7 @@ import { ask } from './data';
 import { exploreFilm, exploreRowFilm, type FilmFilter } from './film_links';
 import { head, legend, link, section, table, type Nav, type Route } from './shell';
 import { BODY_BANDS } from './trends';
-import { MOVE_KINDS } from '../../../engine/src/config/moves';
-import { moveLabel } from '../../league/insight';
-import { COLUMN_WORDS, DIST_WORDS, DOWN_WORDS, MOVE_MEASURE_WORDS, MEASURE_WORDS, ZONE_WORDS, valueWords } from './words';
+import { COLUMN_WORDS, MOVE_MEASURE_WORDS, MEASURE_WORDS, valueWords } from './words';
 
 /** A measure's words: counting moves, snaps are tries and successes tackles broken. */
 const measureWords = (moves: boolean): typeof MEASURE_WORDS => (moves ? { ...MEASURE_WORDS, ...MOVE_MEASURE_WORDS } : MEASURE_WORDS);
@@ -37,7 +37,7 @@ export const EXPLORE_UI = {
   /** Counting moves: broken tackles first. */
   moveMeasures: ['successes', 'successRate', 'snaps', 'share', 'yardsPerPlay', 'epaPerPlay'] as Measure[],
   /** The moves the Move filter offers (`MOVE_KINDS` names). */
-  moves: ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'],
+  moves: PANEL_MOVES,
 };
 
 export interface ExploreState {
@@ -57,13 +57,11 @@ export interface ExploreState {
   measure: Measure;
   /** The carrier's move (`MOVE_KINDS` index + 1): counting snaps, the play's first move; counting moves, the move. */
   move?: number | null;
+  /** A snap's result (touchdown, turnover, sack, explosive). */
+  result?: ResultKind | null;
   /** What a row is: a snap (default) or a ball-carrier move aimed at a man. */
   count?: 'plays' | 'moves';
 }
-
-const fresh = (): ExploreState => ({ from: null, to: null, type: null, down: null, dist: null, zone: null, off: null, def: null, family: null, call: null, body: null, group: 'family', bySeason: false, measure: 'epaPerPlay' });
-/** Kept while the section lives, so coming back from a drill-down finds the same question. */
-const states = new WeakMap<object, ExploreState>();
 
 /** The question the state asks (pure: tested through the warehouse's `answer`). */
 export function queryOf(s: ExploreState): Query {
@@ -74,6 +72,7 @@ export function queryOf(s: ExploreState): Query {
     const lo = BODY_BANDS[s.body]!, hi = BODY_BANDS[s.body + 1];
     f.push({ col: 'body', min: Math.floor(lo / 10) + 1, ...(hi !== undefined ? { max: Math.floor(hi / 10) } : {}) });
   }
+  if (s.result) f.push({ col: 'result', in: resultIn(s.result) });
   const groupBy: QueryColumn[] = s.bySeason && s.group !== 'season' ? [s.group, 'season'] : [s.group];
   return {
     ...(s.from !== null || s.to !== null ? { seasons: { from: s.from ?? -Infinity, to: s.to ?? Infinity } } : {}),
@@ -84,68 +83,43 @@ export function queryOf(s: ExploreState): Query {
 
 export function explore(nav: Nav): HTMLElement {
   const src = nav.src, rs = src.rollups(), dict = src.dictionary(), v = src.vocabulary;
-  let s = states.get(nav);
-  if (!s) { s = fresh(); states.set(nav, s); }
-  const st = s;
+  const shared = searchOf(nav);
+  const st = toExplore(shared, dict);
   const seasons = rs.map((r) => r.season);
   const out = el('div', { className: 'ins-ex-out' });
   const redraw = (): void => nav.swap({ k: 'explore' });
 
-  const select = (label: string, value: number | string | null, options: { v: number | string | null; label: string }[], set: (x: string) => void): HTMLElement => {
-    const sel = el('select', { className: 'ins-select' }, options.map((o) => { const op = el('option', { text: o.label }); op.value = o.v === null ? '' : String(o.v); op.selected = o.v === value; return op; }));
+  const select = (label: string, value: string, options: { v: string; label: string }[], set: (x: string) => void): HTMLElement => {
+    const sel = el('select', { className: 'ins-select' }, options.map((o) => { const op = el('option', { text: o.label }); op.value = o.v; op.selected = o.v === value; return op; }));
     sel.setAttribute('aria-label', label);
     sel.addEventListener('change', () => { set(sel.value); redraw(); });
     return el('label', { className: 'ins-field' }, [el('span', { text: label }), sel]);
   };
-  const num = (x: string): number | null => (x === '' ? null : Number(x));
-  const chips = (label: string, value: number | null, words: readonly string[], set: (x: number | null) => void, skip0 = false): HTMLElement =>
-    el('div', { className: 'ins-field' }, [el('span', { text: label }), el('div', { className: 'ins-chips' }, [
-      chip('Any', value === null, () => { set(null); redraw(); }),
-      ...words.map((w, i) => (skip0 && i === 0 ? null : chip(w, value === i, () => { set(i); redraw(); }))).filter((x): x is HTMLButtonElement => !!x),
-    ])]);
-  const byName = (list: string[], words: (k: string) => string) => list.map((k, i) => ({ v: i, label: words(k) })).filter((x) => x.label && x.label !== '–').sort((a, b) => a.label.localeCompare(b.label));
-  const teams = byName(dict.teams, (k) => v.team(k).name);
-  const any = { v: null, label: 'Any' };
-
-  const filters = el('div', { className: 'ins-ex-filters' }, [
-    el('div', { className: 'ins-ex-row' }, [
-      select('From', st.from, [{ v: null, label: String(seasons[0] ?? '–') }, ...seasons.slice(1).map((y) => ({ v: y, label: String(y) }))], (x) => { st.from = num(x); }),
-      select('To', st.to, [{ v: null, label: String(seasons[seasons.length - 1] ?? '–') }, ...seasons.slice(0, -1).map((y) => ({ v: y, label: String(y) }))], (x) => { st.to = num(x); }),
-      select('Offense', st.off, [any, ...teams], (x) => { st.off = num(x); }),
-      select('Defense (team)', st.def, [any, ...teams], (x) => { st.def = num(x); }),
-      select('Concept', st.family, [any, ...byName(dict.families, v.family)], (x) => { st.family = num(x); }),
-      select('Defensive call', st.call, [any, ...byName(dict.calls, v.call)], (x) => { st.call = num(x); }),
-    ]),
-    chips('Run or pass', st.type === null ? null : st.type - 1, ['Run', 'Pass'], (x) => { st.type = x === null ? null : x + 1; }),
-    chips('Down', st.down, DOWN_WORDS, (x) => { st.down = x; }, true),
-    chips('Distance', st.dist, DIST_WORDS, (x) => { st.dist = x; }),
-    chips('Field zone', st.zone, ZONE_WORDS, (x) => { st.zone = x; }),
-    chips('Carrier\'s move', st.move ? st.move - 1 : null, EXPLORE_UI.moves.map(moveLabel), (x) => { st.move = x === null ? null : MOVE_KINDS.indexOf(EXPLORE_UI.moves[x] as (typeof MOVE_KINDS)[number]) + 1; }),
-    chips('Ball carrier', st.body, BODY_BANDS.map((b, i) => (i === 0 ? `Under ${BODY_BANDS[1]}` : i === BODY_BANDS.length - 1 ? `${b}+ lb` : `${b}–${BODY_BANDS[i + 1]! - 1}`)), (x) => { st.body = x; }),
-  ]);
+  const filters = searchPanel({ nav, mode: 'count', redraw });
   const moves = st.count === 'moves', mw = measureWords(moves);
   const shape = el('div', { className: 'ins-ex-row ins-ex-shape' }, [
-    el('div', { className: 'ins-field' }, [el('span', { text: 'Count' }), el('div', { className: 'ins-chips' }, [
-      chip('Snaps', !moves, () => { st.count = 'plays'; if (st.group === 'won') st.group = 'move'; if (!EXPLORE_UI.measures.includes(st.measure)) st.measure = 'epaPerPlay'; redraw(); }),
-      chip('Carrier moves', moves, () => { st.count = 'moves'; st.measure = 'successes'; if (st.group === 'family') st.group = 'move'; redraw(); }),
+    el('div', { className: 'ins-field' }, [el('span', { text: 'Counting' }), el('div', { className: 'ins-chips' }, [
+      chip('Snaps', !moves, () => { shared.count = 'plays'; if (shared.group === 'won') shared.group = 'move'; if (!EXPLORE_UI.measures.includes(shared.measure)) shared.measure = 'epaPerPlay'; redraw(); }),
+      chip('Carrier moves', moves, () => { shared.count = 'moves'; shared.measure = 'successes'; if (shared.group === 'family') shared.group = 'move'; redraw(); }),
     ])]),
-    select('Group by', st.group, [...EXPLORE_UI.groupBy, ...(moves ? EXPLORE_UI.moveGroupBy : [])].map((c) => ({ v: c, label: moves && c === 'move' ? 'Move' : COLUMN_WORDS[c] ?? c })), (x) => { st.group = x as QueryColumn; }),
-    select('Measure', st.measure, (moves ? EXPLORE_UI.moveMeasures : EXPLORE_UI.measures).filter((m) => (MEASURES as readonly string[]).includes(m)).map((m) => ({ v: m, label: mw[m].label })), (x) => { st.measure = x as Measure; }),
-    el('div', { className: 'ins-field' }, [el('span', { text: 'Over seasons' }), el('div', { className: 'ins-chips' }, [chip(st.bySeason ? 'On' : 'Off', st.bySeason, () => { st.bySeason = !st.bySeason; redraw(); })])]),
-    el('button', { className: 'ghost ins-reset', text: 'Reset', onClick: () => { states.set(nav, fresh()); redraw(); } }),
+    select('Group by', st.group, [...EXPLORE_UI.groupBy, ...(moves ? EXPLORE_UI.moveGroupBy : [])].map((c) => ({ v: c, label: moves && c === 'move' ? 'Move' : COLUMN_WORDS[c] ?? c })), (x) => { shared.group = x as QueryColumn; }),
+    select('Measure', st.measure, (moves ? EXPLORE_UI.moveMeasures : EXPLORE_UI.measures).filter((m) => (MEASURES as readonly string[]).includes(m)).map((m) => ({ v: m, label: mw[m].label })), (x) => { shared.measure = x as Measure; }),
+    el('div', { className: 'ins-field' }, [el('span', { text: 'Over seasons' }), el('div', { className: 'ins-chips' }, [chip(st.bySeason ? 'On' : 'Off', st.bySeason, () => { shared.bySeason = !shared.bySeason; redraw(); })])]),
+    el('button', { className: 'ghost ins-reset', text: 'Reset', onClick: () => { setSearch(nav, freshSearch()); redraw(); } }),
   ]);
 
   void run(nav, st, out);
   // The question comes back with the page (back from a player's franchise page, which remounts the section).
   return keepState(el('div', { className: 'ins-page ins-explore' }, [
     head(`${src.label} · ${seasons.length} seasons`, 'Explore', 'Any question of every snap: filter, group, measure. Tap a row to open it.'),
+    modeSwitch(nav, 'count'),
     section('Question', [filters, shape]),
     out,
   ]), 'ins-explore', {
-    get: () => ({ ...st }),
+    get: () => ({ ...shared }),
     set: (x) => {
-      if (!x || typeof x !== 'object' || sameState(x, st)) return true;
-      states.set(nav, { ...fresh(), ...(x as Partial<ExploreState>) });
+      if (!x || typeof x !== 'object' || sameState(x, shared)) return true;
+      setSearch(nav, { ...freshSearch(), ...(x as Partial<SearchState>) });
       redraw();
       return true;
     },

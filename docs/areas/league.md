@@ -27,6 +27,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- A reel entry (`store/reels.ts`) may carry `looks` (the two TeamSpecs, clamped, no rosters) so Watch in 3D works with its league closed; older entries and files read as before.
 - `applySetup` on a preseason start (no draft on): players reshaped, then every depth chart made again; `firstSeasonOf` = the season the rules start with (`src/league/lab/setup.ts`).
 - `src/league/nfldata/` feeds vendored grader 2.1.0; its new projected sacks (EDGE/IDL) and stat lines (QB/RB/WR/TE) fill from the adapter's pfrPass/pfrDef/playerGames with no adapter change (`test/league/nfldata_adapter.test.ts`).
 - Film Room data (#241, docs/decisions/film_room.md): every snap's play grade is in the season index (`grade` column, index format 3, `NO_GRADE` = 255 for kicks and ungraded seasons, `SeasonIndex.graded`), written by `digestSeason`; older indexes are graded from their rows on open (`gradeIndex`, called by client_shell's `storeParts`).

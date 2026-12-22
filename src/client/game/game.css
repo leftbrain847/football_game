@@ -543,6 +543,9 @@
 .pm-sit { font-size: 12px; color: var(--g-dim); }
 .pm-text { font-size: 14px; color: var(--g-ink); overflow-wrap: anywhere; }
 .pm-play.big .pm-text { font-weight: var(--fw-heavy); }
+.pm-play { flex-wrap: wrap; justify-content: flex-end; }
+.pm-play .pm-what { flex-basis: 140px; }
+.game .pm-watch.pm-save { width: auto; min-height: 44px; }
 .game .pm-watch { flex: 0 0 auto; min-height: 36px; padding: 0 12px; border: 1px solid var(--g-line); background: var(--g-glass); color: var(--g-ink); font-size: 13px; font-weight: var(--fw-bold); }
 .pm-src { display: block; font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); }
 .pm-team { margin: 12px 0 4px; font-size: 13px; font-weight: var(--fw-heavy); color: var(--g-ink); }

@@ -1,0 +1,19 @@
+/* Film: the reel shelves, the Count | Watch switch and filters a side can't apply. */
+.film-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.film-row span { color: var(--c-ink-3); font-size: var(--fs-xs); }
+.film-empty { line-height: 1.5; }
+.film-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.film-actions > button { min-height: 44px; }
+.ins-reel-save, .ins-reel-row, .ins-reel-make, .ins-reel-name { min-height: 44px; }
+.ins-reel-btn { min-width: 44px; min-height: 44px; }
+.film-mode { display: flex; gap: 6px; margin: 0 0 var(--sp-2); }
+.film-mode > button { flex: 1 1 0; min-height: 44px; }
+.film-off { opacity: 0.55; }
+.film-why { display: block; color: var(--c-ink-3); font-size: var(--fs-xs); }
+.film-tabs { display: flex; gap: 6px; margin-bottom: var(--sp-3); }
+.film-tabs > button { flex: 1 1 0; min-height: 44px; }
+.film-home { max-width: 960px; margin: 0 auto; padding: var(--sp-3); }
+.film-back { min-height: 44px; margin-bottom: var(--sp-2); }
+.film-home { padding: var(--sp-2) 0; }
+.film-home > .film-back, .film-home > .film-tabs { margin-left: var(--sp-3); margin-right: var(--sp-3); }
+.film-row { border-radius: var(--r-md); padding-top: var(--sp-2); padding-bottom: var(--sp-2); }

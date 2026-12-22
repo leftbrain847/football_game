@@ -709,7 +709,7 @@ export function runGame(
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
     note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
     none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
-    watch: 'Watch ▸', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
+    watch: 'Watch ▸', save: 'Save to reel', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
     depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
     depth: {
@@ -730,6 +730,24 @@ export function runGame(
     },
   };
   const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
+  // --- Save to reel (src/client/film/save_play.ts, loaded on the tap): a snap of this game's log, onto the device's shelf.
+  // While its sheet is up the game is held and the keys are the sheet's.
+  let saving = false, closeSave: (() => void) | null = null;
+  function savePlay(wh: Warehouse, row: number): void {
+    if (saving) return;
+    saving = true;
+    const held = sheetAt === null;
+    if (held) sheetAt = hold();
+    const done = (): void => {
+      saving = false;
+      closeSave = null;
+      if (held && sheetAt !== null) closeSheet();
+    };
+    void import('../film/save_play').then(({ openSavePlay }) => {
+      if (stopped) return;
+      closeSave = openSavePlay(wh, row, logSides(), done);
+    }).catch((e: unknown) => { done(); callout(e instanceof Error ? e.message : String(e)); });
+  }
   // Yours first, as the screen draws them (a league run's are home first).
   const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.seated(lg.view().lineups) : lineups);
   // The play log's teams (a league run's: home first; the screen's own log: you first).
@@ -824,7 +842,7 @@ export function runGame(
     const kids: Node[] = [what];
     if (l.replay !== 'none') {
       const b = el('button', { className: 'pm-watch', onClick: () => watchAgain(wh, l, b) }, [document.createTextNode(PAUSE_WORDS.watch), el('span', { className: 'pm-src', text: l.replay === 'frames' ? PAUSE_WORDS.exact : PAUSE_WORDS.fromLog })]);
-      kids.push(b);
+      kids.push(b, el('button', { className: 'pm-watch pm-save', text: PAUSE_WORDS.save, onClick: () => savePlay(wh, l.row) }));
     }
     return el('li', { className: l.big ? 'pm-play big' : 'pm-play' }, kids);
   }
@@ -4180,6 +4198,8 @@ export function runGame(
       e.preventDefault();
       return helpAt === null ? openHelp() : closeHelp();
     }
+    // The Save to reel sheet takes the keys.
+    if (saving) return;
     // A replay from the pause menu takes the keys (it closes on Escape, back to the menu).
     if (replay.busy) return;
     if (helpAt !== null) {
@@ -4414,6 +4434,7 @@ export function runGame(
   function stop(): void {
     if (stopped) return;
     stopped = true;
+    closeSave?.();
     cancelAnimationFrame(raf);
     clearPress();
     window.removeEventListener('keydown', keydown);

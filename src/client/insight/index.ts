@@ -52,7 +52,7 @@ export function drawPage(nav: Nav, r: Route): HTMLElement {
     case 'play': return playPage(nav, r);
     case 'whatif': return whatIfPage(nav);
     case 'reels': return reelsPage(nav);
-    case 'reel': return reelPage(nav, r.id);
+    case 'reel': return reelPage(nav, r.id, r.shelf);
   }
 }
 
@@ -60,5 +60,11 @@ export function drawPage(nav: Nav, r: Route): HTMLElement {
 export const mountLeague = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'story' }, drawPage);
 /** The section at Explore, in `root`, or back where it was left (`at`, from `nav.memo()`). */
 export const mountExplore = (root: HTMLElement, ctx: InsightCtx, at?: NavMemo | null): Nav => mountSection(root, ctx, at ?? { k: 'explore' }, drawPage);
+/** The search alone (no section tabs): Watch and Count, and the pages they open. */
+function drawSearch(nav: Nav, r: Route): HTMLElement {
+  return r.k === 'film' ? filmRoom(nav, r.filter) : r.k === 'explore' ? explore(nav) : drawPage(nav, r);
+}
+/** One snap search with Count | Watch in `host`, at a page or back where it was left. */
+export const mountFilmSearch = (host: HTMLElement, ctx: InsightCtx, at?: Route | NavMemo | null): Nav => mountSection(host, ctx, at ?? { k: 'film' }, drawSearch);
 /** The section at any page (a deep link). */
 export const mountAt = (root: HTMLElement, ctx: InsightCtx, at: Route): Nav => mountSection(root, ctx, at, drawPage);

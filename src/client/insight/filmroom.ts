@@ -10,7 +10,9 @@ import { PLAYOFF_WEEK } from '../../league/season';
 import { findSnaps, type FilmHit, type FilmQuery, type FilmResult, type Rebuild } from '../../league/filmroom';
 import { LIST_SORTS, listRows, type ListSort, type ResultKind } from '../../league/warehouse';
 import { chip } from '../kit';
-import { areaChoices, buildBook, lookSeasons, packageRows, packagesEmpty, toggled, type PackageRow } from './film_looks';
+import { areaChoices, buildBook, lookSeasons, packageRows, packagesEmpty, type PackageRow } from './film_looks';
+import { modeSwitch, searchOf, searchPanel, setSearch } from '../film/panel';
+import { freshSearch, fromFilm, SEARCH_WORDS, toFilm, type SearchState } from '../film/search';
 import type { PackageBook } from '../../league/filmroom';
 import { keepState, sameState } from '../nav/keep';
 import { el } from '../ui';
@@ -97,8 +99,6 @@ function addressParts(h: Pick<FilmHit, 'address'>): [string, string] {
   return [wk ? `${season} · ${wk}` : String(season), drive ? `drive ${drive}` : 'kickoff'];
 }
 
-/** Kept while the section lives, so coming back from a snap finds the same list. */
-const states = new WeakMap<object, FilmState>();
 /** The listing in flight per section (a new one cancels it). */
 const running = new WeakMap<object, { aborted: boolean }>();
 /** The last answer per section and the question it answered: back from a snap, the list draws at once (and the scroll lands). */
@@ -143,66 +143,38 @@ export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
   const byName = (list: readonly string[], words: (k: string) => string): { v: string; label: string }[] =>
     list.map((k) => ({ v: k, label: words(k) })).filter((x) => x.label && x.label !== '–').sort((a, b) => a.label.localeCompare(b.label));
   const scrimmage = dict.families.filter((k) => { const kind = v.familyKind(k); return kind === 'run' || kind === 'pass'; });
-  const teamOpts = byName(dict.teams, (k) => v.team(k).name), familyOpts = byName(scrimmage, v.family);
   let dropped: string[] = [];
   if (filter) {
-    const a = applyFilter(filter, { seasons, teams: teamOpts.map((x) => x.v), families: familyOpts.map((x) => x.v) });
-    states.set(nav, a.state);
+    const a = applyFilter(filter, { seasons, teams: byName(dict.teams, (k) => v.team(k).name).map((x) => x.v), families: byName(scrimmage, v.family).map((x) => x.v) });
+    setSearch(nav, fromFilm(a.state));
     dropped = a.dropped;
   }
-  let s = states.get(nav);
-  if (!s) { s = fresh(); states.set(nav, s); }
-  const st = s;
+  const shared = searchOf(nav), st = toFilm(shared);
   const out = el('div', { className: 'ins-ex-out' });
   const redraw = (): void => nav.swap({ k: 'film' });
-
-  const select = (label: string, value: string | number | null, options: { v: string | number | null; label: string }[], set: (x: string) => void): HTMLElement => {
-    const sel = el('select', { className: 'ins-select' }, options.map((o) => { const op = el('option', { text: o.label }); op.value = o.v === null ? '' : String(o.v); op.selected = o.v === value; return op; }));
-    sel.setAttribute('aria-label', label);
-    sel.addEventListener('change', () => { set(sel.value); redraw(); });
-    return el('label', { className: 'ins-field' }, [el('span', { text: label }), sel]);
-  };
-  const chips = <T>(label: string, value: T | null, opts: { v: T; label: string }[], set: (x: T | null) => void, any = true): HTMLElement =>
-    el('div', { className: 'ins-field' }, [el('span', { text: label }), el('div', { className: 'ins-chips' }, [
-      ...(any ? [chip('Any', value === null, () => { set(null); redraw(); })] : []),
-      ...opts.map((o) => chip(o.label, value === o.v, () => { set(o.v); redraw(); })),
-    ])]);
-  const num = (x: string): number | null => (x === '' ? null : Number(x));
-  const any = { v: null, label: 'Any' };
-
-  const filters = el('div', { className: 'ins-ex-filters' }, [
-    el('div', { className: 'ins-ex-row' }, [
-      select('From', st.from, [{ v: null, label: 'Auto' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.from = num(x); }),
-      select('To', st.to, [{ v: null, label: 'Auto' }, ...seasons.map((y) => ({ v: y, label: String(y) }))], (x) => { st.to = num(x); }),
-      select('Team', st.team, [any, ...teamOpts], (x) => { st.team = x === '' ? null : x; }),
-      select('Concept', st.family, [any, ...familyOpts], (x) => { st.family = x === '' ? null : x; }),
-    ]),
-    ...(st.team !== null ? [chips('Team on', st.side, [{ v: 'either' as const, label: 'Either side' }, { v: 'off' as const, label: 'Offense' }, { v: 'def' as const, label: 'Defense' }], (x) => { st.side = x ?? 'either'; }, false)] : []),
-    chips('Down', st.down, DOWN_WORDS.map((w, i) => ({ v: i, label: w })).slice(1), (x) => { st.down = x; }),
-    chips('Distance', st.dist, DIST_WORDS.map((w, i) => ({ v: i, label: w })), (x) => { st.dist = x; }),
-    chips('Where they lined up', st.area, areaChoices(), (x) => { st.area = x === null ? null : toggled(st.area, x); }),
-    packagePicker(nav, st, redraw),
-    chips('Result', st.result, (Object.keys(RESULT_WORDS) as ResultKind[]).map((k) => ({ v: k, label: RESULT_WORDS[k] })), (x) => { st.result = x; }),
-  ]);
+  const filters = searchPanel({ nav, mode: 'watch', redraw, packages: () => packagePicker(nav, shared, redraw) });
   const shape = el('div', { className: 'ins-ex-shape ins-film-shape' }, [
-    chips('Sort by', st.sort, LIST_SORTS.map((k) => ({ v: k, label: SORT_WORDS[k] })), (x) => { st.sort = x ?? 'grade'; }, false),
-    el('button', { className: 'ghost ins-reset', text: 'Reset', onClick: () => { states.set(nav, fresh()); redraw(); } }),
+    el('div', { className: 'ins-field' }, [el('span', { text: 'Sort by' }), el('div', { className: 'ins-chips' }, LIST_SORTS.map((k) => chip(SORT_WORDS[k], st.sort === k, () => { shared.sort = k; redraw(); })))]),
+    el('button', { className: 'ghost ins-reset', text: 'Reset', onClick: () => { setSearch(nav, freshSearch()); redraw(); } }),
   ]);
 
   void run(nav, st, out);
   return keepState(el('div', { className: 'ins-page ins-film-room' }, [
     head(`${src.label} · ${seasons.length} seasons`, 'Film Room', 'Every snap the league has played. Filter, sort, tap one to watch it.'),
     ...(nav.ctx.reels ? [el('div', { className: 'ins-reel-bar' }, [link('Your reels ›', () => nav.go({ k: 'reels' }))])] : []),
+    modeSwitch(nav, 'watch'),
     section('Find', [
       ...(dropped.length ? [el('p', { className: 'ins-note ins-film-dropped', text: `The link asked for ${dropped.join(', ')}, which this league doesn't have here; left out.` })] : []),
-      filters, shape,
+      filters,
+      ...(st.from === null && st.to === null && seasons.length > FILM_UI.span ? [el('p', { className: 'ins-note', text: SEARCH_WORDS.latest(FILM_UI.span) })] : []),
+      shape,
     ]),
     out,
   ]), 'ins-film-room', {
-    get: () => ({ ...st }),
+    get: () => ({ ...shared }),
     set: (x) => {
-      if (!x || typeof x !== 'object' || sameState(x, st)) return true;
-      states.set(nav, { ...fresh(), ...(x as Partial<FilmState>) });
+      if (!x || typeof x !== 'object' || sameState(x, shared)) return true;
+      setSearch(nav, { ...freshSearch(), ...(x as Partial<SearchState>) });
       redraw();
       return true;
     },
@@ -216,7 +188,7 @@ const books = new WeakMap<object, { key: string; book: PackageBook; missing: num
  * The package picker: established packages in the range, most snaps first. Reading them folds the seasons' rows,
  * so it waits for a tap ("Show packages") instead of running on every visit. Pure helpers in film_looks.ts.
  */
-function packagePicker(nav: Nav, st: FilmState, redraw: () => void): HTMLElement {
+function packagePicker(nav: Nav, st: SearchState, redraw: () => void): HTMLElement {
   const src = nav.src, seasons = lookSeasons(seasonsOf(st), src.seasons(), FILM_UI.span), key = seasons.join(',');
   const box = el('div', { className: 'ins-field ins-film-packages' }, [el('span', { text: 'Package' })]);
   const kept = books.get(nav);
