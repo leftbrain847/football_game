@@ -21,6 +21,8 @@ const recorded = vi.hoisted(() => ({
   /** The last sheet put up, and whether "?" was put on the screen. */
   sheet: null as unknown,
   helpOnScreen: false,
+  /** The score bug's line and clock cell as last set. */
+  situation: null as unknown,
 }));
 
 export const rec = recorded;
@@ -121,6 +123,7 @@ vi.mock('../../src/client/game/hud', () => ({
         showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
         hideSheet: () => { rec.sheet = null; },
         showHelpButton: () => { rec.helpOnScreen = true; },
+        setSituation: (text: string, clock: unknown) => { rec.situation = { text, clock }; },
         hudTop: () => DEFAULT_CONTROL_PLACES.hudTopPx,
         coveredTop: () => 100,
       };
@@ -246,14 +249,14 @@ export const key = (k: string): void => {
 };
 
 /** A quick game, the first pass card called (or the first run card), lined up. */
-export async function lineUp(w = 390, h = 844, play: 'pass' | 'run' = 'pass'): Promise<void> {
+export async function lineUp(w = 390, h = 844, play: 'pass' | 'run' = 'pass', opts: Record<string, unknown> = {}): Promise<void> {
   dom.size.w = w;
   dom.size.h = h;
   const { runGame, DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
   const { generateLeague } = await import('../../src/teams');
   const { EDITOR } = await import('../../src/client/teams/editor');
   const [home, away] = generateLeague(EDITOR.leagueSeed).teams;
-  runGame(home!, away!, () => {}, { seed: 7, config: { ...DEFAULT_GAME_SCREEN, realPlayers: false } });
+  runGame(home!, away!, () => {}, { seed: 7, config: { ...DEFAULT_GAME_SCREEN, realPlayers: false }, ...opts });
   stopGame = rec.leave;
   hooks = (window as unknown as { __game: Hooks }).__game;
   await vi.advanceTimersByTimeAsync(3000);

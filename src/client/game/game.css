@@ -37,11 +37,11 @@
 
 /* The score bug (src/game/score_bug.ts, `DEFAULT_SCORE_BUG`; J, 2026-12-11: "the TV example shows what the player
    needs"): one compact translucent row, home | down & distance · ball on | quarter and clock | away, each team over
-   its colour bar with its timeouts as pips under its score. No blur box. Upright it sits at the top between the corner
-   buttons (over the far stands: the field's top is the least-played part there and the controls fill the bottom);
+   its colour bar with its timeouts as pips under its score. No blur box. Upright it sits at the top between ❚❚ and
+   the camera toggle's side (over the far stands: the field's top is the least-played part there and the controls fill the bottom);
    held sideways, bottom centre between the thumbs (the landscape block at the end of this file).
    test/game/score_bug.test.ts holds these sizes to the config. */
-/* Upright (the default): small type so the bug stays one row between the corner buttons, and the spot drops its
+/* Upright (the default): small type so the bug stays one row between the two sides, and the spot drops its
    "Ball on"; held sideways the landscape block sets the larger sizes and the words come back. */
 .game { --bug-text: 10px; --bug-score: 14px; --bug-logo: 16px; --bug-h: 28px; --bug-pip-w: 7px; --bug-pip-h: 2px; --bug-pip-gap: 2px; --bug-bg: rgba(8, 11, 16, 0.72); --bug-side: 58px; }
 .hud-bug { position: absolute; z-index: 2; top: var(--g-top); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 2 * var(--bug-side));
@@ -86,7 +86,7 @@
 /* Narrower still (an iPhone mini or SE upright): a size down. */
 @container (max-width: 380px) { .hud-bug { font-size: 9px; } .bug-score { font-size: 13px; } }
 /* The snap fade (src/game/hud_fade.ts, `DEFAULT_HUD_FADE`; Hud.snapFade sets `snap-live` while the ball is live):
-   the score bug dims to 0.35 and takes no taps; every corner button is hidden (no taps) except ❚❚, which stays at 0.35
+   the score bug dims to 0.35 and takes no taps; the camera toggle (and ? in Learn to play) is hidden (no taps); ❚❚ stays at 0.35
    and takes taps, so a phone can pause mid-play (J, 2026-12-11); the banner, notes, face cam and callout go to 0.08
    and take no taps; the radar (a control) to 0.35, full under a finger. Out in 180 ms at the snap (a hidden button
    keeps its place, so ❚❚ doesn't move), back in 300 ms at the whistle. The pop word, the hint line and the edge
@@ -135,8 +135,8 @@
 .hud-pop.bad { color: #ff8a7a; font-size: 30px; }
 
 /* ---------- The all-22 radar (a gear-sheet toggle): a corner mini-field, tap a receiver to throw ----------
-   Upright it sits under the left column (leave, ?, ❚❚: 3 × 44 px + 2 × 8 px gaps, then 8 px), so it never covers ❚❚,
-   which takes taps mid-snap; sideways the column is a row along the top and the radar keeps its old spot (below). */
+   It sits well under ❚❚ (and ? in Learn to play) upright, and under the top row sideways (below), so it never covers ❚❚,
+   which takes taps mid-snap. */
 .radar { position: absolute; left: 10px; top: calc(var(--g-top) + 156px); z-index: 5; padding: 4px; border-radius: 8px; background: var(--g-glass);
   border: 1px solid var(--g-line); touch-action: none; }
 .radar-svg { display: block; }
@@ -270,7 +270,7 @@
 .facecam .face:not(.face-ready) { display: none; }
 .facecam:has(.face-ready) { padding: 4px 14px 4px 4px; }
 
-/* ---------- The first-run tutorial: no teams on the bug (no game yet), just the lesson's line; a small Skip in the top corner ---------- */
+/* ---------- The first-run tutorial: no teams on the bug (no game yet), just the lesson's line ---------- */
 .game.tutorial .bug-team { display: none; }
 .game.tutorial .situation, .game.rep .situation { border-left: 0; flex-shrink: 1; min-width: 0; }
 /* A lesson's or a rep's line (no score on it) may be cut short with an ellipsis; a game's down and distance never is. */
@@ -283,7 +283,7 @@
 @keyframes help-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 210, 31, 0.75); } 70% { box-shadow: 0 0 0 14px rgba(255, 210, 31, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 210, 31, 0); } }
 .help-callout { position: absolute; left: 60px; top: calc(var(--g-top) + 58px); z-index: 4; padding: 6px 12px; border-radius: var(--r-pill); background: var(--g-gold); color: var(--c-accent-ink);
   font-size: 13px; font-weight: var(--fw-heavy); pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); animation: ui-fade var(--dur) var(--ease-out);
-  /* Clear of Skip (its left edge is 60 px + its width from the right): one line, cut short on a narrow phone. */
+  /* Clear of the camera toggle on the right: one line, cut short on a narrow phone. */
   max-width: calc(100% - 204px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
 .help-callout::before { content: ''; position: absolute; left: -6px; top: 50%; margin-top: -6px; border: 6px solid transparent; border-left: 0; border-right-color: var(--g-gold); }
 @media (prefers-reduced-motion: reduce) { .game .hud-help-btn.pulse { animation: none; box-shadow: 0 0 0 3px rgba(255, 210, 31, 0.6); } }
@@ -405,7 +405,7 @@
   /* The score bug: bottom centre, under the play and between the thumbs (TV's spot), kept clear of Change play, Hike,
      an open picker, the pad, the stick and the safe area by Hud.placeBugEl (`placeBug`); up over Watch's row of
      buttons; out of the way of the final card (it has the score). The tutorial and a rep keep their line at the top,
-     where their lessons are read, clear of the three buttons on the right (`--bug-side`). */
+     where their lessons are read, clear of the camera toggle on the right (`--bug-side`). */
   .game { --bug-text: 11px; --bug-score: 15px; --bug-logo: 18px; }
   .game { --bug-side: calc(164px + max(var(--safe-l), var(--safe-r))); }
   .sit-ball { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }

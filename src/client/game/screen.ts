@@ -523,6 +523,9 @@ export function runGame(
   let helpAt: number | null = null;
   // The difficulty sheet holds the game the same way.
   let sheetAt: number | null = null;
+  // Which opening of the pause menu is up (null: none). Work that finishes later (a replay loading, a depth chart save)
+  // only draws over the same one, never over Settings or a menu opened since.
+  let pauseSheet: object | null = null;
   // The Adjust camera mode (./camera_adjust.ts) holds it too.
   let adjustAt: number | null = null;
   const paused = (): boolean => helpAt !== null || sheetAt !== null || adjustAt !== null;
@@ -558,6 +561,7 @@ export function runGame(
   function closeSheet(): void {
     if (sheetAt === null) return;
     sheetAt = null;
+    pauseSheet = null;
     resumeTimers();
     hud.hideSheet();
   }
@@ -730,6 +734,7 @@ export function runGame(
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
+    pauseSheet = {};
     showPause();
   }
   function showPause(): void {
@@ -773,16 +778,17 @@ export function runGame(
         sound: () => {
           sound.unlock();
           sound.toggleMute();
-          showPause();
+          // Its own label flips in place, so it keeps the focus.
+          b.textContent = sound.isMuted ? W.soundOff : W.soundOn;
         },
         leave: () => hud.leave(),
       };
-      const b = el('button', { className: `pm-act pm-act-${id}`, text: label[id], onClick: () => {
+      const b: HTMLButtonElement = el('button', { className: `pm-act pm-act-${id}`, text: label[id], onClick: () => {
         if (BUTTON_PLACES[id].closes) closeSheet();
         run[id]();
       } });
-      if (id === 'timeout' && !canCallTimeout(game)) b.disabled = true;
-      if (id === 'sound') b.setAttribute('aria-pressed', String(!sound.isMuted));
+      // Shown but not pressable at the whistle and in the beat before your picker: it takes a timeout once that is up.
+      if (id === 'timeout' && !(!s.busy && (s.at === 'call' || s.at === 'theirsCall') && canCallTimeout(game))) b.disabled = true;
       if (id === 'hurry') b.setAttribute('aria-pressed', String(!!game.hurry));
       return b;
     };
@@ -812,10 +818,13 @@ export function runGame(
     if (!replay.start()) return;
     b.disabled = true;
     b.textContent = PAUSE_WORDS.opening;
+    const opened = pauseSheet;
     void import('./replay3d').then(({ openReplay3d }) => {
       const r = pauseReel(wh, l.row, frames, pausePerson);
       // The menu went away while it loaded (Resume, quit): no replay.
       if (!r || sheetAt === null || stopped) return replay.ended();
+      // Another sheet since (Settings from the menu): no replay over it.
+      if (pauseSheet !== opened) return replay.ended();
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
@@ -904,6 +913,7 @@ export function runGame(
     const yes = el('button', { className: 'pm-save danger', text: W.confirmYes });
     const no = el('button', { className: 'ghost small', text: W.confirmNo, onClick: () => showPause() });
     yes.addEventListener('click', () => {
+      const opened = pauseSheet;
       yes.disabled = true;
       no.disabled = true;
       yes.textContent = W.saving;
@@ -913,7 +923,7 @@ export function runGame(
         depthNote = W.saved;
       }, (e: unknown) => {
         depthNote = `${W.failed}: ${e instanceof Error ? e.message : String(e)}`;
-      }).finally(() => { if (sheetAt !== null && !stopped) showPause(); });
+      }).finally(() => { if (pauseSheet === opened && !stopped) showPause(); });
     });
     hud.showSheet(W.confirmTitle, [
       el('p', { className: 'pm-note', text: W.confirmLead }),
@@ -1538,7 +1548,10 @@ export function runGame(
     }
     if (repRun) {
       const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
-      return hud.setSituation(`${REP_CONFIG.words.heading} · ${side} · Rep ${repN} · ${repRun.name}`);
+      // On offense, the defense you face: in the clock's cell, which is never cut short (a rep has no clock), before every
+      // rep, since the hint line goes quiet after the first few and the button for it is in the pause menu.
+      const vs = repSide === 'offense' ? `${REP_COPY.vs} ${repRun.calls[repCallIx]?.label ?? REP_COPY.coordinator}` : '';
+      return hud.setSituation(`${REP_CONFIG.words.heading} · ${side} · Rep ${repN} · ${repRun.name}`, vs);
     }
     if (tut) {
       const l = lesson();
@@ -1831,7 +1844,7 @@ export function runGame(
       return hint(drillSession && drillSession.rep === 1 ? 'Steer · flick for moves' : '');
     }
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
-    // A rep has its play set: which defense it faces is in the pause menu (and on the hint line).
+    // A rep has its play set: which defense it faces is picked in the pause menu (and named on the situation line).
     const change = repRun ? null : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     const car = carrierRow();
     if (sel) {
@@ -1840,8 +1853,7 @@ export function runGame(
       const who = np.onField[sel.id];
       hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car), ...(change ? [el('div', { className: 'hike-row' }, [change])] : []));
     } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []), ...(change ? [el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change])] : []));
-    const vs = repRun ? `${REP_COPY.vs} ${repRun.calls[repCallIx]?.label ?? REP_COPY.coordinator} · ` : '';
-    hint(vs + (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
+    hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2489,6 +2501,7 @@ export function runGame(
     if (!repRun || repRun.calls.length < 2) return;
     repCallIx = (repCallIx + 1) % repRun.calls.length;
     repEnter();
+    refreshScore();
   }
 
   /** The rep's whistle: its result (nothing is kept but the count on screen), then Next rep, Change side or back. */

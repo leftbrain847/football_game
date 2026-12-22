@@ -24,6 +24,10 @@ export interface ButtonPlace {
   closes: boolean;
 }
 
+/**
+ * Setting an entry to 'screen' only takes it out of the menu: something must then draw it. Of the menu's entries only
+ * help has that today (`Hud.showHelpButton`, Learn to play); the others on the screen are drawn where they always were.
+ */
 export const BUTTON_PLACES: Record<HudButton, ButtonPlace> = {
   pause: { place: 'screen', closes: false },
   camera: { place: 'screen', closes: false },
@@ -92,7 +96,10 @@ function applies(s: MenuState): Record<HudButton, boolean> {
       s.watching ? s.league && s.at !== 'live' && s.at !== 'theirsLive' && s.at !== 'final'
         : s.at === 'theirsCall' || (theirs && !s.noWatch)),
     watch: picker && !s.rep && !s.tutorial && !s.noWatch && !s.over,
-    timeout: myClock,
+    // Also while it is about to be offered (the whistle's result, the beat before your picker): the screen shows it
+    // disabled then, so a timeout pressed for at the whistle is seen rather than missing.
+    timeout: s.clocked && !s.rep && !s.tutorial && !s.watching && !s.over && !s.trying &&
+      (s.at === 'call' || s.at === 'theirsCall' || s.at === 'result' || s.at === 'theirsResult'),
     hurry: myClock && s.at === 'call' && s.canHurry,
     changeDefense: theirs && !s.watching && !s.busy && !s.drill && !s.tutorial,
     nextDefense: s.rep && !s.drill && s.at === 'presnap' && !s.busy && s.defenses,

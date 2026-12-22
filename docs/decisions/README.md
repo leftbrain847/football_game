@@ -30,7 +30,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
 - [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe
-- [Watch](watch.md): Watch ▸ in the play picker or the defense picker turns the game screen to AI v AI: the AI calls both sides (`theirCall`), `nextPlay(..., wat
+- [Watch](watch.md): Watch ▸ (pause menu, from a picker) turns the game screen to AI v AI: the AI calls both sides (`theirCall`), `nextPlay(..., wat
 - [Teams are data](teams_are_data.md): `src/teams/` holds the team and league specs (plain JSON, no DOM).
 - [Team editor](team_editor.md): `src/client/teams/` (menu → Create a team / League teams / My teams).
 - [Franchise](franchise.md): `src/franchise/` is pure (players, rosters, depth charts, season clock, versioned save with `migrateFranchise` + `validateFranchise`);
@@ -106,7 +106,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
 - [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
-- [Your clock](your_clock.md): on the play pickers of a clocked game (franchise, quick play;
+- [Your clock](your_clock.md): from the pause menu, while calling a play, in a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
 - [Quarter report](quarter_report.md): in a clocked game on the game screen (franchise, quick play), when a quarter ends (and at the final whistle, before the final card) a card "
 - [Watch in 3D](watch_in_3d.md): "Watch in 3D ▸" under the disk film on the League snap page (`src/client/insight/drill.ts`), Play of the week and Worth a look (`watch3dButt

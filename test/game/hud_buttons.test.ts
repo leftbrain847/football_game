@@ -67,14 +67,19 @@ describe('what the pause menu offers', () => {
     expect(got({ trying: true })).toEqual(['watch', ...always]);
     expect(got({ at: 'presnap' })).toEqual(always);
     expect(got({ at: 'live' })).toEqual(always);
-    expect(got({ at: 'result' })).toEqual(always);
+    // Timeout shows (disabled by the screen) at the whistle, when your picker is next.
+    expect(got({ at: 'result' })).toEqual(['timeout', ...always]);
+    expect(got({ at: 'result', trying: true })).toEqual(always);
+    expect(got({ at: 'result', clocked: false })).toEqual(always);
+    expect(got({ at: 'result', over: true })).toEqual(always);
     expect(got({ at: 'theirsCall' })).toEqual(['sim', 'watch', 'timeout', ...always]);
     expect(got({ at: 'theirsPresnap' })).toEqual(['sim', 'changeDefense', ...always]);
     expect(got({ at: 'theirsLive' })).toEqual(always);
-    expect(got({ at: 'theirsResult' })).toEqual(always);
+    expect(got({ at: 'theirsResult' })).toEqual(['timeout', ...always]);
     expect(got({ at: 'final', over: true })).toEqual(always);
     // The beat before a picker, the quarter's card, Place controls: nothing that acts on the field.
-    for (const at of stages) expect(got({ at, busy: true }), at).toEqual(always);
+    const timeoutNext = ['call', 'theirsCall', 'result', 'theirsResult'];
+    for (const at of stages) expect(got({ at, busy: true }), at).toEqual([...(timeoutNext.includes(at) ? ['timeout'] : []), ...always]);
   });
 
   it('a game without Watch: none; Sim drive at your defense as before, no Sim once your call is lined up', () => {
