@@ -45,6 +45,8 @@ export interface SandboxContext {
   tab?: SandboxTab;
   /** A league sim is running: the rulebook can't change under it. */
   busy?: () => boolean;
+  /** The bottom bar's tab to light (default League; Design opens it too). */
+  route?: 'league' | 'design';
   /**
    * League setup before the first draft (src/client/lab/setup.ts): applying hands the settings and any rulebook picks
    * here instead (they apply from season 1, every player reshaped now), and the words say so. The Rulebook tab reads
@@ -85,7 +87,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const bar = el('div', { className: 'sb-applybar' });
   function paintBar(): void {
     const n = changeCount();
-    const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for exhibition games', () => void applyNow(), 'primary');
+    const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for quick games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
     bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), apply);
   }
@@ -134,9 +136,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     if (tab === 'rulebook' && !rulebookHere) tab = 'presets';
     const body = tab === 'rulebook' ? rulebook() : tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
     paintBar();
-    const title = rulebookHere ? 'League rules' : 'Sandbox';
-    root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Exhibition', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
-      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from the next game` : 'Games you play on the game screen', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+    const title = rulebookHere ? 'League rules' : 'Rules';
+    root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Quick games', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
+      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from the next game` : 'Quick games and mini games on this device', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
       ...(tab === 'rulebook' ? [] : [bar]),
@@ -160,7 +162,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   function presets(): HTMLElement {
     const picks = Object.entries(book).flatMap(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return r ? [`${r.label}: ${ruleWords(r, v)}`] : []; });
     const own = !league && picks.length ? [el('div', { className: 'sb-book ds-card' }, [
-      el('p', { className: 'sb-lede', text: `Rules for your exhibition games: ${picks.join(' · ')}.` }),
+      el('p', { className: 'sb-lede', text: `Rules for your quick games: ${picks.join(' · ')}.` }),
       button('Standard rules', () => { book = {}; stay(); }, 'secondary'),
     ])] : [];
     return el('div', { className: 'sb-presets' }, [...own, ...SANDBOX_PRESETS.map((p) => {
@@ -249,7 +251,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const add = button('Add a house rule', () => { list.push({ when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } }); edit(() => {}, true); }, 'secondary', 'sb-add');
     return el('div', { className: 'sb-rules' }, [
       el('p', { className: 'sb-lede', text: 'A house rule: when every condition happens on a snap, the outcome replaces what the play did. The first rule that matches wins. Built from the lists below, never code.' }),
-      el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: league ? 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' : 'How often the computer’s ball carriers pitch it to a teammate in your exhibition games.' }), lat]),
+      el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: league ? 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' : 'How often the computer’s ball carriers pitch it to a teammate in your quick games.' }), lat]),
       ...cards,
       add,
     ]);
@@ -402,7 +404,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
 
 /** The Sandbox as a full page (`#app`). */
 export function openSandbox(ctx: SandboxContext): void {
-  markRoute('league'); // the shell's bottom bar: the sandbox belongs to League, from the hub or the title
+  markRoute(ctx.route ?? 'league'); // the shell's bottom bar: League from the hub or the title, Design from Design
   const app = document.getElementById('app');
   if (app) mountSandbox(app, ctx);
   window.scrollTo(0, 0);
