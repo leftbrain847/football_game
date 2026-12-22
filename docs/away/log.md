@@ -9,3 +9,6 @@ One line per merge: time, PR, item, what it does.
 - 18:40 #400 FG4 camera trio: open, HELD for J (changes test expectations), under independent review.
 - 18:54 #401 log. 20:40 the private UAT page was rebuilt from main bfe3f95.
 - Held for J, stacked in this order, each reviewed by a fresh Opus agent: #400 camera trio (pass with nits, fixed), #402 buttons into the pause menu (pass with nits, fixed), #403 thumb sides (pass with nits, fixed), #404 pre-snap camera (pass with nits; needs no OK of its own), #405 pre-snap d-pad (failed: a tap on a blank part of the route card could snap the ball; being fixed, second review to follow).
+- 22:33 #400, #402, #403 (J's OK, 22:29) and #404 merged. 22:37 #406 log.
+- 22:53 #407: every camera slider number is measured from one reference shot, whatever view is picked.
+- #405, the pre-snap d-pad: review findings fixed in 63b13a4, CI green, second review running. Held for J.
