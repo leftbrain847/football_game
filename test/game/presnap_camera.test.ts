@@ -271,3 +271,40 @@ describe('presentation only', () => {
     expect(s).toEqual(turned.play);
   });
 });
+
+describe('a thumb that never leaves the stick', () => {
+  /** A run hiked with the stick held, watched to the whistle; `after` is what the thumb does once the back has it. */
+  async function run(after: 'untouched' | 'rests' | 'pushes' | 'lifts'): Promise<{ path: string[]; steers: number }> {
+    await lineUp(390, 844, 'run');
+    const s = places().run;
+    let f = after === 'untouched' ? null : press(s);
+    f?.move(s.x + T.radiusPx, s.y);
+    await wait(300);
+    await snap();
+    await wait(900);
+    if (after === 'pushes') f!.move(s.x - T.radiusPx, s.y);
+    if (after === 'lifts') {
+      f!.up();
+      f = press(s);
+      f.move(s.x - T.radiusPx, s.y);
+    }
+    const path: string[] = [];
+    for (let i = 0; i < 40 && hooks.play().phase === 'live'; i++) {
+      await wait(500);
+      const { ball, disks } = hooks.play();
+      path.push(JSON.stringify(ball.status === 'held' ? disks.find((d) => d.id === ball.carrierId)?.pos : null));
+    }
+    expect(hooks.play().phase).not.toBe('live');
+    const steers = (rec.sent as PlayerInput[]).filter((i) => i.type === 'steer').length;
+    f?.up();
+    stop();
+    return { path, steers };
+  }
+
+  it('on a run the back runs on as if the stick were never touched, to the whistle; lifting and pressing again steers', async () => {
+    const untouched = await run('untouched');
+    for (const after of ['rests', 'pushes'] as const) expect(await run(after), after).toEqual(untouched);
+    expect(untouched.steers).toBe(0);
+    expect((await run('lifts')).steers).toBeGreaterThan(0);
+  });
+});
