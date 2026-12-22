@@ -16,6 +16,7 @@ import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle
 import { applyClose, blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
 import { loadFieldLook } from '../field_look';
+import { VIDEO_WORDS } from '../film/video';
 import { el } from '../ui';
 import { routeLines } from './diagram';
 import { STAND_IN_KIT, type PlayerKit } from './players';
@@ -38,6 +39,13 @@ export interface Replay3dOptions {
   screen?: ScreenConfig;
   /** Swap in the real players once they load (off: the stand-ins only). */
   realPlayers?: boolean;
+  /** A "Save video" button under the field; the host closes the replay and records it (src/client/film/export.ts). */
+  onSaveVideo?: () => void;
+  /**
+   * Recording: the field takes the video's shape, no controls show, `frame` gets the canvas right after each drawn
+   * frame once the players are in (the drawing buffer is only readable then), and `end` is called once at the end.
+   */
+  record?: { shape: 'portrait' | 'landscape'; frame: (canvas: HTMLCanvasElement) => void; end: () => void };
 }
 
 export const REPLAY_3D_WORDS = {
@@ -86,7 +94,12 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   closeUpBtn.setAttribute('aria-pressed', 'false');
   const bar = el('div', { className: 'r3d-bar' }, [restartBtn, playBtn, el('div', { className: 'r3d-speeds' }, speedBtns), closeUpBtn]);
   const top = el('div', { className: 'r3d-top' }, [el('p', { className: 'r3d-title', text: o.title ?? '' }), closeBtn]);
-  const root = el('div', { className: 'r3d' }, [canvas, top, note, bar]);
+  if (o.onSaveVideo) {
+    const save = o.onSaveVideo;
+    bar.appendChild(el('button', { className: 'r3d-btn r3d-video', text: VIDEO_WORDS.button, onClick: () => { close(); save(); } }));
+  }
+  const root = el('div', { className: o.record ? `r3d r3d-rec ${o.record.shape}` : 'r3d' }, o.record ? [canvas] : [canvas, top, note, bar]);
+  let recorded = false;
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', o.title || 'Replay');
@@ -177,6 +190,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   closeBtn.addEventListener('click', () => close());
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (o.record) return;
     else if (e.key === ' ' || e.key === 'k') { e.preventDefault(); playBtn.click(); }
     else if (e.key === 'r') restart();
   };
@@ -263,6 +277,14 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
     }
     venue.render(simDt);
+    if (o.record && !waiting && !recorded) {
+      o.record.frame(canvas);
+      if (!clock.playing) {
+        recorded = true;
+        o.record.end();
+        if (stopped) return;
+      }
+    }
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
