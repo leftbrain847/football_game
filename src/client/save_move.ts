@@ -26,7 +26,7 @@ export const SAVE_MOVE = {
     reload: 'Reload for the latest version',
     reloadButton: 'Reload',
     move: 'Move a league',
-    moveHelp: 'Save a league to a file here, then open that file in the other one (Safari or the Home Screen app). Rosters, history, rules, designs and the sandbox go with it. The play-by-play of past seasons stays: make it again from the League’s Data tab, or move one season there as a plays file.',
+    moveHelp: 'Save a league to a file here, then open that file in the other one (Safari or the Home Screen app). Rosters, history, rules, designs and the sandbox go with it. The play-by-play of past seasons stays: make it again from Team › File › Storage, or move one season there as a plays file.',
     exportButton: 'Save to a file',
     importButton: 'Open a league file',
     none: 'No leagues on this device yet.',

@@ -21,7 +21,7 @@ export interface TradeButtonState {
 }
 
 export function tradeButtonState(i: TradeButtonInput): TradeButtonState {
-  if (i.busy) return { disabled: true, label: SIMMING_TRADE_LABEL, title: 'The league is simming: stop it in League to trade.' };
+  if (i.busy) return { disabled: true, label: SIMMING_TRADE_LABEL, title: 'The league is simming: stop it on Team to trade.' };
   if (i.mine) return { disabled: true, label: 'Trade for him', title: 'He is already yours.' };
   if (!i.hasTrade) return { disabled: true, label: 'Trade for him', title: 'Trades arrive with the trade screen.' };
   return { disabled: false, label: 'Trade for him', title: '' };

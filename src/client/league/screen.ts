@@ -5,7 +5,7 @@
  * in Film, rules in Design, simming on Team. Everything here comes from src/league/almanac.ts; this file only lays it
  * out. Text goes in as text; charts are SVG trees (draw.ts) with classes for colour (league.css).
  */
-import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
+import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
@@ -13,6 +13,7 @@ import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs,
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
 import { returnTo } from '../nav/keep';
+import { markRoute } from '../shell/shell';
 import { barChart, lineChart } from './draw';
 import { playViews } from './playview';
 import { playName, playRowOf, type OpenPlay } from './play_link';
@@ -137,6 +138,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   const named = (p: { id: string; name: string }, back: () => void): HTMLElement => playName(p.name, openPlay(p.id, returnTo(back)));
 
   function home(): void {
+    markRoute('league');
     const s = o.state(), src = source(), l = leagueOf(s), n = l?.history.length ?? 0;
     const tabs = kitTabs(TABS, tab, (id) => { tab = id; home(); });
     tabs.classList.add('lg-tabs');
@@ -307,6 +309,17 @@ export function openLeague(o: LeagueScreenOptions): void {
   ].join(' · ');
   const kindBadge = (k: LoreRow['kind']): HTMLElement => el('span', { className: `ui-badge lg-kind ${k}`, text: k === 'run' ? 'Run' : 'Pass' });
 
+  /** How varied the league's football is, season by season: plays in use, and how alike two teams' books are. */
+  function variety(src: AlmanacSource): HTMLElement[] {
+    const d = diversity(src);
+    if (!d.length) return [];
+    return [
+      section('Different plays in use', mount(lineChart(d.map((x) => ({ x: x.year, y: x.distinct })), { label: 'Different plays in use across the league, by season', min: 0 }))),
+      section('How alike two teams\' books are', mount(lineChart(d.map((x) => ({ x: x.year, y: x.overlap * 100 })), { label: 'How alike two teams\' playbooks are, by season', fmt: (v) => `${Math.round(v)}%`, min: 0 })),
+        el('p', { className: 'ui-note', text: 'Lower means teams play more differently from each other.' })),
+    ];
+  }
+
   function plays(src: AlmanacSource): HTMLElement {
     if (!src.adapt) return empty('▤', 'The standard book only', 'In this league no team learns or invents, so every play has the same story.');
     const poy = playsOfTheYear(src), cc = copycats(src), lore = loreRows(src);
@@ -321,6 +334,7 @@ export function openLeague(o: LeagueScreenOptions): void {
           document.createTextNode(`${plural(cc.spread, 'new play')} caught on with other teams. On average they took ${cc.meanYears.toFixed(1)} seasons to reach their widest spread.`),
           ...(cc.fastest ? [document.createTextNode(' Fastest: '), named(cc.fastest, toHome('plays')), document.createTextNode(`${cc.fastest.by ? ` (${cc.fastest.by.abbr})` : ''}, ${plural(cc.fastest.teams, 'team')} in ${plural(cc.fastest.years, 'season')}.`)] : []),
         ])),
+      ...variety(src),
       bare('The plays', list(lore.map((r) => el('button', { className: 'ui-row lg-play', onClick: () => play(r, returnTo(toHome('plays')), 'Back to the plays') }, [
         el('span', { className: 'ui-row-main' }, [
           el('span', { className: 'ui-row-title' }, [kindBadge(r.kind), el('span', { text: ` ${r.name}` })]),

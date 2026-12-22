@@ -27,6 +27,9 @@ export interface SimPanelOptions {
   changed?: () => HTMLElement | null;
 }
 
+/** Stops the last panel made: one is on screen at a time. */
+let hush: (() => void) | null = null;
+
 /** The panel, drawing itself as the run goes on; it stops listening once it has left the page. */
 export function simPanel(o: SimPanelOptions): HTMLElement {
   const simBox = el('section', { className: 'lg-sim' });
@@ -119,7 +122,9 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
   };
   const start = (n: number): void => { if (!job.start(o.host, n)) draw(); };
   // Heard while it's on the page; once it's gone, the next event lets it go.
+  hush?.();
   const off = job.on(() => { if (simBox.isConnected) draw(); else off(); });
+  hush = off;
   draw();
   return simBox;
 }

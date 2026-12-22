@@ -117,19 +117,21 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   return { staff: withSeasonFilm(base.staff, season.tape), opponentMix: mixInSeason(base.opponentMix, season.tape, me) };
 }
 
+/** The page on screen's ear on the sim: only one page listens, so the ones before it can go. */
+let unlisten: (() => void) | null = null;
+
 export function openSeason(o: SeasonScreenOptions): void {
   const team0 = o.state().league.teams.find((t) => t.id === o.state().userTeamId) ?? o.state().league.teams[0]!;
   const me = team0.id;
   const teamOf = (id: TeamId): TeamSpec => o.state().league.teams.find((t) => t.id === id)!;
   const abbr = (id: TeamId): string => teamOf(id)?.abbreviation ?? id;
   const busy = (): boolean => o.sim.busy(o.host.world);
-  let unlisten: (() => void) | null = null;
 
   /** Start a run that stops where `stop` says (one season at most). */
   function run(stop: Omit<SeasonStop, 'team' | 'year'>, year: number): void {
     if (busy()) { toast('The league is already simming.', 'bad'); return; }
+    // The start itself draws the page again (`draw`'s listener).
     if (!o.sim.start(o.host, 1, { year, team: me, ...stop })) toast('Nothing to sim.', 'bad');
-    draw();
   }
 
   /**
@@ -313,15 +315,22 @@ export function openSeason(o: SeasonScreenOptions): void {
   function draw(): void {
     unlisten?.();
     unlisten = null;
-    const state = o.state(), v = seasonView(state, me);
+    const state = o.state(), F = o.frame;
+    let v: SeasonView;
+    try { v = seasonView(state, me); } catch (e) {
+      // The season can't be read: the franchise still opens, so it can be exported or rewound.
+      render(page(F.bar(), [...F.top(), el('p', { className: 'ui-error', text: `This season can’t be read: ${e instanceof Error ? e.message : String(e)}` }), ...F.bottom()], 'fr se'));
+      F.drawn?.();
+      return;
+    }
     const rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
-    const F = o.frame, u = unitRatings(state, me);
+    const u = unitRatings(state, me);
     const here = page(F.bar(), [
       ...F.top(),
       statRow([
         statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
-        statTile({ label: 'Offense', value: u.offense }),
-        statTile({ label: 'Defense', value: u.defense }),
+        statTile({ label: 'Team', value: u.team, note: 'Overall rating' }),
+        statTile({ label: 'Off · Def', value: `${u.offense} · ${u.defense}` }),
       ]),
       thisWeek(v),
       ...F.middle(),

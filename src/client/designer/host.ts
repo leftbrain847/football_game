@@ -23,6 +23,7 @@ import { el } from '../ui';
 import { forBook } from './defense';
 
 export const HOST_WORDS = {
+  busy: 'The league is simming: stop it on Team to change its designs.',
   addFromLibrary: 'Add from my library',
   saveToLibrary: 'Save to my library',
   savedToLibrary: 'Saved to your library',
@@ -79,6 +80,8 @@ export interface DefenseHost {
 }
 
 export interface FranchiseHostOptions {
+  /** A league sim owns the franchise: nothing here may change it (it would be saved over). */
+  busy?: () => boolean;
   state: () => FranchiseState;
   /** The franchise with a design saved or given (the caller keeps it and saves it). */
   save: (next: FranchiseState) => void | Promise<void>;
@@ -102,6 +105,9 @@ function librarySheet<T>(items: T[], title: (x: T) => string, wrong: (x: T) => s
     : emptyState('✎', 'Library is empty', HOST_WORDS.libraryEmpty));
 }
 
+/** True, and said, while the sim owns the franchise: ask before every change, so nothing says it was kept when it wasn't. */
+const locked = (o: FranchiseHostOptions): boolean => { if (!o.busy?.()) return false; toast(HOST_WORDS.busy, 'bad'); return true; };
+
 export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
   const persist = (next: FranchiseState): void => { void o.save(next); };
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
@@ -118,7 +124,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
         el('div', { className: 'dz-actions' }, [
           el('button', { text: picked.size ? `Put it in ${picked.size} playbook${picked.size === 1 ? '' : 's'}` : holding.size ? 'Take it out of every playbook' : 'Pick a team', onClick: () => {
             const add = [...picked], drop = [...holding].filter((t) => !picked.has(t));
-            if (!add.length && !drop.length) return;
+            if ((!add.length && !drop.length) || locked(o)) return;
             let next = drop.length ? takeBack(o.state(), d.id, drop) : o.state();
             if (add.length) {
               const r = giveDesign(next, d.id, add);
@@ -148,18 +154,20 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
       return `${off ? 'Benched: the league\'s rules changed' : toFix(bad)} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`;
     },
     create: (kind) => {
+      if (locked(o)) return null;
       const n = newDesignId(o.state());
       const d = newDesign(n.id, kind, kind === 'pass' ? 'My pass' : 'My run');
       persist(saveDesign(n.state, d));
       return d;
     },
-    save: (d) => persist(saveDesign(o.state(), d)),
-    remove: (id) => persist(deleteDesign(o.state(), id)),
+    save: (d) => { if (!locked(o)) persist(saveDesign(o.state(), d)); },
+    remove: (id) => { if (!locked(o)) persist(deleteDesign(o.state(), id)); },
     rules: () => leagueRulesOf(o.state()),
     tryOut: (d) => { const s = o.state(); return tryProgram(leagueProgramOf(s, d), leagueOf(s)?.rules ?? {}); },
     give: { teams: (id) => teamsWith(o.state(), id).length, open: giveSheet },
     library: {
       openAdd: (added) => librarySheet(loadLibrary(storage()).plays, (d) => `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, (d) => legalityOf(d, leagueRulesOf(o.state())), (d) => {
+        if (locked(o)) return false;
         const s = o.state(), next = copyToFranchise(s, d);
         if (next === s) { toast(HOST_WORDS.full, 'bad'); return false; }
         persist(next);
@@ -215,6 +223,7 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
     rules: () => leagueRulesOf(o.state()),
     designs: () => book().map((e) => ({ design: e.design, note: `${defenseViolationsOf(e.design, leagueRulesOf(o.state())).length ? 'Not legal under today\'s rules' : 'Legal'} · in your book` })),
     create: (name) => {
+      if (o.busy?.()) return { reason: HOST_WORDS.busy };
       const n = newDefenseDesignId(o.state());
       if ('reasons' in n) return { reason: n.reasons[0] ?? 'The league can\'t keep defenses yet.' };
       void o.save(n.state);
@@ -225,6 +234,7 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
       team: () => !!o.state().userTeamId,
       has: (id) => book().some((e) => e.design.id === id),
       put: (d) => {
+        if (locked(o)) return null;
         const s = o.state(), team = s.userTeamId;
         if (!team) { toast('Pick a team first.', 'bad'); return null; }
         const out = forBook(d, defenseDesignsOf(s).find((x) => x.id === d.id));
@@ -233,10 +243,11 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
         void o.save(r.state);
         return out;
       },
-      take: (id) => { const team = o.state().userTeamId; if (team) void o.save(takeBackDefenseDesign(o.state(), id, [team])); },
+      take: (id) => { if (locked(o)) return; const team = o.state().userTeamId; if (team) void o.save(takeBackDefenseDesign(o.state(), id, [team])); },
     },
     library: {
       openAdd: (added) => librarySheet(loadLibrary(storage()).defenses, (d) => d.name || 'New defense', (d) => defenseViolationsOf(d, leagueRulesOf(o.state())).map((v) => v.text), (d) => {
+        if (locked(o)) return false;
         const r = copyDefenseToFranchise(o.state(), d);
         if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go in yet.', 'bad'); return false; }
         void o.save(r.state);

@@ -27,6 +27,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- The League section looks back only (Story, Trends, Seasons, Plays with the league's variety charts; docs/decisions/reorg_2026_12_22.md). Players, hall and staff styles are in Roster, film in Film, rules in Design, simming on Team (`src/client/league/sim_panel.ts`), storage in Team's File menu.
 - `applySetup` on a preseason start (no draft on): players reshaped, then every depth chart made again; `firstSeasonOf` = the season the rules start with (`src/league/lab/setup.ts`).
 - A reel entry (`store/reels.ts`) may carry `looks` (the two TeamSpecs, clamped, no rosters) so Watch in 3D works with its league closed; older entries and files read as before.
 - `src/league/nfldata/` feeds vendored grader 2.1.0; its new projected sacks (EDGE/IDL) and stat lines (QB/RB/WR/TE) fill from the adapter's pfrPass/pfrDef/playerGames with no adapter change (`test/league/nfldata_adapter.test.ts`).

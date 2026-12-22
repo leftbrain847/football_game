@@ -27,7 +27,7 @@ export const DESIGN_WORDS = {
   title: 'Design',
   sections: [{ id: 'plays', label: 'Plays' }, { id: 'defenses', label: 'Defenses' }, { id: 'teams', label: 'Teams' }, { id: 'rules', label: 'Rules' }] as const,
   owner: (name: string | null): string => (name === null ? 'Plays and rules for quick games, on this device' : `Plays, defenses and rules of ${name}. Teams are saved on this device.`),
-  busy: 'The league is simming: stop it to change its designs.',
+  busy: 'The league is simming: stop it on Team to change its designs.',
   back: 'Back to Design',
   standard: 'The standard rules. Nothing changed.',
   bent: 'Quick games and mini games ask before using these:',

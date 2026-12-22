@@ -28,13 +28,14 @@ import { el, render } from '../ui';
 import { captureView, restoreScreen, returnTo } from '../nav/keep';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { facePortrait, setFaceSource } from '../faces';
+import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
 import { leagueSource, type Route as InsightRoute } from '../insight';
-import { openFilmHome, type FilmTab } from '../film';
+import { openFilmHome, type FilmHome, type FilmMemo, type FilmTab } from '../film';
 import { openDesignHome, type DesignSection } from '../design';
 import { simPanel } from '../league/sim_panel';
 import { dataTab } from '../plays/panel';
@@ -80,13 +81,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let state = initial, slot = initialSlot, dirty = false, note = (o.notes ?? []).join(' ');
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;
 
-  const persist = async (): Promise<void> => {
-    try {
-      slot = await saveFranchise(await openSaves(), slot, state, teamName(team), new Date().toISOString());
-      dirty = false;
-      note = 'Franchise saved.';
-    } catch (e) { note = (e as Error).message; }
-  };
+  /** Store the franchise as it is (./save_queue.ts: one at a time, the newest last). False: it couldn't be, `note` says why. */
+  const persist = saveQueue({
+    current: () => state,
+    write: async (s: FranchiseState) => { slot = await saveFranchise(await openSaves(), slot, s, teamName(team), new Date().toISOString()); },
+    clean: () => { dirty = false; },
+    ended: (error) => { note = error ?? 'Franchise saved.'; },
+  });
   // faces: drawn from the franchise as it is now (ages move with the clock; traded players wear their new team's kit)
   setFaceSource(state);
   // An edit carries the year in progress on from its next game (`carryYear`), so the screens and a game played now read
@@ -220,28 +221,30 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
 
   /** Film: the league's best plays, one search over every snap (count them or watch them), and your reels. */
-  const film = (tab: FilmTab = 'best', at?: InsightRoute, back: () => void = home): void => {
+  const film = (tab: FilmTab = 'best', at?: InsightRoute, back: () => void = home, resume?: FilmMemo): void => {
     markRoute('film');
     const l = leagueOf(state), root = el('div', { className: 'fr-film' }, [skeleton(4, 'Reading the league')]);
     render(page(appBar({ kicker: teamName(team), title: 'Film', back: { label: back === home ? 'Back to Team' : 'Back', onClick: back } }), [root], 'fr film'));
     window.scrollTo(0, 0);
     const world = reelWorld(lineageOf(state)), leagueName = (w: string): string | undefined => (w === world ? state.league.name : undefined);
-    const again = (): void => film(tab, at, back);
+    let shown: FilmHome | null = null;
+    /** The way back to Film as it is at the tap: its tab, the search and where that was. */
+    const here = (): (() => void) => { const m = shown?.memo(); return () => film(tab, at, back, m); };
     void playsStore().then(async (store) => {
       const source = l && l.history.length ? await leagueSource(store, state, { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt }, { label: state.league.name }) : null;
       if (!root.isConnected) return;
-      openFilmHome({
-        root, tab, world, leagueName, ...(at ? { at } : {}),
+      shown = openFilmHome({
+        root, tab, world, leagueName, ...(resume ? { resume } : at ? { at } : {}),
         ...(source ? { franchise: {
           source,
           ctx: {
-            look: franchiseLook(() => state), reels: reelShelf(store, world), rewindTo: (season: number) => rewind(season, returnTo(again)),
-            rebuild: () => storage(returnTo(again)),
+            look: franchiseLook(() => state), reels: reelShelf(store, world), rewindTo: (season: number) => rewind(season, returnTo(here())),
+            rebuild: () => storage(returnTo(here())),
             face: (id: string, size: 'row' | 'thumb' | 'card') => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
-            openPlayer: (id: string) => (state.players[id] ? () => player(id, again, 'Film') : null),
-            openPlay: (id: string) => openPlay(id, returnTo(again)),
+            openPlayer: (id: string) => (state.players[id] ? () => player(id, here(), 'Film') : null),
+            openPlay: (id: string) => (playRowOf(state, id) ? () => openPlay(id, returnTo(here()))?.() : null),
           },
-          playOfWeek: () => playOfWeekSection(state, playsStore, (id) => openPlay(id, returnTo(again))),
+          playOfWeek: () => playOfWeekSection(state, playsStore, (id) => (playRowOf(state, id) ? () => openPlay(id, returnTo(here()))?.() : null)),
           worthALook: () => worthALookSection(state, playsStore),
         } } : {}),
       });
@@ -254,7 +257,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     openDesignHome({
       ...(at ? { section: at } : {}), onBack: () => { if (dirty) void persist().then(home); else home(); }, backLabel: 'Back to Team',
       franchise: {
-        name: state.league.name, state: () => state, save: (next) => change(next, false), busy: simming,
+        name: state.league.name, state: () => state, save: (next) => edit(next, false), busy: simming,
         openPlay: (id, ret) => openPlay(id, () => { markRoute('design'); ret(); }),
         onRules: (tab) => rules(() => design('rules'), tab),
       },
@@ -263,7 +266,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   // This league's rules (src/client/sandbox): saved with the franchise, from the next game.
   const rules = (back: () => void, tab?: SandboxTab): void => { if (waitForSim()) return; openSandbox({
-    state: () => state, busy: simming, ...(tab ? { tab } : {}), save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to Design',
+    state: () => state, busy: simming, ...(tab ? { tab } : {}), save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to Design', route: 'design',
   }); };
 
   /** The plays kept on this device: how much room they take, files in and out, make a season again. */
@@ -275,6 +278,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     window.scrollTo(0, 0);
   }
 
+  /** Out to the franchise list, everything stored first; if it can't be, you decide. */
+  function leave(): void {
+    if (!dirty || simming()) { o.onBack(); return; }
+    void persist().then((ok) => { if (ok || confirm(`This couldn’t be saved: ${note} Leave anyway and lose the last changes?`)) o.onBack(); });
+  }
+
   /** Save, export and storage. */
   function fileMenu(): void {
     const s = sheet('This franchise');
@@ -283,7 +292,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       item(slot ? 'Save now' : 'Save to a slot', slot ? 'It also saves by itself after every change.' : 'It isn’t saved yet.', () => void persist().then(home)),
       item('Export', 'The whole franchise as text, to keep or to move.', () => o.onExport(state, home)),
       item('Storage', 'The plays kept on this device, and making a season again.', () => storage()),
-      item('Your franchises', 'Leave this one and pick another.', o.onBack),
+      item('Your franchises', 'Leave this one and pick another.', leave),
     ]));
   }
 
@@ -392,7 +401,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       state: () => state, sim, host: simHost,
       save: async (next) => { if (simming()) throw new Error('The league is simming: stop it to change your team.'); change(next, false); await persist(); },
       frame: {
-        bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation, back: { label: 'Back to your franchises', onClick: o.onBack }, actions: [
+        bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation, back: { label: 'Back to your franchises', onClick: leave }, actions: [
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
@@ -410,7 +419,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   // The shell's tabs open this franchise's places while it's open.
   /** A tab: what was changed on the last screen is stored on the way (a design saved as it's drawn). */
-  const tab = (open: () => void) => (): void => { if (dirty && !simming()) void persist(); open(); };
+  const tab = (open: () => void) => (): void => { if (dirty && !simming()) void persist().then((ok) => { if (!ok) toast(note, 'bad', 4500); }); open(); };
   const routes = { label: team.abbreviation, team: tab(home), roster: tab(() => roster()), league: tab(league), film: tab(() => film()), design: tab(() => design()) };
   setShellFranchise(routes);
   home();
