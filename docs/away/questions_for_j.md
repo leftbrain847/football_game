@@ -8,5 +8,8 @@ Each has the default the run takes until J answers.
 - Q4 · FG7: when does the camera-hold countdown start? · Default: at the snap, so the view never swings back while the player is still reading the defense. Answer: (J, 2026-12-21 16:42) at the snap. Every snap starts centered with the dial back at 3.
 - Q5 · FG4 (#400): over the Auto base, sideways, receivers' catch dots are on the screen 23% of the time at Tight, 54% at Medium and 91% at Wide (old Auto: 100%). A dot off the screen can't be tapped. Were the sliders dialed on Tight or Wide instead of Auto? · Default: Auto as built, held for J. The base is one line. Answer: (pending)
 - Q6 · FG4 (#400): in Oklahoma Run, Tight and Medium usually show only the back, not the tacklers. Keep the trio there, or its own chase camera? · Default: the trio, since J said every gameplay mode. Answer: (pending)
+- Q7 · #400: on defense held sideways against a pass, the man you control was on the screen in 31 of 38 samples before, 28 at Wide, 3 at Medium, 0 at Tight. Should defense use Wide, whatever is picked? · Default: no change, the trio everywhere as J said. Answer: (pending)
+- Q8 · #402: Timeout and Hurry-up are in the pause menu now, so they take two taps late in a half. Keep them there? · Default: yes, since J said every button. Answer: (pending)
+- Q9 · #405: the Audible chips leave the line with Change play and Flip, read from J's "Change, flip etc". · Default: gone; the number keys still work and every play is in the pause menu's Change play. Answer: (pending)
 
 ## For the guide
