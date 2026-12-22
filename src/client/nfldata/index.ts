@@ -90,7 +90,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
     if (!rows) { status('That season’s plays are gone', 'The device’s plays budget made room for newer seasons. Make it again from the League section’s Data tab.'); return; }
     const r = await buildNflData({ franchise: ctx.state(), season, rows, ...(live ? { live: live.live } : {}) }, ctx.noWorker);
     if (gone) return;
-    if (!r.ok) { status('The Roster Grader could not read this season', r.error); return; }
+    if (!r.ok) { status('Roster could not read this season', r.error); return; }
     if (!live) rememberModel(ctx.state(), season, r.out);
     draw(r.out, season);
   };
@@ -100,7 +100,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
     const host = el('div', { className: 'nd-host' });
     host.setAttribute('data-theme', 'dark');
     body.replaceChildren(host);
-    teardown = mountNflData(host, out, { source: simLabels(ctx.state().league.name), title: 'Roster Grader' });
+    teardown = mountNflData(host, out, { source: simLabels(ctx.state().league.name), title: 'Roster' });
   };
 
   void (async () => {
@@ -111,10 +111,10 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
       if (current && kept.includes(current.season)) current = null;
       const seasons = current ? [current.season, ...kept] : kept;
       if (gone) return;
-      if (!seasons.length) { status('No seasons yet', 'Sim a season in the League section. Every snap it plays fills the Roster Grader: rankings, value, contracts, moves and the week’s matchups.'); return; }
+      if (!seasons.length) { status('No seasons yet', 'Sim a season in the League section. Every snap it plays fills Roster: rankings, value, contracts, moves and the week’s matchups.'); return; }
       await show(store, seasons[0]!, seasons);
     } catch (e) {
-      if (!gone) status('The Roster Grader could not open', (e as Error).message);
+      if (!gone) status('Roster could not open', (e as Error).message);
     }
   })();
 
@@ -125,7 +125,7 @@ export function mountNflDataArea(root: HTMLElement, ctx: NflDataContext): () => 
 export function openNflData(o: NflDataContext & { backLabel: string; onBack: () => void }): void {
   let stop: (() => void) | null = null;
   const area = el('section', { className: 'nd-area' });
-  render(page(appBar({ kicker: o.state().league.name, title: 'Roster Grader', back: { label: o.backLabel, onClick: () => { stop?.(); o.onBack(); } } }), [area], 'nd'));
+  render(page(appBar({ kicker: o.state().league.name, title: 'Roster', back: { label: o.backLabel, onClick: () => { stop?.(); o.onBack(); } } }), [area], 'nd'));
   stop = mountNflDataArea(area, o);
   window.scrollTo(0, 0);
 }

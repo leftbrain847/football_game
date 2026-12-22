@@ -1,0 +1,73 @@
+/* Roster (./index.ts): a header and section control over one body that fills the height left above the shell's bar.
+   Classes only (the CSP forbids inline styles). */
+.rh { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: 1100px; height: 100dvh; margin: 0 auto; padding: 0; color: var(--c-ink); }
+body.shell #app > main.rh { padding-bottom: calc(var(--nav-h) + var(--safe-b)); }
+@media (min-width: 900px) { body.shell #app > main.rh { padding-bottom: var(--safe-b); } }
+.rh button, .rh select { font-family: var(--font); }
+.rh [hidden] { display: none !important; }
+.rh-top { display: flex; align-items: center; gap: var(--sp-2); padding: max(6px, var(--safe-t)) var(--sp-2) 2px; }
+.rh .rh-back { flex: 0 0 auto; width: var(--tap); height: var(--tap); min-width: 0; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink); font-size: 20px; }
+.rh-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.rh-title .muted { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rh-title h1 { margin: 0; font-size: 20px; line-height: 1.1; }
+.rh-count { font-size: var(--fs-xs); color: var(--c-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rh-seg { flex: 0 0 auto; display: flex; gap: 2px; margin: 4px var(--sp-2); padding: 2px; border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-1); }
+.rh .rh-tab { flex: 1 1 auto; min-width: 0; min-height: var(--tap); padding: 0 4px; border: 0; border-radius: var(--r-sm); background: none; color: var(--c-ink-2); font-size: 12px; font-weight: var(--fw-bold); white-space: nowrap; }
+.rh .rh-tab.on { background: var(--c-select); color: var(--c-select-ink); }
+.rh-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rh-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--sp-2) var(--sp-5); }
+.rh-fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+.rh-tools { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px var(--sp-2); }
+.rh-toggle { display: flex; padding: 2px; border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface-1); }
+.rh .rh-toggle .rh-chip, .xp .rh-toggle .rh-chip { min-height: 40px; padding: 0 9px; border: 0; border-radius: var(--r-pill); background: none; color: var(--c-ink-2); font-weight: var(--fw-bold); }
+.rh .rh-toggle .rh-chip.on, .xp .rh-toggle .rh-chip.on { background: var(--c-accent); color: var(--c-accent-ink); }
+.rh .rh-select { flex: 0 1 auto; width: auto; min-width: 0; min-height: var(--tap); max-width: 100%; margin: 0; padding: 0 4px; border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink); font-size: 13px; }
+.rh-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 var(--sp-3); }
+.rh .rh-chips .rh-chip { min-height: var(--tap); padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: none; color: var(--c-ink); font-size: 13px; }
+.rh .rh-chips .rh-chip.on { background: var(--c-select); color: var(--c-select-ink); border-color: transparent; font-weight: var(--fw-bold); }
+
+/* The explorer's parts inside this page: not a screen of its own, so the shell's bar stays. On a short screen the
+   part scrolls and the table keeps a usable height. */
+.rh .xp.xp-embed { position: static; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.rh .xp-embed > * { flex-shrink: 0; }
+.rh .xp-embed > .xg-scroll { flex: 1 0 260px; }
+.rh .xp-embed .xp-view { font-size: inherit; min-height: var(--tap); max-width: 30vw; text-align: center; }
+.rh .xp-waiting, .rh .rh-waiting > :is(.xg-scroll, .xp-search, .xp-presets, .xp-quick, .xp-pills, .xp-hint, .xp-notes, .xp-bar) { display: none; }
+.rh-loading { padding: var(--sp-4) var(--sp-2); }
+
+.rh-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; border-top: 1px solid var(--c-line-2); }
+.rh-table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rh-table th, .rh-table td { padding: 0 8px; border-bottom: 1px solid var(--c-line); text-align: right; white-space: nowrap; height: var(--tap); }
+.rh-table thead th { position: sticky; top: 0; z-index: 2; background: var(--c-surface-2); }
+.rh-table .rh-team-name { position: sticky; left: 0; z-index: 1; background: var(--c-bg); text-align: left; max-width: 170px; overflow: hidden; border-right: 1px solid var(--c-line-2); }
+.rh-table thead .rh-team-name { z-index: 3; background: var(--c-surface-2); }
+.rh-table tr.mine .rh-team-name { box-shadow: inset 3px 0 0 var(--c-accent); }
+.rh-table tbody tr { cursor: pointer; }
+.rh .rh-th { min-width: 36px; min-height: var(--tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--c-ink-3); font-size: 11px; font-weight: var(--fw-bold); }
+.rh .rh-th.on { color: var(--c-ink); }
+.rh .rh-team-go { display: flex; gap: 8px; align-items: center; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--c-ink); font-size: 13px; text-align: left; }
+.rh-team-go b { min-width: 34px; }
+.rh-team-go span { overflow: hidden; text-overflow: ellipsis; color: var(--c-ink-2); }
+
+.rh-teamhead h2 { margin: var(--sp-2) 0 0; }
+.rh .rh-see { min-height: var(--tap); padding: 0 var(--sp-5); border-radius: var(--r-pill); border: 1px solid var(--c-accent); background: none; color: var(--c-accent); font-weight: var(--fw-bold); }
+.rh-staff { margin: var(--sp-3) 0; }
+.rh-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.rh-word { padding: 4px 10px; border-radius: var(--r-pill); background: var(--c-accent-soft); font-size: 12px; }
+
+.rh-list, .rh-board { display: flex; flex-direction: column; gap: 4px; }
+.rh-board { margin-bottom: var(--sp-3); }
+.rh-board h3 { margin: 0 0 4px; }
+.rh .rh-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap); padding: 4px var(--sp-2); border: 0; border-bottom: 1px solid var(--c-line); border-radius: 0; background: none; color: var(--c-ink); text-align: left; font-size: 13px; }
+.rh-row-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.rh-rank { min-width: 18px; color: var(--c-ink-3); }
+
+/* The grader's views: the section control above stands for its title and tabs; its sheets cover the shell's bar. */
+.rh .nfl-data .brand h1, .rh .nfl-data .tabs { display: none; }
+.rh .nfl-data .sheet-backdrop { z-index: 30; }
+/* A team's page shows the package's team sheet in place (our header and Back stand for its page and Close). */
+.rh .rh-sheet.nfl-data .shell > :is(header, main) { display: none; }
+.rh .rh-sheet.nfl-data .shell > .sheet-backdrop:has(.units) { position: static; display: block; background: none; }
+.rh .rh-sheet.nfl-data .sheet-backdrop:has(.units) .sheet { max-width: none; width: auto; max-height: none; overflow: visible; box-shadow: none; animation: none; }
+.rh .rh-sheet.nfl-data .sheet-backdrop:has(.units) .close { display: none; }
