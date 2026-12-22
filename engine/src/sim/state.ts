@@ -80,6 +80,8 @@ export interface Stone {
   split?: true;
   /** A drill tackler still waiting for the carrier (`config/drill.ts`): he stands, tackles no one and is no move's threat. */
   dormant?: true;
+  /** A drill tackler who was beaten and gave up (`dormant` too): he doesn't wake again until he is lined up in a new row. */
+  beaten?: true;
 }
 
 /** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */

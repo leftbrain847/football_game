@@ -196,7 +196,7 @@ import {
   type LeanWarmConfig,
   type WarmConfig,
 } from '../../game';
-import { cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
+import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
@@ -1342,6 +1342,9 @@ export function runGame(
   // What the field draws: the engine's view, or Oklahoma Run's on its drawn field (src/game/oklahoma.ts `drawnView`).
   // Oklahoma Run: how far down the field this rep is drawn (`carryShift` moves it on during a long run).
   let drillShift: number | null = null;
+  // How far (metres along the field) the drawing has moved on this rep. The camera rig runs in the ground he has really covered,
+  // this much further on than what is drawn, so its springs never see the drawing move.
+  let drillRigZ = 0;
   function viewOf(s: PlayState, c: Parameters<typeof renderView>[1]): RenderView {
     if (!opts.drill) return renderView(s, c);
     if (drillShift === null || s.phase === 'presnap') drillShift = drawShift(s.losY);
@@ -2714,6 +2717,7 @@ export function runGame(
         drillSnapAt = performance.now() + OKLAHOMA.snapDelayMs;
         // A new rep can be drawn further up the field (`drawShift`): cut, don't pan.
         rig.snap();
+        drillRigZ = 0;
         ballTrim = NO_OFFSET;
       }
     } else {
@@ -3183,17 +3187,22 @@ export function runGame(
     }
     currV = viewOf(curr, cfg());
     // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
-    // same); last frame's view moves with it, and the camera cuts rather than pans the jump.
+    // same); last frame's view and the camera move with it, so nothing on the screen jumps.
     if (drillRun && drillShift !== null && curr.phase === 'live') {
       const c = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : null;
       const next = carryShift(drillShift, c ? c.pos.y : null);
       if (next !== drillShift) {
-        field.shiftDrawn(next - drillShift);
+        const moved = next - drillShift;
+        field.shiftDrawn(moved);
         drillShift = next;
         currV = viewOf(curr, cfg());
         prevV = viewOf(prev, cfg());
-        rig.snap();
-        ballTrim = NO_OFFSET;
+        // The camera moves on with the drawing, exactly: no cut, no pan.
+        const along = (y: number) => toWorld({ x: 0, y }, 0, np.offense, size, yardM).z;
+        const dz = along(moved) - along(0);
+        drillRigZ += dz;
+        if (ballTrim.cam) ballTrim = { ...ballTrim, cam: { ...ballTrim.cam, z: ballTrim.cam.z - dz } };
+        if (fixedHeld) fixedHeld = { ...fixedHeld, look: { ...fixedHeld.look, z: fixedHeld.look.z - dz } };
       }
     }
     if (stage.kind === 'theirs' && curr.phase === 'presnap' && coverage.length > 0) coverage = coverageLines(curr, cfg(), C.defense.marks);
@@ -3351,7 +3360,7 @@ export function runGame(
     for (const key of Object.keys(rigEase)) rigCfg.ease[key] = fast ? Math.min(rigEase[key]!, QUICK.quickEaseS) : rigEase[key]!;
     // Oklahoma Run: after the whistle the camera holds where it was (the dead-ball shot pulls back to the field's edge);
     // the next rep's line-up cuts to him.
-    const rigShot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : rig.update(shotIn, dtS);
+    const rigShot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : drillRigZ === 0 ? rig.update(shotIn, dtS) : backBy(rig.update(onBy(shotIn, drillRigZ), dtS), drillRigZ);
     drillHeldShot = drillRun && curr.phase === 'resolved' ? rigShot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
     const k = camScale;

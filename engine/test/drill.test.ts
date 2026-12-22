@@ -85,4 +85,32 @@ describe('drill rows', () => {
     expect(awakeBehind.length).toBeLessThanOrEqual(cfg.drill.maxChasers);
     expect(s.disks.filter((d) => isDrillId(d.id) && d.dormant && d.pos.y > c.pos.y + 20).length).toBeGreaterThan(2);
   });
+
+  it('beatenGiveUp: a man beaten by a move stops, stays beaten until he is lined up again, and never comes back', () => {
+    const cfg = drillConfig({ drill: { enabled: true, beatenGiveUp: true, wholeDefense: true, dropBehindYds: 1, recycleBehindYds: 12 } });
+    let beats = 0, recycled = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = snapped(cfg, seed);
+      const done = new Set<string>();
+      for (let i = 0; i < 1500 && s.phase === 'live'; i++) {
+        const before = s;
+        s = step(s, [{ type: 'steer', x: 0, y: 1 }, ...(i % 7 === 0 ? [{ type: 'move' as const, move: 'juke' as const, dir: 1 as const }] : [])], cfg);
+        if (s.phase !== 'live') break;
+        const c = s.disks.find((d) => d.id === s.yac?.carrierId);
+        for (const id of [...done]) {
+          const d = s.disks.find((x) => x.id === id)!, was = before.disks.find((x) => x.id === id)!;
+          if (d.pos.y - was.pos.y > 5) {
+            // Lined up again, ahead, and only once he was well behind.
+            expect(was.pos.y).toBeLessThan(c!.pos.y - 11);
+            done.delete(id);
+            recycled++;
+          } else expect(d.dormant).toBe(true);
+        }
+        // (The tick after the beat: the drill reads the stun at the start of a tick.)
+        for (const e of before.events) if (e.type === 'move' && e.outcome === 'beat' && e.defenderId) { done.add(e.defenderId); beats++; expect(s.disks.find((d) => d.id === e.defenderId)?.beaten).toBe(true); }
+      }
+    }
+    expect(beats).toBeGreaterThan(5);
+    expect(recycled).toBeGreaterThan(0);
+  });
 });

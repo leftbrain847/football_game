@@ -43,6 +43,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `presnapSpots(config, setup)` (createPlay.ts) gives the tick-0 spots and the ball's spot without building a play; `createPlay` is unchanged (Film Room alignment reads it).
 
 ## Gotchas
+- Drill rows' giving-up rules (`beatenGiveUp`, `wholeDefense`, `recycleBehindYds`) are off by default; `Stone.beaten` only ever exists with them on.
 - Throw speed: a person's `speedYdsPerS` replaces `ballSpeed` × arm × the style's `speedFactor` (the style still sets miss and catch); `ticksTo` keeps the old product untouched when absent, so keep that expression's order if you touch it (bit for bit). With a person's speed the range is `speedRangeYds` (finite even at Earth's gravity, where the engine's own throws have no cap). The engine's own wind timing uses bare `qb.ballSpeed`; a person's uses his speed (documented difference).
 - Known asymmetry under `formation.mirror`: the run-blitz safety always rolls to the offense's right (`packageSpots`, `cx + runBlitz.boxOffsetYds`), so on a flipped play he rolls to the weak side. Possible follow-up: roll to the strong side (changes the fingerprint; ask J). Line ids are reflected on a flipped snap (o6 is the right end); personnel is filled by spot, not id.
 - A new left/right rule in the engine must say what it does under `formation.mirror` (as-drawn sides are reflected by `pathFor`; field-side rules like the strong side already follow the men).
