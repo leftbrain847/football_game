@@ -132,7 +132,11 @@ describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause
     const hud = readFileSync('src/client/game/hud.ts', 'utf8');
     const screen = readFileSync('src/client/game/screen.ts', 'utf8');
     expect(hud).toMatch(/el\('button', \{ className: 'hud-pause', [^}]*onClick: \(\) => this\.onPause\(\) \}\)/);
-    expect(hud).toMatch(/el\('div', \{ className: 'hud-side' \}, \[quit, this\.helpBtn, pause\]\)/);
+    // J, 2026-12-21: every button but the camera toggle is in the pause menu (Learn to play adds ?, under ❚❚), so ❚❚ is
+    // first in the left column and the camera is the right side's only button.
+    expect(hud).toMatch(/el\('div', \{ className: 'hud-side' \}, \[pause\]\)/);
+    expect(hud).toMatch(/el\('div', \{ className: 'hud-side hud-right' \}, \[this\.camBtn\]\)/);
+    expect(hud).toContain('this.leftSide.appendChild(this.helpBtn);');
     expect(screen).toContain('hud.onPausePress(openPause);');
     // openPause has no phase guard: mid-snap it holds the game as the M key does (the game it holds is unchanged:
     // test/game/pause_menu.test.ts).
@@ -140,14 +144,11 @@ describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause
     expect(open.slice(0, open.indexOf('\n  }'))).not.toMatch(/phase|live/);
   });
 
-  // Where ❚❚ is on a screen whose top HUD starts `top` px down: third in the left column upright, in the top row sideways.
+  // Where ❚❚ is on a screen whose top HUD starts `top` px down: first in the left column, upright and sideways.
   const btn = Number(css.match(/\.game \.hud-pause \{ flex: 0 0 auto; position: relative; width: (\d+)px; height: \1px/)![1]);
-  const gap = Number(css.match(/\.hud-side \{[^}]*gap: (\d+)px/)![1]);
   const noNotch = Number(css.match(/--g-top: max\((\d+)px/)![1]);
   const left = Number(css.match(/\.hud-top \{[^}]*left: (\d+)px/)![1]);
-  const pauseAt = (o: 'portrait' | 'landscape', top: number) => o === 'portrait'
-    ? { x0: left, x1: left + btn, y0: top + 2 * (btn + gap), y1: top + 3 * btn + 2 * gap }
-    : { x0: left + 2 * (btn + gap), x1: left + 3 * btn + 2 * gap, y0: top, y1: top + btn };
+  const pauseAt = (_o: 'portrait' | 'landscape', top: number) => ({ x0: left, x1: left + btn, y0: top, y1: top + btn });
 
   it('no thumb control can be placed under ❚❚, upright or sideways, with or without a notch (footprint plus the gap clear)', () => {
     expect(DEFAULT_CONTROL_PLACES.hudTopPx).toBe(noNotch);

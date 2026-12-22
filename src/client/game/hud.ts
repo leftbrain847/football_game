@@ -91,12 +91,10 @@ export class Hud {
   private readonly bannerDetail: HTMLElement;
   private readonly hint: HTMLElement;
   readonly bottom: HTMLElement;
-  private readonly muteBtn: HTMLButtonElement;
-  private onMute: () => void = () => {};
+  private readonly leftSide: HTMLElement;
   private onHelp: () => void = () => {};
   private readonly helpBtn: HTMLButtonElement;
   private help: HTMLElement | null = null;
-  private onSettings: () => void = () => {};
   private onPause: () => void = () => {};
   private readonly camBtn: HTMLButtonElement;
   private onCamera: () => void = () => {};
@@ -120,7 +118,8 @@ export class Hud {
   private thumbsEl: HTMLElement | null = null;
   private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
 
-  constructor(onQuit: () => void) {
+  /** `leave`: leaving the game (the pause menu's button). */
+  constructor(readonly leave: () => void) {
     this.canvas = el('canvas', { className: 'game-3d' });
     this.overlay = el('canvas', { className: 'game-overlay' });
     this.teams = [el('div', { className: 'bug-team home' }), el('div', { className: 'bug-team away' })];
@@ -128,24 +127,18 @@ export class Hud {
     this.situation = el('div', { className: 'situation' });
     this.clockEl = el('div', { className: 'bug-clock' });
     this.bug = el('div', { className: 'hud-bug' }, [this.teams[0], this.situation, this.clockEl, this.teams[1]]);
-    const quit = el('button', { className: 'hud-quit', text: '‹', onClick: onQuit });
-    quit.setAttribute('aria-label', 'Leave the game');
-    this.muteBtn = el('button', { className: 'hud-mute', text: '♪', onClick: () => this.onMute() });
-    this.muteBtn.setAttribute('aria-label', 'Sound');
+    // The buttons on the screen (src/game/hud_buttons.ts): ❚❚ top left, which opens the pause menu (everything else is
+    // in it), and the camera toggle top right; Learn to play adds ? under ❚❚ (`showHelpButton`).
     this.helpBtn = el('button', { className: 'hud-help-btn', text: '?', onClick: () => this.onHelp() });
     this.helpBtn.setAttribute('aria-label', 'Controls');
-    // U+FE0E keeps the gear a text glyph (not an emoji) so it takes the HUD's colour.
-    const gear = el('button', { className: 'hud-gear', text: '\u2699\uFE0E', onClick: () => this.onSettings() });
-    gear.setAttribute('aria-label', 'Difficulty');
     // The camera choice (Tight, Medium, Wide; then any saved Custom view): a tap goes to the next. `setCamera` names it.
     this.camBtn = el('button', { className: 'hud-cam', text: 'Medium', onClick: () => this.onCamera() });
-    // Left: leave, and under it the Controls sheet; right: sound, and under it difficulty. The score bug is its own
-    // piece (game.css places it: top centre between these upright, bottom centre held sideways).
-    // The pause menu (src/game/pause_menu.ts): play-by-play with replays, box score, depth charts, Resume.
+    // The pause menu (src/game/pause_menu.ts): the actions, play-by-play with replays, box score, depth charts, Resume.
     const pause = el('button', { className: 'hud-pause', text: '\u275A\u275A', onClick: () => this.onPause() });
     pause.setAttribute('aria-label', 'Pause menu');
     pause.title = 'Pause (M)';
-    const top = el('div', { className: 'hud-top' }, [el('div', { className: 'hud-side' }, [quit, this.helpBtn, pause]), el('div', { className: 'hud-side' }, [this.muteBtn, gear, this.camBtn])]);
+    this.leftSide = el('div', { className: 'hud-side' }, [pause]);
+    const top = el('div', { className: 'hud-top' }, [this.leftSide, el('div', { className: 'hud-side hud-right' }, [this.camBtn])]);
     this.topEl = top;
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
@@ -243,17 +236,14 @@ export class Hud {
     this.layoutBug();
   }
 
-  /** The sound button: shows muted or not; `onToggle` flips it. */
-  setMute(muted: boolean, onToggle?: () => void): void {
-    if (onToggle) this.onMute = onToggle;
-    this.muteBtn.className = muted ? 'hud-mute muted' : 'hud-mute';
-    this.muteBtn.setAttribute('aria-pressed', String(!muted));
-    this.muteBtn.title = muted ? 'Sound off' : 'Sound on';
-  }
-
   /** What the "?" button does (open the Controls sheet). */
   onHelpPress(fn: () => void): void {
     this.onHelp = fn;
+  }
+
+  /** Put "?" on the screen (Learn to play only: `onScreen('help', …)`). */
+  showHelpButton(): void {
+    this.leftSide.appendChild(this.helpBtn);
   }
 
   get helpOpen(): boolean {
@@ -297,11 +287,6 @@ export class Hud {
     this.camBtn.textContent = label;
     this.camBtn.setAttribute('aria-label', `Camera: ${label}`);
     this.camBtn.title = `Camera: ${label} (C)`;
-  }
-
-  /** What the gear button does (open the difficulty sheet). */
-  onSettingsPress(fn: () => void): void {
-    this.onSettings = fn;
   }
 
   /**
@@ -591,7 +576,7 @@ export class Hud {
   }
 
   /** The play picker: Run and Pass tabs, five cards each with the play drawn from the real formation. */
-  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, onWatch?: () => void, suggest: HTMLElement | null = null, top: readonly HTMLElement[] = []): HTMLElement {
+  picker(head: string, cards: PickerCard[], tab: 'run' | 'pass', onTab: (t: 'run' | 'pass') => void, onPick: (id: string) => void, suggest: HTMLElement | null = null, top: readonly HTMLElement[] = []): HTMLElement {
     const tabBtn = (t: 'run' | 'pass', label: string) => {
       const b = el('button', { className: `tab tab-${t}${t === tab ? ' on' : ''}`, text: label, onClick: () => onTab(t) });
       b.setAttribute('aria-pressed', String(t === tab));
@@ -608,12 +593,11 @@ export class Hud {
           return b;
         }),
     );
-    const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
-    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), ...top, ...(suggest ? [suggest] : []), grid]);
+    return el('div', { className: 'picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), el('div', { className: 'tabs' }, [tabBtn('pass', 'Pass'), tabBtn('run', 'Run')])]), ...top, ...(suggest ? [suggest] : []), grid]);
   }
 
-  /** Your defensive call when they have the ball: the calls as cards with the coverage drawn, and Sim drive. */
-  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, onSim: () => void, onWatch?: () => void, simLabel = 'Sim drive ▸▸', top: readonly HTMLElement[] = []): HTMLElement {
+  /** Your defensive call when they have the ball: the calls as cards with the coverage drawn. */
+  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void): HTMLElement {
     const grid = el(
       'div',
       { className: 'picker-grid def-grid' },
@@ -623,9 +607,7 @@ export class Hud {
         return b;
       }),
     );
-    const sim = el('button', { className: 'ghost small sim', text: simLabel, onClick: onSim });
-    const watch = onWatch ? [el('button', { className: 'ghost small sim watch', text: 'Watch ▸', onClick: onWatch })] : [];
-    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head }), ...watch, sim]), ...top, grid]);
+    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head })]), grid]);
   }
 
   /** Route chips for the receiver picked pre-snap. */

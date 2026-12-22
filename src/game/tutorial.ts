@@ -91,7 +91,7 @@ export interface TutorialConfig {
   helpCallout: string;
   /** How long the coaching note stays up after a lesson's whistle, ms (src/game/coach.ts). */
   noteMs: number;
-  words: { hike: string; hikeFlick: string; hikeTap: string; hikePlace: string; qbRunDetailTap: string; qbRunDetailFlick: string; heading: string; pass: string; miss: string; ready: string; readyLine: string; skip: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string; intro: string; tile: string };
+  words: { hike: string; hikeFlick: string; hikeTap: string; hikePlace: string; qbRunDetailTap: string; qbRunDetailFlick: string; heading: string; pass: string; miss: string; ready: string; readyLine: string; skipTitle: string; skipDrill: string; skipAll: string; skipStay: string; play: string; again: string; learn: string; qbRun: string; qbRunDetail: string; covered: string; intro: string; tile: string };
 }
 
 /** RedZone's small-sided game (engine/test/helpers.ts SMALL_SIDED), with a QB who waits for you, and the receivers split
@@ -245,7 +245,6 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     miss: 'Try again',
     ready: "You're ready",
     readyLine: 'Call the play. Read the field. Make the throw.',
-    skip: 'Skip',
     skipTitle: 'Skip',
     skipDrill: 'Skip this drill',
     skipAll: 'Skip the tutorial',

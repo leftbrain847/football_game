@@ -270,6 +270,7 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
+import { BUTTON_PLACES, menuButtons, onScreen, type HudButton, type MenuState } from '../../game/hud_buttons';
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
@@ -518,14 +519,13 @@ export function runGame(
   const sound = new Sound(C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
-  hud.setMute(sound.isMuted, () => {
-    sound.unlock();
-    hud.setMute(sound.toggleMute());
-  });
-  // The Controls sheet ("?" in the top bar, or the ? key): the game holds still while it's open.
+  // The Controls sheet (the pause menu's Controls, "?" on the screen in Learn to play, or the ? key): the game holds still while it's open.
   let helpAt: number | null = null;
   // The difficulty sheet holds the game the same way.
   let sheetAt: number | null = null;
+  // Which opening of the pause menu is up (null: none). Work that finishes later (a replay loading, a depth chart save)
+  // only draws over the same one, never over Settings or a menu opened since.
+  let pauseSheet: object | null = null;
   // The Adjust camera mode (./camera_adjust.ts) holds it too.
   let adjustAt: number | null = null;
   const paused = (): boolean => helpAt !== null || sheetAt !== null || adjustAt !== null;
@@ -557,10 +557,11 @@ export function runGame(
     hud.hideHelp();
   }
   hud.onHelpPress(() => (helpAt === null ? openHelp() : closeHelp()));
-  // The gear: difficulty in a sheet over the game; a change holds from the next snap.
+  // Settings (the pause menu's ⚙): difficulty and the rest in a sheet over the game; a change holds from the next snap.
   function closeSheet(): void {
     if (sheetAt === null) return;
     sheetAt = null;
+    pauseSheet = null;
     resumeTimers();
     hud.hideSheet();
   }
@@ -589,7 +590,7 @@ export function runGame(
       }, t.players ?? (() => Promise.resolve([]))),
     ], closeSheet);
   }
-  hud.onSettingsPress(() => {
+  function openSettings(): void {
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
@@ -675,7 +676,7 @@ export function runGame(
       // The tutorial only: J's test setup, kept out of a first-time player's way at the foot of the sheet.
       ...(opts.tutorial || opts.rep ? [el('button', { className: 'ghost small ts-open', text: TEST_SETUP_COPY.open, onClick: openTestSetup })] : []),
     ], closeSheet);
-  });
+  }
   // --- the pause menu (src/game/pause_menu.ts; docs/decisions/pause_menu.md) ------------------------------------------
   // Open, the game holds still (the sheet's hold: no engine step, no league step, timers stopped). Its play-by-play
   // watches any snap again on the 3D replay (./replay3d.ts, its own layer over the page): the latest snaps from the
@@ -685,6 +686,10 @@ export function runGame(
   // One replay at a time (`ReplayGate`): loading or up over the menu (its sheet hidden, the game still held).
   const replay = new ReplayGate();
   const PAUSE_WORDS = {
+    actions: {
+      takeOver: 'Take over', sim: 'Sim ▸▸', simDrive: 'Sim drive ▸▸', watch: 'Watch ▸', changeDefense: 'Change defense', skipTutorial: 'Skip tutorial',
+      help: '? Controls', soundOn: '♪ Sound on', soundOff: '♪ Sound off', settings: '⚙ Settings', leave: '‹ Leave game',
+    },
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
     note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
     none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
@@ -729,6 +734,7 @@ export function runGame(
     if (sheetAt !== null) return closeSheet();
     blur();
     sheetAt = hold();
+    pauseSheet = {};
     showPause();
   }
   function showPause(): void {
@@ -740,7 +746,53 @@ export function runGame(
       b.setAttribute('aria-selected', String(t === pauseTab));
       tabs.appendChild(b);
     }
-    hud.showSheet(PAUSE_WORDS.title, [tabs, ...(pauseTab === 'plays' ? pausePlays() : pauseTab === 'box' ? pauseBox() : pauseDepth())], closeSheet, PAUSE_WORDS.resume);
+    hud.showSheet(PAUSE_WORDS.title, [pauseActions(), tabs, ...(pauseTab === 'plays' ? pausePlays() : pauseTab === 'box' ? pauseBox() : pauseDepth())], closeSheet, PAUSE_WORDS.resume);
+  }
+  /** Where the game is, for the menu's buttons (src/game/hud_buttons.ts). */
+  function menuState(): MenuState {
+    const at = stage.kind === 'theirs' ? (({ call: 'theirsCall', presnap: 'theirsPresnap', live: 'theirsLive', result: 'theirsResult' }) as const)[stage.step]
+      : stage.kind === 'call' ? (game.try && !game.try.option && !watching ? 'tryPick' : 'call')
+      : stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' ? stage.kind : 'final';
+    return {
+      tutorial: !!tut, rep: !!repRun, drill: !!drillRun, league: !!lg, noWatch: !!opts.noWatch, clocked: !!game.clock, watching, takingOver: lgTakeOver, at,
+      busy: pickerAt !== null || qrGo !== null || placing !== null, over: game.over, trying: !!game.try, canHurry: canHurry(game),
+      defenses: !!repRun && repSide === 'offense' && repRun.calls.length > 1,
+    };
+  }
+  /** The menu's buttons that apply now, a compact group over the tabs. */
+  function pauseActions(): HTMLElement {
+    const W = PAUSE_WORDS.actions, s = menuState();
+    const make = (id: HudButton): HTMLButtonElement => {
+      const label: Record<HudButton, string> = {
+        pause: '', camera: '', changePlay: '', flip: '',
+        takeOver: W.takeOver, sim: s.at === 'theirsCall' && !watching ? W.simDrive : W.sim, watch: W.watch,
+        timeout: game.clock ? timeoutLabel(game.clock.timeouts[0], YC) : YC.words.timeout, hurry: game.hurry ? YC.words.hurryOff : YC.words.hurryOn,
+        changeDefense: W.changeDefense, nextDefense: repRun ? `${REP_COPY.vs} ${repRun.calls[repCallIx]?.label ?? REP_COPY.coordinator} ▸` : '',
+        changeSide: s.at === 'theirsCall' ? REP_COPY.runInstead : REP_COPY.changeSide, skipTutorial: W.skipTutorial,
+        help: W.help, sound: sound.isMuted ? W.soundOff : W.soundOn, settings: W.settings, leave: repRun && !drillRun ? REP_COPY.back : W.leave,
+      };
+      const run: Record<HudButton, () => void> = {
+        pause: () => {}, camera: () => {}, changePlay: () => {}, flip: () => {},
+        takeOver, sim: () => (watching ? leagueSim() : skipDrive()), watch: startWatching, timeout: pressTimeout, hurry: toggleHurry,
+        changeDefense: recall, nextDefense, changeSide, skipTutorial: openSkip, help: openHelp, settings: openSettings,
+        sound: () => {
+          sound.unlock();
+          sound.toggleMute();
+          // Its own label flips in place, so it keeps the focus.
+          b.textContent = sound.isMuted ? W.soundOff : W.soundOn;
+        },
+        leave: () => hud.leave(),
+      };
+      const b: HTMLButtonElement = el('button', { className: `pm-act pm-act-${id}`, text: label[id], onClick: () => {
+        if (BUTTON_PLACES[id].closes) closeSheet();
+        run[id]();
+      } });
+      // Shown but not pressable at the whistle and in the beat before your picker: it takes a timeout once that is up.
+      if (id === 'timeout' && !(!s.busy && (s.at === 'call' || s.at === 'theirsCall') && canCallTimeout(game))) b.disabled = true;
+      if (id === 'hurry') b.setAttribute('aria-pressed', String(!!game.hurry));
+      return b;
+    };
+    return el('div', { className: 'pm-actions' }, menuButtons(s).map(make));
   }
   function pausePlays(): Node[] {
     const wh = pauseLog();
@@ -766,10 +818,13 @@ export function runGame(
     if (!replay.start()) return;
     b.disabled = true;
     b.textContent = PAUSE_WORDS.opening;
+    const opened = pauseSheet;
     void import('./replay3d').then(({ openReplay3d }) => {
       const r = pauseReel(wh, l.row, frames, pausePerson);
       // The menu went away while it loaded (Resume, quit): no replay.
       if (!r || sheetAt === null || stopped) return replay.ended();
+      // Another sheet since (Settings from the menu): no replay over it.
+      if (pauseSheet !== opened) return replay.ended();
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
@@ -858,6 +913,7 @@ export function runGame(
     const yes = el('button', { className: 'pm-save danger', text: W.confirmYes });
     const no = el('button', { className: 'ghost small', text: W.confirmNo, onClick: () => showPause() });
     yes.addEventListener('click', () => {
+      const opened = pauseSheet;
       yes.disabled = true;
       no.disabled = true;
       yes.textContent = W.saving;
@@ -867,7 +923,7 @@ export function runGame(
         depthNote = W.saved;
       }, (e: unknown) => {
         depthNote = `${W.failed}: ${e instanceof Error ? e.message : String(e)}`;
-      }).finally(() => { if (sheetAt !== null && !stopped) showPause(); });
+      }).finally(() => { if (pauseSheet === opened && !stopped) showPause(); });
     });
     hud.showSheet(W.confirmTitle, [
       el('p', { className: 'pm-note', text: W.confirmLead }),
@@ -880,6 +936,7 @@ export function runGame(
     ], () => showPause(), W.confirmNo);
   }
   hud.onPausePress(openPause);
+  if (onScreen('help', !!opts.tutorial)) hud.showHelpButton();
 
   // The close-up: on the carry shot, the ball carrier's face under his helmet (franchise players only).
   const faceCam = el('div', { className: 'facecam' });
@@ -1344,7 +1401,6 @@ export function runGame(
   const say = (h: { touch: string; keys: string }) => (touchFirst ? h.touch : h.keys);
   if (tut) {
     hud.root.classList.add('tutorial');
-    hud.pad.appendChild(el('button', { className: 'tut-skip ghost small', text: tut.config.words.skip, onClick: () => openSkip() }));
     // Where every control is explained: pulsing, with a callout, until it's opened or the first lesson is passed.
     hud.highlightHelp(tut.config.helpCallout);
   }
@@ -1492,7 +1548,10 @@ export function runGame(
     }
     if (repRun) {
       const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
-      return hud.setSituation(`${REP_CONFIG.words.heading} · ${side} · Rep ${repN} · ${repRun.name}`);
+      // On offense, the defense you face: in the clock's cell, which is never cut short (a rep has no clock), before every
+      // rep, since the hint line goes quiet after the first few and the button for it is in the pause menu.
+      const vs = repSide === 'offense' ? `${REP_COPY.vs} ${repRun.calls[repCallIx]?.label ?? REP_COPY.coordinator}` : '';
+      return hud.setSituation(`${REP_CONFIG.words.heading} · ${side} · Rep ${repN} · ${repRun.name}`, vs);
     }
     if (tut) {
       const l = lesson();
@@ -1571,9 +1630,8 @@ export function runGame(
           showPicker();
         },
         call,
-        tut || opts.noWatch ? undefined : startWatching,
         tut ? null : suggestRow(),
-        [...yourClockRow('offense'), ...hurryRow()],
+        [...flipRow(), ...hurryRow()],
       )),
     );
     hud.setHint('');
@@ -1599,27 +1657,9 @@ export function runGame(
     callout(flip ? PS.words.flipped : PS.words.unflipped);
   }
 
-  // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pickers --------------------
-  /**
-   * Your Timeout (and on your ball the Hurry-up) over a picker: clocked games only, never while watching or in reps.
-   * On your ball the row also has Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them.
-   */
-  function yourClockRow(side: 'offense' | 'defense'): HTMLElement[] {
-    const parts: HTMLElement[] = [];
-    if (game.clock && !watching && !repRun && !tut && !game.over && !game.try) {
-      const left = game.clock.timeouts[0];
-      const to = el('button', { className: 'ghost small clock-btn', text: timeoutLabel(left, YC), onClick: () => pressTimeout() });
-      if (!canCallTimeout(game)) to.setAttribute('disabled', '');
-      parts.push(to);
-      if (side === 'offense' && canHurry(game)) {
-        const on = !!game.hurry;
-        const h = el('button', { className: `ghost small clock-btn hurry-btn${on ? ' on' : ''}`, text: on ? YC.words.hurryOff : YC.words.hurryOn, onClick: () => toggleHurry() });
-        h.setAttribute('aria-pressed', String(on));
-        parts.push(h);
-      }
-    }
-    if (side === 'offense' && canFlip()) parts.push(flipButton(() => { flip = !flip; showPicker(); }));
-    return parts.length ? [el('div', { className: 'clock-row' }, parts)] : [];
+  /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
+  function flipRow(): HTMLElement[] {
+    return canFlip() ? [el('div', { className: 'clock-row' }, [flipButton(() => { flip = !flip; showPicker(); })])] : [];
   }
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
@@ -1665,6 +1705,7 @@ export function runGame(
     call(id);
     callout(PS.words.audibleCalled);
   }
+  // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pause menu (or O and H) ----
   /** Your timeout: the clock stops as the AI's timeouts stop it (session.ts `yourTimeout`); the picker stays up. */
   function pressTimeout(): void {
     const onCall = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call');
@@ -1679,7 +1720,6 @@ export function runGame(
     } else game = yourTimeout(game, cfg0Of());
     refreshScore();
     callout(YC.words.timeoutCalled);
-    refreshClockRow();
   }
   /** Your hurry-up on or off (on your ball): on, this snap comes fast and the quick row shows your last calls. */
   function toggleHurry(): void {
@@ -1696,14 +1736,6 @@ export function runGame(
     if (on) callout(YC.words.hurryCalled);
     showPicker();
   }
-  /** The picker's clock row again (a timeout called): in place, so the cards stay as they are. */
-  function refreshClockRow(): void {
-    const old = document.querySelector('.game .clock-row');
-    const side = stage.kind === 'call' ? 'offense' : 'defense';
-    const row = yourClockRow(side)[0];
-    if (old && row) old.replaceWith(row);
-  }
-
   // The beat before a picker after a whistle on a down past first (`callBeat`): when it shows, and how it eases in.
   let pickerAt: { at: number; easeMs: number } | null = null;
   let afterWhistle = false;
@@ -1764,11 +1796,9 @@ export function runGame(
   }
 
   function watchControls(afterWhistle = false, easeMs = 0): void {
-    // A league game also sims from here (Sim ▸▸: the drive to its end, as the stepper takes it).
-    const take = el('button', { className: 'ghost small', text: 'Take over', onClick: takeOver });
-    const sim = lg ? [el('button', { className: 'ghost small', text: 'Sim ▸▸', onClick: leagueSim })] : [];
+    // Take over and Sim ▸▸ (a league game: the drive to its end, as the stepper takes it) are in the pause menu.
     const next = afterWhistle ? [el('button', { className: 'small watch-next', text: 'Next ▸', onClick: () => goOn() })] : [];
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), take, ...sim, ...next])));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: `Watching · ${home.abbreviation} v ${away.abbreviation}` }), ...next])));
     hud.setHint('');
   }
 
@@ -1814,14 +1844,15 @@ export function runGame(
       return hint(drillSession && drillSession.rep === 1 ? 'Steer · flick for moves' : '');
     }
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
-    const change = repRun ? repCallButton() : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
+    // A rep has its play set: which defense it faces is picked in the pause menu (and named on the situation line).
+    const change = repRun ? null : el('button', { className: 'ghost small', text: 'Change play', onClick: () => recall() });
     const car = carrierRow();
     if (sel) {
       const choices = routeChoices(lineCtx(), sel.id, cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label })));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car), el('div', { className: 'hike-row' }, [change]));
-    } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []), el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change]));
+      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car), ...(change ? [el('div', { className: 'hike-row' }, [change])] : []));
+    } else hud.controls(...audibleRow(), ...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []), ...(change ? [el('div', { className: 'hike-row' }, [canFlip() ? el('div', { className: 'line-calls' }, [change, flipButton(() => flipAtLine())]) : change])] : []));
     hint(curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes');
   }
 
@@ -2132,11 +2163,11 @@ export function runGame(
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
-      hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense, () => changeSide(), undefined, REP_COPY.runInstead));
+      hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, skipDrive, tut || opts.noWatch ? undefined : startWatching, undefined, yourClockRow('defense'))));
-    hint('Pick a defense, or sim the drive');
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hint('Pick a defense');
   }
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
@@ -2177,9 +2208,8 @@ export function runGame(
 
   function theirPresnapControls(): void {
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
-    const change = el('button', { className: 'ghost small', text: 'Change', onClick: () => recall() });
-    const skip = repRun || opts.noWatch ? null : el('button', { className: 'ghost skip', text: 'Sim ▸▸', onClick: skipDrive });
-    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label }), change, ...(skip ? [skip] : [])]));
+    // Change defense and Sim ▸▸ are in the pause menu.
+    hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
     hint('Tap a defender to play him');
   }
 
@@ -2419,8 +2449,7 @@ export function runGame(
     actionBtn = null;
     if (r.offense === 1) defPlays++;
     if (r.offense === 0) yourPlays++;
-    // Watching: Take over stays on screen through the whistle (beside Next), so you can step in for the next call,
-    // a try included.
+    // Watching: Next, and the pause menu's Take over steps you in for the next call, a try included.
     if (watching) watchControls(true);
     else hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
     hud.setHint('');
@@ -2467,16 +2496,12 @@ export function runGame(
     }
   }
 
-  /** On offense: the defense this rep faces, a tap to the next of the calls the play faced most. */
-  function repCallButton(): HTMLElement {
-    const r = repRun!, now = r.calls[repCallIx];
-    const b = el('button', { className: 'ghost small rep-call', text: `${REP_COPY.vs} ${now?.label ?? REP_COPY.coordinator}${r.calls.length > 1 ? ' ▸' : ''}`, onClick: () => {
-      if (r.calls.length < 2) return;
-      repCallIx = (repCallIx + 1) % r.calls.length;
-      repEnter();
-    } });
-    b.setAttribute('aria-label', r.calls.length > 1 ? 'Next defense' : 'The defense');
-    return b;
+  /** On offense: the next of the defenses the play faced most (the pause menu's "vs …"). */
+  function nextDefense(): void {
+    if (!repRun || repRun.calls.length < 2) return;
+    repCallIx = (repCallIx + 1) % repRun.calls.length;
+    repEnter();
+    refreshScore();
   }
 
   /** The rep's whistle: its result (nothing is kept but the count on screen), then Next rep, Change side or back. */
@@ -2551,11 +2576,8 @@ export function runGame(
     hud.controls(el('div', { className: 'rep-end' }, [
       strip,
       el('div', { className: 'rep-sum', text: line }),
-      el('div', { className: 'rep-actions' }, [
-        el('button', { className: 'ghost small rep-side', text: REP_COPY.changeSide, onClick: () => changeSide() }),
-        el('button', { className: 'ghost small rep-back', text: REP_COPY.back, onClick: () => quit() }),
-        el('button', { className: 'next rep-next', text: REP_COPY.next, onClick: () => nextRep() }),
-      ]),
+      // Change side and Back are in the pause menu.
+      el('div', { className: 'rep-actions' }, [el('button', { className: 'next rep-next', text: REP_COPY.next, onClick: () => nextRep() })]),
     ]));
   }
 
