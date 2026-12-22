@@ -1497,20 +1497,24 @@ export function runGame(
   /** Which layout the controls take: a pass's on your pass (lined up or live), a run's otherwise (defense too). */
   const layoutKind = (): LayoutKind => (yours() && curr.call.type === 'pass' ? 'pass' : 'run');
   /** The four controls now (src/game/control_places.ts): placed, or at this kind of play's defaults. */
-  const PL = { ...DEFAULT_CONTROL_PLACES, layout: C.layout, off: controlsOff() };
-  /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
+  const PL0 = { ...DEFAULT_CONTROL_PLACES, layout: C.layout, off: controlsOff() };
+  /** The places' config now: `PL0`, its safe bottom raised while the Carrier row lies over the field (`clearOfCard`). */
+  let PL: typeof PL0 = PL0;
   // Upright a chips card lies over the bottom of the field: the Carrier row (it stays up) lifts the controls, the
   // d-pad's words with them, clear of it; a picked receiver's route card is a sheet, and they are not drawn under it.
   const cardCover = (): number => (stage.kind === 'presnap' && curr.phase === 'presnap' ? hud.cardCover() : 0);
   const underRoutes = (): boolean => selectedId !== null && cardCover() > 0;
-  const plNow = () => {
-    const c = withHudTop(PL, hud.hudTop()), cover = selectedId === null ? cardCover() : 0;
-    if (cover <= 0) return c;
-    const low = cover + PL.gapPx + Math.max(0, SWIPE.labelPx + SWIPE.labelTallPx / 2 - PL.radiusPx.moves);
+  const clearOfCard = (): typeof PL0 => {
+    const cover = selectedId === null ? cardCover() : 0;
+    if (cover <= 0) return PL0;
+    const low = cover + PL0.gapPx + Math.max(0, SWIPE.labelPx + SWIPE.labelTallPx / 2 - PL0.radiusPx.moves);
     const lift = (s: { top: number; side: number; bottom: number }) => ({ ...s, bottom: Math.max(s.bottom, low) });
-    return { ...c, safe: { portrait: lift(c.safe.portrait), landscape: lift(c.safe.landscape) } };
+    return { ...PL0, safe: { portrait: lift(PL0.safe.portrait), landscape: lift(PL0.safe.landscape) } };
   };
+  /** PL with its safe tops moved down under a notch (the top HUD, ❚❚ included, moves down by it). */
+  const plNow = () => withHudTop(PL, hud.hudTop());
   const placesNow = (): Record<ControlId, Vec> => {
+    PL = clearOfCard();
     const v = viewport();
     const kind = layoutKind(), places = layouts[kind];
     const at = resolvePlaces(places, v.w, v.h, qbScreen(), controlsSide, plNow(), kind);
