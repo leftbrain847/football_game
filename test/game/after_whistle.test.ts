@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { hooks, key, lineUp, places, press, rec, stop, wait } from './tap_screen_harness';
-import { controlsHelp, countRush, DEFAULT_AFTER_WHISTLE as C, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type GameState, type RushCount } from '../../src/game';
+import { carryOn, controlsHelp, countRush, DEFAULT_AFTER_WHISTLE as C, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type GameState, type RushCount } from '../../src/game';
 import type { PlayerInput, PlayState } from '../../engine/src';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, replayPlay, startJob, stateCheck } from '../../src/league';
 import { smallFranchise } from '../league/fixtures';
@@ -26,7 +26,9 @@ describe('the rules', () => {
     expect(run([['hurry', T - 50], ['hurry', ok - 1], ['hurry', ok], ['hurry', ok + 1]])).toEqual([null, null, null, 'hurry']);
   });
   it('a carry move’s mashing holds until it pauses; the hurry-up’s own runs on', () => {
-    expect([stillCarrying(null, T), stillCarrying(T, T + C.carryPauseMs - 1), stillCarrying(T, T + C.carryPauseMs)]).toEqual([false, true, false]);
+    const one = carryOn(null, T - 200), run = carryOn(one, T);
+    expect([one.n, run.n, carryOn(run, T + C.carryPauseMs).n]).toEqual([1, 2, 1]);
+    expect([stillCarrying(null, T), stillCarrying(one, T), stillCarrying(run, T + C.carryPauseMs - 1), stillCarrying(run, T + C.carryPauseMs)]).toEqual([false, false, true, false]);
     const tail = { kind: 'hurry', at: T } as const;
     expect([inTail(null, 'hurry', T), inTail(tail, 'hurry', T + C.tailMs - 1), inTail(tail, 'hurry', T + C.tailMs), inTail(tail, 'spike', T + 1), inTail(tail, null, T + 1)]).toEqual([false, true, false, false, false]);
   });
@@ -168,6 +170,25 @@ describe('around it', () => {
       expect(h().game().hurry).toBe(true);
       stop();
     }
+  });
+
+  it('one move just before the whistle, then up again and again: the hurry-up', async () => {
+    await ranOne();
+    const seed = h().game().seed;
+    // How long this run takes, to press once just before its whistle.
+    stop();
+    await lineUp(390, 844, 'run', { clocked: true, seed });
+    key(' ');
+    let ms = 0;
+    for (; h().play().phase !== 'resolved'; ms += 20) await wait(20);
+    stop();
+    await lineUp(390, 844, 'run', { clocked: true, seed });
+    key(' ');
+    await wait(ms - 120);
+    expect(h().play().phase).toBe('live');
+    await tap(UP);
+    for (let i = 0; i < 8; i++) await tap(UP);
+    expect([h().stage().kind, h().game().hurry]).toEqual(['presnap', true]);
   });
 
   it('one press up goes nowhere by itself, and the game then goes on as before', async () => {
