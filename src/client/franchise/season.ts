@@ -329,8 +329,8 @@ export function openSeason(o: SeasonScreenOptions): void {
       ...F.top(),
       statRow([
         statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
-        statTile({ label: 'Team', value: u.team, note: 'Overall rating' }),
-        statTile({ label: 'Off · Def', value: `${u.offense} · ${u.defense}` }),
+        statTile({ label: 'Team', value: u.team, note: `Off ${u.offense} · Def ${u.defense}` }),
+        statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
       thisWeek(v),
       ...F.middle(),
