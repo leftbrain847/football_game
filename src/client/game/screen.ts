@@ -220,6 +220,7 @@ import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
+import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
 import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
@@ -484,6 +485,7 @@ export function runGame(
   // Your own Timeout and Hurry-up (clocked games): keys and words.
   const YC = DEFAULT_YOUR_CLOCK;
   const PS = DEFAULT_PRESNAP;
+  const AW = DEFAULT_AFTER_WHISTLE;
   // The try after a touchdown (../tries.ts): the stored setting, unless the caller set the rules (the Daily Drive).
   // What the play log stores as this game's engine layer: the base on top of the defaults (with the tries setting).
   // With the caller's sandbox layer (`layer`: physics, house rules), if any.
@@ -1346,6 +1348,12 @@ export function runGame(
   const padTouches = new Map<number, { start: Vec; hit: string | null; centre: Vec; w: number; h: number }>();
   // What the d-pad picks from: the picker's plays and the lineup they were offered on, kept from the first call of a snap.
   let padOffer: { config: ResolvedConfig; setup: PlaySetup; plays: PadPlay[] } | null = null;
+  // The d-pad after the whistle (src/game/after_whistle.ts): the presses so far, your last call, and the snap being spiked.
+  let rushes: RushCount | null = null;
+  // Carry moves pressed in a run, and the mashing that brought the hurry-up (its way and last press).
+  let carryRun: CarryRun | null = null, rushTail: { kind: RushKind; at: number } | null = null;
+  let lastCall: { id: string; flip: boolean } | null = null;
+  let spikeOf: NextPlay | null = null;
   // Placing the controls (src/game/control_places.ts; ⚙ › Place controls, or a long press on one before the snap):
   // the one being dragged and where the finger is; null when not placing.
   let placing: { drag: { id: ControlId; pointerId: number; at: Vec } | null } | null = null;
@@ -1819,6 +1827,51 @@ export function runGame(
     refreshScore();
     if (on) callout(YC.words.hurryCalled);
     showPicker();
+  }
+  // --- the d-pad after the whistle (src/game/after_whistle.ts): up up the hurry-up, down down a spike -----------------
+  const rushNow = () => rushOffer({
+    over: stage.kind === 'result' && whistledAt !== null && !watching && !tut && !repRun,
+    canHurry: canHurry(game), clockRuns: !!game.clock?.running, lastDown: game.series.drive.down >= sport.series.downsPerSeries,
+  }, AW);
+  /** A press up or down, landed at `at`. */
+  function rushPress(kind: RushKind, at: number): void {
+    const offer = rushNow();
+    if (!offer.hurry || whistledAt === null) return;
+    if (stillCarrying(carryRun, at, AW)) return void (carryRun = carryOn(carryRun, at, AW));
+    carryRun = null;
+    const r = countRush(rushes, kind, at, whistledAt, AW);
+    if (r.fired || r.count !== rushes) padLast = { arm: kind === 'hurry' ? 'up' : 'down', at: performance.now() };
+    rushes = r.count;
+    if (r.fired === 'spike' && offer.noSpike) return callout(offer.noSpike);
+    if (!r.fired) return;
+    rush(r.fired);
+    rushTail = { kind: r.fired, at };
+  }
+  /** On at once with the hurry-up on: your last play lined up, or a pass snapped and spiked. A play that can't be called leaves the picker. */
+  function rush(kind: RushKind): void {
+    if (lg) lg.setHurry(true);
+    else game = setHurry(game, cfg0Of(), true);
+    goOn();
+    // The gap may have gone elsewhere: a quarter's card, your staff's kick, the half.
+    if (stage.kind !== 'call' || qrGo) return;
+    const plays = pickerPlays(), has = (id: string) => plays.some((p) => p.id === id);
+    if (kind === 'hurry') {
+      if (lastCall && has(lastCall.id)) {
+        flip = lastCall.flip;
+        if (call(lastCall.id) !== undefined) {
+          flip = false;
+          return showPicker();
+        }
+      }
+      return callout(YC.words.hurryCalled);
+    }
+    // Your coach's timeout in the gap stopped it already.
+    if (!game.clock?.running) return callout(AW.words.stopped);
+    const passes = plays.filter((p) => p.type === 'pass').map((p) => p.id);
+    const id = quickCalls(game.log, (x) => passes.includes(x), 1)[0] ?? passes[0];
+    if (id === undefined || call(id) !== undefined) return;
+    spikeOf = np;
+    snapNow();
   }
   // The beat before a picker after a whistle on a down past first (`callBeat`): when it shows, and how it eases in.
   let pickerAt: { at: number; easeMs: number } | null = null;
@@ -2527,6 +2580,11 @@ export function runGame(
         onWhistle(performance.now());
       });
     }
+    const spiked = spikeOf === np && curr.result?.reason === 'throwaway', called = lg ? lgPick : playId;
+    // The hurry-up's play: your last call (a spike isn't one).
+    if (watching) lastCall = null;
+    else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
+    rushes = null;
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -2545,10 +2603,10 @@ export function runGame(
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const words = curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
-    if (COACH.inGames && r.offense === 0 && !watching) {
+    if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
@@ -2560,7 +2618,8 @@ export function runGame(
     if (r.offense === 0) yourPlays++;
     // Watching: Next, and the pause menu's Take over steps you in for the next call, a try included.
     if (watching) watchControls(true);
-    else hud.controls(el('button', { className: 'next', text: 'Next ▸', onClick: () => goOn() }));
+    // Held sideways Next sits in the d-pad's corner, over its down arm: while that asks for something, the other corner.
+    else hud.controls(el('button', { className: `next${landscape() && rushNow().hurry && padCentre().x > viewport().w / 2 ? ' other-side' : ''}`, text: 'Next ▸', onClick: () => goOn() }));
     hud.setHint('');
     refreshScore();
   }
@@ -3052,6 +3111,7 @@ export function runGame(
     // A lesson with one target: only his dot shows, lit full (the glowing dot).
     const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
+    if (spikeOf === np && canThrow()) pending.push({ type: 'throwAway' });
     if (snapThrow && curr.phase === 'live') {
       const qb = qbOf();
       if (qb) {
@@ -3125,7 +3185,8 @@ export function runGame(
       theirSnapAt = null;
       snapNow();
     }
-    if (whistledAt !== null && !devPaused && !repRun && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
+    // A count under way, or a finger on the d-pad, holds the result up for the next press.
+    if (whistledAt !== null && !devPaused && !repRun && !rushCounting(rushes, now, AW) && !(stage.kind === 'result' && padTouches.size > 0) && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
       if (mayGoOn({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS(), tapped: false, holdMs: tut ? tut.config.verdictMs : F.resultHoldMs }, F)) goOn();
     }
     if (pickerAt && now >= pickerAt.at) {
@@ -3265,18 +3326,19 @@ export function runGame(
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
-    const hidden = underRoutes();
+    const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, camTouch !== null);
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick, lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry, lit?.arm ?? null, lit?.t ?? 0);
     }
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
@@ -3602,6 +3664,12 @@ export function runGame(
       camTouch = { id: e.pointerId, last: p, at: now, moved: 0 };
       return;
     }
+    if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
+    // After the whistle, your ball again: a press on the d-pad waits for its lift (`rushLift`).
+    if (rushNow().hurry && within(p, padCentre(), PL.radiusPx.moves)) {
+      padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...padCentre() }, ...viewport() });
+      return;
+    }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
@@ -3846,6 +3914,14 @@ export function runGame(
     const d = padTouches.get(e.pointerId);
     if (d) {
       padTouches.delete(e.pointerId);
+      if (stage.kind === 'result') {
+        // Up or down counts toward the hurry-up or a spike; any other press goes on, as a press off the d-pad does.
+        const g = t ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
+        const kind = g?.kind === 'way' ? rushWay(g.way) : null;
+        if (kind && t) rushPress(kind, t.at);
+        else if (endSeen()) goOn();
+        return;
+      }
       // Held through a turned phone, a moved d-pad or a card coming up over it: nothing.
       const { w, h } = viewport(), c = padCentre();
       if (!t || !canTurn() || underRoutes() || w !== d.w || h !== d.h || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
@@ -3857,7 +3933,11 @@ export function runGame(
         sling = null;
         return snapNow();
       }
-      if (g?.kind === 'way') return padCall(g.way);
+      if (g?.kind === 'way') {
+        // Still mashing up after the hurry-up came: not a play call.
+        if (inTail(rushTail, rushWay(g.way), t.at, AW)) return void (rushTail = { kind: rushTail!.kind, at: t.at });
+        return padCall(g.way);
+      }
       if (tap && selectedId !== null) return select(null);
       return;
     }
@@ -4051,6 +4131,13 @@ export function runGame(
       return;
     }
     if (stage.kind === 'final') return;
+    if (stage.kind === 'live' && !e.repeat && rushKey(key, AW)) carryRun = carryOn(carryRun, performance.now(), AW);
+    const asked = rushNow().hurry ? rushKey(key, AW) : null;
+    if (asked) {
+      e.preventDefault();
+      if (!e.repeat) rushPress(asked, performance.now());
+      return;
+    }
     if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key))) {
       e.preventDefault();
       if (endSeen()) goOn();
