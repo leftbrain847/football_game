@@ -31,3 +31,5 @@
 }
 .nd-season.on { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); }
 .nd-host { min-width: 0; }
+/* The package draws its own <main>: the game's page rule for main (a centred column with page padding) is not for it. */
+.nd-area .nfl-data main, .nd-area.nfl-data main { width: 100%; max-width: none; margin: 0; padding: 0; }
