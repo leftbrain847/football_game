@@ -2,6 +2,7 @@
 
 One file per topic. Read the file for the area you're changing before you change it. Record a new decision in its topic file (or a new file) and add one line here. Never put decisions in CLAUDE.md.
 
+- [Home and franchise, reorganised](reorg_2026_12_22.md): J, 2026-12-22: every feature has one home. Outside: Play, League, Design, Film; inside a franchise: Team, Roster, League, Film, Design; every new franchise starts on the rules.
 - [What it is](what_it_is.md): realistic 3D football, phone-first.
 - [A person's ball speed](throw_speed_input.md): `throw`/`throwAt` take `speedYdsPerS` (yd/s), held to the arm (`qb.inputSpeed`: top = ballSpeed × arm × 1.35, floor 12) and slowed on the move; sets flight time, arc, lead, wind and range (v²/g: a soft ball falls short); absent = the engine's own (fingerprints unchanged); logged in `fact_input.e`, play log schema 7 (newer packs refused).
 - [Gameplay comes from RedZone (fork, not import)](gameplay_comes_from_redzone_fork_not_import.md): its deterministic engine, reads and controls (slingshot throw onto catch dots, touch vs bullet, dial to steer the carrier, tap to lateral).

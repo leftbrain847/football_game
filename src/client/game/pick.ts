@@ -12,6 +12,8 @@ import { el, render } from '../ui';
 import { setFaceSource } from '../faces';
 import { preloadRealPlayers, runGame } from './screen';
 import { exhibitionLayer } from '../sandbox/store';
+import { askRules } from '../design/ask';
+import { quickDesigns } from '../design/quick_rules';
 
 const storage = (): KeyValue | null => {
   try {
@@ -76,9 +78,15 @@ export function startGameFlow(onExit: () => void): void {
   preloadRealPlayers();
   pickScreen('Step 1 of 2', 'Pick your team', 'You call the plays on both sides of the ball.', null, (home) => {
     pickScreen('Step 2 of 2', 'Pick the opponent', 'Any team but yours. Kickoff follows.', home, (away) => {
-      // Quick play has no portraits: clear a franchise's face source, whose player ids would name other people here.
-      setFaceSource(null);
-      runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), layer: exhibitionLayer(storage()), clocked: true });
+      // Bent rules are listed and asked about first; closing the question stays on this screen.
+      void askRules(storage()).then((rules) => {
+        if (!rules) return;
+        // Quick play has no portraits: clear a franchise's face source, whose player ids would name other people here.
+        setFaceSource(null);
+        const bent = rules === 'adjusted' ? { layer: exhibitionLayer(storage()) } : {};
+        // Your library's plays that are legal under the rules picked go in your play picker.
+        runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), ...bent, designs: quickDesigns(storage(), bent.layer), clocked: true });
+      });
     }, () => startGameFlow(onExit));
   }, onExit);
 }

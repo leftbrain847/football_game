@@ -1,5 +1,5 @@
 /**
- * The Monthly Challenge screen (the title screen's tile): this month's bends and question, your call, Start. Start
+ * The Monthly Challenge screen (a tile of New franchise): this month's bends and question, your call, Start. Start
  * builds the month's league as a new franchise before its draft (`startChallenge`: the bends applied from season 1 by
  * the League setup's `applySetup`), runs the rules lab under them so every staff drafts for them (as League setup
  * does), saves it in a free slot and opens the draft room. The answer shows on that file's hub (./card.ts). DOM only.
@@ -19,8 +19,9 @@ import './challenge.css';
 /** Paint first, then work (building a league takes a few seconds on a phone). */
 const painted = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 
-export function showChallenge(onExit: () => void): void {
-  markRoute('play');
+/** `onBack` leaves this page; `onExit` is where the started league's own way out goes (its franchise list; default the same). */
+export function showChallenge(onBack: () => void, onExit: () => void = onBack): void {
+  markRoute('league');
   const W = CHALLENGE_UI.words, month = thisMonth(), ch = monthlyChallenge(month), league = challengeLeague(ch);
   const team = league.teams[ch.teamIndex % league.teams.length]!;
   const h = loadChallengeHistory(), st = challengeStats(h), done = h.months[month];
@@ -42,7 +43,7 @@ export function showChallenge(onExit: () => void): void {
     } catch { toast(W.labFailed, 'bad', 5000); }
     await openBuiltFranchise(state, `${W.kicker} · ${monthName(month)}`, onExit);
   }
-  render(page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onExit } }), [
+  render(page(appBar({ title: '', back: { label: 'Back', onClick: onBack } }), [
     pageHeader({ kicker: `${W.kicker} · ${monthName(month)}`, title: ch.text, sub: W.sub, big: true }),
     section({ title: W.bends }, [
       el('div', { className: 'chl-bend-list' }, ch.bends.map((b) => card([el('h3', { text: b.title }), el('p', { text: b.blurb })], { className: 'chl-bend' }))),
