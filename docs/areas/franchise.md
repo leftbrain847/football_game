@@ -41,6 +41,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `Player.trainedAt` (optional) + `homePosition` in `fit.ts`: the fit model's natural position. Use `homePosition`, not `p.position`, wherever "natural / learned" is meant.
 
 ## Next
+0. Seen in a 5-season sim on standard rules (2026-12-22): passing leaders at 11,000 to 17,000 yards a season, runs at 8% of calls, points a game from 41 to 63. Every screen agrees, so it's the league's play (engine and staff learning), not the counting. J to decide.
 1. The `failed` fallback (a run that throws on start) still plays the own loop, where a game left part-way doesn't count. If it never fires in practice, replace it with a toast and drop `awayLineups`, `liveInjuries` and `playedGameOf` from season.ts.
 2. League follow-up: a played game keeps no tape, call counts or learned records in the season (`resultOf` in src/league/myseason/played.ts); keep them in `PlayedGame` so a played game is the simmed one in full.
 3. `yourStaff` with season film (#241 item 2 rest); the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).

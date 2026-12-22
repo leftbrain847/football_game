@@ -16,3 +16,13 @@ One line per merge: time, PR, item, what it does.
 - 23:30 J opened the UAT: the first lesson at Medium was drawn from far off. Cause: the presets sat on the Auto framing, which refits to the men on the field. The #407 line above ("every slider number is measured from one reference shot") was wrong: the reference itself moved. #409 replaces it with one fixed camera; J on its test build, 23:46: "Camera's good now". Held for J's OK by number (changes test expectations).
 - 2026-12-22 02:10 J: "Everything else is good to merge to main and ship." 02:19 #409 (fixed camera), #411 (hurry-up and spike), #412 (defense views) merged. 03:14 #413 (Oklahoma Run: beaten tacklers are done, long runs stop looping back) merged. The live page is rebuilt from that main.
 - FG10 (missing HIKE in league games): not reproduced; about 38,000 line-ups through the league stepper, none refused. No code change.
+
+## 2026-12-22, the reorganisation (plan: docs/decisions/reorg_2026_12_22.md)
+
+- #419 New franchise: take over or bring your own team; every start opens on the rules. Merged 14:32.
+- #420 Design without a franchise: plays, defenses, teams, rules; quick games ask before using changed rules.
+- #423 Roster: one screen for every player and team, Stats / Ratings.
+- #421 Film: reels outside leagues, one search (Count / Watch), Save to reel in the pause menu. First CI run red: a button after the whistle broke the rule that every button but the camera toggle is in the pause menu; the button went, the tests stayed.
+- #422 Save a snap or a reel as a video.
+- #424 The new tabs. J, 14:17: "OK to update ds.test.ts and sandbox.test.ts for the new layout and merge." Independent review: FAIL (a play added while the league sims was lost), fixed; second and third looks PASS. Merged at 3275a86.
+- Rough edge: squash-merging a stacked base made the next PR conflict; #421 and #422 went in as merge commits so the stack stayed whole.
