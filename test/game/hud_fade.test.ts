@@ -108,7 +108,7 @@ describe('the pop words stay readable', () => {
   });
 });
 
-describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause and only pause remains visible post snap")', () => {
+describe('❚❚ (J, 2026-12-11) and the camera toggle (J, 2026-12-22) stay up from snap to whistle, no other corner button', () => {
   it('the corner buttons are hidden and take no taps; ❚❚ stays visible and takes taps', () => {
     expect(F.roles.buttons).toBe('hide');
     expect(partsWith('hide')).toEqual(['buttons']);
@@ -124,7 +124,7 @@ describe('only ❚❚ stays up from snap to whistle (J, 2026-12-11: "Maybe pause
     expect(F.stayAlpha).toBeGreaterThan(0);
     expect(takesTaps('pause', true)).toBe(true);
     // Before the snap and after the whistle, all of them are back, full, and take taps.
-    for (const p of ['buttons', 'pause'] as const) {
+    for (const p of ['buttons', 'camera', 'pause'] as const) {
       expect(partAlpha(p, false, false)).toBe(1);
       expect(takesTaps(p, false)).toBe(true);
     }
