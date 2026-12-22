@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- Film (J, 2026-12-22, `src/client/film/`): `openFilmHome` (reels alone outside a franchise; Best, Search, Reels inside), `mountFilmSearch` (one search, Count = Explore, Watch = Film Room; one filter state in `panel.ts`, mapping in pure `search.ts`; a filter a view can't apply is greyed and named). Reels: a device-wide shelf (world `device`) beside the leagues' own (`shelves.ts`); "Save to reel" offers both, new reels go on the device. Dev page `dev/film.html`. Not wired into menus yet (the nav lane).
 - Title screen: an Oklahoma Run tile (`src/client/oklahoma.ts`: two league teams for the look, the game screen's drill mode; best session and best rep on the device, `football-game.oklahoma.v1`).
 - Roster Grader (`src/client/nfldata/`) mounts vendored grader 2.1.0 (This week / Stats / Front office); the host passes `title: 'Roster Grader'` (the package defaults to "Football Data").
 - League setup (`src/client/lab/setup.ts`) has one "Rules for season 1" card (summary line from `src/client/lab/rules_summary.ts`) opening League rules (`mountSandbox` with `setup.rulebook`); every league entry gets the same tabs (`sandboxTabs` in `src/client/sandbox/tabs.ts`). The setup page's sticky bar is solid (`.lab.setup .ui-actionbar`). See `docs/decisions/commissioner.md`.

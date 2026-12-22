@@ -709,7 +709,7 @@ export function runGame(
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
     note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
     none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
-    watch: 'Watch ▸', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
+    watch: 'Watch ▸', save: 'Save to reel', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
     depthNote: 'As this game lines up (healthy players, in order). Change it in the franchise hub between games.',
     depth: {
@@ -730,6 +730,35 @@ export function runGame(
     },
   };
   const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
+  // --- Save to reel (src/client/film/save_play.ts, loaded on the tap): a snap of this game's log, onto the device's shelf.
+  // While its sheet is up the game is held and the keys are the sheet's.
+  let saving = false, closeSave: (() => void) | null = null;
+  let afterSave: HTMLElement | null = null;
+  const dropSaveOffer = (): void => { afterSave?.remove(); afterSave = null; };
+  function savePlay(wh: Warehouse, row: number): void {
+    if (saving) return;
+    saving = true;
+    const held = sheetAt === null;
+    if (held) sheetAt = hold();
+    const done = (): void => {
+      saving = false;
+      closeSave = null;
+      if (held && sheetAt !== null) closeSheet();
+    };
+    void import('../film/save_play').then(({ openSavePlay }) => {
+      if (stopped) return;
+      closeSave = openSavePlay(wh, row, logSides(), done);
+    }).catch((e: unknown) => { done(); callout(e instanceof Error ? e.message : String(e)); });
+  }
+  /** After the whistle: the snap just logged (none in a lesson or a rep: they keep no log). */
+  function offerSave(row: number | null): void {
+    dropSaveOffer();
+    const wh = pauseLog();
+    if (row === null || !wh) return;
+    afterSave = el('button', { className: 'gm-save', text: PAUSE_WORDS.save, onClick: () => savePlay(wh, row) });
+    afterSave.addEventListener('pointerdown', (e) => e.stopPropagation());
+    hud.root.appendChild(afterSave);
+  }
   // Yours first, as the screen draws them (a league run's are home first).
   const pauseLineups = (): readonly [TeamLineup, TeamLineup] | null => (lg ? lg.seated(lg.view().lineups) : lineups);
   // The play log's teams (a league run's: home first; the screen's own log: you first).
@@ -824,7 +853,7 @@ export function runGame(
     const kids: Node[] = [what];
     if (l.replay !== 'none') {
       const b = el('button', { className: 'pm-watch', onClick: () => watchAgain(wh, l, b) }, [document.createTextNode(PAUSE_WORDS.watch), el('span', { className: 'pm-src', text: l.replay === 'frames' ? PAUSE_WORDS.exact : PAUSE_WORDS.fromLog })]);
-      kids.push(b);
+      kids.push(b, el('button', { className: 'pm-watch pm-save', text: PAUSE_WORDS.save, onClick: () => savePlay(wh, l.row) }));
     }
     return el('li', { className: l.big ? 'pm-play big' : 'pm-play' }, kids);
   }
@@ -2235,6 +2264,7 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
+    if (s.kind !== 'result' && !(s.kind === 'theirs' && s.step === 'result')) dropSaveOffer();
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
@@ -2650,6 +2680,7 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
+    lastRow = null;
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -2670,6 +2701,7 @@ export function runGame(
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    offerSave(lastRow);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -2885,6 +2917,7 @@ export function runGame(
     const w = lg!.whistle();
     frames.push(state);
     frames.close(w.row);
+    lastRow = w.row;
     const before = game;
     game = lg!.state();
     // Take over pressed while this snap was drawn: yours start now.
@@ -2931,6 +2964,7 @@ export function runGame(
       // Your frames are kept under its row only when the row is the snap you played (else it replays from the row).
       frames.push(state);
       frames.close(r.matched ? r.row : null);
+      lastRow = r.matched ? r.row : null;
     }
     game = g.state();
     const M = opts.milestones;
@@ -2944,6 +2978,8 @@ export function runGame(
     return snap ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' };
   }
 
+  // The play-log row of the snap just finished (null: none kept).
+  let lastRow: number | null = null;
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
     if (lg) return finishLeaguePlay(state);
@@ -2957,6 +2993,7 @@ export function runGame(
     const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     frames.push(state);
     frames.close(row ?? null);
+    lastRow = row ?? null;
     // Milestones reached on this snap (counted from careers and this game's box): the one caption it gets, if any.
     const M = opts.milestones;
     if (M && !repRun && !tut) {
@@ -4180,8 +4217,8 @@ export function runGame(
       e.preventDefault();
       return helpAt === null ? openHelp() : closeHelp();
     }
-    // A replay from the pause menu takes the keys (it closes on Escape, back to the menu).
-    if (replay.busy) return;
+    // A replay from the pause menu takes the keys (it closes on Escape, back to the menu); so does the Save sheet.
+    if (replay.busy || saving) return;
     if (helpAt !== null) {
       if (e.key === 'Escape' || e.key === 'Enter') closeHelp();
       return;
@@ -4414,6 +4451,7 @@ export function runGame(
   function stop(): void {
     if (stopped) return;
     stopped = true;
+    closeSave?.();
     cancelAnimationFrame(raf);
     clearPress();
     window.removeEventListener('keydown', keydown);

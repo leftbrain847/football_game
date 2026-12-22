@@ -54,6 +54,7 @@ export function exploreFilm(s: ExploreState, dict: Dictionary, v: Vocabulary, se
     ...(fam !== null && scrimmage(v, fam) ? { family: fam } : {}),
     ...(s.down !== null ? { down: s.down } : {}),
     ...(s.dist !== null ? { dist: s.dist } : {}),
+    ...(s.result ? { result: s.result } : {}),
   };
   return { filter, left };
 }
