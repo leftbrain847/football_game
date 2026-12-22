@@ -88,7 +88,8 @@ describe('Oklahoma Run', () => {
     let checked = 0;
     for (let seed = 1; seed <= 8; seed++) {
       const np = oklahomaSnap(DEFAULT_GAME_CONFIG, startOklahoma(seed));
-      expect(np.config.drill.dropBehindYds).toBe(1);
+      expect(np.config.drill).toMatchObject({ dropBehindYds: 1, beatenGiveUp: true, wholeDefense: true, recycleBehindYds: OKLAHOMA.drill.recycleBehindYds });
+      expect(np.config.drill.recycleBehindYds).toBeGreaterThan(10);
       let s = applyPresnapInputs(createPlay(np.config, np.setup), [{ type: 'callPlay', playId: OKLAHOMA.playId }], np.config).state;
       s = step(s, [{ type: 'snap' }], np.config);
       for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) {

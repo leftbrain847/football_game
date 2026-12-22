@@ -277,7 +277,7 @@ import { looksOf } from './looks';
 import { facePortrait, faceSource } from '../faces';
 import { toyColour } from '../../game/toy';
 import { loadToyLook, saveToyLook, toyLookPanel } from './toy';
-import { lookFor, lookForRep, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
+import { lookFor, endlessLook, lookForRep, lookPaint, lookTints, type FigurePaint } from '../../game/field_look';
 import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../game/highlight';
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
@@ -519,7 +519,7 @@ export function runGame(
     return { offense: toyColour(t, 'offense'), defense: toyColour(t, 'defense') };
   };
   let toyLookNow: (() => ReturnType<typeof loadToyLook>) | null = null;
-  const drawnLook = () => lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours());
+  const drawnLook = () => { const look = lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours()); return opts.drill ? endlessLook(look) : look; };
   const venue = new Venue(hud.canvas, home, away, opts.drill ? { ...C.stage, noGoals: true } : C.stage, drawnField, drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.

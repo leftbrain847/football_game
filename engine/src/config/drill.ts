@@ -40,7 +40,7 @@ export interface DrillConfig {
   minAheadYds: number;
   /** A tackler this far behind the carrier goes back to waiting, yards. */
   dropBehindYds: number;
-  /** A tackler beaten by a move, or who missed his tackle, is done: he stops where he is and never chases (false: he comes again). */
+  /** A tackler beaten by a move, who missed his tackle, or whom the carrier got past, is done: he stops where he is and stands, and never comes again (false: he waits in his stance, and may). */
   beatenGiveUp: boolean;
   /** The defenders of the formation (the man over the ball) follow every rule here too: they give up and join the rows. */
   wholeDefense: boolean;

@@ -83,10 +83,10 @@ export const OKLAHOMA: OklahomaConfig = {
   playId: 'oklahoma',
   runId: 'directPower',
   field: { lengthYds: 100000, endZoneYds: 0 },
-  drawn: { lengthYds: 200, widthYds: 53.33, endZoneYds: 0 },
+  drawn: { lengthYds: 300, widthYds: 53.33, endZoneYds: 0 },
   drawnLosYds: 40,
   shiftStepYds: 10,
-  carryRoomYds: 80,
+  carryRoomYds: 180,
   startYardsToGoal: 99960,
   wrapYardsToGoal: 99960,
   camera: {
@@ -104,7 +104,7 @@ export const OKLAHOMA: OklahomaConfig = {
   // rep is about the men in front of you, not out-running a chain of chasers.
   // J (2026-12-22, "still chasing after getting beat"): beaten, he is done at once, the man over the ball too; and he stands
   // where he was beaten until he is out of the picture, not gone from it.
-  drill: { dropBehindYds: 1, beatenGiveUp: true, wholeDefense: true, recycleBehindYds: 12 },
+  drill: { dropBehindYds: 1, beatenGiveUp: true, wholeDefense: true, recycleBehindYds: 20 },
   formation: { qbSpot: { x: -18, y: 1 }, backSpot: { x: 0, y: 5 } },
   maxRepMs: 5 * 60 * 1000,
   getUpMs: 1800,

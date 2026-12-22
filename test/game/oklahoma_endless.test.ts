@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayState, SimEvent } from '../../engine/src';
 import { camera, hooks, start, wait } from './tap_screen_harness';
 import { DEFAULT_CONTACT_PICK as C, DEFAULT_SCREEN, toWorld, type ContactBody } from '../../src/game';
+import { endlessLook, FIELD_LOOK } from '../../src/game/field_look';
 import { OKLAHOMA } from '../../src/game/oklahoma';
 import { Contacts } from '../../src/client/game/contact';
 import { kitContact } from '../../src/client/game/kit_contact';
@@ -37,6 +38,12 @@ describe('a run past the end of the drawn field', () => {
     }
     expect(gained).toBeGreaterThan(120);
     expect(slides).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('the drawn field', () => {
+  it('has nothing painted on it that is not the same every 10 yards, under any look', () => {
+    for (const look of FIELD_LOOK.looks) expect(endlessLook(look).field).toMatchObject({ numbers: { on: false }, team_area: { on: false }, logo: { on: false } });
   });
 });
 

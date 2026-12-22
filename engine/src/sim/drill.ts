@@ -78,7 +78,7 @@ export function drillTick(state: PlayState, config: ResolvedConfig): PlayState {
     }
     if (!d.dormant && (d.pos.y < c.pos.y - D.dropBehindYds || extra.has(d.id))) {
       changed = true;
-      return { ...d, dormant: true, vel: { x: 0, y: 0 }, stunUntilMs: null, block: null };
+      return { ...d, dormant: true, ...(D.beatenGiveUp ? { beaten: true as const } : {}), vel: { x: 0, y: 0 }, stunUntilMs: null, block: null };
     }
     if (d.dormant && !d.beaten && d.pos.y >= c.pos.y) {
       const spec = roleSpec(d, config);
