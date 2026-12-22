@@ -198,3 +198,36 @@ export function drawCameraDial(c: HTMLCanvasElement, centre: Vec, r: number, yaw
   x.fillText(look.label, centre.x, centre.y);
   x.restore();
 }
+
+/** The seconds the camera's turn holds after the snap (src/game/presnap_camera.ts): the number to scroll, arrows over and under it. */
+export function drawHoldDial(c: HTMLCanvasElement, centre: Vec, r: number, seconds: number, unit: string, held: boolean, look = CAMERA_DIAL_LOOK): void {
+  const x = ctxOf(c);
+  if (!x) return;
+  x.save();
+  x.beginPath();
+  x.arc(centre.x, centre.y, r, 0, Math.PI * 2);
+  x.fillStyle = 'rgba(12,16,24,0.72)';
+  x.fill();
+  x.lineWidth = FLICK_LOOK.rimPx;
+  x.strokeStyle = held ? look.rimHeld : look.rim;
+  x.stroke();
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = FLICK_LOOK.hikeText;
+  x.font = '800 20px Inter, system-ui, sans-serif';
+  x.fillText(String(seconds), centre.x, centre.y - 2);
+  x.font = '600 9px Inter, system-ui, sans-serif';
+  x.fillText(unit, centre.x, centre.y + 12);
+  // The two arrows, outside the circle: it scrolls.
+  x.strokeStyle = held ? look.rimHeld : look.rim;
+  x.lineWidth = 2;
+  for (const way of [-1, 1]) {
+    const tip = centre.y + way * (r + 9);
+    x.beginPath();
+    x.moveTo(centre.x - 7, tip - way * 5);
+    x.lineTo(centre.x, tip);
+    x.lineTo(centre.x + 7, tip - way * 5);
+    x.stroke();
+  }
+  x.restore();
+}

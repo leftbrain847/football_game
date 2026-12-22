@@ -14,6 +14,8 @@ import type { PlayState, PlayerInput } from '../../engine/src';
 
 const recorded = vi.hoisted(() => ({
   sent: [] as unknown[],
+  /** Every step the screen took: the state it started from and what it was handed. */
+  steps: [] as { state: unknown; inputs: unknown[] }[],
   camera: null as unknown,
   config: null as unknown,
   pad: null as unknown,
@@ -91,6 +93,7 @@ vi.mock('../../engine/src', async (original) => {
     ...real,
     step: (s: PlayState, inputs: PlayerInput[], c: Parameters<typeof real.step>[2]) => {
       rec.sent.push(...inputs);
+      rec.steps.push({ state: s, inputs: [...inputs] });
       rec.config = c;
       return real.step(s, inputs, c);
     },
