@@ -12,6 +12,9 @@
 - 21:44 | caption and top play reviewed: FAIL (a skip tap could land on Menu or Play again; keys at the half reached the report; Play again kept the old top play); fixed, checked with real touches in Chrome.
 - 21:47 | **For PL, in today's game with everything off:** a tap on the lower field after a first down also picks a play. The tap goes on at the press, the picker comes up at once under the finger, and the click lands on a card (2 of 2 tries, 390x844, touch). The replay's own skip had the same fault; fixed there by skipping on the click (`skipReplay` in screen.ts). Nobody had it, so it is fixed in PR #463.
 - 22:03 | #443 pushed again: main brought in (OL, BC merged), its tests now switch only this lane (with every feature on they would have gone red as other lanes merged and blocked everyone), and a replay's skip can't pick a play.
+- 22:21 | combined build played with every feature on: 344 related tests pass, one long quick game with kicks, every card true, no page errors. Handed to IN as `pt-for_all_features`.
+- 22:23 | how often replays come, 8 simulated league games: 9.4 a game, one every 13.6 snaps, 4.3 s each. Numbers left as they are.
+- 22:30 | replay camera kept in front of the end line (the posts crossed the picture on short touchdowns), and the man it follows has the ring at his feet.
 
 ## Questions
 

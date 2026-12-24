@@ -7,7 +7,7 @@ import type { PlayState, RenderView, ResolvedConfig, Team } from '../../../../en
 import { renderView } from '../../../../engine/src';
 import { el } from '../../ui';
 import { toWorld, moveShown, type FieldSize } from '../../../game';
-import { DEFAULT_QUICK_REPLAY, framesAt, glideTo, losCrossedAt, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, type QuickReplayConfig, type ReplayCamera, type ReplayFacts, type ReplayPlan, type ReplayWhy } from '../../../game/presentation/quick_replay';
+import { DEFAULT_QUICK_REPLAY, framesAt, glideTo, losCrossedAt, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, roomyAngle, type QuickReplayConfig, type ReplayCamera, type ReplayFacts, type ReplayPlan, type ReplayWhy } from '../../../game/presentation/quick_replay';
 import type { ReplayCaption } from '../../../game/presentation/replay_caption';
 import { applyLosShift } from '../los_shift';
 import type { FieldCast, Overlay } from '../world';
@@ -96,6 +96,7 @@ export class QuickReplay {
     const snap = states.find((s) => s.phase !== 'presnap');
     const key = replayKey(f.events, f.yards, losCrossedAt(states));
     if (!snap || !key || !states[0]!.disks.some((d) => d.id === key.id)) return null;
+    key.angle = roomyAngle(key, states, { size: this.host.size, yardM: this.host.yardM }, this.cfg);
     return { plan: planReplay(key, snap.timeMs, states[states.length - 1]!.timeMs, this.cfg), states, config, caption, cast: this.host.field.cast() };
   }
 
@@ -231,7 +232,7 @@ export class QuickReplay {
       camera.lookAt(c.look.x, c.look.y, c.look.z);
     }
     this.host.field.frame(prev, curr, f.alpha, simS, {
-      routes: [], snapMs: 0, dots: [], snappedId: null, aim: null, landing: null, tints: {}, selectedId: null, carrierId: null, showTints: false,
+      routes: [], snapMs: 0, dots: [], snappedId: null, aim: null, landing: null, tints: {}, selectedId: null, carrierId: this.plan.key.id, showTints: false,
       camera: camera.position, lens: { fovDeg: camera.fov, device },
       move: moveShown(s, prev.timeMs + (curr.timeMs - prev.timeMs) * f.alpha), cue: null,
     });
