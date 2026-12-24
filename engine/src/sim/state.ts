@@ -1,5 +1,6 @@
 import type { DuRushMove } from '../config/next/du';
 import type { DuRush } from './next/du_rush';
+import type { Fight } from './next/ru_lanes';
 import type { RuLine } from './next/ru_second_level';
 import type { OptionState } from './next/pb_option';
 import { isReceiverRole, type DiskRole } from '../config/disk';
@@ -338,6 +339,9 @@ export interface Engagement {
   sinceMs: number;
   /** Run blocks: the way the blocker drives the defender (unit vector); `null` on pass blocks (toward the passer). */
   drive: Vec | null;
+  /** Run blocks with `next.ru.lanes`: how the lineman plays this snap, and the side of the hole he was met on (+1 past it as the play runs). */
+  fight?: Fight;
+  holeSide?: 1 | -1;
   /** A double team: the side of the first blocker the second goes to (+1 along (-u.y, u.x) of the block's line), picked when he joins (`line.double`). */
   side?: 1 | -1;
   /** A double team: where the second man stands now, −1 to 1 of a full place beside the first; slides toward `side`. */

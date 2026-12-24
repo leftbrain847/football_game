@@ -57,7 +57,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### RU
 - Second level (`next.ru`; `config/next/ru.ts`, `sim/next/ru_second_level.ts`): on a run, `ruStart` re-reads who has whom without crossing (`match`; two leaders on a gap run leave the end man for the first puller), linemen left over double a neighbour's man and one climbs (`combo`, `LineState.ru.combos`, `comboTick`), blocks past the line lead their man (`climb`), pullers take whoever is at the hole (`lead`), receivers block from the snap (`stalk`, `Stone.block.slow`). No roll is spent; passes are untouched. Hooks: `runLine`, `lineCommands`, `trenchTick`, `moveDisks`, `yacTick`. Test: `engine/test/next_ru_second_level.test.ts`.
-- Next: lanes that develop by scheme, and a cutback when the defense over-runs.
+- Lanes that develop (`next.ru.lanes`, `sim/next/ru_lanes.ts`): each down lineman holds or chases (`Engagement.fight`, a side draw, less often the more aware he is) and the block turns him that way (`laneBlock` moves `Engagement.drive`), so the hole, the cutback or the bounce opens. The engine's back reads the grass (`laneRead`). A scripted thumb that cuts back when the man at the hole chases beats one that always hits the hole by over a yard a carry. Test: `engine/test/next_ru_lanes.test.ts`.
+- Linebackers' own flow belongs to RF: nothing here moves a free defender.
+- Next: screens and pitches with blockers in front.
 
 ### OL
 - Pocket with a shape (`next.ol.pocket`, `sim/next/ol_pocket.ts`; hooks in `sim/trenches.ts`): the widest rusher a side is an edge (`isEdge`), his blocker kick-slides, mirrors and rides him round an arc to a corner behind the passer; the inside is a firm wall; the line slides to its rushers (`slideProtection`). Passer stepped up past the edge: he is ridden by. Drifted past 7.6 yd: he gets off far more. The engine's passer climbs by himself (`climbPocket`, through `qb.move`) and feels an edge from 4.1 yd, not 4.5.
