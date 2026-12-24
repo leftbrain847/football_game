@@ -11,6 +11,8 @@ import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown, tackleReach } from './yac';
+import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
+import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
 
 /**
  * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
@@ -118,10 +120,12 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
 export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKind): boolean {
   const c = carrierOf(state);
   if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
+  // Stumbling (next gameplay): no new move until he has his feet, but he can cover the ball.
+  if (kind !== 'protect' && stumbleOf(state, c.id)) return false;
   const m = state.moves?.carrierId === c.id ? state.moves : undefined;
   if (!m) return true;
   if (m.active?.kind === 'slide') return false;
-  if (state.timeMs >= m.cooldownUntilMs) return true;
+  if (state.timeMs >= m.cooldownUntilMs || canChain(state, m, kind, config)) return true;
   const last = m.active?.kind;
   return !!last && kind !== undefined && kind !== last && (config.moves.giveWay ?? []).includes(last);
 }
@@ -181,8 +185,11 @@ export function paceFactor(state: PlayState, d: Stone, config: ResolvedConfig): 
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
   if (!canMove(state, config, kind)) return state;
+  // Pressed before the move it follows is done (next gameplay): it waits its turn.
+  const held = holdMove(state, kind, dir, config);
+  if (held) return held;
   const carrier = carrierOf(state);
-  const spec = config.moves.moves[kind];
+  const spec = chainSpec(state, kind, config);
   if (!carrier || !spec) return state;
   const now = state.timeMs;
   const prior = movesOf(state, carrier.id, config);
@@ -207,7 +214,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       defenderId = tackler.id;
       const roll = nextFloat(rng);
       rng = roll.state;
-      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh;
+      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh * chainOdds(state, carrier.id, kind, config);
       outcome = roll.value < chance ? 'beat' : 'held';
     }
     // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
@@ -224,13 +231,13 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   const beaten = outcome === 'beat' ? defenderId : null;
   const broke = beaten !== null && !state.events.some((e) => e.type === 'brokenTackle' && e.defenderId === beaten && e.timeMs === now);
   const brokeEvent: SimEvent[] = beaten !== null && broke ? [{ type: 'brokenTackle', defenderId: beaten, timeMs: now }] : [];
-  return {
+  return noteMove(state, {
     ...state,
     rng,
     disks,
     moves,
     events: [...state.events, moveEvent, ...brokeEvent],
-  };
+  }, kind, config);
 }
 
 /** The carrier's move this tick, if one is under way. */
@@ -266,22 +273,22 @@ export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): {
 
 /** Hook for tackles: how much likelier a tackle on the carrier is now (a move's own factor, or exposure after a failed one). */
 export function moveTackleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
-  const m = state.moves;
-  if (!m || m.carrierId !== carrierId) return 1;
+  const m = state.moves, off = stumbleTackleFactor(state, carrierId, config);
+  if (!m || m.carrierId !== carrierId) return off;
   const a = activeMove(state);
   const own = a ? config.moves.moves[a.kind].tackleFactor : 1;
   const exp = m.exposed && m.exposed.untilMs > state.timeMs ? m.exposed.tackleFactor : 1;
-  return own * exp;
+  return own * exp * off;
 }
 
 /** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
 export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
-  const m = state.moves;
-  if (!m || m.carrierId !== carrierId) return 1;
+  const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config);
+  if (!m || m.carrierId !== carrierId) return off;
   const a = activeMove(state);
   const own = a ? config.moves.moves[a.kind].fumbleFactor : 1;
   const exp = m.exposed && m.exposed.untilMs > state.timeMs ? m.exposed.fumbleFactor : 1;
-  return own * exp;
+  return own * exp * off;
 }
 
 /**
