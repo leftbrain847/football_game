@@ -8,6 +8,7 @@ import type { NextAoConfig } from '../../../engine/src/config/next/ao';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, playWeights, TRY_SITUATION, type TeamStaff } from '../../league/adapt/staff';
 import { callOfKey, COL, isKickRow, PLAY_KINDS, type DimProgram, type Warehouse } from '../../league/playlog';
+import type { GameView, PeekedStep } from '../../league/match';
 import { staffPlay, situationOfGame, type LiveStaff } from '../staff_calls';
 import { playSeed, type AiPlay, type GameState } from '../session';
 import { NEXT_AO } from './ao';
@@ -76,4 +77,16 @@ export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | nul
   // Compiled as the staff's own call would be (staffPlay), so the snap is logged and replayed the same way.
   const { layerSeed } = staffPlay(staff, g, base);
   return { entry, playId: entry.program.id, layer: compileProgram(entry.program, entry.mastery, layerSeed, DEFAULT_CALLER_CONFIG.mastery), layerSeed, decision };
+}
+
+/**
+ * The computer's play in a league game run by the stepper (src/game/league_game.ts `LeagueGame.theirCaller`): a play id
+ * from its staff's book (a standard league: the engine's), for the snap `p` lines up. Null when `p` isn't a snap.
+ */
+export function smartLeaguePlay(v: GameView, p: PeekedStep): string | null {
+  if (p.kind !== 'snap') return null;
+  const offense = p.series.drive.offense, d = p.series.drive, seed = v.log?.games[0]?.seed ?? 0;
+  const view = aoView({ seed, snapSeed: p.snap.setup.seed, series: p.series, clock: p.clock }, aoHistory(v.log, offense, v.base), v.base);
+  const book = v.staffs ? staffBook(v.staffs[offense].staff, d, v.base) : aoBook(v.base.plays.entries, d.distance, v.base.offenseCaller, v.base.defenseCaller);
+  return book[aoCall(view, book, aoConfig(v.base), v.base.defenseCaller).index]!.id;
 }

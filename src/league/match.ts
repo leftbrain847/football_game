@@ -362,6 +362,12 @@ export interface SnapOverride {
   play?: string;
   /** On defense: the call. */
   defense?: DefenseCall;
+  /**
+   * On defense: the other team's play, picked by a smarter caller than its staff's (next gameplay's Smarter offense,
+   * src/game/next/ao_calls.ts), named as `play` is from that team's book. The rest of its call (how well it runs it, the
+   * side) stays its staff's. Only the game screen sets it; absent: its own caller, as in every sim.
+   */
+  theirPlay?: string;
   /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
   fourth?: FourthDownCall;
   /** After its touchdown: `kick` or `two`; with XFL tries (`specialTeams.tries.mode`) the option's index in `tryOptions`. */
@@ -762,13 +768,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const checkOverride = (ov: SnapOverride | undefined): void => {
     if (!ov) return;
     if (ov.team !== 0 && ov.team !== 1) throw new Error(`override team ${String(ov.team)}`);
-    const play = (id: string | undefined, what: string): void => {
+    const play = (id: string | undefined, what: string, team: Team = ov.team): void => {
       if (id === undefined) return;
-      const ok = o.staffs ? o.staffs[ov.team].staff.book.some((e) => e.program.id === id) : base.plays.entries.some((p) => p.id === id);
+      const ok = o.staffs ? o.staffs[team].staff.book.some((e) => e.program.id === id) : base.plays.entries.some((p) => p.id === id);
       if (!ok) throw new Error(`${what}: no play ${id} ${o.staffs ? "in the team's book" : 'in the engine'}`);
     };
     play(ov.play, 'play');
     play(ov.tryPlay, 'tryPlay');
+    play(ov.theirPlay, 'theirPlay', ov.team === 0 ? 1 : 0);
     const call = (d: DefenseCall | undefined, what: string): void => {
       if (d === undefined) return;
       if (!base.formation.defensePackages.some((p) => p.id === d.packageId)) throw new Error(`${what}: no defense package ${d.packageId}`);
@@ -899,6 +906,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const offS = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       let pcall = callProgram(offS.staff, sit, base, s * 13);
       if (mine?.play !== undefined) { pcall = programCall(offS.staff, mine.play, s * 13); used.push('play'); }
+      else if (theirs?.theirPlay !== undefined) { pcall = programCall(offS.staff, theirs.theirPlay, s * 13); used.push('theirPlay'); }
       playId = pcall.entry.program.id;
       entry = pcall.entry;
       // The side of the call: a play the player picked keeps his side (his Flip is in his layers).
@@ -936,6 +944,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       dcall = callDefense(raw, base, s * 7);
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       playId = callOffense(raw, callBase[offense]!, s * 13);
+      if (theirs?.theirPlay !== undefined) { playId = theirs.theirPlay; used.push('theirPlay'); }
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
       // No staff, no film: the engine's caller flips at the prior (a play the player picked keeps his side).
       else flipLayer = callFlipPrior(s, flipCfg);
@@ -948,7 +957,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
     // A snap a person plays (his play, defense, inputs or layers, on either side) has no audibles: the screen draws that snap itself, from his calls.
-    const personPlays = !!ov && (ov.play !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+    const personPlays = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
     if (entry && acfg.enabled && !personPlays) {
       const prog = entry.program, sim = simInputs(playId, carrierIdOf(prog), motionsOf(prog));
       let eng: ReturnType<typeof presnapView> | undefined;

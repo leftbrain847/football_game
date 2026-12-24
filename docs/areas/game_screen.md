@@ -118,7 +118,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AO
-- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. League games run by the stepper (`opts.run`) don't use it yet. Test: `test/game/next/ao_calls.test.ts`.
+- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. In a league game run by the stepper (`opts.run`), `LeagueGame.theirCaller` asks `smartLeaguePlay` on the snaps you defend and the step takes it as `SnapOverride.theirPlay`; watched and simmed snaps keep their staff's. Tests: `test/game/next/ao_calls.test.ts`, `ao_league.test.ts`.
 
 ### KI
 - Nothing merged yet.

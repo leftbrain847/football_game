@@ -212,6 +212,12 @@ export class LeagueGame {
   private drawing: { step: LeagueStep; snap: WatchedSnap } | null = null;
   /** The run's own seed (its play log's game row). */
   readonly seed: number;
+  /**
+   * Their play on a snap you defend, picked by the game screen instead of their staff (Smarter offense,
+   * src/game/next/ao_calls.ts), from the game before the snap; null keeps their staff's. It is asked before your call
+   * is put on the snap, and never told it. Absent (the default): their staff's, as in the sim.
+   */
+  theirCaller: ((game: PeekedStep) => string | null) | null = null;
 
   /**
    * `abbr`: the teams' abbreviations as the screen has them (you, them), for banners. `seat`: your team in the run
@@ -328,7 +334,11 @@ export class LeagueGame {
         if (isRefused(id)) return id;
         ov.play = id;
       }
-    } else if (you.defense) ov.defense = you.defense;
+    } else {
+      const theirs = this.theirCaller?.(first) ?? null;
+      if (theirs !== null) ov.theirPlay = theirs;
+      if (you.defense) ov.defense = you.defense;
+    }
     const called = this.tryPeek(ov);
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
     const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
