@@ -133,6 +133,84 @@
    "repo": "leftbrain847/football_game",
    "prefix": "pt-",
    "done": false
+  },
+  {
+   "lane": "QB2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "qb2-",
+   "done": false
+  },
+  {
+   "lane": "OL2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ol2-",
+   "done": false
+  },
+  {
+   "lane": "BL",
+   "repo": "leftbrain847/football_game",
+   "prefix": "bl-",
+   "done": false
+  },
+  {
+   "lane": "PU",
+   "repo": "leftbrain847/football_game",
+   "prefix": "pu-",
+   "done": false
+  },
+  {
+   "lane": "RF",
+   "repo": "leftbrain847/football_game",
+   "prefix": "rf-",
+   "done": false
+  },
+  {
+   "lane": "MQ",
+   "repo": "leftbrain847/football_game",
+   "prefix": "mq-",
+   "done": false
+  },
+  {
+   "lane": "ST",
+   "repo": "leftbrain847/football_game",
+   "prefix": "st-",
+   "done": false
+  },
+  {
+   "lane": "BZ",
+   "repo": "leftbrain847/football_game",
+   "prefix": "bz-",
+   "done": false
+  },
+  {
+   "lane": "FX",
+   "repo": "leftbrain847/football_game",
+   "prefix": "fx-",
+   "done": false
+  },
+  {
+   "lane": "RD",
+   "repo": "leftbrain847/football_game",
+   "prefix": "rd-",
+   "done": false
+  },
+  {
+   "lane": "TR",
+   "repo": "leftbrain847/football_game",
+   "prefix": "tr-",
+   "done": false
+  },
+  {
+   "lane": "PL",
+   "repo": "leftbrain847/football_game",
+   "prefix": "pl-",
+   "done": false
+  },
+  {
+   "lane": "PD",
+   "repo": "leftbrain847/football_game",
+   "prefix": "pd-",
+   "done": false
   }
  ]
 }
