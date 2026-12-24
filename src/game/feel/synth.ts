@@ -10,7 +10,7 @@
 export const RATE = 24000;
 export const CROWD_RATE = 16000;
 
-export type SampleId = 'padsLight1' | 'padsLight2' | 'padsMid1' | 'padsMid2' | 'padsBig1' | 'padsBig2' | 'turf' | 'slap' | 'boot' | 'down' | 'set' | 'hut' | 'whistle' | 'murmur' | 'cheer' | 'roar' | 'groan';
+export type SampleId = 'padsLight1' | 'padsLight2' | 'padsMid1' | 'padsMid2' | 'padsBig1' | 'padsBig2' | 'turf' | 'slap' | 'boot' | 'down' | 'set' | 'hut' | 'whistle' | 'kill' | 'chant' | 'murmur' | 'cheer' | 'roar' | 'groan';
 
 export interface Sample { data: Float32Array; rate: number }
 
@@ -22,6 +22,9 @@ const VOWEL = {
   uh: [[660, 1], [1200, 0.8], [2500, 0.35]],
   ow: [[440, 1], [900, 0.55], [2500, 0.12]],
   oh: [[470, 1], [850, 0.6], [2450, 0.08]],
+  ee: [[300, 1], [2250, 0.75], [2900, 0.4]],
+  ih: [[420, 1], [1900, 0.8], [2550, 0.4]],
+  l: [[360, 1], [1050, 0.35], [2600, 0.12]],
   n: [[270, 1], [1500, 0.12], [2400, 0.05]],
 } satisfies Record<string, Vowel>;
 
@@ -42,6 +45,11 @@ export const SYNTH = {
   cadence: { hz: 175, rise: 1.12, lowpassHz: 4200 },
   /** The official's whistle: its pitch, the pea's flutter and depth, its length. */
   whistle: { hz: 2780, flutterHz: 41, flutter: 0.045, ms: 420 },
+  /**
+   * The home crowd's chant on a big down, two beats and two claps: when each part starts and how long it lasts (ms) in a
+   * bar of `barMs`, over `voices` voices that never quite come in together (`looseMs`).
+   */
+  chant: { barMs: 2000, voices: 26, looseMs: 45, parts: [{ vowel: 'ee', atMs: 0, ms: 330 }, { vowel: 'eh', atMs: 500, ms: 300 }, { vowel: 'n', atMs: 790, ms: 90 }], hiss: { atMs: 870, ms: 130 }, clapsAtMs: [1250, 1550], clappers: 40 },
   /** The crowd's loops: seconds, cross-faded into themselves over `seamS`, and how many voices. */
   crowd: { loopS: 3, seamS: 0.35, voices: 34 },
 } as const;
@@ -150,7 +158,7 @@ export function boot(seed: number): Float32Array {
   let phase = 0;
   for (let i = 0; i < n; i++) {
     const t = i / samples(42, RATE);
-    phase += (2 * Math.PI * (150 + 170 * Math.exp(-t * 3))) / RATE;
+    phase += (2 * Math.PI * (230 + 260 * Math.exp(-t * 3))) / RATE;
     out[i] = Math.tanh(out[i]! * 1.4 + 0.75 * Math.sin(phase) * Math.exp(-t) * Math.min(1, i / 30));
   }
   return finish(out, RATE, 0.92, 0.8);
@@ -159,14 +167,16 @@ export function boot(seed: number): Float32Array {
 /** One stretch of speech: a vowel sung at a pitch, a hiss, a burst or a gap. */
 type Sound = { ms: number; gain: number } & ({ vowel: Vowel; breath: number } | { hissHz: number } | { gap: true });
 
-const WORDS: Record<'down' | 'set' | 'hut', Sound[]> = {
+const WORDS: Record<'down' | 'set' | 'hut' | 'kill', Sound[]> = {
+  // The change of play, called twice.
+  kill: [{ hissHz: 2300, ms: 38, gain: 0.55 }, { vowel: VOWEL.ih, breath: 0.12, ms: 130, gain: 1 }, { vowel: VOWEL.l, breath: 0, ms: 85, gain: 0.55 }, { gap: true, ms: 90, gain: 0 }, { hissHz: 2300, ms: 38, gain: 0.55 }, { vowel: VOWEL.ih, breath: 0.12, ms: 130, gain: 1 }, { vowel: VOWEL.l, breath: 0, ms: 85, gain: 0.55 }],
   down: [{ vowel: VOWEL.n, breath: 0, ms: 25, gain: 0.5 }, { hissHz: 2600, ms: 9, gain: 0.5 }, { vowel: VOWEL.ah, breath: 0.12, ms: 170, gain: 1 }, { vowel: VOWEL.ow, breath: 0.08, ms: 110, gain: 0.8 }, { vowel: VOWEL.n, breath: 0, ms: 110, gain: 0.45 }],
   set: [{ hissHz: 5200, ms: 95, gain: 0.3 }, { vowel: VOWEL.eh, breath: 0.12, ms: 170, gain: 1 }, { gap: true, ms: 28, gain: 0 }, { hissHz: 3600, ms: 28, gain: 0.35 }],
   hut: [{ vowel: VOWEL.uh, breath: 1, ms: 45, gain: 0.4 }, { vowel: VOWEL.uh, breath: 0.12, ms: 120, gain: 1 }, { gap: true, ms: 22, gain: 0 }, { hissHz: 3600, ms: 24, gain: 0.35 }],
 };
 
 /** The quarterback barks one word. */
-export function bark(word: 'down' | 'set' | 'hut', seed: number): Float32Array {
+export function bark(word: 'down' | 'set' | 'hut' | 'kill', seed: number): Float32Array {
   const C = SYNTH.cadence, rnd = stream(seed), total = WORDS[word].reduce((s, p) => s + p.ms, 0);
   const n = samples(total + 40, RATE), out = new Float32Array(n);
   let at = 0, phase = 0;
@@ -262,6 +272,38 @@ export function crowdLoop(kind: 'murmur' | 'cheer' | 'roar', seed: number): Floa
   return loop;
 }
 
+/** One bar of the home crowd's chant, played round and round while their defense digs in. */
+export function chant(seed: number): Float32Array {
+  const C = SYNTH.chant, R = CROWD_RATE, n = samples(C.barMs, R), rnd = stream(seed), out = new Float32Array(n);
+  const voices = Array.from({ length: C.voices }, () => ({ hz: 130 * 2.6 ** rnd(), late: rnd() * C.looseMs, loud: 0.4 + 0.6 * rnd(), ph: rnd() }));
+  for (const [k, p] of C.parts.entries()) {
+    const src = new Float32Array(n), y = new Float32Array(n), len = samples(p.ms, R);
+    for (const v of voices) {
+      const at = samples(p.atMs + v.late, R);
+      let ph = v.ph;
+      for (let i = 0; i < len && at + i < n; i++) {
+        const u = i / len;
+        // The first word is held high, the second drops.
+        ph += (v.hz * (k === 0 ? 1.08 : 1 - 0.12 * u)) / R;
+        if (ph >= 1) ph -= 1;
+        src[at + i] = src[at + i]! + (ph < 0.4 ? 0.6 : -0.4) * v.loud * Math.min(1, u * 9, (1 - u) * 6);
+      }
+    }
+    const from = samples(p.atMs, R), to = Math.min(n, from + len + samples(C.looseMs, R));
+    for (let i = from; i < to; i++) src[i] = src[i]! + (rnd() * 2 - 1) * 1.6 * Math.min(1, (i - from) / 400, (to - i) / 400);
+    for (const [hz, g] of VOWEL[p.vowel]) band(src, y, hz, 2.6, g, R);
+    for (let i = 0; i < n; i++) out[i] = out[i]! + y[i]!;
+  }
+  const hiss = new Float32Array(n), h0 = samples(C.hiss.atMs, R), hn = samples(C.hiss.ms, R);
+  for (let i = 0; i < hn; i++) hiss[h0 + i] = (rnd() * 2 - 1) * Math.sin((Math.PI * i) / hn);
+  band(hiss, out, 5000, 0.8, 1.5, R);
+  for (const atMs of C.clapsAtMs) for (let k = 0; k < C.clappers; k++) {
+    const at = samples(atMs + rnd() * C.looseMs * 1.4, R), g = 0.5 + rnd();
+    for (let i = 0; i < 500 && at + i < n; i++) out[at + i] = out[at + i]! + (rnd() * 2 - 1) * g * Math.exp(-i / 70);
+  }
+  return finish(dull(out, 5200, R), R, 0.9, 4);
+}
+
 /** The whole stand's "ohhh": it comes in fast, falls and dies away. */
 export function groan(seed: number): Float32Array {
   const R = CROWD_RATE, n = samples(1700, R), rnd = stream(seed), src = new Float32Array(n), out = new Float32Array(n);
@@ -296,9 +338,11 @@ export const RECIPES: Record<SampleId, () => Sample> = {
   set: () => ({ data: bark('set', 52), rate: RATE }),
   down: () => ({ data: bark('down', 51), rate: RATE }),
   whistle: () => ({ data: whistle(61), rate: RATE }),
+  kill: () => ({ data: bark('kill', 54), rate: RATE }),
   murmur: () => ({ data: crowdLoop('murmur', 71), rate: CROWD_RATE }),
   roar: () => ({ data: crowdLoop('roar', 73), rate: CROWD_RATE }),
   cheer: () => ({ data: crowdLoop('cheer', 72), rate: CROWD_RATE }),
   groan: () => ({ data: groan(74), rate: CROWD_RATE }),
+  chant: () => ({ data: chant(75), rate: CROWD_RATE }),
 };
 export const SAMPLE_IDS = Object.keys(RECIPES) as SampleId[];

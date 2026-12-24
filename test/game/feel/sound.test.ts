@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayResult, SimEvent, Situation, Stone } from '../../../engine/src';
 import { DEFAULT_NEXT_SETTINGS } from '../../../src/game/next';
 import { DEFAULT_SOUND } from '../../../src/game/sound';
-import { crowdMix, crowdStanding, crowdStep, crowdTarget, DEFAULT_CROWD, kickHeard, kickReaction, QUIET_CROWD, reactionTo, withReaction, type CrowdScene } from '../../../src/game/feel/crowd';
+import { chanting, crowdMix, crowdStanding, crowdStep, crowdTarget, DEFAULT_CROWD, kickHeard, kickReaction, QUIET_CROWD, reactionTo, withReaction, type CrowdScene } from '../../../src/game/feel/crowd';
 import { cadenceCues, DEFAULT_FEEL_CUES, gameDayCues, padsFor } from '../../../src/game/feel/cues';
 import { DEFAULT_HITS, hitsOf, strengthOf, type Hit } from '../../../src/game/feel/hits';
 import { FEEL_FEATURES, feelOn } from '../../../src/game/feel/settings';
@@ -75,6 +75,7 @@ describe('what a tick sounds like', () => {
     expect(gameDayCues([], [hit(1)], 0, { ...ctx, yours: false }).samples[0]!.gain).toBeCloseTo(DEFAULT_FEEL_CUES.hardGain * DEFAULT_SOUND.theirGain);
     expect(cadenceCues(false)[0]!.gain).toBeLessThan(cadenceCues(true)[0]!.gain);
     expect(cadenceCues(true).map((c) => c.id)).toEqual(['down', 'set']);
+    expect(cadenceCues(true, true).map((c) => c.id)).toEqual(['kill', 'set']);
   });
 });
 
@@ -107,6 +108,14 @@ describe('the crowd', () => {
     expect(reactionTo(result({ yards: 11 }), sit(3), true)).toMatchObject({ mood: 1, level: DEFAULT_CROWD.react.conversion });
     expect(reactionTo(result({ yards: -6 }), sit(1, 10, 95), false)).toMatchObject({ mood: 1, level: DEFAULT_CROWD.react.takeaway });
     expect(reactionTo(result({ yards: 2 }), sit(1), true)).toBeNull();
+  });
+  it('chants for its defense on a big down, only before the snap', () => {
+    const third = { situation: sit(3) };
+    expect(chanting(scene(third))).toBe(true);
+    expect(chanting(scene({ situation: sit(2) }))).toBe(false);
+    expect(chanting(scene({ ...third, homeBall: true }))).toBe(false);
+    expect(chanting(scene({ ...third, live: true }))).toBe(false);
+    expect(chanting(scene({ ...third, atTheLine: false }))).toBe(false);
   });
   it('answers kicks: a miss by the visitors is worth a roar, a good one of theirs a groan, an extra point little', () => {
     const miss = kickReaction(false, false, false), made = kickReaction(true, true, false), pat = kickReaction(true, true, true);

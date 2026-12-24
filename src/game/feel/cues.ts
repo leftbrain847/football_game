@@ -36,6 +36,8 @@ export interface FeelCueConfig {
   boot: number;
   /** The cadence: its words, when each comes after the offense is set, how loud. */
   cadence: readonly { word: 'down' | 'set'; atMs: number }[];
+  /** A play changed at the line: he calls it off, then sets them again. */
+  audible: readonly { word: 'kill' | 'set'; atMs: number }[];
   cadenceGain: number;
 }
 
@@ -53,6 +55,7 @@ export const DEFAULT_FEEL_CUES: FeelCueConfig = {
   hut: 0.32,
   boot: 0.6,
   cadence: [{ word: 'down', atMs: 450 }, { word: 'set', atMs: 1150 }],
+  audible: [{ word: 'kill', atMs: 60 }, { word: 'set', atMs: 1100 }],
   cadenceGain: 0.26,
 };
 
@@ -84,6 +87,6 @@ export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], t
   return { samples, kept };
 }
 
-/** The quarterback's words once the offense is set. */
-export const cadenceCues = (yours: boolean, c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND): SampleCue[] =>
-  c.cadence.map((w) => ({ kind: 'sample', id: w.word, gain: c.cadenceGain * (yours ? 1 : plain.theirGain), delayMs: w.atMs, cadence: true }));
+/** The quarterback's words once the offense is set, or (`changed`) once the play was changed at the line. */
+export const cadenceCues = (yours: boolean, changed = false, c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND): SampleCue[] =>
+  (changed ? c.audible : c.cadence).map((w) => ({ kind: 'sample', id: w.word, gain: c.cadenceGain * (yours ? 1 : plain.theirGain), delayMs: w.atMs, cadence: true }));

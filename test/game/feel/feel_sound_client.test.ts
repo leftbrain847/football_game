@@ -55,6 +55,16 @@ describe('game-day sound, the player', () => {
     r.feel.frame(16, scene(), 'b', true);
     expect(r.words().every((x) => x.stopped)).toBe(true);
   });
+  it('the chant starts on its first beat, plays once at a time, and is gone a moment after the snap', () => {
+    const r = ready(), third = { homeBall: false, situation: { down: 3, distance: 4, yardsToGoal: 40 }, atTheLine: true };
+    const chants = () => r.log.filter((x) => x.loop).slice(6);
+    for (let i = 0; i < 10; i++) r.feel.frame(16, scene(third), 'a', true);
+    expect(chants()).toHaveLength(1);
+    for (let i = 0; i < 200; i++) r.feel.frame(16, scene({ ...third, live: true }), 'a', true);
+    expect(chants().map((x) => x.stopped)).toEqual([true]);
+    r.feel.frame(16, scene(third), 'b', true);
+    expect(chants()).toHaveLength(2);
+  });
   it('off stops everything and brings the plain bed back; muted, nothing starts', () => {
     const r = ready();
     r.feel.off();

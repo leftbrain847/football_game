@@ -5,7 +5,7 @@
  */
 import type { PlayState } from '../../../engine/src';
 import type { CueContext, SoundConfig } from '../../game/sound';
-import { crowdMix, crowdStanding, crowdStep, crowdTarget, QUIET_CROWD, reactionTo, withReaction, type CrowdScene, type CrowdState, type Reaction } from '../../game/feel/crowd';
+import { chanting, crowdMix, crowdStanding, crowdStep, crowdTarget, QUIET_CROWD, reactionTo, withReaction, type CrowdScene, type CrowdState, type Reaction } from '../../game/feel/crowd';
 import { cadenceCues, DEFAULT_FEEL_CUES, gameDayCues, type SampleCue } from '../../game/feel/cues';
 import { hitsOf } from '../../game/feel/hits';
 import { RECIPES, SAMPLE_IDS, type SampleId } from '../../game/feel/synth';
@@ -17,6 +17,9 @@ export const FEEL_MIX = {
   roar: 0.42,
   cheer: 0.3,
   groan: 0.4,
+  /** The home crowd's chant for its defense, and how fast it comes and goes (s). */
+  chant: 0.26,
+  chantFollowS: 0.25,
   /** The groan comes this long after a kick's boot. */
   kickMs: 350,
   /** Each loop plays once left and once right, this much slower on the right: wide, and never the same bar twice. */
@@ -33,7 +36,7 @@ export const FEEL_MIX = {
   trim: 1.25,
 } as const;
 
-const LOOPS = ['murmur', 'roar', 'cheer'] as const;
+const LOOPS = ['murmur', 'roar', 'cheer', 'chant'] as const;
 type Loop = (typeof LOOPS)[number];
 
 export class FeelSound {
@@ -43,7 +46,11 @@ export class FeelSound {
   private cadence: AudioBufferSourceNode[] = [];
   private crowd: CrowdState = QUIET_CROWD;
   private lined: unknown = null;
+  /** The last frame was at the line: a new snap now is a play changed there. */
+  private atLine = false;
   private count = 0;
+  /** How long the chant still sounds after it stops (ms). */
+  private chantLeftMs = 0;
 
   constructor(private readonly sound: Sound, private readonly plain: SoundConfig) {}
 
@@ -80,14 +87,19 @@ export class FeelSound {
     if (this.lined !== snap || !scene.atTheLine) this.hushCadence();
     if (scene.atTheLine && !scene.live && this.lined !== snap) {
       this.lined = snap;
-      for (const c of cadenceCues(yours, undefined, this.plain)) this.playSample(c);
+      for (const c of cadenceCues(yours, this.atLine, undefined, this.plain)) this.playSample(c);
     }
+    this.atLine = scene.atTheLine && !scene.live;
     this.crowd = crowdStep(this.crowd, crowdTarget(scene), dtMs);
     if (!out) return;
-    const mix = crowdMix(this.crowd);
+    this.chantLeftMs = chanting(scene) ? FEEL_MIX.chantFollowS * 6000 : Math.max(0, this.chantLeftMs - dtMs);
+    if (!this.chantLeftMs) this.drop('chant');
+    const mix = { ...crowdMix(this.crowd), chant: chanting(scene) ? 1 : 0 };
     for (const id of LOOPS) {
+      // The chant starts from its first beat each time, and is dropped once it has died away.
+      if (id === 'chant' && !mix.chant && !this.chantLeftMs) continue;
       const l = this.loops.get(id) ?? this.startLoop(id);
-      l?.gain.gain.setTargetAtTime(mix[id] * FEEL_MIX[id], out.ctx.currentTime, FEEL_MIX.followS);
+      l?.gain.gain.setTargetAtTime(mix[id] * FEEL_MIX[id], out.ctx.currentTime, id === 'chant' ? FEEL_MIX.chantFollowS : FEEL_MIX.followS);
     }
   }
 
@@ -102,7 +114,9 @@ export class FeelSound {
       this.bus = null;
     }
     this.crowd = QUIET_CROWD;
+    this.chantLeftMs = 0;
     this.lined = null;
+    this.atLine = false;
     this.sound.setBed(true);
   }
 
@@ -151,21 +165,28 @@ export class FeelSound {
     this.cadence = [];
   }
 
+  private drop(id: Loop): void {
+    this.loops.get(id)?.stop();
+    this.loops.delete(id);
+  }
+
   private startLoop(id: Loop): { gain: GainNode; stop: () => void } | null {
     const buffer = this.made.get(id), o = buffer ? this.out() : null;
     if (!buffer || !o) return null;
     const gain = o.ctx.createGain();
     gain.gain.value = 0;
     gain.connect(o.node);
-    const srcs = [-1, 1].map((side) => {
+    // The chant is one crowd in time: both sides the same, nearly in the middle.
+    const together = id === 'chant';
+    const srcs = (together ? [0] : [-1, 1]).map((side) => {
       const src = o.ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
-      src.playbackRate.value = side < 0 ? 1 : FEEL_MIX.detune;
+      src.playbackRate.value = side <= 0 ? 1 : FEEL_MIX.detune;
       const pan = o.ctx.createStereoPanner();
       pan.pan.value = side * FEEL_MIX.spread;
       src.connect(pan).connect(gain);
-      src.start(0, side < 0 ? 0 : buffer.duration / 2);
+      src.start(0, side <= 0 ? 0 : buffer.duration / 2);
       return src;
     });
     const l = { gain, stop: () => { for (const s of srcs) s.stop(); gain.disconnect(); } };
