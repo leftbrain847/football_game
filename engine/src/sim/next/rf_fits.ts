@@ -66,10 +66,19 @@ const deepSafeties = (state: PlayState): Stone[] =>
     .filter((d) => { const a = state.defense.assignments?.[d.id]; return d.side === 'defense' && d.role === 'S' && a?.type === 'zone' && !!a.deep; })
     .sort((a, b) => b.home.y - a.home.y || compareIds(a.id, b.id));
 
+/** The blockers who stand together, out from the one nearest the ball: a tight end split wide is no part of the line, so there is no gap beside him to fit. */
+export function lineOf(across: readonly Stone[], spotX: number, splitYds: number): Stone[] {
+  if (across.length === 0) return [];
+  let lo = across.reduce((m, b, i) => (Math.abs(b.pos.x - spotX) < Math.abs(across[m]!.pos.x - spotX) ? i : m), 0), hi = lo;
+  while (lo > 0 && across[lo]!.pos.x - across[lo - 1]!.pos.x <= splitYds) lo--;
+  while (hi < across.length - 1 && across[hi + 1]!.pos.x - across[hi]!.pos.x <= splitYds) hi++;
+  return across.slice(lo, hi + 1);
+}
+
 /** At the snap of a run (or a draw's handoff): who has which gap, who reads what, who stays deep. */
 export function rfStart(state: PlayState, line: LineState, play: RunPlayDef, dir: 1 | -1, front: readonly Stone[], blockers: readonly Stone[], blitzers: readonly string[], backId: string | null, config: ResolvedConfig): LineState {
   const C = config.next.rf, R = config.run;
-  const wall = blockers.filter((b) => b.pos.y - state.losY > -R.secondLevelYds && !line.pullers?.includes(b.id)).sort(byX);
+  const wall = lineOf(blockers.filter((b) => b.pos.y - state.losY > -R.secondLevelYds && !line.pullers?.includes(b.id)).sort(byX), state.spotX, C.wallSplitYds);
   if (wall.length === 0) return line;
   const out = R.fit.outsideGapYds;
   const gaps: RfGap[] = [{ left: null, right: wall[0]!.id, x: wall[0]!.pos.x - out }];

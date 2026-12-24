@@ -54,6 +54,16 @@ describe('on', () => {
     }
   });
 
+  it('a tight end split wide makes no gaps out there: every gap is on the line', () => {
+    const cfg = with_({ formation: { receiverRoles: ['WR', 'TE', 'TE', 'TE', 'RB'], defensePackageId: 'base43' } });
+    for (const dir of [1, -1] as const) {
+      const s = ticks(cfg, 'power', 2, dir)[0]!;
+      expect(Math.max(...s.disks.filter((d) => d.role === 'TE').map((d) => Math.abs(d.pos.x - s.spotX)))).toBeGreaterThan(15);
+      expect(s.line!.rf!.gaps.length).toBeGreaterThan(5);
+      for (const g of s.line!.rf!.gaps) expect(Math.abs(g.x - s.spotX)).toBeLessThan(10);
+    }
+  });
+
   it('a gap moves with its blockers', () => {
     const s = ticks(on, 'insideZone', 2)[0]!, g = s.line!.rf!.gaps[2]!;
     const moved: PlayState = { ...s, disks: s.disks.map((d) => (d.id === g.left || d.id === g.right ? { ...d, pos: { x: d.pos.x + 1.5, y: d.pos.y } } : d)) };
