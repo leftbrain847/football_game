@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../../engine/src';
 import { contactsOf, cueOf, DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../../src/game/motion_pick';
-import { BC_WORDS, stumbleCallout } from '../../../src/game/next/bc';
+import { BC_GAUGE, BC_WORDS, gaugeColor, gaugeSpan, stumbleCallout } from '../../../src/game/next/bc';
 
 const ev = (phase: 'start' | 'recover' | 'fall', side: -1 | 1 = 1): SimEvent => ({ type: 'stumble', phase, carrierId: 'o5', defenderId: 'd8', side, timeMs: 1000 });
 const tackle: SimEvent = { type: 'tackle', tacklerId: 'd8', carrierId: 'o5', timeMs: 1000, yards: 4 };
@@ -24,10 +24,30 @@ describe('the stumble on the screen (BC)', () => {
     expect(contactsOf({ ...view, events }, {}).contacts).toEqual([]);
     expect(contactsOf({ ...view, events: [tackle] }, {}).contacts).toHaveLength(1);
   });
+  it('over the goal line on his face: no celebration, no man drawn onto him, and he stays down', () => {
+    const td: SimEvent = { type: 'touchdown', scorerId: 'o5', timeMs: 1000 };
+    const a = pickMotion(newPickState(), input('o5', [ev('fall'), td]));
+    expect(a.pick.action).toBe('fall_forward');
+    expect(pickMotion(a.state, { ...input('o5', [], 2, 9000), dead: true, speedMps: 0 }).pick.action).toBe('down');
+    const down: SimEvent = { type: 'ball_down', timeMs: 1000, result: { reason: 'touchdown', winnerId: 'o5' } as Extract<SimEvent, { type: 'ball_down' }>['result'] };
+    const body = (id: string, y: number) => ({ id, side: id === 'o5' ? 'offense' as const : 'defense' as const, pos: { x: 20, y }, vel: { x: 0, y: 5 }, facing: Math.PI / 2 });
+    const view = { timeMs: 1000, players: [body('o5', 20), body('d8', 21)], ball: { carrierId: null, status: 'dead', pos: { x: 20, y: 20.8 } } };
+    expect(contactsOf({ ...view, events: [ev('fall'), td, down] }, {}).contacts).toEqual([]);
+    expect(contactsOf({ ...view, events: [td, down] }, {}).contacts).toHaveLength(1);
+  });
   it('says so for your carrier only', () => {
     expect(stumbleCallout([ev('start')], 'o5')).toEqual({ text: BC_WORDS.start, tone: 'bad' });
     expect(stumbleCallout([ev('start'), ev('recover')], 'o5')?.tone).toBe('good');
     expect(stumbleCallout([ev('start')], 'o1')).toBeNull();
     expect(stumbleCallout([tackle], 'o5')).toBeNull();
+  });
+});
+
+describe('the balance gauge (BC)', () => {
+  it('fills from nothing to all the way round, and turns from low to high', () => {
+    expect(gaugeSpan(0)).toBe(0);
+    expect(gaugeSpan(1)).toBeCloseTo(Math.PI);
+    expect(gaugeSpan(3)).toBe(gaugeSpan(1));
+    expect([0.1, 0.5, 0.9].map((b) => gaugeColor(b))).toEqual([BC_GAUGE.low, BC_GAUGE.mid, BC_GAUGE.high]);
   });
 });

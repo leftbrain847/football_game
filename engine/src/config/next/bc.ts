@@ -45,6 +45,8 @@ export interface StumbleConfig {
    * run under him), none across it, and the same lost pulling straight against it.
    */
   stickPerS: number;
+  /** The stick let go: he helps himself this much (−1–1), as if it were held that well. */
+  idleStick: number;
   /**
    * An engine-run carrier's own feet, as if he held the stick this well (−1–1): this, plus his awareness delta times
    * `aiPerAwareness`, give or take `aiSpread` (one seeded draw a stumble).
@@ -61,6 +63,12 @@ export interface StumbleConfig {
   /** The hit: his speed is multiplied by this at once, and he is thrown this many yd/s away from the tackler, across his line. */
   hitSpeedKeep: number;
   lurchYps: number;
+  /**
+   * The way he lurches: his run plus this much of the shove across it, plus `leanPerSeverity` × the hit's severity. A
+   * brush leans him mostly on along his run (keep running); a hard hit throws him wide, and only going with it saves him.
+   */
+  leanAcross: number;
+  leanPerSeverity: number;
   /** While he stumbles tackles on him and fumbles are this many times likelier. */
   tackleFactor: number;
   fumbleFactor: number;
@@ -86,9 +94,9 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
     chanceRatings: { agility: 0.12, strength: 0.12 }, minChance: 0.05, maxChance: 0.75,
     afterMove: { truck: 0.25, stiffArm: 0.12 },
     start: 0.75, severityCost: 0.5, hitAgainCost: 0.35,
-    fallPerS: 0.9, fallAtSpeedPerS: 0.4, stickPerS: 3, aiStick: 0.55, aiPerAwareness: 0.2, aiSpread: 0.45,
+    fallPerS: 0.9, fallAtSpeedPerS: 0.4, stickPerS: 3, idleStick: 0.25, aiStick: 0.55, aiPerAwareness: 0.2, aiSpread: 0.45,
     ratingsPerS: { agility: 0.5, strength: 0.25 },
-    speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6,
+    speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6, leanAcross: 0.6, leanPerSeverity: 1.6,
     tackleFactor: 1.15, fumbleFactor: 1.5, fallYds: 1, graceMs: 500,
   },
 };
