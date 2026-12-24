@@ -67,6 +67,11 @@ describe('what the zones do about it', () => {
     expect(lean.get('d4')?.x).toBeCloseTo(E.leanYds);
     expect(lean.has('d5')).toBe(false);
   });
+  it('they lean less near the goal, where the zones are packed in', () => {
+    const goal = person.sport.field.endZoneYds + person.sport.field.lengthYds - 3;
+    const s = looked(E.stareMs, 1);
+    expect(planEyes({ ...s, losY: goal }, seen(s0), at, person).lean.get('d4')!.x).toBeLessThan(planEyes(s, seen(s0), at, person).lean.get('d4')!.x / 2);
+  });
   it('a man a person plays neither leans nor uses up the jump', () => {
     const s = { ...looked(E.stareMs, 'o1'), qb: { ...s0.qb, move: undefined } } as PlayState;
     const near = planEyes(s, seen(s0), at, on).jump;

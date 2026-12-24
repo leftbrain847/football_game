@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, length, type Vec } from '../../math/vec';
 import { depthScale } from '../defenseRoles';
+import { fieldLength } from '../field';
 import { compareIds, isActiveDefender, passerOf, type Assignment, type Observation, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { breakBase, eyesOn, lateFactor, planEyes, sawThrow, type Look } from './cv_eyes';
@@ -124,7 +125,7 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   deep.sort((a, b) => compareIds(a.d.id, b.d.id));
   const had = state.defense.cv?.has ?? {}, ran = state.defense.cv?.carry ?? [];
   const has = new Map<string, string | null>();
-  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered) : null;
+  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered, qbAt) : null;
   // On their men while the passer runs around, the underneath zones aren't watching his eyes.
   if (eyes && plaster && state.ball.status === 'held') for (const { d } of under) { eyes.lean.delete(d.id); delete eyes.jump[d.id]; }
   const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {}, ...(plaster ? { out: true as const } : {}) };
@@ -165,8 +166,9 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
   });
   // A vertical they can't take is run with underneath, and stays so until he breaks it off.
-  const carry = new Set<string>();
-  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config) && r.pos.y <= past + M.carryToYds) carry.add(r.id);
+  // Let go once he is well past everybody short (`carryToYds`), but never with the throw up, nor with nobody deep at all.
+  const carry = new Set<string>(), thrown = all.ball.status !== 'held';
+  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config) && (deep.length === 0 || r.pos.y <= past + M.carryToYds || (thrown && ran.includes(r.id)))) carry.add(r.id);
   const loose = new Map<string, string[]>();
   const over = new Set(deep.map(({ d }) => has.get(d.id)));
   for (const r of deepMen) {
@@ -245,18 +247,20 @@ function run(d: Stone, spot: Vec, vel: Vec, speed: number, config: ResolvedConfi
  */
 function deepCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   const M = config.next.cv.match, z = config.defense.zone;
-  const top = (r: Seen): number => now(r, seen, state).y + z.deepCushionYds + Math.max(0, r.vel.y) * z.deepBailS;
+  // Near the goal he stops short of the end line (a trade: less room behind him than in front) and waits there.
+  const last = fieldLength(config.sport) - Math.min(M.endLineYds, config.sport.field.endZoneYds / 2);
+  const top = (r: Seen): number => Math.min(last, now(r, seen, state).y + z.deepCushionYds + Math.max(0, r.vel.y) * z.deepBailS);
   const find = (id: string): Seen | undefined => seen.offense.find((o) => o.id === id);
   const id = plan.has.get(d.id), mine = id ? find(id) : undefined;
   const loose = (plan.loose.get(d.id) ?? []).map(find).filter((r): r is Seen => r !== undefined);
   if (mine) {
     const p = now(mine, seen, state);
-    let y = Math.max(a.landmark.y, top(mine)), vy = top(mine) >= a.landmark.y ? mine.vel.y : 0, x = p.x;
+    let y = Math.max(a.landmark.y, top(mine)), vy = top(mine) >= a.landmark.y && top(mine) < last ? mine.vel.y : 0, x = p.x;
     // Between the outermost of them, however many there are.
     const xs = loose.map((r) => now(r, seen, state).x);
     if (xs.length > 0) x += ((Math.min(...xs) + Math.max(...xs)) / 2 - p.x) * M.looseShade;
     for (const r of loose) {
-      if (top(r) > y) { y = top(r); vy = r.vel.y; }
+      if (top(r) > y) { y = top(r); vy = y < last ? r.vel.y : 0; }
     }
     return run(d, { x, y }, { x: mine.vel.x, y: vy }, speed, config);
   }
@@ -302,7 +306,7 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
   const mine = id === null ? undefined : seen.offense.find((o) => o.id === id);
   if (!mine) {
     // No guarding grass: into the throwing lane of the nearest threat, but only so far off his spot.
-    const qb = passerOf(state);
+    const from = plan.passer;
     let threat: Vec | null = null, best = Infinity;
     for (const r of seen.offense) {
       const p = now(r, seen, state);
@@ -311,8 +315,8 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
       if (far < best) { best = far; threat = p; }
     }
     if (plan.attacks === d.id && plan.passer) return { type: 'seek', point: plan.passer, speed, arrive: false };
-    if (!threat || !qb) return { type: 'seek', point: at, speed, arrive: true };
-    const lane = { x: threat.x + (qb.pos.x - threat.x) * M.laneShare, y: threat.y + (qb.pos.y - threat.y) * M.laneShare };
+    if (!threat || !from) return { type: 'seek', point: at, speed, arrive: true };
+    const lane = { x: threat.x + (from.x - threat.x) * M.laneShare, y: threat.y + (from.y - threat.y) * M.laneShare };
     const off = { x: lane.x - at.x, y: lane.y - at.y };
     const share = Math.min(1, M.squeezeYds / Math.max(1e-6, length(off)));
     return { type: 'seek', point: { x: at.x + off.x * share, y: Math.max(at.y, at.y + off.y * share) }, speed, arrive: true };
