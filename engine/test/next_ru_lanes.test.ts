@@ -54,12 +54,43 @@ describe('the block turns its man', () => {
     }
   });
 
+  it('counter, on the field: the men short of the hole end up to the back side and the kicked man outside, when they hold', () => {
+    let inside = 0, outside = 0, ni = 0, no = 0;
+    for (const dir of [1, -1] as const) for (let seed = 1; seed <= 40; seed++) {
+      let s = snapped(on, 'counter', seed, dir);
+      const start = s, hole = holeX(s, on);
+      for (let k = 0; k < 24 && s.phase === 'live'; k++) s = step(s, [], on);
+      for (const e of s.line?.engagements ?? []) {
+        if (e.fight !== 'hold' || s.timeMs - e.sinceMs < 500) continue;
+        const from = man(start, e.rusherId).pos.x, by = (man(s, e.rusherId).pos.x - from) * dir;
+        if ((from - hole) * dir < 0) (inside += by), ni++;
+        else (outside += by), no++;
+      }
+    }
+    expect(ni).toBeGreaterThan(20);
+    expect(no).toBeGreaterThan(5);
+    expect(inside / ni).toBeLessThan(-0.3);
+    expect(outside / no).toBeGreaterThan(0.3);
+  });
+
+  it('a draw starts its blocks fresh at the handoff', () => {
+    let s = snapped(on, 'draw', 1, 1);
+    while (s.phase === 'live' && !s.yac) s = step(s, [], on);
+    const turned = s.line!.engagements.filter((e) => e.fight);
+    expect(turned.length).toBeGreaterThan(1);
+    for (const e of turned) {
+      expect(s.timeMs - e.sinceMs).toBeLessThanOrEqual(on.sim.tickMs);
+      expect(e.holeSide).toBe(e.contact.x >= holeX(s, on) ? 1 : -1);
+    }
+  });
+
   it('turns a little each tick, through upfield, and stays a unit line', () => {
     const want = { x: 0.85, y: Math.sqrt(1 - 0.85 * 0.85) };
     let u = { x: -0.9, y: Math.sqrt(1 - 0.81) };
     for (let k = 0; k < 40; k++) {
       const next = turnToward(u, want, 0.125);
-      expect(distance(u, next)).toBeLessThan(0.13);
+      // The turn's chord, before the line is brought back to length: never past the cap by more than that rounding.
+      expect(distance(u, next)).toBeLessThanOrEqual(0.125 * 1.01);
       expect(Math.hypot(next.x, next.y)).toBeCloseTo(1, 9);
       expect(next.y).toBeGreaterThan(0);
       u = next;
