@@ -248,6 +248,19 @@ export class Stage {
     }
   }
 
+  /** Link the shaders under `o` ahead, without blocking, for where this stage draws: the canvas, or the finished frame's own target. */
+  compileAhead(o: unknown): Promise<unknown> {
+    if (!this.post) return this.renderer.compileAsync(o, this.camera, this.scene);
+    this.warmTarget ??= new THREE.WebGLRenderTarget(1, 1);
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.warmTarget);
+    try {
+      return this.renderer.compileAsync(o, this.camera, this.scene);
+    } finally {
+      this.renderer.setRenderTarget(prev);
+    }
+  }
+
   render(dtS: number): void {
     this.stadium.update(dtS);
     if (this.composer) this.composer.render(dtS);

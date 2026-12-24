@@ -37,6 +37,19 @@ describe('field effects, drawn (FX)', () => {
     expect(seen).toEqual([r.group]);
     expect(r.group.children).toHaveLength(2);
   });
+  it('turned off while its shaders are still linking, it leaves the field at once and is freed only after', async () => {
+    const r = rig();
+    let linked = (): void => {}, freed = 0;
+    r.group.children.forEach((m: any) => m.material.addEventListener('dispose', () => freed++));
+    const scene = new THREE.Scene();
+    scene.add(r.group as any);
+    r.fx.warm(() => new Promise<void>((ok) => { linked = ok; }));
+    r.fx.dispose();
+    expect([scene.children.length, freed]).toEqual([0, 0]);
+    linked();
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(freed).toBe(2);
+  });
   it('a tackle heard in any tick of a slow frame lands once', () => {
     const r = rig();
     for (let i = 0; i < 30; i++) r.frame();

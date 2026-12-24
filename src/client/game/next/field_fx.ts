@@ -23,6 +23,7 @@ export class FieldFx {
   private readonly guard = newFxGuard();
   private lastMs: number | null = null;
   private heard: SimEvent[] = [];
+  private linking: Promise<unknown> | null = null;
   private surface: TurfSurface = 'grass';
   /** What the turf has done since it was made, for the tests and the dev handle. */
   readonly count = { cut: 0, stride: 0, land: 0, dents: 0 };
@@ -36,7 +37,8 @@ export class FieldFx {
 
   /** Link its shaders ahead with `compile` (the renderer's `compileAsync`, for the canvas it will draw to), so the first cut of a snap doesn't stall. A failure only means they link when first drawn. */
   warm(compile: (group: unknown) => Promise<unknown>): void {
-    void compile(this.meshes.group).catch(() => undefined);
+    const done = compile(this.meshes.group).catch(() => undefined).then(() => { if (this.linking === done) this.linking = null; });
+    this.linking = done;
   }
 
   /** The engine's events, tick by tick: a slow frame draws several ticks at once, and a tackle can be in any of them. */
@@ -83,5 +85,10 @@ export class FieldFx {
   /** The share of effects drawn now (the frame guard's). */
   get quality(): number { return this.fx.quality; }
 
-  dispose(): void { this.meshes.dispose(); }
+  /** Out of the scene now; freed once its shaders have finished linking (three.js keeps polling a material it is linking, and throws if it is gone). */
+  dispose(): void {
+    this.meshes.group.removeFromParent();
+    if (this.linking) void this.linking.then(() => this.meshes.dispose());
+    else this.meshes.dispose();
+  }
 }
