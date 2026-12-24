@@ -87,7 +87,7 @@ export interface ReadLook {
   /** The lane: chevrons this far ahead of him, yds. */
   lane: { atYds: number[]; sizeM: number };
   /** The arrowhead at the hitter's feet, pointing at you: how far in front of him, and its size far and near. */
-  threat: { aheadM: number; sizeM: [number, number] };
+  threat: { aheadM: number; sizeM: [number, number]; /** The tip stops this far short of you. */ clearM: number };
 }
 
 export const DEFAULT_READ_LOOK: ReadLook = {
@@ -98,12 +98,12 @@ export const DEFAULT_READ_LOOK: ReadLook = {
   maxGrow: 1.8,
   late: { from: 3.2, to: 1.3, widthM: 0.16 },
   lane: { atYds: [1.9, 3, 4.1], sizeM: 0.75 },
-  threat: { aheadM: 1.1, sizeM: [0.7, 1.05] },
+  threat: { aheadM: 1.1, sizeM: [0.7, 1.05], clearM: 0.5 },
 };
 
 export interface LateRead { receiverId: string; /** Time left, 1 = just warned, 0 = shut. */ left: number }
 export interface LaneRead { /** Unit vector, engine terms (y upfield). */ heading: Vec; /** Yards of it that are clear. */ yds: number; /** 0-1, eased in and out. */ show: number }
-export interface ThreatRead { defenderId: string; /** Which way he comes at you. */ toward: Vec; /** 0 = just seen, 1 = on you. */ near: number }
+export interface ThreatRead { defenderId: string; /** Which way he comes at you. */ toward: Vec; /** 0 = just seen, 1 = on you. */ near: number; /** Between you, centre to centre. */ yds: number }
 
 /** What is read now, and the memory that keeps it steady from tick to tick. */
 export interface Reads {
@@ -179,7 +179,7 @@ function threatOn(target: Stone, s: PlayState, was: ThreatRead | null, reachYds:
   }
   if (!best) return null;
   const toward = unit({ x: target.pos.x - best.d.pos.x, y: target.pos.y - best.d.pos.y }) ?? { x: 0, y: -1 };
-  return { defenderId: best.d.id, toward, near: clamp01(1 - best.t / r.showS) };
+  return { defenderId: best.d.id, toward, near: clamp01(1 - best.t / r.showS), yds: Math.hypot(target.pos.x - best.d.pos.x, target.pos.y - best.d.pos.y) };
 }
 
 function lateNow(s: PlayState, dots: readonly CatchDot[], was: Reads, r: ReadRules['late']): Pick<Reads, 'late' | 'pace'> {
