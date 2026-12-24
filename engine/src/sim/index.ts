@@ -25,6 +25,7 @@ export * from './trenches';
 export * from './run';
 export * from './pursuit';
 export * from './playbook';
+export * from './next/pb_option';
 export * from './moves';
 export * from './aiMoves';
 export * from './learning';

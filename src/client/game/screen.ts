@@ -24,6 +24,8 @@ import {
   applyPlay,
   houseRuling,
   isReceiver,
+  optionCallOf,
+  runDefOf,
   renderView,
   type PlayDef,
   type PlaySetup,
@@ -204,8 +206,9 @@ import {
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
-import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
+import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
+import { optionCue, optionHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -1352,7 +1355,7 @@ export function runGame(
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
@@ -1780,6 +1783,8 @@ export function runGame(
    * engine's plays then your designs. The hurry-up and Coach rows and the audible keys read it; the cards and number keys read
    * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
+  /** The engine's plays on offer: with New plays on (src/game/next/), a quick game's picker has those too. */
+  const enginePlays = () => pickerBook(cfg(), !lg && !tut && !repRun);
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
   const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
@@ -1792,7 +1797,7 @@ export function runGame(
       list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
     } else {
       list = [
-        ...cfg().plays.entries.map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
+        ...enginePlays().map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
         ...(tut ? [] : designs.map((d) => ({ id: d.program.id, type: d.program.kind, label: `✎ ${d.program.name}`, note: '' }))),
       ];
     }
@@ -1806,7 +1811,7 @@ export function runGame(
     if (cardsMemo && cardsMemo.np === np && cardsMemo.key === key && cardsMemo.flip === flip) return cardsMemo.cards;
     // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
     const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
-    const drawn = new Map([...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
+    const drawn = new Map([...enginePlays().map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
     const cards = pickerPlays().flatMap((p): PickerCard[] => {
       const c = drawn.get(p.id);
       return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
@@ -2113,7 +2118,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
+    hint(called + (optionHint(curr, pbGuide()) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2663,7 +2668,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? '' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
+      hint(drillRun ? '' : optionHint(curr, pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -3361,9 +3366,10 @@ export function runGame(
 
   /** The run guide's hole dots (A9): your run, before the snap, at the play's designed hole (`RunPlayDef.hole`). */
   function runHolesNow(): RunHoleDot[] {
-    const c = curr.call;
-    if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
-    const def = cfg().run.plays.find((p) => p.id === c.runId);
+    // An option play (src/game/next/pb_screen.ts) shows the hole of the run it may become.
+    const c = curr.call.type === 'run' ? curr.call : optionCallOf(curr);
+    if (!yours() || curr.phase !== 'presnap' || !c) return [];
+    const def = runDefOf(cfg(), c.runId);
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
@@ -3545,6 +3551,7 @@ export function runGame(
     drawStumble(w, h, alpha);
     drawPointers(w, h);
     drawTags(w, h, alpha);
+    drawOptionCue(w, h, alpha);
     drawGhost(w, h, dtS);
   }
 
@@ -3563,6 +3570,19 @@ export function runGame(
   /** This frame's highlights: followed players and the men in the play (src/game/highlight.ts). */
   function marksNow() {
     return figureMarks(highlight, followedSpots(), involvedIds(curr, currV.players), painted());
+  }
+
+  /** How much help the called play's level gives, as the pass dots and the run guide have it. */
+  const pbGuide = (): number => pbGuideOf(playId, (k) => guideOpacity(k, difficulty[k]));
+  /** An option play's man to read (src/game/next/pb_screen.ts): READ over him, then what his choice asks for. */
+  function drawOptionCue(w: number, h: number, alpha: number): void {
+    if (!yours() || watching) return;
+    const cue = optionCue(curr, cfg(), pbGuide());
+    const p = cue && currV.players.find((x) => x.id === cue.id);
+    if (!cue || !p) return;
+    const a = prevV.players.find((x) => x.id === cue.id)?.pos ?? p.pos;
+    const at = field.screenPoint(venue.camera, { x: a.x + (p.pos.x - a.x) * alpha, y: a.y + (p.pos.y - a.y) * alpha }, OPTION_CUE.aboveYds, w, h);
+    if (!at.behind) hud.drawTags([{ x: at.at.x, y: at.at.y, text: cue.text }], cue.go ? OPTION_CUE.goTag : OPTION_CUE.tag);
   }
 
   /** Tags above followed players (the Tags highlight): "#23 Okafor", drawn as text on the overlay. */
