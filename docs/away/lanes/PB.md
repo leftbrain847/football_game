@@ -13,6 +13,7 @@
 - 22:33 | pb-they_run_them reviewed: FAIL, now fixed. Switching New plays off with the defense picker up left their call unknown; the QB measured the key man from where he lined up, not where he stood at the snap.
 - 22:33 | for the guide: branch `pb-gathered_for_in` is today's in-all_features with these branches, conflicts settled; `pb-gathered_they_run` adds the computer's new plays. test/game/next/du_pad.test.ts (lane DU) already fails 4 tests on in-all_features without either; with the second branch 2 more fail, because it relies on which play the computer calls on its first snap. Naming that play in the test's setup (the screen's `force` hook) would settle those 2.
 - 22:36 | jet sweep now comes behind the QB: with every ready feature on, half of them were tackled at the exchange (now a quarter lose yards; 4.2 yd a carry at Pro with or without the rest).
+- 22:43 | pb-they_run_them reviewed again at adb2948e: PASS WITH NITS, fixed (a key man who runs at the back is read as crashing in Cover 3 too; a nudge of the stick isn't a choice).
 
 ## Questions
 None yet.

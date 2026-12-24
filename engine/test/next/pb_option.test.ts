@@ -157,7 +157,7 @@ describe('give, keep, throw (a person)', () => {
 
   it('an engine QB reads the key a person steers by what he does since the snap, not by the seed', () => {
     const c = resolveConfig(on(), { next: { pb: { option: { misread: 0 } } } });
-    for (const id of ['readOption', ...RPOS]) for (const coverage of ['zone', 'cover3'] as const) for (let seed = 1; seed <= 8; seed++) for (const how of ['crash', 'wide', 'crashThenSwitch', 'handsOff'] as const) {
+    for (const id of ['readOption', ...RPOS]) for (const coverage of ['zone', 'cover3'] as const) for (let seed = 1; seed <= 8; seed++) for (const how of ['crash', 'back', 'wide', 'crashThenSwitch', 'nudge', 'handsOff'] as const) {
       const cfg = resolveConfig(c, { defense: { coverage } });
       let s = step(createPlay(cfg, setup(seed)), [{ type: 'callPlay', playId: id }], cfg);
       // The defense shifts before the snap: where he stands then is not where he started.
@@ -167,10 +167,12 @@ describe('give, keep, throw (a person)', () => {
       const other = s.disks.find((d) => d.side === 'defense' && d.id !== key.id)!.id, plan = s.option!.plan;
       while (s.phase === 'live' && s.option!.stage === 'ride') {
         const dx = s.spotX - key.pos.x, dy = s.losY - 4 - key.pos.y, n = Math.hypot(dx, dy);
-        const steer: PlayerInput[] = how === 'handsOff' ? [] : how === 'wide' ? [{ type: 'defSteer', ...away(s, key.id) }] : [{ type: 'defSteer', x: dx / n, y: dy / n }];
+        const back = s.disks.find((d) => d.role === 'RB')!.pos, at = s.disks.find((d) => d.id === key.id)!.pos, m = Math.hypot(back.x - at.x, back.y - at.y) || 1;
+        const nudged = how === 'nudge' && since(s) >= 100;
+        const steer: PlayerInput[] = how === 'handsOff' ? [] : nudged ? [{ type: 'defSteer', x: 0, y: 0 }] : how === 'back' ? [{ type: 'defSteer', x: (back.x - at.x) / m, y: (back.y - at.y) / m }] : how === 'wide' ? [{ type: 'defSteer', ...away(s, key.id) }] : [{ type: 'defSteer', x: dx / n, y: dy / n }];
         s = step(s, how === 'crashThenSwitch' && since(s) >= 550 ? [{ type: 'controlDefender', defenderId: other }] : steer, cfg);
       }
-      const want = how === 'handsOff' ? plan === 'crash' : how !== 'wide';
+      const want = how === 'handsOff' || how === 'nudge' ? plan === 'crash' : how !== 'wide';
       expect(s.option!.stage, `${id} ${coverage} ${seed} ${how}`).toBe(want ? 'pulled' : 'gave');
     }
   });
