@@ -5,6 +5,7 @@ import type { Body } from '../config/body';
 import type { CoverageType } from '../config/defense';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
+import type { StumbleState } from './next/bc_stumble';
 import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
@@ -164,7 +165,8 @@ export type SimEvent =
   | { type: 'interception'; defenderId: string; timeMs: number }
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
   | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
-  | { type: 'brokenTackle'; defenderId: string; timeMs: number }
+  /** `glance` (next gameplay): it would have held, but only clipped him, and sends him stumbling. */
+  | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true }
   /** A waiting drill tackler comes alive (`config/drill.ts`). */
   | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
@@ -176,7 +178,9 @@ export type SimEvent =
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
-  | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number };
+  | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number }
+  /** Next gameplay (`sim/next/bc_stumble.ts`): the carrier is knocked off balance by `defenderId`, gets his feet back or goes down; `side`: +1 to his right, −1 his left. */
+  | { type: 'stumble'; phase: 'start' | 'recover' | 'fall'; carrierId: string; defenderId: string; side: -1 | 1; timeMs: number };
 
 /** How a move went: beat the tackler, was held up by him, found nobody to work on, or needed nobody (burst, protect, slide). */
 export type MoveOutcome = 'beat' | 'held' | 'whiff' | 'clear';
@@ -323,6 +327,8 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
+  /** The edge rushers (`next.ol.pocket`), fixed at the snap. Absent with the feature off. */
+  edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
 }
@@ -377,6 +383,8 @@ export interface PlayState {
   line: LineState | null;
   /** The carrier's moves, from his first one (absent until then). */
   moves?: CarrierMoves;
+  /** The carrier off balance (`sim/next/bc_stumble.ts`); absent until his first stumble, so never with the feature off. */
+  stumble?: StumbleState;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */

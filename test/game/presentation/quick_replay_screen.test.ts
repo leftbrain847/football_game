@@ -1,9 +1,16 @@
 /** The quick replay on the game screen, run headless (../tap_screen_harness.ts): off it changes nothing; on it holds the result, and every way on skips it. */
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hooks, key, lineUp, places, press, rec, stop, wait } from '../tap_screen_harness';
 import { DEFAULT_QUICK_REPLAY } from '../../../src/game/presentation/quick_replay';
 import type { GameState } from '../../../src/game';
 import type { PlayState } from '../../../engine/src';
+import { NEXT_FEATURES } from '../../../src/game/next';
+
+/** Every other lane's feature, off: only this lane's is switched here. */
+const others = NEXT_FEATURES.map((f) => f.id);
+/** Every step taken, state and inputs, as one short print (a mismatch would list megabytes). */
+const played = (): string => createHash('sha256').update(JSON.stringify(rec.steps)).digest('hex');
 
 type H = { play: () => PlayState; game: () => GameState; stage: () => { kind: string } };
 const h = () => hooks as unknown as H;
@@ -12,7 +19,7 @@ const button = () => (rec.controls as { textContent?: string }[]).map((c) => c?.
 
 /** A run to its whistle with the presentation on or off (every snap earns a replay here). */
 async function whistled(on: boolean, opts: Record<string, unknown> = { clocked: true }): Promise<void> {
-  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: others }));
   rec.steps.length = 0;
   await lineUp(390, 844, 'run', opts);
   key(' ');
@@ -30,12 +37,12 @@ afterEach(() => { Object.assign(DEFAULT_QUICK_REPLAY, kept); });
 describe('the quick replay on the screen', () => {
   it('off: the result goes on by itself as ever; the snap is the same snap with it on', async () => {
     await whistled(false);
-    const off = JSON.stringify(rec.steps);
+    const off = played();
     await wait(4200);
     expect(h().stage().kind).not.toBe('result');
     stop();
     await whistled(true);
-    expect(JSON.stringify(rec.steps)).toBe(off);
+    expect(played()).toBe(off);
   });
   it('on: the replay comes up with its skip, steps no engine, and the game goes on after it', async () => {
     await whistled(true);
@@ -96,7 +103,7 @@ describe('the quick replay on the screen', () => {
     expect(h().game().hurry).toBe(true);
   });
   it('Sim drive pressed over a replay of their snap ends it with their drive', async () => {
-    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [] }));
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: others }));
     await lineUp(390, 844, 'run', { clocked: true });
     (hooks as unknown as { theirBall: () => void }).theirBall();
     await wait(1500);
@@ -122,7 +129,7 @@ describe('the quick replay on the screen', () => {
     expect(button()).not.toContain('Skip replay ▸');
   });
   it('one feature off in the settings: none', async () => {
-    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: ['pt'] }));
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [...others, 'pt'] }));
     await lineUp(390, 844, 'run', { clocked: true });
     key(' ');
     for (let i = 0; i < 400 && h().play().phase !== 'resolved'; i++) await wait(50);
