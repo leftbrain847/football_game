@@ -14,6 +14,8 @@
 .qrp-tag { position: absolute; left: max(14px, var(--safe-l)); top: calc(var(--g-top) + 58px); padding: 5px 12px 6px; border-radius: 4px; border-left: 4px solid var(--qrp-b); opacity: 0;
   background: rgba(6, 8, 12, 0.82); color: #fff; font-size: 15px; font-weight: var(--fw-black); line-height: 1.1; letter-spacing: 0.06em; text-transform: uppercase; transition: opacity 160ms ease; }
 .qrp-tag.show { opacity: 1; }
+/* "Top play" on the half's report: in its header, where it takes no height of its own (held sideways there is none). */
+.qr-card > .top-play { position: absolute; top: 8px; right: 10px; min-height: 44px; }
 /* Who and what, under the tag: name, result, facts counted from the snap. */
 .qrp-words { position: absolute; left: max(14px, var(--safe-l)); top: calc(var(--g-top) + 92px); max-width: min(74%, 420px); box-sizing: border-box; padding: 6px 12px 7px; border-radius: 4px; border-left: 4px solid var(--qrp-b);
   background: rgba(6, 8, 12, 0.72); color: #fff; opacity: 0; transition: opacity 200ms ease 120ms; }

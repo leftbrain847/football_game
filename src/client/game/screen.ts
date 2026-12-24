@@ -2414,8 +2414,8 @@ export function runGame(
     };
     const card = quarterCard(r, () => qrGo?.());
     // The half's report offers its top play too.
-    const show = (): void => hud.controls(...(q === cfg0Of().clock.quarters / 2 ? topPlayButton(show) : []), card);
-    show();
+    if (q === cfg0Of().clock.quarters / 2) for (const b of topPlayButton(() => hud.controls(card))) card.appendChild(b);
+    hud.controls(card);
     return true;
   }
 

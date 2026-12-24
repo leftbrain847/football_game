@@ -5,7 +5,12 @@
 - 20:58 | quick replay plays in headless Chrome, both ways up; 21 new tests and 150 related pass. Review under way.
 - 21:02 | independent review: FAIL (a replay could outlive Sim ▸▸; the half rule read the next quarter's clock); all seven findings fixed but one nit (a half-second wipe keeps moving under the pause sheet).
 - 20:59 | drive summary, down card and matchup card built on their own branches (`pt-drive_cards`, `pt-matchup_card`), not hooked in yet.
+- 21:03 | PR #443 open (quick replay). CI queue is long: 59 runs waiting at 21:23.
+- 21:20 | cards between plays reviewed: FAIL (watched league games read stale state, "End of half" at the end of regulation, five-down leagues); all fixed with tests. Branch `pt-cards_on_screen`, waits for #443.
+- 21:33 | replay caption and "Top play" (half's report, final card) built on `pt-play_of_game`, which holds everything this lane has. **For IN: gather `pt-play_of_game` only.**
+- 21:33 | **For PL:** the carrier's name chip (`.facecam`) stays up over the quarter report (seen at 844x390 and 390x844, in today's game too by reading: only `.final` hides it). At 844x390 the same report shows "Coach says" with no tip under it.
 
 ## Questions
 
 - How often should replays come? Default taken: touchdowns and turnovers always; long gains, two beaten men and last-down stops at most every 4th snap. Numbers in `DEFAULT_QUICK_REPLAY`.
+- CI starts twice for every PR push (`push` and `pull_request`), which doubles tonight's queue. Recommendation: run `push` on `main` only. That is a workflow change, so it is J's gate; nothing touched.
