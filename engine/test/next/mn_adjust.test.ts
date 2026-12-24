@@ -3,7 +3,8 @@ import { createPlay, fieldLength, isReceiver, runPlay, step, trajectory, type De
 import { adjustRoutesTick } from '../../src/sim/next/mn_adjust';
 import { disk, fullConfig } from '../helpers';
 
-const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true } } };
+// This part alone: the lane's other parts have their own tests, and mn_together.test.ts plays them at once.
+const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true, press: { enabled: false }, breaks: { enabled: false } } } };
 const COVERAGES = ['zone', 'cover3', 'man', 'quarters', 'tampa'] as const;
 const PLAYS = ['mesh', 'drive', 'slants', 'paBoot', 'curlFlat', 'fourVerticals', 'counter'];
 const setupOf = (i: number) => ({ seed: 900 + i * 7919, down: 1 + (i % 3), distance: 10, yardsToGoal: 12 + (i * 17) % 60, spotX: 20 + (i * 5) % 14 });

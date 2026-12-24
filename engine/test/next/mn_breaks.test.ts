@@ -7,7 +7,9 @@ import { DEFAULT_NEXT_MN_BREAKS } from '../../src/config/next/mn_breaks';
 import { leanOf, soldPoint } from '../../src/sim/next/mn_breaks';
 import { disk, fullConfig } from '../helpers';
 
-const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true } } };
+// This part alone: the lane's other parts have their own tests, and mn_together.test.ts plays them at once.
+const ALONE = { press: { enabled: false }, adjust: { enabled: false } };
+const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true, ...ALONE } } };
 const RECEIVERS = ['o1', 'o2', 'o3', 'o4', 'o5'];
 const setup = (seed: number, routeRunning?: number, extra: Partial<PlaySetup> = {}): PlaySetup => ({
   seed, down: 1, distance: 10, yardsToGoal: 60,
@@ -40,7 +42,7 @@ describe('next gameplay: sharper routes', () => {
         const base = runPlay({ config: fullConfig({ defense: { coverage } }), ...rest });
         const wild = { ...DEFAULT_NEXT_MN_BREAKS, cut: { ...DEFAULT_NEXT_MN_BREAKS.cut, turn: { at: 3, perRating: 0, min: 3, max: 3 } } };
         const masterOff = runPlay({ config: fullConfig({ defense: { coverage }, next: { mn: { enabled: false, breaks: wild } } }), ...rest });
-        const partOff = runPlay({ config: fullConfig({ defense: { coverage }, next: { mn: { enabled: true, breaks: { enabled: false } } } }), ...rest });
+        const partOff = runPlay({ config: fullConfig({ defense: { coverage }, next: { mn: { enabled: true, ...ALONE, breaks: { enabled: false } } } }), ...rest });
         expect(masterOff.log.ticks).toEqual(base.log.ticks);
         expect(masterOff.state).toEqual(base.state);
         expect(partOff.state.disks.some((d) => d.path && 'sellYds' in d.path)).toBe(false);
