@@ -60,6 +60,9 @@ export const CASUAL = {
     // under a belly the waistband drops in front: by `k` of how far the belly stands out past the hip front beyond
     // `from` (m), at most `max`, easing round to the sides (cos^exp of the angle from the front)
     underBelly: { from: 0.03, k: 0.9, max: 0.1, exp: 2 },
+    // bloused legs (null: none): a roll of cloth `out` (m) further off the leg over `over` (m) above the hem, gathered
+    // over a boot top
+    blouse: null,
     // the thigh as stiff denim: a tube per leg from the crotch to the knee, each section the convex hull of the leg there,
     // and each angle a straight run between its high points (no lumps of fat or muscle printed through), sections at
     // `around` angles; blended in from `from` (m) under the crotch over `blend` (m)
@@ -91,9 +94,12 @@ const LEGS = Object.fromEntries(['Left', 'Right'].map((s) => [s, [`${s}UpLeg`, `
 const ARM = (s) => ARMS[s], LEG = (s) => LEGS[s]; // the same arrays every call (weight lookups cache by them)
 const side = (p) => (p.x >= 0 ? 'Left' : 'Right');
 
-/** The casual garments: [shirt, jeans, shoes] for gear.js, each with a `pin(p, ctx)` for the cloth. */
-export function casualGarments() {
-  const C = CASUAL, S = C.slots, T = C.shirt, J = C.jeans;
+/**
+ * The casual garments: [shirt, jeans, shoes] for gear.js, each with a `pin(p, ctx)` for the cloth. C: the settings
+ * (CASUAL's shape; src/tailored.js passes its own cuts through the same garments).
+ */
+export function casualGarments(C = CASUAL) {
+  const S = C.slots, T = C.shirt, J = C.jeans;
   const armW = (ctx, i) => ctx.w(i, ARM('Left')) + ctx.w(i, ARM('Right'));
   const legW = (ctx, i) => ctx.w(i, LEG('Left')) + ctx.w(i, LEG('Right'));
   const armT = (p, ctx) => ctx.along(p, `${side(p)}Arm`, `${side(p)}ForeArm`).t;
@@ -336,7 +342,10 @@ export function casualGarments() {
       // below the knee: out to the straight leg's radius (radial, so the normal's tilt barely matters)
       const kr = ctx.measures ? ctx.measures.limbR('LeftLeg', 'LeftFoot', 0.04) : J.kneeR; // the knee's own radius
       const R = kr + J.straight[0] + (J.straight[1] - J.straight[0]) * Math.max(0, Math.min(1, lo.t));
-      return J.thick + Math.max(Math.max(J.ease.knee, R - lo.d) * sm(0.95, 1.1, up.t) + ease * (1 - sm(0.95, 1.1, up.t)), thighOut(p, n, ctx, ease));
+      // a soft roll over the hem: full 40% of the way up `over`, half out at the hem (it hangs over the boot top)
+      const bk = J.blouse ? (p.y - ankleY(ctx) - J.hemAboveAnkle) / J.blouse.over : 1;
+      const blouse = J.blouse ? J.blouse.out * (bk < 0.4 ? 0.5 + 0.5 * sm(0, 0.4, bk) : 1 - sm(0.4, 1, bk)) : 0;
+      return J.thick + blouse + Math.max(Math.max(J.ease.knee, R - lo.d) * sm(0.95, 1.1, up.t) + ease * (1 - sm(0.95, 1.1, up.t)), thighOut(p, n, ctx, ease));
     },
     // gaux: [round the leg (m; 0 on its outside seam), down from the waist (m), the distance to the nearest edge (m)]
     coords: (p, ctx, e0) => { const e = Number.isFinite(e0) ? e0 : 1, s = side(p), a = ctx.around(p, `${s}UpLeg`, `${s}Leg`, [s === 'Left' ? 1 : -1, 0, 0]); return [a * 0.085, waistY(ctx) - p.y, e]; },
@@ -389,3 +398,4 @@ export function casualOutfit(colors = {}) {
   const g = casualGarments();
   return { key: g.key, garments: g.garments, material: casualMaterial(colors), headwear: 'none', cloth: true };
 }
+

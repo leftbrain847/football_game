@@ -1,6 +1,7 @@
 import type { Duty } from '../config/defense';
 import { isReceiverRole } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
+import { jobsNow } from './next/ps_jobs';
 import type { PlayState } from './state';
 
 export type CoverageDuty = Exclude<Duty, { kind: 'pressure' }>;
@@ -13,7 +14,7 @@ const NONE: ReadonlyMap<string, CoverageDuty> = new Map();
  * named). Anything else is dropped: that man plays the call's own job. Pure; no duties returns a shared empty map.
  */
 export function dutiesOf(disks: PlayState['disks'], men: readonly { id: string }[], config: ResolvedConfig): ReadonlyMap<string, CoverageDuty> {
-  const raw = config.defense.duties;
+  const raw = jobsNow(disks, config);
   let any = false;
   for (const _ in raw) { any = true; break; }
   if (!any) return NONE;

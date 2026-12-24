@@ -34,12 +34,12 @@ export interface Vec3 { x: number; y: number; z: number }
 /** Where a figure stands on the field (scene metres) and the way he faces (his root's yaw: 0 faces +z). */
 export interface Stand { x: number; z: number; heading: number }
 
-/** The close shot of a man standing at `s`: the camera in front of him, turned `sideDeg`, looking at his chest. */
-export function closeShot(s: Stand, c: CloseConfig = DEFAULT_CLOSE): { pos: Vec3; look: Vec3; fov: number } {
+/** The close shot of a man standing at `s`: the camera in front of him, turned `sideDeg`, looking at his chest. `tall`: his height against an ordinary man's as drawn (`FieldPlay.heightOf`). */
+export function closeShot(s: Stand, c: CloseConfig = DEFAULT_CLOSE, tall = 1): { pos: Vec3; look: Vec3; fov: number } {
   const a = s.heading + (c.sideDeg * Math.PI) / 180;
   return {
-    pos: { x: s.x + Math.sin(a) * c.distM, y: c.heightM, z: s.z + Math.cos(a) * c.distM },
-    look: { x: s.x, y: c.lookHeightM, z: s.z },
+    pos: { x: s.x + Math.sin(a) * c.distM * tall, y: c.heightM * tall, z: s.z + Math.cos(a) * c.distM * tall },
+    look: { x: s.x, y: c.lookHeightM * tall, z: s.z },
     fov: c.fovDeg,
   };
 }
