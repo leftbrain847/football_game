@@ -1,8 +1,9 @@
 /** How a result is told: its color is the ball's fate for you, and a gain or a spot never rounds onto a line it didn't reach. */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, deepMerge, type PlayResult } from '../../engine/src';
-import { ballOn, describePlay, gainShown, newGame, resultTone, wholeSpot } from '../../src/game';
-import { spotWords } from '../../src/game/pause_menu';
+import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, step, type PlayerInput, type PlayResult, type SimEvent } from '../../engine/src';
+import { ballOn, DEFAULT_SCREEN, describePlay, finishPlay, gainShown, LiveLog, newGame, nextPlay, resultTone, wholeSpot } from '../../src/game';
+import { COL, replayPlay, type Warehouse } from '../../src/league';
+import { playByPlay, spotWords } from '../../src/game/pause_menu';
 import { bugDown } from '../../src/game/score_bug';
 
 const run = { kind: 'run', outcome: 'catch', reason: 'tackle', yards: 0, targetId: null, winnerId: null, tacklerId: null } as unknown as PlayResult;
@@ -53,3 +54,42 @@ describe('the score bug during a try', () => {
     expect(bugDown({ series: after, try: null })).toEqual({ offense: 1, line: '1st & 10', spot: true });
   });
 });
+
+describe('the play-by-play', () => {
+  it('tells a dropped-back play as it ended, not as "No gain"', () => {
+    const wh = passGame();
+    const lines = playByPlay(wh, ['HOM', 'AWY'], () => false, { listMax: Infinity });
+    let sacks = 0, falls = 0;
+    for (const l of lines) {
+      const r = wh.plays[l.row]!, end = replayPlay(wh, l.row).state.result!;
+      expect(l.text.startsWith('Four verticals · ')).toBe(true);
+      if (end.reason === 'sack') { sacks++; expect(l.text).toContain(`Sacked, loss of ${Math.round(-r[COL.yards]! / 100)}`); }
+      else if (r[COL.carrier]! < 0 && r[COL.target]! >= 0 && end.outcome === 'incomplete') { falls++; expect(l.text).toContain('Incomplete'); }
+      expect(l.text).not.toContain('No gain · 1st down');
+    }
+    // The card's own name, not one made from its id ("Pa boot").
+    const boot = { ...wh, programs: wh.programs.map(() => ({ kind: 'engine' as const, id: 'paBoot' })) };
+    expect(playByPlay(boot, ['HOM', 'AWY'], () => false, { listMax: 1 })[0]!.text).toContain('Play-action boot · ');
+    expect(sacks).toBeGreaterThan(0);
+    expect(falls).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+/** A hundred and twenty of the engine passer's four verticals, logged as the game screen logs them. */
+function passGame(): Warehouse {
+  const base = deepMerge(DEFAULT_GAME_CONFIG, {}), log = new LiveLog({ seed: 1, home: 'HOM', away: 'AWY', engine: [{}] });
+  for (let seed = 1; seed <= 120; seed++) {
+    const g = newGame(seed, base), np = nextPlay(g, base, null, null, [], true);
+    log.begin();
+    let s = createPlay(np.config, np.setup);
+    const events: SimEvent[] = [];
+    for (let t = 0; t < 3000 && s.phase !== 'resolved'; t++) {
+      const inputs: PlayerInput[] = t === 0 ? [{ type: 'callPlay', playId: 'fourVerticals' }] : t === 1 ? [{ type: 'snap' }] : [];
+      log.inputs(s.tick, inputs);
+      s = step(s, inputs, np.config);
+      events.push(...s.events);
+    }
+    log.snap(g, np, 'fourVerticals', s, events, finishPlay(g, s, 'fourVerticals', np.config, DEFAULT_SCREEN.flow, { events, onField: np.onField }).game);
+  }
+  return log.wh;
+}
