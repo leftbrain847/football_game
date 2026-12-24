@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAR_STYLES } from '../../../engine/src/config/next/st';
-import { STAR_CALLOUTS, STAR_TAG, STAR_WORDS, placeTags, starCallout, starTags, tagFits } from '../../../src/game/next/st';
+import { STAR_CALLOUTS, STAR_TAG, STAR_WORDS, edgeTag, placeTags, starCallout, starTags } from '../../../src/game/next/st';
 import type { PlayState } from '../../../engine/src';
 
 const disks = [{ id: 'o5', side: 'offense', star: 'power', pos: { x: 26, y: 24 } }, { id: 'o1', side: 'offense', pos: { x: 5, y: 29 } }, { id: 'd8', side: 'defense', star: 'ballHawk', pos: { x: 26, y: 40 } }] as unknown as PlayState['disks'];
@@ -26,9 +26,13 @@ describe('star tags and words (next gameplay, ST)', () => {
     expect(starCallout([{ ...e, style: 'hammer' }], 'defense')).toEqual({ text: STAR_CALLOUTS.hammer, tone: 'good' });
     expect(starCallout([], 'offense')).toBeNull();
   });
-  it('a man off the screen gets no tag', () => {
-    expect(tagFits({ x: 200, y: 400 }, 390, 844)).toBe(true);
-    for (const at of [{ x: -300, y: 400 }, { x: 900, y: 400 }, { x: 200, y: -5 }, { x: 200, y: 900 }]) expect(tagFits(at, 390, 844)).toBe(false);
+  it('a man wide of the screen gets an arrow at its edge, one above or below it no tag', () => {
+    const tag = { id: 'o1', lines: ['★ Burner', 'Keep a man deep'], below: false }, at = (x: number, y: number) => edgeTag({ x, y }, tag, 390, 844);
+    expect(at(200, 400)).toEqual({ x: 200, y: 400, lines: tag.lines, below: false });
+    expect(at(-300, 400)).toEqual({ x: 0, y: 400, lines: ['◂ ★ Burner', 'Keep a man deep'], below: false });
+    expect(at(900, 400)).toEqual({ x: 390, y: 400, lines: ['★ Burner ▸', 'Keep a man deep'], below: false });
+    expect(at(200, -5)).toBeNull();
+    expect(at(200, 900)).toBeNull();
   });
   it('tags stay on the screen and off each other', () => {
     const t = (x: number, y: number) => ({ x, y, w: 120, h: 34, lines: ['a', 'b'] });

@@ -243,7 +243,7 @@ import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
-import { STAR_TAG, starCallout, starTags, tagFits } from '../../game/next/st';
+import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3527,8 +3527,8 @@ export function runGame(
     drawStarTags(hud.overlay, tags.flatMap((t) => {
       const p = currV.players.find((q) => q.id === t.id);
       const at = p ? field.screenPoint(venue.camera, p.pos, t.below ? 0 : STAR_TAG.aboveYds, w, h) : null;
-      // Only a man on the screen: a tag held at the edge would look like someone else's.
-      return at && !at.behind && tagFits(at.at, w, h) ? [{ x: at.at.x, y: at.at.y + (t.below ? STAR_TAG.belowPx : 0), lines: t.lines, below: t.below }] : [];
+      const tag = at && !at.behind ? edgeTag({ x: at.at.x, y: at.at.y + (t.below ? STAR_TAG.belowPx : 0) }, t, w, h) : null;
+      return tag ? [tag] : [];
     }));
   }
 

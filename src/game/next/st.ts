@@ -54,8 +54,17 @@ export const STAR_TAG = {
   rowPx: 14, padX: 6, padY: 3, gapPx: 3, edgePx: 4, aboveYds: 2.9, belowPx: 12, offPx: 8, backfieldYds: 2.5, line: 'rgba(255,215,106,0.7)',
 };
 
-/** Is this spot (css px) on the screen, near enough? */
-export const tagFits = (at: { x: number; y: number }, w: number, h: number, look = STAR_TAG): boolean => at.x >= -look.offPx && at.x <= w + look.offPx && at.y >= 0 && at.y <= h;
+/**
+ * A tag for a man at `at` (css px): as it is on the screen; at the edge with an arrow when he is lined up wide of it (so
+ * it can't be read as someone else's); none when he is above or below it.
+ */
+export function edgeTag(at: { x: number; y: number }, tag: StarTag, w: number, h: number, look = STAR_TAG): { x: number; y: number; lines: string[]; below: boolean } | null {
+  if (at.y < 0 || at.y > h) return null;
+  const left = at.x < -look.offPx, right = at.x > w + look.offPx;
+  if (!left && !right) return { x: at.x, y: at.y, lines: tag.lines, below: tag.below };
+  const [first = '', ...rest] = tag.lines;
+  return { x: left ? 0 : w, y: at.y, lines: [left ? `\u25C2 ${first}` : `${first} \u25B8`, ...rest], below: tag.below };
+}
 
 export interface TagIn { x: number; y: number; w: number; h: number; lines: string[]; below?: boolean }
 /** Where a tag goes, and the spot it is about (`at`: over his head, or under his feet). */

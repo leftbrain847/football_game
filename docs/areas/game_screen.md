@@ -154,7 +154,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### ST
-- Tags over the stars before the snap (`starTags`, `placeTags` in `src/game/next/st.ts`, drawn by `drawStars` in screen.ts through `next/st_draw.ts`): number and style, plus how to beat him for the other team's men; under the feet of a man in the backfield so the line stays clear; none for a man off the screen. Drawn before the pad so the controls stay on top. Two callouts (ran through him, stopped cold). Tests: `test/game/next/st.test.ts`.
+- Tags over the stars before the snap (`starTags`, `placeTags` in `src/game/next/st.ts`, drawn by `drawStars` in screen.ts through `next/st_draw.ts`): number and style, plus how to beat him for the other team's men; under the feet of a man in the backfield so the line stays clear; at the edge with an arrow for a man wide of the screen (`edgeTag`). Drawn before the pad so the controls stay on top. Two callouts (ran through him, stopped cold). Tests: `test/game/next/st.test.ts`.
 
 ### BZ
 - Nothing merged yet.
