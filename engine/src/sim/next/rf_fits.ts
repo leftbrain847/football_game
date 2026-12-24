@@ -225,7 +225,8 @@ function orderOf(state: PlayState, d: Stone, config: ResolvedConfig): SteerComma
   const key = keyOf(state, line, d, config);
   if (!key) return null;
   // Near the goal there is less room to give: every depth past the line shrinks with the coverage's (`defense.compress`).
-  const near = depthScale(los, config), fillYds = C.fill.fillYds * near;
+  // With little to gain they creep up too.
+  const need = state.situation.distance, near = Math.min(depthScale(los, config), need <= C.short.withinYds ? C.short.depthShare : 1), fillYds = C.fill.fillYds * near;
   const ball = key.pos, carried = state.yac?.kind === 'run';
   const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier;
   if (d.id === rf.post) {
