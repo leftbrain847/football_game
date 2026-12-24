@@ -237,7 +237,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
-import { optionCue, optionHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
+import { optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -2087,7 +2087,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (optionHint(curr, pbGuide()) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
+    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2626,7 +2626,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? '' : optionHint(curr, pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up'));
+      hint(drillRun ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');

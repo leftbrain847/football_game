@@ -20,6 +20,8 @@ import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
+import { screenTick, setting } from './next/pb_screen';
+import { wideTick } from './next/pb_wide';
 import { applyHumanInputs, joinRush } from './human';
 import { pocketCross, setQbMove } from './pocket';
 
@@ -77,7 +79,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
     // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
-    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s)) s = qbTick(s, config);
+    if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
+    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
@@ -85,7 +88,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live' && s.qb.move) s = pocketCross(s);
 
   if (hike) s = snap(s, config);
-  if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
+  if (s.phase === 'live') s = rereadLane(s.wide ? wideTick(s, config) : handoffTick(s, config), config);
   if (s.phase === 'live') s = trenchTick(s, config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);

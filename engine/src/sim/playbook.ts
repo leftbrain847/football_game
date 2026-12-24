@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { PlayDef, ReceiverSlot } from '../config/plays';
 import type { PlayerInput } from './inputs';
 import { bookOf, expandOption } from './next/pb_option';
+import { expandWide } from './next/pb_wide';
 import { compareIds, isReceiver, type PlayCall, type PlayState, type Stone } from './state';
 
 /** Where each receiver lines up (see `ReceiverSlot`): receiver id → slot. Flipped (`mirror`), `X` and `Z` trade sides. */
@@ -45,7 +46,7 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
   const def = playDefOf(config, playId);
   if (!def) return null;
   const strong = strongSideOf(state);
-  const option = expandOption(state, def, slotsOf(state), strong);
+  const option = expandOption(state, def, slotsOf(state), strong) ?? expandWide(def, slotsOf(state), strong);
   if (option) return option;
   if (def.type === 'run') {
     const dir = def.side === 'strong' ? strong : strong === 1 ? -1 : 1;

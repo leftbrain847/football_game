@@ -203,7 +203,7 @@ function toPassLine(state: PlayState, fresh: LineState | null): LineState | null
  * Receivers with no route on an option close on the nearest man off the line while the ball is still being read
  * (nobody is a run blocker until the ball has gone), so their blocks are on when it does.
  */
-function stalkCommands(state: PlayState, config: ResolvedConfig): Record<string, SteerCommand> {
+export function stalkCommands(state: PlayState, config: ResolvedConfig): Record<string, SteerCommand> {
   const out: Record<string, SteerCommand> = {};
   const C = config.next.pb.option;
   const taken = new Set<string>();

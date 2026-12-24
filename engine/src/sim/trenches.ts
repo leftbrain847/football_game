@@ -142,7 +142,7 @@ export const namedCarrierOf = (state: Pick<PlayState, 'disks' | 'call'>, config:
   const id = state.call.type === 'run' ? state.call.carrierId : undefined;
   if (id === undefined) return null;
   const d = state.disks.find((x) => x.id === id);
-  return d && d.side === 'offense' && (config.run.carrierRoles as string[]).includes(d.role) ? d : null;
+  return d && d.side === 'offense' && ((config.run.carrierRoles as string[]).includes(d.role) || (state.call.type === 'run' && state.call.wideId === id)) ? d : null;
 };
 
 /**
