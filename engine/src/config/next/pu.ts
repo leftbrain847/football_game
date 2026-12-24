@@ -56,6 +56,8 @@ export interface NextPuConfig {
   };
   /** The last man. */
   last: {
+    /** He keeps the job until another man is this much deeper, yd. */
+    keepYds: number;
     /** A teammate counts as in front of the carrier if he is no further than this behind the spot where they meet, yd. */
     levelYds: number;
     /** With another free man between him and the carrier he stays this far behind the ball's meeting point, yd. */
@@ -66,10 +68,10 @@ export interface NextPuConfig {
     retreatShare: number;
     /** ...shading this far to the side without help, yd (his help is on the other)... */
     shadeYds: number;
-    /** ...while a teammate can catch the carrier within this long, s... */
-    helpS: number;
-    /** ...until help is this near, s, */
-    arriveS: number;
+    /** ...while a teammate is this near the carrier, yd... */
+    helpYds: number;
+    /** ...until help is right on him, this near, yd, */
+    arriveYds: number;
     /** or the carrier is this near, yd, */
     engageYds: number;
     /** or the goal line is this near behind him, yd. */
@@ -83,5 +85,5 @@ export const DEFAULT_NEXT_PU: NextPuConfig = {
   team: { forceYds: 0.4, squeezeYds: 0.8, sameSideS: 0.6, sideYds: 3, keepS: 0.5 },
   cutback: { minAcrossYps: 2.5, keepShare: 0.5, behindYds: 3, averageShare: 0.5, maxAcrossYds: 14 },
   lane: { laterS: 0.12, fanYds: 4 },
-  last: { levelYds: 1, overYds: 0.5, cushionYds: 8, retreatShare: 0.7, shadeYds: 1, helpS: 2, arriveS: 0.5, engageYds: 3, goalYds: 8 },
+  last: { keepYds: 3, levelYds: 1, overYds: 1, cushionYds: 6, retreatShare: 0.5, shadeYds: 1, helpYds: 8, arriveYds: 2.2, engageYds: 3, goalYds: 8 },
 };
