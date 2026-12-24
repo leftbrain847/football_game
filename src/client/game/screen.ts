@@ -258,6 +258,7 @@ import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
+import { UndrawnEvents } from '../../game/undrawn_events';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -1440,6 +1441,8 @@ export function runGame(
   }
   let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
+  // One-off events of ticks a late frame skipped, kept for the next one drawn.
+  const undrawn = new UndrawnEvents();
   let pending: PlayerInput[] = [];
   let acc = 0;
   const feel = new FeelImpact();
@@ -2196,6 +2199,7 @@ export function runGame(
     curr = prev = createPlay(cfg(), np.setup);
     frames.begin(curr);
     tape = [];
+    undrawn.clear();
     currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
@@ -2268,6 +2272,7 @@ export function runGame(
     lgPlay = d.playback;
     curr = prev = d.playback.first;
     frames.begin(curr);
+    undrawn.clear();
     currV = prevV = viewOf(curr, cfg());
     playId = d.snap.playId;
     callNow(playId);
@@ -3444,7 +3449,7 @@ export function runGame(
       }
       snapThrow = null;
     }
-    currV = viewOf(curr, cfg());
+    currV = undrawn.add(viewOf(curr, cfg()));
     // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
     // same); last frame's view and the camera move with it, so nothing on the screen jumps.
     if (drillRun && drillShift !== null && curr.phase === 'live') {
@@ -3454,7 +3459,7 @@ export function runGame(
         const moved = next - drillShift;
         field.shiftDrawn(moved);
         drillShift = next;
-        currV = viewOf(curr, cfg());
+        currV = { ...viewOf(curr, cfg()), events: currV.events };
         prevV = viewOf(prev, cfg());
         // The camera moves on with the drawing, exactly: no cut, no pan.
         const along = (y: number) => toWorld({ x: 0, y }, 0, np.offense, size, yardM).z;
@@ -3578,6 +3583,7 @@ export function runGame(
       pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       marks: marksNow(),
     });
+    undrawn.clear();
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
       rig.snap();
