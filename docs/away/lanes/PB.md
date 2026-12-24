@@ -5,6 +5,7 @@
 - 21:12 | PR 441 open. Independent review: PASS WITH NITS. Fixed: a route or motion on the back killed the handoff; a tuck and quick pitch was a big-play button; RPO difficulty; hints at Hall of Fame; hole dots.
 - 21:20 | item 24 built on pb-screens_sweeps: four screens, jet sweep, end-around, reverse. Played on the built page at phone size and frames looked at. PR waits for 441 to merge.
 - 21:33 | item 24 reviewed: FAIL on a pitch in a reverse's first half (a touchdown button), now fixed with the rest: a man sets the edge, receivers carry at 0.9 of their speed, a screen stays with the man it was called for.
+- 21:40 | 441 retuned on TQ's harness and reviewed again at 751640a3: PASS WITH NITS. Its findings are fixed (the key let go of his orders late after a catch or a tuck; the RPO tag follows the harder setting).
 
 ## Questions
 None yet.

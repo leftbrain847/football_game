@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, optionKeyOf, resolveConfig, runPlay, step, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
+import { applyPresnapInputs, createPlay, optionCommands, optionKeyOf, resolveConfig, runPlay, step, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
 import { DEFAULT_NEXT_PB } from '../../src/config/next/pb';
 
 const on = (o: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, { next: { pb: { enabled: true } } }, o);
@@ -125,6 +125,25 @@ describe('give, keep, throw (a person)', () => {
       expect(s.ball).toMatchObject({ status: 'held', carrierId: 'o0' });
       const target = s.call.type === 'pass' ? s.call.option!.targetId! : '';
       expect(step(s, [{ type: 'throw', receiverId: target }], c).events.some((e) => e.type === 'throw')).toBe(true);
+    }
+  });
+
+  it('once an RPO is caught, or the QB tucks it, the key plays the ball: he has no orders left', () => {
+    for (const crash of [0, 1]) {
+      const c = mine(crash);
+      for (const id of RPOS) for (const how of ['throw', 'scramble'] as const) {
+        let s = step(createPlay(c, setup(1)), [{ type: 'callPlay', playId: id }, { type: 'snap' }], c), sent = false, seen = 0;
+        while (s.phase === 'live') {
+          const go: boolean = !sent && since(s) >= 750;
+          sent ||= go;
+          const target = s.call.type === 'pass' ? s.call.option!.targetId! : '';
+          s = step(s, go ? [how === 'throw' ? { type: 'throw', receiverId: target } : { type: 'scramble' }] : [], c);
+          if (s.phase !== 'live' || !s.yac) continue;
+          seen++;
+          expect(optionCommands(s, c)?.[s.option!.keyId!]).toBeUndefined();
+        }
+        if (how === 'scramble') expect(seen).toBeGreaterThan(0);
+      }
     }
   });
 

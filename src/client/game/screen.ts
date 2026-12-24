@@ -236,7 +236,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
-import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3467,7 +3467,7 @@ export function runGame(
   }
 
   /** How much help the called play's level gives, as the pass dots and the run guide have it. */
-  const pbGuide = (): number => { const kind = pbKind(playId) ?? 'pass'; return guideOpacity(kind, difficulty[kind]); };
+  const pbGuide = (): number => pbGuideOf(playId, (k) => guideOpacity(k, difficulty[k]));
   /** An option play's man to read (src/game/next/pb_screen.ts): READ over him, then what his choice asks for. */
   function drawOptionCue(w: number, h: number, alpha: number): void {
     if (!yours() || watching) return;
