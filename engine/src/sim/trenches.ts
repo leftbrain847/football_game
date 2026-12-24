@@ -522,7 +522,12 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       ? contactYds(b, t, config) + config.body.collision.contactMarginYds
       : diskParams(config, b).radiusYds + diskParams(config, t).radiusYds + (run ? config.run.engageMarginYds : L.engageMarginYds);
     if (distance(b.pos, target.pos) > reachOf(target)) {
-      if (!bodies || (config.next.ol.enabled && kickSetPoint(b, target, state, config))) continue;
+      if (config.next.ol.enabled && !run) {
+        // Pass-setting, he keeps his chest to his man all the way to the block.
+        if (distance(b.pos, target.pos) <= config.next.ol.pocket.set.faceYds) put({ ...b, facing: angleOf({ x: target.pos.x - b.pos.x, y: target.pos.y - b.pos.y }) });
+        if (kickSetPoint(b, target, state, config)) continue;
+      }
+      if (!bodies) continue;
       // A puller's way is along the line (he runs past the man over him, and kicks out one who crosses his path).
       const way = pulls(b, target.pos.x, line, state.losY, config) ? { x: target.pos.x, y: b.pos.y } : target.pos;
       const met = metRusher(b, way, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos);
