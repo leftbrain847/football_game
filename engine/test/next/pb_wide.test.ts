@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, resolveConfig, runPlay, step, wideLines, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
+import { applyPresnapInputs, createPlay, resolveConfig, runPlay, step, wideCommands, wideLines, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
 
 const on = (o: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, { next: { pb: { enabled: true } } }, o);
 const mine = on({ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } });
@@ -87,6 +87,59 @@ describe('receiver carries', () => {
     const r = runPlay({ config: on({ formation: { receiverRoles: ['WR', 'WR', 'WR', 'RB', 'RB'] } }), setup: setup(3), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'jetSweep', carrierId: 'o5' } }, { tick: 5, input: { type: 'snap' } }] });
     expect(r.state.wide).toBeUndefined();
     expect(r.state.phase).toBe('resolved');
+  });
+
+  it('a reverse never waits on a man who has nothing to hand on: the slot man named to carry it, the back in motion', () => {
+    for (const seed of SEEDS) {
+      const named = runPlay({ config: mine, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'reverse', carrierId: 'o4' } }, { tick: 5, input: { type: 'snap' } }] });
+      expect(named.state.wide).toBeUndefined();
+      const jet = runPlay({ config: mine, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'reverse' } }, { tick: 0, input: { type: 'setMotion', diskId: 'o5', motionId: 'jet' } }, { tick: 60, input: { type: 'snap' } }] });
+      expect(jet.state.wide!.gotMs, `seed ${seed}`).toBe(-1);
+      expect(jet.state.yac!.carrierId, `seed ${seed}`).toBe('o0');
+    }
+  });
+
+  it('the back leads a jet sweep: he goes for a free man out where it is run', () => {
+    const gap = (reachYds: number) => {
+      const c = resolveConfig(mine, { next: { pb: { wide: { lead: { reachYds } } } } });
+      return SEEDS.filter((seed) => {
+        let s = step(createPlay(c, setup(seed)), [{ type: 'callPlay', playId: 'jetSweep' }, { type: 'snap' }], c), got = false;
+        while (s.phase === 'live' && !got) (s = step(s, [], c)), (got = !!wideCommands(s, c)?.[s.wide?.fakeId ?? '']);
+        return got;
+      }).length;
+    };
+    expect(gap(0)).toBe(0);
+    expect(gap(6)).toBeGreaterThan(15);
+  });
+
+  it('the edge man lets go of a runner who is outside him', () => {
+    let held = 0, past = 0;
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'endAround' }, { type: 'snap' }], mine);
+      while (s.phase === 'live') {
+        const w = s.wide!;
+        s = step(s, s.yac ? [{ type: 'steer', x: w.dir, y: 0.1 }] : [], mine);
+        if (s.phase !== 'live' || !s.wide || s.wide.gotMs === null || s.yac?.carrierId !== w.carrierId) continue;
+        const who = s.disks.find((d) => d.id === w.carrierId)!, orders = wideCommands(s, mine) ?? {};
+        for (const d of s.disks.filter((x) => x.side === 'defense' && orders[x.id])) (who.pos.x - d.pos.x) * w.dir > mine.next.pb.wide.force.passedYds ? past++ : held++;
+      }
+    }
+    expect(held).toBeGreaterThan(0);
+    expect(past).toBe(0);
+  });
+
+  it('the man setting the edge lets go once the ball is pitched on', () => {
+    let seen = 0;
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'endAround' }, { type: 'snap' }], mine);
+      while (s.phase === 'live') {
+        s = step(s, s.yac?.carrierId === 'o4' ? [{ type: 'lateral', receiverId: 'o5' }, { type: 'lateral', receiverId: 'o0' }] : [], mine);
+        if (s.phase !== 'live' || !s.wide || s.wide.gotMs === null || s.ball.status !== 'held' || s.ball.carrierId === 'o4') continue;
+        seen++;
+        expect(Object.keys(wideCommands(s, mine) ?? {})).toEqual([]);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it('nobody in the slot: the back runs it', () => {

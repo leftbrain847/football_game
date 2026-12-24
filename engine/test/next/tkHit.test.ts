@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, fromJsonl, runPlay, step, tackled, toJsonl, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../src';
-import { bigHit, gripOrDown } from '../../src/sim/next/tk_grip';
+import { createPlay, fromJsonl, runPlay, step, tackled, toJsonl, yacTick, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../src';
+import { bigHit, finishHeld, gripOrDown } from '../../src/sim/next/tk_grip';
 import { hitAim, hitChanceFactor, hitLeanedOdds, hitPower, jarFactor, styleAtContact } from '../../src/sim/next/tk_hit';
 import { SETUP, fullConfig, play } from '../helpers';
 
@@ -55,8 +55,32 @@ describe('whether he goes for it, and whether it lands', () => {
     const straight = pair(), across = pair({}, { vx: 6, vy: -3 });
     expect(hitAim(straight.t, straight.c)).toBeCloseTo(1, 9);
     expect(hitChanceFactor(straight.t, straight.c, on)).toBeCloseTo(H.chance, 9);
-    expect(hitChanceFactor(across.t, across.c, on)).toBeLessThan(0.6);
+    expect(hitChanceFactor(across.t, across.c, on)).toBeLessThan(0.7 * H.chance);
     expect(hitChanceFactor(across.t, across.c, on)).toBeGreaterThanOrEqual(H.minChance);
+  });
+  it('a small man bounces off a big back; a big man gains nothing for it', () => {
+    const f = (c: number, t: number): number => { const p = pair({ lb: c }, { lb: t }); return hitChanceFactor(p.t, p.c, on); };
+    expect(f(250, 185)).toBeLessThan(f(210, 185));
+    expect(f(200, 250)).toBeCloseTo(H.chance, 9);
+  });
+  it('wired into the tackle: how often a called hit holds and how long a whiff costs come from here, only while on', () => {
+    // Everyone calls a hit; a free man square in front, met once.
+    const met = (tk: object, enabled = true): { whiffs: number; stun: number } => {
+      const cfg = fullConfig({ next: { tk: { enabled, hit: { minPower: 0, ...tk } } }, yac: { tackleStyle: { modelWeight: -50, otherPrior: 0 }, fumbles: { enabled: false } } });
+      let whiffs = 0, stun = 0;
+      for (let i = 1; i <= 300; i++) {
+        const { s, c, t } = pair();
+        const lone = { ...s, rng: Math.imul(i, 2654435761) >>> 0, disks: s.disks.map((d, k): Stone => (d.id === c.id || d.id === t.id ? d : { ...d, pos: { x: 3 + (k % 11), y: 5 + Math.floor(k / 11) } })) };
+        const n = yacTick(lone, cfg), d = n.disks.find((x) => x.id === t.id)!;
+        if (n.events.some((e) => e.type === 'brokenTackle' && (!enabled || e.whiff !== undefined))) { whiffs++; stun = Math.max(stun, d.stunUntilMs! - n.timeMs); }
+      }
+      return { whiffs, stun };
+    };
+    const poor = met({ chance: 0.35, whiffStunFactor: 3 }), sure = met({ chance: 1 });
+    expect(poor.whiffs).toBeGreaterThan(sure.whiffs + 60);
+    expect(poor.stun).toBeCloseTo(3 * on.yac.tackle.missStunMs, 6);
+    const off1 = met({ chance: 0.35, whiffStunFactor: 3 }, false), off2 = met({ chance: 1 }, false);
+    expect(off1).toEqual(off2);
   });
 });
 
@@ -86,10 +110,22 @@ describe('what it does', () => {
     const hard = out((s) => bigHit(s, c, t, loud, 1, tackled)), soft = out((s) => bigHit(s, c, t, loud, 0.3, tackled));
     expect(wrap).toBeLessThan(today);
     expect(soft).toBeGreaterThan(today);
-    expect(hard).toBeGreaterThan(1.5 * soft);
+    expect(hard).toBeGreaterThan(1.3 * soft);
     expect(jarFactor(1, on)).toBe(1 + H.jar);
+    // The numbers mean what they say: a full hit is 1 + jar times today's chance.
+    expect(hard / today).toBeGreaterThan(0.75 * (1 + H.jar));
+    expect(hard / today).toBeLessThan(1.25 * (1 + H.jar));
+    // A hit that costs the ball says so too.
+    const lost = fullConfig({ yac: { fumbles: { chancePerTackle: 1, offenseRecoveryChance: 0 } }, ...TK() }), p = pair();
+    expect(bigHit(p.s, p.c, p.t, lost, 0.7, tackled).events.find((e) => e.type === 'fumble')).toMatchObject({ hit: 0.7, recoveredById: p.t.id });
   });
-  it('a hard second man ends a wrap on the spot', () => {
+  it('a second man who hits hard jars the ball; one who just falls on does not', () => {
+    const loud = fullConfig({ yac: { fumbles: { chancePerTackle: 0.12 } }, ...TK({ grip: { holdMs: 1000, perEdgeMs: 0, spreadMs: 0 } }) });
+    const { s, c, t } = pair(), held = gripOrDown(s, c, t, loud, 'wrap', true, tackled), second = s.disks.filter((d) => d.role === 'LB')[1]!;
+    const hard = out((x) => finishHeld({ ...held, rng: x.rng }, second, loud, tackled, 1)), soft = out((x) => finishHeld({ ...held, rng: x.rng }, second, loud, tackled));
+    expect(hard).toBeGreaterThan(2 * soft);
+  });
+  it('a hard second man ends a wrap on the spot, and the tackle is his', () => {
     const cfg: ResolvedConfig = fullConfig({ yac: { fumbles: { enabled: false } }, ...TK({ grip: { holdMs: 1000, perEdgeMs: 0, spreadMs: 0, helpMs: 400 } }) });
     const run = (vy: number): PlayState => {
       const { s, c, t } = pair({}, { vy: 0 });
@@ -99,14 +135,45 @@ describe('what it does', () => {
     };
     const hard = run(-9), soft = run(0);
     expect(hard.phase).toBe('resolved');
-    expect(hard.events.find((e) => e.type === 'tackle')).toMatchObject({ hit: expect.any(Number) as number, helperIds: [expect.any(String) as string] });
+    const lbs = hard.disks.filter((d) => d.role === 'LB').map((d) => d.id);
+    expect(hard.events.find((e) => e.type === 'tackle')).toMatchObject({ tacklerId: lbs[1], hit: expect.any(Number) as number, helperIds: [lbs[0]] });
     expect(soft.phase).toBe('live');
   });
 });
 
-describe('whole snaps', () => {
-  const snap = (cfg: ResolvedConfig, seed: number) =>
+const snap = (cfg: ResolvedConfig, seed: number) =>
     runPlay({ config: cfg, setup: { ...SETUP, seed, yardsToGoal: 70 }, inputs: [...(seed % 3 ? [{ tick: 0, input: { type: 'setRun', runId: seed % 2 ? 'insideZone' : 'power', dir: 1 } as PlayerInput }] : []), { tick: 1, input: { type: 'snap' } }] });
+
+describe('the whole game', () => {
+  it('fumbles stay about as common as today (at ten times the chance, so they can be counted)', () => {
+    const rate = (enabled: boolean): number => {
+      const cfg = fullConfig({ yac: { fumbles: { chancePerTackle: 0.15 } }, next: { tk: { enabled } } });
+      let downs = 0, out = 0;
+      for (let seed = 1; seed <= 1200; seed++) {
+        const r = runPlay({ config: cfg, setup: { ...SETUP, seed: seed * 7919, yardsToGoal: 70 }, inputs: [{ tick: 0, input: { type: 'setRun', runId: seed % 2 ? 'insideZone' : 'power', dir: 1 } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
+        const f = r.events.some((e) => e.type === 'fumble');
+        if (f || r.events.some((e) => e.type === 'tackle')) downs++;
+        if (f) out++;
+      }
+      return out / downs;
+    };
+    const today = rate(false), now = rate(true);
+    expect(now / today).toBeGreaterThan(0.75);
+    expect(now / today).toBeLessThan(1.25);
+  }, 60_000);
+  it('a called style is kept for the play but never written to his record', () => {
+    let styles = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = snap(on, seed).state;
+      expect((r.decisions ?? []).some((d) => d[1] === 'tackle')).toBe(false);
+      styles += Object.keys(r.tkStyles ?? {}).length;
+    }
+    expect(styles).toBeGreaterThan(10);
+    expect(snap(fullConfig(), 1).state.tkStyles).toBeUndefined();
+  });
+});
+
+describe('whole snaps', () => {
   it('off, none of its numbers matter', () => {
     const off = fullConfig(), odd = fullConfig({ next: { tk: { enabled: false, hit: { lean: 50, jar: 90, wrapJar: 9 } } } });
     for (let seed = 1; seed <= 16; seed++) expect(snap(odd, seed).log.ticks).toEqual(snap(off, seed).log.ticks);

@@ -1,8 +1,8 @@
 /** The quick replay's rules (src/game/presentation/quick_replay.ts): what earns one, what it shows, where it stands. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { SimEvent } from '../../../engine/src';
-import { DEFAULT_QUICK_REPLAY as C, beatenMen, framesAt, glideTo, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, type ReplayFacts } from '../../../src/game/presentation/quick_replay';
+import type { PlayState, SimEvent } from '../../../engine/src';
+import { DEFAULT_QUICK_REPLAY as C, beatenMen, framesAt, glideTo, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, roomyAngle, type ReplayFacts } from '../../../src/game/presentation/quick_replay';
 
 const facts = (f: Partial<ReplayFacts> = {}): ReplayFacts => ({ outcome: 'continue', yards: 4, events: [], down: 1, since: Infinity, hurry: false, halfLeftS: null, ...f });
 const caught = (yards: number, timeMs = 3000): SimEvent => ({ type: 'catch', receiverId: 'o7', timeMs, yards });
@@ -113,6 +113,14 @@ describe('the camera', () => {
         if (c.fovDeg < 60) expect(tall).toBeCloseTo(want, 3);
       }
     }
+  });
+  it('never past the end line, where the posts stand; no room ahead of him: from the sideline', () => {
+    for (let z = -54; z <= 54; z += 6) for (const offense of [0, 1] as const) for (const angle of ['front', 'sideline'] as const) expect(Math.abs(replayShot({ x: 0, z }, angle, offense, 1, true, field).pos.z)).toBeLessThan(60 * 0.9144);
+    const ran = (y: number) => [{ disks: [{ id: 'o6', pos: { x: 26, y: 40 } }] }, { disks: [{ id: 'o6', pos: { x: 26, y } }] }] as unknown as PlayState[];
+    const key = { atMs: 1, id: 'o6', angle: 'front' } as const;
+    expect(roomyAngle(key, ran(70), field)).toBe('front');
+    expect(roomyAngle(key, ran(111), field)).toBe('sideline');
+    expect(roomyAngle({ ...key, angle: 'sideline' }, ran(70), field)).toBe('sideline');
   });
   it('front: ahead of him, whichever way he runs', () => {
     expect(replayShot({ x: 0, z: 0 }, 'front', 0, 1, true, field).pos.z).toBeGreaterThan(10);
