@@ -94,6 +94,8 @@ export interface NextPuConfig {
     wrongWaySPerRad: number;
     /** What it costs him to turn, yd a radian: a small gain isn't worth a cut. */
     turnYdsPerRad: number;
+    /** A man behind him who gets there within this, s, will have his try whichever way he goes, so he reads the others. */
+    heelS: number;
     /** What being met square in front costs him against being caught from the side, yd. */
     squareYds: number;
     /** Room he keeps from a tackler's reach, yd. */
@@ -114,5 +116,5 @@ export const DEFAULT_NEXT_PU: NextPuConfig = {
   cutback: { minAcrossYps: 2.5, keepShare: 0.5, behindYds: 3, averageShare: 0.5, maxAcrossYds: 14 },
   lane: { laterS: 0.12, fanYds: 4 },
   last: { keepYds: 3, levelYds: 1, overYds: 1, cushionYds: 6, retreatShare: 0.5, shadeYds: 1, helpYds: 8, arriveYds: 2.2, engageYds: 3, goalYds: 8 },
-  vision: { enabled: true, waysEachSide: 6, spreadRad: 1.3, sightYds: 6, sightPerAwareness: 0.6, horizonS: 1.4, wrongWaySPerRad: 0.18, turnYdsPerRad: 1.6, squareYds: 2, roomYds: 0.3, edgeYds: 1, movingYps: 1, freeYds: 2 },
+  vision: { enabled: true, waysEachSide: 6, spreadRad: 1.3, sightYds: 6, sightPerAwareness: 0.6, horizonS: 1.4, wrongWaySPerRad: 0.18, turnYdsPerRad: 1.6, heelS: 0.2, squareYds: 2, roomYds: 0.3, edgeYds: 1, movingYps: 1, freeYds: 2 },
 };

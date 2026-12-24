@@ -44,15 +44,15 @@ export function visionAim(c: Stone, state: PlayState, config: ResolvedConfig): V
     // From straight upfield outward, so a tie goes to the straighter way.
     const step = i === 0 ? 0 : (Math.ceil(i / 2) * V.spreadRad) / V.waysEachSide;
     const a = HALF_PI + (i % 2 === 1 ? step : -step);
-    const vel = { x: speed * det.cos(a), y: speed * det.sin(a) };
+    const vel = { x: i === 0 ? 0 : speed * det.cos(a), y: speed * det.sin(a) }; // straight up is exactly straight
     // The sideline is a tackler too.
     const out = vel.x > 0 ? (width - edge - c.pos.x) / vel.x : vel.x < 0 ? (c.pos.x - edge) / -vel.x : horizon;
     let free = Math.min(horizon, Math.max(0, out)), square = 0;
     for (const t of threats) {
       const m = meetS(t.at, c.pos, vel, t.speed, t.reach);
       if (m === null || m >= free) continue;
-      // A man already on him from behind has his try whichever way he goes: he runs on from him and reads the others.
-      if (m === 0 && (t.at.x - c.pos.x) * vel.x + (t.at.y - c.pos.y) * vel.y <= 0) continue;
+      // A man on his heels has his try whichever way he goes: he runs on from him and reads the others.
+      if (m <= V.heelS && (t.at.x - c.pos.x) * vel.x + (t.at.y - c.pos.y) * vel.y <= 0) continue;
       // Running the wrong way, he has to turn first.
       const turn = m > 0 && t.heading !== null ? Math.abs(angleDelta(t.heading, det.atan2(c.pos.y + vel.y * m - t.at.y, c.pos.x + vel.x * m - t.at.x))) : 0;
       const at = m + V.wrongWaySPerRad * turn;
@@ -63,9 +63,7 @@ export function visionAim(c: Stone, state: PlayState, config: ResolvedConfig): V
       square = far > 0 ? Math.max(0, (fx * vel.x + fy * vel.y) / (far * speed)) : 1;
     }
     const gain = Math.min(goal, vel.y * free);
-    // Over the goal line first, it doesn't matter how he is met.
-    const scores = gain >= goal;
-    const value = gain + (free >= horizon || scores ? V.freeYds * (vel.y / speed) : 0) - (scores ? 0 : V.squareYds * square) - V.turnYdsPerRad * Math.abs(angleDelta(heading, a));
+    const value = gain + (free >= horizon || gain >= goal ? V.freeYds * (vel.y / speed) : 0) - V.squareYds * square - V.turnYdsPerRad * Math.abs(angleDelta(heading, a));
     if (value > most + 1e-9) (most = value), (best = a);
   }
   const k = config.yac.carrier.lookaheadYds;
