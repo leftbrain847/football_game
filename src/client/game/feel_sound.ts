@@ -1,0 +1,164 @@
+/**
+ * Game-day sound on WebAudio: plays the samples of `src/game/feel/synth.ts` as the pure rules ask (`cues.ts` for what a
+ * tick sounds like, `crowd.ts` for how loud the stand is). It goes out through `Sound` (./audio.ts), so mute, the silent
+ * switch and leaving the app work as they always have. Samples are made between plays, one a frame, never mid-snap.
+ */
+import type { PlayState } from '../../../engine/src';
+import type { CueContext, SoundConfig } from '../../game/sound';
+import { crowdMix, crowdStep, crowdTarget, QUIET_CROWD, reactionTo, withReaction, type CrowdScene, type CrowdState } from '../../game/feel/crowd';
+import { cadenceCues, gameDayCues, type SampleCue } from '../../game/feel/cues';
+import { hitsOf } from '../../game/feel/hits';
+import { RECIPES, SAMPLE_IDS, type SampleId } from '../../game/feel/synth';
+import type { Sound } from './audio';
+
+export const FEEL_MIX = {
+  /** The crowd's three loops at their fullest (before the master volume), and the groan. */
+  murmur: 0.1,
+  roar: 0.42,
+  cheer: 0.3,
+  groan: 0.4,
+  /** Each loop plays once left and once right, this much slower on the right: wide, and never the same bar twice. */
+  spread: 0.8,
+  detune: 0.94,
+  /** How quickly a loop's volume follows (s). */
+  followS: 0.05,
+  /** No sample repeats at the same pitch: up to this share up or down. */
+  vary: 0.07,
+  /** Everything together stays under the ceiling: a compressor from this level, dB, at this ratio. */
+  ceilingDb: -14,
+  ratio: 6,
+  /** The level of the lot: the settled crowd measures about as loud as the plain bed it replaces (recorded in Chrome). */
+  trim: 1.25,
+} as const;
+
+const LOOPS = ['murmur', 'roar', 'cheer'] as const;
+type Loop = (typeof LOOPS)[number];
+
+export class FeelSound {
+  private readonly made = new Map<SampleId, AudioBuffer>();
+  private bus: { ctx: AudioContext; node: AudioNode; end: AudioNode } | null = null;
+  private loops = new Map<Loop, { gain: GainNode; stop: () => void }>();
+  private cadence: AudioBufferSourceNode[] = [];
+  private crowd: CrowdState = QUIET_CROWD;
+  private lined: unknown = null;
+  private count = 0;
+
+  constructor(private readonly sound: Sound, private readonly plain: SoundConfig) {}
+
+  /** One tick's events. `homeBall`: the team the crowd roots for has the ball. */
+  tick(before: PlayState, now: PlayState, ctx: CueContext, homeBall: boolean): void {
+    if (now.events.some((e) => e.type === 'snap')) this.hushCadence();
+    const { samples, kept } = gameDayCues(now.events, hitsOf(before, now.events), now.tick, ctx, undefined, this.plain);
+    this.sound.play(kept);
+    for (const s of samples) this.playSample(s);
+    for (const e of now.events) {
+      if (e.type !== 'ball_down') continue;
+      const r = reactionTo(e.result, now.situation, homeBall);
+      if (!r) continue;
+      this.crowd = withReaction(this.crowd, r);
+      if (r.groan) this.playSample({ kind: 'sample', id: 'groan', gain: FEEL_MIX.groan, delayMs: 180 });
+    }
+  }
+
+  /** Once a drawn frame. `snap` is the snap lined up (its identity): a new one at the line starts the cadence. */
+  frame(dtMs: number, scene: CrowdScene, snap: unknown, yours: boolean): void {
+    this.sound.setBed(false);
+    const out = this.sound.outlet();
+    if (!scene.live) this.makeOne(out?.ctx ?? null);
+    // A new snap (an audible is one), the picker or a sheet over the game: the words still to come don't.
+    if (this.lined !== snap || !scene.atTheLine) this.hushCadence();
+    if (scene.atTheLine && !scene.live && this.lined !== snap) {
+      this.lined = snap;
+      for (const c of cadenceCues(yours, undefined, this.plain)) this.playSample(c);
+    }
+    this.crowd = crowdStep(this.crowd, crowdTarget(scene), dtMs);
+    if (!out) return;
+    const mix = crowdMix(this.crowd);
+    for (const id of LOOPS) {
+      const l = this.loops.get(id) ?? this.startLoop(id);
+      l?.gain.gain.setTargetAtTime(mix[id] * FEEL_MIX[id], out.ctx.currentTime, FEEL_MIX.followS);
+    }
+  }
+
+  /** Off (the switch, or the game is left): everything stops and the plain bed is back. */
+  off(): void {
+    if (this.bus) {
+      this.hushCadence();
+      for (const l of this.loops.values()) l.stop();
+      this.loops.clear();
+      this.bus.node.disconnect();
+      this.bus.end.disconnect();
+      this.bus = null;
+    }
+    this.crowd = QUIET_CROWD;
+    this.lined = null;
+    this.sound.setBed(true);
+  }
+
+  private makeOne(ctx: AudioContext | null): void {
+    if (!ctx) return;
+    const id = SAMPLE_IDS.find((k) => !this.made.has(k));
+    if (!id) return;
+    const s = RECIPES[id](), b = ctx.createBuffer(1, s.data.length, s.rate);
+    b.getChannelData(0).set(s.data);
+    this.made.set(id, b);
+  }
+
+  /** The one way out: every sound here goes through the ceiling, then the game's master volume. */
+  private out(): { ctx: AudioContext; node: AudioNode } | null {
+    const o = this.sound.outlet();
+    if (!o) return null;
+    if (!this.bus) {
+      const lid = o.ctx.createDynamicsCompressor();
+      lid.threshold.value = FEEL_MIX.ceilingDb;
+      lid.ratio.value = FEEL_MIX.ratio;
+      lid.attack.value = 0.003;
+      lid.release.value = 0.18;
+      const trim = o.ctx.createGain();
+      trim.gain.value = FEEL_MIX.trim;
+      lid.connect(trim).connect(o.node);
+      this.bus = { ctx: o.ctx, node: lid, end: trim };
+    }
+    return this.bus;
+  }
+
+  private playSample(c: SampleCue): void {
+    const buffer = this.made.get(c.id), o = buffer ? this.out() : null;
+    if (!buffer || !o || c.gain <= 0) return;
+    const src = o.ctx.createBufferSource(), g = o.ctx.createGain();
+    src.buffer = buffer;
+    // A fixed walk of pitches (not random): neighbours always differ.
+    src.playbackRate.value = 1 + FEEL_MIX.vary * Math.sin(++this.count * 2.4);
+    g.gain.value = c.gain;
+    src.connect(g).connect(o.node);
+    src.start(o.ctx.currentTime + c.delayMs / 1000);
+    if (c.cadence) this.cadence.push(src);
+  }
+
+  private hushCadence(): void {
+    for (const s of this.cadence) s.stop();
+    this.cadence = [];
+  }
+
+  private startLoop(id: Loop): { gain: GainNode; stop: () => void } | null {
+    const buffer = this.made.get(id), o = buffer ? this.out() : null;
+    if (!buffer || !o) return null;
+    const gain = o.ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(o.node);
+    const srcs = [-1, 1].map((side) => {
+      const src = o.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.playbackRate.value = side < 0 ? 1 : FEEL_MIX.detune;
+      const pan = o.ctx.createStereoPanner();
+      pan.pan.value = side * FEEL_MIX.spread;
+      src.connect(pan).connect(gain);
+      src.start(0, side < 0 ? 0 : buffer.duration / 2);
+      return src;
+    });
+    const l = { gain, stop: () => { for (const s of srcs) s.stop(); gain.disconnect(); } };
+    this.loops.set(id, l);
+    return l;
+  }
+}

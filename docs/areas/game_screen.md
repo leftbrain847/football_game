@@ -133,9 +133,10 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AU
+- **Game-day sound** (`src/game/feel/`, `src/client/game/feel_sound.ts`; on only with the Next gameplay master, own row "Game-day sound"): never reaches the engine. `hits.ts` = how hard each contact was (0-1, shared by sound, kick and vibration; calibrated so about 1 tackle in 4 is `big`), `cues.ts` = which samples a tick plays, `crowd.ts` = how loud the stand is and its mood (roots for you, or for them when you are the visitors: `crowdHome` in screen.ts), `synth.ts` = the samples, made in code, one a frame and never mid-snap. Off, `Sound` plays exactly as before. Tests: `test/game/feel/`. Gotcha: a phone speaker plays almost nothing under 300 Hz, so a hit's weight is `SYNTH.pads.*.punch`, not `thud`. Gap: nobody has listened to it on a phone yet.
 - Big hits (`feel-impact`) and Vibration (`feel-haptics`), off with the master switch: `src/game/feel/impact.ts` (pure, `DEFAULT_IMPACT`), `src/client/game/feel_impact.ts`; hooks in `screen.ts` (tick, frame, draw, the press handlers). Turn off: the gear sheet's two rows, or the master switch.
 - Presentation only: a held frame gives the engine no time and skips `field.frame`; a press, or a waiting move or throw, ends it. The kick moves the camera without turning it (at most 1% of screen height), so taps agree.
-- Next: feel the hold and buzz on a real phone; `hitsOf` rates many sacks 0, so sacks rarely hold.
+- Next: feel the hold and kick on a real phone. iPhone browsers have no vibration, so its row shows only where the phone can (`feelRows`).
 
 ### PF
 - Nothing merged yet.
