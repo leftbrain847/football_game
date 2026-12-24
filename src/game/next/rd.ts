@@ -69,7 +69,7 @@ export interface ReadRules {
 
 export const DEFAULT_READ_RULES: ReadRules = {
   late: { minOpen: 0.55, closedAt: 0.15, withinS: 0.7, smooth: 0.5, warmTicks: 6, holdMs: 250 },
-  lane: { spreadDeg: 75, stepDeg: 15, reachYds: 9, sampleYds: 0.75, minYds: 3, runYdsPerS: 7.5, chaseYdsPerS: 7.5, reactS: 0.15, blockedYds: 1.1, turnCostYds: 2, switchYds: 3, swing: 0.3, fade: 0.25, onItDeg: 20, onItShow: 0.3 },
+  lane: { spreadDeg: 75, stepDeg: 15, reachYds: 9, sampleYds: 0.75, minYds: 3, runYdsPerS: 7.5, chaseYdsPerS: 7.5, reactS: 0.15, blockedYds: 1.1, turnCostYds: 2, switchYds: 3, swing: 0.3, fade: 0.25, onItDeg: 20, onItShow: 0.5 },
   reachYds: 1.7,
   threat: { showS: 0.7, dropS: 1, switchS: 0.15, minClosingYdsPerS: 1 },
 };
@@ -87,7 +87,7 @@ export interface ReadLook {
   /** The lane: chevrons this far ahead of him, yds. */
   lane: { atYds: number[]; sizeM: number };
   /** The arrowhead at the hitter's feet, pointing at you: how far in front of him, and its size far and near. */
-  threat: { aheadM: number; sizeM: [number, number]; /** The tip stops this far short of you. */ clearM: number };
+  threat: { aheadM: number; sizeM: [number, number]; /** The tip stops this far short of you. */ clearM: number; /** Share of full strength when he is first seen (1 when he is on you). */ faint: number };
 }
 
 export const DEFAULT_READ_LOOK: ReadLook = {
@@ -95,10 +95,10 @@ export const DEFAULT_READ_LOOK: ReadLook = {
   edge: '#10151d',
   opacity: 0.85,
   edgeOpacity: 0.45,
-  maxGrow: 1.8,
+  maxGrow: 2.4,
   late: { from: 3.2, to: 1.3, widthM: 0.16 },
   lane: { atYds: [1.9, 3, 4.1], sizeM: 0.75 },
-  threat: { aheadM: 1.1, sizeM: [0.7, 1.05], clearM: 0.5 },
+  threat: { aheadM: 1.1, sizeM: [0.7, 1.05], clearM: 0.5, faint: 0.7 },
 };
 
 export interface LateRead { receiverId: string; /** Time left, 1 = just warned, 0 = shut. */ left: number }

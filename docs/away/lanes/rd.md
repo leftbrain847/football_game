@@ -7,5 +7,7 @@
 - 22:48 | independent review of #474: PASS WITH NITS. Four findings fixed, lane remeasured against five defenses (better in all).
 - 22:52 | with every ready feature on (local copy of `in-all_features`), following the lane still gains 3.0 to 6.9 yd against three defenses.
 - 22:55 | re-review of #474 at 62c11325: PASS WITH NITS. The arrowhead reaching past you at contact is fixed on `rd-arrow_at_contact` (PR once #474 merges). `rd-for_all_features` = this lane settled on `in-all_features`, for IN.
+- 22:58 | PL's list, item 3 (the throw for the wrong man), checked on `in-all_features` (1186c02a): 1,280 exact taps on dots, touch and bullet each. Everything off: 366 (28.6%) name another receiver, mostly slants, mesh and drive. Everything on: 0. So `next.qb.placement` (#446) fixes it; the game without the switch still has it.
+- 23:00 | looked at the marks upright (390x844): arrowhead and quiet chevrons were too small and faint, made bigger and stronger on `rd-arrow_at_contact`.
 
 ## Questions
