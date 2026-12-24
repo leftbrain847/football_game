@@ -20,6 +20,7 @@ export * from './stick_moves';
 export * from './defense';
 export * from './defense_controls';
 export * from './tutorial';
+export * from './next_drills';
 export * from './coach';
 export * from './test_setup';
 export * from './rep';

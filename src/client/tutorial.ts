@@ -5,8 +5,9 @@
  */
 import { generateLeague } from '../teams';
 import { BUILD_WORDS } from './build_stamp';
-import { DEFAULT_TUTORIAL, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
+import { DEFAULT_TUTORIAL, drillsFor, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
 import { runGame } from './game/screen';
+import { loadNext } from './game/next/panel';
 import { EDITOR } from './teams/editor';
 import { stadiumBackdrop } from './stadium';
 import { el, render } from './ui';
@@ -75,6 +76,12 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
     },
   });
 }
+
+/** The drills for the Next features switched on (src/game/next_drills.ts); null with none. */
+export const drillsNow = (): TutorialConfig | null => drillsFor(loadNext(storage()));
+
+/** Run the drills: the tutorial's own screen with their lessons. */
+export const startDrills = (onMenu: () => void, drills: TutorialConfig): void => startTutorial(onMenu, onMenu, drills);
 
 /** Open the app: the tutorial the first time, otherwise the title screen. */
 export function openApp(showMenu: () => void, play: () => void): void {
