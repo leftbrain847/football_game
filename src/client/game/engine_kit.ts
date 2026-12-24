@@ -149,7 +149,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         size.rotation.y = -turn;
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
         const loop = f ? '' : movedAction(r.pick.action, mv?.way);
-        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
+        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}) });
         else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
@@ -196,6 +196,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       return { cache: teamCache(), uniform: look.team ? kitUniform(look.uniform, look.team) : (look.uniform as unknown as Record<string, unknown>) };
     },
     player,
+    // The first half of `warm` on its own: his body's shape and the head box his helmet is fitted to.
+    warmBody(_t: unknown, opts: PlayerOptions) { fitFor(assets, figureBody(opts).spec); },
+    // What is left after `warm`: his helmet (cached on the team by body and detail) and each mesh's bounds, by building him once.
+    warmPieces(t: unknown, opts: PlayerOptions) {
+      const f = player(t, opts);
+      f.root.traverse((o: any) => { if (o.isMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); });
+      f.dispose();
+    },
     // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so
     // `player` reuses it). Lazy levels with a detail: only that level's gear and the helmet's fit.
     warm(t: unknown, opts: PlayerOptions) {

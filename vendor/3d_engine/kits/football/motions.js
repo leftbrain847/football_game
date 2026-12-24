@@ -99,6 +99,25 @@ export const FOOTBALL_ACTIONS = {
   knocked_back: { clip: 'knocked_back', once: true, fade: 0.06, turn: false }, // trucked: driven back, sits down hard, onto the back
   stumble: { clip: 'stumble', once: true, next: 'carry', fade: 0.08, turn: false, ik: { ...tuck, to: 0.15 } }, // a broken tackle: stumble (off to his right) and run on
   stumble_l: { clip: 'stumble_l', once: true, next: 'carry', fade: 0.08, turn: false, ik: { ...tuckR, to: 0.15 } }, // the same mirrored: off to his left
+  // the big hit, the drag (loops) and the men after the first (motion/contact_tackles.js)
+  blown_back: { clip: 'blown_back', once: true, fade: 0.06, turn: false },
+  tk_hit: { clip: 'tk_hit', once: true, fade: 0.06, turn: false },
+  blown_right: { clip: 'blown_right', once: true, fade: 0.06, turn: false },
+  blown_left: { clip: 'blown_left', once: true, fade: 0.06, turn: false },
+  tk_hit_l: { clip: 'tk_hit_l', once: true, fade: 0.06, turn: false },
+  tk_hit_r: { clip: 'tk_hit_r', once: true, fade: 0.06, turn: false },
+  jn_front_l: { clip: 'jn_front_l', once: true, fade: 0.06, turn: false },
+  jn_front_r: { clip: 'jn_front_r', once: true, fade: 0.06, turn: false },
+  jn_behind_l: { clip: 'jn_behind_l', once: true, fade: 0.06, turn: false },
+  jn_behind_r: { clip: 'jn_behind_r', once: true, fade: 0.06, turn: false },
+  jn_side_l: { clip: 'jn_side_l', once: true, fade: 0.06, turn: false },
+  jn_side_r: { clip: 'jn_side_r', once: true, fade: 0.06, turn: false },
+  pile_on: { clip: 'pile_on', once: true, fade: 0.06, turn: false },
+  tk_drag_b: { clip: 'tk_drag_b', fade: 0.12, turn: false },
+  tk_drag_l: { clip: 'tk_drag_l', fade: 0.12, turn: false },
+  tk_drag_r: { clip: 'tk_drag_r', fade: 0.12, turn: false },
+  tk_drag_f: { clip: 'tk_drag_f', fade: 0.12, turn: false },
+  drag_carry: { clip: 'drag_carry', fade: 0.15, turn: false, ik: tuck },
   block_lock: { clip: 'block_lock', fade: 0.15, turn: false },
   block_shove: { clip: 'block_shove', once: true, next: 'block_drive', fade: 0.08, turn: false },
   block_shoved: { clip: 'block_shoved', once: true, next: 'block', fade: 0.08, turn: false },
@@ -123,7 +142,12 @@ export const FOOTBALL_ACTION_LABELS = {
   get_up_back: 'Get up (from the back)', celebrate: 'Celebrate',
   tk_front: 'Tackle head-on (paired)', tk_side_l: 'Tackle from his left (paired)', tk_side_r: 'Tackle from his right (paired)', tk_behind: 'Drag down from behind (paired)',
   tk_dive: 'Shoestring dive (paired)', tk_miss: 'Missed tackle (paired)', fall_back: 'Hit: fall on the back', fall_forward: 'Hit: fall forward', fall_right: 'Hit: fall to the right',
-  fall_left: 'Hit: fall to the left', knocked_back: 'Trucked onto the back', stumble: 'Stumble and recover', stumble_l: 'Stumble and recover (to his left)', block_lock: 'Block: locked up', block_shove: 'Block: shove',
+  fall_left: 'Hit: fall to the left', knocked_back: 'Trucked onto the back', stumble: 'Stumble and recover', stumble_l: 'Stumble and recover (to his left)', blown_back: 'Big hit: knocked off his feet, onto the back', blown_right: 'Big hit: knocked away to the right', blown_left: 'Big hit: knocked away to the left',
+  tk_hit: 'Big hit head-on (paired)', tk_hit_l: 'Big hit from his left (paired)', tk_hit_r: 'Big hit from his right (paired)',
+  drag_carry: 'Carry a man who is hanging on', tk_drag_b: 'Hang on from behind (paired)', tk_drag_l: 'Hang on from his left (paired)', tk_drag_r: 'Hang on from his right (paired)', tk_drag_f: 'Hang on in front (paired)',
+  jn_front_l: 'Second man: head-on tackle, from his left (paired)', jn_front_r: 'Second man: head-on tackle, from his right (paired)', jn_behind_l: 'Second man: tackle from behind, from his left (paired)',
+  jn_behind_r: 'Second man: tackle from behind, from his right (paired)', jn_side_l: 'Second man: tackle from his left, from behind (paired)', jn_side_r: 'Second man: tackle from his right, from behind (paired)', pile_on: 'Land on the pile',
+  block_lock: 'Block: locked up', block_shove: 'Block: shove',
   block_shoved: 'Block: shoved back',
 };
 

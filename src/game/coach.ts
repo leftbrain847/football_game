@@ -30,7 +30,7 @@ export interface CoachConfig {
   gameMs: number;
   /** A press the engine never played (no move event within `matchMs` after it) with the tackle within `lateMs` of
    *  it: he already had you, too late. */
-  press: { matchMs: number; lateMs: number };
+  press: { matchMs: number; lateMs: number; heldMs: number };
   /** Late: the receiver had been at least `openAtLeast` open, was under `closedBelow` at the release, and his best
    *  moment was at least `minMs` before it. */
   late: { openAtLeast: number; closedBelow: number; minMs: number };
@@ -71,7 +71,7 @@ export interface CoachConfig {
 export const DEFAULT_COACH: CoachConfig = {
   inGames: true,
   gameMs: 2400,
-  press: { matchMs: 120, lateMs: 400 },
+  press: { matchMs: 120, lateMs: 400, heldMs: 320 },
   late: { openAtLeast: 0.6, closedBelow: 0.35, minMs: 250 },
   coverYds: 1.6,
   behindYds: 1.2,
@@ -139,9 +139,10 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   // The last move that met a man speaks; a whiff at nobody only when no move did.
   const onMan = (e: SimEvent) => e.type === 'move' && windowOf(moves, e.move) !== null && (e.outcome === 'beat' || e.outcome === 'held');
   const move = (lastOf(events, onMan) ?? lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome === 'whiff')) as Ev<'move'> | undefined;
-  // A press the engine never played, with the tackle right on it: he already had you.
+  // A press the engine never played, with the tackle right on it: he already had you. (A chained move may wait `heldMs`
+  // for the one before it: engine/src/config/next/bc.ts `chain.bufferMs`.)
   const lost = lastOf(inputs, (i) => i.kind === 'press' && windowOf(moves, i.move) !== null
-    && !events.some((e) => e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.matchMs)) as In<'press'> | undefined;
+    && !events.some((e) => e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + (e.chain && e.move === i.move ? c.press.heldMs : c.press.matchMs))) as In<'press'> | undefined;
   if (lost && (!move || lost.timeMs > move.timeMs) && events.some((e) => e.type === 'tackle' && Math.abs(e.timeMs - lost.timeMs) <= c.press.lateMs))
     return lost.ready ? { text: W.late[lost.move] ?? W.lateAny, tone: 'bad', key: 'late', move: lost.move } : { text: W.cooldown, tone: 'bad', key: 'cooldown', move: lost.move };
   if (move) {

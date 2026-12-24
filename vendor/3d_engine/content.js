@@ -13,13 +13,15 @@
  *     presets: { url },   // a folder of spec JSON files with an index.json: { building: [names], town: [names] }
  *     fields: { styles: { lined: { label, layout(spec, P, G) } } },                         // field_plan.js marking styles
  *     furniture: { recipes: { sofa: { kind, mount, footprint, height, colors, build(k, shape, color) } },  // furniture.js
+ *     objects: { crate: { footprint: [w, d], height, solid, build?(THREE) } },               // town spec objects (town_dress.js)
  *                  textures: { art: { paint(T, size, arg) } } },                           // furniture_materials.js pictures
  *   }
  *
  *   useKit(kit)        register a whole kit (later kits add to and override earlier ones, name by name)
  *   clearContent()     empty every registry: a clean core with no kinds, verbs, colours or presets
  *   registerVehicleKinds / registerInteriorKinds / defineFurnitureVerbs / registerColorTokens / registerPalettes /
- *   patchSchema / registerPresets / registerFieldStyles / registerFurnitureRecipes / registerFurnitureTextures
+ *   patchSchema / registerPresets / registerFieldStyles / registerFurnitureRecipes / registerFurnitureTextures /
+ *   registerObjectKinds
  *                      one slice at a time
  *
  * The engine starts empty: no kit is applied until the game calls useKit (the kits in kits/ are opt-in, like any other).
@@ -42,6 +44,7 @@ export const CONTENT = {
   fieldStyles: {}, // marking style name -> { label?, layout(spec, P, G) }; field_plan.js draws a field's lines with one
   furniture: {}, // recipe id -> { kind?, mount?, footprint: [w, d], height, colors?, ..., build(k, shape, color) }
   furnitureTextures: {}, // picture name -> { paint(T, size, arg) -> canvas, repeat? }; furniture_materials.js
+  objects: {}, // object kind -> { footprint: [w, d], height, solid, build?(THREE) }: what a town spec's objects can be
   kits: [], // names of the kits applied, in order
 };
 
@@ -159,6 +162,20 @@ export function registerFurnitureTextures(textures = {}) {
   changed();
 }
 
+/**
+ * Kinds of object a town spec can place (town_dress.js): { name: { footprint: [w, d] (m), height (m), solid (blocks
+ * walking; default true), build?(THREE) -> Object3D (origin on the ground at the footprint's centre, front +z) } }.
+ * A registered vehicle kind can be placed too (parked, always solid).
+ */
+export function registerObjectKinds(kinds = {}) {
+  for (const [name, k] of Object.entries(kinds)) {
+    if (!k || !Array.isArray(k.footprint) || k.footprint.length !== 2 || !(k.footprint[0] > 0 && k.footprint[1] > 0)) throw new Error(`object kind ${name}: footprint must be [w, d] in metres`);
+    if (k.build !== undefined && typeof k.build !== 'function') throw new Error(`object kind ${name}: build must be a function (THREE) -> Object3D`);
+    CONTENT.objects[name] = { ...k, solid: k.solid !== false };
+  }
+  changed();
+}
+
 /** Register every slice a kit has. */
 export function useKit(kit) {
   if (!kit || typeof kit !== 'object') throw new Error('useKit needs a kit object');
@@ -172,6 +189,7 @@ export function useKit(kit) {
   if (kit.fields?.styles) registerFieldStyles(kit.fields.styles);
   if (kit.furniture?.textures) registerFurnitureTextures(kit.furniture.textures);
   if (kit.furniture?.recipes) registerFurnitureRecipes(kit.furniture.recipes);
+  if (kit.objects) registerObjectKinds(kit.objects);
   CONTENT.kits.push(kit.name || 'unnamed');
   changed();
   return CONTENT;
@@ -179,7 +197,7 @@ export function useKit(kit) {
 
 /** Empty every registry. The objects stay the same, so VEHICLES.kinds etc. stay live. */
 export function clearContent() {
-  for (const o of [CONTENT.vehicles, CONTENT.interiors, CONTENT.interiorTris, CONTENT.colors, CONTENT.palettes, CONTENT.schema, CONTENT.fieldStyles, CONTENT.furniture, CONTENT.furnitureTextures]) for (const k of Object.keys(o)) delete o[k];
+  for (const o of [CONTENT.vehicles, CONTENT.interiors, CONTENT.interiorTris, CONTENT.colors, CONTENT.palettes, CONTENT.schema, CONTENT.fieldStyles, CONTENT.furniture, CONTENT.furnitureTextures, CONTENT.objects]) for (const k of Object.keys(o)) delete o[k];
   for (const a of [CONTENT.interiorKinds, CONTENT.spotVerbs, CONTENT.interiorRules, CONTENT.presets, CONTENT.kits]) a.length = 0;
   CONTENT.furnitureVerbs.clear(); CONTENT.interiorFallback.kind = null;
   changed();

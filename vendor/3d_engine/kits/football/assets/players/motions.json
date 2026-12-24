@@ -491,6 +491,10 @@
      0,
      0.1
     ],
+    "chest": [
+     -0.015,
+     0.127
+    ],
     "lying": null
    }
   },
@@ -699,6 +703,10 @@
      0,
      0.9
     ],
+    "chest": [
+     0,
+     1.275
+    ],
     "lying": "front"
    }
   },
@@ -721,6 +729,10 @@
      -0.64,
      -0.02
     ],
+    "chest": [
+     -0.292,
+     -0.177
+    ],
     "lying": "back"
    }
   },
@@ -742,6 +754,10 @@
     "hips": [
      0.64,
      -0.02
+    ],
+    "chest": [
+     0.292,
+     -0.177
     ],
     "lying": "back"
    }
@@ -775,6 +791,10 @@
      0,
      -1.05
     ],
+    "chest": [
+     0,
+     -1.431
+    ],
     "lying": "back"
    }
   },
@@ -803,6 +823,10 @@
     "hips": [
      0.148,
      0.496
+    ],
+    "chest": [
+     0.188,
+     0.871
     ],
     "lying": "front"
    }
@@ -837,6 +861,10 @@
      0.213,
      1.033
     ],
+    "chest": [
+     0.287,
+     1.401
+    ],
     "lying": "front"
    }
   },
@@ -870,6 +898,10 @@
      -0.213,
      1.033
     ],
+    "chest": [
+     -0.287,
+     1.401
+    ],
     "lying": "front"
    }
   },
@@ -899,6 +931,10 @@
      0.006,
      0.777
     ],
+    "chest": [
+     0.008,
+     1.153
+    ],
     "lying": null
    }
   },
@@ -927,6 +963,10 @@
      -0.059,
      0.858
     ],
+    "chest": [
+     -0.059,
+     1.233
+    ],
     "lying": "front"
    }
   },
@@ -950,6 +990,10 @@
     "hips": [
      0,
      0.9
+    ],
+    "chest": [
+     0,
+     1.275
     ],
     "lying": "front"
    }
@@ -1005,6 +1049,10 @@
      0,
      0.4
     ],
+    "chest": [
+     0.04,
+     0.556
+    ],
     "lying": null
    }
   },
@@ -1039,6 +1087,532 @@
     "hips": [
      0,
      -0.58
+    ],
+    "chest": [
+     0.04,
+     -0.424
+    ],
+    "lying": null
+   }
+  },
+  "blown_back": {
+   "frames": 36,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.111
+     ]
+    ],
+    "right": [
+     [
+      0.111,
+      0.139
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0,
+     -1.43
+    ],
+    "chest": [
+     0,
+     -1.811
+    ],
+    "lying": "back"
+   }
+  },
+  "tk_hit": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "blown_back",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.229
+     ]
+    ],
+    "right": [
+     [
+      0.171,
+      0.286
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0.131,
+     1.611
+    ],
+    "chest": [
+     0.131,
+     1.99
+    ],
+    "lying": "front"
+   }
+  },
+  "blown_right": {
+   "frames": 36,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.083
+     ]
+    ],
+    "right": [
+     [
+      0.111,
+      0.167
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -1.5,
+     0.1
+    ],
+    "chest": [
+     -1.184,
+     -0.113
+    ],
+    "lying": "back"
+   }
+  },
+  "blown_left": {
+   "frames": 36,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "contact": {
+    "left": [
+     [
+      0.111,
+      0.167
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.083
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     1.5,
+     0.1
+    ],
+    "chest": [
+     1.184,
+     -0.113
+    ],
+    "lying": "back"
+   }
+  },
+  "tk_hit_l": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "blown_right",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.257
+     ]
+    ],
+    "right": []
+   },
+   "end": {
+    "hips": [
+     0.143,
+     1.666
+    ],
+    "chest": [
+     0.158,
+     2.043
+    ],
+    "lying": "front"
+   }
+  },
+  "tk_hit_r": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "blown_right",
+   "cleared": true,
+   "contact": {
+    "left": [],
+    "right": [
+     [
+      0,
+      0.257
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -0.143,
+     1.666
+    ],
+    "chest": [
+     -0.158,
+     2.043
+    ],
+    "lying": "front"
+   }
+  },
+  "drag_carry": {
+   "frames": 21,
+   "fps": 30.000000000000004,
+   "speed": 1.8,
+   "loop": true,
+   "contact": {
+    "left": [
+     [
+      0.048,
+      0.476
+     ]
+    ],
+    "right": [
+     [
+      0.571,
+      0
+     ]
+    ]
+   }
+  },
+  "tk_drag_b": {
+   "frames": 21,
+   "fps": 30.000000000000004,
+   "speed": 1.8,
+   "loop": true,
+   "pair": "drag_carry",
+   "contact": {
+    "left": [
+     [
+      0.857,
+      0.19
+     ]
+    ],
+    "right": [
+     [
+      0.381,
+      0.667
+     ]
+    ]
+   }
+  },
+  "tk_drag_l": {
+   "frames": 21,
+   "fps": 30.000000000000004,
+   "speed": 1.8,
+   "loop": true,
+   "pair": "drag_carry",
+   "contact": {
+    "left": [
+     [
+      0.905,
+      0.143
+     ]
+    ],
+    "right": [
+     [
+      0.429,
+      0.619
+     ]
+    ]
+   }
+  },
+  "tk_drag_r": {
+   "frames": 21,
+   "fps": 30.000000000000004,
+   "speed": 1.8,
+   "loop": true,
+   "pair": "drag_carry",
+   "contact": {
+    "left": [
+     [
+      0.429,
+      0.619
+     ]
+    ],
+    "right": [
+     [
+      0.905,
+      0.143
+     ]
+    ]
+   }
+  },
+  "tk_drag_f": {
+   "frames": 21,
+   "fps": 30.000000000000004,
+   "speed": 1.8,
+   "loop": true,
+   "pair": "drag_carry",
+   "contact": {
+    "left": [
+     [
+      0.048,
+      0.476
+     ]
+    ],
+    "right": [
+     [
+      0.571,
+      0
+     ]
+    ]
+   }
+  },
+  "jn_front_l": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "fall",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.229
+     ]
+    ],
+    "right": [
+     [
+      0.143,
+      0.429
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -0.669,
+     0.719
+    ],
+    "chest": [
+     -0.667,
+     1.097
+    ],
+    "lying": "front"
+   }
+  },
+  "jn_front_r": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "fall",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.229
+     ]
+    ],
+    "right": [
+     [
+      0.143,
+      0.2
+     ],
+     [
+      0.257,
+      0.429
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0.699,
+     0.482
+    ],
+    "chest": [
+     0.701,
+     0.86
+    ],
+    "lying": "front"
+   }
+  },
+  "jn_behind_l": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "fall_forward",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.257
+     ]
+    ],
+    "right": [
+     [
+      0.143,
+      0.4
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0.755,
+     0.681
+    ],
+    "chest": [
+     0.757,
+     1.059
+    ],
+    "lying": null
+   }
+  },
+  "jn_behind_r": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "fall_forward",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.257
+     ]
+    ],
+    "right": [
+     [
+      0.143,
+      0.4
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -0.946,
+     0.695
+    ],
+    "chest": [
+     -0.944,
+     1.073
+    ],
+    "lying": null
+   }
+  },
+  "jn_side_l": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "fall_right",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.229
+     ]
+    ],
+    "right": [
+     [
+      0.143,
+      0.229
+     ],
+     [
+      0.314,
+      0.429
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0.393,
+     0.558
+    ],
+    "chest": [
+     0.395,
+     0.936
+    ],
+    "lying": null
+   }
+  },
+  "jn_side_r": {
+   "frames": 35,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "fall_right",
+   "cleared": true,
+   "contact": {
+    "left": [
+     [
+      0.143,
+      0.229
+     ],
+     [
+      0.314,
+      0.429
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.229
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -0.393,
+     0.558
+    ],
+    "chest": [
+     -0.395,
+     0.936
+    ],
+    "lying": null
+   }
+  },
+  "pile_on": {
+   "frames": 29,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.241
+     ]
+    ],
+    "right": []
+   },
+   "end": {
+    "hips": [
+     0,
+     1.21
+    ],
+    "chest": [
+     -0.011,
+     1.584
     ],
     "lying": null
    }
@@ -1265,6 +1839,10 @@
     "hips": [
      0,
      0.003
+    ],
+    "chest": [
+     0.053,
+     -0.376
     ],
     "lying": "back"
    }
@@ -1493,6 +2071,10 @@
     "hips": [
      -0.135,
      0.088
+    ],
+    "chest": [
+     -0.309,
+     0.111
     ],
     "lying": null
    }
@@ -1751,6 +2333,10 @@
     "hips": [
      0.135,
      0.088
+    ],
+    "chest": [
+     0.309,
+     0.111
     ],
     "lying": null
    }
