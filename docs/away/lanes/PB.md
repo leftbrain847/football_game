@@ -8,6 +8,7 @@
 - 21:40 | 441 retuned on TQ's harness and reviewed again at 751640a3: PASS WITH NITS. Its findings are fixed (the key let go of his orders late after a catch or a tuck; the RPO tag follows the harder setting).
 - 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the shorter route paid as well as the shot.
 - 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
+- 22:36 | jet sweep now comes behind the QB: with every ready feature on, half of them were tackled at the exchange (now a quarter lose yards; 4.2 yd a carry at Pro with or without the rest).
 
 ## Questions
 None yet.
