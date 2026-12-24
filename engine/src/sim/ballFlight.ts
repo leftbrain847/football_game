@@ -5,6 +5,7 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
+import { catchEdge, catchPlan, gather } from './next/ct_catch';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -31,6 +32,12 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     state = calls.state;
     if (calls.playMan.length) flight = { ...flight, playMan: calls.playMan };
   }
+  // How the receiver goes for it (`next.ct`; null when off).
+  const plan = catchPlan(state, config);
+  if (plan) {
+    flight = { ...flight, catchEdge: catchEdge(state, plan, ball.to, config) };
+    state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, timeMs: state.timeMs }] };
+  }
   const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
   const caught = kind === 'receiverWins';
   if (lat) {
@@ -43,7 +50,10 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // How far the intended receiver was from getting a hand on it (0 = in reach).
   const target = diskOf(state.disks, ball.targetId);
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
-  if (caught && winnerId && config.yac.enabled) return startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
+  if (caught && winnerId && config.yac.enabled) {
+    const carry = startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
+    return plan ? gather(carry, plan, config) : carry;
+  }
   return endPlay({ ...state, rng }, kind, 'arrival', config, {
     yards: caught ? ball.to.y - state.losY : 0,
     targetId: ball.targetId,

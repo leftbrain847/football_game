@@ -19,6 +19,7 @@ import { separate } from './collide';
 import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
+import { callCatch } from './next/ct_catch';
 import { applyHumanInputs, joinRush } from './human';
 import { pocketCross, setQbMove } from './pocket';
 
@@ -60,6 +61,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
+      else if (input.type === 'catchCall') s = callCatch(s, input.call, config);
       else if (input.type === 'pace') s = setPace(s, input.share);
       // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.
       else if (s.call.type === 'run' || s.yac) continue;

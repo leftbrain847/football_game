@@ -1,4 +1,5 @@
 import type { MoveKind } from '../config/moves';
+import type { CatchCall } from '../config/next/ct';
 import type { ThrowStyle } from '../config/qb';
 
 /**
@@ -27,6 +28,8 @@ export type PlayerInput =
   | { type: 'qbMove'; x: number; y: number }
   /** Steer the ball carrier after the catch: a direction (x across, y downfield); 0,0 = straight upfield. */
   | { type: 'steer'; x: number; y: number }
+  /** A pass is in the air: how your receiver goes for it (`next.ct`; ignored while that is off). The last one in time stands. */
+  | { type: 'catchCall'; call: CatchCall }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */
   | { type: 'lateral'; receiverId: string }
   /** The ball carrier makes a move (`config.moves`); `dir` −1 / +1: a juke to his left / right, a stiff-arm with that arm, a spin that way. */

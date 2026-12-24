@@ -191,7 +191,7 @@ type MoveEvent = Extract<SimEvent, { type: 'move' }>;
 export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
-export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove'] as const satisfies readonly PlayerInput['type'][];
+export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove', 'catchCall'] as const satisfies readonly PlayerInput['type'][];
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
@@ -350,6 +350,7 @@ export class LogWriter {
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
       case 'pace': r.x = i.share; break;
+      case 'catchCall': r.s = this.string(i.call); break;
       case 'setRoute': r.s = this.string(i.diskId); r.t = this.string(i.routeId); break;
       case 'setMotion': r.s = this.string(i.diskId); r.t = this.string(i.motionId); break;
       case 'setQbSlide': r.s = this.string(i.slideId); break;
@@ -382,6 +383,7 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
     case 'pace': input = { type, share: x }; break;
+    case 'catchCall': input = { type, call: str(s) as never }; break;
     case 'setRoute': input = { type, diskId: str(s)!, routeId: str(t) ?? null }; break;
     case 'setMotion': input = { type, diskId: str(s)!, motionId: str(t) ?? null }; break;
     case 'setQbSlide': input = { type, slideId: str(s) ?? null }; break;
