@@ -219,9 +219,14 @@ export class LeagueGame {
    * src/game/next/ao_calls.ts), from the game before the snap; null keeps their staff's. It is asked before your call
    * is put on the snap, and never told it. Absent (the default): their staff's, as in the sim.
    */
-  theirCaller: ((game: PeekedStep) => string | null) | null = null;
-  /** Their check at the line: another play of theirs once your defense is lined up on the snap, or null. Asked only for a snap about to be played (`YourSnap.check`). */
-  theirChecker: ((lined: PeekedStep) => string | null) | null = null;
+  theirCaller: ((game: PeekedStep, again: number) => string | null) | null = null;
+  /**
+   * Their look at you once your defense is lined up on the snap (`Checked` in src/game/next/ao_calls.ts): whether they saw
+   * a loaded box, and the play they check to. Asked only for a snap about to be played (`YourSnap.check`). `again`, here
+   * and in `theirCaller`: loaded boxes seen on this snap already, each a fresh call, so changing your defense tells nothing.
+   */
+  theirChecker: ((lined: PeekedStep, again: number) => { saw: boolean; play: string | null }) | null = null;
+  private seen = { n: -1, times: 0 };
   /** Layers of the screen's on their snap by the play they called (Smarter offense: how hard a fake is bitten on), after `lineUp`'s. */
   theirLayers: ((snap: PreparedSnap) => readonly DeepPartial<LayeredConfig>[]) | null = null;
   /** Whether they kick a field goal now, with the half running out: asked and set as `theirCaller` is. */
@@ -358,16 +363,17 @@ export class LeagueGame {
           return kick;
         }
       }
-      const theirs = this.theirCaller?.(first) ?? null;
+      const theirs = this.theirCaller?.(first, this.seen.n === first.n ? this.seen.times : 0) ?? null;
       if (theirs !== null) ov.theirPlay = theirs;
       if (you.defense) ov.defense = you.defense;
     }
     let called = this.tryPeek(ov), checked = false;
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
-    const check = !offense && you.check ? this.theirChecker?.(called) ?? null : null;
-    if (check !== null) {
-      const to = this.tryPeek({ ...ov, theirPlay: check });
-      if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = check; called = to; checked = true; }
+    if (!offense && you.check && this.theirChecker) {
+      const again = this.seen.n === called.n ? this.seen.times : 0, look = this.theirChecker(called, again);
+      if (look.saw) this.seen = { n: called.n, times: again + 1 };
+      const to = look.play === null ? null : this.tryPeek({ ...ov, theirPlay: look.play });
+      if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = look.play!; called = to; checked = true; }
     }
     const playId = called.snap.playId, type = called.snap.config.plays.entries.find((p) => p.id === playId)?.type;
     const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called), ...(offense ? [] : this.theirLayers?.(called.snap) ?? [])].filter((l) => Object.keys(l).length > 0);

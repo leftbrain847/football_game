@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { config, hooks, key, rec, start, stop, wait } from '../tap_screen_harness';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
+import { smartPlay } from '../../../src/game/next/ao_calls';
+import { DEFAULT_GAME_SCREEN } from '../../../src/client/game/screen';
 import { theirCall } from '../../../src/game/session';
 import type { GameState } from '../../../src/game/session';
 import { COL, startJob } from '../../../src/league';
@@ -62,6 +64,39 @@ describe('smarter offense on the game screen itself', () => {
     expect(await bite(false)).toBe(usual);
     expect(await bite(true)).toBeLessThan(usual);
   }, 60000);
+  it('they check the play against a run blitz, and say so until the snap', async () => {
+    (window as unknown as { localStorage: Storage }).localStorage = localStorage;
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: [] }));
+    // The run blitz as the first card, which the harness's key 1 picks.
+    const D = DEFAULT_GAME_SCREEN.defense, plays = [...D.plays].sort((a, b) => Number(b.id === 'runBlitz') - Number(a.id === 'runBlitz'));
+    let checked = 0, stood = 0;
+    for (let seed = 1; seed < 9; seed++) {
+      stop();
+      await start({ clocked: true, seed, config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, defense: { ...D, plays } } });
+      game()['theirBall']!();
+      await wait(2500);
+      const g = game()['game']!() as GameState, first = smartPlay(g, DEFAULT_GAME_CONFIG, null, null).playId, run = (id: string): boolean => DEFAULT_GAME_CONFIG.plays.entries.find((p) => p.id === id)!.type === 'run';
+      rec.hints.length = 0;
+      key('1');
+      game()['holdSnap']!();
+      await wait(300);
+      const now = hooks.play().playId!, said = rec.hints.includes('They check the play');
+      expect(said).toBe(now !== first);
+      if (!said) { stood++; continue; }
+      checked++;
+      expect(run(first)).toBe(true);
+      expect(run(now)).toBe(false);
+      expect(config().defense.coverage).toBe('runBlitz');
+      // Held a while: still up. Snapped: gone.
+      await wait(6000);
+      expect(rec.hints.at(-1)).toBe('They check the play');
+      game()['snap']!();
+      await wait(200);
+      expect(rec.hints.at(-1)).not.toBe('They check the play');
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(stood).toBeGreaterThan(0);
+  }, 90000);
   it('in a season game, away: their snaps are its calls, carry its settings and are the rows of the log', async () => {
     (window as unknown as { localStorage: Storage }).localStorage = localStorage;
     localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: [] }));

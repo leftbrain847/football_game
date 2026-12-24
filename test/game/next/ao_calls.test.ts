@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type PlayState, type SimEvent } from '../../../engine/src';
+import { aoBook, DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type PlayState, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
 import { aoConfig, aoHistory, biteLayer, checkPlay, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
@@ -98,8 +98,9 @@ describe('smarter offense: the check at the line', () => {
       let runs = 0, checks = 0;
       for (let s = 1; s < 120; s++) {
         const g = at(s), called = smartPlay(g, base, staff, null), kind = called.entry?.program.kind ?? base.plays.entries.find((p) => p.id === called.playId)!.type;
-        const to = checkPlay(g, base, staff, null, null, called, lined(g, called, 'runBlitz', staff));
-        for (const id of ['cover3', 'zeroBlitz']) expect(checkPlay(g, base, staff, null, null, called, lined(g, called, id, staff))).toBeNull();
+        const seen = checkPlay(g, base, staff, null, null, called, lined(g, called, 'runBlitz', staff)), to = seen.play;
+        expect(seen.saw).toBe(true);
+        for (const id of ['cover3', 'zeroBlitz']) expect(checkPlay(g, base, staff, null, null, called, lined(g, called, id, staff))).toEqual({ saw: false, play: null });
         if (kind === 'pass') { expect(to).toBeNull(); continue; }
         runs++;
         if (!to) continue;
@@ -111,6 +112,40 @@ describe('smarter offense: the check at the line', () => {
       expect(checks / runs).toBeGreaterThan(0.25);
       expect(checks / runs).toBeLessThan(0.75);
     }
+  });
+  it('checks to any pass in the book, as often as it means to', () => {
+    const plays = aoBook(base.plays.entries, 10, base.offenseCaller, base.defenseCaller), got = new Map<string, number>(), want = new Map<string, number>();
+    let checks = 0;
+    for (let s = 1; s < 3000; s++) {
+      const g = at(s), called = smartPlay(g, base, null, null);
+      const to = base.plays.entries.find((p) => p.id === called.playId)!.type === 'run' ? checkPlay(g, base, null, null, null, called, lined(g, called, 'runBlitz', null)).play as ReturnType<typeof smartPlay> | null : null;
+      if (!to) continue;
+      checks++;
+      got.set(to.playId, (got.get(to.playId) ?? 0) + 1);
+      plays.forEach((p, i) => want.set(p.id, (want.get(p.id) ?? 0) + to.decision!.weights[i]!));
+    }
+    expect(checks).toBeGreaterThan(300);
+    for (const p of plays) expect((got.get(p.id) ?? 0) / checks, p.id).toBeCloseTo((want.get(p.id) ?? 0) / checks, 1);
+    expect(plays.filter((p) => p.kind === 'pass').every((p) => (got.get(p.id) ?? 0) > 0)).toBe(true);
+  }, 60000);
+  it('once they have seen it, a changed defense gets a fresh call: the words tell you nothing about it', () => {
+    let runs = 0, n = 0;
+    for (let s = 1; s < 1500; s++) {
+      const g = at(s), called = smartPlay(g, base, null, null), first = checkPlay(g, base, null, null, null, called, lined(g, called, 'runBlitz', null));
+      expect(first.saw).toBe(true);
+      if (!first.play) continue;
+      // They checked, so it was a run. Changed after that, their call is a run no more often than any first call.
+      n++;
+      if (base.plays.entries.find((p) => p.id === smartPlay(g, base, null, null, null, 1).playId)!.type === 'run') runs++;
+    }
+    let usual = 0;
+    for (let s = 1; s < 1500; s++) if (base.plays.entries.find((p) => p.id === smartPlay(at(s), base, null, null).playId)!.type === 'run') usual++;
+    expect(n).toBeGreaterThan(150);
+    expect(Math.abs(runs / n - usual / 1499)).toBeLessThan(0.12);
+  }, 60000);
+  it('keeps a late lead on the ground', () => {
+    const late = (s: number): GameState => { const g = at(s); return { ...g, series: { ...g.series, score: [0, 4] }, clock: { ...g.clock!, quarter: 4, secondsLeft: 60 } }; };
+    for (let s = 1; s < 80; s++) { const g = late(s), called = smartPlay(g, base, null, null); expect(checkPlay(g, base, null, null, null, called, lined(g, called, 'runBlitz', null)).play).toBeNull(); }
   });
 });
 

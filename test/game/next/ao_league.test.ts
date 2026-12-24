@@ -13,7 +13,7 @@ const byName = (n: string): ParityGame => games.find((g) => g.name === n)!;
 const start = (g: ParityGame, seat: 0 | 1, smart: boolean): LeagueGame => {
   const lg = new LeagueGame(startJob(g.ctx, g.job), ['A', 'B'], seat);
   if (!smart) return lg;
-  lg.theirCaller = (p) => smartLeaguePlay(lg.view(), p);
+  lg.theirCaller = (p, again) => smartLeaguePlay(lg.view(), p, again);
   lg.theirLayers = (s) => biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense);
   return lg;
 };
@@ -82,7 +82,7 @@ describe('smarter offense in a league game', () => {
     let checks = 0;
     for (const name of ['standard full length', 'adaptive 2']) {
       const lg = start(byName(name), 0, true);
-      lg.theirChecker = (p) => leagueCheck(lg.view(), p);
+      lg.theirChecker = (p, again) => leagueCheck(lg.view(), p, again);
       for (let n = 0; n < 60 && !lg.done; n++) {
         const card = lined(lg, RUN_BLITZ);
         if (!card) { lg.step(); continue; }
@@ -99,6 +99,28 @@ describe('smarter offense in a league game', () => {
       }
     }
     expect(checks).toBeGreaterThan(2);
+  });
+  it('changing your defense after they have looked gets a fresh call, the same on every card until they look again', () => {
+    const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
+    const lg = start(byName('standard full length'), 0, true), asked: number[] = [];
+    lg.theirCaller = (p, again) => { asked.push(again); return smartLeaguePlay(lg.view(), p, again); };
+    lg.theirChecker = (p, again) => leagueCheck(lg.view(), p, again);
+    while (!lined(lg, COVER3)) lg.step();
+    const line = (d: DefenseCall, check = false): string => { asked.length = 0; const l = lg.lineUp({ defense: d, check }) as YourLineup; return l.ov.theirPlay!; };
+    expect(line(COVER3, true)).toBe(line(COVER3));
+    expect(asked).toEqual([0]);
+    line(RUN_BLITZ, true);
+    const next = line(COVER3);
+    expect(asked).toEqual([1]);
+    expect(line(MAN)).toBe(next);
+    line(RUN_BLITZ, true);
+    line(COVER3);
+    expect(asked).toEqual([2]);
+    while (lg.lineUp({}) && !lined(lg, COVER3)) lg.step();
+    lg.step();
+    while (!lg.done && !lined(lg, COVER3)) lg.step();
+    line(COVER3);
+    expect(asked).toEqual([0]);
   });
   it('off, or watched, the game is the sim’s', () => {
     const g = byName('adaptive 2'), want = JSON.stringify(playJob(g.ctx, g.job));
