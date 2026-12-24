@@ -5,6 +5,10 @@ import type { GameState } from '../../../src/game';
 import { DEFAULT_QUICK_REPLAY } from '../../../src/game/presentation/quick_replay';
 import { DEFAULT_TOP_PLAY as C, topPlayScore, type TopPlayFacts } from '../../../src/game/presentation/top_play';
 import { hooks, key, lineUp, press, rec, wait } from '../tap_screen_harness';
+import { NEXT_FEATURES } from '../../../src/game/next';
+
+/** Every other lane's feature, off: only this lane's is switched here. */
+const others = NEXT_FEATURES.map((f) => f.id);
 
 describe('what makes one', () => {
   const f = (o: Partial<TopPlayFacts> = {}): TopPlayFacts => ({ outcome: 'continue', yards: 5, events: [], leftS: null, margin: 0, ...o });
@@ -40,7 +44,7 @@ describe('on the screen', () => {
   afterEach(() => { C.min = keptMin; Object.assign(DEFAULT_QUICK_REPLAY, kept); });
   /** One run (the first seed that gains), the last snap of `quarter`, on past its whistle. */
   async function lastSnapOf(quarter: number, on = true): Promise<void> {
-    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: others }));
     for (let seed = 7; seed < 20; seed++) {
       await lineUp(390, 844, 'run', { clocked: true, seed });
       const g = h().game();
