@@ -323,6 +323,15 @@
 .hud-mile.show { opacity: 0.96; }
 .hud-mile:empty { visibility: hidden; }
 
+/* Held upright, after the whistle: the result, the move's word, the coach's note and a milestone stack over the empty
+   field, clear of each other and of the stick and the d-pad (up twice there is the hurry-up). The tutorial and reps say
+   things while the play runs, so theirs stay at the bottom. */
+@media (orientation: portrait) {
+  .game:not(.tutorial):not(.rep) .hud-note { bottom: auto; top: calc(27% + 152px); }
+  .game:not(.tutorial):not(.rep) .hud-mile { bottom: auto; top: calc(27% + 194px); }
+  .game:has(.hud-banner.show) .hud-pop { top: calc(27% + 104px); }
+}
+
 /* The tutorial's Test setup sheet (src/client/test_setup.ts): one row per spot, the picker or the custom player under it. */
 .game .ts-open { margin-top: var(--sp-5); width: 100%; }
 .ts-panel { display: flex; flex-direction: column; gap: 10px; }
@@ -412,6 +421,10 @@
   .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > .their-row) .hud-bug { bottom: calc(max(10px, var(--safe-b)) + 62px); }
   .game-phone:has(.hud-bottom > .final) .hud-bug { visibility: hidden; }
   .hud-hint { top: var(--g-row); }
+  /* While a picker or a route card is docked the hint is centred over the field beside it, not cut off under it. */
+  .game-phone:has(.hud-bottom > :is(.picker, .route-chips:not(.carrier-only))) .hud-hint { left: calc((100% - var(--g-panel)) / 2); max-width: calc(100% - var(--g-panel) - 24px); }
+  /* The result takes the move's word's place (no room for both; the coach's note tells how the move went). */
+  .game:has(.hud-banner.show) .hud-pop { visibility: hidden; }
   /* A lesson held sideways: under the top row, between the ? callout on the left and the camera dial on the right. */
   .game.tutorial .hud-hint.lesson { top: var(--g-row); width: max(280px, calc(100% - 440px)); -webkit-line-clamp: 3; line-clamp: 3; }
   .facecam { top: var(--g-row); left: max(10px, var(--safe-l)); }
