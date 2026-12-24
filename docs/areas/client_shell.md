@@ -66,6 +66,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Player card (`src/client/explore/card.ts`): Move to… is a position picker (listed one marked) with `moveNote` saying the depth chart effect before the pick; the hook owner (franchise) does the move. docs/decisions/move_to_position.md.
 
 - Design without a franchise (J, 2026-12-22; docs/decisions/reorg_2026_12_22.md): `openDesignHome` (`src/client/design/index.ts`, Plays / Defenses / Teams / Rules; nav wires it in). Device library `design/library.ts` (`football-game.designs.v1`, strict readers), copies by value `design/copy.ts`. The designers work through a host (`designer/host.ts`: franchise or device). Quick games and Oklahoma Run ask before using bent rules (`design/ask.ts`, list in `quick_rules.ts`); adjusted Oklahoma sets no best; the Gauntlet is always standard. Dev page `dev/design.html`; tests `test/client/design_*.test.ts` (stand-in DOM `fake_dom.ts`).
+- Test setup sheet (`src/client/test_setup.ts`): a config with `quick` (body sizes, `TestSetupConfig`) gets a row of one-tap sizes in the made-up player's editor; without it the sheet is as before. Only the game screen's Every body size passes it (docs/areas/game_screen.md, BZ).
 
 ## Next
 - Design: library defenses don't reach quick games (`runGame` takes no defense design); the team editor's back button still says "Back to the menu" (teams area).
