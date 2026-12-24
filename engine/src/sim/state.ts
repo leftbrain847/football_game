@@ -165,7 +165,8 @@ export type SimEvent =
   | { type: 'interception'; defenderId: string; timeMs: number }
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
   | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
-  | { type: 'brokenTackle'; defenderId: string; timeMs: number }
+  /** `glance` (next gameplay): it would have held, but only clipped him, and sends him stumbling. */
+  | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true }
   /** A waiting drill tackler comes alive (`config/drill.ts`). */
   | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
