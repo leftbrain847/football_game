@@ -33,6 +33,14 @@ describe('in the grasp', () => {
       return s.disks.find((d) => d.id === p.qb.id)!.pos.x - p.qb.pos.x;
     };
     expect(far(true)).toBeLessThan(0.6 * far(false));
+    // Eased, not stopped dead: a passer grabbed on the run is slower every tick, still moving on the first.
+    const run = { ...p.qb, vel: { x: 4.5, y: 0 } };
+    let s = graspOrSack({ ...p.s, disks: p.s.disks.map((d) => (d.id === run.id ? run : d)), qb: { ...p.s.qb, move: { x: 1, y: 0 } } }, run, p.r, cfg, sack);
+    const v: number[] = [];
+    for (let i = 0; i < 4; i++) { s = step(s, [], cfg); v.push(s.disks.find((d) => d.id === run.id)!.vel.x); }
+    expect(v[0]!).toBeGreaterThan(1);
+    expect(v[0]!).toBeLessThan(4.5);
+    expect(v[3]!).toBeLessThan(1);
   });
 
   it('held: still up, dragged slowly, the rusher on him, then sacked by the man who had him', () => {
@@ -122,6 +130,7 @@ describe('in the grasp', () => {
     for (let i = 0; i < 6 && s.phase === 'live'; i++) s = step(s, [], cfg);
     expect(s.yac).toBeNull();
     expect(s.result!.reason).toBe('sack');
+    expect(s.result!.yards).toBe(0);
   });
 
   it('shaken off: the rusher is out of it for a moment and the play goes on', () => {

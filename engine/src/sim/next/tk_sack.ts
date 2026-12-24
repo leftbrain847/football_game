@@ -7,6 +7,7 @@
 import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { nextFloat } from '../../math/rng';
+import { speedShare } from '../body';
 import { sizeOf } from '../collide';
 import { endPlay } from '../endPlay';
 import { ratingDelta } from '../ratings';
@@ -22,6 +23,8 @@ export interface GraspState {
   rusherId: string;
   qbId: string;
   sinceMs: number;
+  /** The share of his top speed he was grabbed at. */
+  from: number;
   /** He goes down (or shakes him off) at this time. */
   downAtMs: number;
   /** Rolled when he was grabbed: alone, the rusher loses him. */
@@ -39,8 +42,14 @@ const letGo = (state: PlayState): PlayState => {
   return rest;
 };
 
-/** Hook for moveDisks: a held passer's top speed. */
-export const graspSpeed = (state: PlayState, id: string, config: ResolvedConfig): number => (state.grasp?.qbId === id ? config.next.tk.sack.slow : 1);
+/** Hook for moveDisks: a held passer's top speed, eased from the speed he was grabbed at down to the hold's over the wrap's `biteMs`. */
+export function graspSpeed(state: PlayState, id: string, config: ResolvedConfig): number {
+  const g = state.grasp;
+  if (g?.qbId !== id) return 1;
+  const { slow } = config.next.tk.sack, bite = config.next.tk.grip.biteMs;
+  const u = bite > 0 ? Math.min(1, (state.timeMs - g.sinceMs) / bite) : 1;
+  return Math.max(slow, g.from + (slow - g.from) * u);
+}
 
 /** Is this man hanging on the passer? */
 export const isGrasping = (state: PlayState, id: string): boolean => state.grasp?.rusherId === id;
@@ -91,7 +100,7 @@ export function graspOrSack(state: PlayState, qb: Stone, rusher: Stone, config: 
     // A throw he was winding up is off: shaken free, he looks again.
     qb: { ...state.qb, windup: null },
     grasp: {
-      rusherId: rusher.id, qbId: qb.id, sinceMs: now, downAtMs: now + holdMs,
+      rusherId: rusher.id, qbId: qb.id, sinceMs: now, from: speedShare(qb, config), downAtMs: now + holdMs,
       loose: b.value < Math.max(0, Math.min(S.maxEscape, S.escape + S.perEdgeEscape * edge)),
       at: { x: rusher.pos.x - qb.pos.x, y: rusher.pos.y - qb.pos.y }, power,
     },
@@ -128,7 +137,8 @@ export function graspTick(state: PlayState, config: ResolvedConfig, sack: Sack):
   const s: PlayState = { ...state, disks, grasp: { ...g, at } };
   // Dragged to the line, he is down there: he can't walk out of it a runner.
   if (state.timeMs < g.downAtMs && qb.pos.y < state.losY) return s;
-  if (!g.loose || qb.pos.y >= state.losY) return sackNow(s, qb, diskOf(disks, rusher.id)!, g.power, config, sack);
+  const spot = qb.pos.y > state.losY ? { ...qb, pos: { x: qb.pos.x, y: state.losY } } : qb;
+  if (!g.loose || qb.pos.y >= state.losY) return sackNow(s, spot, diskOf(disks, rusher.id)!, g.power, config, sack);
   const free = state.timeMs + config.line.sack.missStunMs;
   return {
     ...letGo(s),
