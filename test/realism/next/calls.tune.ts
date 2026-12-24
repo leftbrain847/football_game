@@ -28,6 +28,7 @@ const DEFENSE: Record<string, Say> = {
 
 it('calls: one line call on every snap', { timeout: 7_200_000 }, () => {
   const snaps = Number(process.env['SNAPS'] ?? 60), features = process.env['FEATURES'] ?? 'ps', out: string[] = [];
+  let moved = false;
   const cells = (kind: string, mine: boolean, atLine: Say): Tally =>
     sum(DEFAULT_PLAYS.entries.filter((p) => p.type === kind).map((p, k) => measureCell({ playId: p.id, features, atLine, ...(mine ? { person: ORDINARY } : { defend: null }) }, snaps, 11 + k * 1000)));
   for (const [mine, kind, says] of [[true, 'pass', OFFENSE], [false, 'pass', DEFENSE], [false, 'run', DEFENSE]] as const) {
@@ -35,8 +36,11 @@ it('calls: one line call on every snap', { timeout: 7_200_000 }, () => {
     out.push(row(`${who}: no call`, none));
     for (const [name, say] of Object.entries(says)) {
       const t = cells(kind, mine, say), p = paired(none, t);
+      moved ||= t.epas.some((x, i) => x !== none.epas[i]);
       out.push(`${row(`${who}: ${name}`, t)}  vs none ${p.diff >= 0 ? '+' : ''}${p.diff.toFixed(3)} ±${p.se.toFixed(3)}`);
     }
   }
+  // An engine without `next.ps` takes the calls and does nothing: say so rather than print a page of zeros.
+  if (!moved) throw new Error('no call changed a single snap: is `next.ps` in this build, and FEATURES right?');
   console.log(out.join('\n'));
 });

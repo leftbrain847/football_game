@@ -11,7 +11,7 @@ const SNAPS = Number(process.env['SNAPS'] ?? 100), GAMES = Number(process.env['G
 const level = (process.env['LEVEL'] ?? 'pro') as NonNullable<CellSpec['level']>;
 const extra = JSON.parse(process.env['OVER'] ?? '{}');
 // `RUSH=1` adds the rush-move mashers, `CATCH=1` the passers who always say the same catch.
-const DEFENDS: (DefendHabit | null)[] = [null, 'stick', 'chase', 'switcher', ...(process.env['RUSH'] ? (['button', 'swim', 'rip', 'bull', 'spin'] as const) : [])];
+const DEFENDS: (DefendHabit | null)[] = [null, 'stick', 'human', 'chase', 'switcher', ...(process.env['RUSH'] ? (['button', 'swim', 'rip', 'bull', 'spin'] as const) : [])];
 const CATCHES = process.env['CATCH'] ? (['high', 'secure', 'run'] as const) : [];
 const plays = (type: 'run' | 'pass'): string[] => DEFAULT_PLAYS.entries.filter((p) => p.type === type).map((p) => p.id);
 

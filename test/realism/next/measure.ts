@@ -68,6 +68,8 @@ export function epaOf(before: SeriesState, end: PlayState, config: ResolvedConfi
 
 export interface CellSpec {
   playId: string;
+  /** For a play outside the base book (a feature's own): run or pass, which picks the difficulty setting. */
+  type?: 'run' | 'pass';
   /** Your ball: who you are. Their ball: how you defend. */
   person?: Person;
   defend?: DefendHabit | null;
@@ -94,7 +96,7 @@ function lineups(home: string, away: string): ReturnType<typeof matchLineups> {
 export function snapOf(c: CellSpec, i: number, seed: number): { g: GameState; n: ReturnType<typeof nextPlay> } {
   const offense: 0 | 1 = c.person ? 0 : 1;
   const g = situation(i, seed, offense);
-  const type = base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
+  const type = c.type ?? base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
   const level = c.level ?? 'pro';
   const teams = leagueOf(1).league.teams.map((t) => t.id);
   const home = teams[i % teams.length]!, pick = teams[(i * 7 + 3) % teams.length]!;
