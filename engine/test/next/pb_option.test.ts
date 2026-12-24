@@ -147,15 +147,31 @@ describe('give, keep, throw (a person)', () => {
     }
   });
 
-  it('an engine QB reads the key a person steers by what he does, not by the seed', () => {
+  /** Playing his man: an RPO's key runs at the receiver, a read option's end widens. */
+  const away = (s: PlayState, keyId: string): { x: number; y: number } => {
+    const key = s.disks.find((d) => d.id === keyId)!, to = s.call.type === 'pass' && s.disks.find((d) => d.id === (s.call as { option?: { targetId?: string } }).option?.targetId);
+    if (!to) return { x: Math.sign(key.pos.x - s.spotX) || 1, y: 0 };
+    const dx = to.pos.x - key.pos.x, dy = to.pos.y - key.pos.y, n = Math.hypot(dx, dy) || 1;
+    return { x: dx / n, y: dy / n };
+  };
+
+  it('an engine QB reads the key a person steers by what he does since the snap, not by the seed', () => {
     const c = resolveConfig(on(), { next: { pb: { option: { misread: 0 } } } });
-    for (let seed = 1; seed <= 20; seed++) for (const crash of [true, false]) {
-      let s = step(createPlay(c, setup(seed)), [{ type: 'callPlay', playId: 'readOption' }], c);
+    for (const id of ['readOption', ...RPOS]) for (const coverage of ['zone', 'cover3'] as const) for (let seed = 1; seed <= 8; seed++) for (const how of ['crash', 'wide', 'crashThenSwitch', 'handsOff'] as const) {
+      const cfg = resolveConfig(c, { defense: { coverage } });
+      let s = step(createPlay(cfg, setup(seed)), [{ type: 'callPlay', playId: id }], cfg);
+      // The defense shifts before the snap: where he stands then is not where he started.
+      for (let i = 0; i < 50; i++) s = step(s, [], cfg);
       const key = optionKeyOf(s)!;
-      s = step(s, [{ type: 'controlDefender', defenderId: key.id }, { type: 'snap' }], c);
-      const dir = Math.sign(s.spotX - key.pos.x);
-      while (s.phase === 'live' && s.option!.stage === 'ride') s = step(s, [{ type: 'defSteer', ...(crash ? { x: dir * 0.7, y: -0.7 } : { x: -dir * 0.3, y: 0.2 }) }], c);
-      expect(s.option!.stage, `seed ${seed} ${crash}`).toBe(crash ? 'pulled' : 'gave');
+      s = step(s, [{ type: 'controlDefender', defenderId: key.id }, { type: 'snap' }], cfg);
+      const other = s.disks.find((d) => d.side === 'defense' && d.id !== key.id)!.id, plan = s.option!.plan;
+      while (s.phase === 'live' && s.option!.stage === 'ride') {
+        const dx = s.spotX - key.pos.x, dy = s.losY - 4 - key.pos.y, n = Math.hypot(dx, dy);
+        const steer: PlayerInput[] = how === 'handsOff' ? [] : how === 'wide' ? [{ type: 'defSteer', ...away(s, key.id) }] : [{ type: 'defSteer', x: dx / n, y: dy / n }];
+        s = step(s, how === 'crashThenSwitch' && since(s) >= 550 ? [{ type: 'controlDefender', defenderId: other }] : steer, cfg);
+      }
+      const want = how === 'handsOff' ? plan === 'crash' : how !== 'wide';
+      expect(s.option!.stage, `${id} ${coverage} ${seed} ${how}`).toBe(want ? 'pulled' : 'gave');
     }
   });
 
