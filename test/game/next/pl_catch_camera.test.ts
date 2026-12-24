@@ -63,7 +63,7 @@ describe('who a ball in the air is for, and where to look', () => {
 async function deepBall(on: boolean, w: number, h: number) {
   localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on, off: [] }));
   Object.assign(window, { localStorage });
-  await live(w, h, 1100);
+  await live(w, h, 900);
   const g = hooks as unknown as { play: () => PlayState; send: (i: PlayerInput) => void };
   // Four men deep: the dot farthest downfield, tapped.
   const deep = [...dotsNow()].sort((a, b) => b.at.y - a.at.y)[0]!;
@@ -86,22 +86,17 @@ async function deepBall(on: boolean, w: number, h: number) {
 }
 
 describe.each([{ name: 'sideways', w: 844, h: 390 }, { name: 'upright', w: 390, h: 844 }])('a deep ball on the screen, held $name', ({ w, h }) => {
-  it('on: the man and the landing spot are both in sight from the first third of the flight to the catch', async () => {
-    const on = await deepBall(true, w, h);
-    const late = on.seen.filter((s) => s.share >= 0.34);
-    expect(late.length).toBeGreaterThan(8);
-    expect(late.filter((s) => !s.man)).toEqual([]);
-    expect(on.seen.filter((s) => s.share >= 0.6 && !s.spot)).toEqual([]);
+  it('the man is out of sight for the first half of the flight with it off, and in sight from the first tenth with it on', async () => {
+    const off = await deepBall(false, w, h), on = await deepBall(true, w, h);
+    const lost = (r: typeof on, from: number, to: number) => r.seen.filter((s) => s.share >= from && s.share <= to && !s.man).length;
+    expect(off.seen.length).toBeGreaterThan(15);
+    expect(lost(off, 0.1, 0.4)).toBe(off.seen.filter((s) => s.share >= 0.1 && s.share <= 0.4).length);
+    expect(lost(on, 0.1, 1)).toBe(0);
+    expect(on.seen.filter((s) => !s.spot)).toEqual([]);
   });
   it('is only the camera: the same play, tick for tick, on or off, through the same lens', async () => {
     const off = await deepBall(false, w, h), on = await deepBall(true, w, h);
     expect(on.seen.map((s) => [s.tick, s.ball])).toEqual(off.seen.map((s) => [s.tick, s.ball]));
     expect(on.fov).toBeCloseTo(off.fov, 3);
   });
-});
-
-it('off, held sideways, he is out of sight for part of the same throw (why this exists)', async () => {
-  const off = await deepBall(false, 844, 390), on = await deepBall(true, 844, 390);
-  const lost = (r: typeof off) => r.seen.filter((s) => s.share >= 0.2 && !s.man).length;
-  expect(lost(off)).toBeGreaterThan(lost(on));
 });

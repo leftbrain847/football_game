@@ -3404,7 +3404,7 @@ export function runGame(
       camFollow = followStep(camFollow, b ? humanId : null, b ? toWorld({ x: (a ?? b).x + (b.x - (a ?? b).x) * alpha, y: (a ?? b).y + (b.y - (a ?? b).y) * alpha }, 0, np.offense, size, yardM) : rigShot.look, dtS);
     } else camFollow = null;
     // Next gameplay, See the catch: your pass in the air is watched from the man it is for, then glides back to the rig.
-    if (nextHas(nextGame, 'pl') && !watching && camModeNow() === 'fixed' && !onPlayer()) {
+    if (nextHas(nextGame, 'pl') && !watching && !tut && camModeNow() === 'fixed' && !onPlayer()) {
       const see = yours() ? catchLook(curr, cfg(), (currV.timeMs - prevV.timeMs) * (alpha - 1)) : null;
       catchFollow = followStep(catchFollow, see ? see.id : 'rig', see ? toWorld(see.at, 0, np.offense, size, yardM) : rigShot.look, dtS, { ...DEFENSE_CAMERA, follow: CATCH_CAMERA.follow });
     } else catchFollow = null;
