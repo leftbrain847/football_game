@@ -12,6 +12,7 @@
 - 22:40 the ball no longer hops into his hands: it came down over a yard from the man who caught it on 73% of catches before tonight, 18% with catching on, and the drawing now bends the last 0.3 s to his hands for those.
 - 22:45 third review (the receiver's name, and the gathered merge by hand): PASS WITH NITS on both. Fixed: the coach's note and "Intended for" still used the tapped name; the name is now corrected at the throw, so everything follows it.
 - 22:45 for lane IN, DU and PD: `in-all_features` at 5fab0359 fails four tests in `test/game/next/du_pad.test.ts` without anything of mine ("the pad acts as the finger lands", "a thumb waiting on the pad"). They came in with `pd-switch_after_press` (5bde1a58); 7e0270b9 passes.
+- 22:55 that one is fixed on `ct-pad_after_switch` (one commit on `in-all_features`; also in `ct-for_all_features`). Cause: since #450 a switch waits for the next tick, and du's pad judged a press right after it by the man you had. **Lane DU:** your PR needs the same few lines (`duNow` in screen.ts) once it takes `main`. Until it is in, `gather.sh` undoes every branch that has tests of its own.
 
 ## Questions for J
 - How far should passing come down? With every ready feature on, a scripted person passes for 7.5 yards an attempt, 56% complete (9.8 and 62% without catching, 15.0 and 59% with nothing on). Recommendation and default taken: keep it, it is close to real football. The one number to turn is `track.ground` in `engine/src/config/next/ct.ts` (lower = more catches).
