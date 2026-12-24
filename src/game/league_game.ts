@@ -21,7 +21,7 @@ import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type Ga
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
-import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
+import { COL, KICK_FLAGS, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { replayPlay, snapOf } from '../league/replay';
 import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
@@ -138,7 +138,7 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
     if (r[COL.kind]! >= KICK_KIND) {
       const good = (r[COL.outcome]! & 1) === 1, yds = Math.round((r[COL.kickYds] ?? 0) / 100);
       const headline = kind === 'punt' ? 'Punt' : kind === 'fieldGoal' ? `Field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : 'Kickoff';
-      out.push({ offense, playId: kind, outcome: 'continue', yards: 0, headline, detail: kind === 'punt' || kind === 'fieldGoal' ? `${yds} yards` : '' });
+      out.push({ offense, playId: kind, outcome: 'continue', yards: 0, headline, detail: kind === 'punt' || kind === 'fieldGoal' ? `${yds} yards` : '', ...((r[COL.outcome]! & KICK_FLAGS.blocked) !== 0 ? { blocked: true as const } : {}) });
       continue;
     }
     const p = wh.programs[r[COL.program]!]!, id = ids.get(i) ?? (p.kind === 'program' ? p.program.id : p.id);
