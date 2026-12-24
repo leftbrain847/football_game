@@ -23,6 +23,11 @@ describe('a job at the line', () => {
     const id = base.disks.find((d) => d.role === 'LB' && rush.includes(d.id))!.id;
     expect(rushersOf(lined([job(id, 'blitz')], one), one).sort()).toEqual([...rush].sort());
     expect(rushersOf(lined([job(id, 'hook')], one), one).sort()).toEqual(rush.filter((r) => r !== id).sort());
+    // The coach already sends a man, and the call's own blitzer comes too: a word to either touches only him.
+    const coached = resolveConfig(one, { defense: { duties: { [id]: { kind: 'pressure' } } } }), all = rushersOf(lined([], coached), coached);
+    expect(all.length).toBe(rush.length + 1);
+    expect(rushersOf(lined([job(id, 'blitz')], coached), coached).sort()).toEqual([...all].sort());
+    expect(rushersOf(lined([job(id, 'deep')], coached), coached).sort()).toEqual(all.filter((r) => r !== id).sort());
   });
   it('the screen applies a call at once and the step applies it again: a job and a shift in one tick end the same as from the log', () => {
     for (const dir of [-1, 1] as const) for (const id of ['d0', 'd1', 'd2', 'd3', 'd4', 'd5']) for (const calls of [[job(id, 'hook'), lineCall('shift', dir)], [lineCall('shift', dir), job(id, 'deep')]]) {

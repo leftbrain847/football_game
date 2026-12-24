@@ -521,9 +521,10 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
  * On a run blitz (`defense.runBlitz.biteMs`) the linebackers and the box safety have committed to the run on every pass.
  */
 function bitten(d: Stone, state: PlayState, config: ResolvedConfig, boxId: string | undefined): boolean {
-  if (d.job || state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
+  if (state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
   const fake = d.role === 'LB' && state.call.fake ? config.plays.biteMs : 0;
-  const blitz = boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
+  // Given a job at the line (`next.ps`), a run blitz's men do that instead; a fake still fools him.
+  const blitz = !d.job && boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
   const ms = Math.max(fake, blitz);
   if (ms <= 0) return false;
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);

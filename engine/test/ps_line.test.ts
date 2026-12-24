@@ -260,7 +260,10 @@ describe('the hard count', () => {
   });
   it('corners and backers off the line never jump, near the goal either', () => {
     const near = createPlay(jumpy, { seed: 3, down: 1, distance: 2, yardsToGoal: 2 }), s = step(near, [count(1)], jumpy);
-    for (const j of s.atLine!.jumped!) expect(['DL', 'LB']).toContain(at(s, j.id).role);
+    for (const j of s.atLine!.jumped!) {
+      expect(['DL', 'LB']).toContain(at(s, j.id).role);
+      if (at(s, j.id).role === 'LB') expect(Math.abs(at(s, j.id).pos.x - s.spotX)).toBeLessThanOrEqual(jumpy.next.ps.count.boxYds);
+    }
     expect(s.atLine!.jumped!.length).toBeGreaterThan(0);
   });
   it('nobody bites: they sit on the snap, on a run too', () => {
