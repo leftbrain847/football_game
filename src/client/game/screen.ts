@@ -3960,8 +3960,10 @@ export function runGame(
       padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...padCentre() }, ...viewport() });
       return;
     }
+    // A replay is up only over a result: its click ends it (`skipReplay`), not the press.
+    if (replayer?.drawing) return;
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
-    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (!replayer?.drawing && endSeen() && goOn());
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
         const hit = defenderAt(p);
