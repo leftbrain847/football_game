@@ -372,7 +372,7 @@ export function throwBreak(d: Stone, a: Assignment, lane: DeepLane | undefined, 
 
 /** On a run, still playing his pass job (`run.secondaryReadMs`): the secondary, and anyone in a deep zone. */
 export const stillReadingRun = (d: Stone, a: Assignment | undefined, state: PlayState, config: ResolvedConfig): boolean =>
-  state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
+  state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && d.job?.kind !== 'pressure' && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
 
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }, plan?: ZonePlan | null): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
@@ -601,6 +601,9 @@ export const coverageDefense: DefensePolicy = {
       const rally = live && state.scrambleDrill ? plasterBall(d, observedAt(state, ballBreakFor(d, state, config).reactMs).ball, state, config) : null;
       if (up) {
         commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
+      } else if (!a && live && d.job?.kind === 'pressure' && state.call.type === 'run' && !state.yac) {
+        // Told at the line to come (`next.ps`), and it's a run: he comes from the snap, at the passer's spot, not only once the back has it.
+        commands[d.id] = { type: 'seek', point: state.disks.find((o) => o.side === 'offense' && o.role === 'QB')?.pos ?? d.pos, speed, arrive: false };
       } else if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
