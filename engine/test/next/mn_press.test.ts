@@ -151,7 +151,13 @@ describe('press at the line', () => {
     expect(star.jam).toBeGreaterThan(even.jam + 0.2);
     expect(star.beat).toBeLessThan(even.beat);
     expect(slip.beat).toBeGreaterThan(even.beat + 0.2);
-    for (const o of [even, star, slip]) expect(o.jam + o.beat).toBeLessThanOrEqual(1);
+    // Size: a heavy corner jams more, a heavy receiver runs through him, and an ordinary pair is as with no bodies at all.
+    const n = press.body.neutral, sized = (c: number, w: number) => fightOdds({ ...d, body: { ...n.CB, weightLb: n.CB.weightLb + c } }, { ...r, body: { ...n.WR, weightLb: n.WR.weightLb + w } }, press);
+    expect(sized(0, 0)).toEqual(even);
+    expect(sized(60, 0).jam).toBeGreaterThan(even.jam + 0.1);
+    expect(sized(0, 60).beat).toBeGreaterThan(even.beat + 0.1);
+    expect(sized(1300, 0).jam).toBeLessThanOrEqual(even.jam + press.next.mn.press.fight.maxSize + 1e-9);
+    for (const o of [even, star, slip, sized(1300, -90), sized(-90, 1300)]) expect(o.jam + o.beat).toBeLessThanOrEqual(1);
     // He backs off a man he can't run with, and comes up on short yardage.
     const c = pressChance(d, r, s, press);
     expect(pressChance(d, { ...r, ratings: { speed: 95 } }, s, press)).toBeLessThan(c);

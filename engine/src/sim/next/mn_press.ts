@@ -6,6 +6,8 @@ import type { ResolvedConfig } from '../../config/game';
 import { techniquesOf } from '../../config/defense';
 import type { MnPressConfig } from '../../config/next/mn_press';
 import { distance, length, type Vec } from '../../math/vec';
+import { massUnits } from '../body';
+import { contactYds } from '../collide';
 import { sideDraw } from '../learning';
 import { observedAt } from '../observe';
 import { pursuitPoint } from '../pursuit';
@@ -106,11 +108,16 @@ function pairUp(state: PlayState, assignments: Record<string, Assignment>, confi
   return { man };
 }
 
+/** How much further apart than two ordinary men these two meet, by their size (never less than an ordinary pair). */
+const reachOver = (d: Stone, r: Stone, config: ResolvedConfig): number => (d.body || r.body ? Math.max(0, contactYds(d, r, config) - contactYds({ role: d.role }, { role: r.role }, config)) : 0);
+
 /** The odds of the fight: a clean jam, and the receiver slipping it (the rest is a draw). */
 export function fightOdds(d: Stone, r: Stone, config: ResolvedConfig): { jam: number; beat: number } {
   const F = config.next.mn.press.fight, R = config.ratings;
-  const edge =
+  const skill =
     F.perCoverage * ratingDelta(d, 'coverage', R) + F.perStrength * (ratingDelta(d, 'strength', R) - ratingDelta(r, 'strength', R)) - F.perRouteRunning * ratingDelta(r, 'routeRunning', R) - F.perAgility * ratingDelta(r, 'agility', R);
+  const heavier = F.perSizeUnit * (massUnits(d, config) - massUnits(r, config));
+  const edge = skill + hold(heavier, -F.maxSize, F.maxSize);
   const jam = hold(F.jam + edge, 0.03, 0.94);
   return { jam, beat: Math.min(1 - jam, hold(F.beat - edge, 0.03, 0.94)) };
 }
@@ -148,7 +155,7 @@ export function pressTick(state: PlayState, config: ResolvedConfig): PlayState {
     }
     // Not yet: a person is steering this defender (let go, he fights), or the receiver is still selling a stutter.
     if (id === state.human?.id && (state.human.steer.x !== 0 || state.human.steer.y !== 0)) continue;
-    if (!r.path || r.path.holdUntilMs !== undefined || distance(r.pos, d.pos) > P.contactYds) continue;
+    if (!r.path || r.path.holdUntilMs !== undefined || distance(r.pos, d.pos) > P.contactYds + reachOver(d, r, config)) continue;
     const odds = fightOdds(d, r, config);
     const u = sideDraw(state.rng, `${id}>${r.id}|jam`, 'release');
     const press: PressOutcome = u < odds.jam ? 'jammed' : u < odds.jam + odds.beat ? 'beaten' : 'draw';

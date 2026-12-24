@@ -31,10 +31,11 @@ export interface MnPressConfig {
   maxDepthYds: number;
   /**
    * Who wins. Edge = `perCoverage` × his coverage Δ + `perStrength` × (his strength Δ − the receiver's) − `perRouteRunning` ×
-   * the receiver's route-running Δ − `perAgility` × the receiver's agility Δ. A clean jam: `jam` + edge; the receiver slips it: `beat` − edge
+   * the receiver's route-running Δ − `perAgility` × the receiver's agility Δ + `perSizeUnit` ×
+   * how much heavier he is for his job than the receiver is for his (`body.lbPerUnit` units; at most `maxSize` either way). A clean jam: `jam` + edge; the receiver slips it: `beat` − edge
    * (each held to 0.03…0.94, the pair to 1); the rest is a draw.
    */
-  fight: { jam: number; beat: number; perCoverage: number; perStrength: number; perRouteRunning: number; perAgility: number };
+  fight: { jam: number; beat: number; perCoverage: number; perStrength: number; perRouteRunning: number; perAgility: number; perSizeUnit: number; maxSize: number };
   /**
    * What it costs. The receiver keeps `keep` of his speed and is held `holdMs` (his route starts that much later);
    * then for `offMs` he is off his stride, at `offAccel` × his acceleration.
@@ -66,7 +67,7 @@ export const DEFAULT_MN_PRESS: MnPressConfig = {
   contactYds: 1.7,
   windowMs: 900,
   maxDepthYds: 4,
-  fight: { jam: 0.34, beat: 0.3, perCoverage: 0.3, perStrength: 0.12, perRouteRunning: 0.28, perAgility: 0.1 },
+  fight: { jam: 0.34, beat: 0.3, perCoverage: 0.3, perStrength: 0.12, perRouteRunning: 0.28, perAgility: 0.1, perSizeUnit: 0.12, maxSize: 0.45 },
   jammed: { keep: 0.2, holdMs: 300, offMs: 1000, offAccel: 0.55 },
   draw: { keep: 0.6, holdMs: 100, offMs: 500, offAccel: 0.75 },
   wallYds: 5,
