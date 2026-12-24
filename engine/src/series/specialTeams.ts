@@ -8,7 +8,7 @@ import { flightTimeFactor, windShare } from '../sim/flight';
 import type { ConversionOption } from '../config/sport';
 import type { PlaySetup } from '../sim/createPlay';
 import { ratingDelta } from '../sim/ratings';
-import { struckChance, struckPunt } from '../sim/next/ki_kick';
+import { struckChance, struckPunt, type StruckPunt } from '../sim/next/ki_kick';
 import type { PlayState, SimEvent } from '../sim/state';
 import { matchCustomRule } from '../rules/custom';
 import { newDrive, type DriveState, type SeriesState, type Team } from './series';
@@ -149,9 +149,9 @@ function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, 
  * A punt from the line of scrimmage (seeded): gross distance by the punter's
  * power, a touchback in the end zone, no return when it's downed deep,
  * otherwise a fair catch or a return; rarely blocked (the other team takes
- * over at the line).
+ * over at the line). `struck`: how a punt struck by hand (`next.ki`) came down, for drawing it.
  */
-export function punt(series: SeriesState, config: ResolvedConfig, seed: number, punter: Kicker = {}): { series: SeriesState; kick: KickResult } {
+export function punt(series: SeriesState, config: ResolvedConfig, seed: number, punter: Kicker = {}): { series: SeriesState; kick: KickResult; struck?: StruckPunt } {
   const P = config.specialTeams.punt;
   const d = series.drive;
   const team = d.offense;
@@ -168,20 +168,21 @@ export function punt(series: SeriesState, config: ResolvedConfig, seed: number, 
   // Struck by hand (`next.ki`): the press's leg and aim; null, and the punter's own, otherwise.
   const struck = struckPunt(flown, d.spotX, config);
   const gross = struck ? struck.grossYds : flown;
+  const how = struck ? { struck } : {};
   const landing = d.yardsToGoal - gross;
   if (landing <= 0) {
     const kick = { ...base, distanceYds: d.yardsToGoal, touchback: true };
-    return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick };
+    return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick, ...how };
   }
   const fair = struck?.outOfBounds || landing <= P.noReturnInsideYds || rand() < P.fairCatchChance;
   const ret = fair ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
   const theirs = len - landing - ret;
   if (theirs <= 0) {
     const kick = { ...base, distanceYds: gross, returnYds: len - landing, returnTd: true, points: config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0, scoredBy: other(team) };
-    return { series: returnTouchdown(series, other(team), kick, config), kick };
+    return { series: returnTouchdown(series, other(team), kick, config), kick, ...how };
   }
   const kick = { ...base, distanceYds: gross, returnYds: ret };
-  return { series: changeOfPossession(series, theirs, config, kick), kick };
+  return { series: changeOfPossession(series, theirs, config, kick), kick, ...how };
 }
 
 /**

@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_KI: NextFeature = {
   id: 'ki',
   title: 'Kicking',
-  note: 'A kick meter, and kicks you can see.',
-  ready: false,
+  note: 'Kick on fourth down: hold to swing, slide to aim. Every kick is drawn. Not in franchise games yet.',
+  ready: true,
   layer: { next: { ki: { enabled: true } } },
 };
