@@ -1,3 +1,4 @@
+import type { MnState, PressOutcome } from './next/mn_press';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -11,7 +12,7 @@ import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { QbDecision } from '../policies/qbPolicy';
-import type { MnState, PressOutcome } from './next/mn_press';
+import type { CvMemory } from './next/cv_match';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -258,6 +259,8 @@ export interface DefenseMemory {
   assignments: Record<string, Assignment> | null;
   /** The coverage shown pre-snap when it differs from the one played (a disguise); `null` = honest. */
   look: CoverageType | null;
+  /** Next gameplay's zones (`next.cv`): who has whom. Absent while it's off. */
+  cv?: CvMemory;
 }
 
 export interface QbState {

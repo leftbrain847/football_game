@@ -194,8 +194,11 @@ import {
   mayGoOn,
   DEFAULT_WARM,
   LEAN_WARM,
+  sliceDue,
   rosterWarmList,
+  SPREAD_WARM,
   type LeanWarmConfig,
+  type SpreadWarmConfig,
   type WarmConfig,
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
@@ -329,6 +332,8 @@ export interface GameScreenConfig {
   warm: WarmConfig;
   /** Lean warm-up: only the men on the field, each at the detail he is drawn at; the incoming units pre-built at a change of possession (src/game/warm.ts `LEAN_WARM`). */
   lean: LeanWarmConfig;
+  /** Where the warm-up's slices go: split, spaced out, never while the ball is live (src/game/warm.ts `SPREAD_WARM`). */
+  spread: SpreadWarmConfig;
   /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
   pause: PauseMenuConfig;
 }
@@ -351,6 +356,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
   lean: LEAN_WARM,
+  spread: SPREAD_WARM,
   pause: DEFAULT_PAUSE_MENU,
 };
 
@@ -877,7 +883,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, nextContacts: nextGame.on, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
@@ -996,6 +1002,7 @@ export function runGame(
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // Each man built at the detail he is drawn at, other levels when first needed but never mid-snap (src/game/warm.ts `LEAN_WARM`).
   field.lean = C.lean;
+  field.splitWarm = C.spread.split;
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
@@ -1015,16 +1022,26 @@ export function runGame(
   // while a snap is live), so the turnover line-up builds (almost) nothing. No other roster warm-up: a man the list
   // didn't cover is built when he lines up, at the detail he is drawn at.
   let incoming: (() => void)[] = [];
-  const preBuildIncoming = (nextOffense: 0 | 1): void => {
+  /** The frame the last slice that built something ran in. */
+  let incomingAt = -Infinity;
+  let incomingRest = C.spread.turnoverRestFrames;
+  const preBuildIncoming = (nextOffense: 0 | 1, rest = C.spread.turnoverRestFrames): void => {
+    incomingRest = rest;
     const lu = pauseLineups();
     incoming = lu ? field.incomingJobs(rosterWarmList(lu, nextOffense, C.lean.incoming), C.lean.incomingDetail) : [];
   };
+  /** The other units, from the moment the real players are in: spread over the pauses, so the break has little left to build. */
+  const preBuildEarly = (): void => {
+    if (C.spread.early) preBuildIncoming(np.offense === 0 ? 1 : 0, C.spread.incomingRestFrames);
+  };
   const warmKit = (kit: PlayerKit): void => {
     const { jobs, teams } = field.warmJobs(kit);
+    let slicedAt = -Infinity;
     const slice = (): void => {
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
-      if (framesDrawn < C.warm.afterFrames) return later(slice);
+      if (framesDrawn < C.warm.afterFrames || !sliceDue(curr.phase, framesDrawn - slicedAt, drillRun ? [] : C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      slicedAt = framesDrawn;
       perfRun('warm', () => runSlice(jobs, () => performance.now(), C.warm));
       if (jobs.length) return later(slice);
       // Then its shaders, linked off the field, before the players come in.
@@ -1032,8 +1049,10 @@ export function runGame(
         .catch(() => undefined)
         .then(() => {
           if (stopped) return;
-          if (canSwapKit(curr.phase)) perfRun('kit swap', () => field.useKit(kit, true, teams));
-          else kitReady = { kit, teams };
+          if (canSwapKit(curr.phase)) {
+            perfRun('kit swap', () => field.useKit(kit, true, teams));
+            preBuildEarly();
+          } else kitReady = { kit, teams };
         });
     };
     later(slice);
@@ -2148,13 +2167,17 @@ export function runGame(
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
+    const kitIn = !!kitReady;
     if (kitReady) {
       const ready = kitReady;
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
     }
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
+    field.setNextContacts(nextGame.on);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
+    // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
+    if (kitIn) preBuildEarly();
   }
 
   // The lined-up snap a league step hands `newSnap`.
@@ -3718,7 +3741,11 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // A change of possession's pre-build, one new body a frame at most, never mid-snap.
-    if (incoming.length && !C.lean.incoming.holdPhases.includes(curr.phase)) perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
+    if (incoming.length && sliceDue(curr.phase, framesDrawn - incomingAt, C.lean.incoming.holdPhases, incomingRest)) {
+      const t0 = performance.now();
+      perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
+      if (performance.now() - t0 >= C.lean.incomingSliceMs) incomingAt = framesDrawn;
+    }
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
