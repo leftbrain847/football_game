@@ -105,7 +105,8 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
   if (!carrier || !by) return state;
   const now = state.timeMs;
   const on = stumbleOf(state, carrier.id);
-  if (on) return { ...state, stumble: { ...on, byId, balance: Math.max(0, on.balance - C.hitAgainCost) } };
+  // Two hands on him in one tick are one hit.
+  if (on) return on.startMs === now ? state : { ...state, stumble: { ...on, byId, balance: Math.max(0, on.balance - C.hitAgainCost) } };
   if (state.stumble?.carrierId === carrier.id && (state.stumble.graceUntilMs ?? 0) > now) return state;
   // Thrown across his line, away from the man who hit him; dead square, the way the draw says.
   const h = headingOf(carrier), right = { x: h.y, y: -h.x };
@@ -115,8 +116,9 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
     x: carrier.vel.x * C.hitSpeedKeep + right.x * side * C.lurchYps,
     y: carrier.vel.y * C.hitSpeedKeep + right.y * side * C.lurchYps,
   };
-  // The way his weight is going: half his run, half the shove.
-  const lean = unit({ x: h.x + right.x * side, y: h.y + right.y * side }) ?? h;
+  // The way his weight is going: his run and the shove, the more of the shove the harder the hit.
+  const shove = side * (C.leanAcross + C.leanPerSeverity * clamp01(severity));
+  const lean = unit({ x: h.x + right.x * shove, y: h.y + right.y * shove }) ?? h;
   const stumble: StumbleState = { carrierId: carrier.id, byId, startMs: now, balance: clamp01(C.start - C.severityCost * clamp01(severity)), lean, feet: 2 * mix(state, byId, 6) - 1 };
   return {
     ...state,
@@ -131,7 +133,7 @@ export function stickHelp(state: PlayState, s: StumbleState, carrier: Stone, con
   const C = config.next.bc.stumble;
   if (config.yac.carrier.control !== 'player') return Math.max(-1, Math.min(1, C.aiStick + C.aiPerAwareness * ratingDelta(carrier, 'awareness', config.ratings) + C.aiSpread * s.feet));
   const stick = unit(state.control);
-  return stick ? stick.x * s.lean.x + stick.y * s.lean.y : 0;
+  return stick ? stick.x * s.lean.x + stick.y * s.lean.y : C.idleStick;
 }
 
 /** Balance gained (or lost) a second right now. */
@@ -173,9 +175,16 @@ function leanSide(s: StumbleState, carrier: Stone): -1 | 1 {
  */
 export function stumbleTick(state: PlayState, before: ActiveMove | null, config: ResolvedConfig): PlayState {
   const N = config.next.bc, C = N.stumble;
+  if (state.phase !== 'live') return state;
   const id = state.yac?.carrierId;
-  if (!id || state.phase !== 'live') return state;
   let s = state;
+  // The ball has gone to someone else (a lateral): that stumble is over.
+  if (s.stumble && s.stumble.carrierId !== id) {
+    const { stumble: _over, ...rest } = s;
+    void _over;
+    s = rest;
+  }
+  if (!id) return s;
   const was = stumbleOf(s, id);
   if (N.enabled) {
     const carrier = diskOf(s.disks, id)!;
@@ -187,8 +196,8 @@ export function stumbleTick(state: PlayState, before: ActiveMove | null, config:
       const dive = o >= 0 && DECISIONS.tackle[o] === 'dive';
       if (e.glance || mix(state, d.id, 1) < stumbleChance(carrier, d, dive, config)) s = startStumble(s, d.id, mix(state, d.id, 2), config);
     }
-    // A contact move that won still jars him: the hit lands when the beaten man's shove does.
-    const p = before?.shove && before.defenderId && !state.moves?.active?.shove ? C.afterMove[before.kind as 'truck' | 'stiffArm'] : undefined;
+    // A contact move that won still jars him, if the two really met: the shove landed before the move ran out.
+    const p = before?.shove && before.defenderId && !state.moves?.active?.shove && state.timeMs < before.untilMs ? C.afterMove[before.kind as 'truck' | 'stiffArm'] : undefined;
     if (p !== undefined && before?.defenderId && mix(state, before.defenderId, 4) < p) s = startStumble(s, before.defenderId, mix(state, before.defenderId, 5) / 2, config);
   }
   const on = stumbleOf(s, id);
