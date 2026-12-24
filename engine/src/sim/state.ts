@@ -1,3 +1,4 @@
+import type { OptionState } from './next/pb_option';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -10,7 +11,9 @@ import type { StumbleState } from './next/bc_stumble';
 import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
+import type { Platform } from './next/qb_body';
 import type { QbDecision } from '../policies/qbPolicy';
+import type { CvMemory } from './next/cv_match';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -148,7 +151,7 @@ export interface PlayResult {
 /** What one `step` call emitted, in order. Reset at the start of every call. */
 export type SimEvent =
   | { type: 'snap'; timeMs: number }
-  | { type: 'throw'; receiverId: string; timeMs: number; target: Vec; arriveMs: number; style: ThrowStyle }
+  | { type: 'throw'; receiverId: string; timeMs: number; target: Vec; arriveMs: number; style: ThrowStyle; /** How he threw it (`next.qb` on only). */ platform?: Platform }
   | { type: 'catch'; receiverId: string; timeMs: number; yards: number }
   | { type: 'block'; blockerId: string; defenderId: string; timeMs: number }
   /** A lineman (or back) takes on a rusher; a second blocker joining is another `engage`. */
@@ -249,6 +252,8 @@ export interface DefenseMemory {
   assignments: Record<string, Assignment> | null;
   /** The coverage shown pre-snap when it differs from the one played (a disguise); `null` = honest. */
   look: CoverageType | null;
+  /** Next gameplay's zones (`next.cv`): who has whom. Absent while it's off. */
+  cv?: CvMemory;
 }
 
 export interface QbState {
@@ -279,6 +284,8 @@ export interface QbState {
    * his pocket speed); 0,0 = set his feet. Absent: he runs his drop (every engine-run QB).
    */
   move?: Vec;
+  /** Absolute ms his feet got set, `null` while he moves (`next.qb` on only). */
+  setSinceMs?: number | null;
 }
 
 /** The carry after a catch or a handoff. */
@@ -335,7 +342,8 @@ export interface Engagement {
 }
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
-export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string };
+/** `option` (`config/next/pb.ts`): a pass that may be given as this run instead. */
+export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 }; option?: { kind: 'read' | 'rpo'; runId: string; dir: 1 | -1; targetId?: string } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {
@@ -430,6 +438,8 @@ export interface PlayState {
    * those become his record, and records steer simmed games, which never play with the feature on.
    */
   tkStyles?: Readonly<Record<string, number>>;
+  /** A read option's or an RPO's progress (`sim/next/pb_option.ts`); absent on every other play. */
+  option?: OptionState;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }

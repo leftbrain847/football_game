@@ -16,10 +16,15 @@
 //   armL/R [fwd, out, twistIn] shoulder: raise forward, raise to the side (outer), rotate inward (innermost)
 //   elbowL/R [flex, pronate]   wristL/R [flex, dev]    gripL/R 0..1 (fingers and thumb curl)
 //   legL/R [fwd, out, twistOut] hip joint     kneeL/R flex     ankleL/R [up, roll] (relative to the shin)     toeL/R up
+//   legs 0 | 1                 1: a leg with a foot target is first bent the way the target asks, so a deep knee never twists (default 0)
 //   footL/R [x, y, z] | null   the ankle joint's target (IK through the leg; the FK knee is the pole)
 //   soleL/R [pitch, yaw, w]    the foot's world attitude when planted: pitch + toes up, yaw + toes to the left; w blends it
-//                              in over the FK ankle (1: flat on the turf whatever the shin does)
+//                              in over the FK ankle (1: flat on the turf whatever the shin does); a 4th value, 0..1 (default
+//                              1): how much the toes stay flat on the turf under a raised heel (0: they follow the foot)
 //   handL/R [x, y, z] | null   the wrist's target (IK through the arm); poleL/R [x, y, z]: the elbow's direction from the shoulder
+//   palmL/R [fx, fy, fz, px, py, pz, w]   where the fingers point and the palm faces (body space directions; w 0..1,
+//                              default 1): the forearm takes the twist, the wrist only the bend
+//   girdle 0..1                a hand target beyond or above the shoulder brings the shoulder blade along (default 0)
 //   ground 0..1                rest the lowest body part on the turf (lying, diving): the hips move by that much of the gap
 //   floor 0 | 1                (and whenever ground > 0) nothing under the turf: after IK the body is lifted out (AUTHOR.floor)
 import * as THREE from 'three';
@@ -54,6 +59,10 @@ export const AUTHOR = {
   grip: 0.05,
   /** Foot contact (footContacts): a toe within `height` m of its lowest, moving over the ground slower than `slip` m/s (a travelling loop) or up and down slower than `vy` m/s, for `minFrames` frames or more. */
   contact: { height: 0.03, slip: 0.8, vy: 0.3, minFrames: 2 },
+  /** The shoulder blade's share of a reach (channel `girdle`): degrees up for an arm straight up, and forward for one at full stretch ahead. */
+  girdle: { up: 26, fwd: 16 },
+  /** A forearm turns this far (degrees) from its neutral either way for a palm; the wrist takes the rest. */
+  forearmTwist: 95,
   /** Body radius at each joint (m): grounding rests the body's surface, not its joints, on the turf. */
   radius: { Hips: 0.13, LowerBack: 0.13, Spine: 0.13, Spine1: 0.12, Neck: 0.07, Neck1: 0.07, Head: 0.13, LeftShoulder: 0.08, RightShoulder: 0.08,
     LeftArm: 0.07, RightArm: 0.07, LeftForeArm: 0.05, RightForeArm: 0.05, LeftHand: 0.035, RightHand: 0.035, LeftUpLeg: 0.1, RightUpLeg: 0.1,
@@ -230,27 +239,56 @@ export function createPoser(skeleton, o = {}) {
     const c = S[0], tgt = ch[`foot${c}`], w = ch[`foot${c}.w`] ?? (tgt ? 1 : 0);
     const up = bones[`${S}UpLeg`], lo = bones[`${S}Leg`], ft = bones[`${S}Foot`], toe = bones[`${S}ToeBase`];
     if (tgt && w > 0) {
+      if (ch.legs) { // the thigh and shin turned about the hip's own hinge first; the solve below only has to correct them
+        const s = S === 'Left' ? 1 : -1, pq = A.Hips.clone(), H = wp(up), d = new THREE.Vector3(...tgt).sub(H), l1 = wp(lo).distanceTo(H), l2 = wp(ft).distanceTo(wp(lo)), v = d.clone().applyQuaternion(pq.invert()), D = Math.min(l1 + l2 - 1e-4, d.length());
+        const k = Math.PI - Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - D * D) / (2 * l1 * l2)))), th = Math.atan2(v.z, -v.y) + Math.asin(Math.min(1, (l2 * Math.sin(k)) / D)), out = Math.atan2(s * v.x, Math.hypot(v.y, v.z)), tw = num(ch[`leg${c}`] ?? 0)[2] ?? 0;
+        const Q = A.Hips.clone().multiply(delta('leg', [th / D2R, out / D2R, tw], s)); A[up.name] = Q; setWorldQ(up, Q.clone().multiply(N[up.name])); const K = Q.clone().multiply(delta('knee', k / D2R, s)); A[lo.name] = K; setWorldQ(lo, K.clone().multiply(N[lo.name]));
+      }
       // pole: ahead of the FK knee along the thigh's own front (keeps the authored hip twist; a knee never bends backwards)
       const pole = wp(lo).add(new THREE.Vector3(0, 0, 0.5).applyQuaternion(A[up.name]));
       twoBoneIK(up, lo, ft, new THREE.Vector3(...tgt), pole, w);
     }
     const sole = ch[`sole${c}`];
     if (sole) {
-      const [pitch = 0, yaw = 0, sw = 1] = num(sole); const k = Math.min(1, Math.max(0, sw));
+      const [pitch = 0, yaw = 0, sw = 1, flat = 1] = num(sole); const k = Math.min(1, Math.max(0, sw));
       if (k > 0) {
         const want = prod(qa(Y, yaw), qa(X, -pitch)).multiply(N[ft.name]);
         setWorldQ(ft, wq(ft).slerp(want, k));
         // on the toes the toes stay flat on the turf
-        if (pitch < 0) { const tw = prod(qa(Y, yaw), qa(X, -Math.max(pitch, -8))).multiply(N[toe.name]); setWorldQ(toe, wq(toe).slerp(tw, k)); }
+        if (pitch < 0) { const tw = prod(qa(Y, yaw), qa(X, -Math.max(pitch, -8))).multiply(N[toe.name]); setWorldQ(toe, wq(toe).slerp(tw, k * flat)); }
       }
     }
   }
+  // the hand's own directions in the neutral pose (body space): fingers, and the palm (from where the thumb sits)
+  const HAND = {};
+  for (const [S, sd] of [['Left', 1], ['Right', -1]]) {
+    const h = bones[`${S}Hand`], f1 = restPos[`${S}HandFinger1`] || restPos[`${S}FingerBase`], th = restPos[`${S[0]}Thumb`]; if (!h || !f1 || !th) continue;
+    const c = C[h.name], f = f1.clone().sub(restPos[h.name]).normalize().applyQuaternion(c), t = th.clone().sub(restPos[h.name]).applyQuaternion(c);
+    const n = (sd > 0 ? f.clone().cross(t) : t.clone().cross(f)).normalize(); HAND[S] = frameQ(f, n).invert().multiply(N[h.name]);
+  }
+  /** The rotation whose -y is f (fingers) and whose -x is the palm n (squared up to f). */
+  function frameQ(f, n) { const y = f.clone().normalize().negate(), x = n.clone().addScaledVector(y, -n.dot(y)).normalize().negate(), z = x.clone().cross(y); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); }
+  function palm(S, ch) {
+    const v = ch[`palm${S[0]}`]; if (!v || !HAND[S]) return; const w = v[6] ?? 1; if (w <= 0) return;
+    const fore = bones[`${S}ForeArm`], hand = bones[`${S}Hand`], want = frameQ(new THREE.Vector3(v[0], v[1], v[2]), new THREE.Vector3(v[3], v[4], v[5])).multiply(HAND[S]);
+    // the turn from the hand's pose to the wanted one, about the forearm: the forearm takes it
+    const axis = wp(hand).sub(wp(fore)).normalize(), d = want.clone().multiply(wq(hand).invert()); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+    let tw = 2 * Math.atan2(d.x * axis.x + d.y * axis.y + d.z * axis.z, d.w); const m = AUTHOR.forearmTwist * D2R; tw = Math.max(-m, Math.min(m, tw)) * w;
+    setWorldQ(fore, new THREE.Quaternion().setFromAxisAngle(axis, tw).multiply(wq(fore)));
+    setWorldQ(hand, wq(hand).slerp(want, w));
+  }
   function armIK(S, ch) {
     const c = S[0], tgt = ch[`hand${c}`], w = ch[`hand${c}.w`] ?? (tgt ? 1 : 0);
-    if (!tgt || w <= 0) return;
-    const [u, l, e] = MOTION_RIG.arms[S === 'Left' ? 'left' : 'right'].map((n) => bones[n]);
-    const po = ch[`pole${c}`] || MOTION_RIG.pole[S === 'Left' ? 'left' : 'right'];
-    twoBoneIK(u, l, e, new THREE.Vector3(...tgt), wp(u).add(new THREE.Vector3(...po)), w);
+    if (tgt && w > 0) {
+      const [u, l, e] = MOTION_RIG.arms[S === 'Left' ? 'left' : 'right'].map((n) => bones[n]), T = new THREE.Vector3(...tgt);
+      if (ch.girdle > 0) {
+        const g = AUTHOR.girdle, sh = bones[`${S}Shoulder`], sd = S === 'Left' ? 1 : -1, d = T.clone().sub(wp(u)), L = wp(l).distanceTo(wp(u)) + wp(e).distanceTo(wp(l)), far = Math.min(1, d.length() / L), up = Math.max(0, d.y / d.length()), fwd = Math.max(0, d.z / d.length()), q = A[`Spine1`], k = ch.girdle * w * far;
+        const turnBy = prod(q, qa(Z, sd * g.up * up * k), qa(Y, -sd * g.fwd * fwd * k), q.clone().invert()); setWorldQ(sh, turnBy.multiply(wq(sh)));
+      }
+      const po = ch[`pole${c}`] || MOTION_RIG.pole[S === 'Left' ? 'left' : 'right'];
+      twoBoneIK(u, l, e, T, wp(u).add(new THREE.Vector3(...po)), w);
+    }
+    palm(S, ch);
   }
   function ground(k, ch) {
     // limbs an IK target places are left out: where they end up is the target's business, not the turf's

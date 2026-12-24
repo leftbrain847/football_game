@@ -7,6 +7,8 @@ import {
   designedCarrierOf,
   findPath,
   isReceiver,
+  optionCallOf,
+  runDefOf,
   pathFor,
   type PlayState,
   type ResolvedConfig,
@@ -54,7 +56,7 @@ export function routeLines(state: PlayState, config: ResolvedConfig, tailYds: nu
 export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
   if (state.call.type !== 'run') return [];
   const call = state.call;
-  const def = config.run.plays.find((p) => p.id === call.runId);
+  const def = runDefOf(config, call.runId);
   const back = state.disks.find((d) => d.role === 'RB');
   // A named carrier (a WR, TE or QB) runs the back's path from where he stands (the engine's `shiftOf`).
   const who = designedCarrierOf(state, config) ?? back;
@@ -99,6 +101,9 @@ export function playDiagram(fresh: PlayState, playId: string, config: ResolvedCo
     const run = runLine(s, config), k = cls((designedCarrierOf(s, config) ?? s.disks.find((d) => d.role === 'RB'))?.id);
     lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(run, c.colors.run, k));
   } else {
+    // An option's run (a read option, an RPO) is drawn with its routes.
+    const option = optionCallOf(s);
+    if (option) { const run = runLine({ ...s, call: { type: 'run', runId: option.runId, dir: option.dir } }, config); lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), arrow(run, c.colors.run)); }
     for (const r of routeLines(s, config, c.tailYds)) { const k = cls(r.id); lines.push(h('path', { d: path(r.points), fill: 'none', stroke: c.colors.route, 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(r.points, c.colors.route, k)); }
   }
   const players = s.disks
