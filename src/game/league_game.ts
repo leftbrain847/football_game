@@ -160,9 +160,10 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
 
 /**
  * What you call on a snap you play: your play on your ball (a picker id), flipped or not (`flip`:
- * src/game/flip.ts, your ball only), your call on theirs.
+ * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
+ * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; /** Lined up to play, not to draw a card: they may check at the line (`theirChecker`). */ check?: boolean }
+export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Lined up to play, not to draw a card: they may check at the line (`theirChecker`). */ check?: boolean }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -355,6 +356,7 @@ export class LeagueGame {
         if (isRefused(id)) return id;
         ov.play = id;
       }
+      if (you.against) ov.against = you.against;
     } else {
       if (this.theirKicker?.(first)) {
         const kick = this.tryPeek({ ...ov, theirKick: true });
@@ -376,7 +378,7 @@ export class LeagueGame {
       if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = look.play!; called = to; checked = true; }
     }
     const playId = called.snap.playId, type = called.snap.config.plays.entries.find((p) => p.id === playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called), ...(offense ? [] : this.theirLayers?.(called.snap) ?? [])].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;
