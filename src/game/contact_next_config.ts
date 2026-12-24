@@ -32,6 +32,8 @@ export interface ContactNextConfig {
   dragRate: [number, number];
   /** A tackle by the man already hanging on starts both clips this far in, s: past their run-up, so nobody stands up first. */
   wrappedFromS: number;
+  /** Both clips start this far in, s, by the carrier's clip: past the part where he is still standing (the captured fall begins from a man at rest; ours is running). */
+  fromS: Partial<Record<string, number>>;
   /** After the whistle's pile has played out, for as long as the screen waits (it never waits longer for it). */
   whistle: {
     /** On with the rest on the field (`withNextWhistle`); off here, so the contacts can be read without it. */
@@ -65,5 +67,6 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragTurnS: 0.15,
   dragRate: [0.4, 2.2],
   wrappedFromS: 0.2,
+  fromS: { fall_back: 0.1 },
   whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
 };

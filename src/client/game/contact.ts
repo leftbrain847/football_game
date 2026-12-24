@@ -310,7 +310,7 @@ export class Contacts {
           case 'pair': {
             // Before his half starts he runs (b on to the hit; a his lunge to his place): his own gait at the drawn speed.
             const late = run.t < (m.who === 'b' ? run.pair.delayB : (run.pair.delayA ?? 0));
-            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who], ...(run.fromS ? { from: run.fromS } : {}) } });
+            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who], ...(run.fromS && !late ? { from: run.fromS } : {}) } });
             m.last = placed[m.who];
             return true;
           }
@@ -499,6 +499,7 @@ export class Contacts {
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
+    const fromS = wrapped ? this.pick.next!.wrappedFromS : this.pick.next?.enabled && this.pick.next.whistle.enabled && c.kind === 'tackle' ? this.pick.next.fromS[pair.action.b] : undefined;
     // The third bodies: only those the kit has a clip for; the rest stay as today (leaning, stood clear).
     const extras: Extra[] = [];
     const extra = (id: string, part: ContactExtra | null | undefined, from: Root2): boolean => {
@@ -523,7 +524,7 @@ export class Contacts {
       const root = shown.get(m.id);
       if (root) extra(m.id, pair.pile?.(root, this.scaleOf(m.id)), root);
     }
-    this.runs.push({ c, pair, extras, ...(wrapped ? { fromS: this.pick.next!.wrappedFromS } : {}), t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
+    this.runs.push({ c, pair, extras, ...(fromS ? { fromS } : {}), t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */
