@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayResult, SimEvent, Situation, Stone } from '../../../engine/src';
 import { DEFAULT_NEXT_SETTINGS } from '../../../src/game/next';
 import { DEFAULT_SOUND } from '../../../src/game/sound';
-import { crowdMix, crowdStanding, crowdStep, crowdTarget, DEFAULT_CROWD, kickReaction, QUIET_CROWD, reactionTo, withReaction, type CrowdScene } from '../../../src/game/feel/crowd';
+import { crowdMix, crowdStanding, crowdStep, crowdTarget, DEFAULT_CROWD, kickHeard, kickReaction, QUIET_CROWD, reactionTo, withReaction, type CrowdScene } from '../../../src/game/feel/crowd';
 import { cadenceCues, DEFAULT_FEEL_CUES, gameDayCues, padsFor } from '../../../src/game/feel/cues';
 import { DEFAULT_HITS, hitsOf, strengthOf, type Hit } from '../../../src/game/feel/hits';
 import { FEEL_FEATURES, feelOn } from '../../../src/game/feel/settings';
@@ -115,6 +115,23 @@ describe('the crowd', () => {
     expect(made.level).toBeGreaterThan(pat.level);
     expect(kickReaction(true, false, false)).toMatchObject({ mood: -1, groan: true });
     expect(kickReaction(true, false, true).groan).toBe(false);
+  });
+  it('hears a kick from the game log\'s own words, whoever kicked', () => {
+    const k = (playId: string, headline: string, detail = '', offense: 0 | 1 = 1) => kickHeard({ playId, headline, detail, offense }, 0);
+    expect(k('fieldGoal', 'Field goal good').reaction).toMatchObject({ mood: -1, groan: true });
+    expect(k('fieldGoal', 'Field goal no good').reaction).toMatchObject({ mood: 1 });
+    expect(k('fieldGoal', 'Field goal blocked').reaction).toMatchObject({ mood: 1 });
+    expect(k('extraPoint', 'Extra point good', '', 0).reaction).toMatchObject({ mood: 1 });
+    expect(k('punt', 'Punt', '44 yards')).toEqual({ kick: true, reaction: null });
+    expect(k('punt', 'Punt blocked').reaction).toMatchObject({ mood: 1 });
+    expect(k('punt', 'Punt', '44 yards, returned for a touchdown', 0).reaction).toMatchObject({ mood: -1, groan: true });
+    expect(k('kickoff', 'Kickoff').kick).toBe(false);
+    expect(kickHeard(undefined, 0).kick).toBe(false);
+  });
+  it('an extra point does not cut a touchdown\'s roar short, bad news does', () => {
+    const td = withReaction(QUIET_CROWD, { level: 1, mood: 1, groan: false });
+    expect(withReaction(td, kickReaction(true, true, true))).toBe(td);
+    expect(withReaction(td, kickReaction(false, true, true)).react?.mood).toBe(-1);
   });
   it('is on its feet for a big moment, in its seats when it settles or it hurts', () => {
     const at = (level: number, mood: number) => crowdStanding({ level, mood, react: null });

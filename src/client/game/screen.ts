@@ -237,7 +237,7 @@ import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
-import { kickReaction } from '../../game/feel/crowd';
+import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -2182,7 +2182,10 @@ export function runGame(
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
-      if (d.kind === 'banner') leagueBanner(d.banner);
+      if (d.kind === 'banner') {
+        leagueBanner(d.banner);
+        hearKick(d.records[0]);
+      }
       stage = d.kind === 'over' ? { kind: 'final' } : advance(stage, { type: 'skipped', next: nextOf(game) });
       return enter(stage);
     }
@@ -2879,7 +2882,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Field goal good';
-    if (feelOn(nextGame, 'feel-sound')) feelSound.kick(k.call === 'punt' ? null : kickReaction(good, (ours ? 0 : 1) === crowdHome(), false));
+    hearKick(k.record);
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -2893,7 +2896,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Extra point good';
-    if (feelOn(nextGame, 'feel-sound')) feelSound.kick(kickReaction(good, scorer === crowdHome(), true));
+    hearKick(k.record);
     hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3323,6 +3326,13 @@ export function runGame(
 
   /** The team the crowd roots for, as the screen counts them (you are 0): yours, unless you are the visitors. */
   const crowdHome = (): 0 | 1 => (lg?.seat === 1 ? 1 : 0);
+
+  /** Game-day sound for a kick that is only a banner (no snap is drawn). */
+  function hearKick(record: PlayRecord | undefined): void {
+    if (!feelOn(nextGame, 'feel-sound')) return;
+    const h = kickHeard(record, crowdHome());
+    if (h.kick) feelSound.kick(h.reaction);
+  }
 
   /** Game-day sound, once a frame: what the crowd sees now (`src/game/feel/crowd.ts`); null = off. */
   function hearCrowd(dtS: number): void {

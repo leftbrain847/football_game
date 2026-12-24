@@ -129,6 +129,18 @@ export function kickReaction(good: boolean, forHome: boolean, extraPoint: boolea
   return { level: glad ? size : size * c.visitors, mood: glad ? 1 : -1, groan: !glad && size >= c.groanFrom };
 }
 
+/** A kick as the game log keeps it (`PlayRecord`): who kicked, what, and how it went in words. */
+export interface KickRecord { offense: 0 | 1; playId: string; headline: string; detail: string }
+
+/** A game-log line as the stand hears it: not a kick (`kick` false), or a kick and its reaction (a plain punt: none). */
+export function kickHeard(k: KickRecord | undefined, home: 0 | 1, c: CrowdConfig = DEFAULT_CROWD): { kick: boolean; reaction: Reaction | null } {
+  if (!k || !['punt', 'fieldGoal', 'extraPoint'].includes(k.playId)) return { kick: false, reaction: null };
+  const ours = k.offense === home;
+  if (k.playId !== 'punt') return { kick: true, reaction: kickReaction(/ good$/.test(k.headline) && !/ no good$/.test(k.headline), ours, k.playId === 'extraPoint', c) };
+  const size = /returned for a touchdown/.test(k.detail) ? c.react.touchdown : /blocked/.test(k.headline) ? c.react.takeaway : 0;
+  return { kick: true, reaction: size > 0 ? { level: ours ? size * c.visitors : size, mood: ours ? -1 : 1, groan: ours } : null };
+}
+
 export interface CrowdState {
   /** How loud, 0-1. */
   level: number;
@@ -139,7 +151,9 @@ export interface CrowdState {
 }
 export const QUIET_CROWD: CrowdState = { level: 0, mood: 0, react: null };
 
-export const withReaction = (s: CrowdState, r: Reaction, c: CrowdConfig = DEFAULT_CROWD): CrowdState => ({ ...s, react: { level: r.level, mood: r.mood, leftMs: c.react.holdMs } });
+/** A new reaction takes over, unless a louder one in the same mood is still going (an extra point doesn't end a touchdown's roar). */
+export const withReaction = (s: CrowdState, r: Reaction, c: CrowdConfig = DEFAULT_CROWD): CrowdState =>
+  s.react && s.react.mood === r.mood && s.react.level > r.level ? s : { ...s, react: { level: r.level, mood: r.mood, leftMs: c.react.holdMs } };
 
 /** The stand `dtMs` later. */
 export function crowdStep(s: CrowdState, target: number, dtMs: number, c: CrowdConfig = DEFAULT_CROWD): CrowdState {
