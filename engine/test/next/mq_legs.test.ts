@@ -109,6 +109,40 @@ describe("the quarterback's legs (next.mq)", () => {
     expect(slideSafe(s, cfg)).toBe(false);
   });
 
+  it("a person's own dive misses a passer who is down in his slide, and he can't pitch out of it", () => {
+    const cfg = cfgOf(true, 1, { defender: { dive: { minChance: 1, maxChance: 1 } } });
+    const slid = (ms: number): PlayState => {
+      let s = snapOf(cfg, 3);
+      while (s.timeMs < 1500) s = step(s, [], cfg);
+      const qb = qbOf(s);
+      const far = (d: PlayState['disks'][number]) => (d.side === 'defense' ? { ...d, pos: { x: d.pos.x, y: qb.pos.y + 40 } } : d);
+      s = { ...s, line: null, disks: s.disks.map(far), ball: { status: 'held', carrierId: qb.id }, yac: { kind: 'run', lane: null, carrierId: qb.id, catchMs: s.timeMs, catchYards: 0, targetId: qb.id, odds: null, bestY: qb.pos.y, bestMs: s.timeMs } };
+      s = step(s, [{ type: 'move', move: 'slide' }], cfg);
+      while (s.timeMs - s.moves!.active!.startMs < ms) s = step(s, [], cfg);
+      const at = qbOf(s).pos;
+      return { ...s, disks: s.disks.map((d) => (d.id === 'd5' ? { ...d, pos: { x: at.x, y: at.y + 1.2 }, stunUntilMs: null, block: null } : d.id === 'o1' ? { ...d, pos: { x: at.x + 3, y: at.y - 2 } } : d)), human: { id: 'd5', steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } };
+    };
+    const dive = (s: PlayState) => step(s, [{ type: 'defAction' }], cfg).events.find((e) => e.type === 'dive');
+    expect(dive(slid(50))).toMatchObject({ made: true });
+    expect(dive(slid(150))).toMatchObject({ made: false });
+    const pitched = step({ ...slid(150), human: null }, [{ type: 'lateral', receiverId: 'o1' }], cfg);
+    expect(pitched.events.some((e) => e.type === 'lateral')).toBe(false);
+  });
+
+  it('he sets his feet to throw, and does not chase a lane that has shut', () => {
+    let windups = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const cfg = cfgOf(true, seed);
+      let s = snapOf(cfg, seed, FAST);
+      while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
+        const before = s;
+        s = step(s, [], cfg);
+        if (before.qb.windup && s.qb.windup && s.mq && s.mq.lane !== null) { windups++; expect(s.qb.move).toEqual({ x: 0, y: 0 }); }
+      }
+    }
+    expect(windups).toBeGreaterThan(0);
+  });
+
   it("a person's passer never moves by himself, and steps up faster than he does today", () => {
     const depth = (on: boolean, push: boolean) => {
       const cfg = cfgOf(on, 1, PERSON);
