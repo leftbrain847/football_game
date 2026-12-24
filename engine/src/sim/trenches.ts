@@ -18,6 +18,7 @@ import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
+import { closerBurst, closerPower, closerShed } from './next/st_stars';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -572,7 +573,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (!r || blockers.length === 0) continue;
     // A pass rush is played with his move (`power`, the plain matchup, until he's called one).
     const rm = run ? null : rushMoveOf({ decisions }, r.id, config);
-    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0);
+    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0) + (r.star ? closerPower(r, line.mode, config) : 0);
     const rr = sizeOf(config, r);
     let u: Vec;
     let move: number;
@@ -633,7 +634,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1);
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * (r.star ? closerShed(r, blockers.length, line.mode, playS, config) : 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -643,7 +644,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         const cur = get(e.rusherId);
         if (cur) {
           const to = unit(cur.pos, ball.pos, BACKFIELD);
-          const burst = pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS;
+          const burst = (pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS) * (cur.star ? closerBurst(cur, config) : 1);
           put({ ...cur, vel: { x: to.x * burst, y: to.y * burst } });
         }
       }

@@ -240,6 +240,8 @@ import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
+import { STAR_TAG, starCallout, starTags } from '../../game/next/st';
+import { drawStarTags } from './next/st_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -3174,6 +3176,11 @@ export function runGame(
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
+    // A star's rule decided it (next gameplay): said first, so a word about your own move or stumble this tick takes its place.
+    if (curr.events.length > 0) {
+      const star = starCallout(curr.events, watching ? null : defending() ? 'defense' : 'offense');
+      if (star) hud.pop(star.text, star.tone, MV.calloutMs);
+    }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
@@ -3459,7 +3466,20 @@ export function runGame(
     drawStumble(w, h, alpha);
     drawPointers(w, h);
     drawTags(w, h, alpha);
+    drawStars(w, h);
     drawGhost(w, h, dtS);
+  }
+
+  /** Who to watch (next gameplay, ./next/st_draw.ts): a tag over each star while the teams are lined up. */
+  function drawStars(w: number, h: number): void {
+    if (!running() || stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call')) return;
+    const tags = starTags(curr, watching ? null : defending() ? 'defense' : 'offense', (id) => np.onField[id]?.jersey);
+    if (tags.length === 0) return;
+    drawStarTags(hud.overlay, tags.flatMap((t) => {
+      const p = currV.players.find((q) => q.id === t.id);
+      const at = p ? field.screenPoint(venue.camera, p.pos, STAR_TAG.aboveYds, w, h) : null;
+      return at && !at.behind ? [{ x: at.at.x, y: at.at.y, lines: t.lines }] : [];
+    }));
   }
 
   /** Your runner off balance (next gameplay, ./next/bc_draw.ts): the gauge at his feet and round the stick that saves him. */

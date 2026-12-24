@@ -12,6 +12,7 @@ import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown, tackleReach } from './yac';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
+import { missStun, shiftyCooldown } from './next/st_stars';
 
 /**
  * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
@@ -214,14 +215,14 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       outcome = roll.value < chance ? 'beat' : 'held';
     }
     // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
-    if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs } : d));
+    if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs * missStun(d, config) } : d));
     if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor };
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
   const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
   const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...hop };
-  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
+  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs * shiftyCooldown(state, carrier, outcome === 'beat' ? defenderId : null, config), active, exposed };
   const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now };
   // A beaten tackler is a broken tackle too (once per defender per tick; no RNG).
   const beaten = outcome === 'beat' ? defenderId : null;
