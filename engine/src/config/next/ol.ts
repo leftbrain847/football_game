@@ -5,6 +5,7 @@ export interface NextOlConfig {
   enabled: boolean;
   pocket: OlPocketConfig;
   chip: OlChipConfig;
+  pickup: OlPickupConfig;
 }
 
 /**
@@ -68,6 +69,29 @@ export interface OlChipConfig {
   perMass: number;
 }
 
+/**
+ * Blitz pickup (`sim/next/ol_pickup.ts`): a defender the line wasn't counting on who comes at the passer (a man you steer, mostly)
+ * is seen and taken by a spare lineman, else by a back still in the backfield, who gives up his route for it.
+ */
+export interface OlPickupConfig {
+  enabled: boolean;
+  /** Coming: closing on the passer at `closingYdsPerS` or more, and at that speed no more than `watchS` seconds from the line (or past it). */
+  watchS: number;
+  closingYdsPerS: number;
+  /** …and his way is at the passer: within this cosine of it. */
+  straightCos: number;
+  /** How long he has to be coming before the blocker sees it, for an average man; `perAwareness` off it at 100 awareness (added at 0). */
+  seeMs: number;
+  perAwarenessMs: number;
+  /** Who may leave his route for it, and from how far: he has to be behind the line and within `reachYds` of the man's way to the passer. */
+  backRoles: OffenseRole[];
+  reachYds: number;
+  /** A pickup blocker cuts him off this far in front of the passer or further, looking along his way every `stepYds` and counting on `armShare` of the two bodies' reach. */
+  guardYds: number;
+  stepYds: number;
+  armShare: number;
+}
+
 export const DEFAULT_NEXT_OL: NextOlConfig = {
   enabled: false,
   pocket: {
@@ -87,4 +111,5 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     enabled: true, roles: ['RB', 'TE'], keepReads: 2, fromMatchup: 0.12, reachYds: 4.5, giveUpMs: 1100, marginYds: 0.25,
     slowMs: 650, speedFactor: 0.45, steadyMs: 1600, shedFactor: 0.45, perMass: 0.15,
   },
+  pickup: { enabled: true, watchS: 0.9, closingYdsPerS: 2.5, straightCos: 0.94, seeMs: 250, perAwarenessMs: 200, backRoles: ['RB'], reachYds: 5, guardYds: 1.6, stepYds: 0.5, armShare: 0.7 },
 };
