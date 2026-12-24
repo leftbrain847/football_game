@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 
 export const DRESSING = {
-  colors: { rock: '#83827e', moss: '#6a7052', low: '#6a7250', grass: '#848a63', high: '#929170', dry: '#aa9b70', reed: '#66704a', seed: '#5e4834', speck: '#c9c4a2' },
+  colors: { rock: '#6e6c66', moss: '#6a7052', low: '#6a7250', grass: '#848a63', high: '#929170', dry: '#aa9b70', reed: '#66704a', seed: '#5e4834', speck: '#c9c4a2' },
   mossShare: 0.65,                  // how green the top of the mossiest stone gets (0..1)
   speckSize: 0.014,                 // flower specks in some tufts (m)
   bladeBase: 0.5,                   // how dark a blade is at the root (the tip is 1.14)

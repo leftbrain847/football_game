@@ -24,14 +24,14 @@ export const TOY_TREES = {
   clumpDrift: 0.17, // and from clump to clump of a wood
   // Crowns drawn broader and lower, so that from high up a wood reads as a wood, not balls on sticks. Per kind:
   // [times wider, times as tall]; trunk: times as high up to the crown. `share` is how much of that each level takes.
-  squat: { round: [1.2, 0.84], pine: [1.1, 0.98], tall: [1.32, 0.74], bush: [1.08, 0.95], trunk: 0.72, share: [0.5, 1, 1] },
+  squat: { round: [1.2, 0.84], pine: [1.1, 0.98], tall: [1.32, 0.74], bush: [1.08, 0.95], trunk: 0.86, share: [0.5, 1, 1] },
   // the crown's segments around and bands top to bottom; trunk/branch sides and lengthwise pieces
   levels: [
     { seg: 30, band: 14, sides: 8, pieces: 4, limbs: 3, limbSides: 5, limbPieces: 2, patch: 10 }, // about 900 triangles
     { seg: 18, band: 7, sides: 5, pieces: 2, limbs: 2, limbSides: 3, limbPieces: 1, patch: 8 },   // about 250
     { seg: 8, band: 4, sides: 3, pieces: 1, limbs: 0, limbSides: 3, limbPieces: 1, patch: 5 },    // about 60
   ],
-  dist: [42, 125], // near -> middle -> far, metres at a 40 degree lens
+  dist: [62, 125], // near -> middle -> far, metres at a 40 degree lens
   hold: 0.1, // a tree changes level only this share past the line
   triBudget: 130000, // over this the level distances pull in
   cell: 32, cullPad: 14, moveStep: 2.5, turnStep: 0.035, // culling by cell; rebuild after this much camera movement (m, radians)

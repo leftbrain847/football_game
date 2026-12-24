@@ -33,6 +33,7 @@ export const LAND = {
   highFrom: 7, highTo: 15,          // grass turns to the high tone between these heights (m)
   relief: 2.7,                      // open ground is lit as if this much steeper, so gentle slopes read (1: as built)
   lip: 0.32, foot: 0.26,            // how much lighter a slope's top edge is, and how much darker its foot
+  crest: 0.16, crestReach: 9, crestRise: 2.6, // hills: how much lighter the crest and darker the foot, judged this many cells out, full at this rise (m)
   wetEdge: 0.34,                    // how dark the damp strip at the waterline is
   sandSoft: 3,                      // painted sand fades out over this many cells
   envMap: 0.45, roughness: 0.95,
@@ -234,7 +235,7 @@ export function createLand(grid, { sand = null, path = null, rock = null, seed =
   function setHeights(rect) {
     const [a, b, c, d] = toCells(rect, 2);   // normals and cliff pushing look two points around
     for (const ch of chunks) if (ch.i0 <= c && ch.i0 + S >= a && ch.j0 <= d && ch.j0 + S >= b) { writeChunk(ch); writeIndex(ch); }
-    const [e, f, g, k] = toCells(rect, C.aoReach + 1);
+    const [e, f, g, k] = toCells(rect, Math.max(C.aoReach, C.crestReach) + 1);
     bakeGround(tex, grid, C, e, f, g, k);
   }
   /** Call after changing sand, path or rock inside rect. (Painting sand under a cliff also needs setHeights.) */
