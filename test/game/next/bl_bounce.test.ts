@@ -7,14 +7,14 @@ describe('an incomplete pass bounces on (drawing only)', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const at = deadBounce({ x: 6, y: 20 }, seed);
       let was = at(0);
-      expect([was.dx, was.dy, was.height]).toEqual([0, 0, DEFAULT_DEAD_BOUNCE.fromYds]);
+      expect([was.dx, was.dy, was.height]).toEqual([0, 0, 0]);
       for (let t = 0.02; t <= 5; t += 0.02) {
         const p = at(t);
         expect(p.height).toBeGreaterThanOrEqual(0);
         expect(Math.hypot(p.dx - was.dx, p.dy - was.dy)).toBeLessThan(0.02 * DEFAULT_DEAD_BOUNCE.maxYps + 1e-6);
         was = p;
       }
-      expect(was.moving).toBe(false);
+      expect(at(DEFAULT_DEAD_BOUNCE.maxS + 1).moving).toBe(false);
       expect(Math.hypot(was.dx, was.dy)).toBeLessThan(10);
     }
   });

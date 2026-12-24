@@ -66,6 +66,8 @@ export interface MarksConfig {
   maxShownMps: number;
   /** After the whistle, a runner's shown speed winds down with this time constant, s. */
   whistleStopS: number;
+  /** An incomplete pass bounces on with its flight's speed if that was drawn this recently, sim ms. */
+  bounceFreshMs: number;
 }
 
 export const DEFAULT_MARKS: MarksConfig = {
@@ -89,6 +91,7 @@ export const DEFAULT_MARKS: MarksConfig = {
   carry: { fwd: 0.22, side: -0.2, up: 1.02 },
   maxShownMps: 11,
   whistleStopS: 0.3,
+  bounceFreshMs: 500,
 };
 
 /** Extras drawn this frame, in the offense's frame (yards). */
@@ -810,6 +813,17 @@ export class FieldPlay {
   /** An incomplete pass still hopping (`src/game/next/bl_bounce.ts`), and for how long. */
   private bounce: { at: ReturnType<typeof deadBounce>; s: number } | null = null;
 
+  /** The last flight drawn: how fast it was going, and when (sim ms). */
+  private flew: { vel: Vec; timeMs: number } | null = null;
+
+  /** The ball's shadow under it at `q` (world m): wider and fainter the higher it is. */
+  private shadowUnder(q: { x: number; y: number; z: number }): void {
+    const S = this.m.ballShadow, up = q.y;
+    this.ballShadow.position.set(q.x, this.m.lift * 2, q.z);
+    this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
+    this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
+  }
+
   private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null, dtS: number): void {
     const b = curr.ball;
     if (!b.lively) this.bounce = null;
@@ -855,17 +869,22 @@ export class FieldPlay {
     }
     const pos = { x: lerp(a.pos.x, b.pos.x, alpha), y: lerp(a.pos.y, b.pos.y, alpha) };
     const h = lerp(a.height, b.height, alpha);
-    // An incomplete pass hops and rolls on from where it fell (`next.bl`): the spot and the play are the engine's, dead.
-    if (b.lively && !this.bounce && a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
+    // An incomplete pass hops and rolls on from where it fell (`next.bl`), once its last tick of flight is drawn: the spot
+    // and the play are the engine's, dead.
+    if (a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
       const s = (curr.timeMs - prev.timeMs) / 1000;
-      this.bounce = { at: deadBounce({ x: (b.pos.x - a.pos.x) / s, y: (b.pos.y - a.pos.y) / s }, curr.timeMs), s: 0 };
+      this.flew = { vel: { x: (b.pos.x - a.pos.x) / s, y: (b.pos.y - a.pos.y) / s }, timeMs: curr.timeMs };
     }
-    if (this.bounce) {
+    if (b.lively && !(a.status === 'inFlight' && alpha < 1)) {
+      const fresh = this.flew && Math.abs(curr.timeMs - this.flew.timeMs) <= this.m.bounceFreshMs;
+      this.bounce ??= { at: deadBounce(fresh ? this.flew!.vel : { x: 0, y: 0 }, curr.timeMs), s: 0 };
       const p = this.bounce.at(this.bounce.s);
       this.bounce.s += dtS;
       const q = this.w({ x: b.pos.x + p.dx, y: b.pos.y + p.dy }, p.height);
       this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
       if (p.moving) this.ball.rotation.set(this.bounce.s * 11, this.bounce.s * 7, 0);
+      this.ballShadow.visible = p.height > 0;
+      this.shadowUnder(q);
       return;
     }
     const q = this.w(pos, h);
@@ -876,11 +895,7 @@ export class FieldPlay {
       // A loose ball tumbles; a pass flies nose first.
       if (b.loose) this.ball.rotation.set(curr.timeMs / 90, curr.timeMs / 140, 0);
       else if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
-      const S = this.m.ballShadow;
-      const up = q.y;
-      this.ballShadow.position.set(q.x, this.m.lift * 2, q.z);
-      this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
-      this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
+      this.shadowUnder(q);
     } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
   }
 

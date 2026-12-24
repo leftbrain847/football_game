@@ -433,6 +433,9 @@ export function sideOf(angle: number, frontRad: number, behindRad: number): 'fro
   return a > 0 ? 'left' : 'right';
 }
 
+/** The memory's mark that a loose ball's hit has been drawn. */
+const LOOSE = 'loose ball';
+
 /** Recent dives (defender id → sim ms), carried tick to tick, so a tackle that follows a dive plays the shoestring. */
 export type ContactMemory = Record<string, number>;
 
@@ -444,13 +447,13 @@ const rankOf = (k: Contact) => (k.holds === 'both' ? 3 : k.holds === 'a' ? 2 : 1
  * a stronger one (a tackle over a block) wins. `memory` (recent dives) is returned updated.
  */
 export function contactsOf(
-  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec; loose?: true } },
+  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec; loose?: { carrierId: string; tacklerId: string } } },
   memory: ContactMemory,
   c: ContactPickConfig = DEFAULT_CONTACT_PICK,
 ): { contacts: Contact[]; memory: ContactMemory } {
   const by = new Map(view.players.map((p) => [p.id, p]));
   const mem: ContactMemory = {};
-  for (const [id, t] of Object.entries(memory)) if (view.timeMs - t <= c.diveWindowMs) mem[id] = t;
+  for (const [id, t] of Object.entries(memory)) if (id === LOOSE ? view.ball.loose : view.timeMs - t <= c.diveWindowMs) mem[id] = t;
   const out: Contact[] = [];
   const beatKind = (e: Extract<SimEvent, { type: 'move' }>): ContactKind | null =>
     e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null;
@@ -502,11 +505,6 @@ export function contactsOf(
         if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}), ...arm });
         break;
       }
-      // The hit that jars it loose is the tackle to draw (`next.bl`); the `tackle` event once the offense has it back isn't another.
-      case 'looseBall':
-        if (stumbleFall(view.events, e.carrierId)) break;
-        add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
-        break;
       case 'tackle':
         if (view.ball.loose || stumbleFall(view.events, e.carrierId)) break;
         add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
@@ -536,6 +534,13 @@ export function contactsOf(
       default:
         break;
     }
+  }
+  // The hit that jars a ball loose (`next.bl`) is the tackle to draw; the `tackle` event once the offense has it back isn't
+  // another. Read off the ball, not the event: a slow frame can play several ticks and show only the last one's events.
+  const L = view.ball.loose;
+  if (L && mem[LOOSE] === undefined) {
+    mem[LOOSE] = view.timeMs;
+    add('tackle', L.tacklerId, L.carrierId, { dive: L.tacklerId in mem, holds: 'both' });
   }
   return { contacts: out, memory: mem };
 }

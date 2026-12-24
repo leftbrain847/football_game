@@ -134,7 +134,7 @@ describe('a live loose ball (next.bl)', () => {
       let was: { x: number; y: number; h: number } | null = null;
       for (const s of live) {
         const b = renderView(s, CFG).ball;
-        expect(b.loose).toBe(true);
+        expect(b.loose).toEqual({ carrierId: s.loose!.carrierId, tacklerId: s.loose!.tacklerId });
         expect(b.height).toBeGreaterThanOrEqual(0);
         if (was) {
           expect(Math.hypot(b.pos.x - was.x, b.pos.y - was.y)).toBeLessThan(0.8);
@@ -143,6 +143,17 @@ describe('a live loose ball (next.bl)', () => {
         was = { ...b.pos, h: b.height };
       }
     }
+  });
+
+  it('drill rows keep the old instant rule: nobody there to win it', () => {
+    const drill = { drill: { enabled: true } };
+    let n = 0;
+    for (const seed of SEEDS.slice(0, 20)) {
+      const a = run(seed, fullConfig({ ...always, ...drill })), b = run(seed, fullConfig({ ...always, ...drill, ...on }));
+      expect(b.end).toEqual(a.end);
+      if (b.events.some((e) => e.type === 'fumble')) n++;
+    }
+    expect(n).toBeGreaterThan(3);
   });
 
   it('a ball out of bounds stays with the offense', () => {

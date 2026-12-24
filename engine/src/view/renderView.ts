@@ -37,8 +37,8 @@ export interface BallView {
   /** Above the ground, in yards. */
   height: number;
   carrierId: string | null;
-  /** A live loose ball (`next.bl`), or one just won: drawn where it is, never in the tackled man's hand. */
-  loose?: true;
+  /** A live loose ball (`next.bl`), or one just won: drawn where it is, never in the tackled man's hand. The two in the hit that jarred it out. */
+  loose?: { carrierId: string; tacklerId: string };
   /** An incomplete pass that just landed (`next.bl`): draw it hopping and rolling on. */
   lively?: true;
 }
@@ -100,7 +100,7 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const L = state.loose;
   if (L && ball.status !== 'held') {
     const at = L.recovery?.at ?? ballPosition(state) ?? L.spot;
-    return { status: L.recovery ? 'dead' : 'inFlight', pos: { ...at }, height: b.groundYds + looseHeight(state, config), carrierId: null, loose: true };
+    return { status: L.recovery ? 'dead' : 'inFlight', pos: { ...at }, height: b.groundYds + looseHeight(state, config), carrierId: null, loose: { carrierId: L.carrierId, tacklerId: L.tacklerId } };
   }
   const pos = ballPosition(state) ?? { x: state.spotX, y: state.losY };
   if (ball.status === 'held') return { status: 'held', pos: { ...pos }, height: b.carryYds, carrierId: ball.carrierId };

@@ -81,7 +81,7 @@ export interface LiveBallRecoverConfig {
   against: number;
   /** Added to that roll (nothing at 0 or 1, all of it at an even split), so the offense ends up with about `offenseRecoveryChance` of them for all the defenders round the ball. */
   leanAdd: number;
-  /** The person's defender presses for it (`defAction`): for `pressMs` he goes all out, dives from further, no lean against him, and this is added. */
+  /** The person's defender presses for it (`defAction`): for `pressMs` he goes all out, dives from further, no lean against him (whatever `offenseRecoveryChance` is), and this is added. */
   pressed: number;
   pressMs: number;
 }
