@@ -145,14 +145,13 @@ export interface ReachConfig {
   aiYds: number;
   aiMs: number;
   aiChance: number;
-  /** …and for the line to gain only from this down on. */
-  aiSticksDown: number;
+  /** For the line to gain: from this down on an engine-run carrier dives, and a person's hurdle is always the dive (earlier, only with nobody square in front). */
+  sticksDown: number;
 }
 
-/** Covering the ball in traffic (`protect`): his body between others × `bodyShare`; `trafficShare` of the slowing. */
+/** Covering the ball (`protect`): his body between others × `bodyShare`. */
 export interface SkinnyConfig {
   bodyShare: number;
-  trafficShare: number;
 }
 
 /** Ball carrier (lane BC of docs/away/queue.md). Stumbles, chained moves and change of pace. Off by default: with `enabled` false nothing here is read (another feature may still start a stumble). */
@@ -191,7 +190,8 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
   // Arms and ball: about 0.9 yd on a 6-foot man lying out.
   reach: {
     sticks: true, rangeYds: 2.5, armYds: 0.9, armPerInch: 0.015, diveMs: 300, lungeYps: 5.5, minUpfield: 0.6, fumbleFactor: 5,
-    truckHeadOn: 0.8, truckMs: 400, aiYds: 2.2, aiMs: 300, aiChance: 0.3, aiSticksDown: 3,
+    truckHeadOn: 0.8, truckMs: 400, aiYds: 2.2, aiMs: 300, aiChance: 0.3, sticksDown: 3,
   },
-  skinny: { bodyShare: 0.6, trafficShare: 0.35 },
+  // At 0.6, with the traffic's slowing cut too, covering up all the way was the best play at every distance.
+  skinny: { bodyShare: 0.9 },
 };

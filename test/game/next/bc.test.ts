@@ -89,6 +89,11 @@ describe('the coaching note on a chained move (BC)', () => {
 });
 
 describe('the reach on the screen (BC)', () => {
+  it('a press that became a dive was not too late', () => {
+    const input = [{ kind: 'press' as const, move: 'truck' as const, timeMs: 1000, ready: true }], hit = { ...tackle, timeMs: 1200 };
+    expect(coachNote([{ type: 'reach', carrierId: 'o5', line: 'sticks', timeMs: 1000 }, hit], input, { moves: DEFAULT_MOVES.moves })).toBeNull();
+    expect(coachNote([hit], input, { moves: DEFAULT_MOVES.moves })?.key).toBe('late');
+  });
   it('lays out, and stays down after it, scored or not', () => {
     const reach: SimEvent = { type: 'reach', carrierId: 'o5', line: 'goal', timeMs: 1000 };
     const a = pickMotion(newPickState(), input('o5', [reach]));

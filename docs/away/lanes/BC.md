@@ -7,6 +7,8 @@
 - 21:01 item 4 built on `bc-chained_moves` (stacked on my own item 3). 21:14 independent review: FAIL, fixed. It showed my shorter repeated hop made well-timed jukes stronger (18.5 to 24.7 yd a carry in its script); a repeat now costs speed instead. 700 seeded inside runs, stick straight up, stumbles off: perfectly timed juke spam 19.0 yd a carry with the switch off, 13.3 on; always to the right 11.5 to 9.2. Mixing juke, spin and stiff-arm: 13.9 off, 10.9 on.
 - For TQ: well-timed jukes are a money play on main today. This eases it, only with the switch on; the juke is still the best single move.
 - 21:30 stretch built on `bc-reach`: dive for the goal line or the line to gain, and a skinny run while covering the ball. Independent review: FAIL (the dive outlived a lateral, covering the ball cancelled its fumble risk, Oklahoma Run had a hidden line to gain); all fixed, with tests. Waits for item 4.
+- 21:47 second review of the reach: FAIL, fixed. Covering the ball all the way with a big squeeze was the best play at every distance (3rd and 1 75% against 68% running plain), so the squeeze is now small. After it, 1,500 runs each: 3rd and 1 plain 69.1%, covered 69.9%, diving at first sight 39.9%; from the 3 40.7%, 41.6%, 40.1%. A dive is for the last yard, not a money play.
+- `bc-for_all_features`: all of this on top of `in-all_features` at 5b5750f7, conflicts resolved, for IN. 900 random plays with every ready feature on: none hung, all replayed exactly.
 - For TK: `startStumble(state, tacklerId, severity 0-1, config)` in `engine/src/sim/next/bc_stumble.ts` starts one, whether or not BC's switch is on; the tick, the fall and the tackle credit follow by themselves.
 
 ## Questions
