@@ -9,7 +9,7 @@
  *
  * Each call pressed again is taken back. Pure: no DOM, no clock.
  */
-import { canLineCall, canRun, findPath, isReceiver, keptIn, lineCall, lineCallsOf, type LineCallInput, type PlayState, type ResolvedConfig, type Stone, type Vec } from '../../../engine/src';
+import { canLineCall, canRun, findPath, isReceiver, jobAsked, jobId, keptIn, lineCall, lineCallsOf, type JobKind, type LineCallInput, type PlayState, type ResolvedConfig, type Stone, type Vec } from '../../../engine/src';
 import type { PadDirection } from '../pad_plays';
 import { padWay } from '../pad_swipe';
 
@@ -38,6 +38,7 @@ export interface LineControlsConfig {
     press: string; off: string; cornersBack: string;
     show: string; showOff: string; showLabel: string;
     count: string; countAgain: string; jumped: string;
+    job: Record<JobKind, string>; jobOff: string;
     pad: { line: [string, string]; press: string; off: string };
     hintPass: string; hintDefense: string;
     help: { title: string; rows: readonly { action: string; touch: string; keys: string }[] };
@@ -68,9 +69,10 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
     press: 'Corners press', off: 'Corners back off', cornersBack: 'Corners as called',
     show: 'Showing blitz', showOff: 'Blitz look off', showLabel: 'SHOW',
     count: 'Hard count', countAgain: 'Hard count again', jumped: 'He jumped! Snap it!',
+    job: { blitz: 'He blitzes', deep: 'He drops deep', hook: 'He drops into coverage', flatLeft: 'He takes the flat', flatRight: 'He takes the flat' }, jobOff: 'Back to the call',
     pad: { line: ['\u25c0 Line', 'Line \u25b6'], press: 'Press', off: 'Off' },
     hintPass: 'Tap HIKE \u00b7 flick a receiver for a hot route \u00b7 flick your line to slide it \u00b7 tap the linebacker you think is coming (the Mike)',
-    hintDefense: 'Tap a defender to play him \u00b7 the d-pad moves your front',
+    hintDefense: 'Tap a defender to play him \u00b7 flick one toward the line to blitz him \u00b7 the d-pad moves your front',
     help: {
       title: 'At the line',
       rows: [
@@ -79,6 +81,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
         { action: 'Slide the protection', touch: 'Flick your line left or right; tap it for straight', keys: '[ and ]' },
         { action: 'Name the Mike', touch: 'Tap the linebacker you think is coming. Right, the line holds up better; wrong, it holds up worse', keys: 'Click him' },
         { action: 'Hard count', touch: 'Tap your QB: someone may jump. Snap it while he is over the line; if nobody bites, they are ready for the snap', keys: 'J' },
+        { action: 'One defender', touch: 'Flick him toward the line: he blitzes. Away from it: he drops. Across: he covers that flat. The same flick again: back to the call', keys: 'Drag him with the mouse' },
         { action: 'Your defense', touch: 'D-pad: left and right shift the line, up and down press your corners or back them off (the words round it say which), the middle shows blitz', keys: 'Arrows, and B to show blitz' },
       ],
     },
@@ -147,6 +150,19 @@ export function defensePad(s: PlayState, way: PadDirection, turned: boolean, c: 
   const dir = ((way === 'up' ? 1 : -1) * f) as -1 | 1;
   const to = Math.max(-1, Math.min(1, a.corners + dir)) as -1 | 0 | 1;
   return allowed(s, lineCall('corners', to), c, to === 0 ? W.cornersBack : to < 0 ? W.press : W.off);
+}
+
+/** What a flick on one of your defenders (field frame: y up the field) tells him: at the line he comes, away from it he drops, across it he takes that flat. */
+export function jobOf(d: Pick<Stone, 'role'>, flick: Vec): JobKind {
+  if (Math.abs(flick.x) > Math.abs(flick.y)) return flick.x < 0 ? 'flatLeft' : 'flatRight';
+  return flick.y < 0 ? 'blitz' : d.role === 'DL' ? 'hook' : 'deep';
+}
+
+/** Give this defender a job; the one he has already, or none (`null`): the call's own back. */
+export function jobMove(s: PlayState, id: string, kind: JobKind | null, c: ResolvedConfig, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): LineMove | null {
+  const has = s.disks.find((d) => d.id === id)?.job, want = kind && jobAsked(jobId(id, kind), s, c)?.duty;
+  const same = !!has && JSON.stringify(has) === JSON.stringify(want), to = same ? null : kind;
+  return allowed(s, lineCall('job', 0, jobId(id, to)), c, to === null ? C.words.jobOff : C.words.job[to]);
 }
 
 /** The d-pad's middle on defense: show blitz, or stop. */

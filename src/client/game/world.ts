@@ -26,7 +26,8 @@ import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, FIGURE_DETAILS, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
-import { newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
+import { isPasser, newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
+import { DEFAULT_ACTS, inThrowHand, lookOf, newActs, stepActs, throwWatch, DEFAULT_LOOK_YDS, type ActShown, type ActState } from '../../game/next/mo_acts';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -93,6 +94,9 @@ export const DEFAULT_MARKS: MarksConfig = {
 };
 
 /** Extras drawn this frame, in the offense's frame (yards). */
+/** Whose ball it is and who the men are, by spot (`FieldPlay.setPlay`). */
+export interface FieldCast { offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> }
+
 export interface Overlay {
   routes: { id: string; points: Vec[] }[];
   /** Sim time of the snap (route lines fade after it), or null before. */
@@ -231,6 +235,7 @@ export class FieldPlay {
   /** Next gameplay's Movement (src/game/next/mo_move.ts): how each man is drawn moving; off, the sim's own facing. */
   private movement = false;
   private readonly moveDraw = new Map<string, MoveDrawState>();
+  private readonly acts = new Map<string, ActState>();
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
   private contacts: Contacts;
@@ -485,6 +490,7 @@ export class FieldPlay {
       ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
       ...(look ? { look } : {}),
       ...(p.id === this.closeId ? { closeFace: true } : {}),
+      ...(this.movement ? { movement: true } : {}),
     };
   }
 
@@ -558,17 +564,41 @@ export class FieldPlay {
   setMovement(on: boolean): void {
     if (on === this.movement) return;
     this.movement = on;
+    if (on) this.kit.movement?.(); // while the settings sheet is up, not at the next line-up
     this.moveDraw.clear();
+    this.acts.clear();
   }
 
   /** `p`'s way of moving this frame (Movement on): his facing and lean, from the velocity he is drawn moving at this tick and what he watches. */
   private drawnMove(a: RenderView['players'][number], p: RenderView['players'][number], prev: RenderView, curr: RenderView, alpha: number, dtS: number): MoveDrawState {
-    const ahead = lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), was = this.moveDraw.get(p.id);
+    const ahead = lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), was = this.moveDraw.get(p.id), acts = this.acts.get(p.id), thrown = acts && throwWatch(acts);
     // Lined up, or after the whistle: as he is.
     const next = curr.phase === 'presnap' || !was ? newMoveDraw(ahead) : curr.phase === 'resolved' ? was
-      : stepMoveDraw(was, { pos: p.pos, vel: { x: p.vel.x * this.yardM, y: p.vel.y * this.yardM }, ahead, watch: watchOf(p, curr) }, dtS);
+      : stepMoveDraw(was, { pos: p.pos, vel: { x: p.vel.x * this.yardM, y: p.vel.y * this.yardM }, ahead, watch: thrown ?? watchOf(p, curr) }, dtS);
     this.moveDraw.set(p.id, next);
     return next;
+  }
+
+  /** `p`'s moments this frame (Movement on): a plant, a brake, a throw or a catch's finish, and whether he drives out or chops his feet. */
+  private stepActs(p: RenderView['players'][number], curr: RenderView, mv: MoveDrawState, loose: boolean, timeMs: number, dtS: number): ActShown {
+    const y = this.yardM, live = curr.phase === 'live';
+    const st = stepActs(this.acts.get(p.id) ?? newActs(), {
+      id: p.id, action: p.action, vel: { x: p.vel.x * y, y: p.vel.y * y }, facing: mv.facing, pos: p.pos, widthYds: this.size.widthYds, tick: curr.tick, timeMs, events: curr.events, way: mv.way,
+      ball: curr.ball.status === 'inFlight' ? curr.ball.pos : null,
+      free: live && loose && p.action !== 'engaged' && p.action !== 'block' && !isPasser(p, curr),
+    }, dtS);
+    this.acts.set(p.id, st);
+    const c = DEFAULT_ACTS.chop, has = live && p.side === 'defense' && st.speed < c.mps ? curr.players.find((x) => x.id === curr.ball.carrierId) : undefined;
+    return { act: st.act, fresh: st.fresh, driving: st.driving && live, pivoting: st.pivoting && live, passer: live && isPasser(p, curr), waiting: curr.phase === 'presnap' && p.side === 'defense' && p.role !== 'DL', chopping: !!has && curr.carry && Math.hypot(has.pos.x - p.pos.x, has.pos.y - p.pos.y) < c.yds };
+  }
+
+  /** Where `p` looks (world m): the ball in the air, the man who has it, or the rusher he sets for (`lookOf`); null: where his clip does. */
+  private lookAt(p: RenderView['players'][number], prev: RenderView, curr: RenderView, alpha: number): { x: number; y: number; z: number } | null {
+    const at = lookOf(p, curr);
+    if (!at) return null;
+    const b = curr.ball, air = at === 'ball';
+    const q = air ? this.w({ x: lerp(prev.ball.pos.x, b.pos.x, alpha), y: lerp(prev.ball.pos.y, b.pos.y, alpha) }, lerp(prev.ball.height, b.height, alpha)) : this.w(at, DEFAULT_LOOK_YDS);
+    return { x: q.x, y: q.y, z: q.z };
   }
 
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
@@ -637,6 +667,7 @@ export class FieldPlay {
     }
     this.figures.clear();
     this.moveDraw.clear();
+    this.acts.clear();
     this.contacts.reset();
     if (!this.teams) return;
     view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
@@ -644,12 +675,18 @@ export class FieldPlay {
     this.prewarmLevels();
   }
 
+  /** Who is on the field, as `setPlay` was told: kept with a snap to show it again later. */
+  cast(): FieldCast | null {
+    const l = this.last;
+    return l && { offense: l.offense, numbers: l.numbers, bodies: l.bodies, looks: l.looks };
+  }
+
   /**
    * The snap on the field again from `view` (./presentation/quick_replay.ts): the same men in the same bodies and
-   * numbers, on their feet, with no contact under way. Whose ball it is, or null when no play has been set.
+   * numbers, on their feet, with no contact under way; or an earlier snap's (`cast`). Whose ball it is, or null when no
+   * play has been set.
    */
-  replayFrom(view: RenderView): Team | null {
-    const l = this.last;
+  replayFrom(view: RenderView, l: FieldCast | null = this.last): Team | null {
     if (!l) return null;
     this.setPlay(view, l.offense, l.numbers, l.bodies, l.looks);
     return l.offense;
@@ -759,6 +796,7 @@ export class FieldPlay {
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
       f.speed = speed;
       const move = o.move && o.move.carrierId === p.id ? o.move : null;
+      const acts = mv && this.stepActs(p, curr, mv, !h?.force, lerp(prev.timeMs, curr.timeMs, alpha), dtS);
       const facing = shownFacing(p, curr);
       const along = Math.cos(facing) * p.vel.x + Math.sin(facing) * p.vel.y;
       f.fig.animate(
@@ -768,7 +806,7 @@ export class FieldPlay {
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
           catchAt: catchPlace(curr, p),
-          ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo } } : {}),
+          ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo, acts: acts!, look: this.lookAt(p, prev, curr, alpha) } } : {}),
         },
         moved,
         dtS,
@@ -916,14 +954,14 @@ export class FieldPlay {
       const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
       const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
       const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
+      // Just caught, or a passer's hold: the ball is out in his hands, then goes into the tuck as his arm takes it there.
+      const caught = fig.fig.caught?.();
+      const x = caught ? lerp(caught.at.x, hx, caught.tucked) : hx, y = caught ? lerp(caught.at.y, up, caught.tucked) : up, z = caught ? lerp(caught.at.z, hz, caught.tucked) : hz;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
-        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
-      } else this.ball.position.set(hx, up, hz);
-      // Just caught: the ball is out in his hands, then goes into the tuck as his arm takes it there.
-      const caught = fig.fig.caught?.();
-      if (caught) this.ball.position.set(lerp(caught.at.x, hx, caught.tucked), lerp(caught.at.y, up, caught.tucked), lerp(caught.at.z, hz, caught.tucked));
+        this.ball.position.set(lerp(s.x, x, t), lerp(0.3, y, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, z, t));
+      } else this.ball.position.set(x, y, z);
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }
@@ -932,6 +970,7 @@ export class FieldPlay {
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+    if (b.status === 'inFlight' && this.movement) this.leaveHand();
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
       if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
@@ -941,6 +980,15 @@ export class FieldPlay {
       this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
       this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
     } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
+  }
+
+  /** The ball just thrown leaves with the thrower's hand (Movement on): the sim has it away the moment the throw starts. */
+  private leaveHand(): void {
+    for (const [id, a] of this.acts) {
+      const w = a.act?.name.startsWith('throw_') ? inThrowHand(a.act.t) : 0;
+      const at = w > 0 ? this.figures.get(id)?.fig.throwHand?.() : null;
+      if (at) this.ball.position.lerp(at, w);
+    }
   }
 
   /** The run guide: a dot per hole point, faded by its opacity (the run level's guide), none when there are none. */
