@@ -11,7 +11,8 @@ import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { withNextContacts } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -19,6 +20,7 @@ import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
 import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
+import { skinnedDepthMaterial, trimShadows } from './shadow_cost';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
@@ -193,6 +195,10 @@ interface Figure {
 /** `PlayerFigure.detail.set`'s option while a snap is live: switch only to a level already built. */
 const NO_BUILD = { build: false } as const;
 
+/** One man's warm-up as jobs for `runSlice`: with `split`, his body, his gear and his helmet each on its own, where the kit can. Read when each runs. */
+const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean): (() => void)[] =>
+  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => kit.warmPieces!(team(), opts())] : [])];
+
 export class FieldPlay {
   private readonly group = new THREE.Group();
   /** How figure detail is picked (src/game/figure_detail.ts). */
@@ -206,6 +212,10 @@ export class FieldPlay {
    * The game screen sets its own (`holdLevelPhases`: none mid-snap); this default holds nowhere (the replay viewer).
    */
   lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
+  /** A man's warm-up as three jobs (`SPREAD_WARM.split`); the replay viewer leaves it off. */
+  splitWarm = false;
+  /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
+  private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
   /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
   private readonly lastDetail = new Map<string, FigureDetail>();
   /** The camera and lens of the last frame drawn (`pickDetail`), to tell the detail a man is drawn at before his figure exists. */
@@ -219,6 +229,8 @@ export class FieldPlay {
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
   private contacts: Contacts;
+  /** Lane AN's switch is in here (`setNextContacts`). */
+  private contactPick = DEFAULT_CONTACT_PICK;
   private readonly ball: any;
   private readonly ballShadow: any;
   private readonly los: any;
@@ -248,6 +260,8 @@ export class FieldPlay {
   private readonly shadowTex = softDisc();
   private readonly glowTex = softDisc(64, '255,255,255', [[0, 1], [0.35, 0.55], [1, 0]]);
   private readonly shadowGeo: any;
+  /** The depth material every skinned mesh casts its shadow through (shadow_cost.ts). */
+  private readonly skinnedDepth = skinnedDepthMaterial();
   private readonly dotGeo: any;
   private readonly ringGeo: any;
 
@@ -308,6 +322,12 @@ export class FieldPlay {
     this.group.add(this.cueRing);
   }
 
+  /** Big hits, drags and gang tackles on or off (the Next gameplay master switch), from the next line-up. */
+  setNextContacts(on: boolean): void {
+    this.contactPick = withNextContacts(on);
+    this.contacts.usePick(this.contactPick);
+  }
+
   /** A dead ball for `Contacts`: the engine's spot and each side's goal line (the offense attacks the far one), world m. */
   private deadBall(pos: { x: number; y: number }): DeadBall {
     const spot = this.w(pos), far = this.w({ x: 0, y: this.size.totalYds - this.endZoneYds }).z, near = this.w({ x: 0, y: this.endZoneYds }).z;
@@ -316,7 +336,7 @@ export class FieldPlay {
   }
 
   private newContacts(kit: PlayerKit): Contacts {
-    const c = new Contacts(kit);
+    const c = new Contacts(kit, this.contactPick);
     c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
     return c;
   }
@@ -383,9 +403,9 @@ export class FieldPlay {
     const teams = this.makeTeams(kit);
     const last = this.last;
     if (!kit.warm || !last) return { jobs: [], teams };
-    const warm = kit.warm.bind(kit);
     // Each at the detail he will be drawn at when the kit comes in (read when the job runs: the camera has settled by then).
-    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) })), teams };
+    const opts = (p: RenderView['players'][number], i: number): PlayerOptions => ({ ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
+    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm)), teams };
   }
 
   /**
@@ -398,9 +418,17 @@ export class FieldPlay {
   incomingJobs(list: readonly WarmBody[], detail: FigureDetail | null = null): (() => void)[] {
     const kit = this.kit, teams = this.teams;
     if (!kit.warm || !teams) return [];
-    const warm = kit.warm.bind(kit);
     const d = detail ?? this.commonDetail() ?? this.lean.fallbackDetail;
-    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }));
+    if (this.preBuilt.teams !== teams) this.preBuilt = { teams, keys: new Set() };
+    const done = this.preBuilt.keys;
+    return list.flatMap((w) => {
+      // Built in an earlier pause: nothing left to do for him.
+      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}`;
+      if (done.has(key)) return [];
+      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm);
+      const last = steps.pop()!;
+      return [...steps, () => { last(); done.add(key); }];
+    });
   }
 
   /** The team on the ball in the play on the field (0 before any). */
@@ -418,12 +446,19 @@ export class FieldPlay {
     if (!last) return;
     const g = new THREE.Group();
     const figs: PlayerFigure[] = [];
+    const own: { mesh: any; material: any }[] = [];
     for (const team of [0, 1] as const) {
       const i = last.view.players.findIndex((p) => this.teamOf(p, last.offense) === team);
       const p = last.view.players[i];
       if (!p) continue;
       const fig = kit.player(teams[team], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
       figs.push(fig);
+      // In the paint he will wear: the toy look's plastic needs shaders of its own.
+      const paint = this.paintOf(p);
+      if (paint) {
+        fig.root.traverse((mesh: any) => { if (mesh.isMesh) own.push({ mesh, material: mesh.material }); });
+        this.heldPaint.push(paintSolid(fig.root, paint));
+      }
       g.add(fig.root);
       // Every built level shown, so their shaders link now, not on first use (lazy levels: the one he is drawn at).
       for (const p of fig.detail?.parts ?? []) p.visible = true;
@@ -431,6 +466,8 @@ export class FieldPlay {
     try {
       await compile(g);
     } finally {
+      // Their own materials back first: a figure disposes what its meshes wear, and the paint must outlive it.
+      for (const o of own) o.mesh.material = o.material;
       for (const f of figs) f.dispose();
     }
   }
@@ -463,15 +500,24 @@ export class FieldPlay {
     const team: Team = this.teamOf(p, offense);
     const d = detail ?? this.lineUpDetail(p, offense);
     const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), detail: d });
-    const s = this.solid;
-    const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
+    const paint = this.paintOf(p, offense);
     const toy = paint ? paintSolid(fig.root, paint) : null;
+    trimShadows(fig.root, this.skinnedDepth);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
     this.group.add(shadow);
     return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
   }
+
+  /** The solid colour `p` is painted under the look in force; null: his uniform. */
+  private paintOf(p: RenderView['players'][number], offense: Team = this.last?.offense ?? this.offense): string | null {
+    const s = this.solid;
+    return !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[this.teamOf(p, offense)] : s[p.side];
+  }
+
+  /** Paint `precompile` linked shaders with: kept, because three drops a shader with the last material that uses it. */
+  private readonly heldPaint: { dispose(): void }[] = [];
 
   /** The man built with his face (a replay's close look), by player id; null: nobody. */
   private closeId: string | null = null;
@@ -760,6 +806,7 @@ export class FieldPlay {
       const f = figs[i]!, d = picked[i]!;
       if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) {
         f.detail = d;
+        trimShadows(f.fig.root, this.skinnedDepth);
         // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
         if (f.toy) {
           const mat = f.toy;
@@ -1049,6 +1096,8 @@ export class FieldPlay {
     });
     this.shadowTex.dispose();
     this.glowTex.dispose();
+    this.skinnedDepth.dispose();
+    for (const p of this.heldPaint) p.dispose();
     this.group.removeFromParent();
   }
 }
