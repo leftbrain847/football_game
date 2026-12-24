@@ -27,6 +27,7 @@ import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
 import { screenTick, setting } from './next/pb_screen';
 import { noWidePitch, wideTick } from './next/pb_wide';
 import { applyHumanInputs, joinRush } from './human';
+import { duCatchTick, duFeetTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
 import { pocketCross, setQbMove } from './pocket';
 import { startPump } from './next/qb_pump';
@@ -106,7 +107,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.atLine && s.phase === 'live') s = lineTick(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
-  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
+  if (s.phase === 'live') s = duHitTick(duFeetTick(s, config), config);
+  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : duCatchTick(s, arriveBall(s, config), config);
   const move = s.moves?.active ?? null;
   if (s.phase === 'live') s = moveTick(s, config);
   // Next gameplay: the carrier's stumbles (`sim/next/bc_stumble.ts`).

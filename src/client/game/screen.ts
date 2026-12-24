@@ -19,7 +19,13 @@ import {
   keptIn,
   defaultDefender,
   defenderAction,
+  type DefenderAction,
+  canGetOff,
+  nextFloat,
+  duBallCue,
+  duInTheAir,
   duRushCue,
+  duSwitchTo,
   nearestDefenderToBall,
   catchPlan,
   createPlay,
@@ -248,8 +254,8 @@ import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism'
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { DEFAULT_DU_PAD, duCallout, duRushArms, duRushInput, duRushWords, duSwipe } from '../../game/next/du_pad';
-import { drawDuCue, drawDuTap } from './next/du_draw';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords } from '../../game/next/du_pad';
+import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
@@ -1647,10 +1653,12 @@ export function runGame(
   /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
   const catchTouches = new Map<number, Vec>();
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
-  const DU = DEFAULT_DU_PAD, duArms = duRushArms(DU), duWords = duRushWords(DU);
+  const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; fired: boolean; acted: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
+  // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
+  const duAction = (): DefenderAction | null => (duRushCue(curr, cfg()) ? 'rushMove' : defenderAction(curr, cfg()));
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
@@ -2531,7 +2539,7 @@ export function runGame(
       coverage = coverageLines(curr, cfg(), C.defense.marks);
       takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = theirSnapDue = performance.now() + C.theirPresnapMs;
+      theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
       return theirPresnapControls();
     }
     defCallId = id;
@@ -2543,9 +2551,12 @@ export function runGame(
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
-    theirSnapAt = theirSnapDue = performance.now() + C.theirPresnapMs;
+    theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
     theirPresnapControls();
   }
+
+  /** How long they take at the line: with your defender on, never quite the same (from the snap's own seed). */
+  const theirCadenceMs = (): number => C.theirPresnapMs + (cfg().next.du.enabled ? (nextFloat(defSeed()).value * 2 - 1) * DU.snapVaryMs : 0);
 
   function theirPresnapControls(): void {
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
@@ -2556,7 +2567,8 @@ export function runGame(
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
   function takeDefender(id: string | null): void {
-    if (!id || id === humanId) return;
+    // (Gone up for the ball, he is yours until it is down.)
+    if (!id || id === humanId || duInTheAir(curr, cfg())) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
     curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
@@ -2566,7 +2578,7 @@ export function runGame(
   /** Switch to the defender nearest the ball (a tap on the field, or Q). */
   function switchNearest(): void {
     if (!defending() || curr.phase !== 'live') return;
-    const id = nearestDefenderToBall(curr);
+    const id = duOn() ? duSwitchTo(curr, cfg()) : nearestDefenderToBall(curr);
     if (id && id !== humanId) {
       takeDefender(id);
       sentSteer = { x: 0, y: 0 };
@@ -2582,20 +2594,35 @@ export function runGame(
 
   /** A way on the d-pad (a swipe, a flick or a key): his move for the moment, sent at once. */
   function duWay(way: PadArm): void {
-    if (!duOn() || pending.some((i) => i.type === 'defMove' || i.type === 'defAction')) return;
-    const input = duRushCue(curr, cfg())?.ready ? duRushInput(way, yawNow(), DU) : null;
+    if (!duOn() || pending.some((i) => (i.type === 'defMove' && i.move !== 'getOff') || i.type === 'defAction')) return;
+    const input = duInput(way, duChoices(curr, cfg(), DU), yawNow());
     if (!input) return;
     pending.push(input);
     padLast = { arm: way, at: performance.now() };
+  }
+
+  /** Off the ball. A press just before the snap was a guess, and spends it (mashing never beats watching the ball). */
+  let earlyPress = -Infinity, snappedAt = -Infinity;
+  const canGo = () => canGetOff(curr, cfg()) && snappedAt - earlyPress > DU.guessMs;
+  function getOff(): void {
+    if (!pending.some((i) => i.type === 'defMove')) pending.push({ type: 'defMove', move: 'getOff' });
   }
 
   /** The d-pad and the blocker's cue while you play defense. */
   function drawDu(w: number, h: number, alpha: number): void {
     const cue = duRushCue(curr, cfg()), action = defenderAction(curr, cfg());
     const lit = padLitAt(padLast, performance.now(), C.pad);
-    hud.drawPad(padCentre(), cue ? duArms : [], C.pad, !!cue?.ready || (!!action && !cue), lit?.arm ?? null, lit?.t ?? 0);
-    if (cue) drawPadCalls(hud.overlay, padCentre(), duWords, SWIPE);
-    if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
+    const choices = duChoices(curr, cfg(), DU), ballCue = duBallCue(curr, cfg());
+    hud.drawPad(padCentre(), duArms(choices), C.pad, cue ? cue.ready : !!action || Object.keys(choices).length > 0, lit?.arm ?? null, lit?.t ?? 0);
+    drawPadCalls(hud.overlay, padCentre(), duWords(choices), SWIPE);
+    if (ballCue) {
+      const on = ballCue.carrierId === null ? null : currV.players.find((q) => q.id === ballCue.carrierId);
+      const was = on ? (prevV.players.find((q) => q.id === on.id)?.pos ?? on.pos) : ballCue.at, to = on?.pos ?? ballCue.at;
+      const spot = field.screenPoint(venue.camera, { x: was.x + (to.x - was.x) * alpha, y: was.y + (to.y - was.y) * alpha }, 1.2, w, h);
+      if (!spot.behind) drawDuBall(hud.overlay, spot.at, { ...ballCue, bestInMs: ballCue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
+    }
+    if (canGo()) drawDuTap(hud.overlay, padCentre(), DU.tap.getOff);
+    else if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
     const man = cue && currV.players.find((q) => q.id === cue.blockerId);
     if (!cue || !man) return;
     const was = prevV.players.find((q) => q.id === cue.blockerId)?.pos ?? man.pos;
@@ -3470,9 +3497,14 @@ export function runGame(
         duBlocks++;
         hud.setHint(touchFirst ? DU.hint.touch : DU.hint.keys);
       }
-      if (said) callout(said);
+      if (said && DU.pops.includes(said)) hud.pop(said, 'good', DU.popMs);
+      else if (said) callout(said);
     }
-    if (wasPre && curr.phase !== 'presnap') onSnapped();
+    if (wasPre && curr.phase !== 'presnap') {
+      snappedAt = performance.now();
+      onSnapped();
+      if (duOn() && canGetOff(curr, cfg()) && !canGo()) callout(DU.words.guessed);
+    }
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
     if (tut) hud.root.classList.toggle('live', curr.phase === 'live' && !!curr.yac);
@@ -4063,7 +4095,15 @@ export function runGame(
     return { spot, dot: snapToDot(spot, qb.pos, dots.curr, snapRule()) };
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
+  /** On defense with the d-pad on: the stick's inner ring (or a held key) strafes, a shorter steer. */
+  const duShare = (): number => (duOn() && (thumb ? pace.stick && paceZone(Math.hypot(thumb.knob.x, thumb.knob.y), T.dial, DEFAULT_STICK_PACE) === 'jog' : held.has(DU.strafeKey)) ? DU.strafeShare : 1);
   const steerVector = (): Vec => {
+    const k = duShare();
+    if (k === 1) return steerWay();
+    const v = steerWay(), len = Math.hypot(v.x, v.y);
+    return len > 0 ? { x: (v.x / len) * k, y: (v.y / len) * k } : v;
+  };
+  const steerWay = (): Vec => {
     if (thumb) return stickHeading(thumb, T.dial.deadZonePx, yawNow(), DIAL);
     const from = defending() ? youPos() : curr.yac ? (curr.disks.find((d) => d.id === curr.yac?.carrierId)?.pos ?? null) : null;
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
@@ -4161,6 +4201,7 @@ export function runGame(
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
+        if (within(p, padCentre(), PL.radiusPx.moves)) earlyPress = now;
         if (lineCallsOn() && linePad === null && within(p, padCentre(), PL.radiusPx.moves)) {
           linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() } };
           return;
@@ -4179,10 +4220,13 @@ export function runGame(
         sendSteer();
       } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
         const onPad = within(p, padCentre(), PL.radiusPx.moves);
-        // Nothing to choose between (he isn't blocked): the action goes as the finger lands, as the big button's did.
-        const now1 = onPad && !duRushCue(curr, cfg());
-        if (now1) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, fired: false, acted: now1 });
+        // Nothing to choose between: the action goes as the finger lands, as the big button's did.
+        // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
+        const off = onPad && canGo();
+        if (off) getOff();
+        const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
+        if (now1 && !off) defAct();
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4430,9 +4474,9 @@ export function runGame(
       if (du.fired || !defending()) return;
       const way = duSwipe(du.start, p, du.onPad, DU);
       if (way) return duWay(way);
-      // On the pad any lift that wasn't a swipe is the one-button move, however slow, while he is still blocked (a thumb
-      // that was waiting for the ring never dives because he came free); off it only a tap switches.
-      if (du.onPad) return void (!du.acted && duRushCue(curr, cfg()) && defAct());
+      // On the pad any lift that wasn't a swipe is the one-button play, however slow, if it is still the play it landed
+      // on (a thumb waiting for the ring never dives because he came free); off it only a tap switches.
+      if (du.onPad) return void (!du.acted && du.action !== null && duAction() === du.action && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
     }
@@ -4766,8 +4810,13 @@ export function runGame(
       }
       if (D.action.includes(key)) {
         e.preventDefault();
-        if (!e.repeat) defAct();
+        if (!e.repeat && canGo()) getOff();
+        else if (!e.repeat) defAct();
         return;
+      }
+      if (duOn() && key === DU.strafeKey) {
+        held.add(key);
+        return sendSteer();
       }
       if (duOn() && DU.keys[key]) {
         e.preventDefault();
@@ -4781,6 +4830,7 @@ export function runGame(
       }
       return;
     }
+    if (defending() && curr.phase === 'presnap' && D.action.includes(key)) earlyPress = performance.now();
     if (defending() && curr.phase === 'presnap' && D.cycle.includes(key)) {
       e.preventDefault();
       const id = cycleDefender(curr.disks, humanId, e.shiftKey ? -1 : 1);
@@ -4855,7 +4905,7 @@ export function runGame(
     if (kick.active) return void kick.key(e.key, false, performance.now());
     const key = e.key.toLowerCase();
     if (aiming?.key === key) release(performance.now());
-    if (K.steer[key]) {
+    if (K.steer[key] || (key === DU.strafeKey && held.has(key))) {
       held.delete(key);
       sendSteer();
     }
