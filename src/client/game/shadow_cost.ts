@@ -12,7 +12,7 @@ import * as THREE from 'three';
 export interface ShadowCostConfig {
   /** Skinned meshes cast through a depth material of their own. Off: three's shared one. */
   ownSkinnedDepth: boolean;
-  /** Rigid pieces (by mesh name) too thin to show in the shadow map: they cast none. */
+  /** Rigid pieces (by mesh name) too thin to show in the shadow map: they cast none. On a painted man they are part of his one-draw helmet (one_helmet.ts), whose shadow holds them at no extra draw. */
   castless: readonly string[];
 }
 

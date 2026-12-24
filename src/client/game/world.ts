@@ -508,14 +508,14 @@ export class FieldPlay {
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
     this.group.add(shadow);
-    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null, want: null, sewn: this.kit.ready && !opts.closeFace ? (x) => this.kit.ready!(this.teams![team], { ...opts, detail: x }) : null };
+    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null, want: null, sewn: this.kit.ready && !opts.closeFace ? (x) => this.kit.ready!(this.teams![team], opts, x) : null };
   }
 
   /** `d`, or while levels are built one at a time the finest coarser one whose gear is already sewn (none: `far`): `pickDetail` brings him up. */
   private readyDetail(d: FigureDetail, team: Team, opts: PlayerOptions): FigureDetail {
     const kit = this.kit;
     if (!(this.levelRest > 0) || !kit.ready || opts.closeFace) return d;
-    return FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d)).find((x) => kit.ready!(this.teams![team], { ...opts, detail: x })) ?? 'far';
+    return FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d)).find((x) => kit.ready!(this.teams![team], opts, x)) ?? 'far';
   }
 
   /** The solid colour `p` is painted under the look in force; null: his uniform. */

@@ -90,6 +90,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
 
   // Which gear is sewn: body, outfit shape and level, as 3d_engine caches it.
   const sewn = new Set<string>();
+  const asked = new WeakMap<object, { spec: unknown; outfit: unknown; keys: Partial<Record<FigureDetail, string>> }>();
   const gearKey = (spec: unknown, outfit: any, level: number): string => `${level}|${outfit.key}|${JSON.stringify((spec as { values: unknown }).values)}`;
   const outfitOf = (t: unknown, opts: PlayerOptions) => footballOutfit((t as EngineTeam).uniform, { number: opts.number });
 
@@ -216,7 +217,13 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         sewn.add(gearKey(spec, outfit, levelOf(opts)));
       } else gearFor(assets, spec, outfit);
     },
-    ready: (t: unknown, opts: PlayerOptions) => !LEAN_WARM.lazyLevels || sewn.has(gearKey(figureBody(opts).spec, outfitOf(t, opts), levelOf(opts))),
+    ready(t: unknown, opts: PlayerOptions, detail: FigureDetail) {
+      if (!LEAN_WARM.lazyLevels) return true;
+      // Asked every frame while men wait: his outfit and body are read once (`opts` is his for as long as his figure is).
+      let man = asked.get(opts);
+      if (!man) asked.set(opts, (man = { spec: figureBody(opts).spec, outfit: outfitOf(t, opts), keys: {} }));
+      return sewn.has((man.keys[detail] ??= gearKey(man.spec, man.outfit, levelOf({ detail }))));
+    },
     disposeTeam() {},
     contact: kitContact(meta, cfg.clipSec),
   };

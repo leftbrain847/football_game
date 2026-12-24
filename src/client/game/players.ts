@@ -136,8 +136,8 @@ export interface PlayerKit {
   warmBody?(team: unknown, opts: PlayerOptions): void;
   /** After `warm`: the rest a first `player` of this body would build (his helmet), so the line-up builds nothing. */
   warmPieces?(team: unknown, opts: PlayerOptions): void;
-  /** Whether this man's gear at `opts.detail` is built already (by `warm`, `player` or a level switch), so a figure of him is quick. */
-  ready?(team: unknown, opts: PlayerOptions): boolean;
+  /** Whether this man's gear at `detail` is built already (by `warm`, `player` or a level switch), so a figure of him is quick. Cheap when asked again with the same `opts` object. */
+  ready?(team: unknown, opts: PlayerOptions, detail: FigureDetail): boolean;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
   contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null;
 }
