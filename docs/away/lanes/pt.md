@@ -9,6 +9,8 @@
 - 21:20 | cards between plays reviewed: FAIL (watched league games read stale state, "End of half" at the end of regulation, five-down leagues); all fixed with tests. Branch `pt-cards_on_screen`, waits for #443.
 - 21:33 | replay caption and "Top play" (half's report, final card) built on `pt-play_of_game`, which holds everything this lane has. **For IN: gather `pt-play_of_game` only.**
 - 21:33 | **For PL:** the carrier's name chip (`.facecam`) stays up over the quarter report (seen at 844x390 and 390x844, in today's game too by reading: only `.final` hides it). At 844x390 the same report shows "Coach says" with no tip under it.
+- 21:44 | caption and top play reviewed: FAIL (a skip tap could land on Menu or Play again; keys at the half reached the report; Play again kept the old top play); fixed, checked with real touches in Chrome.
+- 21:47 | **For PL, in today's game with everything off:** a tap on the lower field after a first down also picks a play. The tap goes on at the press, the picker comes up at once under the finger, and the click lands on a card (2 of 2 tries, 390x844, touch). The replay's own skip had the same fault; fixed there by skipping on the click (`skipReplay` in screen.ts), which would work for the whistle too.
 
 ## Questions
 

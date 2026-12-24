@@ -1074,7 +1074,7 @@ export function runGame(
   const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
   let replayer: QuickReplay | null = null;
   // The best snap drawn so far, to show again at the half and at the end.
-  let top: { score: number; saved: SavedReplay } | null = null;
+  let top: { score: number; saved: SavedReplay; seed: number } | null = null;
   // The cards between plays (src/game/presentation/between_plays.ts): followed all game, shown only while it's on.
   let between = startBetween(game.log, game.series.plays);
   const deck = new CardDeck();
@@ -2414,7 +2414,10 @@ export function runGame(
     };
     const card = quarterCard(r, () => qrGo?.());
     // The half's report offers its top play too.
-    if (q === cfg0Of().clock.quarters / 2) for (const b of topPlayButton(() => hud.controls(card))) card.appendChild(b);
+    if (q === cfg0Of().clock.quarters / 2) for (const b of topPlayButton(() => {
+      hud.controls(card);
+      card.querySelector<HTMLElement>('.qr-go')?.focus({ preventScroll: true });
+    })) card.appendChild(b);
     hud.controls(card);
     return true;
   }
@@ -2778,11 +2781,12 @@ export function runGame(
     const now = game.clock, ending = !!was && (was.quarter === cfg0Of().clock.quarters / 2 || was.quarter >= cfg0Of().clock.quarters);
     const own = drawn && drawn[drawn.length - 1] === curr ? drawn : null, played = np;
     const caption = (id: string) => replayCaption({ id, name: played.onField[id] ? shortName(played.onField[id]!) : null, headline, outcome: r.outcome, yards: r.yards, events, states: own ?? [] });
-    if (game.series.plays <= 1) top = null;
+    // Another game's (Play again) is not this one's.
+    if (game.series.plays <= 1 || top?.seed !== game.seed) top = null;
     const reg = cfg0Of().clock.quarters, score = topPlayScore({ outcome: r.outcome, yards: r.yards, events, margin: Math.abs(game.series.score[0] - game.series.score[1]), leftS: !was ? null : was.quarter > reg ? 0 : was.quarter === reg ? was.secondsLeft : null });
     if (!spiked && score >= DEFAULT_TOP_PLAY.min && score > (top?.score ?? 0)) {
       const saved = replayer.keep({ events, yards: r.yards }, own, cfg(), caption);
-      if (saved) top = { score, saved };
+      if (saved) top = { score, saved, seed: game.seed };
     }
     replayer.offer({ outcome: r.outcome, yards: r.yards, events, down, hurry: !!game.hurry || spiked, halfLeftS: !ending ? null : now && now.quarter === was!.quarter ? now.secondsLeft : 0 },
       // Only this snap's own frames (a snap the log refused keeps none).
@@ -2791,7 +2795,7 @@ export function runGame(
   /** "Top play ▸" for a card that waits for you anyway (the half's report, the final); `back` puts the card up again. */
   function topPlayButton(back: () => void): HTMLElement[] {
     const best = top;
-    if (!ptOn() || !best || !replayer) return [];
+    if (!ptOn() || !best || best.seed !== game.seed || !replayer) return [];
     return [el('button', { className: 'ghost top-play', text: QUICK_REPLAY_WORDS.topButton, onClick: (e?: Event) => {
       e?.stopPropagation?.();
       const cast = field.cast();
@@ -3579,7 +3583,8 @@ export function runGame(
     hud.drawDial(null, null, T.dial.radiusPx, dpr());
     if (watching || !rushed.hurry) return;
     const lit = padLitAt(padLast, performance.now(), C.pad);
-    hud.drawPad(padCentre(), PAD_ARMS, C.pad, true, lit?.arm ?? null, lit?.t ?? 0);
+    // Dimmed: the picture is behind it, and its two words still say what it does.
+    hud.drawPad(padCentre(), PAD_ARMS, C.pad, false, lit?.arm ?? null, lit?.t ?? 0);
     drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
   }
 
@@ -3879,7 +3884,8 @@ export function runGame(
   function down(e: PointerEvent): void {
     sound.unlock();
     if (onControl(e)) return;
-    if (replayer?.showing) return replayer.finish();
+    // A top play being shown, or a replay while watching, takes the press; its click ends it (`skipReplay`).
+    if (replayer?.showing || (watching && replayer?.drawing)) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
     // pulls a throw); one on the dial is only the skip (it would grab the dial: a scramble).
     if (demoMs !== null) {
@@ -3911,7 +3917,7 @@ export function runGame(
       return;
     }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
-    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (!replayer?.drawing && endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
         const hit = defenderAt(p);
@@ -4367,6 +4373,14 @@ export function runGame(
       }
       return;
     }
+    // A top play from a card: the same keys skip it; the card behind it hears none.
+    if (replayer?.showing) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) replayer.finish();
+      }
+      return;
+    }
     // The two-thumbs card: Enter, Space or Esc does what a tap on it does (snaps the play).
     if (hud.thumbsOpen) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
@@ -4550,6 +4564,16 @@ export function runGame(
     sendSteer();
   }
 
+  /** A tap on a replay skips it: on the click, so what comes up under the finger (a play's card, Menu) is not what the tap lands on. */
+  function skipReplay(e: Event): void {
+    if (!replayer?.drawing && !replayer?.showing) return;
+    // A press on the d-pad is the hurry-up's (`rushLift`), and a button's is its own.
+    if (onControl(e) || ('clientX' in e && rushNow().hurry && within(local(e as PointerEvent), padCentre(), PL.radiusPx.moves))) return;
+    e.stopPropagation();
+    if (replayer.showing) replayer.finish();
+    else goOn();
+  }
+  hud.pad.addEventListener('click', skipReplay);
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);

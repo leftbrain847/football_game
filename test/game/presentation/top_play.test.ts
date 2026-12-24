@@ -69,9 +69,15 @@ describe('on the screen', () => {
     expect(cam()).toBeGreaterThan(12);
     press1('top-play');
     await wait(kept.coverMs + 300);
+    // Not on the press (the card coming back would take the tap's click): on the click.
     press({ x: 195, y: 300 }).up();
     await wait(40);
-    expect(!!up('final')).toBe(true);
+    expect(!!up('final')).toBe(false);
+    const pad = rec.pad as { listeners: Map<string, ((e: unknown) => void)[]> };
+    let stopped = false;
+    for (const f of pad.listeners.get('click') ?? []) f({ target: null, stopPropagation: () => { stopped = true; } });
+    await wait(40);
+    expect([!!up('final'), stopped]).toEqual([true, true]);
     expect([h().stage().kind, JSON.stringify(h().game())]).toEqual(['final', game]);
   });
   it('the half’s report offers it and still goes on; off, neither card has it', async () => {
@@ -82,9 +88,20 @@ describe('on the screen', () => {
     expect(!!up('qr-card')).toBe(false);
     press1('next');
     expect(!!up('qr-card')).toBe(true);
+    // The keys skip the replay, never the report behind it.
+    for (const k of ['Escape', ' ', 'Enter']) {
+      press1('top-play');
+      await wait(kept.coverMs + 300);
+      key(k);
+      await wait(40);
+      expect(!!up('qr-card')).toBe(true);
+    }
     press1('qr-go');
     await wait(1500);
     expect(['call', 'theirs']).toContain(h().stage().kind);
+    (await import('../tap_screen_harness')).stop();
+    await lastSnapOf(2, false);
+    expect([!!up('qr-card'), !!up('top-play')]).toEqual([true, false]);
     (await import('../tap_screen_harness')).stop();
     await lastSnapOf(4, false);
     press1('qr-go');
