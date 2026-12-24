@@ -343,10 +343,14 @@ export function carryDeep(state: PlayState, seen: Observation, assignments: Reco
   return out;
 }
 
+/** On a run, still playing his pass job (`run.secondaryReadMs`): the secondary, and anyone in a deep zone. */
+export const stillReadingRun = (d: Stone, a: Assignment | undefined, state: PlayState, config: ResolvedConfig): boolean =>
+  state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
+
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
-  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a.type === 'zone' && !!a.deep));
+  const readingRun = stillReadingRun(d, a, state, config);
   const range = config.defense.pursuitRangeYds;
   const carrier = state.yac && range !== null ? state.disks.find((o) => o.id === state.yac?.carrierId) : undefined;
   if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };

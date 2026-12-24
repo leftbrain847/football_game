@@ -117,7 +117,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PU
-- Nothing merged yet.
+- Team pursuit (`next.pu`, `sim/next/pu_pursuit.ts`, off by default; docs/decisions/team_pursuit.md). Hook: `moveDisks` calls `pursuitPlan` after the policy and writes its commands over the line's, so they win and skip `breakdownCommand` (the force and the last man call it themselves). `chasersOf` says who is free: change it there when a new state (a wrap, a loose ball) should keep a man out. Jobs live in `DefenseMemory.pursuit` (absent when off), only so they don't flicker. Test: `engine/test/next/pu_pursuit.test.ts`.
 
 ### RF
 - Nothing merged yet.

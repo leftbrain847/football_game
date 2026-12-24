@@ -710,8 +710,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   const after: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
   // The pocket is a pass's, the double teams' climb a run's: never both on one snap.
   if (pocket && qb) return climbPocket(after, get(qb.id) ?? qb, after.line!, config);
-  const run = lead ? comboTick(pullStep(after, lead.x, config), config) : after;
-  return line.rf ? rfSort(run, config) : run;
+  const blocked = lead ? comboTick(pullStep(after, lead.x, config), config) : after;
+  return line.rf ? rfSort(blocked, config) : blocked;
 }
 
 /** The passer goes down with the ball behind the line. */
