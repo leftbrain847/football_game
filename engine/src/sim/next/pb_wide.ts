@@ -53,7 +53,7 @@ export function snapWide(state: PlayState, config: ResolvedConfig): PlayState | 
   if (!spec || call.type !== 'run' || !call.wideId) return null;
   const play = runDefOf(config, call.runId), who = diskOf(state.disks, call.wideId);
   // Another man named to carry it: a plain run.
-  if (!play || !who || (call.carrierId !== undefined && call.carrierId !== who.id)) return null;
+  if (!play || !who || (call.carrierId !== undefined && (spec.reverse || call.carrierId !== who.id))) return null;
   const ran = snapRun(state, play, call.dir, config);
   // The receiver runs the way his carry goes: against the call on a reverse (it opens as the back's run).
   const dir = spec.reverse ? (call.dir === 1 ? -1 : 1) : call.dir;
@@ -76,7 +76,9 @@ export function wideTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (spec.reverse) {
     if (!state.yac) return handoffTick(state, config);
     const has = diskOf(state.disks, state.yac.carrierId);
-    if (w.gotMs !== null || !who || !has || has.id !== w.fakeId) return state;
+    if (w.gotMs !== null || !who || !has) return state;
+    // The back never got it (motion took him off the mesh): the QB's own run, with nothing left to hand on.
+    if (has.id !== w.fakeId) return { ...state, wide: { ...w, gotMs: -1 } };
     // Past the line, or never close enough in time: the back keeps it.
     if (has.pos.y > state.losY || t >= C.lateMs) return { ...state, wide: { ...w, gotMs: -1 } };
     if (who.block || distance(has.pos, who.pos) > C.meshYds) return state;
@@ -135,7 +137,9 @@ export function wideCommands(state: PlayState, config: ResolvedConfig): Record<s
   // The force: the man nearest the edge he is running for reads him and sets it, outside in.
   const behind = !!spec.fakePath || !!spec.reverse;
   const force = w.gotMs !== -1 && (w.gotMs !== null || t >= (behind ? C.force.fooledMs : C.force.jetMs)) ? forceOf(state, w, config) : undefined;
-  if (force && who && who.pos.y < state.losY + 1) out[force.id] = at(force, { x: state.spotX + w.dir * C.force.edgeYds, y: state.losY + C.force.pastYds });
+  // He lets go once the ball is pitched on, or the runner is outside him.
+  const mine = who && (w.gotMs === null || state.ball.carrierId === who.id) && !(force && (who.pos.x - force.pos.x) * w.dir > 0);
+  if (force && mine && who.pos.y < state.losY + 1) out[force.id] = at(force, { x: state.spotX + w.dir * C.force.edgeYds, y: state.losY + C.force.pastYds });
   // The linebackers go with the fake while the ball could still be his.
   const has = state.ball.carrierId;
   if (fake && behind && w.gotMs === null && (has === fake.id || state.disks.some((d) => d.id === has && d.role === 'QB'))) {

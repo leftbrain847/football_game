@@ -31,19 +31,35 @@ describe('shot plays', () => {
     }
   });
 
-  it('the read pays: over the top gains more when they came up (80 snaps each)', () => {
+  it('the read pays both ways: over the top when they came up, the shorter man when they stayed', () => {
+    const c = (b: number) => resolveConfig(bites(b), { yac: { carrier: { control: 'auto' } } });
+    const avg = (config: ResolvedConfig, target: string, id: string) => {
+      let sum = 0, good = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        let thrown = false;
+        const yards = runPlay({ config, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 5, input: { type: 'snap' } }], inputsAt: (s): PlayerInput[] => (thrown || since(s) < 1800 ? [] : ((thrown = true), [{ type: 'throw', receiverId: target }])) }).state.result!.yards;
+        sum += yards;
+        if (yards >= 4) good++;
+      }
+      return { yds: sum / 120, good: good / 120 };
+    };
     for (const e of SHOTS) {
-      const target = 'o1';
-      const avg = (c: ResolvedConfig) => {
-        let sum = 0;
-        for (let seed = 1; seed <= 80; seed++) {
-          let thrown = false;
-          sum += runPlay({ config: c, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: e.id } }, { tick: 5, input: { type: 'snap' } }], inputsAt: (s): PlayerInput[] => (thrown || since(s) < 1800 ? [] : ((thrown = true), [{ type: 'throw', receiverId: target }])) }).state.result!.yards;
-        }
-        return sum / 80;
-      };
-      expect(avg(bites(1)), e.id).toBeGreaterThan(avg(bites(0)) + 4);
+      const up = avg(c(1), 'o1', e.id), back = avg(c(0), 'o1', e.id), dig = (b: number) => avg(c(b), 'o2', e.id);
+      console.log(e.id, up, back, dig(1), dig(0));
+      expect(up.yds, e.id).toBeGreaterThan(back.yds + 4);
+      expect(up.yds, e.id).toBeGreaterThan(dig(1).yds + 4);
+      // Stayed: the shorter man is the play that works more often.
+      expect(dig(0).good, e.id).toBeGreaterThan(back.good + 0.15);
     }
+  });
+
+  it('a safety who stayed gets over the top of the deep man; one given another route has nobody assigned', () => {
+    const c = bites(0);
+    const s = start(c, 'paPostCross', 2);
+    expect(s.shot!.deepId).toBe('o1');
+    expect(s.disks.find((d) => d.id === s.shot!.capId)!.role).toBe('S');
+    const other = step(createPlay(c, setup(2)), [{ type: 'callPlay', playId: 'paPostCross' }, { type: 'setRoute', diskId: 'o1', routeId: 'hitch' }, { type: 'snap' }], c);
+    expect(other.shot).toMatchObject({ deepId: null, capId: null });
   });
 
   it('is a play action: the back carries out the fake, no other play has the state, and it replays', () => {

@@ -131,6 +131,12 @@ export interface NextPbConfig {
     biteMs: number;
     speed: number;
     depthYds: number;
+    /** One who stayed, nearest the first read, gets over the top of him: this far past him and this share of the way in toward the ball, aiming `capLeadS` ahead of him. */
+    capYds: number;
+    /** …and no shallower than this past the line. */
+    capFloorYds: number;
+    capInside: number;
+    capLeadS: number;
   };
   screen: {
     /** Yards between the linemen out in front. */
@@ -233,6 +239,6 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
   wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5 } },
-  shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4 },
+  shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4, capYds: 5, capFloorYds: 19, capInside: 0.1, capLeadS: 0.5 },
   screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6 },
 };
