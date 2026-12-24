@@ -17,11 +17,8 @@ import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { separate } from './collide';
 import { releaseTick } from './release';
-<<<<<<< HEAD
 import { pressTick } from './next/mn_press';
-=======
 import { adjustRoutesTick } from './next/mn_adjust';
->>>>>>> origin/mn-adjust_routes
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
