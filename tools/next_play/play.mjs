@@ -82,7 +82,12 @@ async function game(browser, url, mode, size) {
       for (;;) {
         if (st.kind === 'final') break;
         if (st.kind === 'live' || (st.kind === 'theirs' && st.step === 'live')) break;
-        if (st.kind === 'call') await p.evaluate((n) => { const pts = [...document.querySelectorAll('.try-opt')].filter((x) => x.offsetParent); if (pts.length) return void pts[n % pts.length].click(); const run = n % 2; const tab = document.querySelector(run ? '.tab-run' : '.tab-pass'); tab?.click(); const c = [...document.querySelectorAll('.play-card')].filter((x) => x.offsetParent); c[Math.floor(n / 2) % Math.max(1, c.length)]?.click(); }, n + (size.id === 'side' ? 6 : 0));
+        const card = await p.evaluate(() => { const b = [...document.querySelectorAll('.qr-go')].find((x) => x.offsetParent); b?.click(); return !!b; });
+        if (card) { /* the quarter's card */ }
+        else if (st.kind === 'call') { const picked = await p.evaluate((n) => { const pts = [...document.querySelectorAll('.try-opt')].filter((x) => x.offsetParent); if (pts.length) { pts[n % pts.length].click(); return -1; } const run = n % 2; const tab = document.querySelector(run ? '.tab-run' : '.tab-pass'); tab?.click(); const c = [...document.querySelectorAll('.play-card')].filter((x) => x.offsetParent); c[Math.floor(n / 2) % Math.max(1, c.length)]?.click(); return c.length; }, n + (size.id === 'side' ? 6 : 0));
+          // No cards up: a kick of yours waits for a swing (hold, let go), or for its ball to land.
+          if (picked === 0) { const x = size.width / 2, y = size.height * 0.6; await p.mouse.move(x, y); await p.mouse.down(); await wait(p, 500 + (n * 137) % 500); await p.mouse.up(); await wait(p, 700); if (!out.kicks) await shot('kick'); out.kicks = (out.kicks ?? 0) + 1; await clickNext(p); }
+        }
         else if (st.kind === 'presnap') { if (n < 3) await shot(`${n}_presnap`); await p.evaluate(() => window.__game.snap()); }
         else if (st.kind === 'theirs' && st.step === 'call') { const b = await p.evaluate(() => { const c = [...document.querySelectorAll('.play-card, .def-card, .hud-panel button')].find((x) => x.offsetParent && !/Sim|Watch|Flip/.test(x.textContent)); c?.click(); return c?.className ?? null; }); if (!b) await p.keyboard.press('1'); }
         else if (st.kind === 'result' || st.step === 'result') await clickNext(p);
@@ -100,7 +105,7 @@ async function game(browser, url, mode, size) {
     }
   } catch (e) { out.problems.push(String(e.message).slice(0, 900)); await shot('stuck'); }
   out.problems.push(...new Set(errors));
-  await close();
+  await close().catch(() => {});
   return out;
 }
 
@@ -109,7 +114,7 @@ for (const mode of MODES) for (const size of SIZES) {
   const t0 = Date.now(), r = await game(browser, s.url, mode, size);
   all.push(r);
   const done = r.plays.filter((x) => !x.part);
-  console.log(`${r.problems.length ? 'BAD ' : 'ok  '}${mode} ${size.id}: ${done.length} plays, ${Math.round((Date.now() - t0) / 1000)} s; ${done.map((x) => `${x.play}:${x.result?.kind ?? x.result?.type ?? '?'}${x.result?.yards ?? ''}`).join(' ')}`);
+  console.log(`${r.problems.length ? 'BAD ' : 'ok  '}${mode} ${size.id}: ${done.length} plays${r.kicks ? ` (${r.kicks} kick presses)` : ''}, ${Math.round((Date.now() - t0) / 1000)} s; ${done.map((x) => `${x.play}:${x.result?.kind ?? x.result?.type ?? '?'}${x.result?.yards ?? ''}`).join(' ')}`);
   for (const x of r.problems) console.log(`    ${x}`);
 }
 fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(all, null, 1));
