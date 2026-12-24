@@ -6,13 +6,13 @@ import { FOOTBALL_WORK } from '3d_engine/kits/football/motion/work.js';
 import { FOOTBALL_ACTIONS } from '3d_engine/kits/football/motions.js';
 
 const DOWN = Math.PI / 2;
-const man = (o: Partial<ActInput> = {}): ActInput => ({ id: 'a', action: 'run', vel: { x: 0, y: 0 }, facing: DOWN, pos: { x: 26, y: 40 }, widthYds: 53.3, tick: 0, events: [], free: true, way: 'forward', ...o });
+const man = (o: Partial<ActInput> = {}): ActInput => ({ id: 'a', action: 'run', vel: { x: 0, y: 0 }, facing: DOWN, pos: { x: 26, y: 40 }, widthYds: 53.3, tick: 0, timeMs: 0, events: [], free: true, way: 'forward', ...o });
 /** Run a path of velocities (m/s, by seconds in) for `s` seconds; the acts that began. */
 const path = (vel: (t: number) => { x: number; y: number }, s: number, o: Partial<ActInput> = {}) => {
   let st = newActs();
   const began: string[] = [];
   for (let t = 0; t < s; t += 1 / 60) {
-    st = stepActs(st, man({ vel: vel(t), tick: Math.floor(t * 20), ...o }), 1 / 60);
+    st = stepActs(st, man({ vel: vel(t), tick: Math.floor(t * 20), timeMs: t * 1000, ...o }), 1 / 60);
     if (st.fresh) began.push(st.act!.name);
   }
   return { began, st };
@@ -89,6 +89,23 @@ describe('throws and catches', () => {
     expect(throwWatch(newActs())).toBeUndefined();
     // Another man on the field does nothing on the same event.
     expect(stepActs(newActs(), man({ events: [e], tick: 1 }), 1 / 60).act).toBeNull();
+  });
+  it('the man it is thrown to reaches before it gets there, runs on through the catch, and does nothing for a ball to another', () => {
+    const thrown = (id: string) => ({ type: 'throw', receiverId: id, timeMs: 0, target: { x: 26, y: 60 }, arriveMs: 1000, style: 'touch' }) as unknown as SimEvent;
+    const caught = { type: 'catch', receiverId: 'a', timeMs: 1000, yards: 5 } as unknown as SimEvent;
+    const fly = (to: string, speed: number, ends: SimEvent | null) => {
+      let st = newActs();
+      const began: [string, number][] = [];
+      for (let k = 0; k < 90; k++) {
+        const t = k / 60, tick = Math.floor(t * 20);
+        st = stepActs(st, man({ vel: { x: 0, y: speed }, tick, timeMs: t * 1000, events: tick === 0 ? [thrown(to)] : tick === 20 && ends ? [ends] : [] }), 1 / 60);
+        if (st.fresh) began.push([st.act!.name, Math.round(t * 100) / 100]);
+      }
+      return began;
+    };
+    expect(fly('a', 6, caught)).toEqual([['catch_over', 0.8]]);
+    expect(fly('a', 2, caught)).toEqual([['catch', 0.8]]);
+    expect(fly('b', 6, null)).toEqual([]);
   });
   it('the ball stays in the hand until the release, then goes to its flight without a jump', () => {
     expect([inThrowHand(0), inThrowHand(0.1), inThrowHand(0.3)]).toEqual([1, 1, 0]);

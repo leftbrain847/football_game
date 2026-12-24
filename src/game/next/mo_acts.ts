@@ -24,6 +24,8 @@ export interface ActConfig {
   throwing: { stillMps: number; setMps: number; backDeg: number; aheadDeg: number; lastS: number };
   /** A catch this near a sideline (yd), at no more than `tapMps` (m/s; faster he runs through it), is a toe tap; one facing back at the passer under `turnMps` turns upfield. */
   catching: { sidelineYds: number; tapMps: number; turnMps: number; tapS: number; turnS: number };
+  /** The man it is thrown to starts reaching this long (s) before it gets there, on the run over his shoulder past `onRunMps`; the catch then goes on from there. */
+  reach: { leadS: number; onRunMps: number; lastS: number };
   /** A defender this near the ball carrier (yd) and this slow (m/s) chops his feet. */
   chop: { yds: number; mps: number };
   /** Standing, he turns on the spot faster than this (rad/s) with small steps, not on fixed feet. */
@@ -38,6 +40,8 @@ export const DEFAULT_ACTS: ActConfig = {
   readS: 0.06,
   throwing: { stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
   catching: { sidelineYds: 1.6, tapMps: 4, turnMps: 3.2, tapS: 0.62, turnS: 0.6 },
+  // 3d_engine's catch has the hands at the ball 0.2 s in, and the picker's own catch starts there (`catchFrom`).
+  reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55 },
   chop: { yds: 3.2, mps: 2 },
   pivot: 1.2,
 };
@@ -66,10 +70,12 @@ export interface ActState {
   pivoting: boolean;
   /** Where his last throw went. */
   aim: Vec | null;
+  /** When the ball thrown to him gets there (sim ms), until he reaches for it. */
+  dueMs: number | null;
   tick: number;
 }
 
-export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivoting: false, aim: null, tick: -1 });
+export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivoting: false, aim: null, dueMs: null, tick: -1 });
 
 /** What the field tells it about one man this frame. */
 export interface ActInput {
@@ -83,6 +89,8 @@ export interface ActInput {
   /** The field's width, yd. */
   widthYds: number;
   tick: number;
+  /** Sim time as drawn (between ticks), ms. */
+  timeMs: number;
   events: readonly SimEvent[];
   /** On his feet and in nobody's hands: free to plant or brake. */
   free: boolean;
@@ -117,7 +125,7 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
   const turning = st.turning + ((moving !== null && st.moving !== null ? turnTo(st.moving, moving) / dtS : 0) - st.turning) * k;
   const peak = Math.max(speed, st.peak * Math.exp(-dtS / 1.2));
   const n: ActState = {
-    act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, tick: i.tick,
+    act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, dueMs: st.dueMs, tick: i.tick,
     cutS: Math.abs(turning) >= c.plant.turn && speed >= c.plant.mps[0] && speed <= c.plant.mps[1] && i.way === 'forward' ? st.cutS + dtS : 0,
     stopS: accel <= -c.brake.decel && peak >= c.brake.fromMps && speed <= c.brake.underMps && i.way === 'forward' ? st.stopS + dtS : 0,
     sinceS: st.sinceS + dtS,
@@ -130,16 +138,29 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     n.fresh = true;
     n.sinceS = 0;
   };
+  const isCatch = (a: Act | null): boolean => !!a?.over && !a.name.startsWith('throw_');
+  const finishS = (name: string): number => (name.startsWith('toe') ? c.catching.tapS : c.catching.turnS);
   if (i.tick !== st.tick) {
     for (const e of i.events) {
       if (e.type === 'throw' && i.action === 'throw') {
         const to = Math.atan2(e.target.y - i.pos.y, e.target.x - i.pos.x);
         start(throwFor(speed, moving === null ? 0 : turnTo(moving, to) * DEG, c.throwing), c.throwing.lastS, 1, 0, true);
         n.aim = e.target;
-      } else if (e.type === 'catch' && e.receiverId === i.id) {
-        const name = catchFor(i, speed, c.catching);
-        if (name) start(name, name.startsWith('toe') ? c.catching.tapS : c.catching.turnS, 1, 0, true);
       }
+      if (e.type === 'throw') n.dueMs = e.receiverId === i.id ? e.arriveMs : null;
+      else if (e.type === 'catch' && e.receiverId === i.id) {
+        // Already reaching: the clip runs on through the catch.
+        const name = isCatch(n.act) ? null : catchFor(i, speed, c.catching);
+        if (name) start(name, finishS(name), 1, 0, true);
+        n.dueMs = null;
+      } else if (e.type === 'interception' || e.type === 'incomplete') n.dueMs = null;
+    }
+  }
+  if (n.dueMs !== null && i.timeMs >= n.dueMs - c.reach.leadS * 1000) {
+    n.dueMs = null;
+    if (i.free) {
+      const name = catchFor(i, speed, c.catching);
+      start(name ?? (speed > c.reach.onRunMps ? 'catch_over' : 'catch'), name ? finishS(name) + c.reach.leadS : c.reach.lastS, 1, 0, true);
     }
   }
   if (n.act?.name.startsWith('plant') && speed > c.plant.mps[1]) n.act = null;

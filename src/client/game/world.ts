@@ -538,10 +538,10 @@ export class FieldPlay {
   }
 
   /** `p`'s moments this frame (Movement on): a plant, a brake, a throw or a catch's finish, and whether he drives out or chops his feet. */
-  private stepActs(p: RenderView['players'][number], curr: RenderView, mv: MoveDrawState, loose: boolean, dtS: number): ActShown {
+  private stepActs(p: RenderView['players'][number], curr: RenderView, mv: MoveDrawState, loose: boolean, timeMs: number, dtS: number): ActShown {
     const y = this.yardM, live = curr.phase === 'live';
     const st = stepActs(this.acts.get(p.id) ?? newActs(), {
-      id: p.id, action: p.action, vel: { x: p.vel.x * y, y: p.vel.y * y }, facing: mv.facing, pos: p.pos, widthYds: this.size.widthYds, tick: curr.tick, events: curr.events, way: mv.way,
+      id: p.id, action: p.action, vel: { x: p.vel.x * y, y: p.vel.y * y }, facing: mv.facing, pos: p.pos, widthYds: this.size.widthYds, tick: curr.tick, timeMs, events: curr.events, way: mv.way,
       free: live && loose && p.action !== 'engaged' && p.action !== 'block' && !isPasser(p, curr),
     }, dtS);
     this.acts.set(p.id, st);
@@ -736,7 +736,7 @@ export class FieldPlay {
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
       f.speed = speed;
       const move = o.move && o.move.carrierId === p.id ? o.move : null;
-      const acts = mv && this.stepActs(p, curr, mv, !h?.force, dtS);
+      const acts = mv && this.stepActs(p, curr, mv, !h?.force, lerp(prev.timeMs, curr.timeMs, alpha), dtS);
       const facing = shownFacing(p, curr);
       const along = Math.cos(facing) * p.vel.x + Math.sin(facing) * p.vel.y;
       f.fig.animate(
