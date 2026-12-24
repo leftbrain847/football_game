@@ -9,6 +9,7 @@ import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
 import * as det from '../math/det';
 import { battedBy } from './height';
+import { placeBall } from './next/qb_placement';
 import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
 
 export interface Aim {
@@ -166,9 +167,16 @@ export function launch(
    * wind's time aloft and his range (`speedRangeYds`); a ball that comes down short arrives when it gets there.
    */
   speed?: number,
+  /** A person's throw to a spot: he aimed off the catch dots he sees (`next.qb.placement`). */
+  offDots = false,
 ): PlayState {
   const qb = holder(state);
   if (!qb) return state;
+  const placed = placeBall(state, qb, aim, totalMs, offDots ? (r) => aimAt(qb, r, state, config).target : null, config);
+  if (placed) {
+    aim = placed.aim;
+    targetId = placed.place.receiverId;
+  }
   const flySpeed = speed === undefined ? undefined : speed * movingSpeedShare(state, qb, aim, config);
   const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config), flySpeed);
   const { rng } = aimed;
@@ -185,7 +193,7 @@ export function launch(
   const thrown: PlayState = {
     ...state,
     rng,
-    ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs },
+    ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs, ...(placed ? { place: placed.place } : {}) },
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style }],
   };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
@@ -222,7 +230,7 @@ export function throwToSpot(state: PlayState, spot: Vec, config: ResolvedConfig,
   if (!target) return state;
   const speed = inputBallSpeed(qb, speedYdsPerS, config);
   const totalMs = ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs;
-  const thrown = launch(state, target.id, to, totalMs, config, style, undefined, speed);
+  const thrown = launch(state, target.id, to, totalMs, config, style, undefined, speed, true);
   return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: target.id, target: to, flightMs: flownMs(thrown, state, totalMs, speed) } } };
 }
 

@@ -8,6 +8,7 @@ import type { ThrowStyle } from '../config/qb';
 import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
+import type { BallPlace } from './next/qb_placement';
 import type { QbDecision } from '../policies/qbPolicy';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
@@ -105,6 +106,8 @@ export type BallState =
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
+      /** Where on his man it was put, and how high (`next.qb` on only). */
+      place?: BallPlace;
     }
   | { status: 'dead'; pos: Vec };
 
