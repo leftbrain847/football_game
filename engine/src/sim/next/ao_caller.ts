@@ -145,7 +145,8 @@ export function habitEdges(plays: readonly AoPlay[], read: ReturnType<typeof rea
 /**
  * The receivers and who each would draw, read off the two lineups as they stand: every rating a coach has on his
  * board. Always as if in man coverage with nobody blitzing and no jobs handed out, whatever the snap's config says. Only
- * where the men stand still counts (the package on the field), so hand it a snap lined up before the person's call.
+ * where the men stand still counts (the package on the field), so hand it a snap lined up before the person's
+ * call, except at the line, where a coach can see who is on the field.
  */
 export function aoMen(state: PlayState, config: ResolvedConfig, idOf: (spot: string) => string, c: NextAoConfig): AoMan[] {
   const plain: ResolvedConfig = { ...config, defense: { ...config.defense, duties: {}, rush: { ...config.defense.rush, blitzers: 0 } } };
