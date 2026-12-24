@@ -95,7 +95,7 @@ describe('the kick on a camera', () => {
   const kicked = (distM: number) => {
     const feel = new FeelImpact();
     const at = (x: number, y: number, vx: number) => ({ pos: { x, y }, vel: { x: vx, y: 0 }, body: { weightLb: 225 } });
-    const before = { disks: [{ id: 'd', ...at(0, 0, 13) }, { id: 'c', ...at(1, 0, 0) }], ball: { status: 'held', carrierId: 'c' }, yac: null };
+    const before = { disks: [{ id: 'd', ...at(0, 0, 30) }, { id: 'c', ...at(1, 0, 0) }], ball: { status: 'held', carrierId: 'c' }, yac: null };
     feel.tick(before as unknown as PlayState, [{ type: 'tackle', tacklerId: 'd', carrierId: 'c', timeMs: 0, yards: 0 }], { impact: true, haptics: false, youId: null });
     const camera = { position: { x: 0, y: 0, z: distM }, fov: 14, rotateZ: vi.fn() };
     let far = 0;
