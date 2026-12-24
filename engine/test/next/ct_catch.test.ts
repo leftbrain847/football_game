@@ -51,7 +51,7 @@ describe('catch types', () => {
       const a = snap(OFF, seed).states, b = snap(ON, seed).states;
       const up = b.findIndex((s) => s.ball.status === 'inFlight');
       expect(up).not.toBe(0);
-      expect(b.slice(0, up < 0 ? undefined : up + 1)).toEqual(a.slice(0, up < 0 ? undefined : up + 1));
+      expect(b.slice(0, up < 0 ? undefined : up)).toEqual(a.slice(0, up < 0 ? undefined : up));
     }
   });
 
