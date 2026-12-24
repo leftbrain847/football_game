@@ -11,6 +11,7 @@
 - 23:00 | looked at the marks upright (390x844): arrowhead and quiet chevrons were too small and faint, made bigger and stronger on `rd-arrow_at_contact`.
 - 23:22 | for the guide and every lane: editing a PR's description starts a full CI run (`ci.yml` listens to `edited`), and nothing cancels the old one. My four edits to #474 added four runs. Edit once, or not at all, while the queue is long. Changing the trigger is a CI change, so it waits for J.
 - 23:26 | `rd-arrow_at_contact` reviewed at 4250656c: PASS WITH NITS, all taken in the next commit. It opens as a PR once #474 merges.
+- 00:09 | #474's test runs were all green, but tonight's merges clashed with one import line. As that needs a new CI run anyway, the reviewed follow-up is folded into #474.
 
 ## Questions
 - Should CI stop re-running every test when only a PR's description changes? Recommendation: yes, run just the areas check on `edited`. Default taken: left as it is.

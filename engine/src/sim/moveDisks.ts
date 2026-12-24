@@ -6,15 +6,20 @@ import type { PlayState, Stone } from './state';
 import { speedScale } from './yac';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
+import { paceSpeed } from './next/bc_chain';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
+import { optionCommands } from './next/pb_option';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
 export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 0): PlayState {
   // While the passer holds the ball the trenches steer the protectors and the rushers.
-  const line = lineCommands(state, config);
+  const trenches = lineCommands(state, config);
+  // An option's key (`sim/next/pb_option.ts`) has his own orders.
+  const read = state.option ? optionCommands(state, config) : null;
+  const line = read ? { ...trenches, ...read } : trenches;
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
@@ -29,7 +34,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config);
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config) * paceSpeed(state, d.id, config);
     const mine = d.id === humanId ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.

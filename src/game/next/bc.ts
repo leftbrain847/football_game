@@ -5,13 +5,23 @@ import type { NextFeature } from './types';
 export const NEXT_BC: NextFeature = {
   id: 'bc',
   title: 'Ball carrier',
-  note: 'A glancing hit makes you stumble: push the stick the way the arrow points to stay up.',
+  note: 'Stumbles you can save: push the stick the way the arrow points. Moves flow into each other, and the same one twice works less. Ease the stick, then push out, to freeze a man.',
   ready: true,
   layer: { next: { bc: { enabled: true } } },
 };
 
 /** The words that pop over your carrier's stumble. */
-export const BC_WORDS = { start: 'Stumbling! Run with it', recover: 'Kept his feet!', fall: 'Tripped up' } as const;
+export const BC_WORDS = { start: 'Stumbling! Run with it', recover: 'Kept his feet!', fall: 'Tripped up', froze: 'Froze him!', chain: '×{n}' } as const;
+
+/** A won move's word with its place in a chain: "Spun free! ×2". The word alone for a first move, or one that didn't win. */
+export function chainWord(events: readonly SimEvent[], carrierId: string | null, said: { text: string; tone: 'good' | 'bad' } | null): typeof said {
+  const m = events.find((e) => e.type === 'move' && e.carrierId === carrierId && e.outcome === 'beat' && (e.chain ?? 0) > 0);
+  return said?.tone === 'good' && m?.type === 'move' ? { ...said, text: `${said.text} ${BC_WORDS.chain.replace('{n}', String((m.chain ?? 0) + 1))}` } : said;
+}
+
+/** The word when your change of pace froze a man; one that didn't says nothing. */
+export const freezeCallout = (events: readonly SimEvent[], carrierId: string | null): { text: string; tone: 'good' } | null =>
+  events.some((e) => e.type === 'hesitate' && e.froze && e.carrierId === carrierId) ? { text: BC_WORDS.froze, tone: 'good' } : null;
 
 /** The word for this tick's stumble by your carrier; the last thing that happened wins. */
 export function stumbleCallout(events: readonly SimEvent[], carrierId: string | null): { text: string; tone: 'good' | 'bad' } | null {
