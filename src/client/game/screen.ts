@@ -285,6 +285,7 @@ import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play
 import { cardEl, CardDeck } from './presentation/deck';
 import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
+import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
 import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
@@ -1537,6 +1538,8 @@ export function runGame(
   let keys: ReceiverKeys = {};
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
+  /** Reading the play (next gameplay, ../../game/next/rd.ts): this tick's reads on your ball; none while it is off. */
+  let reads: Reads = NO_READS;
   let routes: { id: string; points: Vec[] }[] = [];
   // Your defense: the call's coverage drawn on the field while they line up.
   let coverage: CoverageLine[] = [];
@@ -2317,6 +2320,7 @@ export function runGame(
     whistledAt = null;
     routes = [];
     dots = { prev: [], curr: [] };
+    reads = NO_READS;
     snapThrow = null;
     sling = null;
     flick = null;
@@ -3746,6 +3750,7 @@ export function runGame(
     // A lesson with one target: only his dot shows, lit full (the glowing dot).
     const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
+    reads = readsOn({ on: nextHas(nextGame, 'rd'), yours: yours(), watching, lesson: !!tut }) ? readPlay(reads, curr, cfg(), next) : NO_READS;
     if (spikeOf === np && canThrow()) pending.push({ type: 'throwAway' });
     if (snapThrow && curr.phase === 'live') {
       const qb = qbOf();
@@ -3891,6 +3896,7 @@ export function runGame(
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
+      reads: reads === NO_READS ? null : readsShown(reads, curr.yac?.carrierId ?? null, guideOpacity(axisOfPlay(curr.call.type), difficulty[axisOfPlay(curr.call.type)]), cueNow()?.defenderId ?? null),
       marks: marksNow(),
     });
     undrawn.clear();
@@ -5372,6 +5378,7 @@ export function runGame(
     // The catch dots as drawn (where, how open): a scripted person throws to them as a thumb would.
     hooks['dots'] = () => dots.curr;
     hooks['snap'] = () => snapNow();
+    hooks['reads'] = () => reads;
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {
         tick(performance.now());
