@@ -17,7 +17,9 @@ for b in "${list[@]}"; do
   files=$(git diff --name-only "HEAD...$ref")
   before=$(git rev-parse HEAD)
   if ! git merge -q --no-ff --no-edit -m "Gather $b ($(git rev-parse --short "$ref"))" "$ref" >/tmp/in_merge.log 2>&1; then
-    echo "CONFLICT $b: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"; git merge --abort; continue
+    # A conflict already settled by hand once is settled the same way again (git rerere).
+    if [ -z "$(git diff --name-only --diff-filter=U)" ] && git rev-parse -q --verify MERGE_HEAD >/dev/null; then git commit -q --no-edit; else
+    echo "CONFLICT $b: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"; git merge --abort; continue; fi
   fi
   if echo "$files" | grep -qvE '^docs/|\.md$'; then
     if ! npm run -s typecheck >/tmp/in_tsc_$b.log 2>&1; then echo "TYPES $b: $(grep -m2 error /tmp/in_tsc_$b.log)"; git reset -q --hard "$before"; continue; fi
