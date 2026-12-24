@@ -30,6 +30,8 @@ export interface BetweenPlays {
   snaps: number;
   /** Every scrimmage snap of the game was folded in: the counts are the game's. */
   whole: boolean;
+  /** The drive under way was joined after it began (watched, simmed or picked up part-way): it gets no summary. */
+  joined: boolean;
   /** Matchups shown this game. */
   shown: readonly string[];
   /** The moment the cards were last picked for: the same line-up again (Change play, a timeout) shows nothing new. */
@@ -45,7 +47,7 @@ const snapsIn = (log: readonly PlayRecord[]): number => log.reduce((n, r) => n +
 /** From the game as it stands. `plays`: how many it has run, in the log or not (a game picked up part-way is not counted whole). */
 export function startBetween(log: readonly PlayRecord[] = [], plays = 0): BetweenPlays {
   const snaps = snapsIn(log);
-  return { story: newDriveStory(), snaps, whole: snaps === 0 && plays === 0, shown: [], at: '' };
+  return { story: newDriveStory(), snaps, whole: snaps === 0 && plays === 0, joined: false, shown: [], at: '' };
 }
 
 /** Snaps the log has that were never folded in (simmed past): the drive under way isn't known whole any more. */
@@ -53,13 +55,17 @@ function caughtUp(b: BetweenPlays, snaps: number): BetweenPlays {
   return snaps === b.snaps ? b : { ...b, story: { ...b.story, drive: null }, snaps, whole: false };
 }
 
-/** A scrimmage snap played on the screen, over: `log` is the game's record with it in. A try's snap is not passed. */
-export function noteSnap(b: BetweenPlays, snap: DriveSnap, log: readonly PlayRecord[], c: BetweenPlaysConfig = DEFAULT_BETWEEN_PLAYS): BetweenPlays {
+/**
+ * A scrimmage snap played on the screen, over: `log` is the game's record with it in; `opens`: it was its drive's first.
+ * A try's snap is not passed.
+ */
+export function noteSnap(b: BetweenPlays, snap: DriveSnap, opens: boolean, log: readonly PlayRecord[], c: BetweenPlaysConfig = DEFAULT_BETWEEN_PLAYS): BetweenPlays {
   const now = snapsIn(log);
   // The log has no new snap (a league step that stood in for one the log refused was a kick): nothing to count.
   if (now === b.snaps) return b;
   const was = caughtUp(b, now - 1);
-  return { ...was, story: addDriveSnap(was.story, snap, c.story), snaps: now };
+  const story = addDriveSnap(was.story, snap, c.story);
+  return { ...was, story, snaps: now, joined: story.drive?.snaps.length === 1 ? !opens : was.joined };
 }
 
 export type BetweenCard = { kind: 'drive'; ms: number; card: DriveCard } | { kind: 'matchup'; ms: number; card: MatchupCard } | { kind: 'down'; ms: number; card: DownCard };
@@ -67,7 +73,7 @@ export type BetweenCard = { kind: 'drive'; ms: number; card: DriveCard } | { kin
 /** The kick that ended the drive: the last one since its last snap that wasn't a try or a kickoff. */
 function kickOf(log: readonly PlayRecord[]): DriveEnd['by'] | null {
   for (let i = log.length - 1; i >= 0 && !isSnap(log[i]!); i--) {
-    const { playId, headline } = log[i]!, blocked = headline.endsWith('blocked');
+    const { playId, headline } = log[i]!, blocked = log[i]!.blocked === true || headline.endsWith('blocked');
     if (playId === 'punt') return blocked ? 'blockedPunt' : 'punt';
     if (playId === 'fieldGoal') return headline === 'Field goal good' ? 'fieldGoal' : blocked ? 'blockedFieldGoal' : 'missedFieldGoal';
   }
@@ -89,7 +95,7 @@ export function betweenPlays(b: BetweenPlays, g: Pick<GameState, 'log' | 'series
     const by = kickOf(g.log) ?? (was <= half && now > half ? 'half' as const : was <= c.story.quarters && now > c.story.quarters ? 'regulation' as const : null);
     if (by || ENDED.includes(last.outcome)) {
       const card = driveCard(next.story, { ...(by ? { by } : {}) }, c.story);
-      if (card) cards.push({ kind: 'drive', ms: c.ms.drive, card });
+      if (card && !next.joined) cards.push({ kind: 'drive', ms: c.ms.drive, card });
       next = { ...next, story: closeDrive(next.story) };
     }
   }
@@ -103,7 +109,7 @@ export function betweenPlays(b: BetweenPlays, g: Pick<GameState, 'log' | 'series
     }
   }
   if (cards.length === 0) {
-    const story = next.whole ? c.story : { ...c.story, minAttempts: { third: Infinity, fourth: Infinity }, minSoFarPlays: Infinity };
+    const story = { ...c.story, ...(next.whole ? {} : { minAttempts: { third: Infinity, fourth: Infinity } }), ...(next.joined ? { minSoFarPlays: Infinity } : {}) };
     const card = downCard(next.story, { offense: d.offense, down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, clock }, story);
     if (card) cards.push({ kind: 'down', ms: c.ms.down, card });
   }
