@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadEngineKit } from '../../src/client/game/engine_kit';
 import { FieldPlay } from '../../src/client/game/world';
-import { sliceDue, SPREAD_WARM } from '../../src/game/warm';
+import { LEAN_WARM, sliceDue, SPREAD_WARM } from '../../src/game/warm';
 import { newTeam } from '../../src/teams';
 
 const man = (id: string, role: string, side: 'offense' | 'defense', x: number): any => ({ id, role, side, pos: { x, y: 30 }, vel: { x: 0, y: 0 }, facing: 0 });
@@ -101,6 +101,62 @@ describe('what is built ahead stays built', () => {
     for (const j of jobs.slice(jobs.length / 2)) j();
     expect(f.incomingJobs(list, 'far')).toEqual([]);
     expect(f.incomingJobs(list, 'mid').length).toBe(jobs.length);
+    f.dispose();
+  }, 60_000);
+});
+
+describe('a camera that goes close', () => {
+  const eight: any = { players: Array.from({ length: 8 }, (_, i) => man(`P${i}`, i % 2 ? 'DL' : 'WR', i % 2 ? 'defense' : 'offense', 10 + 4 * i)), ball: {}, timeMs: 0 };
+  const sizes: any = Object.fromEntries(eight.players.map((p: any, i: number) => [p.id, { heightIn: 72 + i, weightLb: 190 + 15 * i, position: i % 2 ? 'DT' : 'WR' }]));
+  const look = (f: any, z: number, phase = 'presnap') => f.pickDetail({ camera: { x: 0, y: 1, z }, lens: { fovDeg: 14, device: 'phone' } }, phase);
+  const levels = (f: any): string[] => [...f.figures.values()].map((x: any) => x.detail);
+
+  it('brings one man up at a time, rested between, the biggest on screen first, and none while the ball is live', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const f = await field(await loadEngineKit());
+    f.lean = LEAN_WARM;
+    f.levelRest = 3;
+    f.setPlay(eight, 0, {}, sizes);
+    look(f, 300);
+    expect(new Set(levels(f))).toEqual(new Set(['far']));
+    for (let i = 0; i < 10; i++) look(f, 40, 'live');
+    expect(new Set(levels(f)), 'live').toEqual(new Set(['far']));
+    const up: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      look(f, 40);
+      up.push(levels(f).filter((d) => d !== 'far').length);
+    }
+    const steps = up.map((n, i) => n - (up[i - 1] ?? 0));
+    expect(Math.max(...steps)).toBe(1);
+    const at = steps.flatMap((s, i) => (s ? [i] : []));
+    expect(Math.min(...at.slice(1).map((t, i) => t - at[i]!))).toBeGreaterThanOrEqual(3);
+    expect(up.at(-1)).toBe(8);
+    // Built once, they switch together: out and in again costs nothing.
+    look(f, 300);
+    expect(new Set(levels(f))).toEqual(new Set(['far']));
+    look(f, 40);
+    expect(levels(f).filter((d) => d !== 'far').length).toBe(8);
+    f.dispose();
+  }, 60_000);
+
+  it('new men line up at a level already built instead of all being built close in one frame', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const kit = await loadEngineKit(), f = await field(kit);
+    f.setPlay(view, 0, {}, bodies);
+    look(f, 40);
+    f.levelRest = 3;
+    f.setPlay(eight, 0, {}, sizes);
+    expect(new Set(levels(f))).toEqual(new Set(['far']));
+    // The same men again: now their level is built, so they keep it.
+    for (let i = 0; i < 40; i++) look(f, 40);
+    const was = levels(f);
+    f.setPlay(eight, 0, {}, sizes);
+    expect(levels(f)).toEqual(was);
+    // The replay viewer's way (no rest) is as before.
+    f.levelRest = 0;
+    f.setPlay(view, 0, {}, bodies);
+    look(f, 4);
+    expect(new Set(levels(f))).toEqual(new Set(['near']));
     f.dispose();
   }, 60_000);
 });

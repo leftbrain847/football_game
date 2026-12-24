@@ -88,10 +88,16 @@ export async function loadEngineKit(): Promise<PlayerKit> {
   for (const [k, m] of Object.entries(DEFAULT_MOVES.moves)) moveMs[k as MoveKind] = m.durationMs;
   const cfg: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: Object.fromEntries(Object.entries(table.clips).map(([k, c]) => [k, c.duration])), moveMs };
 
+  // Which gear is sewn: body, outfit shape and level, as 3d_engine caches it.
+  const sewn = new Set<string>();
+  const gearKey = (spec: unknown, outfit: any, level: number): string => `${level}|${outfit.key}|${JSON.stringify((spec as { values: unknown }).values)}`;
+  const outfitOf = (t: unknown, opts: PlayerOptions) => footballOutfit((t as EngineTeam).uniform, { number: opts.number });
+
   function player(t: unknown, opts: PlayerOptions): PlayerFigure {
     const team = t as EngineTeam;
     const body = figureBody(opts);
     // His face, for the one man a replay's close look follows: baked on his body, hair strands off (headless Chromium threw on them).
+    const outfit = outfitOf(t, opts);
     const face = opts.closeFace && opts.look?.personId ? personFace(opts.look.personId) : null;
     // Lazy levels: only the level he is drawn at is built now (`opts.detail`); the rest the first time he is drawn at them.
     // A level built later can lower his soles a millimetre: 3d_engine reports the new ground (`onGround`).
@@ -99,12 +105,13 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       spec: body.spec,
       ...(face ? { face, faceDetail: ENGINE_KIT_UI.closeFaceDetail, hairStrands: false } : {}),
       skin: toneOf(opts.skin),
-      outfit: footballOutfit(team.uniform, { number: opts.number }),
+      outfit,
       team: team.cache,
       device: 'phone',
       level: levelOf(opts),
       ...(LEAN_WARM.lazyLevels ? { lazyLevels: true, onGround: (g: number) => { fig.root.position.y = g; } } : {}),
     });
+    sewn.add(gearKey(body.spec, outfit, levelOf(opts)));
     // What each detail costs; a level not built yet counts its bare body (a lower bound) until it is built.
     const tris: Partial<Record<FigureDetail, number>> = {};
     const countTris = (): void => {
@@ -154,7 +161,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         set(d: FigureDetail, o?: { build?: boolean }) {
           const k = ENGINE_KIT_UI.detailLevel[d], fresh = !built(k);
           const ok = fig.setLevel(k, o) !== false;
-          if (ok && fresh) countTris();
+          if (ok && fresh) {
+            countTris();
+            sewn.add(gearKey(body.spec, outfit, k));
+          }
           return ok;
         },
         // The built levels' meshes and pieces (a lazy figure's grow as levels are built).
@@ -199,12 +209,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so
     // `player` reuses it). Lazy levels with a detail: only that level's gear and the helmet's fit.
     warm(t: unknown, opts: PlayerOptions) {
-      const spec = figureBody(opts).spec, outfit = footballOutfit((t as EngineTeam).uniform, { number: opts.number });
+      const spec = figureBody(opts).spec, outfit = outfitOf(t, opts);
       if (LEAN_WARM.lazyLevels && opts.detail) {
         gearLevel(assets, spec, outfit, FIGURES.levels.phone![levelOf(opts)]!);
         fitFor(assets, spec);
+        sewn.add(gearKey(spec, outfit, levelOf(opts)));
       } else gearFor(assets, spec, outfit);
     },
+    ready: (t: unknown, opts: PlayerOptions) => !LEAN_WARM.lazyLevels || sewn.has(gearKey(figureBody(opts).spec, outfitOf(t, opts), levelOf(opts))),
     disposeTeam() {},
     contact: kitContact(meta, cfg.clipSec),
   };

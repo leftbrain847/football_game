@@ -213,6 +213,9 @@ export class FieldPlay {
   lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
   /** A man's warm-up as three jobs (`SPREAD_WARM.split`); the replay viewer leaves it off. */
   splitWarm = false;
+  /** Frames between two men whose finer level is built (`SPREAD_WARM.levelRestFrames`); 0: all at once, as the replay viewer does. */
+  levelRest = 0;
+  private levelWait = 0;
   /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
   private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
   /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
@@ -489,8 +492,9 @@ export class FieldPlay {
   private buildFigure(p: RenderView['players'][number], i: number, detail?: FigureDetail): Figure {
     const { offense, numbers, bodies, looks } = this.last!;
     const team: Team = this.teamOf(p, offense);
-    const d = detail ?? this.lineUpDetail(p, offense);
-    const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), detail: d });
+    const opts = this.optionsOf(p, i, offense, numbers, bodies, looks);
+    const d = this.readyDetail(detail ?? this.lineUpDetail(p, offense), team, opts);
+    const fig = this.kit.player(this.teams![team], { ...opts, detail: d });
     const paint = this.paintOf(p, offense);
     const toy = paint ? paintSolid(fig.root, paint) : null;
     trimShadows(fig.root, this.skinnedDepth);
@@ -499,6 +503,13 @@ export class FieldPlay {
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
     this.group.add(shadow);
     return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
+  }
+
+  /** `d`, or while levels are built one at a time the finest coarser one whose gear is already sewn (none: `far`): `pickDetail` brings him up. */
+  private readyDetail(d: FigureDetail, team: Team, opts: PlayerOptions): FigureDetail {
+    const kit = this.kit;
+    if (!(this.levelRest > 0) || !kit.ready || opts.closeFace) return d;
+    return FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d)).find((x) => kit.ready!(this.teams![team], { ...opts, detail: x })) ?? 'far';
   }
 
   /** The solid colour `p` is painted under the look in force; null: his uniform. */
@@ -782,16 +793,28 @@ export class FieldPlay {
     }
     if (figs.length === 0) return;
     const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
-    for (let i = 0; i < figs.length; i++) {
+    // One at a time (`levelRest`): men whose level is built take it now; of the rest, the biggest on screen has his built.
+    const oneByOne = this.levelRest > 0;
+    let next = -1;
+    this.levelWait--;
+    for (let k = 0; k <= figs.length; k++) {
+      const last = k === figs.length;
+      if (last && (next < 0 || hold || this.levelWait > 0)) break;
+      const i = last ? next : k;
       const f = figs[i]!, d = picked[i]!;
-      if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) {
-        f.detail = d;
-        trimShadows(f.fig.root, this.skinnedDepth);
-        // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
-        if (f.toy) {
-          const mat = f.toy;
-          f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
-        }
+      if (d === f.detail) continue;
+      const ok = perfRun('level', () => f.fig.detail!.set(d, oneByOne && !last ? NO_BUILD : hold)) !== false;
+      if (last) this.levelWait = this.levelRest;
+      if (!ok) {
+        if (next < 0 || f.ask!.share > figs[next]!.ask!.share) next = i;
+        continue;
+      }
+      f.detail = d;
+      trimShadows(f.fig.root, this.skinnedDepth);
+      // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
+      if (f.toy) {
+        const mat = f.toy;
+        f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
       }
     }
   }
