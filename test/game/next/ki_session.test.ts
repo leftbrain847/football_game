@@ -31,7 +31,7 @@ describe('your kick', () => {
   });
 
   it('every kick row plays again from the log, press and all', () => {
-    let differs = 0;
+    let differs = 0, kickoffs = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const log = new LiveLog({ seed, home: you, away: them, engine: [{}] });
       const g = yours(newGame(seed, base, true, true), seed % 2 ? 72 : 30);
@@ -40,6 +40,7 @@ describe('your kick', () => {
       if (JSON.stringify(k.kick) !== JSON.stringify(kickDown(g, base, flow, seed % 2 ? 'punt' : 'fieldGoal', lineups).kick)) differs++;
       const t: GameState = { ...g, try: { team: 0, after: { ...g.series, drive: { ...g.series.drive, offense: 1 } }, option: { points: 1, yardsToGoal: 33, kick: true } } };
       kickTry(t, base, flow, lineups, log, layers);
+      kickoffs += log.wh.plays.filter((r) => PLAY_KINDS[r[COL.kind]!] === 'kickoff').length;
       log.wh.plays.forEach((r, i) => {
         const a = again(log.wh, i);
         expect(kickCheck(a.kick, a.after), `${seed} ${PLAY_KINDS[r[COL.kind]!]}`).toBe(r[COL.check]);
@@ -47,5 +48,6 @@ describe('your kick', () => {
     }
     // The press is doing something, so the rows above did need it.
     expect(differs).toBeGreaterThan(15);
+    expect(kickoffs).toBeGreaterThan(2);
   });
 });

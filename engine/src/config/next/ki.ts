@@ -11,7 +11,8 @@ export interface KickPress {
 export interface KickMeterConfig {
   /**
    * The press that changes nothing: this far off in power (share of a full swing) and this far off line (yards at the
-   * posts), the kick has exactly the engine's own odds. A guess at an ordinary thumb, not a measurement.
+   * posts), the kick has the engine's own odds. Off line counts the
+   * wind: in a crosswind that means aimed off for it. A guess at an ordinary thumb, not a measurement.
    */
   evenPower: number;
   evenAimYds: number;
@@ -57,6 +58,6 @@ export const DEFAULT_NEXT_KI: NextKiConfig = {
     evenAimYds: 1.2,
     place: { aimYds: 12, gain: 0.7, powerShare: 0.4, edgeYds: 2.4, edgeGain: 4, minShift: -14 },
     punt: { aimYds: 32, minShare: 0.2, hemYds: 9, hemmedShare: 0.5 },
-    driftShare: 0.25,
+    driftShare: 0.15,
   },
 };
