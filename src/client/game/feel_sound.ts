@@ -25,6 +25,8 @@ export const FEEL_MIX = {
   /** Each loop plays once left and once right, this much slower on the right: wide, and never the same bar twice. */
   spread: 0.8,
   detune: 0.94,
+  /** A hit at the screen's edge is this far to that side (1 = all the way). */
+  hitSpread: 0.6,
   /** How quickly a loop's volume follows (s). */
   followS: 0.05,
   /** No sample repeats at the same pitch: up to this share up or down. */
@@ -54,12 +56,15 @@ export class FeelSound {
 
   constructor(private readonly sound: Sound, private readonly plain: SoundConfig) {}
 
-  /** One tick's events. `homeBall`: the team the crowd roots for has the ball. */
-  tick(before: PlayState, now: PlayState, ctx: CueContext, homeBall: boolean): void {
+  /**
+   * One tick's events. `homeBall`: the team the crowd roots for has the ball. `sideOf`: where a spot on the field is on
+   * the screen now, -1 (left edge) to 1.
+   */
+  tick(before: PlayState, now: PlayState, ctx: CueContext, homeBall: boolean, sideOf: (at: { x: number; y: number }) => number = () => 0): void {
     if (now.events.some((e) => e.type === 'snap')) this.hushCadence();
     const { samples, kept } = gameDayCues(now.events, hitsOf(before, now.events), now.tick, ctx, undefined, this.plain);
     this.sound.play(kept);
-    for (const s of samples) this.playSample(s);
+    for (const s of samples) this.playSample(s, s.at ? sideOf(s.at) : 0);
     for (const e of now.events) if (e.type === 'ball_down') this.react(reactionTo(e.result, now.situation, homeBall), 180);
   }
 
@@ -147,7 +152,7 @@ export class FeelSound {
     return this.bus;
   }
 
-  private playSample(c: SampleCue): void {
+  private playSample(c: SampleCue, side = 0): void {
     const buffer = this.made.get(c.id), o = buffer ? this.out() : null;
     if (!buffer || !o || c.gain <= 0) return;
     const src = o.ctx.createBufferSource(), g = o.ctx.createGain();
@@ -155,7 +160,11 @@ export class FeelSound {
     // A fixed walk of pitches (not random): neighbours always differ.
     src.playbackRate.value = 1 + FEEL_MIX.vary * Math.sin(++this.count * 2.4);
     g.gain.value = c.gain;
-    src.connect(g).connect(o.node);
+    if (side) {
+      const pan = o.ctx.createStereoPanner();
+      pan.pan.value = Math.max(-1, Math.min(1, side)) * FEEL_MIX.hitSpread;
+      src.connect(g).connect(pan).connect(o.node);
+    } else src.connect(g).connect(o.node);
     src.start(o.ctx.currentTime + c.delayMs / 1000);
     if (c.cadence) this.cadence.push(src);
   }

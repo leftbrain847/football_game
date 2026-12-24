@@ -65,6 +65,11 @@ describe('what a tick sounds like', () => {
     expect(samples).toHaveLength(DEFAULT_FEEL_CUES.padsPerTick);
     expect(samples[0]!.gain).toBeGreaterThan(samples[1]!.gain);
   });
+  it('a hit is heard where it happens, and so is the man landing', () => {
+    const at = { x: 3, y: 40 };
+    expect(gameDayCues([tackle], [{ ...hit(0.5), at }], 0, ctx).samples.map((s) => s.at)).toEqual([at, at]);
+    expect(gameDayCues([{ type: 'snap', timeMs: 0 }], [], 0, ctx).samples.every((s) => s.at === undefined)).toBe(true);
+  });
   it('the plain tones go; the whoosh and the touchdown notes stay, with no plain crowd swell', () => {
     const end: SimEvent = { type: 'ball_down', timeMs: 0, result: result({ reason: 'touchdown', outcome: 'touchdown', yards: 40 }) };
     const { samples, kept } = gameDayCues([{ type: 'snap', timeMs: 0 }, tackle, { type: 'touchdown', scorerId: 'b', timeMs: 0 }, end], [], 0, ctx);

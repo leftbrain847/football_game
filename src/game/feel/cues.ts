@@ -13,6 +13,8 @@ export interface SampleCue {
   id: SampleId;
   gain: number;
   delayMs: number;
+  /** Where on the field it happens: heard from that side of the screen. None: from the middle. */
+  at?: { x: number; y: number };
   /** Part of the cadence: cut off if the ball is snapped first. */
   cadence?: true;
 }
@@ -69,14 +71,15 @@ export function padsFor(strength: number, take: number, c: FeelCueConfig = DEFAU
 export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], tick: number, ctx: CueContext, c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND): { samples: SampleCue[]; kept: Cue[] } {
   const g = ctx.yours ? 1 : plain.theirGain;
   const samples: SampleCue[] = [];
-  const add = (id: SampleId, gain: number, delayMs = 0): void => { samples.push({ kind: 'sample', id, gain: gain * g, delayMs }); };
-  [...hits].sort((a, b) => b.strength - a.strength).slice(0, c.padsPerTick).forEach((h, i) => add(padsFor(h.strength, tick + i, c), c.softGain + (c.hardGain - c.softGain) * h.strength, i * 14));
+  const add = (id: SampleId, gain: number, delayMs = 0, at?: Hit['at']): void => { samples.push({ kind: 'sample', id, gain: gain * g, delayMs, ...(at ? { at } : {}) }); };
+  const down = hits.find((h) => h.kind === 'tackle' || h.kind === 'sack')?.at;
+  [...hits].sort((a, b) => b.strength - a.strength).slice(0, c.padsPerTick).forEach((h, i) => add(padsFor(h.strength, tick + i, c), c.softGain + (c.hardGain - c.softGain) * h.strength, i * 14, h.at));
   for (const e of events) {
     switch (e.type) {
       case 'snap': add('hut', c.hut); add('slap', c.slap * 0.4, 60); break;
       case 'handoff': add('slap', c.slap * 0.35); break;
       case 'catch': case 'interception': add('slap', c.slap); break;
-      case 'tackle': case 'sack': add('turf', c.land, c.landMs); break;
+      case 'tackle': case 'sack': add('turf', c.land, c.landMs, down); break;
       case 'dive': if (!e.made) add('turf', c.land, c.landMs); break;
       case 'incomplete': add('turf', c.land * 0.6, c.landMs); break;
       case 'ball_down': add('whistle', c.whistle, c.whistleMs); break;
