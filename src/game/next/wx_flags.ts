@@ -12,7 +12,7 @@ import { downAndDistance } from '../frame';
 export type FlagAnswer = 'accept' | 'decline';
 
 export interface FlagScreenConfig {
-  /** How long your card waits before the better answer is taken for you (ms of play time). */
+  /** How long your card waits before the better answer is taken for you (ms, not while paused). */
   holdMs: number;
   fouls: Record<FlagFoul, string>;
   words: { pop: string; card: string; accept: string; decline: string; declined: string; back: string; up: string; replay: string; by: string; outcomes: Partial<Record<string, string>> };

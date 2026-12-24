@@ -124,7 +124,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### WX
-- Nothing merged yet.
+- Weather (`src/game/next/wx_weather.ts`): the sky comes from the game's seed (`skyNow` in screen.ts), its layer goes on every snap played or watched in quick play and on snaps you play in a league game; rain and snow are drawn on the 2D overlay (`src/client/game/next/weather.ts`); one line over the picker on a drive's first snap. Never in lessons, reps, Oklahoma Run or shared levels. Test: `test/game/next/wx_weather.test.ts`.
+- Flags (`src/game/next/wx_flags.ts`): the pop, your card at the whistle (`askFlag`, before the try picker) and `NO_FLAGS` for lessons, reps, Oklahoma Run and tries; the answer goes into the snap's layers (`withAnswer`; league: `LeagueGame.answerFlag`). Test: `test/game/next/wx_flags.test.ts`.
+- Known: a league snap you only watch is the sim's own, so its sky is drawn but changes nothing.
 
 ### AN
 - Nothing merged yet.
@@ -139,6 +141,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PT
+- Nothing merged yet.
+
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
 - Nothing merged yet.
 
 ## Next

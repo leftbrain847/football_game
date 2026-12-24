@@ -234,7 +234,10 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
+import { drawPrecip } from './next/weather';
+import { luminance } from '../../game/team_paint';
 import { FLAG_SCREEN, flagAsk, flagged, flagPop, NO_FLAGS, withAnswer, type FlagAnswer } from '../../game/next/wx_flags';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -1058,7 +1061,7 @@ export function runGame(
   let lgTakeOver = false;
   // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
   let lgTryOpen = false;
-  // Your answer to a flag on them (`next.wx.flags`), at the whistle: the card up (play time left, the answer if you leave it), and whether this snap was asked.
+  // Your answer to a flag on them (`next.wx.flags`), at the whistle: the card up (ms left, the answer if you leave it), and whether this snap was asked.
   let flagCard: { leftMs: number; auto: FlagAnswer } | null = null, flagAsked = false;
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   perfInfo(() => `league seed ${EDITOR.leagueSeed} · game seed ${game.seed}\nhome ${home.id} ${home.city} ${home.nickname}\naway ${away.id} ${away.city} ${away.nickname}`);
@@ -1173,6 +1176,21 @@ export function runGame(
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame), ...(nextGame.on && (tut || repRun || game.try) ? [NO_FLAGS] : [])];
   };
+  // This game's weather (src/game/next/wx_weather.ts): games only, never a lesson, a rep or a shared level.
+  // Worked out once a game (and again when the switch turns), as is whether the board is light (drops are dark on it).
+  let skyMemo: { seed: number; on: boolean; sky: GameSky } | null = null;
+  const skyNow = (): GameSky => {
+    if (shared || opts.tutorial || opts.rep || opts.drill) return CLEAR_SKY;
+    const on = nextHas(nextGame, 'wx');
+    if (skyMemo?.seed !== game.seed || skyMemo.on !== on) skyMemo = { seed: game.seed, on, sky: skyFor(on, game.seed, base) };
+    return skyMemo.sky;
+  };
+  let boardMemo: { look: typeof fieldLook; light: boolean } | null = null;
+  const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
+  // The weather in a line over the picker until this drive's first hike under it (the wind turns round with the ball).
+  let skySaid = '';
+  const skyKey = (): string => `${game.seed}:${game.series.drive.offense}:${game.drives[game.series.drive.offense]}:${skyNow().sky}`;
+  const skyHint = (): string => (!watching && skyKey() !== skySaid ? skyWords(skyNow(), game.series.drive.offense, base) : '');
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
@@ -1329,7 +1347,7 @@ export function runGame(
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
-  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base)];
   /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
   /** The picker's id of the play being lined up (set by `call`). */
   let calling = '';
@@ -1805,7 +1823,7 @@ export function runGame(
         [...flipRow(), ...hurryRow()],
       )),
     );
-    hud.setHint('');
+    hud.setHint(skyHint());
   }
 
   // --- flip play (src/game/flip.ts): your call to the other side, from the picker or at the line --------------------
@@ -2103,7 +2121,7 @@ export function runGame(
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
-    else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
+    else np = nextPlay(game, base, yourCall, lineups, [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
@@ -2412,7 +2430,9 @@ export function runGame(
       return hint('Pick your call: they run it at you');
     }
     hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
-    hint('Pick a defense');
+    const sky = skyHint();
+    if (sky) hud.setHint(defPlays < C.hintPlays ? `Pick a defense · ${sky}` : sky);
+    else hint('Pick a defense');
   }
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
@@ -2610,6 +2630,7 @@ export function runGame(
 
   function onSnapped(): void {
     snapMs = curr.snapTimeMs ?? curr.timeMs;
+    skySaid = skyKey();
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
     // The turn made before this snap holds from here. A thumb still on the stick or the seconds is done: lift it first.
@@ -3180,10 +3201,7 @@ export function runGame(
     // snap shows; nothing pressed reaches it. A league snap you play steps the engine here, as any snap you play.
     let played: PlayState | null = null;
     if (lgTryOpen) return;
-    if (flagCard) {
-      if ((flagCard.leftMs -= cfg().sim.tickMs) <= 0) answerFlag(flagCard.auto);
-      return;
-    }
+    if (flagCard) return;
     if (lg && !lgMine) {
       const shown = pending.some((i) => i.type === 'snap');
       pending = [];
@@ -3476,6 +3494,7 @@ export function runGame(
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
+    drawPrecip(hud.overlay, skyNow(), slantOf(skyNow(), np.offense, base) * (flipDeg() ? -1 : 1), performance.now() / 1000, lightBoard());
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
@@ -3674,6 +3693,8 @@ export function runGame(
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     if (!paused()) update(now);
+    // Your flag card left alone: the better answer is taken.
+    if (flagCard && !paused() && (flagCard.leftMs -= dtS * 1000) <= 0) answerFlag(flagCard.auto);
     if (!paused() && !devPaused) presnapCamStep(dtS, now);
     const tickMs = cfg().sim.tickMs;
     if (!paused()) demoStep(dtS * 1000);

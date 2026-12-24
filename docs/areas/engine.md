@@ -82,7 +82,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### WX
-- Nothing merged yet.
+- Weather (`next.wx.weather`, own switch `on`; `sim/next/wx_weather.ts`): `gameSky(seed)` picks one sky a game (62% clear), `weatherLayer` makes a snap's layer (wind and spiral go through `qb.wind`/`qb.flight`, turned round for team 1; a league that sets its own keeps it). Hooks: `cached()` in `sim/diskParams.ts` (footing, hands), the fumble chance in `sim/yac.ts`. Test: `engine/test/next_wx_weather.test.ts`.
+- Flags (`next.wx.flags`, own switch `on`; `sim/next/wx_flags.ts` calls them, `sim/next/wx_flag_rules.ts` walks them off): at most one a play, from geometry and time, no roll. Hooks: the end of `stepTick`, the top of `applyPlay`, `clockEventOfPlay`, `houseRuling` (`noPlay`). `flags.answer` is read only by `applyPlay`, so an answer is one more layer. Offside and false start can't happen yet (`applyLos` and still linemen). None are walked off on tries. Test: `engine/test/next_wx_flags.test.ts`.
+- Not yet: kicks resolved between snaps (`aiKick`, extra points, league kicks) feel no weather.
 
 ### AN
 - Nothing merged yet.
@@ -97,6 +99,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PT
+- Nothing merged yet.
+
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
 - Nothing merged yet.
 
 ## Next

@@ -1,7 +1,7 @@
 /** Penalty flags (lane WX, `next.wx.flags`): off changes nothing, on changes only what a flag does, each foul from a set-up situation, what each costs, the answer, replays and how often they fly. */
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_GAME_CONFIG, afterPlay, applyPlay, callDefense, callOffense, clockEventOfPlay, createPlay, defenseLayer, goalLineY, houseRuling, resolveConfig, ruledEvents, runPlay, startClock,
+  DEFAULT_GAME_CONFIG, afterPlay, applyPlay, applyTwoPoint, beforeSnap, callDefense, callOffense, clockEventOfPlay, createPlay, defenseLayer, goalLineY, houseRuling, resolveConfig, ruledEvents, runPlay, startClock,
   step, type DeepPartial, type LayeredConfig, type PlayResult, type PlaySetup, type PlayState, type PlayerInput, type ResolvedConfig, type SeriesState, type SimEvent, type Stone,
 } from '../src';
 import { flagOnPlay } from '../src/sim/next/wx_flag_rules';
@@ -308,6 +308,33 @@ describe('what a flag costs', () => {
     expect(tick(4, { yards: 3 }, OFF).secondsLeft).toBe(1);
     expect(tick(0.5, { yards: 3 }, OFF).secondsLeft).toBe(0.5);
     expect(tick(4, { yards: 3 }, HOLD).secondsLeft).toBe(0);
+  });
+});
+
+describe('interference when it matters', () => {
+  const d = { down: 4, distance: 12, yardsToGoal: 48 }, late = ended(48, INC, PI, 20), c = cfgOf('auto');
+  it('fourth down: the turnover on downs is wiped, and it is first down for the same team', () => {
+    expect(applyPlay(at(d), late.state, cfgOf('decline'), late.events)).toMatchObject({ drive: { offense: 1 }, last: { outcome: 'turnoverOnDowns' } });
+    expect(applyPlay(at(d), late.state, c, late.events)).toMatchObject({ drive: { offense: 0, down: 1, distance: 10, yardsToGoal: 33 }, last: { outcome: 'firstDown', flag: { accepted: true } } });
+  });
+  it('as a half or the game runs out: one more snap, then it ends', () => {
+    for (const quarter of [2, 4]) {
+      const b = at(d), s = applyPlay(b, late.state, c, late.events);
+      const clock = afterPlay(b, s, { ...startClock(b, c), quarter, secondsLeft: 4 }, clockEventOfPlay(b, s, late.state, c), c);
+      expect(clock).toMatchObject({ quarter, secondsLeft: 1, running: false, phase: 'play' });
+      const next = beforeSnap(s, clock, 25, c);
+      expect(next.clock).toMatchObject({ quarter, secondsLeft: 1 });
+      expect(next.series.drive).toEqual(s.drive);
+      // An ordinary play on that snap: the period is over.
+      const run = ended(33, { yards: 3 }, HOLD), plain: PlayState = { ...run.state, flags: undefined };
+      const s2 = applyPlay(next.series, plain, c, []), after2 = afterPlay(next.series, s2, next.clock, clockEventOfPlay(next.series, s2, plain, c), c);
+      const end = beforeSnap(s2, after2, 25, c).clock;
+      expect(quarter === 4 ? end.phase : end.quarter).toBe(quarter === 4 ? 'final' : 3);
+    }
+  });
+  it('a two-point try is scored as it was played: penalties are not walked off on one', () => {
+    const p = ended(2, { ...TD, yards: 2 }, HOLD, 1), b = at({ down: 1, distance: 10, yardsToGoal: 75 });
+    expect(applyTwoPoint(b, p.state, c, 2, { events: p.events })).toEqual(applyTwoPoint(b, p.state, donePlay, 2, { events: p.events }));
   });
 });
 
