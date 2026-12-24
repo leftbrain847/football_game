@@ -578,7 +578,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       // Run block: the blocker drives him along the drive (back toward the ball if the defender wins).
       const P = config.run.push;
       const v = Math.max(P.minYdsPerS, Math.min(P.maxYdsPerS, P.baseYdsPerS - P.perPowerYdsPerS * diff));
-      const turned = lanes ? laneBlock(state, e, lanes.play, lanes.dir, diff, v, blockers.length < 2 && isCombo(line, e), dt, config) : null;
+      // (A lineman the person has taken over is his to play.)
+      const turned = lanes && r.id !== state.human?.id ? laneBlock(state, e, lanes.play, lanes.dir, diff, v, blockers.length < 2 && isCombo(line, e), dt, config) : null;
       u = turned?.drive ?? e.drive;
       move = (turned?.speed ?? v) * dt;
     } else {
