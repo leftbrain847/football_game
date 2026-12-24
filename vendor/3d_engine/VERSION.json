@@ -1,7 +1,7 @@
 {
   "engine": "3d_engine",
   "version": "0.50.0",
-  "commit": "f1a20b6370714a31dd43df50567a79765207b3d8",
+  "commit": "eb627f780e32db4bcd32ef2b61d39ea250c2047f",
   "branch": "mo-fb_steps",
   "dirty": false,
   "kits": [
@@ -16,7 +16,7 @@
     "street_1924"
   ],
   "files": {
-    "README.md": "0f5fdd788d0346f96f29e6cf2330590f70b9502d17ce14fd26fb5d91c5ff6f37",
+    "README.md": "02b1e36a2b1c8a502f698b11dbc9d3a553540ab8110d40431570df232554e2f4",
     "acts.js": "600b0bd23d862c829949589f8549ad9be4b2deb0642f5bbbce404dc57929221b",
     "acts_climb.js": "668e903ccaa505ad850c716e564c28703c94ae0fd59b44e86ff517bd71e25e7e",
     "acts_duty.js": "6b32074c5a32540eb7c14f958c2b91c361dc58349896aea7d7bda1fc23e31217",
@@ -196,7 +196,7 @@
     "kits/football/presets/pro_field.json": "0785d6cbf828180ca9466137587ed84dfe1d47840c0801cb3487ed67c3474aec",
     "kits/football/presets/pro_turf.json": "350905891d761f91af82805f3cc3f85242eb8b3b2f4258327ad785ddf10c4ef5",
     "kits/football/schema.js": "0cc714afc3e0dcf45f15f00ead72354913290b5492c8a373ceafa8d4c0ebc92f",
-    "kits/football/steps.js": "16e3668e1174bfb789a3c54dfcd169f84db7c12aa7588ace61ecac45f9247b91",
+    "kits/football/steps.js": "5135ac27896d51bdd7a16f23a682be53db1f954266a1780d644790fc36764e73",
     "kits/football/uniform.js": "8257492dd37c01526ab356b1fddce3a0bcc9919fdd0d30b8cb227071b32e90c9",
     "kits/modern/colors.js": "62b7ba34e047da382fe667a8568f53b1f4b720583c5994a675aa4e13b3af6138",
     "kits/modern/finishes.js": "6e36f587b380087ca4ad96f5509fa3de4ea4b5a4ad311c3988a1f1aeea16fd36",
