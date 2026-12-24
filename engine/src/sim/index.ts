@@ -34,6 +34,7 @@ export * from './progression';
 export * from './moveDisks';
 export * from './body';
 export * from './qbTick';
+export * from './next/qb_body';
 export * from './collide';
 export * from './pocket';
 export * from './duties';
