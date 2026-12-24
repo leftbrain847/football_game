@@ -58,7 +58,7 @@ export const BZ_DRAW: BzDrawConfig = {
   maxStrideMps: 19.2,
   minShadow: 0.35,
   ballOutM: 0.1,
-  camera: { smallPower: 0.4, bigPower: 0.35, zoom: [0.5, 1.3], easeS: 0.4 },
+  camera: { smallPower: 0.3, bigPower: 0.35, zoom: [0.5, 1.3], easeS: 0.4 },
 };
 
 const clamp = (v: number, [lo, hi]: Range): number => Math.min(hi, Math.max(lo, v));
@@ -106,6 +106,12 @@ export function girthOf(role: DiskRole, body: BodySize, build = 1, c: BzDrawConf
   const h = clamp(body.heightIn, c.heightIn), o = ordinaryOf(body, c);
   const law = halfWidthYds(role, body, c) / halfWidthYds(role, o, c);
   return clamp(law / ((h / o.heightIn) * build), c.girth);
+}
+
+/** The stand-in's scale and girth for a body: he has no build of his own, so the girth is all of it. */
+export function standInSize(role: DiskRole, body: BodySize, c: BzDrawConfig = BZ_DRAW): { scale: number; girth: number } {
+  const n = DEFAULT_BODY.neutral[role], scale = clamp(clamp(body.heightIn, c.heightIn) / n.heightIn, c.scale);
+  return { scale, girth: clamp(halfWidthYds(role, body, c) / halfWidthYds(role, n, c) / scale, c.girth) };
 }
 
 /**
