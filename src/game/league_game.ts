@@ -218,10 +218,10 @@ export class LeagueGame {
    * is put on the snap, and never told it. Absent (the default): their staff's, as in the sim.
    */
   theirCaller: ((game: PeekedStep) => string | null) | null = null;
-  /** Whether they kick a field goal now, before the last down, with the half running out: asked and set as `theirCaller` is. */
+  /** Whether they kick a field goal now, with the half running out: asked and set as `theirCaller` is. */
   theirKicker: ((game: PeekedStep) => boolean) | null = null;
-  /** `lineUp` handed back a kick `theirKicker` asked for: the next step takes it. */
-  private kickNow = false;
+  /** The kick `theirKicker` asked for that `lineUp` last handed back: a step takes it only when it's given it (`step`). */
+  private asked: PeekedStep | null = null;
 
   /**
    * `abbr`: the teams' abbreviations as the screen has them (you, them), for banners. `seat`: your team in the run
@@ -260,12 +260,15 @@ export class LeagueGame {
     };
   }
 
-  /** Take the next step: the sim's own calls, with your clock in its gap (a timeout you pressed). Null once the game is over. */
-  step(): LeagueStep | null {
+  /**
+   * Take the next step: the sim's own calls, with your clock in its gap (a timeout you pressed). Null once the game is
+   * over. `lined`: what `lineUp` handed back when it had no snap of yours; a kick `theirKicker` asked for is kicked.
+   */
+  step(lined: PeekedStep | null = null): LeagueStep | null {
     if (this.done) return null;
     const before = this.view().series.drive.offense;
-    const kick = this.kickNow;
-    this.kickNow = false;
+    const kick = lined !== null && lined === this.asked;
+    this.asked = null;
     return this.took(this.run.step(kick ? { team: this.seat, ...this.clockOv(), theirKick: true } : this.clockOv()), before);
   }
 
@@ -330,7 +333,7 @@ export class LeagueGame {
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
     const clock = this.clockOv();
     const ov: SnapOverride = { team: this.seat, ...(clock ?? {}) };
-    this.kickNow = false;
+    this.asked = null;
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;
     const offense = first.snap.offense === this.seat;
@@ -345,7 +348,7 @@ export class LeagueGame {
       if (this.theirKicker?.(first)) {
         const kick = this.tryPeek({ ...ov, theirKick: true });
         if (kick && !isRefused(kick) && kick.kind === 'kick') {
-          this.kickNow = true;
+          this.asked = kick;
           return kick;
         }
       }
@@ -448,8 +451,8 @@ export class LeagueGame {
    * The screen's next move: take a step and say what to draw. A step with a scrimmage snap is drawn from its row and
    * waits for `whistle`; one without is a banner (its kicks in words).
    */
-  next(): NextDraw {
-    const r = this.step();
+  next(lined: PeekedStep | null = null): NextDraw {
+    const r = this.step(lined);
     if (!r) return { kind: 'over' };
     const snap = r.snaps.find((x) => x.kind === 'scrimmage');
     if (!snap) {

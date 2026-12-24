@@ -247,7 +247,7 @@ import { adjustFrom, CAMERA_PRESETS, presetFraming, viewBase } from '../../game/
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
-import type { GameRun } from '../../league/match';
+import type { GameRun, PeekedStep } from '../../league/match';
 import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
@@ -2177,9 +2177,9 @@ export function runGame(
    * the row has it and the field plays the row's replay back (held at tick 1 until the snap shows); a step with no snap
    * is a banner and the game goes on.
    */
-  function leagueNext(): void {
+  function leagueNext(lined: PeekedStep | null = null): void {
     const g = lg!, before = game;
-    const d = g.next();
+    const d = g.next(lined);
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
@@ -2215,7 +2215,7 @@ export function runGame(
     if (!l || isRefused(l) || !('ov' in l)) {
       // Not expected: a refused lineup is the sim's step instead, and you're told why.
       if (isRefused(l)) callout(l.refused);
-      return leagueNext();
+      return leagueNext(isRefused(l) ? null : l);
     }
     game = g.state(l.peeked);
     const ours = l.snap.offense === 0;
@@ -2429,6 +2429,8 @@ export function runGame(
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
       const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
+      // They kick after all (Smarter offense turned on while you picked): no snap of yours, the step is taken.
+      if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') return leagueNext(l);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
       defCallId = id;
       lineUpYours(l);

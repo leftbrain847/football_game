@@ -91,6 +91,16 @@ describe('smarter offense: kicks', () => {
     expect(aiKick(at(1, 10, 20, 5, 4, [2, 0]), base, F, kicks)?.call).toBe('fieldGoal');
     expect(aiKick(at(1, 10, 20, 5, 4, [6, 0]), base, F, kicks)).toBeNull();
   });
+  it('on the last down with seconds left: the points when they help, never a punt when behind', () => {
+    const kick = (g: GameState): string | undefined => aiKick(g, base, F, theirKicks(ON, base, null))?.call;
+    expect(kick(at(4, 1, 20, 3, 4))).toBe('fieldGoal');
+    expect(kick(at(4, 1, 20, 3, 2))).toBe('fieldGoal');
+    expect(kick(at(4, 1, 20, 200, 2))).toBeUndefined();
+    expect(kick(at(4, 25, 60, 5, 4, [7, 0]))).toBeUndefined();
+    expect(kick(at(4, 25, 60, 5, 4, [0, 7]))).toBe('punt');
+    // Overtime, level: the kick that wins it.
+    expect(kick(at(2, 8, 20, 4, 5))).toBe('fieldGoal');
+  });
   it('with a staff, fourth down is still its staff’s', () => {
     const ai = staffCaller(staffOf()), g = at(4, 12, 75), cfg = resolveConfig(base);
     expect(theirKicks(OFF, base, ai)).toBe(ai);
