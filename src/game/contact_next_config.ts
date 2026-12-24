@@ -2,6 +2,72 @@
  * Lane AN (Next gameplay): the drawn tackle picks from more than one clip. Numbers and switch only; off by default.
  * The screen turns it on with the Next gameplay master switch (`withNextContacts`). Presentation only.
  */
+/** Blocks drawn as blocks (`src/game/block_next.ts` picks, `src/client/game/contact_blocks.ts` places). */
+export interface BlocksConfig {
+  /** A locked pair moving along the block's line faster than this (m/s) plays the drive; under `exitMps` it locks up again. */
+  enterMps: number;
+  exitMps: number;
+  /** …with this much of its speed along that line (a cosine): to start driving, and to keep it. */
+  enterCos: number;
+  exitCos: number;
+  /** A lock or drive is kept at least this long, s (no flicker). */
+  holdS: number;
+  /** Faster than this (m/s) no drive pair: each keeps his own gait. */
+  maxMps: number;
+  /** The drive's clips play between these rates. */
+  rate: [number, number];
+  /** A man let out of a block walks back to his sim spot this fast, over the sim's own movement (m/s). */
+  backMps: number;
+  /** A lock eases in no faster than this over the distance a man has to come (m/s). */
+  easeInMps: number;
+  /** A shed is drawn only off a lock at least this old, s. */
+  shedMinAgeS: number;
+  /** The side he goes is read this long after the shed, s, and the shed clips start this far in. */
+  shedDecideS: number;
+  /** The man shedding plays his half only up to here in its clip (lockout and rip, s)… */
+  shedderUntilS: number;
+  /** …and only while the sim has moved him no farther than this (m). */
+  shedderLeashM: number;
+  /** The beaten blocker is let go early once the sim has him this far (m) from where his body is. */
+  blockerLeashM: number;
+  /** The blocker's stagger fades into his own pick over this long, s, his root moving under his body as it does. */
+  shedOutS: number;
+  /** The part of 3d_engine's bk_shed clip, s, over which his steps carry his body off his root. */
+  shedStepS: [number, number];
+  /** Pancake: only a lock the whistle ends, this old (s), driven back at least this fast (m/s)… */
+  pancakeMinS: number;
+  pancakeMinMps: number;
+  /** …this far (yd) from the dead ball, nobody else within `pancakeClearM` of where they fall… */
+  pancakeBallYds: number;
+  pancakeClearM: number;
+  /** …and of those, this share (a hash of the two and the sim time). */
+  pancakeShare: number;
+}
+
+export const DEFAULT_BLOCKS: BlocksConfig = {
+  enterMps: 0.3,
+  exitMps: 0.18,
+  enterCos: 0.75,
+  exitCos: 0.55,
+  holdS: 0.25,
+  maxMps: 2.4,
+  rate: [0.15, 2],
+  backMps: 2.5,
+  easeInMps: 5,
+  shedMinAgeS: 0.15,
+  shedDecideS: 0.1,
+  shedderUntilS: 0.47,
+  shedderLeashM: 0.9,
+  blockerLeashM: 2.2,
+  shedOutS: 0.2,
+  shedStepS: [0.3, 0.8],
+  pancakeMinS: 0.4,
+  pancakeMinMps: 0.9,
+  pancakeBallYds: 4,
+  pancakeClearM: 0.8,
+  pancakeShare: 0.5,
+};
+
 export interface ContactNextConfig {
   enabled: boolean;
   /** A tackle whose closing speed along the line between the two is at least this (m/s) is a big hit (about the top fifth)… */
@@ -32,6 +98,7 @@ export interface ContactNextConfig {
   dragRate: [number, number];
   /** A tackle by the man already hanging on starts both clips this far in, s: past their run-up, so nobody stands up first. */
   wrappedFromS: number;
+  blocks: BlocksConfig;
 }
 
 export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
@@ -50,4 +117,5 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragTurnS: 0.15,
   dragRate: [0.4, 2.2],
   wrappedFromS: 0.2,
+  blocks: DEFAULT_BLOCKS,
 };

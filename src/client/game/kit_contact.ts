@@ -102,7 +102,7 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>, api: 
     if (SOLO[c.kind]) return solo(c, a, b, scale?.a ?? 1);
     let pc: ReturnType<typeof pairedContact>;
     try {
-      pc = paired(c.kind as 'tackle' | 'truck' | 'broken' | 'block', a, b, { ...(c.hit ? { hit: true } : {}), angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, ...(o?.lungeMps ? { lungeMps: o.lungeMps } : {}), cfg: { ...CONTACT, front: c.frontRad, ...(o?.lungeMaxS ? { lunge: { ...(CONTACT.lunge as Record<string, unknown>), maxS: o.lungeMaxS } } : {}) } });
+      pc = paired(c.kind as 'tackle' | 'truck' | 'broken' | 'block', a, b, { ...(c.hit ? { hit: true } : {}), ...c.variant, angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, ...(o?.lungeMps ? { lungeMps: o.lungeMps } : {}), cfg: { ...CONTACT, front: c.frontRad, ...(o?.lungeMaxS ? { lunge: { ...(CONTACT.lunge as Record<string, unknown>), maxS: o.lungeMaxS } } : {}) } });
     } catch (e) {
       // A kit with no drag pair: the carrier is drawn as today.
       if (c.kind === 'drag') return null;
@@ -114,6 +114,7 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>, api: 
       loop: pc.loop,
       ...(c.kind === 'drag' && m.clips[pc.b.action]?.speed ? { loopMps: m.clips[pc.b.action]!.speed! } : {}),
       align: pc.align,
+      ...(pc.drive ? { driveMps: pc.drive.mps } : {}),
       action: { a: pc.a.action, b: pc.b.action },
       delayB: pc.b.delay,
       delayA: pc.a.delay,

@@ -1617,6 +1617,290 @@
     "lying": null
    }
   },
+  "bk_drive": {
+   "frames": 18,
+   "fps": 30,
+   "speed": 1.2,
+   "loop": true,
+   "pair": "bk_driven",
+   "contact": {
+    "left": [
+     [
+      0,
+      0.667
+     ]
+    ],
+    "right": [
+     [
+      0.5,
+      0.167
+     ]
+    ]
+   }
+  },
+  "bk_driven": {
+   "frames": 18,
+   "fps": 30,
+   "speed": 1.2,
+   "loop": true,
+   "contact": {
+    "left": [
+     [
+      0.333,
+      0.944
+     ]
+    ],
+    "right": [
+     [
+      0.833,
+      0.444
+     ]
+    ]
+   }
+  },
+  "bk_shed_l": {
+   "frames": 26,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "bk_shedder_l",
+   "contact": {
+    "left": [
+     [
+      0,
+      0.385
+     ],
+     [
+      0.692,
+      1
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.269
+     ],
+     [
+      0.5,
+      0.577
+     ],
+     [
+      0.885,
+      1
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -1.04,
+     0.18
+    ],
+    "chest": [
+     -1.126,
+     0.228
+    ],
+    "lying": null
+   }
+  },
+  "bk_shed_r": {
+   "frames": 26,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "bk_shedder_l",
+   "contact": {
+    "left": [
+     [
+      0,
+      0.269
+     ],
+     [
+      0.5,
+      0.577
+     ],
+     [
+      0.885,
+      1
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.385
+     ],
+     [
+      0.692,
+      1
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     1.04,
+     0.18
+    ],
+    "chest": [
+     1.126,
+     0.228
+    ],
+    "lying": null
+   }
+  },
+  "bk_shedder_l": {
+   "frames": 26,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.423
+     ],
+     [
+      0.692,
+      0.769
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.231
+     ],
+     [
+      0.5,
+      0.577
+     ],
+     [
+      0.923,
+      1
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     -0.18,
+     1.46
+    ],
+    "chest": [
+     -0.169,
+     1.585
+    ],
+    "lying": null
+   }
+  },
+  "bk_shedder_r": {
+   "frames": 26,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "contact": {
+    "left": [
+     [
+      0,
+      0.231
+     ],
+     [
+      0.5,
+      0.577
+     ],
+     [
+      0.923,
+      1
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.423
+     ],
+     [
+      0.692,
+      0.769
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0.18,
+     1.46
+    ],
+    "chest": [
+     0.169,
+     1.585
+    ],
+    "lying": null
+   }
+  },
+  "bk_pancake": {
+   "frames": 36,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "pair": "bk_pancaked",
+   "contact": {
+    "left": [
+     [
+      0,
+      0.056
+     ],
+     [
+      0.25,
+      0.306
+     ],
+     [
+      0.5,
+      0.528
+     ],
+     [
+      0.722,
+      1
+     ]
+    ],
+    "right": [
+     [
+      0,
+      0.194
+     ],
+     [
+      0.389,
+      0.417
+     ],
+     [
+      0.611,
+      1
+     ]
+    ]
+   },
+   "end": {
+    "hips": [
+     0,
+     1.7
+    ],
+    "chest": [
+     0,
+     2.032
+    ],
+    "lying": "front"
+   }
+  },
+  "bk_pancaked": {
+   "frames": 36,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "end": {
+    "hips": [
+     0,
+     -0.73
+    ],
+    "chest": [
+     0,
+     -1.112
+    ],
+    "lying": "back"
+   }
+  },
   "walk": {
    "frames": 34,
    "fps": 30.44776119402985,

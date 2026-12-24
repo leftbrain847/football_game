@@ -5,6 +5,7 @@
 import { gaitCycle } from './gait.js';
 import { KEYED } from './keys.js';
 import { CONTACT_KEYED } from './contact.js';
+import { BLOCK_NO_CONTACT } from './contact_blocks.js';
 
 export * from './gait.js';
 export { KEYED, BASE_POSE, OVERLAP, HOLD, THROW_RELEASE_AT } from './keys.js';
@@ -29,7 +30,7 @@ export const GAIT_CLIPS = [
 export const ALIGN = { to: 'sprint', clips: ['walk', 'jog', 'run'] };
 
 /** Clips whose feet leave the ground for the body (lying, diving, sliding, leaping): the bake gives them no contact windows. */
-export const NO_CONTACT = ['fall', 'getup', 'getup_back', 'dive', 'slide', 'hurdle'];
+export const NO_CONTACT = ['fall', 'getup', 'getup_back', 'dive', 'slide', 'hurdle', ...BLOCK_NO_CONTACT];
 
 /**
  * Keyed clips baked as another keyed clip mirrored left for right ({ name, mirrorOf }; src/motion_author.js mirrorKeyed),
