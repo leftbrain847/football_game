@@ -163,6 +163,7 @@ import {
   coachNote,
   DEFAULT_COACH,
   trackOpen,
+  type TestSetup,
   withTestSetup,
   addRep,
   DEFAULT_TEST_SETUP,
@@ -234,8 +235,10 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
 import { loadNext, nextPanel, saveNext } from './next/panel';
+import { carrierZoom, zoomStep } from '../../game/next/bz_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -582,27 +585,35 @@ export function runGame(
   }
   /** The tutorial's Test setup (src/client/test_setup.ts), in the same sheet: who plays each spot, from the next snap. */
   function openTestSetup(): void {
+    // Every body size widens the sheet's limits; without it the sheet and the snap hold what is stored to today's, and
+    // an edit leaves the others' stored sizes alone (src/game/next/bz_setup.ts).
+    const wide = nextHas(nextGame, 'bz');
     if (repRun) {
       const spots = repSlots(np, repPlayId(repRun.play));
       const c: TestSetupConfig = {
-        ...REP_TEST_SETUP,
+        ...bzTestSetup(REP_TEST_SETUP, wide),
         labels: { ...REP_TEST_SETUP.labels, ...Object.fromEntries(spots.map((x) => [x.slot, x.label])) },
         customPosition: { ...REP_TEST_SETUP.customPosition, ...Object.fromEntries(spots.map((x) => [x.slot, x.position])) },
       };
+      let shown = heldSetup(repTest, c);
       return hud.showSheet(TEST_SETUP_COPY.title, [
-        testSetupPanel(repTest, (s) => {
-          repTest = s;
-          saveTestSetup(diffStore, s, REP_TEST_SETUP);
+        testSetupPanel(shown, (s) => {
+          repTest = keepStored(repTest, shown, s);
+          shown = s;
+          saveTestSetup(diffStore, repTest, REP_TEST_SETUP);
         }, repRun.players ?? (() => Promise.resolve([])), c, { slots: spots.map((x) => x.slot), teams: true }),
       ], closeSheet);
     }
     const t = opts.tutorial;
     if (!t) return;
+    const c = bzTestSetup(DEFAULT_TEST_SETUP, wide);
+    let shown = heldSetup(testSetup, c);
     hud.showSheet(TEST_SETUP_COPY.title, [
-      testSetupPanel(testSetup, (s) => {
-        testSetup = s;
-        saveTestSetup(diffStore, s);
-      }, t.players ?? (() => Promise.resolve([]))),
+      testSetupPanel(shown, (s) => {
+        testSetup = keepStored(testSetup, shown, s);
+        shown = s;
+        saveTestSetup(diffStore, testSetup);
+      }, t.players ?? (() => Promise.resolve([])), c),
     ], closeSheet);
   }
   function openSettings(): void {
@@ -1171,7 +1182,9 @@ export function runGame(
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
   };
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
-  let testSetup = loadTestSetup(diffStore);
+  let testSetup = loadTestSetup(diffStore, bzTestSetup(DEFAULT_TEST_SETUP, true));
+  /** What a snap plays of a stored setup: held to today's limits unless every body size is on. */
+  const setupNow = (s: TestSetup): TestSetup => heldSetup(s, bzTestSetup(DEFAULT_TEST_SETUP, nextHas(nextGame, 'bz')));
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
   // defense side: your call, kept from rep to rep until you change it), and its own test setup (teams and spots).
   // Oklahoma Run plays as a rep of its own play (src/game/oklahoma.ts): same flow, its own snaps and whistle.
@@ -1183,7 +1196,7 @@ export function runGame(
   let repTally: RepTally = { reps: [] };
   let repCallIx = 0;
   let repDefId: string | null = null;
-  let repTest = repRun ? loadTestSetup(diffStore, REP_TEST_SETUP) : EMPTY_TEST_SETUP;
+  let repTest = repRun ? loadTestSetup(diffStore, bzTestSetup(REP_TEST_SETUP, true)) : EMPTY_TEST_SETUP;
   // Play rep's look (src/game/toy.ts): each side one solid colour, like toy soldiers (brought-in players too), unless
   // the gear's Players row puts the uniforms back. Only reps are painted.
   let toyLook = loadToyLook(diffStore);
@@ -1399,6 +1412,7 @@ export function runGame(
   let forcedPlay: string | null = null;
   let devPaused = false;
   let camScale = 1;
+  let bodyZoom = 1;
   let camOn: { id: string; dist: number; yaw: number; height: number } | null = null;
   let snapMs: number | null = null;
   let selectedId: string | null = null;
@@ -2094,7 +2108,7 @@ export function runGame(
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
       const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers()]);
-      const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
+      const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, setupNow(testSetup));
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
@@ -2145,6 +2159,8 @@ export function runGame(
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
     }
+    // Every body size: bodies past the ordinary limits at their true size, on the snaps the engine plays them so.
+    field.everySize = np.config.next.bz.enabled;
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
   }
@@ -2724,10 +2740,11 @@ export function runGame(
   function repSpec(yourCall: DefenseCall | null = null): RepSpec {
     const r = repRun!;
     const teams: RepSpec['teams'] = {};
-    if (repTest.teams?.offense) teams.offense = lineupOfTestTeam(repTest.teams.offense);
-    if (repTest.teams?.defense) teams.defense = lineupOfTestTeam(repTest.teams.defense);
+    const test = setupNow(repTest);
+    if (test.teams?.offense) teams.offense = lineupOfTestTeam(test.teams.offense);
+    if (test.teams?.defense) teams.defense = lineupOfTestTeam(test.teams.defense);
     const call = repSide === 'offense' ? (r.calls[repCallIx]?.call ?? null) : yourCall;
-    return { play: r.play, side: repSide, call, teams, test: repTest };
+    return { play: r.play, side: repSide, call, teams, test };
   }
 
   /** Line up the next rep: on offense the play is called at once (hike when ready); on defense, your call first. */
@@ -3391,7 +3408,9 @@ export function runGame(
     const rigShot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : drillRigZ === 0 ? rig.update(shotIn, dtS) : backBy(rig.update(onBy(shotIn, drillRigZ), dtS), drillRigZ);
     drillHeldShot = drillRun && curr.phase === 'resolved' ? rigShot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
-    const k = camScale;
+    // Every body size: nearer a very small carrier, back from a very big one (1 for everyone else, src/game/next/bz_draw.ts).
+    bodyZoom = zoomStep(bodyZoom, np.config.next.bz.enabled && curr.yac ? carrierZoom(np.setup.bodies?.[curr.yac.carrierId]?.heightIn) : 1, dtS);
+    const k = camScale * bodyZoom;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
     // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
@@ -3424,7 +3443,7 @@ export function runGame(
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
       venue.camera.position.set(on.x + Math.sin(camOn.yaw) * camOn.dist, camOn.height, on.z + Math.cos(camOn.yaw) * camOn.dist);
-      venue.camera.lookAt(on.x, 0.8, on.z);
+      venue.camera.lookAt(on.x, 0.8 * field.heightOf(camOn.id), on.z);
     }
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
@@ -3469,7 +3488,7 @@ export function runGame(
       if (!followedSpots().has(p.id)) continue;
       const a = prev.get(p.id) ?? p.pos;
       const pos = { x: a.x + (p.pos.x - a.x) * alpha, y: a.y + (p.pos.y - a.y) * alpha };
-      const at = field.screenPoint(venue.camera, pos, HIGHLIGHT.tag.aboveYds, w, h);
+      const at = field.screenPoint(venue.camera, pos, HIGHLIGHT.tag.aboveYds * field.heightOf(p.id), w, h);
       if (at.behind) continue;
       const who = np.onField[p.id];
       const text = tagText(who?.jersey ?? null, who?.lastName ?? null);

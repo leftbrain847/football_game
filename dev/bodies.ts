@@ -5,7 +5,10 @@
  */
 import * as THREE from 'three';
 import { loadEngineKit } from '../src/client/game/engine_kit';
-import { runGame } from '../src/client/game/screen';
+import { REP_TEST_SETUP, runGame } from '../src/client/game/screen';
+import { NEXT_FEATURES } from '../src/game/next';
+import { NEXT_BZ } from '../src/game/next/bz';
+import { TOY_LOOK } from '../src/game/toy';
 import { generateFranchise } from '../src/franchise';
 import { baseProgram } from '../src/league/match';
 import { newTeam, resolveUniform } from '../src/teams';
@@ -59,6 +62,11 @@ async function lineUp(): Promise<void> {
 }
 
 async function rep(kind: string): Promise<void> {
+  // The feature on (or `?off`) whatever its `ready` says: this page only.
+  NEXT_BZ.ready = true;
+  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: !q.has('off'), off: NEXT_FEATURES.map((f) => f.id).filter((x) => x !== 'bz') }));
+  localStorage.setItem(REP_TEST_SETUP.storageKey, q.get('setup') ?? '{}');
+  localStorage.setItem(TOY_LOOK.key, q.get('toy') ?? 'off');
   const fr = generateFranchise(31), [home, away] = fr.league.teams;
   const id = q.get('play') ?? (kind === 'run' ? 'insideZone' : 'slants');
   runGame(home!, away!, () => {}, { rep: { play: baseProgram(id)!, name: id, side: q.get('side') === 'defense' ? 'defense' : 'offense', calls: [] } });

@@ -34,6 +34,10 @@ export interface BzDrawConfig {
   plantFromScale: number;
   /** The fastest a clip can stride (m/s on the neutral body: the sprint at its top playback rate); asked for more, it only leans harder. */
   maxStrideMps: number;
+  /** Marks that size with the man (his shadow; rings only grow) go no smaller than this share of an ordinary man's. */
+  minShadow: number;
+  /** A small man can't tuck a full-size ball into himself: it is held this much further out (m) per unit of scale under 1. */
+  ballOutM: number;
   /** The camera while a man carries: closer to a small one, back from a big one. `power`: of his height over the ordinary band's edge. */
   camera: { smallPower: number; bigPower: number; zoom: Range; easeS: number };
 }
@@ -52,6 +56,8 @@ export const BZ_DRAW: BzDrawConfig = {
   lyingLiftM: 0.4,
   plantFromScale: 0.6,
   maxStrideMps: 19.2,
+  minShadow: 0.35,
+  ballOutM: 0.1,
   camera: { smallPower: 0.4, bigPower: 0.35, zoom: [0.5, 1.3], easeS: 0.4 },
 };
 
@@ -116,6 +122,26 @@ export const lyingLift = (g: number, a: { y: number }, c: BzDrawConfig = BZ_DRAW
 
 /** The speed his clips are asked for (m/s on the neutral body): the ground he covers over his scale, held to what a clip can stride. */
 export const strideMps = (speedMps: number, scale: number, c: BzDrawConfig = BZ_DRAW): number => Math.min(c.maxStrideMps, speedMps / scale);
+
+/** What the field reads off a figure drawn at his true size: his overall scale and girth. */
+export interface DrawnSize { scale?: number; girth?: number }
+
+/** His width on the ground against the neutral body's, for his blob shadow; 1 for a figure not drawn by this feature. */
+export const shadowSize = (f: DrawnSize, c: BzDrawConfig = BZ_DRAW): number => (f.girth === undefined ? 1 : Math.max(c.minShadow, (f.scale ?? 1) * f.girth));
+
+/** The same for a ring at his feet: it grows to clear a big man, and stays as it is round a small one so he can be found. */
+export const ringSize = (f: DrawnSize): number => (f.girth === undefined ? 1 : Math.max(1, (f.scale ?? 1) * f.girth));
+
+/** How high things measured on an ordinary man (a tag over his head, where a tap finds him) sit on this one. */
+export const heightSize = (f: DrawnSize): number => (f.girth === undefined ? 1 : (f.scale ?? 1));
+
+/** The carried ball from the neutral body's carry spot (m: forward and to the side, times `k`; up): at his size, never sunk in him or in the turf. */
+export function carrySpot(at: { fwd: number; side: number; up: number }, f: DrawnSize, ballRadiusM: number, c: BzDrawConfig = BZ_DRAW): { fwd: number; side: number; k: number; up: number } {
+  const k = f.scale ?? 1;
+  if (f.girth === undefined) return { fwd: at.fwd, side: at.side, k, up: at.up * k };
+  const w = k * f.girth, out = Math.max(0, 1 - k) * c.ballOutM;
+  return { fwd: at.fwd * w + out, side: at.side * w + (at.side < 0 ? -out : out), k: 1, up: Math.max(ballRadiusM, at.up * k) };
+}
 
 /** How much closer (under 1) or farther (over 1) the camera stands while a man of this height carries the ball; 1 in the ordinary band. */
 export function carrierZoom(heightIn: number | null | undefined, c: BzDrawConfig = BZ_DRAW): number {

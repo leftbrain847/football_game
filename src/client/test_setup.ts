@@ -182,13 +182,19 @@ export function testSetupPanel(initial: TestSetup, onChange: (s: TestSetup) => v
     // Every rating at once: sets each field below (each can still be changed after).
     all.input.addEventListener('input', () => { for (const e of each) e.f.input.value = all.input.value; });
     const details = el('details', { className: 'ts-each' }, [el('summary', { text: TEST_SETUP_COPY.eachRating }), el('div', { className: 'ts-grid' }, each.map((e) => e.f.row))]);
+    // One tap fills in a size (Use still puts him on the field).
+    const quick = (c.quick ?? []).map((k) => {
+      const b = el('button', { className: 'ghost small ts-quick', text: k.label, onClick: () => { h.input.value = String(k.heightIn); w.input.value = String(k.weightLb); } });
+      b.type = 'button';
+      return b;
+    });
     const use = el('button', { className: 'ts-use', text: TEST_SETUP_COPY.use, onClick: () => {
       const ratings: Partial<Record<RatingKey, number>> = {};
       for (const e of each) ratings[e.k] = valueOf(e.f.input, L.rating, c.custom.rating);
       set(slot, customPlayer(slot, { heightIn: valueOf(h.input, L.heightIn, c.custom.heightIn), weightLb: valueOf(w.input, L.weightLb, c.custom.weightLb) }, c.custom.rating, ratings, c));
     } });
     use.type = 'button';
-    row.appendChild(el('div', { className: 'ts-editor' }, [el('div', { className: 'ts-grid' }, [h.row, w.row, all.row]), details, el('div', { className: 'ts-actions' }, [use, el('button', { className: 'ghost small', text: TEST_SETUP_COPY.cancel, onClick: paint })])]));
+    row.appendChild(el('div', { className: 'ts-editor' }, [el('div', { className: 'ts-grid' }, [h.row, w.row, all.row]), ...(quick.length ? [el('div', { className: 'ts-actions' }, quick)] : []), details, el('div', { className: 'ts-actions' }, [use, el('button', { className: 'ghost small', text: TEST_SETUP_COPY.cancel, onClick: paint })])]));
   }
 
   function teamRows(): HTMLElement[] {

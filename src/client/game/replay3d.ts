@@ -128,6 +128,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   let pendingKit: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
   // Until the real players are in (or `kitWaitMs` passed), the lead-in holds: the first look is the real thing.
   let waiting = o.realPlayers !== false;
+  field.everySize = reel.config.next.bz.enabled;
   const lineUp = (): void => {
     field.setPlay(reel.views[reel.start]!, reel.offense, reel.numbers, reel.bodies, looksOf(reel.players));
     rig.snap();
