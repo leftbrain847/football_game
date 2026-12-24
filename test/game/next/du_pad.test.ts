@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { hooks, key, places, press, rec, start, stop, wait } from '../tap_screen_harness';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
+import { NEXT_FEATURES } from '../../../src/game/next';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
 import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
 import { ballHolder, duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
 import { config } from '../tap_screen_harness';
+
+/** Every other feature off, whatever has landed by now. */
+const ONLY_DU = NEXT_FEATURES.map((f) => f.id).filter((id) => id !== 'du');
 
 const RUSH: DuChoices = DEFAULT_DU_PAD.rush;
 describe('the d-pad on defense, the rules', () => {
@@ -61,7 +65,7 @@ const sent = (type: PlayerInput['type']) => (rec.sent as PlayerInput[]).filter((
 
 /** Their snap, you on a lineman, blocked, Next gameplay `on`. */
 async function rushing(w: number, h: number, on: boolean): Promise<void> {
-  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: ONLY_DU }));
   Object.assign(window, { localStorage });
   await start({}, w, h);
   game().theirBall();
