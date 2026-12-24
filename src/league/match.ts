@@ -384,8 +384,9 @@ export interface SnapOverride {
    */
   layers?: readonly DeepPartial<LayeredConfig>[];
   /**
-   * On offense: what its fourth-down kick is kicked under on top of the game's rules (your press on the game screen,
-   * `next.ki`). Logged on the kick's row, so `recomputeKick` gives it back. Ignored when the step isn't its kick.
+   * On offense: what its kick in this step (on fourth down, or the extra point after its touchdown) is kicked under on
+   * top of the game's rules (your press on the game screen, `next.ki`). Logged on the kick's row, so `recomputeKick` gives
+   * it back. Ignored when the step has no such kick.
    */
   kick?: readonly DeepPartial<LayeredConfig>[];
   /**
@@ -1138,9 +1139,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
-        const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
+        const own = mineT?.kick?.length ? mineT.kick : [];
+        if (own.length) used.add('kick');
+        const x = extraPoint(series, own.length ? resolveConfig(base, ...own) : cfg, s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
-        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x);
+        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }

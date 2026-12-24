@@ -46,8 +46,8 @@ export interface KickAsk {
   /** The kicker: his accuracy (-1 to 1) steadies the line; a punter's usual distance. */
   accuracy: number;
   grossYds: number;
-  /** Kick it: the engine's kick under this press, and the config it was kicked under. Called once. */
-  decide(press: KickPress | null): { done: KickDone; config: ResolvedConfig; ret?: DrawnReturn };
+  /** Kick it: the engine's kick under this press, and the config it was kicked under. Called once. Null: there was no kick after all (`onDone` comes next). */
+  decide(press: KickPress | null): { done: KickDone; config: ResolvedConfig; ret?: DrawnReturn } | null;
   /** The picture is over (or skipped): the game goes on. */
   onDone(): void;
   /** Back to the call, before it is kicked (yours). */
@@ -138,6 +138,7 @@ export class KickPlay {
   private decide(press: KickPress | null): void {
     const a = this.ask!, l = this.lined!;
     const r = a.decide(press), S = DEFAULT_SCENE;
+    if (!r) return this.finish();
     const flight = kickFlight(r.done, r.config, { x: l.strike.x, backYds: l.losY - l.strike.y });
     const ret = r.ret ?? { yds: 0 };
     this.done = { flight, ret, seconds: sceneSeconds(l, flight, ret), good: r.done.kick.good, press, config: r.config };

@@ -97,9 +97,9 @@ export type NextDraw =
   | { kind: 'banner'; banner: Banner | null; records: PlayRecord[]; kick?: LeagueKick | null }
   | { kind: 'over' };
 
-/** A fourth-down kick a step took, as the screen draws it (seated: team 0 is you), and its banner. */
+/** A kick a step took (on fourth down, or your extra point), as the screen draws it (seated: team 0 is you), and its banner. */
 export interface LeagueKick {
-  call: 'punt' | 'fieldGoal';
+  call: 'punt' | 'fieldGoal' | 'extraPoint';
   kick: KickResult;
   seed: number;
   /** The series it was kicked from. */
@@ -195,7 +195,7 @@ export interface YourLineup {
 }
 
 /** A snap you played, taken: the step, its records, and whether its row is the snap the screen ran (it always should be). */
-export interface PlayedStep { step: StepResult; records: PlayRecord[]; row: number | null; matched: boolean }
+export interface PlayedStep { step: StepResult; records: PlayRecord[]; row: number | null; matched: boolean; /** Its extra point, for drawing it: null, none was kicked. */ pat: LeagueKick | null }
 
 /** The inputs a snap you play was given, at the engine tick each went in (the stepper runs the snap again from them). */
 export class TakenInputs {
@@ -386,12 +386,12 @@ export class LeagueGame {
    * if you went for two, is your staff's call run as the sim runs it. Inputs the step would refuse come back as words
    * and the run is unchanged.
    */
-  playYours(l: YourLineup, inputs: readonly TimedInput[], local: PlayState, tryPick?: SnapOverride['try'], picked?: string): PlayedStep | Refused {
+  playYours(l: YourLineup, inputs: readonly TimedInput[], local: PlayState, tryPick?: SnapOverride['try'], picked?: string, kick?: SnapOverride['kick']): PlayedStep | Refused {
     // The stepper's own checks, before the step begins (once it has begun, a refusal would break the run).
     if (!inputs.some((x) => x.tick === 0 && x.input.type === 'callPlay') || !inputs.some((x) => x.input.type === 'snap')) return { refused: 'the snap was not called and snapped' };
     if (inputs.some((x) => x.input.type === 'callPlay' && x.input.playId !== l.snap.playId)) return { refused: 'a call that is not the snap\'s play' };
     // Inputs at or after the whistle's tick never reach the engine (`runPlay` stops at the resolved state): not logged.
-    const ov: SnapOverride = { ...l.ov, inputs: inputs.filter((x) => x.tick < local.tick), ...(tryPick !== undefined ? { try: tryPick } : {}) };
+    const ov: SnapOverride = { ...l.ov, inputs: inputs.filter((x) => x.tick < local.tick), ...(tryPick !== undefined ? { try: tryPick } : {}), ...(kick?.length ? { kick } : {}) };
     try {
       this.run.peek(ov);
     } catch (e) {
@@ -412,7 +412,7 @@ export class LeagueGame {
     if (picked !== undefined && row !== null && l.snap.offense === 0) this.yourIds.set(row, picked);
     const t = this.took(r.value, before);
     const matched = same && row !== null && wh.plays[row]![COL.check] === stateCheck(local) && wh.plays[row]![COL.ticks] === local.tick;
-    return { step: t.step, records: t.records, row, matched };
+    return { step: t.step, records: t.records, row, matched, pat: this.kickOf(t, true) };
   }
 
   /** Sim on until the ball changes hands (a drive's end, a score's kickoff) or the game ends: every step taken whole. */
@@ -440,18 +440,18 @@ export class LeagueGame {
     return this.kickOf(r);
   }
 
-  /** A step's fourth-down kick from its row (played again, `recomputeKick`), or null. */
-  private kickOf(r: LeagueStep): LeagueKick | null {
-    const wh = this.view().log!, i = r.step.rows[0];
+  /** A step's fourth-down kick (or, `pat`, its extra point) from its row (played again, `recomputeKick`), or null. */
+  private kickOf(r: LeagueStep, pat = false): LeagueKick | null {
+    const wh = this.view().log!, i = pat ? r.step.rows.find((k) => PLAY_KINDS[wh.plays[k]![COL.kind]!] === 'extraPoint') : r.step.rows[0];
     const row = i === undefined ? undefined : wh.plays[i], call = row ? PLAY_KINDS[row[COL.kind]!] : undefined;
-    if (!row || i === undefined || (call !== 'punt' && call !== 'fieldGoal')) return null;
+    if (!row || i === undefined || (call !== 'extraPoint' && call !== 'punt' && call !== 'fieldGoal') || (call === 'extraPoint') !== pat) return null;
     const { kick, struck } = recomputeKick(wh, i), offense = this.side(row[COL.offense] as Team), score: [number, number] = [0, 0];
     score[offense] = row[COL.scoreOff]!;
     score[offense === 0 ? 1 : 0] = row[COL.scoreDef]!;
     const drive = { offense, down: row[COL.down]!, distance: row[COL.distance]!, yardsToGoal: row[COL.yardsToGoal]!, spotX: row[COL.spotX]!, plays: 1 };
     const key = row[COL.kicker]!;
     return {
-      call, kick: { ...kick, team: offense, scoredBy: kick.scoredBy === null ? null : this.side(kick.scoredBy) }, seed: row[COL.seed]!,
+      call, kick: { ...kick, team: this.side(kick.team), scoredBy: kick.scoredBy === null ? null : this.side(kick.scoredBy) }, seed: row[COL.seed]!,
       from: { score, drive, plays: 0, last: null }, ...(struck ? { struck } : {}), banner: this.bannerOf(r.records)!, kicker: key >= 0 ? this.who.get(wh.players[key]!.id) : undefined,
     };
   }

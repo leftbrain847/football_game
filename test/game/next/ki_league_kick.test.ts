@@ -1,6 +1,6 @@
 /** Your kicks in a league game (lane KI): your staff still makes the call; your press is on the step and its row. */
 import { describe, expect, it } from 'vitest';
-import type { DeepPartial, LayeredConfig } from '../../../engine/src';
+import { runPlay, type DeepPartial, type LayeredConfig } from '../../../engine/src';
 import { COL, isKickRow, kickCheck, PLAY_KINDS } from '../../../src/league/playlog';
 import { playJob, recomputeKick, startJob, type GameResult } from '../../../src/league';
 import { isRefused, LeagueGame, type LeagueKick } from '../../../src/game/league_game';
@@ -62,5 +62,36 @@ describe('a league kick you strike', () => {
     expect(() => run.step({ team: 0, kick: [null as never] })).toThrow(/kick/);
     expect(() => run.step({ team: 0, kick: [{ next: { ki: { press: { power: NaN, aim: 0 } } } }] })).toThrow(/kick/);
     expect(run.step({ team: 0, kick: press(1, 0) }).n).toBe(1);
+  });
+});
+
+describe('your extra point in a league game', () => {
+  it('your press is on the try of the snap you scored on, and its row plays again', () => {
+    let pats = 0, good = 0;
+    for (const g of parityGames().filter((x) => x.name.startsWith('standard') && !x.name.includes('xfl'))) for (const seat of [0, 1] as const) {
+      const lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'THM'], seat), wide = seat === 1;
+      for (let n = 0; n < 3000 && !lg.done; n++) {
+        const l = lg.lineUp({});
+        if (!l || isRefused(l) || !('ov' in l) || l.snap.offense !== 0) { lg.step(); continue; }
+        // Your snap as the sim would run it, but handed in as yours.
+        const inputs = l.snap.inputs, r = runPlay({ config: l.snap.config, setup: l.snap.setup, inputs: inputs.map((x) => ({ tick: x.tick, input: x.input })), log: false });
+        const td = lg.yourTouchdown(l, r.state);
+        const p = lg.playYours(l, inputs, r.state, td ? lg.tryOf(0) : undefined, undefined, press(1, wide ? 1 : 0));
+        if (isRefused(p)) throw new Error(p.refused);
+        if (!p.pat) continue;
+        pats++;
+        expect(p.pat).toMatchObject({ call: 'extraPoint', kick: { team: 0 } });
+        if (p.pat.kick.good) good++;
+        if (wide) expect(p.pat.kick.good).toBe(false);
+      }
+      const wh = lg.finish().log!;
+      wh.plays.forEach((r, k) => {
+        if (!isKickRow(r)) return;
+        const a = recomputeKick(wh, k);
+        expect(kickCheck(a.kick, a.after)).toBe(r[COL.check]);
+      });
+    }
+    expect(pats).toBeGreaterThan(3);
+    expect(good).toBeGreaterThan(0);
   });
 });

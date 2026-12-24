@@ -1068,6 +1068,8 @@ export function runGame(
   // Change play pressed: the next `enter` is this snap's picker again, so the flip holds.
   let recalled = false;
   let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
+  // Your extra point struck (`strikeLeagueTry`): its step is taken as you let go, and the whistle finds its record here.
+  let lgTaken: { record: PlayRecord; pat: LeagueKick | null } | null = null;
   // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
   let lgTakeOver = false;
   // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
@@ -2684,7 +2686,7 @@ export function runGame(
 
   /** Your try in a league game, picked at your touchdown's whistle (it is part of the step), then the whistle goes on. */
   function showLeagueTryPicker(then: () => void): void {
-    const options = tryChoices(cfg0Of()).map((o, i) => el('button', { className: 'try-opt', onClick: () => { lgTry = lg!.tryOf(i); then(); } }, [
+    const options = tryChoices(cfg0Of()).map((o, i) => el('button', { className: 'try-opt', onClick: () => { if (o.kick && leagueKicks()) return strikeLeagueTry(i, then); lgTry = lg!.tryOf(i); then(); } }, [
       el('b', { text: `${o.points} pt${o.points === 1 ? '' : 's'}` }), el('span', { text: o.kick ? 'kick it' : `from the ${o.yardsToGoal}` }),
     ]));
     hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Touchdown! Go for…' })]), el('div', { className: 'try-grid' }, options)]));
@@ -3066,6 +3068,21 @@ export function runGame(
       onDone: () => { if (k) leagueKicked(k, before); },
     });
   }
+  /** Your extra point in a league game: struck by you, and the touchdown's step taken with it; then the whistle goes on. */
+  function strikeLeagueTry(i: number, then: () => void): void {
+    const mine = lgMine!, back = (): void => showLeagueTryPicker(then);
+    putKickUp({
+      call: 'extraPoint', team: 0, from: game.series, mine: true, config: resolveConfig(base, { next: { ki: { enabled: true } } }), onBack: back,
+      decide: (press) => {
+        const layers: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true, press } } }];
+        lgTry = lg!.tryOf(i);
+        lgTaken = finishYourLeaguePlay(mine, curr, layers);
+        // The clock ran out on the touchdown: no try was kicked, so there is none to draw.
+        return lgTaken.pat ? { done: lgTaken.pat, config: resolveConfig(base, ...layers) } : null;
+      },
+      onDone: then,
+    });
+  }
   function leagueKicked(k: LeagueKick, before: GameState): void {
     game = lg!.state();
     leagueMilestones(before);
@@ -3102,7 +3119,7 @@ export function runGame(
    * A league snap's whistle (`LeagueGame.whistle`): the game is the run's after its step (taken before the snap was
    * drawn); the snap's record comes back for the banner, its try and kicks in `lgAfter`.
    */
-  function finishLeaguePlay(state: PlayState): PlayRecord {
+  function finishLeaguePlay(state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     if (lgMine) return finishYourLeaguePlay(lgMine, state);
     lgPlay = null;
     const w = lg!.whistle();
@@ -3122,7 +3139,7 @@ export function runGame(
       mileNow = pickMilestone(hits, M.followed);
     }
     lgAfter = w.after;
-    return w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' };
+    return { record: w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' }, pat: null };
   }
   // A league snap's try and kicks after it, in words for its banner.
   let lgAfter = '';
@@ -3131,7 +3148,7 @@ export function runGame(
    * A league snap you played, over: its step is taken through the stepper's live path with the inputs you gave, tick
    * by tick, and your try (`LeagueGame.playYours`); its row is the snap you played. The game is the run's after it.
    */
-  function finishYourLeaguePlay(l: YourLineup, state: PlayState): PlayRecord {
+  function finishYourLeaguePlay(l: YourLineup, state: PlayState, press?: DeepPartial<LayeredConfig>[]): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
@@ -3140,7 +3157,7 @@ export function runGame(
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
       qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
     }
-    const r = g.playYours(l, taken.all, state, lgTry, lgPick);
+    const r = g.playYours(l, taken.all, state, lgTry, lgPick, press);
     let records: PlayRecord[];
     if (isRefused(r)) {
       // Not expected (the screen sends what the step takes): the sim's snap stands in for it, and you're told.
@@ -3164,12 +3181,17 @@ export function runGame(
     }
     const [snap, ...rest] = records;
     lgAfter = rest.filter((x) => x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
-    return snap ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' };
+    return { record: snap ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' }, pat: isRefused(r) ? null : r.pat };
   }
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    if (lg) return finishLeaguePlay(state);
+    if (lg && lgTaken) {
+      const r = lgTaken.record;
+      lgTaken = null;
+      return r;
+    }
+    if (lg) return finishLeaguePlay(state).record;
     if (returning) {
       const r = finishReturn(returning.punt, returning.np, state, tape, base, F, lineups, liveLog ?? undefined);
       returning = null;

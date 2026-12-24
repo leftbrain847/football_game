@@ -8,6 +8,9 @@ import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
 const h = () => hooks as unknown as KiHooks;
+type FakeEl = InstanceType<typeof dom.FakeElement>;
+/** An element of the stand-in page and everything in it. */
+const all = (n: unknown): FakeEl[] => (n && typeof n === 'object' ? [n as FakeEl, ...((n as { children?: unknown[] }).children ?? []).flatMap(all)] : []);
 const on = (v: boolean) => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: v, off: [] }));
 beforeEach(() => {
   (window as unknown as { localStorage: Storage }).localStorage = localStorage;
@@ -232,7 +235,6 @@ describe('what a kick leaves behind', () => {
     h().scored();
     await wait(100);
     const pick = (): void => {
-      const all = (n: unknown): InstanceType<typeof dom.FakeElement>[] => (n && typeof n === 'object' ? [n as InstanceType<typeof dom.FakeElement>, ...((n as { children?: unknown[] }).children ?? []).flatMap(all)] : []);
       const b = (rec.controls as unknown[]).flatMap(all).find((e) => e.className === 'try-opt')!;
       for (const f of b.listeners.get('click') ?? []) f({});
     };
@@ -299,5 +301,46 @@ describe('what a kick leaves behind', () => {
     await wait(300);
     expect(h().kick().active).toBe(true);
     expect(h().game().log).toHaveLength(0);
+  });
+});
+
+describe('your extra point in a league game', () => {
+  it('scored, picked, struck: drawn, then the touchdown\'s banner, and the game goes on once', async () => {
+    on(true);
+    // A house rule that makes every run a touchdown, so the first snap scores.
+    const g = parityGames().find((x) => x.name === 'standard full length')!;
+    const engine = { ...(g.ctx.game.engine as object), customRules: { list: [{ name: 'Runs score', when: [{ id: 'run' }], then: { id: 'touchdown' } }] } };
+    const run = startJob({ ...g.ctx, game: { ...g.ctx.game, engine } } as typeof g.ctx, g.job);
+    for (let i = 0; i < 60; i++) { const p = run.peek(); if (p?.kind === 'snap' && p.snap.offense === 0) break; run.step(); }
+    await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true });
+    const rows = (): number => run.view().log!.plays.length, before = rows(), score = run.view().series.score[0];
+    key('r');
+    key('1');
+    await wait(500);
+    key(' ');
+    const picker = (): FakeEl | undefined => (rec.controls as unknown[]).flatMap(all).find((e) => e.className === 'try-opt');
+    for (let i = 0; i < 400 && !picker(); i++) await wait(50);
+    const click = (b: FakeEl): void => { for (const f of b.listeners.get('click') ?? []) f({}); };
+    click(picker()!);
+    await wait(200);
+    expect(h().kick().active).toBe(true);
+    // Put away, it is the try to pick again; nothing is taken until you let go.
+    key('Escape');
+    await wait(100);
+    expect(h().kick().active).toBe(false);
+    expect(rows()).toBe(before);
+    click(picker()!);
+    await wait(100);
+    const f = press({ x: 200, y: 600 });
+    await wait(950);
+    f.up();
+    for (let i = 0; i < 300 && h().kick().active; i++) await wait(50);
+    expect(rows()).toBeGreaterThan(before);
+    expect(run.view().series.score[0]).toBeGreaterThanOrEqual(score + 6);
+    const taken = rows();
+    expect(h().stage()).toEqual({ kind: 'result' });
+    expect(rows()).toBe(taken);
+    await wait(4000);
+    expect(h().stage().kind).not.toBe('result');
   });
 });
