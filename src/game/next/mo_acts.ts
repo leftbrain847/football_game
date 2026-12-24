@@ -13,8 +13,8 @@ export interface ActConfig {
   brake: { decel: number; forS: number; fromMps: number; underMps: number; rate: number; lastS: number };
   /** No second plant or brake for this long after one, s. */
   restS: number;
-  /** Driving out: speeding up at least `on` m/s² (kept until under `off`), below `mps`. */
-  drive: { on: number; off: number; mps: number };
+  /** Driving out: speeding up at least `on` m/s² (kept until under `off`), below `mps`, for `afterS` (one jerk of the sim is no drive). */
+  drive: { on: number; off: number; mps: number; afterS: number };
   /** His speeding up and turning are read over about this long, s (the sim moves in 50 ms steps). */
   readS: number;
   /**
@@ -35,22 +35,22 @@ export interface ActConfig {
   reach: { leadS: number; onRunMps: number; lastS: number; withinYds: number };
   /** A defender this near the ball carrier (yd) and this slow (m/s) chops his feet. */
   chop: { yds: number; mps: number };
-  /** Standing, he turns on the spot with small steps, not on fixed feet, from `on` rad/s (read over `readS`) until under `off`, for at least `forS`. */
-  pivot: { on: number; off: number; readS: number; forS: number };
+  /** Standing, he turns on the spot with small steps, not on fixed feet, from `on` rad/s (read over `readS`) until under `off`, for at least `forS`; not before he has stood `afterS` (at the snap he only squares up). */
+  pivot: { on: number; off: number; readS: number; forS: number; afterS: number };
 }
 
 export const DEFAULT_ACTS: ActConfig = {
   plant: { turn: 3, forS: 0.07, mps: [2.2, 4.6], from: 0.08, rate: 1.25, lastS: 0.34 },
   brake: { decel: 5, forS: 0.09, fromMps: 3.4, underMps: 3.6, rate: 1.15, lastS: 0.48 },
   restS: 0.7,
-  drive: { on: 3, off: 1, mps: 5.5 },
+  drive: { on: 3, off: 1, mps: 5.5, afterS: 0.07 },
   readS: 0.06,
   throwing: { windRate: 0.42, whipRate: 1.2, awayYds: 0.3, stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
   catching: { sidelineYds: 1.6, tapMps: 4, endMps: 4.6, turnMps: 3.2, tapS: 0.7, turnS: 0.6 },
   // 3d_engine's catch has the hands at the ball 0.2 s in, and the picker's own catch starts there (`catchFrom`).
   reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55, withinYds: 3.5 },
   chop: { yds: 3.2, mps: 2 },
-  pivot: { on: 1, off: 0.3, readS: 0.12, forS: 0.3 },
+  pivot: { on: 1, off: 0.3, readS: 0.12, forS: 0.3, afterS: 0.12 },
 };
 
 /** A one-shot under way, `t` s into its clip (at its `rate`), with `leftS` s to go: `over`: it goes over a clip the events picked (a throw, a catch); a plant or a brake never does. */
@@ -72,6 +72,9 @@ export interface ActState {
   /** The fastest he went lately, m/s (falls away over about a second). */
   peak: number;
   driving: boolean;
+  /** How long he has been speeding up enough to drive, and standing, s. */
+  driveS: number;
+  stillS: number;
   /** The way his body faced last frame, and whether he is turning on the spot. */
   facing: number | null;
   pivotRate: number;
@@ -86,7 +89,7 @@ export interface ActState {
   tick: number;
 }
 
-export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivotRate: 0, pivoting: false, pivotS: 0, aim: null, ballFrom: null, dueMs: null, tick: -1 });
+export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, driveS: 0, stillS: 0, facing: null, pivotRate: 0, pivoting: false, pivotS: 0, aim: null, ballFrom: null, dueMs: null, tick: -1 });
 
 /** What the field tells it about one man this frame. */
 export interface ActInput {
@@ -138,7 +141,8 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
   const peak = Math.max(speed, st.peak * Math.exp(-dtS / 1.2));
   // The body turns a little on each of the sim's ticks and rests between them: read over a few, and held, or he would twitch.
   const pivotRate = st.pivotRate + ((st.facing === null ? 0 : Math.abs(turnTo(st.facing, i.facing)) / dtS) - st.pivotRate) * (1 - Math.exp(-dtS / c.pivot.readS));
-  const pivoting = i.way === 'still' && (st.pivoting ? pivotRate > c.pivot.off || st.pivotS < c.pivot.forS : pivotRate > c.pivot.on);
+  const stillS = i.way === 'still' ? st.stillS + dtS : 0, drives = i.way === 'forward' && speed < c.drive.mps && accel > (st.driving ? c.drive.off : c.drive.on), driveS = drives ? st.driveS + dtS : 0;
+  const pivoting = i.way === 'still' && (st.pivoting ? pivotRate > c.pivot.off || st.pivotS < c.pivot.forS : pivotRate > c.pivot.on && stillS >= c.pivot.afterS);
   const n: ActState = {
     act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS * st.act.rate, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, ballFrom: st.ballFrom, dueMs: st.dueMs, tick: i.tick,
     cutS: Math.abs(turning) >= c.plant.turn && speed >= c.plant.mps[0] && speed <= c.plant.mps[1] && i.way === 'forward' ? st.cutS + dtS : 0,
@@ -146,7 +150,7 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     sinceS: st.sinceS + dtS,
     facing: i.facing,
     pivotRate, pivoting, pivotS: pivoting === st.pivoting ? st.pivotS + dtS : 0,
-    driving: i.way === 'forward' && speed < c.drive.mps && accel > (st.driving ? c.drive.off : c.drive.on),
+    driving: drives && (st.driving || driveS >= c.drive.afterS), driveS, stillS,
   };
   const start = (name: string, leftS: number, rate = 1, from = 0, over = false) => {
     n.act = { name, t: 0, leftS, rate, from, over };
