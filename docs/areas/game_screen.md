@@ -192,7 +192,10 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### TR
-- Nothing merged yet.
+- Drills for the Next controls (`src/game/next_drills.ts`): tutorial lessons, run by the tutorial's own code through `startDrills` (`src/client/tutorial.ts`), from a "New moves" tile on the title screen that exists only while a feature with a drill is on. Ten: stumble, chain, freeze, reach (BC), stepping up (OL), jump ball (CT), break free (TK), hot route (PS), rush (DU), field goal (KI).
+- A drill passes on the play's events (`LessonConfig.passWhen`), or by the kick. `defend` puts you on that defender (`lessonDefense`), `kick` brings up the meter (`showLessonKick`), `hotRoute` is the one lesson that lets a call at the line through.
+- A drill's own feature numbers go on last (`drillOwn`): some features switch on with every number of theirs, and would undo the drill's.
+- To add one: an entry in `NEXT_DRILLS`, its id in `DrillId`, and a test in `test/game/next/drills.test.ts` that the right hand passes and the lazy, early and mashing ones don't, on every difficulty with every feature on. When another lane retunes its feature, that test is what says a drill has gone soft.
 
 ### PL
 - See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
