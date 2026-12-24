@@ -54,6 +54,10 @@ export interface AoView {
   lead: number;
   /** Null in a game without a clock. */
   clock: { half: number; game: number; secondHalf: boolean; timeouts: number } | null;
+  /** It kicks field goals (on its last down). Without, only a touchdown will do. */
+  kicks: boolean;
+  /** Its snaps so far on this drive. */
+  drivePlays: number;
   /** The first snap after taking the ball away. */
   suddenChange: boolean;
   /** This offense's snaps this game, oldest first. */
@@ -72,21 +76,21 @@ export interface AoDecision {
 const bandOf = (distance: number, d: Pick<DefenseCallerConfig, 'shortYardageYds' | 'longYardageYds'>): Band =>
   distance <= d.shortYardageYds ? 'short' : distance >= d.longYardageYds ? 'long' : 'medium';
 
-/** A play's edge (expected points over that play's usual) against a coverage, with or without a blitz. */
+/** What a play is worth (expected points, by the measured table) against a coverage, with or without a blitz. */
 export function aoEdge(p: Pick<AoPlay, 'key' | 'kind' | 'depth'>, coverage: CoverageType, blitz: boolean, c: NextAoConfig): number {
   const row = c.edge[p.key] ?? c.edge[p.kind === 'run' ? c.edgeFallback.run : c.edgeFallback[p.depth ?? 'medium']];
-  return row ? row.coverage[coverage] + (blitz ? row.blitz : 0) : 0;
+  return row ? c.ownShare * row.own + row.coverage[coverage] + (blitz ? row.blitz : 0) : 0;
 }
 
 /**
  * What the defense is likely to play here, from what it has shown: recent snaps and like distances count most, on top
- * of an ordinary coordinator's odds worth `read.priorSnaps` snaps. `confidence` 0 before a snap is seen.
+ * of an ordinary coordinator's odds worth `read.priorSnaps` snaps. `sure`: 0 before a snap is seen, toward 1.
  */
-export function readDefense(v: Pick<AoView, 'distance' | 'history'>, c: NextAoConfig, d: DefenseCallerConfig): { coverage: Record<CoverageType, number>; blitz: number; usual: Record<CoverageType, number>; usualBlitz: number } {
-  const band = bandOf(v.distance, d), usual = {} as Record<CoverageType, number>, coverage = {} as Record<CoverageType, number>;
+export function readDefense(v: Pick<AoView, 'distance' | 'history'>, c: NextAoConfig, d: DefenseCallerConfig): { coverage: Record<CoverageType, number>; blitz: number; sure: number } {
+  const band = bandOf(v.distance, d), coverage = {} as Record<CoverageType, number>;
   const total = COVERAGE_TYPES.reduce((a, t) => a + Math.max(0, d.coverage[band][t]), 0) || 1;
   const usualBlitz = d.blitzers > 0 ? d.blitzChance[band] : 0;
-  for (const t of COVERAGE_TYPES) coverage[t] = (usual[t] = Math.max(0, d.coverage[band][t]) / total) * c.read.priorSnaps;
+  for (const t of COVERAGE_TYPES) coverage[t] = (Math.max(0, d.coverage[band][t]) / total) * c.read.priorSnaps;
   let seen = c.read.priorSnaps, blitz = usualBlitz * c.read.priorSnaps, fade = 1;
   for (let i = v.history.length - 1; i >= 0; i--) {
     const h = v.history[i]!, w = fade * (bandOf(h.distance, d) === band ? 1 : c.read.otherBand);
@@ -96,14 +100,15 @@ export function readDefense(v: Pick<AoView, 'distance' | 'history'>, c: NextAoCo
     fade *= c.read.fade;
   }
   for (const t of COVERAGE_TYPES) coverage[t] /= seen;
-  return { coverage, blitz: blitz / seen, usual, usualBlitz };
+  return { coverage, blitz: blitz / seen, sure: 1 - c.read.priorSnaps / seen };
 }
 
-/** How much better a play does against what this defense shows than against an ordinary one (expected points). */
-export function habitEdge(p: AoPlay, read: ReturnType<typeof readDefense>, c: NextAoConfig): number {
-  let e = 0;
-  for (const t of COVERAGE_TYPES) e += (read.coverage[t] - read.usual[t]) * aoEdge(p, t, false, c);
-  return e + (read.blitz - read.usualBlitz) * (aoEdge(p, 'zone', true, c) - aoEdge(p, 'zone', false, c));
+/** What each play is worth against what this defense shows, over the book's average here; nothing before it has shown any. */
+export function habitEdges(plays: readonly AoPlay[], read: ReturnType<typeof readDefense>, c: NextAoConfig): number[] {
+  const worth = plays.map((p) => COVERAGE_TYPES.reduce((e, t) => e + read.coverage[t] * ((1 - read.blitz) * aoEdge(p, t, false, c) + read.blitz * aoEdge(p, t, true, c)), 0));
+  let sum = 0, odds = 0;
+  plays.forEach((p, i) => { const w = Math.max(0, p.prior); sum += w * worth[i]!; odds += w; });
+  return worth.map((x) => read.sure * (x - (odds > 0 ? sum / odds : 0)));
 }
 
 /** The snap's mode (see the file comment). */
@@ -111,19 +116,16 @@ export function aoMode(v: AoView, c: NextAoConfig): AoMode {
   const k = v.clock, M = c.twoMinute;
   // Behind or level late, or with time to score before the half: hurry. Never backed up with the half about to end.
   const chasing = !!k && k.half <= M.withinSeconds && (k.secondHalf ? v.lead <= 0 : v.yardsToGoal <= M.halfMaxYardsToGoal);
-  if (k && chasing) return k.half <= M.lastPlaySeconds && v.yardsToGoal > M.lastPlayMinYds && !fieldGoalWillDo(v, c) ? 'lastPlay' : 'twoMinute';
+  if (k && chasing) return k.half <= M.lastPlaySeconds && v.yardsToGoal > M.lastPlayMinYds ? 'lastPlay' : 'twoMinute';
   if (k?.secondHalf && v.lead > 0 && k.game <= c.milk.withinSeconds) return 'milk';
   const S = c.shot, inRange = v.yardsToGoal >= S.minYardsToGoal && v.yardsToGoal <= S.maxYardsToGoal;
   const last = v.history[v.history.length - 1];
   const rested = !v.history.slice(-S.restSnaps).some((h) => h.kind === 'pass' && h.depth === 'deep');
-  const moment = (v.down === 2 && v.distance <= S.secondAndShortYds) || (v.down === 1 && (v.suddenChange || (!!last && last.yards >= S.afterGainYds)));
+  const moment = (v.down === 2 && v.distance <= S.secondAndShortYds) || (v.down === 1 && (v.suddenChange || (v.drivePlays > 0 && !!last && last.yards >= S.afterGainYds)));
   if (inRange && rested && moment) return 'shot';
   if (v.history.length < c.script.snaps && v.down <= 2 && v.distance <= c.script.maxDistance && v.yardsToGoal > c.script.minYardsToGoal) return 'script';
   return 'normal';
 }
-
-/** Down by no more than a field goal (or at the end of the first half) and already in range. */
-const fieldGoalWillDo = (v: AoView, c: NextAoConfig): boolean => v.yardsToGoal <= c.twoMinute.fieldGoalYardsToGoal && (!v.clock?.secondHalf || v.lead >= -3);
 
 /** The kind of play a script line asks for. */
 export type ScriptLine = 'insideRun' | 'outsideRun' | Depth;
@@ -144,16 +146,18 @@ export function openingScript(gameSeed: number, c: NextAoConfig): ScriptLine[] {
 function clockFactor(p: AoPlay, v: AoView, mode: AoMode, c: NextAoConfig): number {
   if (mode === 'milk') {
     const M = c.milk;
-    if (p.kind === 'run') return M.run;
-    return v.down >= 3 && v.distance >= M.passFromDistance ? 1 : M.pass[p.depth ?? 'medium'];
+    // Third down and a pass's worth to go: the usual odds. A lead isn't kept by giving the ball back.
+    if (v.down >= 3 && v.distance >= M.passFromDistance) return 1;
+    return p.kind === 'run' ? M.run : M.pass[p.depth ?? 'medium'];
   }
   const M = c.twoMinute;
   if (mode === 'lastPlay') return p.kind === 'pass' && p.depth === 'deep' ? 1 : 0;
   if (mode !== 'twoMinute') return 1;
-  const k = v.clock!, goal = !k.secondHalf || v.lead >= -3 ? c.twoMinute.fieldGoalYardsToGoal : 0;
-  // Yards still needed for each snap there is time for: what decides between the checkdown and the seam.
-  const snaps = Math.max(1, Math.floor(k.half / M.secondsPerSnap) + k.timeouts), need = Math.max(0, v.yardsToGoal - goal) / snaps;
-  if (p.kind === 'run') return v.yardsToGoal <= M.goalLineYds && k.half > M.goalLineRunSeconds ? 1 : need <= M.easyYdsPerSnap && k.timeouts > 0 ? M.runWithTimeouts : M.run;
+  const k = v.clock!, goal = v.kicks && (!k.secondHalf || v.lead >= -3) ? M.fieldGoalYardsToGoal : 0;
+  // Yards still needed for each snap there is time for (a timeout saves the wait, never the play itself): what decides
+  // between the checkdown and the seam.
+  const snaps = Math.max(1, Math.floor(Math.min(k.half / M.playSeconds, (k.half + k.timeouts * (M.secondsPerSnap - M.playSeconds)) / M.secondsPerSnap))), need = Math.max(0, v.yardsToGoal - goal) / snaps;
+  if (p.kind === 'run') return k.half <= M.runSeconds ? M.runLate : v.yardsToGoal <= M.goalLineYds ? 1 : need <= M.easyYdsPerSnap && k.timeouts > 0 ? M.runWithTimeouts : M.run;
   const far = Math.min(1, need / M.deepYdsPerSnap);
   return p.depth === 'deep' ? M.deepNear + (M.deepFar - M.deepNear) * far : p.depth === 'short' ? M.shortNear + (M.shortFar - M.shortNear) * far : 1;
 }
@@ -175,13 +179,13 @@ function setupFactor(p: AoPlay, v: AoView, c: NextAoConfig): number {
 
 /** Each play's odds here, and the mode they come from. */
 export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, d: DefenseCallerConfig): { mode: AoMode; weights: number[] } {
-  const mode = aoMode(v, c), read = readDefense(v, c, d), script = mode === 'script' ? openingScript(v.gameSeed, c)[v.history.length % c.script.lines.length]! : null;
+  const mode = aoMode(v, c), habits = habitEdges(plays, readDefense(v, c, d), c), script = mode === 'script' ? openingScript(v.gameSeed, c)[v.history.length % c.script.lines.length]! : null;
   const last = v.history[v.history.length - 1], before = v.history[v.history.length - 2];
-  const raw = plays.map((p) => {
+  const raw = plays.map((p, i) => {
     if (!(p.prior > 0)) return 0;
     let n = 0, sum = 0;
     for (const h of v.history) if (h.id === p.id) { n++; sum += Math.max(-c.results.capEpa, Math.min(c.results.capEpa, h.epa)); }
-    const learned = c.habitPull * habitEdge(p, read, c) + (c.results.pull * sum) / (n + c.results.priorSnaps);
+    const learned = c.habitPull * habits[i]! + (c.results.pull * sum) / (n + c.results.priorSnaps);
     const top = det.log(c.maxTilt), tilt = det.exp(Math.max(-top, Math.min(top, learned)));
     const again = last?.id === p.id ? c.repeat.last : before?.id === p.id ? c.repeat.before : 1;
     const scripted = script ? (fits(script, p, c) ? c.script.boost : 1) * (v.history.some((h) => h.id === p.id) ? c.script.used : 1) : 1;

@@ -6,11 +6,12 @@
 import { aoBook, aoCall, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoPlay, type AoSnap, type AoView, type CoverageType, type GameConfig, type SeriesState, type GameClock, type Team } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
-import { DEFAULT_CALLER_CONFIG, playWeights, TRY_SITUATION, type TeamStaff } from '../../league/adapt/staff';
+import { DEFAULT_CALLER_CONFIG, playWeights, type TeamStaff } from '../../league/adapt/staff';
 import { callOfKey, COL, isKickRow, PLAY_KINDS, type DimProgram, type Warehouse } from '../../league/playlog';
 import type { GameView, PeekedStep } from '../../league/match';
 import { staffPlay, situationOfGame, type LiveStaff } from '../staff_calls';
-import { playSeed, type AiPlay, type GameState } from '../session';
+import { aiPlayOf, playSeed, type AiCaller, type AiPlay, type GameState } from '../session';
+import { nextHas, type NextSettings } from './index';
 import { NEXT_AO } from './ao';
 
 /** The feature's numbers, as its layer sets them on a game's config. */
@@ -44,12 +45,13 @@ export function aoHistory(wh: Warehouse | null, offense: Team, base: GameConfig)
 }
 
 /** The game before a snap, as the caller reads it. */
-export function aoView(g: { seed: number; snapSeed: number; series: Readonly<SeriesState>; clock: Readonly<GameClock> | null }, history: readonly AoSnap[], base: GameConfig): AoView {
+export function aoView(g: { seed: number; snapSeed: number; series: Readonly<SeriesState>; clock: Readonly<GameClock> | null; kicks: boolean }, history: readonly AoSnap[], base: GameConfig): AoView {
   const d = g.series.drive, k = g.clock, cfg = resolveConfig(base), out = g.series.last?.outcome;
   return {
     seed: g.snapSeed, gameSeed: g.seed, down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal,
     lead: g.series.score[d.offense] - g.series.score[d.offense === 0 ? 1 : 0],
     clock: k ? { half: secondsLeftInHalf(k, cfg), game: secondsLeftInGame(k, cfg), secondHalf: k.quarter > Math.ceil(cfg.clock.quarters / 2), timeouts: k.timeouts[d.offense] } : null,
+    kicks: g.kicks, drivePlays: d.plays,
     suddenChange: d.plays === 0 && (out === 'interception' || out === 'fumbleLost' || out === 'turnoverOnDowns'),
     history,
   };
@@ -62,13 +64,12 @@ export function staffBook(staff: TeamStaff, sit: { down: number; distance: numbe
 }
 
 /**
- * The computer's play on its ball: from its staff's book (franchise), else the engine's. A try keeps today's caller.
- * `log`: this game's log so far.
+ * The computer's play on its ball: from its staff's book (franchise), else the engine's. `log`: this game's log so far.
+ * Not for tries (`theirPlayOf`). Only a staff kicks field goals on the screen (`aiKick`).
  */
 export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | null, log: Warehouse | null): AiPlay & { decision?: AoDecision } {
-  const c = aoConfig(base), { sit, sk } = situationOfGame(g), offense = g.series.drive.offense;
-  if (sk === TRY_SITUATION && staff) return staffPlay(staff, g, base);
-  const view = aoView({ seed: g.seed, snapSeed: playSeed(g), series: g.series, clock: g.clock ?? null }, aoHistory(g.series.plays ? log : null, offense, base), base);
+  const c = aoConfig(base), { sit } = situationOfGame(g), offense = g.series.drive.offense;
+  const view = aoView({ seed: g.seed, snapSeed: playSeed(g), series: g.series, clock: g.clock ?? null, kicks: !!staff }, aoHistory(g.series.plays ? log : null, offense, base), base);
   if (!staff) {
     const book = aoBook(base.plays.entries, sit.distance, base.offenseCaller, base.defenseCaller), decision = aoCall(view, book, c, base.defenseCaller);
     return { playId: book[decision.index]!.id, decision };
@@ -86,7 +87,14 @@ export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | nul
 export function smartLeaguePlay(v: GameView, p: PeekedStep): string | null {
   if (p.kind !== 'snap') return null;
   const offense = p.series.drive.offense, d = p.series.drive, seed = v.log?.games[0]?.seed ?? 0;
-  const view = aoView({ seed, snapSeed: p.snap.setup.seed, series: p.series, clock: p.clock }, aoHistory(v.log, offense, v.base), v.base);
+  const view = aoView({ seed, snapSeed: p.snap.setup.seed, series: p.series, clock: p.clock, kicks: true }, aoHistory(v.log, offense, v.base), v.base);
   const book = v.staffs ? staffBook(v.staffs[offense].staff, d, v.base) : aoBook(v.base.plays.entries, d.distance, v.base.offenseCaller, v.base.defenseCaller);
   return book[aoCall(view, book, aoConfig(v.base), v.base.defenseCaller).index]!.id;
 }
+
+/**
+ * The computer's play on the game screen: with Smarter offense switched on, `smartPlay`; off, and on every try, its
+ * usual caller (`aiPlayOf`), untouched.
+ */
+export const theirPlayOf = (next: NextSettings, g: GameState, base: GameConfig, ai: AiCaller | null, staff: LiveStaff | null, log: Warehouse | null): AiPlay =>
+  nextHas(next, 'ao') && !g.try ? smartPlay(g, base, staff, log) : aiPlayOf(g, base, ai);

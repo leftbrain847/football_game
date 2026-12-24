@@ -4,8 +4,9 @@
  */
 import type { CoverageType } from '../defense';
 
-/** What a play gains or loses against each coverage, in expected points against that play's own average, and what a blitz adds. */
+/** What a play is worth in expected points: its own average, what each coverage adds to it, and what a blitz adds. */
 export interface AoEdgeRow {
+  own: number;
   coverage: Record<CoverageType, number>;
   blitz: number;
 }
@@ -23,8 +24,13 @@ export interface NextAoConfig {
     /** A snap at another distance (short, medium, long) counts this much. */
     otherBand: number;
   };
-  /** How hard an expected point of edge against the defense's habits pulls (in log odds). */
+  /**
+   * How hard an expected point against what the defense shows pulls (in log odds), and how much of a play's own average
+   * counts in it: at 1 it would call the engine's strongest plays all day, at 0 it could lean on a weak play just because
+   * it is less weak than usual.
+   */
   habitPull: number;
+  ownShare: number;
   /** What its own calls have gained this game: pull per expected point, the snaps of doubt, and the most one snap counts. */
   results: { pull: number; priorSnaps: number; capEpa: number };
   /** The most that habits and results together multiply or divide a play's odds. */
@@ -54,15 +60,18 @@ export interface NextAoConfig {
     withinSeconds: number;
     /** Before halftime it hurries only from this close. */
     halfMaxYardsToGoal: number;
-    /** A field goal is in range from here. */
+    /** A field goal is in range from here (an offense that kicks them). */
     fieldGoalYardsToGoal: number;
+    /** Game clock a hurried snap uses, and the play alone (what it uses with a timeout after it). */
     secondsPerSnap: number;
-    /** Runs: in general; with a timeout left and only `easyYdsPerSnap` needed a snap; at the goal line with time to do it, the usual odds. */
+    playSeconds: number;
+    /** Runs: in general, and `runLate` from `runSeconds` down; with a timeout left and only `easyYdsPerSnap` needed a snap; at the goal line, the usual odds. */
     run: number;
     runWithTimeouts: number;
     easyYdsPerSnap: number;
     goalLineYds: number;
-    goalLineRunSeconds: number;
+    runSeconds: number;
+    runLate: number;
     /** Deep and short passes when little is needed (`Near`) and when `deepYdsPerSnap` or more is (`Far`). */
     deepYdsPerSnap: number;
     deepNear: number;
@@ -73,7 +82,7 @@ export interface NextAoConfig {
     lastPlaySeconds: number;
     lastPlayMinYds: number;
   };
-  /** Protecting a lead late: runs up, passes down unless it needs one. */
+  /** Protecting a lead late: runs up, passes down; the usual odds from `passFromDistance` on third or fourth down. */
   milk: { withinSeconds: number; run: number; pass: Record<'short' | 'medium' | 'deep', number>; passFromDistance: number };
   /** Each play against each coverage (measured: see docs/decisions/next_offense.md). */
   edge: Record<string, AoEdgeRow>;
@@ -83,25 +92,25 @@ export interface NextAoConfig {
 
 /** Measured in the engine: neutral players, 480 snaps a cell over six down, distance and field spots, shrunk by a fifth. */
 const EDGE: Record<string, AoEdgeRow> = {
-  insideZone: { coverage: { zone: 0.05, cover3: 0.07, man: 0, hybrid: 0, cover1: 0, quarters: 0.05, sink: 0.11, trap: 0.09, runBlitz: -0.17, tampa: -0.09, poach: -0.12 }, blitz: -0.1 },
-  outsideZone: { coverage: { zone: 0.17, cover3: 0.24, man: -0.04, hybrid: -0.04, cover1: 0.06, quarters: 0.15, sink: 0.11, trap: 0.15, runBlitz: -0.61, tampa: -0.11, poach: -0.08 }, blitz: -0.16 },
-  power: { coverage: { zone: 0.22, cover3: 0.1, man: -0.28, hybrid: -0.28, cover1: -0.27, quarters: 0.04, sink: 0.21, trap: 0.23, runBlitz: -0.1, tampa: 0.17, poach: -0.04 }, blitz: -0.02 },
-  sweep: { coverage: { zone: 0.16, cover3: 0.01, man: 0.18, hybrid: 0.18, cover1: 0.23, quarters: 0.16, sink: 0.01, trap: 0.18, runBlitz: -0.74, tampa: -0.21, poach: -0.14 }, blitz: -0.23 },
-  toss: { coverage: { zone: 0.16, cover3: 0.33, man: -0.33, hybrid: -0.33, cover1: -0.34, quarters: 0.47, sink: 0.09, trap: 0.08, runBlitz: -0.36, tampa: -0.02, poach: 0.26 }, blitz: 0 },
-  counter: { coverage: { zone: 0.16, cover3: -0.1, man: -0.08, hybrid: -0.08, cover1: -0.17, quarters: 0.08, sink: 0.08, trap: 0.16, runBlitz: -0.11, tampa: -0.03, poach: 0.1 }, blitz: -0.1 },
-  draw: { coverage: { zone: 0.27, cover3: 0.11, man: 0.02, hybrid: 0.02, cover1: -0.29, quarters: 0.09, sink: 0.18, trap: 0.27, runBlitz: -0.41, tampa: -0.21, poach: -0.05 }, blitz: -0.22 },
-  slants: { coverage: { zone: -0.01, cover3: -0.34, man: 0.12, hybrid: 0.12, cover1: 0.14, quarters: -0.05, sink: 0.16, trap: 0.05, runBlitz: -0.05, tampa: 0.03, poach: -0.18 }, blitz: 0.13 },
-  stick: { coverage: { zone: 0.14, cover3: 0.27, man: -0.26, hybrid: -0.26, cover1: -0.4, quarters: 0.34, sink: 0.01, trap: 0.14, runBlitz: -0.34, tampa: 0, poach: 0.36 }, blitz: 0.22 },
-  curlFlat: { coverage: { zone: -0.09, cover3: -0.01, man: -0.03, hybrid: -0.03, cover1: -0.02, quarters: 0.22, sink: 0.01, trap: -0.04, runBlitz: -0.02, tampa: 0.05, poach: -0.04 }, blitz: 0.03 },
-  mesh: { coverage: { zone: -0.17, cover3: 0.49, man: 0.24, hybrid: 0.24, cover1: -0.13, quarters: 0.34, sink: -0.31, trap: -0.33, runBlitz: 0.11, tampa: -0.28, poach: -0.21 }, blitz: 0.28 },
-  smash: { coverage: { zone: 0.17, cover3: -0.22, man: -0.03, hybrid: -0.03, cover1: 0.01, quarters: -0.22, sink: 0.12, trap: 0.14, runBlitz: -0.01, tampa: 0.27, poach: -0.21 }, blitz: 0.11 },
-  drive: { coverage: { zone: -0.17, cover3: -0.25, man: 0.42, hybrid: 0.42, cover1: 0.04, quarters: 0.05, sink: -0.08, trap: -0.24, runBlitz: -0.05, tampa: 0.04, poach: -0.17 }, blitz: 0.36 },
-  fourVerticals: { coverage: { zone: -0.06, cover3: -0.26, man: 0.34, hybrid: 0.34, cover1: 0.34, quarters: -0.13, sink: -0.19, trap: -0.02, runBlitz: -0.11, tampa: -0.1, poach: -0.15 }, blitz: 0.15 },
-  paBoot: { coverage: { zone: -0.37, cover3: -0.36, man: 0.16, hybrid: 0.16, cover1: 0.14, quarters: -0.02, sink: -0.05, trap: 0.51, runBlitz: 0.14, tampa: -0.05, poach: -0.26 }, blitz: -0.31 },
-  avgRun: { coverage: { zone: 0.17, cover3: 0.11, man: -0.08, hybrid: -0.08, cover1: -0.11, quarters: 0.15, sink: 0.11, trap: 0.17, runBlitz: -0.36, tampa: -0.07, poach: -0.01 }, blitz: -0.12 },
-  avgShort: { coverage: { zone: 0.01, cover3: -0.03, man: -0.06, hybrid: -0.06, cover1: -0.09, quarters: 0.17, sink: 0.06, trap: 0.05, runBlitz: -0.14, tampa: 0.03, poach: 0.05 }, blitz: 0.13 },
-  avgMedium: { coverage: { zone: -0.06, cover3: 0.01, man: 0.21, hybrid: 0.21, cover1: -0.03, quarters: 0.06, sink: -0.09, trap: -0.14, runBlitz: 0.02, tampa: 0.01, poach: -0.2 }, blitz: 0.25 },
-  avgDeep: { coverage: { zone: -0.21, cover3: -0.31, man: 0.25, hybrid: 0.25, cover1: 0.24, quarters: -0.07, sink: -0.12, trap: 0.24, runBlitz: 0.02, tampa: -0.08, poach: -0.21 }, blitz: -0.08 },
+  insideZone: { own: 0.13, coverage: { zone: 0.05, cover3: 0.07, man: 0, hybrid: 0, cover1: 0, quarters: 0.05, sink: 0.11, trap: 0.09, runBlitz: -0.17, tampa: -0.09, poach: -0.12 }, blitz: -0.1 },
+  outsideZone: { own: 0.29, coverage: { zone: 0.17, cover3: 0.24, man: -0.04, hybrid: -0.04, cover1: 0.06, quarters: 0.15, sink: 0.11, trap: 0.15, runBlitz: -0.61, tampa: -0.11, poach: -0.08 }, blitz: -0.16 },
+  power: { own: 0.14, coverage: { zone: 0.22, cover3: 0.1, man: -0.28, hybrid: -0.28, cover1: -0.27, quarters: 0.04, sink: 0.21, trap: 0.23, runBlitz: -0.1, tampa: 0.17, poach: -0.04 }, blitz: -0.02 },
+  sweep: { own: 0.5, coverage: { zone: 0.16, cover3: 0.01, man: 0.18, hybrid: 0.18, cover1: 0.23, quarters: 0.16, sink: 0.01, trap: 0.18, runBlitz: -0.74, tampa: -0.21, poach: -0.14 }, blitz: -0.23 },
+  toss: { own: 0.09, coverage: { zone: 0.16, cover3: 0.33, man: -0.33, hybrid: -0.33, cover1: -0.34, quarters: 0.47, sink: 0.09, trap: 0.08, runBlitz: -0.36, tampa: -0.02, poach: 0.26 }, blitz: 0 },
+  counter: { own: -0.07, coverage: { zone: 0.16, cover3: -0.1, man: -0.08, hybrid: -0.08, cover1: -0.17, quarters: 0.08, sink: 0.08, trap: 0.16, runBlitz: -0.11, tampa: -0.03, poach: 0.1 }, blitz: -0.1 },
+  draw: { own: 0.11, coverage: { zone: 0.27, cover3: 0.11, man: 0.02, hybrid: 0.02, cover1: -0.29, quarters: 0.09, sink: 0.18, trap: 0.27, runBlitz: -0.41, tampa: -0.21, poach: -0.05 }, blitz: -0.22 },
+  slants: { own: 0.33, coverage: { zone: -0.01, cover3: -0.34, man: 0.12, hybrid: 0.12, cover1: 0.14, quarters: -0.05, sink: 0.16, trap: 0.05, runBlitz: -0.05, tampa: 0.03, poach: -0.18 }, blitz: 0.13 },
+  stick: { own: 0.27, coverage: { zone: 0.14, cover3: 0.27, man: -0.26, hybrid: -0.26, cover1: -0.4, quarters: 0.34, sink: 0.01, trap: 0.14, runBlitz: -0.34, tampa: 0, poach: 0.36 }, blitz: 0.22 },
+  curlFlat: { own: 0.22, coverage: { zone: -0.09, cover3: -0.01, man: -0.03, hybrid: -0.03, cover1: -0.02, quarters: 0.22, sink: 0.01, trap: -0.04, runBlitz: -0.02, tampa: 0.05, poach: -0.04 }, blitz: 0.03 },
+  mesh: { own: 0.3, coverage: { zone: -0.17, cover3: 0.49, man: 0.24, hybrid: 0.24, cover1: -0.13, quarters: 0.34, sink: -0.31, trap: -0.33, runBlitz: 0.11, tampa: -0.28, poach: -0.21 }, blitz: 0.28 },
+  smash: { own: 0.19, coverage: { zone: 0.17, cover3: -0.22, man: -0.03, hybrid: -0.03, cover1: 0.01, quarters: -0.22, sink: 0.12, trap: 0.14, runBlitz: -0.01, tampa: 0.27, poach: -0.21 }, blitz: 0.11 },
+  drive: { own: -0.01, coverage: { zone: -0.17, cover3: -0.25, man: 0.42, hybrid: 0.42, cover1: 0.04, quarters: 0.05, sink: -0.08, trap: -0.24, runBlitz: -0.05, tampa: 0.04, poach: -0.17 }, blitz: 0.36 },
+  fourVerticals: { own: -0.11, coverage: { zone: -0.06, cover3: -0.26, man: 0.34, hybrid: 0.34, cover1: 0.34, quarters: -0.13, sink: -0.19, trap: -0.02, runBlitz: -0.11, tampa: -0.1, poach: -0.15 }, blitz: 0.15 },
+  paBoot: { own: 0.32, coverage: { zone: -0.37, cover3: -0.36, man: 0.16, hybrid: 0.16, cover1: 0.14, quarters: -0.02, sink: -0.05, trap: 0.51, runBlitz: 0.14, tampa: -0.05, poach: -0.26 }, blitz: -0.31 },
+  avgRun: { own: 0.17, coverage: { zone: 0.17, cover3: 0.11, man: -0.08, hybrid: -0.08, cover1: -0.11, quarters: 0.15, sink: 0.11, trap: 0.17, runBlitz: -0.36, tampa: -0.07, poach: -0.01 }, blitz: -0.12 },
+  avgShort: { own: 0.27, coverage: { zone: 0.01, cover3: -0.03, man: -0.06, hybrid: -0.06, cover1: -0.09, quarters: 0.17, sink: 0.06, trap: 0.05, runBlitz: -0.14, tampa: 0.03, poach: 0.05 }, blitz: 0.13 },
+  avgMedium: { own: 0.16, coverage: { zone: -0.06, cover3: 0.01, man: 0.21, hybrid: 0.21, cover1: -0.03, quarters: 0.06, sink: -0.09, trap: -0.14, runBlitz: 0.02, tampa: 0.01, poach: -0.2 }, blitz: 0.25 },
+  avgDeep: { own: 0.11, coverage: { zone: -0.21, cover3: -0.31, man: 0.25, hybrid: 0.25, cover1: 0.24, quarters: -0.07, sink: -0.12, trap: 0.24, runBlitz: 0.02, tampa: -0.08, poach: -0.21 }, blitz: -0.08 },
 };
 
 export const DEFAULT_NEXT_AO: NextAoConfig = {
@@ -109,6 +118,7 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
   salt: 0x3ad8025f,
   read: { priorSnaps: 4, fade: 0.93, otherBand: 0.4 },
   habitPull: 3,
+  ownShare: 0.5,
   results: { pull: 0.5, priorSnaps: 3, capEpa: 3 },
   maxTilt: 5,
   surprise: 0.1,
@@ -127,9 +137,9 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
   },
   shot: { secondAndShortYds: 2, afterGainYds: 15, minYardsToGoal: 22, maxYardsToGoal: 65, restSnaps: 4, boost: 4 },
   twoMinute: {
-    withinSeconds: 120, halfMaxYardsToGoal: 75, fieldGoalYardsToGoal: 35, secondsPerSnap: 16,
-    run: 0.08, runWithTimeouts: 0.4, easyYdsPerSnap: 5, goalLineYds: 4, goalLineRunSeconds: 25,
-    deepYdsPerSnap: 15, deepNear: 0.5, deepFar: 3, shortNear: 1.5, shortFar: 0.4,
+    withinSeconds: 120, halfMaxYardsToGoal: 75, fieldGoalYardsToGoal: 35, secondsPerSnap: 16, playSeconds: 6,
+    run: 0.3, runWithTimeouts: 0.7, easyYdsPerSnap: 5, goalLineYds: 4, runSeconds: 20, runLate: 0.02,
+    deepYdsPerSnap: 15, deepNear: 0.4, deepFar: 2, shortNear: 1.5, shortFar: 0.7,
     lastPlaySeconds: 8, lastPlayMinYds: 20,
   },
   milk: { withinSeconds: 240, run: 2.5, pass: { short: 0.6, medium: 0.5, deep: 0.15 }, passFromDistance: 5 },
