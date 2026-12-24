@@ -234,7 +234,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
+import { FEEL_FEATURES } from '../../game/feel/settings';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -654,7 +655,7 @@ export function runGame(
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
         saveNext(diffStore, n);
-      })]),
+      }, [...NEXT_FEATURES, ...FEEL_FEATURES])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
