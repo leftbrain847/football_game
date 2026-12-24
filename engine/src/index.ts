@@ -12,3 +12,5 @@ export * from './playcall';
 export * from './series';
 export * from './view';
 export * from './rules/custom';
+export * from './sim/next/ki_return';
+export * from './sim/next/ki_return_series';

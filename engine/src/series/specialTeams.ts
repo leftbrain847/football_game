@@ -139,7 +139,7 @@ function changeOfPossession(series: SeriesState, theirYardsToGoal: number, confi
 }
 
 /** A touchdown on a return: the returning team scores and kicks off (a touchback for the other side). */
-function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, config: ResolvedConfig): SeriesState {
+export function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, config: ResolvedConfig): SeriesState {
   const score: [number, number] = [...series.score];
   score[returner] += config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0;
   return { ...series, score, plays: series.plays + 1, drive: newDrive(other(returner), config.specialTeams.kickoff.touchbackYardsToGoal, config), lastKick: kick };
