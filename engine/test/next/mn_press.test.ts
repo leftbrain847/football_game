@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_GAME_CONFIG, createPlay, deepMerge, fightOdds, leverageSide, pressChance, resolveConfig, runPlay, step, trajectory,
-  type CoverageType, type DeepPartial, type GameConfig, type PlaySetup, type PlayState, type PressOutcome, type ResolvedConfig,
+  DEFAULT_GAME_CONFIG, createPlay, deepMerge, resolveConfig, runPlay, step, trajectory,
+  type CoverageType, type DeepPartial, type GameConfig, type PlaySetup, type PlayState, type ResolvedConfig,
 } from '../../src';
+import { fightOdds, leverageSide, pressChance, type PressOutcome } from '../../src/sim/next/mn_press';
 
 const SETUP: PlaySetup = { seed: 1, down: 1, distance: 10, yardsToGoal: 60 };
 // This part alone: the lane's other parts have their own tests, and mn_together.test.ts plays them at once.
