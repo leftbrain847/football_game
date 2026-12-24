@@ -316,8 +316,6 @@ export interface QbState {
   setSinceMs?: number | null;
   /** His last pump fake this down (`next.qb` on only). */
   pump?: PumpState;
-  /** The engine's own passer has taken off through a lane (`next.mq.escape`): set while he runs for the line. Absent otherwise. */
-  escaping?: boolean;
 }
 
 /** The carry after a catch or a handoff. */

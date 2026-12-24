@@ -150,8 +150,6 @@ export function scrambleRoom(state: PlayState, qb: Stone, config: ResolvedConfig
  */
 export function tryScramble(state: PlayState, qb: Stone, config: ResolvedConfig): PlayState | null {
   const S = config.qb.scramble;
-  // With the passer's own feet on (`next.mq`), he runs for a lane instead (sim/next/mq_feet.ts `escapeLane`).
-  if (config.next.mq.enabled) return null;
   // A person playing QB scrambles when he says so (the `scramble` input), never on his own.
   if (!S.enabled || state.yac || config.qb.policy === 'player' || !scrambleRoom(state, qb, config)) return null;
   const chance = scrambleChance(qb, config, state.tendencies?.[qb.id]);

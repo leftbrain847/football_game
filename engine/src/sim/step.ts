@@ -31,7 +31,6 @@ import { noWidePitch, wideTick } from './next/pb_wide';
 import { applyHumanInputs, joinRush } from './human';
 import { duCatchTick, duFeetTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
-import { passerFeet } from './next/mq_feet';
 import { pocketCross, setQbMove } from './pocket';
 import { startPump } from './next/qb_pump';
 
@@ -96,8 +95,6 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
     if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
     if (s.phase === 'live' && s.call.type === 'pass' && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
-    // The engine's own passer moves off a free rusher (`next.mq.feet`), once an option's ride or a screen's set is over.
-    if (config.next.mq.enabled && s.phase === 'live' && !riding(s) && !(s.screen && setting(s, config))) s = passerFeet(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
