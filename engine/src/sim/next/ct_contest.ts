@@ -26,7 +26,7 @@ export function trackCommand(state: PlayState, config: ResolvedConfig): { id: st
   if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral) return null;
   const T = config.next.ct.track, left = ball.arriveMs - state.timeMs;
   const me = diskOf(state.disks, ball.targetId);
-  if (!me || left <= 0 || (left > T.fromMs && !ball.tip)) return null;
+  if (!me || left <= 0 || state.timeMs < ball.launchMs || (left > T.fromMs && !ball.tip)) return null;
   const ticks = Math.max(1, Math.ceil(left / config.sim.tickMs));
   if (!ball.tip && distance(trajectory(me, config, state.losY, state.timeMs).at(ticks).pos, ball.to) <= T.nearYds) return null;
   const top = diskParams(config, me).maxSpeed;

@@ -5,7 +5,7 @@ export const CATCH_CALLS = ['high', 'secure', 'run'] as const;
 export type CatchCall = (typeof CATCH_CALLS)[number];
 
 export interface CatchCallSpec {
-  /** Added to his contest score with a defender in the play (all below 0: he runs to the ball, `track`, so he is nearer it than his man)… */
+  /** Added to his contest score with a defender in the play (low, since he runs to the ball, `track`, and so is usually nearer it than his man)… */
   contested: number;
   /** …and with nobody near. */
   open: number;
@@ -115,14 +115,14 @@ export const DEFAULT_NEXT_CT: NextCtConfig = {
   enabled: false,
   // Set together so completions and interceptions stay near today's (docs/away/lanes/ct.md has the counts).
   calls: {
-    high: { contested: -0.1, open: -0.04, ground: 0.02, perInch: 0.015, reachScale: 1.12, speedShare: 0.2, gatherMs: 550 },
-    secure: { contested: -0.25, open: 0, ground: -0.15, perInch: 0, reachScale: 1, speedShare: 0.6, gatherMs: 300 },
+    high: { contested: 0.02, open: -0.04, ground: 0.02, perInch: 0.015, reachScale: 1.12, speedShare: 0.2, gatherMs: 550 },
+    secure: { contested: -0.32, open: 0, ground: -0.15, perInch: 0, reachScale: 1, speedShare: 0.6, gatherMs: 300 },
     run: { contested: -0.4, open: 0, ground: 0, perInch: 0, reachScale: 1, speedShare: 1, gatherMs: 0 },
   },
   maxInches: 8,
   lateMs: 100,
   auto: { contestYds: 2.5, highFromYds: 12, hitYds: 3.5 },
-  track: { fromMs: 600, nearYds: 0.4, reachScale: 0.55, ground: 0.1 },
+  track: { fromMs: 600, nearYds: 0.4, reachScale: 0.55, ground: 0.15 },
   position: { score: 0.15, fullYds: 1.5 },
   feet: {
     freeYds: 1.2, outYds: 0.8, onLine: 0.45, atFree: 0.95, perOutYps: 0.03, perAgility: 0.12, perHands: 0.1,

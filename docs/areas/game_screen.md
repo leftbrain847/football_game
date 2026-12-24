@@ -92,6 +92,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### CT
 - Catch calls (feature `ct`, `src/game/next/ct_pad.ts`): while your pass is up the d-pad (or I, K, J / L) says go up / secure / run; `catchNow` in screen.ts, words by `drawPadCalls` (✓ yours, • his own pick). `catchTouches`: a finger that called it and lifts after the catch is not a pitch, nor a swipe made in the air a move. The feature's layer carries every number, so logged snaps survive tuning. Tests: `test/game/next/ct_pad.test.ts` (set `window.localStorage` yourself: the harness has none).
+- `catchCallout` (same file) pops the word for a toe tap, a jarred ball, a tip or a ball gone up for, good or bad by whose ball it is.
 
 ### RU
 - Nothing merged yet.
