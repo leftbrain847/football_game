@@ -55,6 +55,41 @@ describe('the passer on the move', () => {
   });
 });
 
+describe('fair and steady', () => {
+  const eyed = fullConfig({ next: { cv: { enabled: true } } });
+  const man: R = { id: 'o1', pos: { x: x - 14, y: los + 7 }, vel: { x: 0, y: 0 } };
+  const seenAt = (s: PlayState, back: number): PlayState => ({
+    ...s,
+    observed: [{ timeMs: s.timeMs - on.defense.reactionDelayMs, ball: s.ball, offense: s.disks.filter((d) => d.side === 'offense').map((d) => ({ id: d.id, pos: d.role === 'QB' ? { x: x + 9, y: los - back } : d.pos, vel: d.vel })) }],
+  });
+  const aim = (s: PlayState, cfg = on): Vec => {
+    const c = coverageDefense.commands(s, cfg).commands['d5']!;
+    return c.type === 'seek' ? c.point : { x: NaN, y: NaN };
+  };
+  it('the free man goes by where they saw the passer, not where he is now', () => {
+    const near = at(on, 9, 2, zones, [man], { d4: 'o1' }), far = at(on, 9, 8, zones, [man], { d4: 'o1' });
+    expect(aim(seenAt(near, 8)).y).toBeGreaterThan(los);
+    expect(aim(seenAt(far, 2))).toEqual({ x: x + 9, y: los - 2 });
+  });
+  it('and straight at him, whatever way his shoulders point', () => {
+    const s = at(eyed, 9, 2, zones, [man], { d4: 'o1' });
+    const looks = [{ sinceMs: s.timeMs - 5000, at: 'o1' }];
+    expect(aim({ ...s, defense: { ...s.defense, cv: { ...s.defense.cv!, looks } } }, eyed)).toEqual({ x: x + 9, y: los - 2 });
+  });
+  it('but not off a back nobody has', () => {
+    const back: R = { id: 'o5', pos: { x: x + 13, y: los - 3 }, vel: { x: 0, y: 0 } };
+    expect(plan(at(on, 9, 2, zones, [man, back], { d4: 'o1' }), [man, back]).attacks).toBeNull();
+    expect(plan(at(on, 9, 2, zones, [man], { d4: 'o1' }), [man]).attacks).toBe('d5');
+  });
+  it('a step back toward the pocket drops nobody', () => {
+    const P = on.next.cv.plaster, edge = at(on, P.pocketYds - 0.5, 6, zones, [man], { d4: 'o1' });
+    expect(plan(edge, [man]).plaster).toBe(false);
+    expect(plan({ ...edge, defense: { ...edge.defense, cv: { ...edge.defense.cv!, out: true } } }, [man]).plaster).toBe(true);
+    const home = at(on, P.backInYds - 0.5, 6, zones, [man], { d4: 'o1' });
+    expect(plan({ ...home, defense: { ...home.defense, cv: { ...home.defense.cv!, out: true } } }, [man]).plaster).toBe(false);
+  });
+});
+
 describe('in play', () => {
   const boot = (cfg: DeepPartial<LayeredConfig>, coverage: CoverageType, seed: number, playId = 'paBoot') =>
     runPlay({ config: resolveConfig(DEFAULT_GAME_CONFIG, cfg, defenseLayer({ packageId: 'nickel', coverage, blitzers: 0 })), setup: { seed: Math.imul(seed, 2654435761) >>> 0, down: 1, distance: 10, yardsToGoal: 60 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;

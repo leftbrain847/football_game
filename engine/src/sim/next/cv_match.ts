@@ -24,6 +24,8 @@ export interface CvMemory {
   jump: Record<string, string | -1 | 1>;
   lean: Record<string, Vec>;
   /** While a throw is in the air: who sees it sooner or later than his usual time, and by what factor. */
+  /** The passer is out of the pocket (`next.cv.plaster`). */
+  out?: true;
   late?: { launchMs: number; by: Record<string, number> };
 }
 
@@ -34,6 +36,8 @@ export interface ZonePlan {
   plaster: boolean;
   /** Where they see the passer (their reaction time ago). */
   passer: Vec | undefined;
+  /** The free man who goes for him as he comes at the line (`null` = nobody). */
+  attacks: string | null;
   /** The deep zones' threats: receivers running deep, or already past the underneath zones. */
   threats: ReadonlySet<string>;
   /** Which of them no deep zone has, by the deep defender nearest across. */
@@ -102,7 +106,8 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   // Out of the pocket (as they see it): slide with him, then plaster.
   const L = config.defense.match;
   const shift = P.enabled && qb && qbAt ? clamp((qbAt.x - qb.home.x) * L.launchShift, -L.maxLaunchShiftYds, L.maxLaunchShiftYds) : 0;
-  const plaster = P.enabled && !!qbAt && Math.abs(qbAt.x - state.spotX) > P.pocketYds;
+  // Once he is out it holds until he is well back in, so nobody drops his man over a step.
+  const plaster = P.enabled && !!qbAt && Math.abs(qbAt.x - state.spotX) > (state.defense.cv?.out ? P.backInYds : P.pocketYds);
   const under: { d: Stone; at: Vec }[] = [];
   const deep: { d: Stone; at: Vec }[] = [];
   const manned = new Set<string>();
@@ -120,7 +125,7 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   const had = state.defense.cv?.has ?? {}, ran = state.defense.cv?.carry ?? [];
   const has = new Map<string, string | null>();
   const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered) : null;
-  const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {} };
+  const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {}, ...(plaster ? { out: true as const } : {}) };
   if (eyes) for (const [id, v] of eyes.lean) memory.lean[id] = v;
   if (eyes && state.ball.status === 'inFlight') {
     const { from, to, targetId, launchMs, lateral } = state.ball;
@@ -194,14 +199,15 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
     if (carry.has(id)) memory.carry.push(id);
   });
-  return { has, plaster, passer: qbAt, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
+  return { has, plaster, passer: qbAt, attacks: plaster && qbAt && all.ball.status === 'held' && state.losY - qbAt.y <= P.attackYds ? attacker(under, has, seen, qbAt, config) : null, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
 }
 
-/** The free underneath man (nobody to cover) nearest `p`. */
-function nearestFree(plan: ZonePlan, state: PlayState, p: Vec): string | null {
+/** The free underneath man nearest the passer, unless a receiver nobody has is in front of him (a back in the flat, not one leading the passer). */
+function attacker(under: readonly { d: Stone; at: Vec }[], has: ReadonlyMap<string, string | null>, seen: Observation, p: Vec, config: ResolvedConfig): string | null {
+  const taken = new Set(has.values()), r = config.defense.zone.radiusYds, leadYds = config.next.cv.plaster.leadYds;
   let best: string | null = null, far = Infinity;
-  for (const d of state.disks) {
-    if (plan.has.get(d.id) !== null || state.defense.assignments?.[d.id]?.type !== 'zone' || (state.defense.assignments[d.id] as ZoneAssignment).deep) continue;
+  for (const { d } of under) {
+    if (has.get(d.id) !== null || seen.offense.some((o) => !taken.has(o.id) && Math.abs(o.pos.x - d.pos.x) <= r && det.hypot(o.pos.x - p.x, o.pos.y - p.y) > leadYds)) continue;
     const g = det.hypot(d.pos.x - p.x, d.pos.y - p.y);
     if (g < far) { far = g; best = d.id; }
   }
@@ -262,7 +268,8 @@ export function zoneCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: O
   if (id === undefined) return null;
   const c = matchCommand(d, a, plan, id, seen, state, speed, config);
   const lean = plan.lean.get(d.id);
-  if (!lean || (id !== null && plan.carry.has(id)) || sawThrow(d, a, state, config)) return c;
+  // Going for the passer, or on his man while the passer runs around, he isn't watching eyes.
+  if (!lean || plan.plaster || (id !== null && plan.carry.has(id)) || sawThrow(d, a, state, config)) return c;
   if (c.type !== 'seek') return { type: 'seek', point: { x: d.pos.x + lean.x, y: d.pos.y + lean.y }, speed, arrive: true };
   // A tracking command's point is a velocity ahead of him: the lean closes at the same rate as the rest of it.
   const k = c.arrive ? 1 : config.defense.trackGainPerS;
@@ -296,9 +303,7 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
       const far = det.hypot(p.x - at.x, p.y - at.y);
       if (far < best) { best = far; threat = p; }
     }
-    const X = config.next.cv.plaster;
-    const him = plan.passer;
-    if (plan.plaster && him && state.ball.status === 'held' && state.losY - him.y <= X.attackYds && nearestFree(plan, state, him) === d.id) return { type: 'seek', point: him, speed, arrive: false };
+    if (plan.attacks === d.id && plan.passer) return { type: 'seek', point: plan.passer, speed, arrive: false };
     if (!threat || !qb) return { type: 'seek', point: at, speed, arrive: true };
     const lane = { x: threat.x + (qb.pos.x - threat.x) * M.laneShare, y: threat.y + (qb.pos.y - threat.y) * M.laneShare };
     const off = { x: lane.x - at.x, y: lane.y - at.y };
