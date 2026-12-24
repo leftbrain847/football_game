@@ -44,7 +44,15 @@ it('with nothing pressed the switch is there at once, so a press right after it 
   await wait(3000);
   key('1');
   for (let i = 0; i < 900 && h.play().phase !== 'live'; i++) await wait(16);
+  expect(h.play().phase).toBe('live');
   const other = h.play().disks.find((d) => d.side === 'defense' && d.id !== h.human())!.id;
   h.take(other);
   expect(h.play().human?.id).toBe(other);
+  const from = rec.steps.length;
+  key(' ');
+  await wait(50);
+  // The step that took the switch started from him, so whatever was pressed with it was his.
+  const s = rec.steps.slice(from).find((x) => (x.inputs as PlayerInput[]).some((i) => i.type === 'controlDefender'))!;
+  expect((s.state as PlayState).human?.id).toBe(other);
+  expect((s.inputs as PlayerInput[]).map((i) => i.type)).toEqual(['controlDefender', 'defAction']);
 });
