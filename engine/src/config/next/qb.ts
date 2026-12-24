@@ -20,6 +20,8 @@ export interface PocketFeetConfig {
   feelYds: number;
   blockedYds: number;
   awareness: number;
+  /** A man moving away from him faster than this (yd/s) is not felt. */
+  easingYdsPerS: number;
   /** He looks this far ahead, taking his own pace as `qb.pocket.speedShare` of `speedYdsPerS`. */
   leadS: number;
   speedYdsPerS: number;
@@ -102,8 +104,8 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
   // Aimed away from the throw, then thrown as he recovers: against zone it beats holding the ball as long (cover 3 31% v 25%,
   // quarters 27% v 20%, fewer picks), against man it costs, and throwing on time beats both (1,400 seeded throws each).
   pump: { armMs: 300, againMs: 600, chance: 0.55, men: 2, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
-  // Over 100+ AI games each (off / on): 25.1 / 25.4 points, 64 / 64% complete, 8.0 / 8.0 yards an attempt, 1.9 / 1.9 sacks (2.3
-  // with next.ol on too). He moves on 41% of dropbacks, and sacks come from 6 to 8 yards back instead of 7 nearly every time (94%). Holding the ball while he
-  // slid clear of a free man was tried and cost seven sacks a game.
-  feet: { enabled: true, drop: { short: -1, medium: 0, deep: 0.9 }, afterMs: 900, thinkMs: 100, feelYds: 5, blockedYds: 3, awareness: 0.3, leadS: 0.6, speedYdsPerS: 8, roomYds: 3, gainYds: 0.25, boxYds: 5, upToYds: 3.5, backToYds: 9.5 },
+  // Over 100 AI games each (off / on): 25.1 / 23.9 points, 64 / 64% complete, 8.0 / 7.7 yards an attempt, 1.9 / 2.1 sacks (with
+  // next.ol on too: 25.7, 66%, 8.2, 2.2). He moves on 37% of dropbacks, and sacks come from 6 to 8 yards back instead of 7
+  // nearly every time (94%). Holding the ball while he slid clear of a free man was tried and cost seven sacks a game.
+  feet: { enabled: true, drop: { short: -1, medium: 0, deep: 0.9 }, afterMs: 900, thinkMs: 100, feelYds: 5, blockedYds: 3, awareness: 0.3, easingYdsPerS: 0.5, leadS: 0.6, speedYdsPerS: 8, roomYds: 3, gainYds: 0.25, boxYds: 5, upToYds: 3.5, backToYds: 9.5 },
 };

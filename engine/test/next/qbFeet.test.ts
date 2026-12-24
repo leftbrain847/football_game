@@ -65,6 +65,23 @@ describe('he moves off the rush (next.qb.feet)', () => {
     for (const x of [-3, 0, 3]) for (const y of [-3, 0, 3]) if (x || y) expect(facing({ x, y }, { x: -x, y: -y }, { cfg: both }).y).toBeLessThanOrEqual(0);
     expect(facing({ x: 3, y: 0 }, { x: -3, y: 0 }, { cfg: both, move: { x: 0, y: 0.7 } })).toEqual({ x: 0, y: 0.7 });
   });
+  it('a man easing off him is no threat, however near', () => {
+    expect(facing({ x: 2.6, y: 0.5 }, { x: 3, y: 0 })).toEqual({ x: 0, y: 0 });
+    expect(facing({ x: 2.6, y: 0.5 }, { x: -3, y: 0 })).not.toEqual({ x: 0, y: 0 });
+  });
+  it('his limits: up no nearer than `upToYds`, back no deeper than `backToYds`, room enough and he stands', () => {
+    const F = (o: object) => fullConfig({ next: { qb: { enabled: true, feet: o } } });
+    // A man from behind: up; one in his face: back. With the limit where he stands (7 yards), neither.
+    expect(facing({ x: 0, y: -2.5 }, { x: 0, y: 3 }).y).toBeGreaterThan(0);
+    expect(facing({ x: 0, y: -2.5 }, { x: 0, y: 3 }, { cfg: F({ upToYds: 7.1 }) }).y).toBeLessThanOrEqual(0);
+    const back = (o: object) => facing({ x: 0.2, y: 2.5 }, { x: 0, y: -3 }, { cfg: F(o) }).y;
+    expect(back({ backToYds: 6.9 })).toBeGreaterThanOrEqual(0);
+    expect(back({})).toBeLessThan(0);
+    expect(facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { cfg: F({ roomYds: 0.1 }) })).toEqual({ x: 0, y: 0 });
+    expect(facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { cfg: F({ gainYds: 50 }) })).toEqual({ x: 0, y: 0 });
+    expect(facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { cfg: F({ afterMs: 5000 }) })).toEqual({ x: 0, y: 0 });
+    expect(facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { cfg: F({ enabled: false }) })).toEqual({ x: 0, y: 0 });
+  });
   it('a person’s passer stands where he is put', () => {
     expect(facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { cfg: person })).toEqual({ x: 0, y: 0 });
   });
@@ -85,6 +102,26 @@ describe('he moves off the rush (next.qb.feet)', () => {
     const depths = on.flatMap((p) => p.events.flatMap((e) => (e.type === 'sack' ? [-e.yards] : [])));
     expect(depths.length).toBeGreaterThan(5);
     expect(Math.max(...depths) - Math.min(...depths)).toBeGreaterThan(1.5);
+  });
+  it('a boot is never steered, with or without a shaped pocket', () => {
+    for (const cfg of [ai, fullConfig({ next: { qb: { enabled: true }, ol: { enabled: true } } })]) {
+      const was = fullConfig({ next: { qb: { enabled: true, feet: { enabled: false } }, ol: { enabled: cfg.next.ol.enabled } } });
+      const run = (c: ResolvedConfig, i: number) => JSON.stringify(runPlay({ config: c, setup: { ...SETUP, seed: 900 + i, yardsToGoal: 60 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'paBoot' } }, { tick: 1, input: { type: 'snap' } }], log: false }).state);
+      for (let i = 0; i < 20; i++) expect(run(cfg, i)).toBe(run(was, i));
+    }
+  });
+  it('with a shaped pocket his slide is never cancelled in the same tick', () => {
+    const both = fullConfig({ next: { qb: { enabled: true }, ol: { enabled: true } } });
+    let slides = 0;
+    for (let i = 0; i < 60; i++) {
+      let s = snapped(both, ['mesh', 'fourVerticals'][i % 2]!, 700 + i);
+      while (s.phase === 'live' && holder(s) && s.tick < 200) {
+        const qb = holder(s)!, asked = pocketFeet(s, qb, both).qb.move;
+        s = step(s, [], both);
+        if (asked && asked.x !== 0 && !s.qb.windup && s.phase === 'live' && holder(s) && (s.qb.move?.y ?? 0) <= 0) { slides++; expect(s.qb.move!.x).toBe(asked.x); }
+      }
+    }
+    expect(slides).toBeGreaterThan(20);
   });
   it('with it off nothing moves him', () => {
     for (let i = 0; i < 24; i++) expect(play(off, i).end.qb.move).toBeUndefined();

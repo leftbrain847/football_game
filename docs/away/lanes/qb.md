@@ -12,8 +12,11 @@
 - 21:44 | `qb-slow_frame_events`: one-off motions survive a late frame. Ready, waits its turn.
 - 22:00 | Took PD's worst thing 2, "every sack loses exactly 7 yards" (MQ has no branch yet). Cause: every pass in the book has one drop, 5 to 7.1 yards, and the passer then stands still.
 - 22:15 | Fixed on `qb-pocket_feet`, behind `next.qb`: the computer's drop fits the play and he moves off the rush. Sacks at 7 yards: 94% to 36%, box score level. Tried and dropped: holding the ball while he slides clear (7 sacks a game). MQ still has item 34 whole.
+- 22:25 | Its review FAILED it: with OL's pocket on, boots were cut short, and a harmless man easing off could walk him into sacks. Both fixed and tested in whole plays; second review running.
 
 ## For the guide
+- **IN or DU:** on `in-all_features` (without any of my branches) 4 tests in `test/game/next/du_pad.test.ts` fail: "not blocked, the pad acts as the finger lands" and "a thumb waiting on the pad", upright and sideways. DU's press no longer reaches the engine there.
+- **TQ:** all ready features together, AI v AI, 60 games on `in-all_features` at 22:15: 16 to 18 points a team, against 25 today (7.0 to 7.5 yards an attempt, 2.3 to 2.7 sacks). My passing work is not the cause: 18.1 without it, 16.8 with it, about one standard error apart.
 - **One-off motions got lost on slow frames** (fixed on `qb-slow_frame_events`, so nobody else needs to). `tick()` in screen.ts replaces `currV` each tick, and the figures read `events` only from the view that is drawn. When two ticks fall in one frame (any hitch over 50 ms), the first tick's events never play: a throw, a hit or a catch with no motion. Seen in a browser with the pump fake.
 - **TQ: worth a money-play look.** Person throwing to the best target 9+ yards deep at 1.5 to 2.1 s against `cover2` (plays curlFlat, smash, mesh, first and 10 at the 35, nobody steering after the catch): 45 to 50% complete but 20 to 25 yards an attempt over 1,400 throws, against 7 to 10 against cover 3 and quarters. The same with `next.qb` off (22 to 24), so it is in the game today. The coverage was forced by config (`defense.coverage`), so check a real Cover 2 call too.
 
