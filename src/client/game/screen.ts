@@ -10,6 +10,7 @@ import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
+  reachReady,
   stumbleOf,
   applyHumanInputs,
   applyPresnapInputs,
@@ -257,7 +258,7 @@ import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
+import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { KickPlay } from './next/kick';
 import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/src';
@@ -2164,11 +2165,11 @@ export function runGame(
       const l = tut.config.lessons[lessonIx];
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
-      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers()]);
+      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
+    } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else {
@@ -3388,9 +3389,9 @@ export function runGame(
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
-      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
+      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
       if (tripped) hud.pop(tripped.text, tripped.tone, MV.calloutMs);
-      const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      const said = tripped ? null : chainWord(curr.events, curr.yac?.carrierId ?? null, moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
@@ -3682,6 +3683,8 @@ export function runGame(
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
+    if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);

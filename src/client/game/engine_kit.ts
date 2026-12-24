@@ -176,7 +176,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       },
       ballSide: () => ballSide,
       caught() {
-        if (tucked >= 1 || !hands.left || !hands.right) return null;
+        // Laid out for the line (next gameplay), it is out in his ball hand, not tucked at a standing man's ribs.
+        const out = !!st.tripped;
+        if ((tucked >= 1 && !out) || !hands.left || !hands.right) return null;
+        if (out) return { at: (ballSide < 0 ? hands.right : hands.left).getWorldPosition(handsAt), tucked: 0 };
         hands.left.getWorldPosition(handsAt);
         handsAt.add(hands.right.getWorldPosition(otherHand)).multiplyScalar(0.5);
         return { at: handsAt, tucked: tuckEase(tucked) };
