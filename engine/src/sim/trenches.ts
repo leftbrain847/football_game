@@ -18,6 +18,7 @@ import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
+import { rfCommand, rfShedFactor, rfSort, rfStart } from './next/rf_fits';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -204,7 +205,8 @@ function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resolv
     (_b, d) => Math.abs(playSide(d.pos.x) - play.hole.x) + depth(d),
   );
   const fits = R.fit.enabled ? fitsOf(state, front, blockers, config) : undefined;
-  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {}, ...(fits ? { fits } : {}), ...(pullerIds.size ? { pullers: [...pullerIds] } : {}) };
+  const line: LineState = { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {}, ...(fits ? { fits } : {}), ...(pullerIds.size ? { pullers: [...pullerIds] } : {}) };
+  return config.next.rf.enabled ? rfStart(state, line, play, dir, front, blockers, rushersOf(state, config), carrier?.id ?? null, config) : line;
 }
 
 /**
@@ -390,10 +392,16 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    if (line.mode === 'run' && r.role !== 'DL' && elapsed < config.run.lbReadMs) continue;
+    if (line.mode === 'run' && r.role !== 'DL' && (line.rf ? state.timeMs < (line.rf.readAt[id] ?? 0) : elapsed < config.run.lbReadMs)) continue;
     const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
+    // Run fits that hold (`next.rf`).
+    const held = line.rf ? rfCommand(state, r, config) : null;
+    if (held) {
+      out[id] = held;
+      continue;
+    }
     // On a run the box plays its fits until the ball declares (`run.fit`).
-    const fit = line.mode === 'run' ? fitPoint(r, ball, state, config) : null;
+    const fit = line.mode === 'run' && !line.rf ? fitPoint(r, ball, state, config) : null;
     // A passer on the move gets an angle taken on him too (`defense.contain.leadPasser`).
     const lead = ball.role !== 'QB' || (config.defense.contain.enabled && config.defense.contain.leadPasser);
     // A pocket with a shape (`next.ol`): a free edge rusher goes round, not through.
@@ -633,7 +641,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1);
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * (line.rf ? rfShedFactor(state, r, ball.pos, config) : 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -676,6 +684,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     }
   }
   const after: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
+  if (line.rf) return rfSort(after, config);
   return pocket && qb ? climbPocket(after, get(qb.id) ?? qb, after.line!, config) : after;
 }
 
