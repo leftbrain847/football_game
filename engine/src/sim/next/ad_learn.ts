@@ -12,7 +12,7 @@
  * snap, same answer, however often you change your play at the line.
  */
 import type { CoverageType } from '../../config/defense';
-import { COVERAGE_TYPES } from '../../config/defense';
+import { COVERAGE_TYPES, techniquesOf } from '../../config/defense';
 import type { GameConfig, LayeredConfig, ResolvedConfig } from '../../config/game';
 import { AD_KINDS, type AdKind, type AdLearnConfig } from '../../config/next/ad_learn';
 import type { DefenseCall, ReceiverSlot } from '../../config/plays';
@@ -168,6 +168,14 @@ export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup):
       if (typeof v !== 'number') throw new Error(`smarter defense: no number at ${m.at}`);
       out = deepMerge(out, atPath(m.at, n(v * (1 + ((m.times ?? 1) - 1) * read.keyBy) + (m.add ?? 0) * read.keyBy)) as DeepPartial<LayeredConfig>);
     }
+  }
+  // Two-deep calls (and a spare man in man) take their deep men from where they line up (`isDeep`): a safety brought past that line is no longer
+  // deep, and two would leave nobody back. So he comes down only to it; the other shells name their deep men.
+  const down = out.formation?.defenseAlignment?.safetyDepthYds, shell = techniquesOf(config, config.defense.coverage).shell;
+  if (down !== undefined && shell !== 'cover3' && shell !== 'cover1' && shell !== 'quarters') {
+    // The numbers as the call will play them: its own rules go on last, as in `resolveConfig`.
+    const z = { ...config.defense.zone, ...out.defense?.zone, ...config.defense.calls[config.defense.coverage]?.rules.defense?.zone }, line = (z.underneathDepthYds + z.deepDepthYds) / 2 + L.deepRoomYds;
+    out = deepMerge(out, { formation: { defenseAlignment: { safetyDepthYds: n(Math.max(down, Math.min(line, config.formation.defenseAlignment.safetyDepthYds))) } } });
   }
   const { spotX, spots } = presnapSpots(config, setup);
   const strong = strongSideOf({ disks: spots as unknown as PlayState['disks'], spotX, ...(config.formation.mirror ? { mirror: true as const } : {}) });

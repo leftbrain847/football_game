@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adCall, adLayer, adRead, adSnapOf, callDefense, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, resolveConfig, runPlay, step, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type PlaySetup, type SimEvent } from '../../src';
+import { adCall, adLayer, adRead, adSnapOf, assignCoverage, callDefense, COVERAGE_TYPES, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, resolveConfig, runPlay, snapshot, step, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type PlaySetup, type SimEvent } from '../../src';
 import { AD_KINDS } from '../../src/config/next/ad_learn';
 
 const base = DEFAULT_GAME_CONFIG;
@@ -106,6 +106,15 @@ describe('smarter defense: how it plays it', () => {
   });
   it('sitting on a pass: slower to a run', () => {
     for (const kind of ['short', 'medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.run!.lbReadMs!, kind).toBeGreaterThan(cfg.run.lbReadMs);
+  });
+  it('however sure, sitting on the run leaves as many men deep as the call has', () => {
+    const deep = (c: ReturnType<typeof resolveConfig>) => { const s = createPlay(c, spot(3)); return Object.values(assignCoverage(s, snapshot(s), c)).filter((a) => a.type === 'zone' && a.deep).length; };
+    for (const coverage of COVERAGE_TYPES) for (const packageId of ['base43', 'nickel', 'dime']) for (const keyBy of [0.25, 0.5, 0.75, 1]) {
+      const call = defenseLayer({ packageId, coverage, blitzers: 0 }), plain = resolveConfig(base, call, ON);
+      const keyed = resolveConfig(base, call, ON, adLayer({ ...read({ kind: 'run' }), key: 'run', keyBy }, plain, spot(3))!);
+      expect(deep(keyed), `${coverage} ${packageId} ${keyBy}`).toBe(deep(plain));
+      expect(keyed.formation.defenseAlignment.safetyDepthYds).toBeLessThanOrEqual(plain.formation.defenseAlignment.safetyDepthYds);
+    }
   });
   it('sitting on any throw: it breaks on the ball sooner', () => {
     for (const kind of ['short', 'medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.defense!.ballBreak!.deepReactMs!, kind).toBeLessThan(cfg.defense.ballBreak.deepReactMs);

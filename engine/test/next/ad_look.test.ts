@@ -107,6 +107,15 @@ describe('the looks', () => {
     }
   });
 
+  it('every look sends as many men as the call, blitz or not', () => {
+    for (const pkg of PACKAGES) for (const coverage of ['zone', 'cover3', 'quarters', 'sink', 'trap', 'tampa', 'poach'] as const) for (const blitzers of [0, 1, 2]) for (const id of ['mug', 'creeper', 'twoHigh', 'oneHigh'] as const) {
+      const cfg = called(call(coverage, pkg, blitzers), id), l = look(cfg);
+      if (!l) continue;
+      const after = withLook(cfg, l);
+      expect(rushersOf(createPlay(after, SETUP), after), `${pkg} ${coverage} ${blitzers} ${id}`).toHaveLength(rushersOf(createPlay(cfg, SETUP), cfg).length);
+    }
+  });
+
   it('creeper with walkUp: the new rusher is shown just outside the end, near the line', () => {
     const cfg = called(call('zone'), 'creeper', { creeper: { walkUp: { depthYds: 1.5, outsideYds: 1.2 } } });
     const s = createPlay(withLook(cfg, look(cfg)!), SETUP);
