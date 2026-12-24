@@ -387,6 +387,8 @@ export interface HumanDefender {
   moveReadyMs: number;
   /** The blocker he is working against (`next.du`, sim/next/du_rush.ts); absent with the feature off. */
   rush?: DuRush;
+  /** The same for the other men you have rushed with this play, by id. */
+  rushes?: Record<string, DuRush>;
 }
 
 /** The whole simulation state. Plain JSON: no classes, no functions. */

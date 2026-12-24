@@ -101,12 +101,12 @@ describe('the moves', () => {
   }).filter((x) => duRushCue(x.at, ON));
 
   it('a swim that works frees him past the blocker; one that fails overcommits the blocker to that side', () => {
-    let won = 0, lost = 0;
+    let won = 0, lost = 0, squared = 0;
     for (const { at, out } of tries('swim')) {
       const ev = out.events.find((x) => x.type === 'rushMove');
       if (!ev || ev.type !== 'rushMove') throw new Error('no move');
       expect(ev).toMatchObject({ move: 'swim', dir: 1 });
-      const id = at.human!.id;
+      const id = at.human!.id, e = engagementOf(at.line, id)!;
       if (ev.made) {
         won++;
         expect(engagementOf(out.line, id)).toBeUndefined();
@@ -116,13 +116,17 @@ describe('the moves', () => {
         expect(out.human!.rush!.lean).toBe(1);
         // Held there for the counter, then he squares up again.
         const later = until(out, ON, (x) => x.timeMs >= out.timeMs + ON.next.du.rush.setUp.overMs + 700);
-        if (later.human?.rush && engagementOf(later.line, id)?.sinceMs === later.human.rush.sinceMs && later.phase === 'live') expect(later.human.rush.lean).toBeLessThan(1);
+        if (later.phase === 'live' && engagementOf(later.line, id)?.sinceMs === e.sinceMs) {
+          squared++;
+          expect(later.human!.rush!.lean).toBeLessThan(0.2);
+        }
       }
       // Too soon for another.
       expect(duRushMove(out, 'rip', -1, ON)).toBe(out);
     }
     expect(won).toBeGreaterThan(3);
     expect(lost).toBeGreaterThan(3);
+    expect(squared).toBeGreaterThan(0);
   });
 
   it('a bull that works walks the pocket back and never sheds by itself', () => {
@@ -152,6 +156,7 @@ describe('the moves', () => {
 
 it('a logged snap with the moves on replays bit for bit', () => {
   const cfg = fullConfig({ next: { du: { enabled: true } } });
+  let moves = 0;
   for (let seed = 1; seed <= 8; seed++) {
     const setup = { ...SETUP, seed, yardsToGoal: 70 };
     const id = lineman(play(cfg, setup), seed % 3);
@@ -160,5 +165,79 @@ it('a logged snap with the moves on replays bit for bit', () => {
     const a = runPlay({ config: cfg, setup, inputs, log: true });
     const b = runPlay({ config: cfg, setup, inputs: inputsFromLog(a.log!), log: false });
     expect(b.state).toEqual(a.state);
+    moves += a.log!.ticks.flatMap((t) => t.events).filter((e) => e.type === 'rushMove').length;
   }
+  expect(moves).toBeGreaterThan(8);
+});
+
+it('what the blocker has seen stays with him when you switch men and back', () => {
+  let s = until(blocked(ON, 5), ON, (x) => duRushCue(x, ON) !== null);
+  const id = s.human!.id;
+  s = step(s, [{ type: 'defMove', move: 'bull' }], ON);
+  expect(s.human!.rush!.used).toEqual({ bull: 1 });
+  const other = s.disks.find((d) => d.role === 'S')!.id;
+  s = step(s, [{ type: 'controlDefender', defenderId: other }], ON);
+  expect(s.human!.rush).toBeUndefined();
+  s = step(s, [{ type: 'controlDefender', defenderId: id }], ON);
+  expect(s.human!.rush!.used).toEqual({ bull: 1 });
+  // With the feature off a switch carries nothing.
+  const off = blocked(OFF, 5);
+  expect(Object.keys(step(off, [{ type: 'controlDefender', defenderId: other }], OFF).human!).sort()).toEqual(['id', 'jump', 'moveReadyMs', 'steer']);
+});
+
+it('the open side stays the open side as he bends round the passer', () => {
+  // The same block with the ball put all the way round in front of him, a degree at a time: the way + lean is never jumps.
+  const s = until(blocked(ON, 5), ON, (x) => duRushCue(x, ON) !== null);
+  const e = engagementOf(s.line, s.human!.id)!, qb = s.disks.find((d) => d.role === 'QB')!.id;
+  let last: { x: number; y: number } | null = null;
+  for (let deg = -170; deg <= -10; deg++) {
+    const a = (deg * Math.PI) / 180;
+    const at = { ...s, disks: s.disks.map((d) => (d.id === qb ? { ...d, pos: { x: e.contact.x + 5 * Math.cos(a), y: e.contact.y + 5 * Math.sin(a) } } : d)) };
+    const w = duRushCue(at, ON)!.across;
+    if (last) expect(w.x * last.x + w.y * last.y).toBeGreaterThan(0.99);
+    last = w;
+    if (deg === -90) expect(w.x).toBeCloseTo(1, 6);
+  }
+});
+
+it('against a run block too, and a double team is harder', () => {
+  let moved = 0, doubles = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    let s = play(ON, { ...SETUP, seed, yardsToGoal: 70 });
+    s = feed(s, [{ type: 'controlDefender', defenderId: lineman(s, 1) }, { type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], ON);
+    s = until(s, ON, (x) => duRushCue(x, ON) !== null, 40);
+    const cue = duRushCue(s, ON);
+    if (!cue) continue;
+    expect(s.line!.mode).toBe('run');
+    const e = engagementOf(s.line, s.human!.id)!, me = disk(s, s.human!.id), one = disk(s, e.blockerIds[0]!);
+    const mate = s.disks.find((d) => d.role === 'OL' && d.id !== one.id)!;
+    expect(rushChance({ me, blockers: [one, mate] }, 'rip', 1, 1, s.human!.rush!, s, ON)).toBeLessThan(rushChance({ me, blockers: [one] }, 'rip', 1, 1, s.human!.rush!, s, ON));
+    doubles++;
+    const out = step(s, [{ type: 'defMove', move: 'rip', dir: -1 }], ON);
+    if (out.events.some((x) => x.type === 'rushMove')) moved++;
+  }
+  expect(moved).toBeGreaterThan(5);
+  expect(doubles).toBeGreaterThan(5);
+});
+
+it('reading him beats mashing: timed and countered, more of the moves work', () => {
+  const share = (pick: (c: NonNullable<ReturnType<typeof duRushCue>>) => PlayerInput | null, steer: number) => {
+    let made = 0, all = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = blocked(ON, seed, seed % 4);
+      if (s.phase !== 'live') continue;
+      s = step(s, [{ type: 'defSteer', x: steer, y: 0 }], ON);
+      for (let i = 0; i < 50 && s.phase === 'live'; i++) {
+        const c = duRushCue(s, ON), go = c?.ready ? pick(c) : null;
+        s = step(s, go ? [go] : [], ON);
+        for (const e of s.events) if (e.type === 'rushMove') { all++; if (e.made) made++; }
+      }
+    }
+    expect(all).toBeGreaterThan(30);
+    return made / all;
+  };
+  const mash = share(() => ({ type: 'defMove', move: 'swim', dir: 1 }), 0);
+  const read = share((c) => (c.timing > 0.7 && c.lean > 0.45 ? { type: 'defMove', move: c.lean > 0.9 ? 'spin' : 'swim', dir: -1 } : null), 1);
+  expect(mash).toBeLessThan(0.12);
+  expect(read).toBeGreaterThan(2 * mash);
 });

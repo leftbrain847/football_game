@@ -1628,10 +1628,10 @@ export function runGame(
   const catchNow = () => (!watching && yours() ? catchPlan(curr, cfg()) : null);
   /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
   const catchTouches = new Map<number, Vec>();
-  // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick, and whether each has already made its move.
+  // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD, duArms = duRushArms(DU), duWords = duRushWords(DU);
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; fired: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
@@ -2577,7 +2577,7 @@ export function runGame(
     if (!cue || !man) return;
     const was = prevV.players.find((q) => q.id === cue.blockerId)?.pos ?? man.pos;
     const pos = { x: was.x + (man.pos.x - was.x) * alpha, y: was.y + (man.pos.y - was.y) * alpha };
-    const at = field.screenPoint(venue.camera, pos, 1.2, w, h), aside = field.screenPoint(venue.camera, { x: pos.x + 1, y: pos.y }, 1.2, w, h);
+    const at = field.screenPoint(venue.camera, pos, 1.2, w, h), aside = field.screenPoint(venue.camera, { x: pos.x + cue.across.x, y: pos.y + cue.across.y }, 1.2, w, h);
     // The ring closes between ticks too.
     if (!at.behind && !aside.behind) drawDuCue(hud.overlay, at.at, aside.at, { ...cue, bestInMs: cue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
   }
@@ -4089,7 +4089,11 @@ export function runGame(
         thumb = defenseDial(p, c, T);
         sendSteer();
       } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
-        duTouches.set(e.pointerId, { start: { ...p }, onPad: within(p, padCentre(), PL.radiusPx.moves), fired: false });
+        const onPad = within(p, padCentre(), PL.radiusPx.moves);
+        // Nothing to choose between (he isn't blocked): the action goes as the finger lands, as the big button's did.
+        const now1 = onPad && !duRushCue(curr, cfg());
+        if (now1) defAct();
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4321,8 +4325,11 @@ export function runGame(
       if (du.fired || !defending()) return;
       const way = duSwipe(du.start, p, du.onPad, DU);
       if (way) return duWay(way);
-      if (!t || now - t.at > T.tapMaxMs || t.moved > T.tapMaxMovePx) return;
-      return du.onPad ? defAct() : switchNearest();
+      // On the pad any lift that wasn't a swipe is the one-button move, however slow, while he is still blocked (a thumb
+      // that was waiting for the ring never dives because he came free); off it only a tap switches.
+      if (du.onPad) return void (!du.acted && duRushCue(curr, cfg()) && defAct());
+      if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
+      return;
     }
     if (camTouch && e.pointerId === camTouch.id) {
       const { on } = camTouch;

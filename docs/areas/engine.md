@@ -73,7 +73,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### DU
-- Nothing merged yet.
+- Rush the passer yourself (`next.du`, `sim/next/du_rush.ts`; docs/decisions/your_defender.md): `defMove` input (swim, rip, bull, spin, `dir` = the field's side). The blocker's hands, lean and anchor live on `human.rush` (only with the feature on), moved on by `duRushTick` after `trenchTick`; a press spends one roll. `duRushCue` is what the screen draws. `defAction` while blocked is a plain rip toward the ball. Tests: `engine/test/duRush.test.ts`.
+- Gotcha: `sim/next/du_rush.ts` reads `trenches.ts`; `human.ts` reads both. Never import `human.ts` from `sim/next/`.
 
 ### PB
 - Option plays (`config/next/pb.ts`, `sim/next/pb_option.ts`, off by default): a read option and three RPOs. The call is a pass with `call.option` (the run it may become); `PlayState.option` holds the key, his seeded choice (crash or sit, a side draw) and the stage. The ride lasts `option.rideMs`; hands off gives it (the call turns into the run, `handoffTick` does the exchange), a `qbMove` pulls it (read option: the QB runs; RPO: protection forms and he can still throw), a throw goes at once. No new input types, so logs and replays are unchanged. The key is out of `line.rushers` and every assignment.
