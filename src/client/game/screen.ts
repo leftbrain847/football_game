@@ -3830,6 +3830,8 @@ export function runGame(
   function down(e: PointerEvent): void {
     sound.unlock();
     if (onControl(e)) return;
+    // A replay while watching takes the press; its click ends it (`skipReplay`).
+    if (watching && replayer?.drawing) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
     // pulls a throw); one on the dial is only the skip (it would grab the dial: a scramble).
     if (demoMs !== null) {
@@ -3861,7 +3863,7 @@ export function runGame(
       return;
     }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
-    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (!replayer?.drawing && endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
         const hit = defenderAt(p);
@@ -4500,6 +4502,15 @@ export function runGame(
     sendSteer();
   }
 
+  /** A tap on a replay skips it: on the click, so what comes up under the finger (a play's card) is not what the tap lands on. */
+  function skipReplay(e: Event): void {
+    if (!replayer?.drawing) return;
+    // A press on the d-pad is the hurry-up's (`rushLift`), and a button's is its own.
+    if (onControl(e) || ('clientX' in e && rushNow().hurry && within(local(e as PointerEvent), padCentre(), PL.radiusPx.moves))) return;
+    e.stopPropagation();
+    goOn();
+  }
+  hud.pad.addEventListener('click', skipReplay);
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);

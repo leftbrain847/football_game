@@ -66,7 +66,11 @@ describe('the quick replay on the screen', () => {
     await whistled(true);
     await wait(kept.afterWhistleMs + kept.coverMs + 400);
     expect(button()).toContain('Skip replay ▸');
+    // On its click, not the press: the picker coming up under the finger would take the click as a play called.
     press({ x: 195, y: 300 }).up();
+    await wait(40);
+    expect(h().stage().kind).toBe('result');
+    for (const f of (rec.pad as { listeners: Map<string, ((e: unknown) => void)[]> }).listeners.get('click') ?? []) f({ target: null, stopPropagation: () => {} });
     await wait(40);
     expect(h().stage().kind).toBe('call');
   });
