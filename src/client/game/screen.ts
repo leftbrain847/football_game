@@ -269,7 +269,7 @@ import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
-import { biteLayer, checkPlay, leagueCheck, leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
+import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
@@ -1473,7 +1473,6 @@ export function runGame(
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
   /** Loaded boxes they have seen on this snap (`checkPlay`): each one, and their next lineup is a fresh call. */
-  let checkUp = false;
   let looks = { seed: -1, n: 0 };
   const looksNow = (): number => (looks.seed === playSeed(game) ? looks.n : 0);
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
@@ -2645,7 +2644,7 @@ export function runGame(
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
   function leagueCard(call: DefenseCall): NextPlay {
-    const l = lg!.lineUp({ defense: call });
+    const l = lg!.lineUp({ defense: call, card: true });
     return l && !isRefused(l) && 'ov' in l ? l.next : np;
   }
 
@@ -2656,7 +2655,7 @@ export function runGame(
     if (!p) return;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
-      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()), check: true }, leagueLayers);
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
       // They kick after all (Smarter offense turned on while you picked): no snap of yours, the step is taken.
       if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') return leagueNext(l);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
@@ -2676,7 +2675,7 @@ export function runGame(
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
     // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
-    const look = nextHas(nextGame, 'ao') && !repRun && !tut && !forcedPlay && !game.try && aiPlay ? checkPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow()) : null;
+    const look = repRun || tut || forcedPlay || !aiPlay ? null : theirCheckOf(nextGame, game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow());
     if (look?.saw) looks = { seed: playSeed(game), n: looksNow() + 1 };
     const check = look?.play ?? null;
     if (check) {
@@ -2773,14 +2772,13 @@ export function runGame(
     if (!at.behind && !aside.behind) drawDuCue(hud.overlay, at.at, aside.at, { ...cue, bestInMs: cue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
   }
 
-  /** A word on your last press, briefly, where the hint goes. */
-  /** They changed the play at the line: the words stay until their snap, however long a pause holds it. */
+  /** They changed the play at the line: the words stay until their snap puts up its own, however long a pause holds it. */
   function theyChecked(): void {
     window.clearTimeout(calloutTimer);
     hud.setHint(CHECK_WORDS);
-    checkUp = true;
   }
 
+  /** A word on your last press, briefly, where the hint goes. */
   function callout(text: string): void {
     // A card would cover it.
     deck.clear();
@@ -2788,7 +2786,6 @@ export function runGame(
     window.clearTimeout(calloutTimer);
     // Back to what the defense is sitting on, if you're still at the line.
     calloutTimer = window.setTimeout(() => hud.setHint(stage.kind === 'presnap' && !tut && !watching ? (adMemory.words() ?? '') : ''), D.calloutMs);
-    checkUp = false;
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -2975,8 +2972,6 @@ export function runGame(
 
   function onSnapped(): void {
     deck.clear();
-    if (checkUp) hud.setHint('');
-    checkUp = false;
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -3616,7 +3611,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules); qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules); looks = { seed: -1, n: 0 }; qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;

@@ -163,7 +163,7 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
  * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
  * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Lined up to play, not to draw a card: they may check at the line (`theirChecker`). */ check?: boolean }
+export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -223,7 +223,7 @@ export class LeagueGame {
   theirCaller: ((game: PeekedStep, again: number) => string | null) | null = null;
   /**
    * Their look at you once your defense is lined up on the snap (`Checked` in src/game/next/ao_calls.ts): whether they saw
-   * a loaded box, and the play they check to. Asked only for a snap about to be played (`YourSnap.check`). `again`, here
+   * a loaded box, and the play they check to. Asked only for a snap about to be played, never for a card (`YourSnap.card`). `again`, here
    * and in `theirCaller`: loaded boxes seen on this snap already, each a fresh call, so changing your defense tells nothing.
    */
   theirChecker: ((lined: PeekedStep, again: number) => { saw: boolean; play: string | null }) | null = null;
@@ -371,7 +371,7 @@ export class LeagueGame {
     }
     let called = this.tryPeek(ov), checked = false;
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
-    if (!offense && you.check && this.theirChecker) {
+    if (!offense && you.defense && !you.card && this.theirChecker) {
       const again = this.seen.n === called.n ? this.seen.times : 0, look = this.theirChecker(called, again);
       if (look.saw) this.seen = { n: called.n, times: again + 1 };
       const to = look.play === null ? null : this.tryPeek({ ...ov, theirPlay: look.play });
