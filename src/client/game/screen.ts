@@ -299,7 +299,8 @@ import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
 import { FeelSound } from './feel_sound';
-import { kickHeard } from '../../game/feel/crowd';
+import { kickHeard, type KickRecord } from '../../game/feel/crowd';
+import { kickToHear } from '../../game/next/ki_sound';
 import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { MQ_OFF } from '../../game/next/mq';
 import { FieldFx } from './next/field_fx';
@@ -1236,8 +1237,11 @@ export function runGame(
   /** Kicks on the screen (Next gameplay, ./next/kick.ts): one at a time, holding the game while it is up. */
   const kick = new KickPlay({
     hud, field, venue, size, yardM, viewport: () => viewport(), dpr: () => dpr(),
-    thump: () => sound.play([{ kind: 'noise', spec: C.sound.whoosh.bullet, ms: 180, gain: 1 }]),
-    cheer: (good) => { if (good) venue.stadium.cheer(1); },
+    thump: () => (feelOn(nextGame, 'feel-sound') ? feelSound.boot() : sound.play([{ kind: 'noise', spec: C.sound.whoosh.bullet, ms: 180, gain: 1 }])),
+    cheer: (good) => {
+      if (good) venue.stadium.cheer(1);
+      hearDrawn();
+    },
   });
   let np: NextPlay = nextPlay(game, base, null, lineups);
   // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
@@ -3211,13 +3215,13 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np && !ranBack) lastCall = called ? { id: called, flip } : null;
     rushes = null;
-    // Before the game moves on: rest is measured from the game this snap was played in.
-    stamina.whistle(np, game);
     const { down, distance, yardsToGoal, plays: before } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
     const followed = !trying && (!lg || !!lgMine);
     const tried = !!game.try?.option;
     // A try's snap is told as a try (its record's words), good or not for whoever ran it.
+    // Before the game moves on: rest is measured from the game this snap was played in.
+    stamina.whistle(np, game);
     const r = finishPlay(curr);
     whistledAt = now;
     if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, before === 0, game.log, betweenCfg());
@@ -3632,6 +3636,13 @@ export function runGame(
     enter(stage);
   }
 
+  // The kick being drawn, until the stand has heard how it went (as it passes the posts; a punt, once it is over).
+  let toHear: KickRecord | null = null;
+  function hearDrawn(): void {
+    const k = toHear;
+    toHear = null;
+    if (k && feelOn(nextGame, 'feel-sound')) feelSound.stand(kickHeard(k, crowdHome()).reaction);
+  }
   /** A kick on the field: its team lined up for it, the kicker named, then `KickPlay` has the screen until `onDone`. */
   function putKickUp(o: { call: KickCall; team: Team; from: SeriesState; mine: boolean; config: ResolvedConfig; who?: LineupPlayer | undefined; decide: KickAsk['decide']; onDone: () => void; onBack?: () => void }): void {
     const { call, team, from, mine, config } = o;
@@ -3659,7 +3670,16 @@ export function runGame(
       title: `${mine ? '' : `${team === 0 ? home.abbreviation : away.abbreviation} · `}${what}${who ? ` · ${shortName(who)}` : ''}`,
       accuracy: ratingDelta(men.kicker, 'kickAccuracy', config.ratings),
       grossYds: T.grossYds + T.perPowerYds * ratingDelta(men.punter, 'kickPower', config.ratings),
-      decide: o.decide, onDone: o.onDone, ...(o.onBack ? { onBack: o.onBack } : {}),
+      decide: (press) => {
+        const d = o.decide(press);
+        toHear = d ? kickToHear(d.done.kick) : null;
+        return d;
+      },
+      onDone: () => {
+        hearDrawn();
+        o.onDone();
+      },
+      ...(o.onBack ? { onBack: o.onBack } : {}),
     }, !coarse);
   }
 
@@ -4295,12 +4315,11 @@ export function runGame(
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
-    // Held on a big hit, the figures stand exactly as last drawn.
     // Protection called at the line (`next.ps`): drawn until the snap.
     const lineShown = shown.routes && stage.kind === 'presnap' ? protectionMarks(curr, LC) : [];
-    // Held on a big hit, the figures stand exactly as last drawn.
     // What this frame blends from: the last tick's view, or after an early tick where he was drawn then.
     const from = lead?.view ?? prevV;
+    // Held on a big hit, the figures stand exactly as last drawn.
     if (!feel.holding) field.frame(from, currV, alpha, dtS, {
       routes: shown.routes ? (lineShown.length ? [...routeView, ...lineShown] : routeView) : defMarks,
       snapMs,
@@ -4883,8 +4902,6 @@ export function runGame(
     e.preventDefault();
   };
   function down(e: PointerEvent): void {
-    // A second finger landing meanwhile doesn't change what the first one's click is.
-    if (e.isPrimary !== false) wentOn = false;
     feel.release();
     // A second finger landing meanwhile doesn't change what the first one's click is.
     if (e.isPrimary !== false) wentOn = false;
@@ -5566,7 +5583,7 @@ export function runGame(
         // Enter on "Top play" is that button's, and a key still held from skipping the top play is spent.
         if (e.target instanceof HTMLElement && e.target.classList.contains('top-play') && e.key !== 'Escape') return;
         e.preventDefault();
-        if (!e.repeat) qrGo();
+        if (!e.repeat || !ptOn()) qrGo();
       }
       return;
     }

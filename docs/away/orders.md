@@ -35,7 +35,7 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 23:56 | all | **Wind-down.** Push what is unpushed, write your last log lines, start nothing new. Do not chase conflicts: a PR that goes green without one is merged, a PR that conflicts stays as it is. IN is asking J whether the rest may land as one PR from `in-all_features`.
 - 23:56 | all | A PR that changes a test already on `main` waits for J by number, also when the test is from tonight. (#461 and #464 went in without that; J is told.)
 - 23:56 | all | Hourly wake-ups that only read this file. No lane is released yet.
-02:45 | all | One combined PR (`tonight_combined`) lands what is left of the run, by the guide. Lanes push and merge nothing more. Penalties (`wx-flags`) stay on their branch: the second review never happened.
+- 02:45 | all | One combined PR (`tonight_combined`) lands what is left of the run, by the guide. Lanes push and merge nothing more. Penalties (`wx-flags`) stay on their branch: the second review never happened.
 
 ## Takeovers
 

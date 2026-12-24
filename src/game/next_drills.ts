@@ -118,7 +118,8 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillPocket', label: 'Dig', type: 'pass', depth: 'medium', routes: { X: 'dig' }, qbSlideId: null, fake: null, reads: ['X'] }] },
         // Only the edges can get home, and an edge you have stepped up past is out of it.
         // The same rush every try: no stunts or changing moves here.
-        next: { ol: { enabled: true, rush: { enabled: false }, pocket: { edgeShedFactor: 1, inside: { shedFactor: 0 }, reach: { insideFactor: 0, pastFactor: 0 }, depth: { pastShedFactor: 0, deepFromYds: 4.4, deepShedPerYd: 12, maxShedFactor: 20 } } } },
+        // And the same step whether or not Running quarterback is on: its quicker feet would carry a long push over the line.
+        next: { mq: { escape: { personUpShare: DEFAULT_GAME_CONFIG.qb.pocket.speedShare } }, ol: { enabled: true, rush: { enabled: false }, pocket: { edgeShedFactor: 1, inside: { shedFactor: 0 }, reach: { insideFactor: 0, pastFactor: 0 }, depth: { pastShedFactor: 0, deepFromYds: 4.4, deepShedPerYd: 12, maxShedFactor: 20 } } } },
       },
       onlyDot: 'o1',
       passYds: null,

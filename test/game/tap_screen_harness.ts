@@ -15,7 +15,9 @@ import type { PlayState, PlayerInput } from '../../engine/src';
 const recorded = vi.hoisted(() => ({
   sent: [] as unknown[],
   /** Every step the screen took: the state it started from and what it was handed. */
-  steps: [] as { state: unknown; inputs: unknown[]; at: number; out: unknown }[],
+  steps: [] as { state: unknown; inputs: unknown[] }[],
+  /** The same steps with when each was taken and what came of it. */
+  timed: [] as { inputs: unknown[]; at: number; out: unknown }[],
   /** Set to be told what each frame draws: the two views the field blends, how far between them, and what goes over it. */
   onDraw: null as null | ((prev: unknown, curr: unknown, alpha: number, overlay: unknown) => void),
   camera: null as unknown,
@@ -107,7 +109,8 @@ vi.mock('../../engine/src', async (original) => {
     step: (s: PlayState, inputs: PlayerInput[], c: Parameters<typeof real.step>[2]) => {
       rec.sent.push(...inputs);
       const out = real.step(s, inputs, c);
-      rec.steps.push({ state: s, inputs: [...inputs], at: performance.now(), out });
+      rec.steps.push({ state: s, inputs: [...inputs] });
+      rec.timed.push({ inputs: [...inputs], at: performance.now(), out });
       rec.config = c;
       return out;
     },

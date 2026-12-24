@@ -139,7 +139,7 @@ async function run(s: Scenario, response: InputResponseConfig, offset: number | 
     const eye = camera();
     frames.push({ at: performance.now(), cam: [...eye.position.toArray(), ...eye.quaternion.toArray(), eye.fov], timeMs: v.timeMs, tickTimeMs: (curr as RenderView).timeMs, pose: { ...poseOf(v, id), action: poseOf(curr as RenderView, id).action }, all: v.players, moving: (overlay as { move?: { carrierId: string; t: number } | null }).move?.carrierId === id && (overlay as { move: { t: number } }).move.t > 0 });
   };
-  rec.steps.length = 0;
+  rec.timed.length = 0;
   const t0 = performance.now();
   let pressAt = t0, liftMs = 0;
   if (offset === null) await wait(TOTAL_MS);
@@ -150,7 +150,7 @@ async function run(s: Scenario, response: InputResponseConfig, offset: number | 
     await wait(TOTAL_MS - offset - liftMs);
   }
   rec.onDraw = null;
-  const steps = rec.steps.map((x) => ({ at: x.at, inputs: x.inputs as PlayerInput[], view: renderView(x.out as PlayState, rec.config as Parameters<typeof renderView>[1]) }));
+  const steps = rec.timed.map((x) => ({ at: x.at, inputs: x.inputs as PlayerInput[], view: renderView(x.out as PlayState, rec.config as Parameters<typeof renderView>[1]) }));
   return { id, pressAt: pressAt - t0, liftMs, frames: frames.map((f) => ({ ...f, at: f.at - t0 })), steps: steps.map((x) => ({ ...x, at: x.at - t0 })) };
 }
 
@@ -274,7 +274,7 @@ describe.each(STICKS)('touch the centre, then drag: $name', (stick) => {
       const { DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
       stop();
       await stick.setup({ config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, response } });
-      rec.steps.length = 0;
+      rec.timed.length = 0;
       await wait(phase);
       const c = places().run, f = press(c);
       await wait(delay);
@@ -285,7 +285,7 @@ describe.each(STICKS)('touch the centre, then drag: $name', (stick) => {
         f.move(c.x + r * Math.cos(a), c.y - r * Math.sin(a));
       }
       await wait(250);
-      const sent = rec.steps.flatMap((s) => (s.inputs as PlayerInput[]).flatMap((x) => (x.type === stick.type ? [{ at: s.at - pushedAt, tick: (s.state as PlayState).tick, x: x.x, y: x.y }] : [])));
+      const sent = rec.timed.flatMap((s) => (s.inputs as PlayerInput[]).flatMap((x) => (x.type === stick.type ? [{ at: s.at - pushedAt, tick: (s.out as PlayState).tick - 1, x: x.x, y: x.y }] : [])));
       // The push: out to the side (a run stick's resting thumb sends straight ahead). The end: the last thing sent.
       const out = sent.find((x) => Math.abs(x.x) > 0.01)!, end = sent.at(-1)!;
       return { first: out.at, last: end.at, sent: sent.map((x) => [x.tick, x.x, x.y]) };
@@ -328,7 +328,7 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
         const v = viewBetween(prev as RenderView, curr as RenderView, alpha);
         frames.push({ at: performance.now(), cam: [], timeMs: v.timeMs, tickTimeMs: (curr as RenderView).timeMs, pose: { x: 0, y: 0, facing: 0, action: '' }, moving: false, all: v.players });
       };
-      rec.steps.length = 0;
+      rec.timed.length = 0;
       key(' ');
       const c = places().run;
       for (let i = 0; i < 20; i++) {
@@ -344,7 +344,7 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
       }
       await wait(300);
       rec.onDraw = null;
-      return { frames, steps: rec.steps.length, id: '', pressAt: 0, liftMs: 0 };
+      return { frames, steps: rec.timed.length, id: '', pressAt: 0, liftMs: 0 };
     };
     const off = await play(OFF), on = await play(ON);
     expect(Math.abs(on.steps - off.steps)).toBeLessThanOrEqual(1);
@@ -370,7 +370,7 @@ describe('a snap played with it on', () => {
       for (const phase of [0, 23]) {
         stop();
         await lineUp(390, 844, kind, { config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, response: ON } });
-        rec.steps.length = 0;
+        rec.timed.length = 0;
         await wait(phase);
         key(' ');
         const before = rows.length;
@@ -395,7 +395,7 @@ describe('a snap played with it on', () => {
           await wait(23);
         }
         expect(rows.length).toBeGreaterThan(before);
-        const at_ = rec.steps.map((s) => s.at);
+        const at_ = rec.timed.map((s) => s.at);
         early += at_.slice(1).filter((x, i) => x - at_[i]! < 48).length;
       }
     }
@@ -421,11 +421,11 @@ describe('the switch on the screen', () => {
     // Presses at several phases of the 50 ms tick: some must land where waiting would show.
     for (const phase of [0, 16, 32, 48]) {
       await lineUp(390, 844, 'pass', { config: { ...DEFAULT_GAME_SCREEN, realPlayers: false } });
-      rec.steps.length = 0;
+      rec.timed.length = 0;
       await wait(200 + phase);
       key(' ');
       await wait(300);
-      const at = rec.steps.map((s) => s.at);
+      const at = rec.timed.map((s) => s.at);
       soonest = Math.min(soonest, ...at.slice(1).map((t, i) => t - at[i]!));
       expect(hooks.play().phase).toBe('live');
       stop();

@@ -5,6 +5,7 @@ import { DEFAULT_GAME_CONFIG, type GameConfig } from '../../../engine/src';
 import { SKIES, type Sky } from '../../../engine/src/config/next/wx_weather';
 import { deepMerge } from '../../../engine/src/math/merge';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
+import { NEXT_FEATURES } from '../../../src/game/next';
 import { startJob } from '../../../src/league';
 import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
@@ -58,7 +59,8 @@ describe('stamina on the game screen', () => {
     expect(most(hot)).toBeGreaterThan(most(clear));
   }, 60_000);
   it('is on the league snaps you play (the game\'s conditions)', async () => {
-    store({ on: true, off: [] });
+    // Only this feature: with the others on the one run can be over too soon to tire anyone.
+    store({ on: true, off: NEXT_FEATURES.map((f) => f.id).filter((id) => id !== 'wx') });
     // A league game takes its rules from the league, so the dear work goes in there.
     const run = startJob({ ...fixture.ctx, game: deepMerge(fixture.ctx.game, { engine: { next: hard('clear').next } }) }, fixture.job);
     expect(most(await oneRunThenLineUp('clear', { run }))).toBeGreaterThan(DEFAULT_GAME_CONFIG.next.wx.stamina.effects.from);

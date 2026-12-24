@@ -6,6 +6,7 @@ import { startJob } from '../../../src/league';
 import { parityGames } from '../../league/stepper_fixtures';
 import { COL, PLAY_KINDS } from '../../../src/league/playlog';
 import { NEXT_FEATURES } from '../../../src/game/next';
+import { NEXT_PT } from '../../../src/game/next/pt';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; watch(): void; behind(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
@@ -14,7 +15,7 @@ type FakeEl = InstanceType<typeof dom.FakeElement>;
 /** An element of the stand-in page and everything in it. */
 const all = (n: unknown): FakeEl[] => (n && typeof n === 'object' ? [n as FakeEl, ...((n as { children?: unknown[] }).children ?? []).flatMap(all)] : []);
 /** Kicking alone on (or everything off): the other features are other lanes'. */
-const on = (v: boolean) => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: v, off: NEXT_FEATURES.map((f) => f.id).filter((id) => id !== 'ki') }));
+const on = (v: boolean) => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: v, off: [...NEXT_FEATURES, NEXT_PT].map((f) => f.id).filter((id) => id !== 'ki') }));
 beforeEach(() => {
   (window as unknown as { localStorage: Storage }).localStorage = localStorage;
 });
