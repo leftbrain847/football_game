@@ -5,7 +5,8 @@
 //   const steps = createQuickSteps(fig.skeleton, { twoBoneIK });       // src/motion.js; a kit never imports the engine
 //   steps.release(); motion.update(dt); steps.step(motion.feet, dt);
 //
-// release() puts the leg back as the motion left it (see gaze.js): call it every frame, also one that skips step().
+// release() puts the leg back as the motion left it (see gaze.js): call it every frame, also one that skips step()
+// (skip it while a pair of clips holds him: a tackle, a drag).
 
 export const QUICK_STEPS = {
   /** How long a step takes (s), and how high the foot comes up in the middle of it (m). */
@@ -43,18 +44,21 @@ export function createQuickSteps(skeleton, { twoBoneIK }, cfg = QUICK_STEPS) {
     hip.setFromMatrixPosition(up.matrixWorld); knee.setFromMatrixPosition(lo.matrixWorld); ankle.setFromMatrixPosition(ft.matrixWorld);
     return hip.y - ankle.y >= cfg.upright * (hip.distanceTo(knee) + knee.distanceTo(ankle));
   };
+  let ran = true; // step() ran since the last release()
   return {
-    release() { for (const l of legs) if (l.was) { l.bones.forEach((b, k) => b.quaternion.copy(l.was[k])); l.was = null; } },
+    release() { if (!ran) for (const l of legs) l.u = 1; ran = false; for (const l of legs) if (l.was) { l.bones.forEach((b, k) => b.quaternion.copy(l.was[k])); l.was = null; } },
     /** Whether that foot is in a step. */
     stepping: (s) => legs.some((l) => l.side === s && l.u < 1),
     /** feet: the motion's own ({ left, right }: `planted`, `at`, `clipPos`, `reason`, `needLift`). A foot that lands is the motion's to plant again. */
     step(feet, dt) {
+      ran = true;
       const off = (f) => (f.planted && f.at && f.clipPos ? Math.hypot(f.clipPos.x - f.at[0], f.clipPos.z - f.at[2]) : 0), L = off(feet.left), R = off(feet.right);
       if (feet.left.planted && feet.right.planted && Math.max(L, R) > cfg.early && legs.every((l) => l.u >= 1) && stands(legs[L > R ? 0 : 1])) { const f = L > R ? feet.left : feet.right; f.planted = false; f.needLift = true; Object.assign(legs[L > R ? 0 : 1], { due: true, waitS: 0 }); }
       for (const l of legs) {
         const f = feet[l.side], other = legs[l === legs[0] ? 1 : 0];
         if (f.reason === 'jump') { f.needLift = false; l.due = false; l.u = 1; } // put somewhere else: he stands there, no foot owed a lift
         if (f.reason in cfg.reasons) { l.due = true; l.waitS = cfg.reasons[f.reason]; } else l.waitS -= dt;
+        if (f.needLift && !l.due && l.u >= 1) Object.assign(l, { due: true, waitS: 0 }); // let go while step() was skipped
         if (!f.needLift) l.due = false; // his clip lifted it, or he landed somewhere else altogether
         if (l.due && l.waitS <= 0 && l.u >= 1 && (other.u >= 1 || other.u >= cfg.apart) && stands(l)) { l.u = 0; l.due = false; }
         if (l.u >= 1) continue;
