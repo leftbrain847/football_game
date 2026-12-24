@@ -131,17 +131,29 @@ describe('a tip', () => {
     expect((b.arriveMs - r.state.timeMs) % ALWAYS.sim.tickMs).toBe(0);
     expect(popUp(r.state, ALWAYS).popped).toBe(false);
   });
-  it('either side can come down with one', () => {
-    const kinds = new Set<string>();
-    for (let seed = 1; seed <= 160 && kinds.size < 3; seed++) {
+  /** A tip hanging in the air, only one man near where it comes down. */
+  const lands = (role: 'WR' | 'CB', seed: number): PlayState => {
+    const t = popUp(up({ to: spot }), ALWAYS).state, b = t.ball as Air, id = at(t, role).id;
+    let s: PlayState = { ...t, rng: seed * 7919, disks: t.disks.map((d) => ({ ...d, vel: { x: 0, y: 0 }, pos: d.id === id ? { ...b.to } : { x: 2, y: t.losY - 20 } })) };
+    while (s.phase === 'live' && s.ball.status === 'inFlight') s = step(s, [], ALWAYS);
+    return s;
+  };
+  it('either side can come down with one, and neither always does', () => {
+    const caught = Array.from({ length: 80 }, (_, i) => lands('WR', i + 1)).filter((s) => s.yac).length;
+    const picked = Array.from({ length: 80 }, (_, i) => lands('CB', i + 1)).filter((s) => s.result?.outcome === 'interception').length;
+    expect(caught).toBeGreaterThan(8);
+    expect(caught).toBeLessThan(80);
+    expect(picked).toBeGreaterThan(8);
+    expect(picked).toBeLessThan(80);
+  });
+  it('is over with once: never a second tip, always an end', () => {
+    for (let seed = 1; seed <= 40; seed++) {
       let s = createPlay(ALWAYS, { seed, down: 1, distance: 10, yardsToGoal: 60 }), tips = 0;
       const first: PlayerInput[] = [{ type: 'callPlay', playId: PASSES[seed % PASSES.length]! }, { type: 'snap' }];
       for (let i = 0; i < 1500 && s.phase !== 'resolved'; i++) { s = step(s, i === 0 ? first : [], ALWAYS); tips += s.events.filter((e) => e.type === 'tip').length; }
       expect(tips).toBeLessThan(2);
       expect(s.phase).toBe('resolved');
-      if (tips) kinds.add(s.result!.kind === 'fumbleLost' ? 'receiverWins' : s.result!.kind);
     }
-    expect(kinds.has('receiverWins') && kinds.has('defenderWins')).toBe(true);
   });
 });
 

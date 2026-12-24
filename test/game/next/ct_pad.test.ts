@@ -5,7 +5,7 @@ import { DEFAULT_CONTROLS, DEFAULT_MOVE_CONTROLS } from '../../../src/game';
 import { NEXT_CT } from '../../../src/game/next/ct';
 import { DEFAULT_NEXT_CT } from '../../../engine/src';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
-import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../../src/game/next/ct_pad';
+import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../../src/game/next/ct_pad';
 import { inputOf, INPUT_TYPES, LogWriter } from '../../../src/league/playlog';
 import type { PlayerInput, PlayState } from '../../../engine/src';
 
@@ -31,6 +31,18 @@ describe('the words', () => {
     expect(PAD_WAYS.map(catchWay)).toEqual(['run', 'secure', 'secure', 'secure', 'run', 'high', 'high', 'high']);
     expect(catchPadWords(PAD_WAYS, { call: 'high', by: 'person' })).toEqual(['Run', '', 'Secure', '', 'Run', '', '✓ Go up', '']);
     expect(catchPadWords(PAD_WAYS, { call: 'run', by: 'auto' })[0]).toBe('• Run');
+  });
+  it('pops a word for the catch: good or bad for you, whichever side you are', () => {
+    const toe = (made: boolean) => ({ type: 'toeTap', playerId: 'o1', made, timeMs: 0 }) as const;
+    const got = { type: 'catch', receiverId: 'o1', timeMs: 0, yards: 9 } as const;
+    const how = (contested: boolean) => ({ type: 'catchCall', receiverId: 'o1', call: 'high', by: 'auto', contested, timeMs: 0 }) as const;
+    expect(catchCallout([toe(true), got], true)).toEqual({ text: 'Toe tap!', tone: 'good' });
+    expect(catchCallout([toe(true), got], false)?.tone).toBe('bad');
+    expect(catchCallout([toe(false)], true)).toEqual({ text: 'Out of bounds', tone: 'bad' });
+    expect(catchCallout([{ type: 'jarred', receiverId: 'o1', defenderId: 'd1', timeMs: 0 }], false)).toEqual({ text: 'Jarred loose!', tone: 'good' });
+    expect(catchCallout([how(true), got], true)?.text).toBe('Went up and got it!');
+    expect(catchCallout([how(false), got], true)).toBeNull();
+    expect(catchCallout([how(true)], true)).toBeNull();
   });
   it('its keys mean nothing else the moment he has it', () => {
     const taken = [...DEFAULT_CONTROLS.receivers, ...Object.keys(DEFAULT_CONTROLS.steer), ...Object.keys(DEFAULT_MOVE_CONTROLS.keys), ...DEFAULT_CONTROLS.throwAway, ...DEFAULT_CONTROLS.back, 'm', 'c'];
