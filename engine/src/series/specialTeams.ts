@@ -8,6 +8,7 @@ import { flightTimeFactor, windShare } from '../sim/flight';
 import type { ConversionOption } from '../config/sport';
 import type { PlaySetup } from '../sim/createPlay';
 import { ratingDelta } from '../sim/ratings';
+import { struckChance, struckPunt } from '../sim/next/ki_kick';
 import type { PlayState, SimEvent } from '../sim/state';
 import { matchCustomRule } from '../rules/custom';
 import { newDrive, type DriveState, type SeriesState, type Team } from './series';
@@ -163,14 +164,17 @@ export function punt(series: SeriesState, config: ResolvedConfig, seed: number, 
   }
   const still = Math.max(0, P.grossYds + P.perPowerYds * ratingDelta(punter, 'kickPower', config.ratings) + P.spreadYds * (2 * rand() - 1));
   // Physics: as far as this kick goes in this air and gravity, plus the wind's carry (`kickAir` turned around).
-  const gross = config.qb.flight || config.qb.wind ? Math.max(0, puntInAir(still, config)) : still;
+  const flown = config.qb.flight || config.qb.wind ? Math.max(0, puntInAir(still, config)) : still;
+  // Struck by hand (`next.ki`): the press's leg and aim; null, and the punter's own, otherwise.
+  const struck = struckPunt(flown, d.spotX, config);
+  const gross = struck ? struck.grossYds : flown;
   const landing = d.yardsToGoal - gross;
   if (landing <= 0) {
     const kick = { ...base, distanceYds: d.yardsToGoal, touchback: true };
     return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick };
   }
-  const fair = landing <= P.noReturnInsideYds || rand() < P.fairCatchChance;
-  const ret = fair ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1));
+  const fair = struck?.outOfBounds || landing <= P.noReturnInsideYds || rand() < P.fairCatchChance;
+  const ret = fair ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
   const theirs = len - landing - ret;
   if (theirs <= 0) {
     const kick = { ...base, distanceYds: gross, returnYds: len - landing, returnTd: true, points: config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0, scoredBy: other(team) };
@@ -198,7 +202,7 @@ export function fieldGoal(series: SeriesState, config: ResolvedConfig, seed: num
     const kick = { ...base, blocked: true };
     return { series: changeOfPossession(series, len - d.yardsToGoal, config, kick), kick };
   }
-  if (rand() < kickChance(distanceYds, config, kicker)) {
+  if (rand() < struckChance(kickChance(distanceYds, config, kicker), distanceYds, config)) {
     const score: [number, number] = [...series.score];
     score[team] += F.points;
     const kick = { ...base, good: true, points: F.points, scoredBy: team };
@@ -225,7 +229,7 @@ export function extraPoint(series: SeriesState, config: ResolvedConfig, seed: nu
   const X = config.specialTeams.extraPoint;
   const rand = drawer(seed);
   const blocked = rand() < config.specialTeams.fieldGoal.blockChance;
-  const good = !blocked && rand() < kickChance(X.distanceYds, config, kicker);
+  const good = !blocked && rand() < struckChance(kickChance(X.distanceYds, config, kicker), X.distanceYds, config);
   const score: [number, number] = [...series.score];
   if (good) score[team] += X.points;
   const kick: KickResult = { kind: 'extraPoint', team, good, blocked, distanceYds: X.distanceYds, returnYds: 0, touchback: false, returnTd: false, points: good ? X.points : 0, scoredBy: good ? team : null };

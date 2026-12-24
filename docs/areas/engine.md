@@ -85,7 +85,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - New engine plays need an `edge` row (else the average row for their kind and depth is used).
 
 ### KI
-- Nothing merged yet.
+- Kicks struck by hand (`sim/next/ki_kick.ts`, numbers in `config/next/ki.ts`): `next.ki.press` (power, aim) moves `punt`, `fieldGoal` and `extraPoint` through `struckPunt` / `struckChance`, on the engine's own rolls in the same order. The even press (`evenPower`, `evenAimYds` off) is exactly today's kick; no press, or off, changes nothing. Test: `engine/test/next/ki_kick.test.ts`. The even press's size is a guess at a thumb, not measured.
 
 ### WX
 - Nothing merged yet.

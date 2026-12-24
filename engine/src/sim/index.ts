@@ -43,3 +43,4 @@ export * from './drill';
 export * from './next/bc_stumble';
 export * from './next/ps_line';
 export * from './next/qb_body';
+export * from './next/ki_kick';
