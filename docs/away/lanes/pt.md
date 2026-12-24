@@ -17,6 +17,9 @@
 - 22:30 | replay camera kept in front of the end line (the posts crossed the picture on short touchdowns), and the man it follows has the ring at his feet.
 - 22:47 | second review of the cards: FAIL (a drive joined part-way got a summary; a blocked kick in a league game read as a plain one; a card could cover a callout or stay over the quarter report). Fixed; third review PASS WITH NITS on 58ec46a7.
 - 22:55 | `pt-for_all_features` refreshed (10e2e802). 5 tests fail there with or without this lane's last commit: 4 in `du_pad.test.ts` (KI has the fix) and 1 in `league_game.test.ts`, which reads the text of the `leagueLayers` line that the sky layers changed.
+- 23:01 | combined build played headless with every feature on: 56 plays, quick and defense, both ways up, no page errors.
+- 23:10 | last review of `pt-play_of_game`: FAIL on 9964d332 (a house-rule score counted as yards after the catch; a held-key change at the quarter report was not behind the switch); fixed with tests, PASS WITH NITS on 5ff76038, nit fixed in a14a3c7a. `pt-for_all_features` is at 5ce0c8bb.
+- 23:12 | nothing left to build. Order from here, each on green CI: #443 and #463, then `pt-cards_on_screen`, then `pt-play_of_game`.
 
 ## Questions
 
