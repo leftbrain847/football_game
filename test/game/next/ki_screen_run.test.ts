@@ -4,10 +4,11 @@ import { dom, hooks, key, places, press, rec, start, wait } from '../tap_screen_
 import type { GameState } from '../../../src/game';
 import { startJob } from '../../../src/league';
 import { parityGames } from '../../league/stepper_fixtures';
+import { COL, PLAY_KINDS } from '../../../src/league/playlog';
 import { NEXT_FEATURES } from '../../../src/game/next';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
-interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; behind(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
+interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; watch(): void; behind(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
 const h = () => hooks as unknown as KiHooks;
 type FakeEl = InstanceType<typeof dom.FakeElement>;
 /** An element of the stand-in page and everything in it. */
@@ -223,6 +224,44 @@ describe('a league game', () => {
     await wait(12000);
     expect(h().kick().active).toBe(false);
     expect(rows()).toBe(taken);
+  });
+  /** A run whose next step is a touchdown and its extra point by `team`. */
+  const atTouchdown = (team: 0 | 1) => {
+    const g = parityGames().find((x) => x.name === 'standard full length')!, ahead = startJob(g.ctx, g.job), pat = PLAY_KINDS.indexOf('extraPoint');
+    for (let n = 0; n < 400 && !ahead.view().done; n++) {
+      const r = ahead.step();
+      const row = r?.rows.find((k) => ahead.view().log!.plays[k]![COL.kind] === pat);
+      // A try's row has the other side as the offense: the kickoff's receivers.
+      if (row === undefined || ahead.view().log!.plays[row]![COL.offense] === team) continue;
+      const run = startJob(g.ctx, g.job);
+      for (let k = 0; k < n; k++) run.step();
+      return { run, before: run.view().score as [number, number], after: ahead.view().score as [number, number] };
+    }
+    throw new Error('nobody scored');
+  };
+  for (const team of [0, 1] as const) {
+    it(`on: watching, an extra point by team ${team} is drawn after the touchdown, and the score waits for it`, async () => {
+      on(true);
+      const { run, before, after } = atTouchdown(team);
+      await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true });
+      h().watch();
+      for (let i = 0; i < 900 && !h().kick().active; i++) await wait(50);
+      expect(h().kick().active).toBe(true);
+      expect(h().game().series.score[team]).toBe(before[team] + 6);
+      const rows = run.view().log!.plays.length;
+      for (let i = 0; i < 300 && h().kick().active; i++) await wait(50);
+      expect(h().game().series.score).toEqual(after);
+      expect(run.view().log!.plays.length).toBeGreaterThanOrEqual(rows);
+      expect(['call', 'theirs', 'final', 'presnap']).toContain(h().stage().kind);
+    });
+  }
+  it('off: watching, the extra point is words with the touchdown, as before', async () => {
+    on(false);
+    const { run, after } = atTouchdown(1);
+    await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true });
+    h().watch();
+    for (let i = 0; i < 900 && h().stage().step !== 'result' && h().stage().kind !== 'result'; i++) { await wait(50); expect(h().kick().active).toBe(false); }
+    expect(h().game().series.score).toEqual(after);
   });
 });
 

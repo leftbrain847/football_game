@@ -751,7 +751,7 @@ export function runGame(
   let untold: number | null = null;
   const pauseLog = (): Warehouse | null => {
     const wh = lg ? lg.view().log : liveLog?.wh ?? null;
-    return wh && untold !== null && kick.inAir ? { ...wh, plays: wh.plays.slice(0, untold) } : wh;
+    return wh && untold !== null && (kick.inAir || lgPat) ? { ...wh, plays: wh.plays.slice(0, untold) } : wh;
   };
   // --- Save to reel (src/client/film/save_play.ts, loaded on the tap): a snap of this game's log, onto the device's shelf.
   // While its sheet is up the game is held and the keys are the sheet's.
@@ -1079,6 +1079,8 @@ export function runGame(
   let lgTry: ReturnType<LeagueGame['tryOf']> | undefined;
   // Your extra point struck (`strikeLeagueTry`): its step is taken as you let go, and the whistle finds its record here.
   let lgTaken: { record: PlayRecord; pat: LeagueKick | null } | null = null;
+  // An extra point the league's step has taken, not yet shown (Next gameplay's Kicking): drawn once the touchdown's result is over.
+  let lgPat: LeagueKick | null = null;
   // Take over pressed during a watched league snap: that snap is the sim's (its step is taken), so yours start after it.
   let lgTakeOver = false;
   // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
@@ -2290,6 +2292,7 @@ export function runGame(
     }
     lgPlay = null;
     lgMine = null;
+    lgPat = null;
     theirSnapAt = null;
     pickerAt = null;
     applyDepth();
@@ -3143,6 +3146,27 @@ export function runGame(
       onDone: then,
     });
   }
+  /** An extra point the step took with its touchdown (theirs, or one you watch): not told until it is drawn (`showLeaguePat`), so the score waits. */
+  function holdLeaguePat(k: LeagueKick): void {
+    lgPat = k;
+    lgAfter = '';
+    untold = k.row;
+    game = { ...game, series: { ...game.series, score: k.from.score } };
+  }
+  /** The touchdown's result is over: its extra point, drawn as it went, then its banner, and `then`. */
+  function showLeaguePat(k: LeagueKick, then: () => void): void {
+    lgPat = null;
+    whistledAt = null;
+    putKickUp({
+      call: 'extraPoint', team: k.kick.team, from: k.from, mine: false, config: cfg0Of(), who: k.kicker,
+      decide: () => ({ done: k, config: cfg0Of() }),
+      onDone: () => {
+        game = lg!.state();
+        leagueBanner(k.banner);
+        then();
+      },
+    });
+  }
   function leagueKicked(k: LeagueKick, before: GameState): void {
     game = lg!.state();
     leagueMilestones(before);
@@ -3199,7 +3223,7 @@ export function runGame(
       mileNow = pickMilestone(hits, M.followed);
     }
     lgAfter = w.after;
-    return { record: w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' }, pat: null };
+    return { record: w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' }, pat: w.pat };
   }
   // A league snap's try and kicks after it, in words for its banner.
   let lgAfter = '';
@@ -3251,7 +3275,11 @@ export function runGame(
       lgTaken = null;
       return r;
     }
-    if (lg) return finishLeaguePlay(state).record;
+    if (lg) {
+      const r = finishLeaguePlay(state);
+      if (r.pat && leagueKicks()) holdLeaguePat(r.pat);
+      return r.record;
+    }
     if (returning) {
       const r = finishReturn(returning.punt, returning.np, state, tape, base, F, lineups, liveLog ?? undefined);
       returning = null;
@@ -3298,6 +3326,11 @@ export function runGame(
       stage = { kind: 'call' };
       return enter(stage);
     }
+    if (lgPat) return showLeaguePat(lgPat, goAhead);
+    goAhead();
+  }
+  /** On from a result: the next call, or the end. */
+  function goAhead(): void {
     stage = advance(stage, { type: 'continue', next: nextOf(game) });
     if (cheerUntil === 0) venue.stadium.cheer(0);
     afterWhistle = true;
@@ -4848,6 +4881,7 @@ export function runGame(
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     hooks['kick'] = () => kick;
     hooks['callKick'] = callKick;
+    hooks['watch'] = startWatching;
     hooks['send'] = (input: PlayerInput) => pending.push(input);
     hooks['stick'] = () => ({ stick, pending: pending.slice() });
   }

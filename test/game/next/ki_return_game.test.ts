@@ -171,6 +171,33 @@ describe('the game after a return', () => {
     const { np, s, events } = run(p, true), on1 = finishReturn(p, np, s, events, base, flow, lineups).game;
     if (on1.series.drive.offense === 1 && on1.series.score[1] === 0) expect(on1.over).toBe(false);
   });
+  it('a kickoff return takes the league\'s time for one, and can be the last thing in a quarter, a half or the game', () => {
+    const took = resolveConfig(base).clock.kickSeconds.kickoffReturn;
+    const at = (quarter: number, secondsLeft: number) => {
+      for (let s = 1; ; s++) {
+        const g = opened(s), t: GameState = { ...g, log: [{ offense: 0, playId: 'fieldGoal', outcome: 'continue', yards: 0, headline: 'Field goal good', detail: '' }], series: { ...g.series, score: [3, 0], drive: { ...g.series.drive, offense: 1 } }, clock: { ...g.clock!, quarter, secondsLeft, twoMinuteWarned: true } };
+        const p = kickoffToReturn(t, base, on);
+        if (!p) continue;
+        const { np, s: end, events } = run(p, true), r = finishReturn(p, np, end, events, base, flow, lineups);
+        if (r.record.outcome === 'continue') return r.game;
+      }
+    };
+    const early = at(1, 300), quarter = at(1, 3), half = at(2, 3), over = at(4, 3);
+    expect(early.clock!.secondsLeft).toBe(300 - took);
+    expect(early.clock!.running).toBe(false);
+    expect(early.series.drive.offense).toBe(1);
+    expect(kickoffDue(early)).toBe(false);
+    expect(quarter.clock).toMatchObject({ quarter: 2, secondsLeft: resolveConfig(base).clock.quarterSeconds });
+    expect(quarter.clockNote!.ended).toBe('quarter');
+    expect(quarter.series.drive.offense).toBe(1);
+    expect(kickoffDue(quarter)).toBe(false);
+    // The second half opens with a kickoff of its own.
+    expect(half.clockNote!.ended).toBe('half');
+    expect(half.clock!.quarter).toBe(3);
+    expect(kickoffDue(half)).toBe(true);
+    expect(over.clockNote!.ended).toBe('game');
+    expect(over.over).toBe(true);
+  });
   it('a safety is called one', () => {
     for (const s of seeds) {
       const g = fourth(s, 1, 60), p = puntToReturn(g, base, lineups, on);
