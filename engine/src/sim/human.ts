@@ -15,6 +15,7 @@ import { bulkMove, sizedTackle } from './next/bz_size';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
 import { tackleChance, tackleReach, tackled } from './yac';
 import { finishHeld, isHolding } from './next/tk_grip';
+import { missStun } from './next/st_stars';
 import { hitPower } from './next/tk_hit';
 import { isGrasping, sackNow } from './next/tk_sack';
 
@@ -163,7 +164,7 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
     const made = roll.value < diveChance(me, carrier, state, config) && !(config.next.mq.enabled && slideSafe(state, config));
     const s: PlayState = { ...state, rng: roll.state, events: [...state.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made }] };
     if (made) return state.yac ? (state.yac.grip ? finishHeld(s, me, config, tackled) : tackled(s, carrier, me, config)) : config.next.tk.enabled ? sackNow(s, carrier, me, hitPower(me, carrier, config), config, sack) : sack(s, carrier, me, config);
-    return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs });
+    return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs * missStun(me, config) });
   }
   return state;
 }

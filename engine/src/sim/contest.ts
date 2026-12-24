@@ -10,6 +10,7 @@ import type { PlayState, Side } from './state';
 import * as det from '../math/det';
 import { noteDecision, shrunkEpaEdges, softmax } from './learning';
 import type { Tendencies } from '../config/learning';
+import { hawkChance, starContest } from './next/st_stars';
 
 export interface Contestant {
   id: string;
@@ -150,7 +151,8 @@ export function isContested(state: PlayState, config: ResolvedConfig, slackYds: 
 
 /** The one resolution function: who comes down with the ball at `target`. */
 export function resolveContest(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight | null = null): ContestResult {
-  const contestants = contestantsAt(state, target, config, excludeId, flight);
+  const men = contestantsAt(state, target, config, excludeId, flight);
+  const contestants = config.next.st.enabled && flight ? starContest(men, state, flight.from, target, config) : men;
   if (contestants.length === 0) return { kind: 'noContest', winnerId: null, odds: null, rng: state.rng };
   if (config.resolution.winner === 'nearest') {
     // The ball reaches the closest man first. "Odds" = how clear it was: 1 alone, ½ when the next man was as close.
@@ -175,7 +177,9 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
   const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
-  const interceptChance = boost?.interceptChance ?? flight?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
+  const usual = boost?.interceptChance ?? flight?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
+  // A man playing the receiver, not the ball, is no hawk on it.
+  const interceptChance = config.next.st.enabled && !flight?.playMan?.includes(winner.id) ? hawkChance(state, winner.id, usual, config) : usual;
   if (winner.side === 'defense' && interceptChance < 1) {
     // He got there first: does he hold on, or knock it away?
     const pick = nextFloat(draw.state);

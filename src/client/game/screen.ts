@@ -246,7 +246,7 @@ import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control
 import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
 import { FeelImpact } from './feel_impact';
-import { feelOn, feelRows } from '../../game/feel/settings';
+import { feelOn, feelRows, FEEL_FEATURES } from '../../game/feel/settings';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
@@ -293,9 +293,9 @@ import { cardEl, CardDeck } from './presentation/deck';
 import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
-import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
+import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { MQ_OFF } from '../../game/next/mq';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
@@ -303,6 +303,8 @@ import { drawBalance } from './next/bc_draw';
 import { KickPlay } from './next/kick';
 import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/src';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
+import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
+import { drawStarTags } from './next/st_draw';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
 import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
 import { tkCallout, type TkTold } from '../../game/next/tk';
@@ -3777,6 +3779,12 @@ export function runGame(
       if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense, (at) => field.screenAt(venue.camera, at, 2, 2).x - 1);
       else sound.play(cuesFor(curr.events, heard, C.sound));
     }
+    // A star's rule decided it (next gameplay): said first, so a word about your own move or stumble this tick takes its place.
+    if (curr.events.length > 0) {
+      const star = starCallout(curr.events, watching ? null : defending() ? 'defense' : 'offense');
+      // Oklahoma Run pops its own words with the points for a broken tackle (`drillScore`).
+      if (star && !(drillRun && star.tone === 'good')) hud.pop(star.text, star.tone, MV.calloutMs);
+    }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
@@ -4131,6 +4139,8 @@ export function runGame(
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     drawPrecip(hud.overlay, skyNow(), np.offense, performance.now() / 1000, lightBoard());
+    // Under the controls drawn from here on.
+    drawStars(w, h);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
@@ -4168,6 +4178,19 @@ export function runGame(
     drawTags(w, h, alpha);
     drawOptionCue(w, h, alpha);
     drawGhost(w, h, dtS);
+  }
+
+  /** Who to watch (next gameplay, ./next/st_draw.ts): a tag over each star while the teams are lined up. */
+  function drawStars(w: number, h: number): void {
+    if (!running() || stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call')) return;
+    const tags = starTags(curr, watching ? null : defending() ? 'defense' : 'offense', (id) => np.onField[id]?.jersey);
+    if (tags.length === 0) return;
+    drawStarTags(hud.overlay, tags.flatMap((t) => {
+      const p = currV.players.find((q) => q.id === t.id);
+      const at = p ? field.screenPoint(venue.camera, p.pos, t.below ? 0 : STAR_TAG.aboveYds, w, h) : null;
+      const tag = at && !at.behind ? edgeTag({ x: at.at.x, y: at.at.y + (t.below ? STAR_TAG.belowPx : 0) }, t, w, h) : null;
+      return tag ? [tag] : [];
+    }));
   }
 
   /** Your runner off balance (next gameplay, ./next/bc_draw.ts): the gauge at his feet and round the stick that saves him. */

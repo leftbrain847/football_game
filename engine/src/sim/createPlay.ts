@@ -12,6 +12,7 @@ import { startDrill } from './drill';
 import { startReturn } from './next/ki_return';
 import { assignCoverage } from '../policies/coverageDefense';
 import { lineUpMan, pressOn } from './next/mn_press';
+import { markStars } from './next/st_stars';
 
 export interface PlaySetup extends Situation {
   seed: number;
@@ -81,7 +82,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
   const disks = formationOf(config, losY, spotX).map((spot) => makeStone(spot, setup));
   const qb = disks.find((d) => d.role === 'QB');
   if (!qb) throw new Error('Formation has no QB');
-  const state: PlayState = {
+  const state: PlayState = markStars({
     tick: 0,
     timeMs: 0,
     phase: 'presnap',
@@ -103,7 +104,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     human: null,
     call: { type: 'pass' },
     playId: null,
-  };
+  }, config);
   const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
   const lined = disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
   // Next gameplay (`next.mn.press`): man defenders who press line up on the line.
