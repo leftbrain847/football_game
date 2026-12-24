@@ -16,6 +16,14 @@ import { DEFAULT_NEXT_PS, type NextPsConfig } from './ps';
 import { DEFAULT_NEXT_AD, type NextAdConfig } from './ad';
 import { DEFAULT_NEXT_AO, type NextAoConfig } from './ao';
 import { DEFAULT_NEXT_KI, type NextKiConfig } from './ki';
+import { DEFAULT_NEXT_BL, type NextBlConfig } from './bl';
+import { DEFAULT_NEXT_PU, type NextPuConfig } from './pu';
+import { DEFAULT_NEXT_RF, type NextRfConfig } from './rf';
+import { DEFAULT_NEXT_MQ, type NextMqConfig } from './mq';
+import { DEFAULT_NEXT_ST, type NextStConfig } from './st';
+import { DEFAULT_NEXT_BZ, type NextBzConfig } from './bz';
+import { DEFAULT_NEXT_FX, type NextFxConfig } from './fx';
+import { DEFAULT_NEXT_RD, type NextRdConfig } from './rd';
 import { DEFAULT_NEXT_WX, type NextWxConfig } from './wx';
 
 export interface NextConfig {
@@ -33,6 +41,14 @@ export interface NextConfig {
   ad: NextAdConfig;
   ao: NextAoConfig;
   ki: NextKiConfig;
+  bl: NextBlConfig;
+  pu: NextPuConfig;
+  rf: NextRfConfig;
+  mq: NextMqConfig;
+  st: NextStConfig;
+  bz: NextBzConfig;
+  fx: NextFxConfig;
+  rd: NextRdConfig;
   wx: NextWxConfig;
 }
 
@@ -51,5 +67,13 @@ export const DEFAULT_NEXT: NextConfig = {
   ad: DEFAULT_NEXT_AD,
   ao: DEFAULT_NEXT_AO,
   ki: DEFAULT_NEXT_KI,
+  bl: DEFAULT_NEXT_BL,
+  pu: DEFAULT_NEXT_PU,
+  rf: DEFAULT_NEXT_RF,
+  mq: DEFAULT_NEXT_MQ,
+  st: DEFAULT_NEXT_ST,
+  bz: DEFAULT_NEXT_BZ,
+  fx: DEFAULT_NEXT_FX,
+  rd: DEFAULT_NEXT_RD,
   wx: DEFAULT_NEXT_WX,
 };
