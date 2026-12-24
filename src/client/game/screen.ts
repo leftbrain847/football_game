@@ -214,6 +214,8 @@ import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../contro
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
+import { FeelImpact } from './feel_impact';
+import { feelOn } from '../../game/feel/settings';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
@@ -1382,6 +1384,7 @@ export function runGame(
   let prevV = currV;
   let pending: PlayerInput[] = [];
   let acc = 0;
+  const feel = new FeelImpact();
   let keys: ReceiverKeys = {};
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
@@ -2122,6 +2125,7 @@ export function runGame(
     currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
+    feel.reset();
     snapMs = null;
     selectedId = null;
     whistledAt = null;
@@ -3176,6 +3180,11 @@ export function runGame(
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
+    // Big hits and vibration (./feel_impact.ts): your snaps, and watched ones at normal speed.
+    if (watching ? speed() <= 1 : yours() || defending()) {
+      const youId = watching ? null : defending() ? curr.human?.id ?? humanId : prev.yac?.carrierId ?? (prev.ball.status === 'held' ? prev.ball.carrierId : qbOf()?.id ?? null);
+      feel.tick(prev, curr.events, { impact: feelOn(nextGame, 'feel-impact'), haptics: feelOn(nextGame, 'feel-haptics'), youId });
+    }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;
@@ -3319,7 +3328,8 @@ export function runGame(
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
-    field.frame(prevV, currV, alpha, dtS, {
+    // Held on a big hit, the figures stand exactly as last drawn.
+    if (!feel.holding) field.frame(prevV, currV, alpha, dtS, {
       routes: shown.routes ? routeView : defMarks,
       snapMs,
       dots: blendDots(dots.prev, dots.curr, alpha),
@@ -3426,6 +3436,7 @@ export function runGame(
       venue.camera.position.set(on.x + Math.sin(camOn.yaw) * camOn.dist, camOn.height, on.z + Math.cos(camOn.yaw) * camOn.dist);
       venue.camera.lookAt(on.x, 0.8, on.z);
     }
+    feel.moveCamera(venue.camera, shot.look, np.offense);
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
@@ -3638,8 +3649,11 @@ export function runGame(
     if (!paused() && !devPaused) presnapCamStep(dtS, now);
     const tickMs = cfg().sim.tickMs;
     if (!paused()) demoStep(dtS * 1000);
+    if (!running() || devPaused || paused() || demoMs !== null) feel.still();
+    // A big hit holds the picture a few frames: no time passes for the game, so its ticks and inputs are the same.
+    const frozen = feel.frame(dtS * 1000);
     if (running() && !devPaused && !paused() && demoMs === null) {
-      acc += dtS * 1000 * speed();
+      if (!frozen) acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
         tick(now);
@@ -3653,7 +3667,7 @@ export function runGame(
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
-    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    if (!replay.open) draw(frozen ? 0 : running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 
@@ -3749,6 +3763,7 @@ export function runGame(
   /** A press on a button or on a chips card (its blank parts too) is that element's, never the field's. */
   const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button, a, .route-chips') !== null;
   function down(e: PointerEvent): void {
+    feel.release();
     sound.unlock();
     if (onControl(e)) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
@@ -4005,6 +4020,7 @@ export function runGame(
     } else if (mouseSteer && e.pointerType === 'mouse') mouseSteer = fieldAt(p);
   }
   function up(e: PointerEvent): void {
+    feel.release();
     const t = touches.get(e.pointerId);
     touches.delete(e.pointerId);
     const now = performance.now();
@@ -4202,6 +4218,7 @@ export function runGame(
   }
 
   function keydown(e: KeyboardEvent): void {
+    feel.release();
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === '?' && adjustAt === null) {
       e.preventDefault();

@@ -10,8 +10,8 @@ export type FeelPart = 'feel-sound' | 'feel-impact' | 'feel-haptics';
 /** The gear sheet's rows (`nextPanel` draws them after the engine features; an empty layer: the engine never hears). */
 export const FEEL_FEATURES: readonly (NextFeature & { id: FeelPart })[] = [
   { id: 'feel-sound', title: 'Game-day sound', note: 'Pads, cadence and a crowd that follows the down, the distance and big plays.', ready: true, layer: {} },
-  { id: 'feel-impact', title: 'Big hits', note: 'A short hold and a small camera kick on a big hit.', ready: false, layer: {} },
-  { id: 'feel-haptics', title: 'Vibration', note: 'A buzz on hits and big plays, on phones that have it.', ready: false, layer: {} },
+  { id: 'feel-impact', title: 'Big hits', note: 'A short hold and a small camera kick on a big hit.', ready: true, layer: {} },
+  { id: 'feel-haptics', title: 'Vibration', note: 'A buzz on hits and big plays, on phones that have it.', ready: true, layer: {} },
 ];
 
 /** Is a part of the feel in force? */
