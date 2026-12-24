@@ -71,7 +71,7 @@ export function optionCue(state: PlayState, config: ResolvedConfig, guide: numbe
 /** The hint for an added play lined up or live at a guide opacity (`null`: the screen's own). */
 export function pbHint(state: PlayState, config: ResolvedConfig, guide: number, c: OptionCueConfig = OPTION_CUE): string | null {
   if (screenOf(state, config)) return state.phase === 'presnap' ? c.hints.screen : c.hints.liveScreen;
-  if (wideOf(state, config)) return state.phase === 'presnap' ? c.hints.wide : wideOf(state, config)!.reverse ? c.hints.reverseWait : null;
+  if (wideOf(state, config)) return state.phase === 'presnap' ? c.hints.wide : wideOf(state, config)!.reverse && state.wide?.gotMs === null ? c.hints.reverseWait : null;
   const o = optionCallOf(state);
   if (!o) return null;
   if (state.phase !== 'presnap') return o.kind === 'read' ? c.hints.liveRead : c.hints.liveRpo;

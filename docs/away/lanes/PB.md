@@ -7,6 +7,7 @@
 - 21:33 | item 24 reviewed: FAIL on a pitch in a reverse's first half (a touchdown button), now fixed with the rest: a man sets the edge, receivers carry at 0.9 of their speed, a screen stays with the man it was called for.
 - 21:40 | 441 retuned on TQ's harness and reviewed again at 751640a3: PASS WITH NITS. Its findings are fixed (the key let go of his orders late after a catch or a tuck; the RPO tag follows the harder setting).
 - 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the shorter route paid as well as the shot.
+- 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
 
 ## Questions
 None yet.
