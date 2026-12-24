@@ -179,7 +179,7 @@ export type SimEvent =
   /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
   | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; timeMs: number }
   /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
-  | { type: 'toeTap'; playerId: string; made: boolean; timeMs: number }
+  | { type: 'toeTap'; playerId: string; side: Side; made: boolean; timeMs: number }
   /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */
   | { type: 'jarred'; receiverId: string; defenderId: string; timeMs: number }
   /** A ball knocked away popped up in the air (`next.ct.tip`). */

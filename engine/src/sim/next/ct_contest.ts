@@ -23,7 +23,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 /** The receiver's order while the pass comes down: to the ball, timed to meet it; `null` = his route is good (or the feature is off). */
 export function trackCommand(state: PlayState, config: ResolvedConfig): { id: string; cmd: SteerCommand } | null {
   const ball = state.ball;
-  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral) return null;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
   const T = config.next.ct.track, left = ball.arriveMs - state.timeMs;
   const me = diskOf(state.disks, ball.targetId);
   if (!me || left <= 0 || state.timeMs < ball.launchMs || (left > T.fromMs && !ball.tip)) return null;
@@ -43,7 +43,9 @@ export function insideLines(at: Vec, config: ResolvedConfig): { yds: number; out
 /** The chance he gets his feet in for a ball at `at`; 1 = no toe tap needed. */
 export function feetChance(who: Stone, call: CatchCall | null, at: Vec, config: ResolvedConfig): number {
   const F = config.next.ct.feet, r = config.ratings;
-  const { yds, out } = insideLines(at, config);
+  const { yds: inside, out } = insideLines(at, config);
+  // A tall man reaches further over the line with his feet down.
+  const yds = inside + F.perHeightYd * (((who.body?.heightIn ?? config.body.neutral[who.role].heightIn) - F.heightIn) / 36);
   if (yds >= F.freeYds) return 1;
   if (yds < -F.outYds) return 0;
   const toward = Math.max(0, who.vel.x * out.x + who.vel.y * out.y);
@@ -68,7 +70,7 @@ export function jarChance(who: Stone, d: Stone, call: CatchCall | null, config: 
  * The man who won the ball: does he keep it? Feet first (either side), then, for the offense, the likeliest hit. One
  * roll for each that is in doubt, none for a ball nobody can dispute. `knocked`: a hit took it (it can pop up).
  */
-export function catchHolds(state: PlayState, winnerId: string | null, plan: CatchPlan, at: Vec, config: ResolvedConfig): { state: PlayState; holds: boolean; knocked: boolean } {
+export function catchHolds(state: PlayState, winnerId: string | null, plan: CatchPlan, at: Vec, config: ResolvedConfig): { state: PlayState; holds: boolean; knocked: boolean; by?: string } {
   const who = winnerId ? diskOf(state.disks, winnerId) : undefined;
   if (!who) return { state, holds: true, knocked: false };
   const tip = state.ball.status === 'inFlight' && !!state.ball.tip;
@@ -77,7 +79,7 @@ export function catchHolds(state: PlayState, winnerId: string | null, plan: Catc
   const feet = feetChance(who, call, at, config);
   if (feet < 1) {
     const roll = nextFloat(s.rng), made = roll.value < feet;
-    s = { ...s, rng: roll.state, events: [...s.events, { type: 'toeTap', playerId: who.id, made, timeMs: s.timeMs }] };
+    s = { ...s, rng: roll.state, events: [...s.events, { type: 'toeTap', playerId: who.id, side: who.side, made, timeMs: s.timeMs }] };
     if (!made) return { state: s, holds: false, knocked: false };
   }
   if (who.side !== 'offense') return { state: s, holds: true, knocked: false };
@@ -91,7 +93,7 @@ export function catchHolds(state: PlayState, winnerId: string | null, plan: Catc
   const roll = nextFloat(s.rng);
   s = { ...s, rng: roll.state };
   if (roll.value >= hit.chance) return { state: s, holds: true, knocked: false };
-  return { state: { ...s, events: [...s.events, { type: 'jarred', receiverId: who.id, defenderId: hit.d.id, timeMs: s.timeMs }] }, holds: false, knocked: true };
+  return { state: { ...s, events: [...s.events, { type: 'jarred', receiverId: who.id, defenderId: hit.d.id, timeMs: s.timeMs }] }, holds: false, knocked: true, by: hit.d.id };
 }
 
 /** A ball knocked away: straight to the ground, or up in the air for anyone near it (once a pass). */

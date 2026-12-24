@@ -1,6 +1,6 @@
 /** The catch itself (`next.ct`, sim/next/ct_contest.ts): going to the ball, body position, feet, hits and tips. */
 import { describe, expect, it } from 'vitest';
-import { bodyPosition, catchHolds, createPlay, DEFAULT_GAME_CONFIG, feetChance, insideLines, jarChance, popUp, resolveConfig, step, trackCommand, type PlayerInput, type PlayState, type Stone } from '../../src';
+import { bodyPosition, catchEdge, catchHolds, contestantsAt, createPlay, DEFAULT_GAME_CONFIG, feetChance, insideLines, jarChance, popUp, renderView, resolveConfig, step, tipFlight, trackCommand, type PlayerInput, type PlayState, type Stone } from '../../src';
 import { fullConfig } from '../helpers';
 
 const ON = fullConfig({ next: { ct: { enabled: true } } });
@@ -69,8 +69,13 @@ describe('body position', () => {
   });
 });
 
+it('in the contest: the man behind him helps, the man in front hurts', () => {
+  const edge = (dy: number) => { const s = up({ to: spot, man: { x: spot.x, y: spot.y + dy } }); return catchEdge(s, { receiverId: s.ball.targetId, call: 'secure', by: 'auto' }, spot, ON).bonus; };
+  expect(edge(1.5) - edge(-1.5)).toBeCloseTo(2 * ON.next.ct.position.score, 1);
+});
+
 describe('feet', () => {
-  const chance = (x: number, call: 'high' | 'secure' | 'run' | null = null, vx = 0) => feetChance({ ...at(up({ to: spot }), 'WR'), vel: { x: vx, y: 0 } }, call, { x, y: LOS + 15 }, ON);
+  const chance = (x: number, call: 'high' | 'secure' | 'run' | null = null, vx = 0) => feetChance({ ...at(up({ to: spot }), 'WR'), body: { heightIn: ON.next.ct.feet.heightIn, weightLb: 200 }, vel: { x: vx, y: 0 } }, call, { x, y: LOS + 15 }, ON);
   it('certain inside, harder toward the line, harder running at it, best when he secures it', () => {
     expect(chance(ON.next.ct.feet.freeYds)).toBe(1);
     expect(chance(0.9)).toBeGreaterThan(chance(0.2));
@@ -78,6 +83,23 @@ describe('feet', () => {
     expect(chance(0.4, null, 6)).toBe(chance(0.4));
     expect(chance(0.4, 'secure')).toBeGreaterThan(chance(0.4, 'high'));
     expect(chance(0.4, 'high')).toBeGreaterThan(chance(0.4, 'run'));
+  });
+  it('a giant reaches over the line with his feet down; a small man can’t', () => {
+    const who = at(up({ to: spot }), 'WR'), tall = (heightIn: number) => feetChance({ ...who, body: { heightIn, weightLb: 200 } }, null, { x: 0.2, y: LOS + 15 }, ON);
+    expect(tall(156)).toBe(1);
+    expect(tall(73)).toBeGreaterThan(tall(48));
+  });
+  it('a defender needs his feet in as well', () => {
+    let picks = 0, out = 0;
+    for (let i = 1; i <= 120; i++) {
+      const line = { x: 0.1, y: LOS + 15 };
+      const p = { ...up({ to: line, man: { x: 0.9, y: LOS + 15 }, me: { x: 30, y: LOS + 15 }, leftMs: ON.sim.tickMs }), rng: i * 7919 };
+      const n = step(p, [], ON), toe = n.events.find((e) => e.type === 'toeTap');
+      if (toe?.type === 'toeTap') { expect(toe.side).toBe('defense'); if (!toe.made) out++; }
+      if (n.result?.outcome === 'interception') picks++;
+    }
+    expect(picks).toBeGreaterThan(0);
+    expect(out).toBeGreaterThan(0);
   });
   it('the back line counts too, and past it there is no catch', () => {
     const back = ON.sport.field.lengthYds + 2 * ON.sport.field.endZoneYds;
@@ -116,6 +138,23 @@ describe('a hit at the catch', () => {
     const alone = up({ to: spot });
     expect(catchHolds(alone, plan.receiverId, plan, spot, ON)).toEqual({ state: alone, holds: true, knocked: false });
   });
+  it('a man still getting up can’t', () => {
+    const p = s(1.2, 9), down = { ...p, disks: p.disks.map((d) => (d.role === 'CB' ? { ...d, stunUntilMs: p.timeMs + 500 } : d)) };
+    expect(catchHolds(down, p.ball.targetId, { receiverId: p.ball.targetId, call: 'high', by: 'auto' }, spot, ON).state).toBe(down);
+  });
+  it('the man who hit him broke it up, and it can pop up', () => {
+    const seen = { up: 0, down: 0 };
+    for (let i = 1; i <= 300; i++) {
+      const p = { ...up({ to: spot, man: { x: spot.x + 1.2, y: spot.y }, manVel: { x: -9, y: 0 }, leftMs: ON.sim.tickMs }), rng: i * 7919 };
+      const n = step(p, [], ON);
+      const j = n.events.find((e) => e.type === 'jarred');
+      if (j?.type !== 'jarred') continue;
+      if (n.events.some((e) => e.type === 'tip')) seen.up++;
+      else { seen.down++; expect(n.events.find((e) => e.type === 'incomplete')).toMatchObject({ defenderId: j.defenderId }); }
+    }
+    expect(seen.up).toBeGreaterThan(0);
+    expect(seen.down).toBeGreaterThan(seen.up);
+  });
 });
 
 describe('a tip', () => {
@@ -132,10 +171,10 @@ describe('a tip', () => {
     expect(popUp(r.state, ALWAYS).popped).toBe(false);
   });
   /** A tip hanging in the air, only one man near where it comes down. */
-  const lands = (role: 'WR' | 'CB', seed: number): PlayState => {
+  const lands = (role: 'WR' | 'CB', seed: number, cfg = ALWAYS): PlayState => {
     const t = popUp(up({ to: spot }), ALWAYS).state, b = t.ball as Air, id = at(t, role).id;
     let s: PlayState = { ...t, rng: seed * 7919, disks: t.disks.map((d) => ({ ...d, vel: { x: 0, y: 0 }, pos: d.id === id ? { ...b.to } : { x: 2, y: t.losY - 20 } })) };
-    while (s.phase === 'live' && s.ball.status === 'inFlight') s = step(s, [], ALWAYS);
+    while (s.phase === 'live' && s.ball.status === 'inFlight') s = step(s, [], cfg);
     return s;
   };
   it('either side can come down with one, and neither always does', () => {
@@ -145,6 +184,55 @@ describe('a tip', () => {
     expect(caught).toBeLessThan(80);
     expect(picked).toBeGreaterThan(8);
     expect(picked).toBeLessThan(80);
+  });
+  it('its receiver goes after it, nobody can call it, and it is worth less than a clean ball', () => {
+    const t = popUp(up({ to: spot }), ALWAYS).state as PlayState & { ball: Air };
+    // However long it hangs, he goes at once.
+    t.ball = { ...t.ball, arriveMs: t.timeMs + ALWAYS.next.ct.track.fromMs + 300 };
+    const away = { ...t, disks: t.disks.map((d) => (d.id === t.ball.targetId ? { ...d, pos: { x: t.ball.to.x + 2, y: t.ball.to.y } } : d)) };
+    expect(trackCommand(away, ALWAYS)).toMatchObject({ id: t.ball.targetId, cmd: { point: t.ball.to } });
+    expect(step(away, [{ type: 'catchCall', call: 'high' }], ALWAYS).catchCall).toBeUndefined();
+    const T = ALWAYS.next.ct.tip, f = tipFlight(ALWAYS);
+    expect(f).toEqual({ everyReachScale: T.reachScale, everyScore: T.score, interceptChance: T.interceptChance });
+    const flight = { from: t.ball.from, style: t.ball.style }, one = (x: typeof flight) => contestantsAt({ ...t, disks: t.disks.map((d) => (d.id === t.ball.targetId ? { ...d, pos: t.ball.to } : d)) }, t.ball.to, ALWAYS, null, x).find((c) => c.id === t.ball.targetId)!;
+    expect(one({ ...flight, ...f }).bonus! - one(flight).bonus!).toBeCloseTo(T.score);
+    expect(one({ ...flight, ...f }).catchRadiusYds / one(flight).catchRadiusYds).toBeCloseTo(T.reachScale);
+  });
+  it('a defender under one holds on as often as the tip says', () => {
+    const picks = (interceptChance: number) => {
+      const c = fullConfig({ next: { ct: { enabled: true, tip: { chance: 1, interceptChance } } } });
+      const t = popUp(up({ to: spot }), c).state, b = t.ball as Air, id = at(t, 'CB').id;
+      return Array.from({ length: 80 }, (_, i) => {
+        let s: PlayState = { ...t, rng: (i + 1) * 7919, disks: t.disks.map((d) => ({ ...d, vel: { x: 0, y: 0 }, pos: d.id === id ? { ...b.to } : { x: 2, y: t.losY - 20 } })) };
+        while (s.phase === 'live') s = step(s, [], c);
+        return s.result?.outcome === 'interception' ? 1 : 0;
+      }).reduce<number>((x, y) => x + y, 0);
+    };
+    expect(picks(0)).toBe(0);
+    expect(picks(1)).toBeGreaterThan(picks(0.4) + 5);
+  });
+  it('is drawn going up from where it was hit; the passer isn’t throwing again; caught, he runs on', () => {
+    const p = up({ to: spot }), t = popUp(p, ALWAYS).state;
+    expect(renderView(t, ALWAYS).ball.height).toBeCloseTo(ALWAYS.view.ball.catchYds);
+    expect(renderView(t, ALWAYS).players.find((x) => x.role === 'QB')!.action).not.toBe('throw');
+    const slow = fullConfig({ next: { ct: { enabled: true, tip: { chance: 1 }, calls: { run: { speedShare: 0.5, gatherMs: 500 } } } } });
+    let kept = 0;
+    for (let i = 1; i <= 80 && !kept; i++) { const s = lands('WR', i, slow); if (s.yac) { kept++; expect(s.yac.gather).toBeUndefined(); } }
+    expect(kept).toBe(1);
+  });
+  it('each defender says once whether he plays the ball or the man', () => {
+    const C = fullConfig({ next: { ct: { enabled: true, tip: { chance: 1 } } } });
+    let tipped = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = createPlay(C, { seed, down: 1, distance: 10, yardsToGoal: 60 }), was = 0;
+      const first: PlayerInput[] = [{ type: 'callPlay', playId: PASSES[seed % PASSES.length]! }, { type: 'snap' }];
+      for (let i = 0; i < 1500 && s.phase !== 'resolved'; i++) { s = step(s, i === 0 ? first : [], C); if (s.events.some((e) => e.type === 'tip')) was++; }
+      if (!was) continue;
+      tipped++;
+      const who = (s.decisions ?? []).filter((d) => d[1] === 'catchPoint').map((d) => d[0]);
+      expect(new Set(who).size).toBe(who.length);
+    }
+    expect(tipped).toBeGreaterThan(5);
   });
   it('is over with once: never a second tip, always an end', () => {
     for (let seed = 1; seed <= 40; seed++) {

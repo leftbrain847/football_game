@@ -94,7 +94,9 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
-  const height = b.releaseYds + (b.catchYds - b.releaseYds) * t + 4 * apex * t * (1 - t);
+  // A tip (`next.ct.tip`) goes up from where it was hit, not from a passer's hand.
+  const from = ball.tip ? b.catchYds : b.releaseYds;
+  const height = from + (b.catchYds - from) * t + 4 * apex * t * (1 - t);
   return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
 }
 
