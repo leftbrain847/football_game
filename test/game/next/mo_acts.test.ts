@@ -6,7 +6,7 @@ import { FOOTBALL_WORK } from '3d_engine/kits/football/motion/work.js';
 import { FOOTBALL_ACTIONS } from '3d_engine/kits/football/motions.js';
 
 const DOWN = Math.PI / 2;
-const man = (o: Partial<ActInput> = {}): ActInput => ({ id: 'a', action: 'run', vel: { x: 0, y: 0 }, facing: DOWN, pos: { x: 26, y: 40 }, widthYds: 53.3, tick: 0, timeMs: 0, events: [], ballYds: null, free: true, way: 'forward', ...o });
+const man = (o: Partial<ActInput> = {}): ActInput => ({ id: 'a', action: 'run', vel: { x: 0, y: 0 }, facing: DOWN, pos: { x: 26, y: 40 }, widthYds: 53.3, tick: 0, timeMs: 0, events: [], ball: null, free: true, way: 'forward', ...o });
 /** Run a path of velocities (m/s, by seconds in) for `s` seconds; the acts that began. */
 const path = (vel: (t: number) => { x: number; y: number }, s: number, o: Partial<ActInput> = {}) => {
   let st = newActs();
@@ -79,6 +79,7 @@ describe('throws and catches', () => {
     expect(throwFor(3, 170)).toBe('throw_back');
     expect(throwFor(2.5, 70)).toBe('throw_set'); // sliding, he sets to throw
     expect(throwFor(4, 10)).toBe('throw_run');
+    expect([throwFor(4, 170), throwFor(4, -170)]).toEqual(['throw_open', 'throw_across']); // too fast to plant, whatever is behind him
     expect([throwFor(4, 80), throwFor(4, -80)]).toEqual(['throw_open', 'throw_across']);
   });
   it('the passer\'s throw starts it, once, and he stays square to it only when planted', () => {
@@ -131,7 +132,7 @@ describe('throws and catches', () => {
     const releasedAt = (awayAtS: number) => {
       let st = newActs();
       for (let k = 0; k < 60; k++) {
-        st = stepActs(st, man({ id: 'q', action: 'throw', tick: Math.floor(k / 3) + 1, events: k < 3 ? [e] : [], ballYds: Math.max(0, k / 60 - awayAtS) * 20 }), 1 / 60);
+        st = stepActs(st, man({ id: 'q', action: 'throw', tick: Math.floor(k / 3) + 1, events: k < 3 ? [e] : [], ball: { x: 26, y: 40 + Math.max(0, k / 60 - awayAtS) * 20 } }), 1 / 60);
         if (st.act!.t >= THROW_HAND.releaseS) return k / 60;
       }
       return Infinity;
