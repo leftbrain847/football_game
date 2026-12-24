@@ -191,7 +191,8 @@ export type SimEvent =
   | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
   /** The hit jarred it out and it's live (`next.bl`); the `fumble` event follows once somebody has it. */
   | { type: 'looseBall'; carrierId: string; tacklerId: string; at: Vec; timeMs: number }
-  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
+  /** `live`: it was loose until now (`next.bl`, after a `looseBall`); absent, won in the tackle itself. */
+  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number; live?: true }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */

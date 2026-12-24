@@ -8,7 +8,7 @@ import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
-import { looseCommands } from './next/bl_loose';
+import { looseCommands, looseDown } from './next/bl_loose';
 import { pocketCommand } from './pocket';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
@@ -33,7 +33,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
     const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config);
-    const mine = d.id === humanId ? human : null;
+    const mine = d.id === humanId && !(state.loose && looseDown(state.loose, d.id)) ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
     const asked = d.dormant ? ({ type: 'stop' } as const) : d.side === 'defense' ? (mine ?? loose?.[d.id] ?? line[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (loose?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);

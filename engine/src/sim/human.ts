@@ -114,6 +114,8 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   if (!action || !me || !human) return state;
   const now = state.timeMs;
   if (action === 'playBall' && state.ball.status === 'inFlight') {
+    // A loose ball (`next.bl`): he goes all out for it (`looseTick`); nothing to jump for, nothing to time.
+    if (state.loose) return { ...state, human: { ...human, jump: { atMs: now, launchMs: state.ball.launchMs } } };
     const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
     return {
       ...state,

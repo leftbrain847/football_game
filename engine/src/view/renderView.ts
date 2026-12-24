@@ -1,7 +1,7 @@
 import type { DiskRole } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
-import { looseHeight } from '../sim/next/bl_loose';
+import { looseDown, looseHeight } from '../sim/next/bl_loose';
 import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { engagementOf, lineActive } from '../sim/trenches';
@@ -39,6 +39,8 @@ export interface BallView {
   carrierId: string | null;
   /** A live loose ball (`next.bl`), or one just won: drawn where it is, never in the tackled man's hand. */
   loose?: true;
+  /** An incomplete pass that just landed (`next.bl`): draw it hopping and rolling on. */
+  lively?: true;
 }
 
 /** Everything a renderer reads for one frame. Plain JSON. */
@@ -77,7 +79,7 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
   const ball = state.ball;
   // A live loose ball: the two in the hit are down with it, and nobody is throwing.
   const L = state.loose;
-  if (L && now - L.sinceMs < config.next.bl.chase.downMs && (d.id === L.carrierId || d.id === L.tacklerId)) return d.id === L.carrierId ? 'down' : 'tackle';
+  if (L && looseDown(L, d.id)) return d.id === L.carrierId ? 'down' : 'tackle';
   if (ball.status === 'held' && ball.carrierId === d.id) {
     if (state.yac?.kind === 'catch' && recent(state.yac.catchMs, now, v.catchPoseMs)) return 'catch';
     return 'carry';
@@ -102,7 +104,9 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   }
   const pos = ballPosition(state) ?? { x: state.spotX, y: state.losY };
   if (ball.status === 'held') return { status: 'held', pos: { ...pos }, height: b.carryYds, carrierId: ball.carrierId };
-  if (ball.status === 'dead') return { status: 'dead', pos: { ...pos }, height: b.groundYds, carrierId: null };
+  const r = state.result;
+  const lively = config.next.bl.enabled && r?.reason === 'arrival' && (r.kind === 'noContest' || r.kind === 'tipped');
+  if (ball.status === 'dead') return { status: 'dead', pos: { ...pos }, height: b.groundYds, carrierId: null, ...(lively ? { lively } : {}) };
   // A pass: a parabola from the hand to the catch point, peaking at g·T²/8 over the straight line.
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));

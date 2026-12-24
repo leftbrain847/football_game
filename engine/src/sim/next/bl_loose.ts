@@ -81,6 +81,9 @@ function bounce(state: PlayState, loose: LooseBall, at: Vec, config: ResolvedCon
   return send({ ...state, rng: r.rng }, loose, at, vel, 0, 0, true, config);
 }
 
+/** 1 at an even split, 0 where one side always gets it (`yac.fumbles.offenseRecoveryChance` at 0 or 1). */
+const evenness = (p: number): number => Math.max(0, Math.min(1, 4 * p * (1 - p)));
+
 /**
  * The hit jars it loose. `spotY`: where the tackle spots the ball, which stands whoever recovers. The carry is over
  * (`yac` null, kept in `loose.carry`), and the play goes on until somebody has it.
@@ -88,7 +91,8 @@ function bounce(state: PlayState, loose: LooseBall, at: Vec, config: ResolvedCon
 export function startLoose(state: PlayState, carrier: Stone, tackler: Stone, spotY: number, config: ResolvedConfig): PlayState {
   const C = config.next.bl, P = C.pop;
   const r = rolls(state.rng);
-  const leans = r.next() < config.yac.fumbles.offenseRecoveryChance + config.next.bl.recover.leanAdd ? 'offense' : 'defense';
+  const p = config.yac.fumbles.offenseRecoveryChance;
+  const leans = r.next() < p + config.next.bl.recover.leanAdd * evenness(p) ? 'offense' : 'defense';
   const way = r.next() * 2 * Math.PI, squirt = P.squirtYps * r.next();
   const vel = {
     x: carrier.vel.x * P.carrierShare + tackler.vel.x * P.tacklerShare + det.cos(way) * squirt,
@@ -101,8 +105,8 @@ export function startLoose(state: PlayState, carrier: Stone, tackler: Stone, spo
   return send(s, loose, at, vel, P.heightYds, up, false, config);
 }
 
-/** Down with the hit that jarred it loose: out of it for now. */
-const isDown = (l: LooseBall, d: Stone, now: number, config: ResolvedConfig): boolean => (d.id === l.carrierId || d.id === l.tacklerId) && now - l.sinceMs < config.next.bl.chase.downMs;
+/** Down with the hit that jarred it loose: out of it (they are drawn on the ground together until the whistle). */
+export const looseDown = (l: LooseBall, id: string): boolean => id === l.carrierId || id === l.tacklerId;
 
 /** Has he seen that it's out? */
 const sawIt = (l: LooseBall, d: Stone, now: number, config: ResolvedConfig): boolean => {
@@ -120,7 +124,7 @@ export function looseCommands(state: PlayState, config: ResolvedConfig): Record<
   const going = { offense: 0, defense: 0 };
   for (const { d, dist } of near) {
     if (d.dormant) continue;
-    if (isDown(l, d, now, config)) { out[d.id] = { type: 'stop' }; continue; }
+    if (looseDown(l, d.id)) { out[d.id] = { type: 'stop' }; continue; }
     if (!sawIt(l, d, now, config)) continue;
     const speed = diskParams(config, d).maxSpeed;
     if (going[d.side]++ < C.perSide) out[d.id] = { type: 'seek', point: to, speed, arrive: true };
@@ -137,7 +141,7 @@ function recovered(state: PlayState, l: LooseBall, by: Stone | null, how: LooseR
   const s: PlayState = {
     ...state,
     loose: { ...l, recovery: { playerId: by?.id ?? null, how, at: { ...at } } },
-    events: [...state.events, { type: 'fumble', carrierId: l.carrierId, recoveredById, timeMs: now }],
+    events: [...state.events, { type: 'fumble', carrierId: l.carrierId, recoveredById, timeMs: now, live: true }],
   };
   if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards, targetId, winnerId: recoveredById, tacklerId: l.tacklerId, ballPos: l.spot });
   const run = l.carry?.kind === 'run';
@@ -154,12 +158,13 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   const at = looseAt(state);
   if (at.x <= 0 || at.x >= config.sport.field.widthYds || at.y <= 0 || at.y >= fieldLength(config.sport)) return recovered(state, l, null, 'outOfBounds', at, config);
   const men = state.disks
-    .filter((d) => !d.dormant && !isDown(l, d, now, config))
+    .filter((d) => !d.dormant && !looseDown(l, d.id))
     .map((d) => ({ d, gap: distance(d.pos, at) - sizeOf(config, d) }))
     .sort((p, q) => p.gap - q.gap || compareIds(p.d.id, q.d.id));
-  if (now - l.sinceMs >= C.maxMs && men[0]) return recovered(state, l, men[0].d, 'fall', at, config);
+  const last = men.find((m) => m.d.side === l.leans) ?? men[0];
+  if (now - l.sinceMs >= C.maxMs && last) return recovered(state, l, last.d, 'fall', at, config);
 
-  const r = rolls(state.rng);
+  const r = rolls(state.rng), even = evenness(config.yac.fumbles.offenseRecoveryChance);
   let tries = l.tries;
   if (now - l.sinceMs >= R.afterMs && looseHeight(state, config) <= R.heightYds) {
     const ballYps = det.hypot(l.vel.x, l.vel.y);
@@ -168,13 +173,13 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
       if ((tries[d.id] ?? 0) > now || (d.stunUntilMs !== null && d.stunUntilMs > now) || !sawIt(l, d, now, config)) continue;
       const foes = men.filter((m) => m.d.side !== d.side);
       const foeYds = foes[0]?.gap ?? Number.POSITIVE_INFINITY;
-      const pressed = state.human?.id === d.id && !!state.human.jump && state.human.jump.atMs >= l.sinceMs;
+      const pressed = state.human?.id === d.id && !!state.human.jump && state.human.jump.atMs >= Math.max(l.sinceMs, now - R.pressMs);
       const how = gap > R.reachYds ? 'dive' : foeYds > R.scoopClearYds ? 'scoop' : 'fall';
       // He leaves his feet only to beat somebody to it (the person's man when he presses).
       if (how === 'dive' && !pressed && foeYds > R.reachYds + R.diveYds) continue;
       const crowd = foes.filter((m) => m.gap <= R.crowdYds).length;
       const raw = R[how] + R.perHands * ratingDelta(d, 'hands', config.ratings) - R.perBallYps * ballYps - R.perOpponent * crowd + (pressed ? R.pressed : 0);
-      const chance = Math.min(R.maxChance, Math.max(R.minChance, raw)) * (d.side === l.leans || pressed ? 1 : R.against);
+      const chance = Math.min(R.maxChance, Math.max(R.minChance, raw)) * (d.side === l.leans || pressed ? 1 : R.against * even);
       tries = { ...tries, [d.id]: now + R.everyMs };
       if (r.next() < chance) return recovered({ ...state, rng: r.rng }, { ...l, tries }, d, how, at, config);
       if (r.next() < R.muff) {

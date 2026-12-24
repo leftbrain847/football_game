@@ -102,7 +102,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BL
-- Live ball (`next.bl`, off; `sim/next/bl_loose.ts`): `tackled` hands a fumble to `startLoose` (same roll, same chance); `PlayState.loose` holds it, `ball` is `inFlight` for one hop or roll wobble at a time, `yac` is null (the ended carry is `loose.carry`). `step` runs `looseTick` instead of `yacTick`/`arriveBall`; `moveDisks` takes `looseCommands`. Whoever recovers, the play ends there and is spotted at the tackle (`loose.spot`); the view's ball shows where it really is (`ball.loose`). Events: `looseBall` when it comes out, `fumble` when it's won. `recover.against`/`leanAdd` keep the offense near `offenseRecoveryChance`. Test: `engine/test/next/bl_loose.test.ts`.
+- Live ball (`next.bl`, off; `sim/next/bl_loose.ts`): `tackled` hands a fumble to `startLoose` (same roll, same chance); `PlayState.loose` holds it, `ball` is `inFlight` for one hop or roll wobble at a time, `yac` is null (the ended carry is `loose.carry`). `step` runs `looseTick` instead of `yacTick`/`arriveBall`; `moveDisks` takes `looseCommands`. Whoever recovers, the play ends there and is spotted at the tackle (`loose.spot`); the view's ball shows where it really is (`ball.loose`). Events: `looseBall` when it comes out, `fumble` when it's won. The two men in the hit stay down until the whistle. A ball out of bounds stays with the offense, reason `tackle`. `recover.against`/`leanAdd` keep the offense near `offenseRecoveryChance`. Test: `engine/test/next/bl_loose.test.ts`.
 
 ### PU
 - Nothing merged yet.

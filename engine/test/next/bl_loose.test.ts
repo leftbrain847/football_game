@@ -69,6 +69,53 @@ describe('a live loose ball (next.bl)', () => {
     }
   });
 
+  it('gives the offense its usual share, on runs and on catches', () => {
+    for (const odd of [0, 1]) {
+      const ends = Array.from({ length: 300 }, (_, i) => run(2 * i + odd, CFG).end).filter((s) => s.loose);
+      expect(ends.length).toBeGreaterThan(200);
+      expect(ends.every((s) => s.call.type === (odd ? 'run' : 'pass'))).toBe(true);
+      const share = ends.filter((s) => s.result!.kind !== 'fumbleLost').length / ends.length;
+      expect(Math.abs(share - CFG.yac.fumbles.offenseRecoveryChance)).toBeLessThan(0.1);
+    }
+  });
+
+  it('a side that always gets it always gets it', () => {
+    for (const p of [0, 1]) {
+      const cfg = fullConfig({ yac: { fumbles: { ...always.yac.fumbles, offenseRecoveryChance: p } }, ...on });
+      const ends = SEEDS.map((seed) => run(seed, cfg).end).filter((s) => s.loose && s.loose.recovery!.how !== 'outOfBounds');
+      expect(ends.length).toBeGreaterThan(20);
+      expect(ends.every((s) => (s.result!.kind === 'fumbleLost') === (p === 0))).toBe(true);
+    }
+  });
+
+  it('the offense getting it back reads exactly as the old rule had it, but for the time', () => {
+    const old = fullConfig({ yac: { fumbles: { ...always.yac.fumbles, offenseRecoveryChance: 1 } } });
+    let n = 0;
+    for (const seed of SEEDS) {
+      const a = run(seed, old).end.result!, s = run(seed, CFG).end;
+      if (!s.loose || s.result!.kind === 'fumbleLost') continue;
+      expect({ ...s.result!, timeMs: 0 }).toEqual({ ...a, timeMs: 0 });
+      n++;
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+
+  it('the two men in the hit stay down, and a press sends your man for it with no jump', () => {
+    for (const p of PLAYS) expect([p.end.loose!.carrierId, p.end.loose!.tacklerId]).not.toContain(p.end.loose!.recovery!.playerId);
+    let pressed = 0;
+    for (const seed of SEEDS) {
+      let s = createPlay(CFG, { seed, down: 1, distance: 10, yardsToGoal: 60 });
+      s = step(s, [{ type: 'controlDefender', defenderId: s.disks.find((d) => d.role === 'LB')!.id }, { type: 'snap' }], CFG);
+      while (s.phase !== 'resolved') {
+        const loose = !!s.loose;
+        s = step(s, loose ? [{ type: 'defAction' }] : [], CFG);
+        if (loose) expect(s.events.some((e) => e.type === 'jump')).toBe(false);
+        if (loose && s.human?.jump) pressed++;
+      }
+    }
+    expect(pressed).toBeGreaterThan(0);
+  });
+
   it('either side can win it, by falling, diving or scooping, inside the time', () => {
     const kinds = new Set(PLAYS.map((p) => p.end.result!.kind === 'fumbleLost'));
     expect(kinds.size).toBe(2);

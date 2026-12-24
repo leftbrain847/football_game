@@ -45,8 +45,6 @@ export interface LiveBallChaseConfig {
   /** How long until a man sees it's out, ms, less for an aware one. */
   reactMs: number;
   perAwarenessMs: number;
-  /** The man who lost it and the man who hit him are down this long, ms. */
-  downMs: number;
 }
 
 export interface LiveBallRecoverConfig {
@@ -81,10 +79,11 @@ export interface LiveBallRecoverConfig {
    * tries × this. The defense is usually swarming him, so without it nine in ten would be lost. 1 = no lean.
    */
   against: number;
-  /** Added to that roll, so the offense ends up with about `offenseRecoveryChance` of them for all the defenders round the ball. */
+  /** Added to that roll (nothing at 0 or 1, all of it at an even split), so the offense ends up with about `offenseRecoveryChance` of them for all the defenders round the ball. */
   leanAdd: number;
-  /** Added for the person's defender when he presses for it (`defAction`). */
+  /** The person's defender presses for it (`defAction`): for `pressMs` he goes all out, dives from further, no lean against him, and this is added. */
   pressed: number;
+  pressMs: number;
 }
 
 export interface NextBlConfig {
@@ -94,7 +93,7 @@ export interface NextBlConfig {
   roll: LiveBallRollConfig;
   chase: LiveBallChaseConfig;
   recover: LiveBallRecoverConfig;
-  /** Nobody has it by now, ms: whoever is nearest it does. */
+  /** Nobody has it by now, ms: the nearest man of the side it leans to does. */
   maxMs: number;
 }
 
@@ -103,10 +102,10 @@ export const DEFAULT_NEXT_BL: NextBlConfig = {
   pop: { heightYds: 1, minUpYps: 1.5, maxUpYps: 4, carrierShare: 0.45, tacklerShare: 0.35, squirtYps: 3 },
   bounce: { gravityYdsPerS2: 10.7, restitution: 0.55, minLively: 0.5, maxLively: 1.3, keep: 0.7, kickDeg: 70, minUpYps: 0.9 },
   roll: { legMs: 200, decelYps2: 3.5, wobbleDeg: 25 },
-  chase: { perSide: 5, ringYds: 4, reactMs: 250, perAwarenessMs: 100, downMs: 600 },
+  chase: { perSide: 5, ringYds: 4, reactMs: 250, perAwarenessMs: 100 },
   recover: {
     reachYds: 0.45, diveYds: 1, heightYds: 0.9, afterMs: 250, everyMs: 250, fall: 0.5, dive: 0.35, scoop: 0.6, perHands: 0.15, perBallYps: 0.03,
-    crowdYds: 1.5, perOpponent: 0.1, minChance: 0.25, maxChance: 0.9, scoopClearYds: 3.5, muff: 0.5, muffYps: 3, against: 0.05, leanAdd: 0.06, pressed: 0.2,
+    crowdYds: 1.5, perOpponent: 0.1, minChance: 0.25, maxChance: 0.9, scoopClearYds: 3.5, muff: 0.5, muffYps: 3, against: 0.05, leanAdd: 0.08, pressed: 0.2, pressMs: 300,
   },
   maxMs: 4500,
 };

@@ -4,6 +4,7 @@
  * each receiver's tint). Reads the engine's `RenderView`s, blended between ticks; places everything through the
  * view flip (src/game/frame.ts).
  */
+import { deadBounce } from '../../game/next/bl_bounce';
 import * as THREE from 'three';
 import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
@@ -701,7 +702,7 @@ export class FieldPlay {
       f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
     this.pickDetail(o, curr.phase);
-    this.placeBall(prev, curr, alpha, o.snapMs);
+    this.placeBall(prev, curr, alpha, o.snapMs, dtS);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
     // No line to gain when it's goal to go: the goal line is the line.
@@ -806,8 +807,12 @@ export class FieldPlay {
     return markScale(Math.hypot(q.x - o.camera.x, o.camera.y, q.z - o.camera.z), this.m.sizing);
   }
 
-  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null): void {
+  /** An incomplete pass still hopping (`src/game/next/bl_bounce.ts`), and for how long. */
+  private bounce: { at: ReturnType<typeof deadBounce>; s: number } | null = null;
+
+  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null, dtS: number): void {
     const b = curr.ball;
+    if (!b.lively) this.bounce = null;
     const a = prev.ball;
     const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
     const fig = carrier ? this.figures.get(carrier.id) : undefined;
@@ -850,6 +855,19 @@ export class FieldPlay {
     }
     const pos = { x: lerp(a.pos.x, b.pos.x, alpha), y: lerp(a.pos.y, b.pos.y, alpha) };
     const h = lerp(a.height, b.height, alpha);
+    // An incomplete pass hops and rolls on from where it fell (`next.bl`): the spot and the play are the engine's, dead.
+    if (b.lively && !this.bounce && a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
+      const s = (curr.timeMs - prev.timeMs) / 1000;
+      this.bounce = { at: deadBounce({ x: (b.pos.x - a.pos.x) / s, y: (b.pos.y - a.pos.y) / s }, curr.timeMs), s: 0 };
+    }
+    if (this.bounce) {
+      const p = this.bounce.at(this.bounce.s);
+      this.bounce.s += dtS;
+      const q = this.w({ x: b.pos.x + p.dx, y: b.pos.y + p.dy }, p.height);
+      this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+      if (p.moving) this.ball.rotation.set(this.bounce.s * 11, this.bounce.s * 7, 0);
+      return;
+    }
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);

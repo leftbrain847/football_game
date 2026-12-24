@@ -215,7 +215,9 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
       case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
-      case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      // The hit that jars it loose (`next.bl`) is the tackle to show, not the one told once the offense has it back.
+      case 'looseBall': if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      case 'tackle': if (stumbleFall(i.events, e.carrierId) || i.events.some((x) => x.type === 'fumble' && x.live)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
