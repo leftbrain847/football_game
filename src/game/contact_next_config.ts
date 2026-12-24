@@ -46,6 +46,8 @@ export interface ContactNextConfig {
     upMaxS: number;
     /** How long 3d_engine fades into a get-up (its action's `fade`), s. */
     fadeS: number;
+    /** A man standing too close steps out of the pile's way at most this fast, world m/s. */
+    clearMps: number;
     /** After a big hit, a sack or a touchdown: up to `men` teammates within `yds` (yd) celebrate, from `fromS` after the whistle, `eachS` apart. */
     cheer: { men: number; yds: number; fromS: number; eachS: number };
   };
@@ -68,5 +70,5 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragRate: [0.4, 2.2],
   wrappedFromS: 0.2,
   fromS: { fall_back: 0.1 },
-  whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
+  whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, clearMps: 2, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
 };

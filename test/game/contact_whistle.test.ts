@@ -15,24 +15,30 @@ import { loggedGames } from './run_precision_measure';
 const W = DEFAULT_CONTACT_NEXT.whistle, SIZE = { widthYds: 53.3, totalYds: 120 }, YARD_M = 0.9144, DT = 1 / 60;
 const kit = { name: 'real', contact: kitContact(motionsMeta, CLIP_SEC) } as unknown as PlayerKit;
 
-/** Plays play `i`, then holds its last view for `holdS`: every frame's bodies, and how far anyone jumps after the whistle. */
+/** Plays play `i`, then holds its last view for `holdS`: every frame's bodies, and how fast anyone standing by moves after the whistle (m/s). */
 function film(i: number, on: boolean, holdS = 5) {
   const views: RenderView[] = [];
   replayPlay(wh, i, { each: (s, c) => { views.push(renderView(s, c)); } });
   const c = new Contacts(kit, withNextWhistle(on)), last = new Map<string, Root2>();
   let held = new Map<string, Held>();
   const left: number[] = [], acts: Map<string, string>[] = [];
-  const frame = (v: RenderView) => {
+  let near = 0;
+  const frame = (v: RenderView, over = false) => {
     const sim = new Map(v.players.map((p) => { const q = toWorld(p.pos, 0, 0, SIZE, YARD_M); return [p.id, { x: q.x, z: q.z, heading: yawOf(p.facing, 0) }]; }));
     held = c.update(v, DT, new Map([...sim].map(([id, s]) => [id, last.get(id) ?? s])), sim);
-    for (const [id, s] of sim) last.set(id, held.get(id)?.root ?? s);
+    const inIt = new Set(c.playing().flatMap((r) => r.held));
+    for (const [id, s] of sim) {
+      const r = held.get(id)?.root ?? s, w = last.get(id);
+      if (over && w && !inIt.has(id)) near = Math.max(near, Math.hypot(r.x - w.x, r.z - w.z) / DT);
+      last.set(id, r);
+    }
     left.push(c.endingLeftS());
     acts.push(new Map([...held].flatMap(([id, h]) => (h.force ? [[id, h.force.action] as const] : []))));
   };
   for (const v of views) for (let f = 0; f < 3; f++) frame(v);
   const ended = c.playing().find((r) => r.kind === 'tackle');
-  for (let t = 0; t < holdS; t += DT) frame(views.at(-1)!);
-  return { ended, acts, left, last: new Map(last), view: views.at(-1)! };
+  for (let t = 0; t < holdS; t += DT) frame(views.at(-1)!, t > 0.5); // a lean before the hit eases back out first
+  return { ended, near, acts, left, last: new Map(last), view: views.at(-1)! };
 }
 const wh = loggedGames(1)[0]!;
 const plays = wh.plays.map((_, i) => i).filter((i) => !isKickRow(wh.plays[i]!)).slice(0, 40);
@@ -68,6 +74,25 @@ describe('getting up', () => {
       expect(waits(on.left)).toBeLessThan(waits(off.left) + 0.25);
     }
     expect(stood).toBeGreaterThan(20);
+  }, 120_000);
+});
+
+describe('men standing by', () => {
+  it('nobody is shoved along by the pile getting up, and a man who got up never starts to fall again', () => {
+    let ups = 0;
+    for (const i of plays) {
+      const on = film(i, true);
+      expect(on.near, `${i}`).toBeLessThanOrEqual(W.clearMps + 0.01);
+      const up = new Set<string>(), from = on.acts.length - Math.round(5 / DT);
+      on.acts.forEach((a, k) => {
+        for (const [id, act] of a) {
+          if (act.startsWith('get_up')) up.add(id);
+        }
+        // once up after the whistle he always has something of ours to play: his own pick could be the fall again
+        if (k > from) for (const id of up) { ups++; expect(a.get(id), `${i} ${id} ${k}`).toBeDefined(); }
+      });
+    }
+    expect(ups).toBeGreaterThan(100);
   }, 120_000);
 });
 
