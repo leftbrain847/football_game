@@ -72,6 +72,8 @@ export function escapeLane(state: PlayState, qb: Stone, config: ResolvedConfig):
   const X = config.next.mq.escape;
   const me = diskParams(config, qb);
   const speed = me.maxSpeed * X.speedShare;
+  // Already running, he squeezes through what he wouldn't have started for.
+  const lane = X.laneYds * (state.qb.escaping ? X.keepShare : 1), margin = X.marginS - (state.qb.escaping ? X.keepS : 0);
   let best: Vec | null = null, most = 0;
   for (const deg of X.angles) {
     const a = (deg * Math.PI) / 180, u = { x: det.sin(a), y: det.cos(a) };
@@ -89,8 +91,8 @@ export function escapeLane(state: PlayState, qb: Stone, config: ResolvedConfig):
         // How far the lane passes from him.
         const t = Math.max(0, Math.min(far, (d.pos.x - qb.pos.x) * u.x + (d.pos.y - qb.pos.y) * u.y));
         clear = Math.min(clear, det.hypot(qb.pos.x + u.x * t - d.pos.x, qb.pos.y + u.y * t - d.pos.y));
-        open = open && clear >= X.laneYds;
-      } else open = open && gap(d.pos, end) / diskParams(config, d).maxSpeed + (state.line?.rushers.includes(d.id) ? 0 : X.coverS) > mine + X.marginS;
+        open = open && clear >= lane;
+      } else open = open && gap(d.pos, end) / diskParams(config, d).maxSpeed + (state.line?.rushers.includes(d.id) ? 0 : X.coverS) > mine + margin;
       if (!open) break;
     }
     if (open && Math.min(clear, X.laneYds * 3) > most) { most = Math.min(clear, X.laneYds * 3); best = u; }
@@ -98,29 +100,30 @@ export function escapeLane(state: PlayState, qb: Stone, config: ResolvedConfig):
   return best;
 }
 
-/** One tick of his feet: the state with `qb.move` set, or as it was. */
+/** One tick of his feet: the state with `qb.move` set, or as it was. While they are his own doing, `qb.escaping` is there (true on the run through a lane). */
 export function passerFeet(state: PlayState, config: ResolvedConfig): PlayState {
-  if (!config.next.mq.enabled || config.qb.policy === 'player' || state.call.type !== 'pass' || state.yac || state.qb.windup || state.line?.mode !== 'pass') return state;
+  if (!config.next.mq.enabled || !config.qb.pocket.enabled || config.qb.policy === 'player' || state.call.type !== 'pass' || state.yac || state.qb.windup || state.line?.mode !== 'pass') return state;
   const qb = holder(state);
   if (!qb || qb.role !== 'QB') return state;
-  const F = config.next.mq.feet, move = state.qb.move ?? null;
+  const F = config.next.mq.feet, X = config.next.mq.escape, move = state.qb.move ?? null;
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   // Still on his drop, or booting: that is the play's.
   if (!move && (elapsed < F.fromMs || det.hypot(qb.vel.x, qb.vel.y) >= F.droppedYdsPerS)) return state;
   const near = rushersNow(state).free.some((r) => feels(qb, r, config));
-  const X = config.next.mq.escape;
   // Off and running: he keeps to a lane while there is one, and is back in the pocket when it shuts.
-  if (state.qb.escaping || near || elapsed >= X.fromMs - X.perSpeedMs * ratingDelta(qb, 'speed', config.ratings)) {
+  if (config.qb.scramble.enabled && (state.qb.escaping || near || elapsed >= X.fromMs - X.perSpeedMs * ratingDelta(qb, 'speed', config.ratings))) {
     const lane = escapeLane(state, qb, config);
     if (lane) return { ...state, qb: { ...state.qb, move: lane, escaping: true } };
-    if (state.qb.escaping) return { ...state, qb: { ...state.qb, move: { x: 0, y: 0 }, escaping: false } };
   }
-  const set = (m: Vec): PlayState => (move && move.x === m.x && move.y === m.y ? state : { ...state, qb: { ...state.qb, move: m } });
-  // Nobody free near him: his feet set again (a step up the pocket's own rules ask for, `next.ol`, is left alone).
-  if (!near) return move && (move.x !== 0 || move.y < 0 || !config.next.ol.enabled) && (move.x !== 0 || move.y !== 0) ? set({ x: 0, y: 0 }) : state;
+  // Nobody free near him: his feet set again. A step that isn't his own doing (`next.ol` climbs the pocket) is left alone.
+  if (!near) {
+    if (state.qb.escaping === undefined) return state;
+    const { escaping: _, ...rest } = state.qb;
+    return { ...state, qb: { ...rest, move: { x: 0, y: 0 } } };
+  }
   // He picks again every `pickMs`; between picks he keeps going.
   const every = Math.max(1, Math.round(F.pickMs / config.sim.tickMs));
-  if (move && (move.x !== 0 || move.y !== 0) && state.tick % every !== 0) return state;
+  if (state.qb.escaping === false && move && (move.x !== 0 || move.y !== 0) && state.tick % every !== 0) return state;
   const w = wayOut(state, qb, config);
-  return set({ x: w.x * F.share, y: w.y * F.share });
+  return { ...state, qb: { ...state.qb, move: { x: w.x * F.share, y: w.y * F.share }, escaping: false } };
 }

@@ -268,10 +268,10 @@ export interface QbState {
   readSinceMs: number | null;
   /**
    * A person moving his QB in the pocket (`qbMove`, sim/pocket.ts): x across, y downfield, length up to 1 (a share of
-   * his pocket speed); 0,0 = set his feet. Absent: he runs his drop (every engine-run QB).
+   * his pocket speed); 0,0 = set his feet. Absent: he runs his drop. The engine's own QB has it only under `next.ol` and `next.mq`.
    */
   move?: Vec;
-  /** The engine's own passer has taken off through a lane (`next.mq.escape`): set while he runs for the line. Absent otherwise. */
+  /** The engine's own passer's feet are his own doing (`next.mq`): true while he runs for the line through a lane, false while he slides off a rusher. Absent otherwise. */
   escaping?: boolean;
 }
 
