@@ -43,6 +43,7 @@ export * from './moveDisks';
 export * from './body';
 export * from './qbTick';
 export * from './collide';
+export * from './next/ki_kick';
 export * from './pocket';
 export * from './duties';
 export * from './drill';
