@@ -240,6 +240,18 @@ export interface NextKiConfig {
   meter: KickMeterConfig;
   /** Kickoffs on the game screen: this share are run back, the rest are touchbacks. */
   kickoffs: { returnChance: number };
+  /** This one kickoff is an onside kick (yours, or a trailing team's late); false: deep, as ever. */
+  onside: boolean;
+  onsideKick: {
+    /** The kicking team gets it back this often. Pro teams: 8.7% from 2018 to 2023, 6% in 2024 (CBS Sports, Bleacher Report). */
+    recoverChance: number;
+    /** Kicked from this far up the field, and it goes this far, at least and at most, in yards. */
+    fromYds: number;
+    goesYds: [number, number];
+    /** A team with no person kicks one when it trails with this long or less left in the last quarter, in seconds, by no more than this. */
+    aiSeconds: number;
+    aiTrailingBy: number;
+  };
   /** Played punt and kickoff returns. */
   returns: NextKiReturnsConfig;
 }
@@ -248,6 +260,8 @@ export const DEFAULT_NEXT_KI: NextKiConfig = {
   enabled: false,
   press: null,
   kickoffs: { returnChance: 0.6 },
+  onside: false,
+  onsideKick: { recoverChance: 0.09, fromYds: 35, goesYds: [10, 16], aiSeconds: 120, aiTrailingBy: 16 },
   meter: {
     evenPower: 0.07,
     evenAimYds: 1.2,

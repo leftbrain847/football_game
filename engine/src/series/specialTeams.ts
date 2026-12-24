@@ -296,6 +296,15 @@ export function applyTwoPoint(series: SeriesState, play: PlayState, config: Reso
   return { series: { ...series, score, plays: series.plays + 1, lastKick: kick }, kick };
 }
 
+/** An onside kick (`next.ki.onside`, seeded): short, and now and then the kicking team falls on it; else the receivers have a short field. `good`: recovered. */
+function onsideKick(series: SeriesState, base: KickResult, config: ResolvedConfig, seed: number): { series: SeriesState; kick: KickResult } {
+  const O = config.next.ki.onsideKick, rand = drawer(seed), receiver = series.drive.offense, len = config.sport.field.lengthYds;
+  const goes = O.goesYds[0] + (O.goesYds[1] - O.goesYds[0]) * rand(), recovered = rand() < O.recoverChance;
+  const kick: KickResult = { ...base, touchback: false, good: recovered, distanceYds: goes };
+  const spot = O.fromYds + goes;
+  return { series: { ...series, drive: newDrive(recovered ? other(receiver) : receiver, recovered ? len - spot : spot, config), lastKick: kick }, kick };
+}
+
 /**
  * The kickoff after a score (`applyPlay`, `fieldGoal` and the conversion
  * leave the receiving team on offense): a touchback by default; with
@@ -307,6 +316,7 @@ export function kickoff(series: SeriesState, config: ResolvedConfig, seed: numbe
   const receiver = series.drive.offense;
   const base: KickResult = { kind: 'kickoff', team: other(receiver), good: true, blocked: false, distanceYds: 0, returnYds: 0, touchback: K.mode === 'touchback', returnTd: false, points: 0, scoredBy: null };
   const len = config.sport.field.lengthYds;
+  if (config.next.ki.enabled && config.next.ki.onside) return onsideKick(series, base, config, seed);
   if (K.mode === 'touchback') return { series: { ...series, drive: newDrive(receiver, K.touchbackYardsToGoal, config), lastKick: base }, kick: base };
   const rand = drawer(seed);
   if (rand() < K.returnTdChance) {

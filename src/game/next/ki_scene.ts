@@ -138,7 +138,7 @@ function placesAt(l: KickLineUp, t: SceneTime, f: KickFlight | null, ret: DrawnR
       // the line behind them in a bow, each blocker a step inside his man and goalside of him.
       const split = Math.abs(m.home.x - l.spotX), wide = split > 12, lane = f.to.x + (m.home.x - l.spotX) * (wide ? 0.22 : 2.1);
       const deep = wide ? 3 : 9 + split * 0.7, spread = f.to.x + (m.home.x - l.spotX) * 0.85;
-      const goal = l.call === 'kickoff' ? { x: spread, y: f.to.y - (m.side === 'offense' ? 46 : 22) } : m.side === 'offense' ? { x: lane, y: f.to.y - deep } : { x: lane + (m.home.x < l.spotX ? 1.3 : -1.3), y: f.to.y - deep + 1.6 };
+      const goal = l.call === 'kickoff' && f.to.y - l.losY < 25 ? { x: lerp(m.home.x, f.to.x, 0.82), y: f.to.y + (m.side === 'offense' ? -1.2 : 1.4) + (Math.abs(m.home.x - l.spotX) % 3) * (m.side === 'offense' ? -0.5 : 0.5) } : l.call === 'kickoff' ? { x: spread, y: f.to.y - (m.side === 'offense' ? 46 : 22) } : m.side === 'offense' ? { x: lane, y: f.to.y - deep } : { x: lane + (m.home.x < l.spotX ? 1.3 : -1.3), y: f.to.y - deep + 1.6 };
       goal.x = Math.max(1.5, Math.min(l.widthYds - 1.5, goal.x));
       p = toward(m.home, goal, air * c.coverYdsPerS * (m.side === 'offense' ? 1 : 0.92));
     } else if (l.kind === 'punt' && front && snapped) p = { x: m.home.x, y: m.home.y + (m.side === 'offense' ? -0.4 : -0.7) * push };

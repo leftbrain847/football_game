@@ -6,6 +6,8 @@
 - 21:26 the meter, drawn kicks, punt and kickoff returns, and franchise kicks on ki-kicks_on_screen (PR open, second review running).
 - 21:37 second review: passes with nits. Fixed: a kickoff touchdown that could repeat for ever, overtime possessions on returns, safeties named, no spoilers in the pause menu, and a test that really guards the stick fix. Franchise extra points are struck too.
 - For IN: take ki-kicks_on_screen only; it holds everything on the other ki- branches.
+- 21:52 onside kicks, and Sim drive kicking in quick games (PD's worst thing, number 1), on ki-onside; its PR waits for #442 and #453 to clear CI.
+- For IN: ki-onside is on top of ki-kicks_on_screen; take it instead once it is reviewed.
 
 Questions for J (default taken in brackets)
 - In franchise games your staff still decides on fourth down; you strike the kick. Do you want to make the call too? [left with the staff, as you decided for go-for-it]

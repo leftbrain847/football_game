@@ -5,7 +5,7 @@
  * a snap like any other, so both play again. Pure.
  */
 import {
-  afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, newDrive, punt, resolveConfig, returnKick, returnSetup, tryOptions,
+  afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, kickoff, newDrive, punt, resolveConfig, returnKick, returnSetup, tryOptions,
   type DeepPartial, type GameConfig, type KickResult, type LayeredConfig, type PlayState, type ReturnSpec, type SimEvent, type StruckPunt,
 } from '../../../engine/src';
 import { kickersOf } from '../../franchise';
@@ -31,22 +31,25 @@ export interface KickToReturn {
 
 /** The ids their snaps go by in the game's log. */
 export const RETURN_PLAY_ID = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
+export const ONSIDE_ID = 'onsideKick';
 
 /** Whether a kickoff has just given the team with the ball its drive: the game's start, a half's, or after a score. */
 export function kickoffDue(g: GameState): boolean {
   const last = g.log[g.log.length - 1];
-  if (g.over || g.try || g.series.drive.plays > 0 || g.series.drive.down !== 1 || last?.playId === RETURN_PLAY_ID.kickoff && last.outcome !== 'touchdown') return false;
+  if (g.over || g.try || g.series.drive.plays > 0 || g.series.drive.down !== 1 || last?.playId === ONSIDE_ID || (last?.playId === RETURN_PLAY_ID.kickoff && last.outcome !== 'touchdown')) return false;
   if (!last || g.clockNote?.ended === 'half') return true;
   if (last.playId === 'fieldGoal') return g.series.lastKick?.kind === 'kickoff' || last.headline === 'Field goal good';
   return last.playId === 'extraPoint' || last.outcome === 'touchdown' || last.headline.startsWith('Try ');
 }
 
+/** A kickoff's seed. A return leaves the play count alone, so the log's length tells one kickoff from the next. */
+const kickoffSeed = (g: GameState): number => Math.imul(playSeed(g) ^ Math.imul(g.log.length + 1, 0x9e3779b1), 37) >>> 0;
+
 /** This kickoff, when it is one that is run back (`kickoffs.returnChance`, seeded); null: a touchback, as today. */
 export function kickoffToReturn(g: GameState, base: GameConfig, layers: Layers = []): KickToReturn | null {
   const cfg = resolveConfig(base, ...layers);
   if (!cfg.next.ki.enabled || !kickoffDue(g)) return null;
-  // A kickoff return leaves the play count alone, so the log's length tells one kickoff from the next.
-  const seed = Math.imul(playSeed(g) ^ Math.imul(g.log.length + 1, 0x9e3779b1), 37) >>> 0;
+  const seed = kickoffSeed(g);
   if (drawer((seed ^ 0x5a17) >>> 0)() >= cfg.next.ki.kickoffs.returnChance) return null;
   const { spec, kick } = returnKick(g.series, cfg, seed);
   return { from: g, seed, kick, spec, struck: { grossYds: spec.grossYds, landX: cfg.sport.field.widthYds - spec.catchX, outOfBounds: false, returnShare: 1 }, layers };
@@ -117,4 +120,24 @@ export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, eve
   if (off && series.drive.offense === receiver) return { game: { ...done, series, gap: null, over: clock?.phase === 'final' }, record, row };
 
   return { game: possession(done, off ? receiver : kicking, series, flow, cfg), record, row };
+}
+
+/** Whether the kicking team's kickoff (`kickoffDue`) is one to go onside with: it trails, late. `person`: yours, offered all through the last quarter; else the engine's rule. */
+export function onsideTime(g: GameState, base: GameConfig, person: boolean): boolean {
+  if (!g.clock || !kickoffDue(g)) return false;
+  const cfg = resolveConfig(base), O = cfg.next.ki.onsideKick, receiver = g.series.drive.offense, behind = g.series.score[receiver] - g.series.score[receiver === 0 ? 1 : 0];
+  if (behind <= 0 || g.clock.quarter !== cfg.clock.quarters) return false;
+  return person || (g.clock.secondsLeft <= O.aiSeconds && behind <= O.aiTrailingBy);
+}
+
+/** An onside kick, kicked: the engine's (`kickoff` under `next.ki.onside`), the game after it, its log row and its words. */
+export function kickOnside(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, log?: LiveLog, layers: Layers = []): { game: GameState; record: PlayRecord; kick: KickResult; seed: number; from: GameState['series'] } {
+  const under: Layers = [...layers, { next: { ki: { onside: true } } }], cfg = resolveConfig(base, ...under), receiver = g.series.drive.offense;
+  const seed = kickoffSeed(g), k = kickoff(g.series, cfg, seed);
+  log?.kick(g, 'kickoff', seed, undefined, k, under);
+  const record: PlayRecord = { offense: receiver === 0 ? 1 : 0, playId: ONSIDE_ID, outcome: 'continue', yards: 0, headline: k.kick.good ? 'Onside kick recovered!' : 'Onside kick', detail: k.kick.good ? '' : 'The receivers fall on it' };
+  const clock = g.clock ? afterPlay(g.series, k.series, g.clock, { playSeconds: 0, stop: 'untimed' }, cfg) : g.clock;
+  const done: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
+  const game = k.kick.good ? possession(done, receiver, k.series, flow, cfg) : { ...done, series: k.series, gap: null, over: clock?.phase === 'final' };
+  return { game, record, kick: k.kick, seed, from: g.series };
 }

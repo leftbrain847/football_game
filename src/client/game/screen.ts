@@ -241,7 +241,7 @@ import { loadNext, nextPanel, saveNext } from './next/panel';
 import { KickPlay, type KickAsk } from './next/kick';
 import type { KickCall } from '../../game/next/ki_scene';
 import { fieldGoalDistance, ratingDelta, type KickPress, type SeriesState, type Team } from '../../../engine/src';
-import { finishReturn, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
+import { finishReturn, kickOnside, kickoffDue, onsideTime, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -2926,8 +2926,44 @@ export function runGame(
     return true;
   }
 
+  // The kickoff you chose to kick deep, by the log's length then: asked once.
+  let deepAt: number | null = null;
+  function showOnsidePicker(): void {
+    const card = (label: string, detail: string, go: () => void): HTMLElement => el('button', { className: 'try-opt', onClick: () => { if (!kick.active) go(); } }, [el('b', { text: label }), el('span', { text: detail })]);
+    const chance = Math.round(cfg0Of().next.ki.onsideKick.recoverChance * 100);
+    hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Your kickoff' })]), el('div', { className: 'kick-offers' }, [
+      card('Kick deep', 'play defense', () => { deepAt = game.log.length; enter(stage); }),
+      card('Onside', `${chance}% to get it back`, () => showOnside()),
+    ])]));
+    hud.setHint('');
+  }
+  /** An onside kick on the screen, then the game from whoever fell on it. */
+  function showOnside(): void {
+    const before = game, team: Team = game.series.drive.offense === 0 ? 1 : 0, under = kickLayers(), k = kickOnside(before, base, F, undefined, under);
+    putKickUp({
+      call: 'kickoff', team, from: k.from, mine: false, config: resolveConfig(base, ...under),
+      decide: () => ({ done: k, config: resolveConfig(base, ...under) }),
+      onDone: () => {
+        game = kickOnside(before, base, F, liveLog ?? undefined, under).game;
+        hud.showBanner(`${team === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), k.kick.good ? (team === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
+        afterKick();
+      },
+    });
+  }
+
   /** The kickoff that starts this drive, when it is one that is run back: shown, then played from the catch. */
   function kickoffRunBack(): boolean {
+    if (!kicking() || !kickoffDue(game)) return false;
+    const yourKick = game.series.drive.offense === 1;
+    // Behind in the last quarter, the kickoff is yours to call: deep, or onside.
+    if (yourKick && !watching && deepAt !== game.log.length && onsideTime(game, base, true)) {
+      showOnsidePicker();
+      return true;
+    }
+    if ((!yourKick || watching) && onsideTime(game, base, false)) {
+      showOnside();
+      return true;
+    }
     if (!kicking() || !kickoffToReturn(game, base, kickLayers())) return false;
     showKick('kickoff', false);
     return true;
@@ -3256,7 +3292,7 @@ export function runGame(
   function skipDrive(): void {
     if (stage.kind !== 'theirs' || repRun) return;
     if (lg) return leagueSim();
-    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller);
+    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller, kicking() ? { ...ENGINE_FOURTH, layers: kickLayers() } : null);
     game = r.game;
     const last = r.records[r.records.length - 1];
     const yards = r.records.reduce((n, p) => n + p.yards, 0);
@@ -4765,6 +4801,12 @@ export function runGame(
     hooks['scored'] = () => {
       game = { ...game, try: { team: 0, after: { ...game.series, drive: { ...game.series.drive, offense: 1, plays: 0 } }, option: null } };
       enter({ kind: 'call' });
+    };
+    // You have just scored, still behind, 90 s left: your kickoff.
+    hooks['behind'] = () => {
+      game = { ...game, try: null, log: [...game.log, { offense: 0, playId: 'extraPoint', outcome: 'continue', yards: 0, headline: 'Extra point good', detail: '' }],
+        series: { ...game.series, score: [10, 14], drive: { ...game.series.drive, offense: 1, down: 1, distance: 10, yardsToGoal: 75, plays: 0 } }, ...(game.clock ? { clock: { ...game.clock, quarter: 4, secondsLeft: 90 } } : {}) };
+      enter({ kind: 'theirs', step: 'call' });
     };
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     hooks['kick'] = () => kick;

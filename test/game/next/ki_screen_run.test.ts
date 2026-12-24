@@ -6,7 +6,7 @@ import { startJob } from '../../../src/league';
 import { parityGames } from '../../league/stepper_fixtures';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
-interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
+interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; behind(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
 const h = () => hooks as unknown as KiHooks;
 type FakeEl = InstanceType<typeof dom.FakeElement>;
 /** An element of the stand-in page and everything in it. */
@@ -353,5 +353,44 @@ describe('your extra point in a league game', () => {
     expect(rows()).toBe(taken);
     await wait(4000);
     expect(h().stage().kind).not.toBe('result');
+  });
+});
+
+describe('your kickoff, behind late', () => {
+  const cards = (): FakeEl[] => (rec.controls as unknown[]).flatMap(all).filter((e) => e.className === 'try-opt');
+  const click = (b: FakeEl): void => { for (const f of b.listeners.get('click') ?? []) f({}); };
+  it('onside: one kick, shown, and the game goes on from whoever has it', async () => {
+    on(true);
+    await start({ clocked: true });
+    h().behind();
+    await wait(200);
+    const n = h().game().log.length;
+    expect(cards()).toHaveLength(2);
+    click(cards()[1]!);
+    await wait(200);
+    expect(h().kick().active).toBe(true);
+    for (let i = 0; i < 300 && h().kick().active; i++) await wait(50);
+    expect(h().game().log.slice(n).map((r) => r.playId)).toEqual(['onsideKick']);
+    await wait(3000);
+    expect(h().kick().active).toBe(false);
+    expect(['call', 'theirs']).toContain(h().stage().kind);
+  });
+  it('deep: asked once, then their drive as ever', async () => {
+    on(true);
+    await start({ clocked: true });
+    h().behind();
+    await wait(200);
+    click(cards()[0]!);
+    for (let i = 0; i < 900 && !(h().stage().step === 'call' && !h().kick().active); i++) await wait(50);
+    expect(cards()).toHaveLength(0);
+    expect(h().stage()).toEqual({ kind: 'theirs', step: 'call' });
+  });
+  it('off: no question', async () => {
+    on(false);
+    await start({ clocked: true });
+    h().behind();
+    await wait(200);
+    expect(cards()).toHaveLength(0);
+    expect(h().kick().active).toBe(false);
   });
 });
