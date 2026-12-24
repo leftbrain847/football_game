@@ -118,6 +118,18 @@ export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
 export const drawnMeetYds = (state: PlayState): number | null =>
   state.ball.status === 'inFlight' && state.catchDraw?.launchMs === state.ball.launchMs ? state.catchDraw.yds : null;
 
+/** Where the pass in the air is drawn, `pos` being where it is: bent to his hands at the end (`meet.handsMs`) when it is in his reach. Drawing only. */
+export function drawnBallPos(state: PlayState, pos: Vec, config: ResolvedConfig): Vec {
+  const ball = state.ball, plan = catchPlan(state, config), C = config.next.ct;
+  const me = plan && diskOf(state.disks, plan.receiverId);
+  if (!plan || !me || ball.status !== 'inFlight') return pos;
+  const u = Math.max(0, Math.min(1, 1 - (ball.arriveMs - state.timeMs) / C.meet.handsMs));
+  if (u === 0) return pos;
+  const reach = Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * C.calls[plan.call].reachScale * C.track.reachScale;
+  const k = u * u * (3 - 2 * u) * Math.max(0, Math.min(1, (reach - distance(me.pos, ball.to)) / C.meet.handsYds));
+  return { x: pos.x + (me.pos.x - pos.x) * k, y: pos.y + (me.pos.y - pos.y) * k };
+}
+
 /** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */
 export function callCatch(state: PlayState, call: CatchCall, config: ResolvedConfig): PlayState {
   const ball = state.ball;

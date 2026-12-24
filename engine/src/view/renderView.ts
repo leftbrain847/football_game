@@ -5,7 +5,7 @@ import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { isHolding } from '../sim/next/tk_grip';
 import { engagementOf, lineActive } from '../sim/trenches';
-import { drawnMeetYds } from '../sim/next/ct_catch';
+import { drawnBallPos, drawnMeetYds } from '../sim/next/ct_catch';
 import type { Phase, PlayState, SimEvent, Side, Stone } from '../sim/state';
 
 export const PLAYER_ACTIONS = ['stance', 'idle', 'run', 'block', 'engaged', 'throw', 'catch', 'carry', 'tackle', 'down'] as const;
@@ -103,7 +103,7 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   // Catch types (`next.ct`): the arc ends where he means to take it.
   const end = drawnMeetYds(state) ?? b.catchYds;
   const height = from + (end - from) * t + 4 * apex * t * (1 - t);
-  return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
+  return { status: 'inFlight', pos: { ...drawnBallPos(state, pos, config) }, height, carrierId: null };
 }
 
 /** The renderer's view of a play state: per-player pose and action, the ball in 3D, the play type and this step's events. */
