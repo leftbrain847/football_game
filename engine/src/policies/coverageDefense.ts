@@ -577,7 +577,7 @@ export const coverageDefense: DefensePolicy = {
       } else {
         const shownX = alignX(d, a, view, config);
         const x = tell?.id === d.id ? shownX + (tell.x - shownX) * disguise.tell : shownX;
-        const up = pressOn(config) && a.type === 'man' && tell?.id !== d.id ? manAlign(d, a, view.offense.find((o) => o.id === a.targetId)?.pos, d.home.y, state, config) : null;
+        const up = pressOn(config) && a.type === 'man' && tell?.id !== d.id ? manAlign(d, a, view.offense.find((o) => o.id === a.targetId)?.pos, state, config) : null;
         commands[d.id] = { type: 'seek', point: up ?? { x, y: d.home.y }, speed, arrive: true };
       }
     }

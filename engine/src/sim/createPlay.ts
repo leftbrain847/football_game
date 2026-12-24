@@ -105,7 +105,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
   };
   const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
   const lined = disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
-  // Next gameplay (`next.mn.press`): man defenders line up with their leverage, pressers on the line.
+  // Next gameplay (`next.mn.press`): man defenders who press line up on the line.
   const up = pressOn(config) ? lineUpMan(lined, config, assignCoverage(lined, snapshot(lined), config, lined.defense.look ?? config.defense.coverage)) : lined;
   return startDrill(up, config);
 }

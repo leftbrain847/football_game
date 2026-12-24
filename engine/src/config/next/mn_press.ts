@@ -21,7 +21,7 @@ export interface MnPressConfig {
   split: { minYds: number; offLineYds: number };
   /** Where a presser stands: yards past the line. */
   depthYds: number;
-  /** Yards off his man's nose to the leverage side: pressing, and playing off. */
+  /** After the snap of a pass, yards off his man's nose to the leverage side: pressing, and playing off. (Before it everyone is head up.) */
   leverage: { pressYds: number; offYds: number };
   /** Who can jam at the snap: a man defender no deeper than `depthYds` past the line and within `acrossYds` of his man. */
   reach: { depthYds: number; acrossYds: number };

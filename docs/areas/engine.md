@@ -61,8 +61,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### MN
-- Press and trail (`next.mn.press`, item 15; `config/next/mn_press.ts`, `sim/next/mn_press.ts`): man calls only. `createPlay` lines a corner or safety over a split receiver up at his leverage (inside; outside a slot in Cover 1), on the line if he presses (`press.call` `auto`/`press`/`off`; a side draw). `pressTick` (step, before `releaseTick`) settles one fight per pair, whoever put the defender there (so a coach's spot or PS's press works): `press` event with `jammed`/`draw`/`beaten`. The receiver's cost lives in his own path (`holdUntilMs`, `jam`), so projections stay exact. `manSpot` is the hook in `coverageDefense`'s man branch.
-- Measured (neutral, 7 pass plays x 60 seeds): man 71.9% / 5.74 yds off, 73.1% / 5.60 on; Cover 1 66.2% / 5.04 off, 61.0% / 5.76 on.
+- Press and trail (`next.mn.press`, item 15; `config/next/mn_press.ts`, `sim/next/mn_press.ts`): man calls only. `createPlay` walks a corner or safety over a split receiver up to the line if he presses, head up (`press.call` `auto`/`press`/`off`; a side draw). `pressTick` (step, before `releaseTick`) settles one fight per pair, whoever put the defender there (so a coach's spot or PS's press works): `press` event with `jammed`/`draw`/`beaten`. The receiver's cost lives in his own path (`holdUntilMs`, `jam`), so projections stay exact. After the snap he takes his leverage (inside; outside a slot in Cover 1) and trails on the hip: `manSpot` is the hook in `coverageDefense`'s man branch.
+- Measured (neutral, off then on, 8 pass plays x 150 seeds): man 72.7% / 6.05 yds, 72.8% / 6.15; Cover 1 67.2% / 5.70, 61.0% / 5.93 with 20+ yd gains 3.3% then 6.0%. Runs change only where a corner presses: Cover 1 outside zone 7.7 to 9.0 yds, sweep 10.3 to 11.6 (300 seeds); man about even. A defender a person is steering doesn't fight; let go, he does.
 
 ### DU
 - Nothing merged yet.
