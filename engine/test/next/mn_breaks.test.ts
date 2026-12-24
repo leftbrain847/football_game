@@ -8,7 +8,7 @@ import { leanOf, soldPoint } from '../../src/sim/next/mn_breaks';
 import { disk, fullConfig } from '../helpers';
 
 // This part alone: the lane's other parts have their own tests, and mn_together.test.ts plays them at once.
-const ALONE = { press: { enabled: false }, adjust: { enabled: false } };
+const ALONE = { press: { enabled: false }, adjust: { enabled: false }, rubs: { enabled: false }, recover: { enabled: false } };
 const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true, ...ALONE } } };
 const RECEIVERS = ['o1', 'o2', 'o3', 'o4', 'o5'];
 const setup = (seed: number, routeRunning?: number, extra: Partial<PlaySetup> = {}): PlaySetup => ({

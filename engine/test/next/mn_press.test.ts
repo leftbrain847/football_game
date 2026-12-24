@@ -6,7 +6,7 @@ import {
 
 const SETUP: PlaySetup = { seed: 1, down: 1, distance: 10, yardsToGoal: 60 };
 // This part alone: the lane's other parts have their own tests, and mn_together.test.ts plays them at once.
-const ALONE = { breaks: { enabled: false }, adjust: { enabled: false } };
+const ALONE = { breaks: { enabled: false }, adjust: { enabled: false }, rubs: { enabled: false }, recover: { enabled: false } };
 const cfg = (coverage: CoverageType, press: Record<string, unknown> | null, extra: DeepPartial<GameConfig> = {}): ResolvedConfig =>
   resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, extra, { defense: { coverage }, ...(press ? { next: { mn: { enabled: true, ...ALONE, press } } } : {}) } as DeepPartial<GameConfig>));
 const call = (playId: string) => [{ tick: 0, input: { type: 'callPlay' as const, playId } }, { tick: 0, input: { type: 'snap' as const } }];
