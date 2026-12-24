@@ -102,9 +102,10 @@ const NUDGES = [0, -1, 1] as const;
 const ON_THE_SPOT = [0] as const;
 
 /** The best of the play's lanes and its score, each lane moved by the carrier's lean (`laneLean`). */
-function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, lean: number[] | null): { x: number; score: number } {
+function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, lean: number[] | null): { x: number; score: number; read: number } {
   let bestX = state.spotX + play.hole.x * dir;
   let best = Number.NEGATIVE_INFINITY;
+  let read = 0;
   const lanesOn = !!state.line?.ru && config.next.ru.lanes.enabled;
   for (const off of lanesOn ? lanesOf(play, config) : play.reads) {
     const x = clamp(state.spotX + (play.hole.x + off) * dir, 0, config.sport.field.widthYds);
@@ -115,10 +116,11 @@ function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resol
       if (score > best) {
         best = score;
         bestX = at;
+        read = off;
       }
     }
   }
-  return { x: bestX, score: best };
+  return { x: bestX, score: best, read };
 }
 
 /**
@@ -127,15 +129,16 @@ function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resol
  * the design costs `run.readCostPerYd`). An engine-run carrier's own record
  * leans it toward the kind of lane that has paid him (`run.learn`, by `carrierId`).
  */
-export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, carrierId?: string): { x: number; untilY: number } {
-  const { x } = bestRead(state, play, dir, config, laneLean(state, carrierId, config));
-  return { x, untilY: state.losY + config.run.laneDepthYds };
+export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, carrierId?: string): NonNullable<CarryState['lane']> {
+  const { x, read } = bestRead(state, play, dir, config, laneLean(state, carrierId, config));
+  // Which lane he picked is kept when he may aim beside its spot (`next.ru.lanes`): x alone could name another.
+  return { x, untilY: state.losY + config.run.laneDepthYds, ...(state.line?.ru && config.next.ru.lanes.enabled ? { read } : {}) };
 }
 
 /** The state with the carrier's `runLane` decision for the lane at `x` (an engine-run carrier only; the last read stands). */
-function noteLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, carrierId: string, x: number, config: ResolvedConfig): PlayState {
+function noteLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, carrierId: string, lane: Pick<NonNullable<CarryState['lane']>, 'x' | 'read'>, config: ResolvedConfig): PlayState {
   if (config.yac.carrier.control !== 'auto') return state;
-  return setDecision(state, [carrierId, 'runLane', laneKindOf(readAt(state, play, dir, x, config))]);
+  return setDecision(state, [carrierId, 'runLane', laneKindOf(lane.read ?? readAt(state, play, dir, lane.x, config))]);
 }
 
 /**
@@ -153,9 +156,10 @@ export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState 
   const next = bestRead(state, play, dir, config, lean);
   if (next.x === y.lane.x) return state;
   const cur = y.lane.x;
-  const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(readAt(state, play, dir, cur, config))] ?? 0));
+  const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(y.lane.read ?? readAt(state, play, dir, cur, config))] ?? 0));
   if (!(gain > config.run.recutMarginYds)) return state;
-  return noteLane({ ...state, yac: { ...y, lane: { ...y.lane, x: next.x } } }, play, dir, carrier.id, next.x, config);
+  const lane = { ...y.lane, x: next.x, ...(y.lane.read === undefined ? {} : { read: next.read }) };
+  return noteLane({ ...state, yac: { ...y, lane } }, play, dir, carrier.id, lane, config);
 }
 
 /** The mesh: once it's time and the back is close enough, the QB hands it to him and the run is on (a missed mesh: the QB keeps it). */
@@ -188,7 +192,7 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
     bestMs: state.timeMs,
   };
   const events = give && !self ? [...state.events, { type: 'handoff' as const, fromId: qb.id, toId: designed.id, timeMs: state.timeMs }] : state.events;
-  const next: PlayState = noteLane({ ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events }, play, state.call.dir, carrier.id, lane.x, config);
+  const next: PlayState = noteLane({ ...state, ball: { status: 'held', carrierId: carrier.id }, yac: carry, events }, play, state.call.dir, carrier.id, lane, config);
   return play.scheme === 'draw' ? drawToRun(next, play, state.call.dir, config) : next;
 }
 
@@ -214,7 +218,7 @@ function directSnap(state: PlayState, play: RunPlayDef, designed: Stone, config:
     bestY: designed.pos.y,
     bestMs: state.timeMs,
   };
-  return noteLane({ ...state, ball: { status: 'held', carrierId: designed.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: designed.id, timeMs: state.timeMs }] }, play, dir, designed.id, lane.x, config);
+  return noteLane({ ...state, ball: { status: 'held', carrierId: designed.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: designed.id, timeMs: state.timeMs }] }, play, dir, designed.id, lane, config);
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */
