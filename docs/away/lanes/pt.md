@@ -15,6 +15,8 @@
 - 22:21 | combined build played with every feature on: 344 related tests pass, one long quick game with kicks, every card true, no page errors. Handed to IN as `pt-for_all_features`.
 - 22:23 | how often replays come, 8 simulated league games: 9.4 a game, one every 13.6 snaps, 4.3 s each. Numbers left as they are.
 - 22:30 | replay camera kept in front of the end line (the posts crossed the picture on short touchdowns), and the man it follows has the ring at his feet.
+- 22:47 | second review of the cards: FAIL (a drive joined part-way got a summary; a blocked kick in a league game read as a plain one; a card could cover a callout or stay over the quarter report). Fixed; third review PASS WITH NITS on 58ec46a7.
+- 22:55 | `pt-for_all_features` refreshed (10e2e802). 5 tests fail there with or without this lane's last commit: 4 in `du_pad.test.ts` (KI has the fix) and 1 in `league_game.test.ts`, which reads the text of the `leagueLayers` line that the sky layers changed.
 
 ## Questions
 
