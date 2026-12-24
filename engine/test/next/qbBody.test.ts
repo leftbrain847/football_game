@@ -100,13 +100,13 @@ describe('accuracy from the passer’s body (next.qb)', () => {
     expect(platformOf(0)).toMatchObject({ platform: 'set' });
   });
 
-  it('a man still in his block counts for a share, a man on the ground for nothing', () => {
+  it('a man still in his block, or who just missed the sack, counts for a share', () => {
     const s = at({ x: 0, y: 0 }, { rusherAt: { x: 0, y: 1 } }), id = s.line!.rushers[0]!;
     const held = { ...s, line: { ...s.line!, engagements: [{ rusherId: id, blockerIds: ['x'], contact: downfield, sinceMs: 0, drive: null }] } };
     const down = { ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, stunUntilMs: s.timeMs + 500 } : d)) };
     expect(hitOf(s)).toBe(1);
     expect(hitOf(held)).toBeCloseTo(person.next.qb.body.hit.engagedShare);
-    expect(hitOf(down)).toBe(0);
+    expect(hitOf(down)).toBeCloseTo(person.next.qb.body.hit.engagedShare);
   });
 
   it('the engine’s quarterback expects the wider miss when he weighs a throw', () => {
