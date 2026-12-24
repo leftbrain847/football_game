@@ -172,7 +172,7 @@ describe('who is free to chase', () => {
     const t: PlayState = { ...s, snapTimeMs: s.timeMs - ms, yac: { ...s.yac!, kind: 'run' } };
     return { ...t, ...patch(t) };
   };
-  const line = (more: object) => ({ line: { mode: 'run' as const, rushers: ['d0'], assignments: {}, engagements: [], freeUntil: {}, ...more } });
+  const line = (more: object) => ({ losY: 35, line: { mode: 'run' as const, rushers: ['d0'], assignments: {}, engagements: [], freeUntil: {}, ...more } });
   it('the secondary waits until it has read run', () => {
     expect(ids(run(on.run.secondaryReadMs - 50))).toEqual([]);
     expect(ids(run(on.run.secondaryReadMs))).toEqual(['d0', 'd1']);
@@ -180,9 +180,11 @@ describe('who is free to chase', () => {
   it('a box man waits out his read, and stays in his fit until the ball declares', () => {
     expect(ids(run(on.run.lbReadMs - 50, () => line({})))).not.toContain('d0');
     expect(ids(run(2000, () => line({})))).toContain('d0');
-    // The ball still behind the line and far from his gap: he fits, he doesn't chase.
-    const behind = (s: PlayState): Partial<PlayState> => ({ ...line({ fits: { d0: 40 } }), losY: 42 });
-    expect(ids(run(2000, behind))).not.toContain('d0');
+    // The ball just past the line and far from his gap: he fits, he doesn't chase.
+    expect(ids(run(2000, () => ({ ...line({ fits: { d0: 40 } }), losY: 39.5 })))).not.toContain('d0');
+  });
+  it('the front leaves the backfield to its own rules: no job until the ball is past the line', () => {
+    expect(ids(run(2000, () => ({ ...line({}), losY: 42 })))).toEqual(['d1']);
   });
   it('a man in a block at the line doesn\'t', () => {
     expect(ids(run(2000, () => line({ engagements: [{ rusherId: 'd0', blockerIds: ['o1'], contact: { x: 28, y: 46 }, sinceMs: 0, drive: null }] })))).not.toContain('d0');
