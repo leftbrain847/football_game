@@ -62,6 +62,8 @@ export interface PlayRecord {
   yards: number;
   headline: string;
   detail: string;
+  /** A kick that was blocked (a league game's record, whose words don't say it). */
+  blocked?: true;
 }
 
 export interface GameState {
