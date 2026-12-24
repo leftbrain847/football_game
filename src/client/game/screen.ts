@@ -201,6 +201,7 @@ import {
   type CoachConfig,
   type CoachInput,
   type OpenTrack,
+  type LessonConfig,
   type TutorialConfig,
   runSlice,
   canSwapKit,
@@ -1768,6 +1769,18 @@ export function runGame(
     // A lesson's own pre-snap screen (no audibles or Change play: they would swap the lesson's play), else the game's.
     if (stage.kind === 'presnap') tut ? lessonPresnap() : presnapControls();
   }
+  /** A lesson on defense: their play lined up, you on your man, and they snap it after a moment. */
+  function lessonDefense(l: LessonConfig): void {
+    stage = { kind: 'theirs', step: 'call' };
+    playId = l.playId;
+    newSnap();
+    callNow(l.playId);
+    takeDefender(l.defend!);
+    stage = advance(stage, { type: 'called' });
+    theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
+    hud.controls();
+    hint(missed ? l.retry : say(l.hint));
+  }
   /** A lesson waiting for HIKE: no controls row, and its HIKE hint (`lessonHikeWords`). */
   function lessonPresnap(): void {
     if (!tut) return;
@@ -2213,9 +2226,9 @@ export function runGame(
       const l = tut.config.lessons[lessonIx];
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
-      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
+      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), l?.defend ? 'defense' : 'offense')] : []), ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
-      np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
+      np = { offense: l?.defend ? 1 : 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
       thrownFrom = null;
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
@@ -2421,6 +2434,9 @@ export function runGame(
       leagueYours();
     } else if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
+    } else if (s.kind === 'call' && tut && lesson()?.defend) {
+      hud.hideThumbs();
+      lessonDefense(lesson()!);
     } else if (s.kind === 'call' && tut) {
       // A lesson: its play is called and snapped at once, so the field is live from the start. A lesson with the
       // two-thumbs card (the run) shows it first, on touch, once a run of the tutorial: a tap on it snaps the play.
@@ -2865,6 +2881,7 @@ export function runGame(
     duTouches.clear();
     if (tut) {
       const l = lesson();
+      if (l?.defend) defenseLiveControls();
       const lw = l ? lessonWords(l, throwControl) : null;
       if (l && lw) hint(ranIt ? tut.config.words.qbRun : missed ? lw.retry : say(lw.hint));
     } else if (watching) {
@@ -2895,7 +2912,7 @@ export function runGame(
     if (passed) venue.stadium.cheer(1);
     if (passed && hud.helpHighlighted) hud.clearHelpHighlight();
     // The coaching note (a QB run has its own words in the banner).
-    const note = ranIt ? null : coachNote(tape, coachIn, cfg().moves, COACH);
+    const note = ranIt || l.defend ? null : coachNote(tape, coachIn, cfg().moves, COACH);
     hud.note(note?.text ?? '', note?.tone ?? 'plain', tut.config.noteMs);
     hud.setHint('');
   }
@@ -3545,7 +3562,7 @@ export function runGame(
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? (duCallout(curr.events, humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
-      if (duOn() && curr.events.some((e) => e.type === 'engage' && e.rusherId === humanId) && duBlocks < DU.hint.times) {
+      if (duOn() && !tut && curr.events.some((e) => e.type === 'engage' && e.rusherId === humanId) && duBlocks < DU.hint.times) {
         duBlocks++;
         hud.setHint(touchFirst ? DU.hint.touch : DU.hint.keys);
       }

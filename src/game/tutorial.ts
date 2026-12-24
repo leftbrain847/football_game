@@ -26,7 +26,7 @@ import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
 export type LessonId = 'throw' | 'in' | 'read' | 'run' | DrillId;
 /** The Next gameplay drills (src/game/next_drills.ts). */
-export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall' | 'breakFree' | 'reach' | 'hotRoute';
+export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall' | 'breakFree' | 'reach' | 'hotRoute' | 'rush';
 
 export interface LessonConfig {
   id: LessonId;
@@ -73,6 +73,8 @@ export interface LessonConfig {
   passWhen?: (events: readonly SimEvent[], thrownFromYds: number | null, play: Partial<Pick<PlayState, 'disks'>>) => boolean;
   /** Before HIKE his route can be changed with a flick (`next.ps`); no lesson but this one allows a call at the line. */
   hotRoute?: true;
+  /** On defense: the defender you play. Their passer holds the ball (nobody throws it for him), and they snap it themselves. */
+  defend?: string;
   /** The demo throws before the first try (src/game/throw_demo.ts, once a run of the tutorial), then the ghost thumb until the first attempt. */
   ghost: boolean;
   /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
+import { createPlay, duRushCue, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
 import { DEFAULT_TUTORIAL, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../../src/game/next';
@@ -11,8 +11,8 @@ const allOn = nextLayers(ON);
 /** A drill alone, as the screen runs it (your difficulty on top), with a hand on the controls. */
 function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: number; level?: (typeof LEVELS)[number] } = {}, more = allOn, before: PlayerInput[] = []) {
   const t = { ...DEFAULT_TUTORIAL, lessons: NEXT_DRILLS.filter((d) => d.lesson.id === id).map((d) => d.lesson) };
-  const axis = t.lessons[0]!.throwDrill ? 'pass' : 'run';
-  const { config, setup, lesson } = lessonPlay(t, 0, opt.level ? [difficultyLayer(lessonBase(t, 0), { run: opt.level, pass: opt.level }, axis, 'offense'), ...more] : more);
+  const d = t.lessons[0]!, axis = d.throwDrill || d.defend ? 'pass' : 'run';
+  const { config, setup, lesson } = lessonPlay(t, 0, opt.level ? [difficultyLayer(lessonBase(t, 0), { run: opt.level, pass: opt.level }, axis, d.defend ? 'defense' : 'offense'), ...more] : more);
   let s = createPlay(config, opt.seed === undefined ? setup : { ...setup, seed: opt.seed });
   s = step(s, [{ type: 'callPlay', playId: lesson.playId }, ...before, { type: 'snap' }], config);
   const tape: SimEvent[] = [...s.events];
@@ -167,6 +167,29 @@ describe('the Next gameplay drills', () => {
       expect(play('hotRoute', hand, { level }, more).verdict).toBe('miss');
     }
     expect([...DEFAULT_TUTORIAL.lessons, ...NEXT_DRILLS.map((d) => d.lesson)].filter((l) => l.hotRoute).map((l) => l.id)).toEqual(['hotRoute']);
+  });
+
+  it('rush: a move as the ring closes beats the block; early, mashed or no move does not', () => {
+    const cfgOf = (level: (typeof LEVELS)[number], more: typeof allOn) => {
+      const t = { ...DEFAULT_TUTORIAL, lessons: NEXT_DRILLS.filter((d) => d.lesson.id === 'rush').map((d) => d.lesson) };
+      return lessonPlay(t, 0, [difficultyLayer(lessonBase(t, 0), { run: level, pass: level }, 'pass', 'defense'), ...more]).config;
+    };
+    for (const level of LEVELS) for (const more of [[], allOn]) {
+      const config = cfgOf(level, more);
+      const hand = (when: (inMs: number) => boolean, move: 'swim' | 'rip' = 'swim') => {
+        let tries = 0;
+        return (s: PlayState): PlayerInput[] => {
+          const cue = duRushCue(s, config);
+          if (!cue || !cue.ready || tries > 0 || !when(cue.bestInMs)) return [];
+          tries++;
+          return [{ type: 'defMove', move, dir: 1 }];
+        };
+      };
+      const go = (h: (s: PlayState) => PlayerInput[]) => play('rush', h, { level }, more, [{ type: 'controlDefender', defenderId: 'd0' }]).verdict;
+      for (const move of ['swim', 'rip'] as const) for (const off of [0, 80]) expect([level, more.length, move, off, go(hand((ms) => Math.abs(ms - off) < 20, move))]).toEqual([level, more.length, move, off, 'pass']);
+      expect(go(hand((ms) => ms > 300))).toBe('miss');
+      expect(go(() => [])).toBe('miss');
+    }
   });
 
   it('is deterministic: the same hand, the same play', () => {

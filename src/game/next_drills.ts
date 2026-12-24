@@ -55,6 +55,12 @@ export const changedHisRoute = (events: readonly SimEvent[], _from: number | nul
   return completedPass(events) && !!him?.routeId && him.routeId !== CALLED;
 };
 
+/** A rush move beat the man blocking you. */
+export const beatHisBlock = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'rushMove' && e.made);
+
+/** A rush move that turns on its timing alone: near the best moment it wins, else he has you. */
+const TIMED = { base: 0, perPower: 0, perRating: 0, timing: 3, counter: 0, vsAnchor: 0 };
+
 /** A move that always beats the man closing on him: these drills teach the timing of the second one. */
 const SURE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
 
@@ -259,6 +265,32 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
       hotRoute: true,
       passWhen: changedHisRoute,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    feature: 'du',
+    lesson: {
+      id: 'rush',
+      title: 'Beat your block',
+      step: 'Rush the passer',
+      hint: { touch: 'You rush the passer. Swipe the d-pad sideways (swim) as the ring closes', keys: 'You rush the passer. Press A or D (swim) as the ring closes' },
+      retry: 'Again. Wait for the ring to close, then swipe. Early or late, he has you',
+      carryHint: null,
+      playId: 'drillRush',
+      layer: {
+        // You against one blocker, and a passer who holds it.
+        formation: {
+          offenseCount: 3, lineCount: 1, defenseCount: 1, defensePackageId: 'drillOne',
+          defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'drillOne', label: 'One rusher', counts: { DL: 1, LB: 0, CB: 0, S: 0 } }],
+        },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillRush', label: 'Hitch', type: 'pass', depth: 'short', routes: { X: 'hitch' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        sim: { pocketTimerMs: 6000 },
+        next: { du: { enabled: true, rush: { moves: { swim: TIMED, rip: TIMED, spin: TIMED }, minChance: 0, maxChance: 1, repeat: 0, double: 0 }, getOff: { edge: 0 } } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      defend: 'd0',
+      passWhen: beatHisBlock,
       ghost: false, thumbs: false, frameYds: null,
     },
   },
