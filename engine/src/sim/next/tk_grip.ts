@@ -19,6 +19,7 @@ import { goalLineY } from '../field';
 import { ratingDelta } from '../ratings';
 import { diskOf, type CarryGrip, type CarryState, type PlayState, type Stone } from '../state';
 import type { TackleStyle } from '../yac';
+import { hitPower, jarFactor } from './tk_hit';
 
 /** Brings him down now (`tackled` in sim/yac.ts), handed in so the two files don't import each other. */
 type Down = (state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, fumbleFactor: number) => PlayState;
@@ -53,11 +54,13 @@ export const escapeChance = (edge: number, G: TkGripConfig): number => clamp(G.e
  */
 export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, free: boolean, down: Down): PlayState {
   const G = config.next.tk.grip;
-  if (!state.yac || !free || style !== 'wrap') return down(state, carrier, tackler, config, style, 1);
+  const wrapJar = config.next.tk.hit.wrapJar;
+  if (style === 'hit') return bigHit(state, carrier, tackler, config, hitPower(tackler, carrier, config), down);
+  if (!state.yac || !free || style !== 'wrap') return down(state, carrier, tackler, config, style, style === 'wrap' ? wrapJar : 1);
   const edge = gripEdge(carrier, tackler, config);
   const a = nextFloat(state.rng);
   const holdMs = Math.min(G.maxMs, G.holdMs + G.perEdgeMs * edge + G.spreadMs * (2 * a.value - 1));
-  if (holdMs < G.minMs) return down({ ...state, rng: a.state }, carrier, tackler, config, style, 1);
+  if (holdMs < G.minMs) return down({ ...state, rng: a.state }, carrier, tackler, config, style, wrapJar);
   const b = nextFloat(a.state);
   const now = state.timeMs;
   const grip: CarryGrip = {
@@ -77,6 +80,19 @@ export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, con
     events: [...state.events, { type: 'wrap', tacklerId: tackler.id, carrierId: carrier.id, holders: 1, timeMs: now }],
   };
 }
+
+/**
+ * A big hit that lands: he is down where he was met, and the ball may come out (`jarFactor`). Also for a person's hit
+ * stick (lane DU): the control decides whether it lands and how hard, this what it does.
+ */
+export function bigHit(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, power: number, down: Down): PlayState {
+  // `tackled` multiplies a hit's fumble chance by the standard style's factor: ours stands in for it.
+  const std = config.yac.tackleStyle.hit.fumbleFactor;
+  return tag(down(state, carrier, tackler, config, 'hit', std > 0 ? jarFactor(power, config) / std : 1), { hit: power });
+}
+
+/** Say more on the play's tackle. */
+const tag = (s: PlayState, more: { hit?: number; helperIds?: string[] }): PlayState => ({ ...s, events: s.events.map((e) => (e.type === 'tackle' ? { ...e, ...more } : e)) });
 
 /** Speed share for a held carrier: from the speed he was hit at down to the hold's, over `biteMs`. */
 export function gripSpeed(grip: CarryGrip, now: number, config: ResolvedConfig): number {
@@ -123,6 +139,8 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
 
   const holders = kept.map((h) => ({ id: h.id, at: closeIn(h.at, r + sizeOf(config, diskOf(state.disks, h.id)!), (G.closeYps * config.sim.tickMs) / 1000) }));
   const events = [...state.events];
+  // The hardest anyone joining hits him: enough, and that ends it.
+  let finish = 0;
   for (const d of state.disks) {
     if (holders.length >= G.maxHolders) break;
     if (d.side !== 'defense' || d.dormant || stunned(d) || holders.some((h) => h.id === d.id)) continue;
@@ -130,6 +148,7 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
     const at = { x: d.pos.x - carrier.pos.x, y: d.pos.y - carrier.pos.y };
     if (det.hypot(at.x, at.y) > r + sizeOf(config, d) + G.helpReachYds) continue;
     holders.push({ id: d.id, at });
+    finish = Math.max(finish, hitPower(d, carrier, config));
     events.push({ type: 'wrap', tacklerId: d.id, carrierId: carrier.id, holders: holders.length, timeMs: now });
   }
   const joined = holders.length > kept.length;
@@ -148,7 +167,8 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
     return at ? { ...d, pos: { x: carrier.pos.x + at.x, y: carrier.pos.y + at.y }, vel: { x: carrier.vel.x, y: carrier.vel.y }, block: null } : d;
   });
   const s: PlayState = { ...state, disks, events, yac: { ...yac, grip: next } };
-  if (now < next.downAtMs) return s;
+  const finished = finish >= config.next.tk.hit.finishPower;
+  if (now < next.downAtMs && !finished) return s;
 
   const first = diskOf(disks, holders[0]!.id)!;
   if (next.loose) {
@@ -161,8 +181,8 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
   }
   // Down, at his forward progress; the men who helped are named on the tackle.
   const help = holders.slice(1).map((h) => h.id);
-  const end = down({ ...s, yac: letGo(yac) }, { ...carrier, pos: { x: carrier.pos.x, y: next.bestY } }, first, config, 'wrap', 1 + G.stripPerHelper * help.length);
-  return help.length ? { ...end, events: end.events.map((e) => (e.type === 'tackle' ? { ...e, helperIds: help } : e)) } : end;
+  const end = down({ ...s, yac: letGo(yac) }, { ...carrier, pos: { x: carrier.pos.x, y: next.bestY } }, first, config, 'wrap', (finished ? jarFactor(finish, config) : config.next.tk.hit.wrapJar) * (1 + G.stripPerHelper * help.length));
+  return help.length ? tag(end, { helperIds: help, ...(finished ? { hit: finish } : {}) }) : end;
 }
 
 function letGo(yac: CarryState): CarryState {

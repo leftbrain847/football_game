@@ -49,9 +49,37 @@ export interface TkGripConfig {
   closeYps: number;
 }
 
+/** Wrap or big hit (`sim/next/tk_hit.ts`). `power` is 0–1. */
+export interface TkHitConfig {
+  /** Closing speed along the line between them, yd/s: no power at `fromYps`, full at `fullYps`; his own run at him must be `ownYps` or more. */
+  fromYps: number;
+  fullYps: number;
+  ownYps: number;
+  /** Power lost per `body.lbPerUnit` the carrier outweighs him, gained per strength delta (−1…1). */
+  perWeight: number;
+  perStrength: number;
+  /** An engine-run defender's own odds of calling a hit: its log odds move by `lean` × (power − `evenPower`). */
+  lean: number;
+  evenPower: number;
+  /** A called hit with less power than this at contact is a wrap. */
+  minPower: number;
+  /** It holds this many times as often as a wrap run straight at him, less `offLoss` × (1 − the cosine off his line), never under `minChance`. */
+  chance: number;
+  offLoss: number;
+  minChance: number;
+  /** A whiff keeps him out this many times as long as a missed wrap (`yac.tackle.missStunMs`). */
+  whiffStunFactor: number;
+  /** The fumble chance: × (1 + `jar` × power) on a hit, × `wrapJar` on a wrap (his arms are round him, not on the ball). */
+  jar: number;
+  wrapJar: number;
+  /** A man who joins a tackle with this much power ends it on the spot, and jars the ball as a hit would. */
+  finishPower: number;
+}
+
 export interface NextTkConfig {
   enabled: boolean;
   grip: TkGripConfig;
+  hit: TkHitConfig;
 }
 
 export const DEFAULT_NEXT_TK: NextTkConfig = {
@@ -68,5 +96,11 @@ export const DEFAULT_NEXT_TK: NextTkConfig = {
     helpReachYds: 0.3, helpMs: 150, maxHolders: 4, stripPerHelper: 0.15,
     moves: ['truck', 'stiffArm', 'spin', 'protect'], moveFactor: 0.25, failMs: 100,
     closeYps: 4,
+  },
+  hit: {
+    fromYps: 4, fullYps: 13, ownYps: 2.5, perWeight: 0.12, perStrength: 0.15,
+    lean: 5, evenPower: 0.5, minPower: 0.3,
+    chance: 0.92, offLoss: 1, minChance: 0.35, whiffStunFactor: 2.2,
+    jar: 3, wrapJar: 0.8, finishPower: 0.6,
   },
 };

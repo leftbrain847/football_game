@@ -164,7 +164,7 @@ export type SimEvent =
   | { type: 'scramble'; qbId: string; timeMs: number }
   | { type: 'directSnap'; toId: string; timeMs: number }
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
-  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number; helperIds?: string[] }
+  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number; helperIds?: string[]; /** A big hit (`config.next.tk`): how hard, 0–1. */ hit?: number }
   /** A tackler has the carrier wrapped and he's still up (`config.next.tk`); `holders` = how many now have him. */
   | { type: 'wrap'; tacklerId: string; carrierId: string; holders: number; timeMs: number }
   | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
@@ -173,7 +173,7 @@ export type SimEvent =
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
   | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
   /** `glance` (next gameplay): it would have held, but only clipped him, and sends him stumbling. */
-  | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true }
+  | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true; /** He went for the big hit and missed (`config.next.tk`): how hard it would have been, 0–1. */ whiff?: number }
   /** A waiting drill tackler comes alive (`config/drill.ts`). */
   | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
