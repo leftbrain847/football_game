@@ -1,11 +1,12 @@
 /** Kicking on the real game screen, run headless (../tap_screen_harness.ts): with a finger, with keys, off, and interrupted. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dom, hooks, key, places, press, rec, start, wait } from '../tap_screen_harness';
 import type { GameState } from '../../../src/game';
 import { startJob } from '../../../src/league';
 import { parityGames } from '../../league/stepper_fixtures';
 import { COL, PLAY_KINDS } from '../../../src/league/playlog';
 import { NEXT_FEATURES } from '../../../src/game/next';
+import { FeelSound } from '../../../src/client/game/feel_sound';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; watch(): void; behind(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
@@ -224,6 +225,26 @@ describe('a league game', () => {
     await wait(12000);
     expect(h().kick().active).toBe(false);
     expect(rows()).toBe(taken);
+  });
+  it('on: the stand hears a kick once, before its picture is over, and goes on through it', async () => {
+    on(true);
+    const boot = vi.spyOn(FeelSound.prototype, 'boot'), stand = vi.spyOn(FeelSound.prototype, 'stand'), frame = vi.spyOn(FeelSound.prototype, 'frame');
+    const { run } = atTouchdown(1);
+    await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true });
+    h().watch();
+    for (let i = 0; i < 900 && !h().kick().active; i++) await wait(50);
+    expect(h().kick().active).toBe(true);
+    boot.mockClear(); stand.mockClear(); frame.mockClear();
+    let heardIn = false;
+    for (let i = 0; i < 300 && h().kick().active; i++) {
+      await wait(50);
+      if (stand.mock.calls.length && h().kick().active) heardIn = true;
+    }
+    expect(heardIn).toBe(true);
+    expect(boot).toHaveBeenCalledTimes(1);
+    expect(stand).toHaveBeenCalledTimes(1);
+    expect(frame.mock.calls.length).toBeGreaterThan(20);
+    vi.restoreAllMocks();
   });
   /** A run whose next step is a touchdown and its extra point by `team`. */
   const atTouchdown = (team: 0 | 1) => {

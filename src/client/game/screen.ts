@@ -3090,7 +3090,6 @@ export function runGame(
     enter(stage);
   }
 
-  /** A kick on the field: its team lined up for it, the kicker named, then `KickPlay` has the screen until `onDone`. */
   // The kick being drawn, until the stand has heard how it went (as it passes the posts; a punt, once it is over).
   let toHear: KickRecord | null = null;
   function hearDrawn(): void {
@@ -3098,6 +3097,7 @@ export function runGame(
     toHear = null;
     if (k && feelOn(nextGame, 'feel-sound')) feelSound.stand(kickHeard(k, crowdHome()).reaction);
   }
+  /** A kick on the field: its team lined up for it, the kicker named, then `KickPlay` has the screen until `onDone`. */
   function putKickUp(o: { call: KickCall; team: Team; from: SeriesState; mine: boolean; config: ResolvedConfig; who?: LineupPlayer | undefined; decide: KickAsk['decide']; onDone: () => void; onBack?: () => void }): void {
     const { call, team, from, mine, config } = o;
     const men = lineups ? kickersOf(lineups[team]) : { kicker: {}, punter: {} };
@@ -4044,6 +4044,8 @@ export function runGame(
     if (kick.active) {
       if (paused()) kick.cancel();
       if (!replay.open) kick.frame(now, paused() ? 0 : dtS * gameSpeed);
+      // The stand goes on through it.
+      hearCrowd(dtS);
       raf = requestAnimationFrame(frame);
       return;
     }
