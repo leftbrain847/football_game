@@ -527,7 +527,7 @@ export class Contacts {
     if (this.pick.next?.enabled) {
       // Lane AN: blocks are their own (lock, drive, shed, pancake); anything else takes a man from his.
       if (c.kind === 'block') {
-        if (!this.drags.holds(c.aId) && !this.drags.holds(c.bId)) this.blocks.add(c, this.kit.contact, a, b, this.simWas, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) });
+        if (!this.drags.holds(c.aId) && !this.drags.holds(c.bId)) this.blocks.add(c, this.kit.contact, a, b, this.simWas, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, this.pick.next.blocks);
         return;
       }
       this.blocks.take([c.aId, c.bId], this.simWas);

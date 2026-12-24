@@ -155,6 +155,50 @@ describe('the end of a shed', () => {
   });
 });
 
+describe('a double team', () => {
+  // 'o2' comes in on the right of 'ol' at tick 4; `leaves`: the tick 'ol' goes on to the next level.
+  const v = (k: number, leaves = 99): RenderView => {
+    const events = k === 1 ? [ENGAGE] : k === 4 ? [{ type: 'engage', blockerId: 'o2', rusherId: 'dl', timeMs: 200 }] : [];
+    const b = view(k, [{ id: 'ol', x: 25, y: 50 + Math.max(0, k - leaves) * 0.2, action: k >= leaves ? 'run' : 'engaged' }, { id: 'dl', x: 25, y: 51.2 }], events);
+    return { ...b, players: [...b.players, { ...b.players[0]!, id: 'o2', pos: { x: 25.7, y: 50.3 }, action: k >= 4 ? 'engaged' : 'run' }] } as RenderView;
+  };
+  const run = (last: number, leaves = 99) => {
+    const d = drawer();
+    let held = new Map<string, Held>(), was = new Map<string, Root2>(), worst = 0;
+    for (let k = 1; k <= last; k++) {
+      held = d.draw(v(k, leaves));
+      const now = new Map([...held].map(([id, h]) => [id, h.root]));
+      for (const id of ['o2', 'dl']) { const a = was.get(id), b = now.get(id); if (a && b) worst = Math.max(worst, Math.hypot(a.x - b.x, a.z - b.z)); }
+      was = now;
+    }
+    return { d, held, worst };
+  };
+  it('the second man has his hands on him too: as close as the first, round to his own side, facing him', () => {
+    const { held } = run(20), dl = held.get('dl')!.root, o1 = held.get('ol')!.root, o2 = held.get('o2')!.root;
+    const far = (p: Root2) => Math.hypot(p.x - dl.x, p.z - dl.z);
+    expect(far(o2)).toBeCloseTo(far(o1), 2);
+    expect(Math.hypot(o1.x - o2.x, o1.z - o2.z)).toBeGreaterThan(0.55);
+    expect(held.get('o2')!.force!.action).toBe(held.get('ol')!.force!.action);
+    // He looks along the line to the defender.
+    expect(Math.cos(o2.heading - Math.atan2(dl.x - o2.x, dl.z - o2.z))).toBeGreaterThan(0.95);
+  });
+  it('left alone with him, he takes the block over without a jump', () => {
+    const { d, held, worst } = run(30, 14);
+    expect(d.c.playing().map((r) => [r.aId, r.bId, r.held])).toEqual([['o2', 'dl', ['o2', 'dl']]]);
+    expect(held.get('dl')!.force?.action).toBeDefined();
+    expect(worst).toBeLessThan(0.35);
+  });
+  it('happens on many seeded plays', () => {
+    let n = 0;
+    for (const views of playViews(1).slice(0, 40)) {
+      let help = false;
+      drawPlay(views, true, (f) => { help ||= f.playing.some((r) => (r as { stage?: string }).stage === 'help'); });
+      if (help) n++;
+    }
+    expect(n).toBeGreaterThan(10);
+  }, 60_000);
+});
+
 describe('the whistle', () => {
   const end = (ball: { x: number; y: number }) => {
     const d = drawer(new Contacts(kit, { ...withNextContacts(true), next: { ...withNextContacts(true).next!, blocks: { ...C, pancakeShare: 1 } } }));
@@ -218,7 +262,7 @@ describe('seeded plays', () => {
     expect(b).toEqual(a);
   }, 300000);
   it('off is as today: the same with the switch off as with no switch, and no block clip of its own', () => {
-    for (const views of plays.slice(0, 40)) {
+    for (const views of playViews(1).slice(0, 40)) {
       const a = new Contacts(kit), b = new Contacts(kit, { ...DEFAULT_CONTACT_PICK, next: undefined });
       const da = drawer(a), db = drawer(b);
       for (const v of views) {

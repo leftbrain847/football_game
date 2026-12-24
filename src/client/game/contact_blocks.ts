@@ -68,19 +68,42 @@ interface Lock {
   pancake: ContactPair | null;
 }
 
+/** The second man on a double team: his hands on the same defender, round to one side of the man who has him squared up. */
+interface Helper {
+  aId: string;
+  bId: string;
+  /** How far round the defender from his front, rad: fixed as he arrives. */
+  round: number;
+  from: Off;
+  t: number;
+  at: Root2;
+  /** What it takes to make the block his own if the first man leaves. */
+  own: { c: Contact; make: Make; scale: { a: number; b: number } };
+}
+
 export class Blocks {
   private locks: Lock[] = [];
+  private helpers: Helper[] = [];
+  /** Second men whose partner left them the defender last frame. */
+  private left: Helper[] = [];
   /** Men let out of a block, walking back: their offset from the sim. */
   private back = new Map<string, Off>();
 
   reset(): void {
     this.locks = [];
+    this.helpers = [];
+    this.left = [];
     this.back.clear();
   }
 
   /** The blocks drawn now, as `Contacts.playing` lists them. */
-  playing(): { kind: 'block'; aId: string; bId: string; t: number; held: string[]; stage: Lock['stage']; mode: BlockMode }[] {
-    return this.locks.map((l) => ({ kind: 'block' as const, aId: l.aId, bId: l.bId, t: l.t, held: this.heldBy(l), stage: l.stage, mode: l.mode }));
+  playing(): { kind: 'block'; aId: string; bId: string; t: number; held: string[]; stage: Lock['stage'] | 'help'; mode: BlockMode }[] {
+    const help = this.helpers.map((h) => ({ kind: 'block' as const, aId: h.aId, bId: h.bId, t: h.t, held: [h.aId], stage: 'help' as const, mode: this.hostOf(h)?.mode ?? ('lock' as const) }));
+    return [...this.locks.map((l) => ({ kind: 'block' as const, aId: l.aId, bId: l.bId, t: l.t, held: this.heldBy(l), stage: l.stage, mode: l.mode })), ...help];
+  }
+
+  private hostOf(h: Helper): Lock | undefined {
+    return this.locks.find((l) => l.bId === h.bId && l.stage === 'held');
   }
 
   private heldBy(l: Lock): string[] {
@@ -90,6 +113,8 @@ export class Blocks {
   /** A man lined up somewhere new: nothing of his block is left (no walk back). */
   drop(id: string): void {
     this.locks = this.locks.filter((l) => l.aId !== id && l.bId !== id);
+    this.helpers = this.helpers.filter((h) => h.aId !== id && h.bId !== id);
+    this.left = this.left.filter((h) => h.aId !== id && h.bId !== id);
     this.back.delete(id);
   }
 
@@ -104,6 +129,11 @@ export class Blocks {
       }
       return false;
     });
+    this.helpers = this.helpers.filter((h) => {
+      if (!ids.includes(h.aId) && !ids.includes(h.bId)) return true;
+      if (!ids.includes(h.aId)) this.letGo(h.aId, h.at, sim.get(h.aId));
+      return false;
+    });
     for (const id of ids) this.back.delete(id);
   }
 
@@ -111,13 +141,24 @@ export class Blocks {
     if (sim) this.back.set(id, offOf(drawn, { x: sim.x, z: sim.z, heading: sim.heading ?? drawn.heading }));
   }
 
-  /** An engagement: the two lock up from where they are drawn. One block a man: a second blocker is left as he is (a man whose shed is still playing is free). */
-  add(c: Contact, make: Make, a: Root2, b: Root2, simWas: ReadonlyMap<string, { x: number; z: number }>, scale: { a: number; b: number }): void {
+  /** An engagement: the two lock up from where they are drawn; a second blocker on a held man helps. One block a man (a man whose shed is still playing is free). */
+  add(c: Contact, make: Make, a: Root2, b: Root2, simWas: ReadonlyMap<string, { x: number; z: number }>, scale: { a: number; b: number }, cfg: BlocksConfig): void {
     // Still staggering or ripping through when he meets the next man: the new block has him, from where and how he stands.
     const turned = new Map<string, number>();
     const mine = (l: Lock) => this.heldBy(l).filter((id) => id === c.aId || id === c.bId);
-    if (this.locks.some((l) => l.stage !== 'shed' && mine(l).length > 0)) return;
+    const busy = this.locks.filter((l) => l.stage !== 'shed' && mine(l).length > 0), host = busy.length === 1 && busy[0]!.stage === 'held' && busy[0]!.bId === c.bId && busy[0]!.aId !== c.aId ? busy[0]! : null;
+    if ((busy.length > 0 && !host) || this.helpers.some((h) => h.aId === c.aId || h.bId === c.bId)) return;
     for (const l of this.locks) for (const id of mine(l)) turned.set(id, wrap(l.at[id === l.aId ? 'a' : 'b'].heading - l.faces[id === l.aId ? 'a' : 'b']));
+    if (host) {
+      const s = simWas.get(c.aId), t = simWas.get(c.bId);
+      if (!s || !t) return;
+      const round = wrap(Math.atan2(s.x - t.x, s.z - t.z) - host.at.b.heading), h = turned.get(c.aId) ?? this.back.get(c.aId)?.h ?? 0;
+      if (turned.has(c.aId)) this.take([c.aId], simWas);
+      this.back.delete(c.aId);
+      const [least, most] = cfg.helpRad;
+      this.helpers.push({ aId: c.aId, bId: c.bId, round: (round < 0 ? -1 : 1) * Math.min(most, Math.max(least, Math.abs(round))), from: { x: a.x - s.x, z: a.z - s.z, h }, t: 0, at: a, own: { c, make, scale } });
+      return;
+    }
     const pairOf = (variant: Contact['variant'], A: Root2, B: Root2, k = scale) => make({ ...c, ...(variant ? { variant } : {}) }, A, B, k);
     const lock = pairOf(undefined, a, b);
     if (!lock?.loop) return;
@@ -166,7 +207,15 @@ export class Blocks {
   /** One frame on. A man something else already places this frame (`out`) is left to it. */
   frame(view: RenderView, sim: Sim, dtS: number, c: BlocksConfig, T: ContactTimingConfig, out: Map<string, Held>): void {
     const by = new Map(view.players.map((p) => [p.id, p]));
-    const taken = this.locks.flatMap((l) => this.heldBy(l)).filter((id) => out.has(id));
+    // The first man left him to it (a combo block): the second has him squared up now.
+    for (const h of this.left) {
+      const sa = sim.get(h.aId), sb = sim.get(h.bId);
+      if (!sa || !sb || view.phase !== 'live' || out.has(h.aId) || out.has(h.bId) || !blockHolds(by.get(h.aId), by.get(h.bId))) continue;
+      const at = (id: string, s: Root2) => onto(s, this.back.get(id) ?? { x: 0, z: 0, h: 0 });
+      this.add(h.own.c, h.own.make, at(h.aId, sa), at(h.bId, sb), sim, h.own.scale, c);
+    }
+    this.left = [];
+    const taken = [...this.locks.flatMap((l) => this.heldBy(l)), ...this.helpers.map((h) => h.aId)].filter((id) => out.has(id));
     if (taken.length) this.take(taken, sim);
     this.locks = this.locks.filter((l) => {
       const sa = sim.get(l.aId), sb = sim.get(l.bId);
@@ -189,6 +238,17 @@ export class Blocks {
       }
       return true;
     });
+    this.helpers = this.helpers.filter((h) => {
+      const s = sim.get(h.aId), l = this.hostOf(h);
+      if (!s) return false;
+      if (l && view.phase === 'live' && blockHolds(by.get(h.aId), by.get(h.bId))) {
+        this.help(h, l, s, dtS, c, T, out);
+        return true;
+      }
+      if (!out.has(h.aId)) this.letGo(h.aId, h.at, s);
+      if (!l) this.left.push(h);
+      return false;
+    });
     for (const [id, o] of this.back) {
       const s = sim.get(id);
       if (!s) {
@@ -209,6 +269,20 @@ export class Blocks {
       this.back.set(id, next);
       out.set(id, { root: onto(s, next), force: null });
     }
+  }
+
+  /** The second man's place: the lock's own spacing, turned round the defender as drawn, playing what the first man plays. */
+  private help(h: Helper, l: Lock, s: Root2, dtS: number, c: BlocksConfig, T: ContactTimingConfig, out: Map<string, Held>): void {
+    h.t += dtS;
+    const b = l.at.b, pair = l.mode === 'drive' ? l.drive! : l.mode === 'bull' ? l.bull! : l.lock;
+    // On a bull rush the pair's roles are swapped, and so is its spacing: the lock's serves.
+    const al = l.mode === 'bull' ? l.lock.align : pair.align, yaw = b.heading + h.round, cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const to = { x: b.x + cos * al.x + sin * al.z, z: b.z - sin * al.x + cos * al.z, heading: wrap(yaw + al.yaw) };
+    const w = ease(h.t / Math.max(T.lockEaseS, Math.hypot(h.from.x, h.from.z) / c.easeInMps, Math.hypot(to.x - s.x, to.z - s.z) / c.easeInMps));
+    const off = offOf(to, s), f = h.from;
+    h.at = onto(s, { x: f.x + (off.x - f.x) * w, z: f.z + (off.z - f.z) * w, h: f.h + wrap(off.h - f.h) * w });
+    const mps = Math.hypot(l.vel?.x ?? 0, l.vel?.z ?? 0), rate = pair.driveMps ? { rate: Math.min(c.rate[1], Math.max(c.rate[0], mps / pair.driveMps)) } : {};
+    out.set(h.aId, { root: h.at, force: l.mode !== 'loose' && w > 0.5 ? { action: pair.action[l.mode === 'bull' ? 'b' : 'a'], ...rate } : null });
   }
 
   private end(l: Lock, sim: Sim): false {

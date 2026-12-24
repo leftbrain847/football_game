@@ -4,6 +4,8 @@
  */
 /** Blocks drawn as blocks (`src/game/block_next.ts` picks, `src/client/game/contact_blocks.ts` places). */
 export interface BlocksConfig {
+  /** The second man of a double team stands at least and at most this far round the defender from his front, rad (closer and the two blockers overlap). */
+  helpRad: [number, number];
   /** A locked pair moving along the block's line faster than this (m/s) plays the drive; under `exitMps` it locks up again. */
   enterMps: number;
   exitMps: number;
@@ -45,6 +47,7 @@ export interface BlocksConfig {
 }
 
 export const DEFAULT_BLOCKS: BlocksConfig = {
+  helpRad: [0.95, 1.4],
   enterMps: 0.3,
   exitMps: 0.18,
   enterCos: 0.75,
