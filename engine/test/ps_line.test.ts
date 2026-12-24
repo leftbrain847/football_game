@@ -25,6 +25,11 @@ describe('off', () => {
     const all: PlayerInput[] = [lineCall('slide', 1), lineCall('mike', 0, 'd4'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1)];
     for (let seed = 1; seed <= 6; seed++) expect(JSON.stringify(played(lined(c, PASS, all, seed), c))).toBe(JSON.stringify(played(lined(c, PASS, [], seed), c)));
   });
+  it('a config saved before the slot existed plays on, calls or not', () => {
+    const c = cfgOf(call('cover3', 1)), { next: _, ...old } = c;
+    const was = played(lined(c, PASS), c);
+    for (const calls of [[], [lineCall('slide', 1), lineCall('showBlitz', 1)]]) expect(JSON.stringify(played(lined(old as ResolvedConfig, PASS, calls), old as ResolvedConfig))).toBe(JSON.stringify(was));
+  });
   it('on with no call, an engine-run passer: every play of the book is the same as off', () => {
     for (const d of [call('cover3', 1), call('man', 2)]) {
       const off = cfgOf(d), on = cfgOf(d, ON);
